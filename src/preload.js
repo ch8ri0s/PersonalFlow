@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getContacts: () => ipcRenderer.invoke('get-contacts'),
   getContactById: (id) => ipcRenderer.invoke('get-contact-by-id', id),
   deleteContact: (id) => ipcRenderer.invoke('delete-contact', id),
+  getRecentContacts: (limit) => ipcRenderer.invoke('get-recent-contacts', limit),
   
   // Notes and attachments
   saveNote: (note) => ipcRenderer.invoke('save-note', note),
@@ -22,6 +23,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveReminder: (reminder) => ipcRenderer.invoke('save-reminder', reminder),
   getRemindersByContactId: (contactId) => ipcRenderer.invoke('get-reminders-by-contact-id', contactId),
   getUpcomingReminders: () => ipcRenderer.invoke('get-upcoming-reminders'),
+  getReminderById: (id) => ipcRenderer.invoke('get-reminder-by-id', id),
   deleteReminder: (id) => ipcRenderer.invoke('delete-reminder', id),
   
   // LinkedIn enrichment

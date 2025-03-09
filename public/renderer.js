@@ -1169,11 +1169,51 @@ function updateDashboardMetrics() {
 async function loadRecentContacts() {
   try {
     if (window.electronAPI) {
-      const response = await window.electronAPI.getRecentContacts();
+      const response = await window.electronAPI.getRecentContacts(5);
       
       if (response.success) {
-        // Update recent contacts UI
-        // ...
+        const recentContacts = response.data;
+        const recentContactsContainer = document.querySelector('.recent-contacts-list');
+        
+        if (recentContactsContainer) {
+          // Clear existing content
+          recentContactsContainer.innerHTML = '';
+          
+          if (recentContacts.length === 0) {
+            recentContactsContainer.innerHTML = '<div class="empty-state">No contacts yet. Create your first contact to get started.</div>';
+            return;
+          }
+          
+          // Add each contact to the list
+          recentContacts.forEach(contact => {
+            const contactElement = document.createElement('div');
+            contactElement.className = 'recent-contact-item';
+            contactElement.dataset.id = contact.id;
+            
+            // Create avatar with initials
+            const initials = contact.full_name
+              .split(' ')
+              .map(name => name.charAt(0))
+              .join('')
+              .substring(0, 2)
+              .toUpperCase();
+            
+            contactElement.innerHTML = `
+              <div class="contact-avatar">${initials}</div>
+              <div class="contact-details">
+                <div class="contact-name">${contact.full_name}</div>
+                <div class="contact-info">${contact.job_title || ''} ${contact.company ? 'at ' + contact.company : ''}</div>
+              </div>
+            `;
+            
+            // Add click event to open contact details
+            contactElement.addEventListener('click', () => {
+              openContactDetails(contact.id);
+            });
+            
+            recentContactsContainer.appendChild(contactElement);
+          });
+        }
       } else {
         console.error('Error loading recent contacts:', response.message);
       }
@@ -1191,8 +1231,69 @@ async function loadUpcomingReminders() {
       const response = await window.electronAPI.getUpcomingReminders();
       
       if (response.success) {
-        // Update upcoming reminders UI
-        // ...
+        const upcomingReminders = response.data;
+        const remindersContainer = document.querySelector('.upcoming-reminders-list');
+        
+        if (remindersContainer) {
+          // Clear existing content
+          remindersContainer.innerHTML = '';
+          
+          if (upcomingReminders.length === 0) {
+            remindersContainer.innerHTML = '<div class="empty-state">No upcoming reminders. Schedule a reminder to stay on top of your follow-ups.</div>';
+            return;
+          }
+          
+          // Add each reminder to the list
+          upcomingReminders.forEach(reminder => {
+            const reminderElement = document.createElement('div');
+            reminderElement.className = 'reminder-item';
+            reminderElement.dataset.id = reminder.id;
+            
+            // Format the due date
+            const dueDate = new Date(reminder.due_date);
+            const today = new Date();
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            
+            let dateDisplay = '';
+            if (dueDate.toDateString() === today.toDateString()) {
+              dateDisplay = 'Today';
+            } else if (dueDate.toDateString() === tomorrow.toDateString()) {
+              dateDisplay = 'Tomorrow';
+            } else {
+              dateDisplay = dueDate.toLocaleDateString();
+            }
+            
+            // Format the time
+            const timeDisplay = dueDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            
+            reminderElement.innerHTML = `
+              <div class="reminder-details">
+                <div class="reminder-title">${reminder.title}</div>
+                <div class="reminder-contact">For: ${reminder.contact_name}</div>
+                <div class="reminder-time">${dateDisplay} at ${timeDisplay}</div>
+              </div>
+              <div class="reminder-actions">
+                <button class="btn btn-sm btn-outline complete-reminder" title="Mark as Complete">
+                  <i class="fas fa-check"></i>
+                </button>
+              </div>
+            `;
+            
+            // Add click event to open reminder details
+            reminderElement.querySelector('.reminder-details').addEventListener('click', () => {
+              openContactDetails(reminder.contact_id, 'reminders');
+            });
+            
+            // Add click event to mark reminder as complete
+            reminderElement.querySelector('.complete-reminder').addEventListener('click', (e) => {
+              e.stopPropagation();
+              markReminderComplete(reminder.id);
+            });
+            
+            remindersContainer.appendChild(reminderElement);
+          });
+        }
       } else {
         console.error('Error loading upcoming reminders:', response.message);
       }
@@ -1200,6 +1301,59 @@ async function loadUpcomingReminders() {
   } catch (error) {
     console.error('Error loading upcoming reminders:', error);
     throw error;
+  }
+}
+
+// Open contact details
+function openContactDetails(contactId, activeTab = null) {
+  if (contactId) {
+    window.electronAPI.getContactById(contactId)
+      .then(response => {
+        if (response.success) {
+          openContactDetailModal(response.data, activeTab);
+        } else {
+          showError('Error', 'Failed to load contact details.');
+        }
+      })
+      .catch(error => {
+        console.error('Error opening contact details:', error);
+        showError('Error', 'Failed to load contact details.');
+      });
+  }
+}
+
+// Mark reminder as complete
+async function markReminderComplete(reminderId) {
+  try {
+    if (window.electronAPI) {
+      // Get the reminder first
+      const reminderResponse = await window.electronAPI.getReminderById(reminderId);
+      
+      if (reminderResponse.success) {
+        const reminder = reminderResponse.data;
+        
+        // Update the reminder to mark it as completed
+        reminder.completed = true;
+        
+        // Save the updated reminder
+        const saveResponse = await window.electronAPI.saveReminder(reminder);
+        
+        if (saveResponse.success) {
+          // Show success notification
+          showNotification('Reminder Completed', 'The reminder has been marked as complete.');
+          
+          // Reload dashboard data to update the UI
+          loadDashboardData();
+        } else {
+          showError('Error', 'Failed to mark reminder as complete.');
+        }
+      } else {
+        showError('Error', 'Failed to find the reminder.');
+      }
+    }
+  } catch (error) {
+    console.error('Error marking reminder as complete:', error);
+    showError('Error', 'Failed to mark reminder as complete.');
   }
 }
 
@@ -1797,7 +1951,7 @@ function showReminderNotification(reminder) {
 }
 
 // Open contact detail modal
-function openContactDetailModal(contact) {
+function openContactDetailModal(contact, activeTab = null) {
   // Get the modal
   const modal = document.getElementById('contact-detail-modal');
   
@@ -1807,7 +1961,7 @@ function openContactDetailModal(contact) {
   const contactName = contact.full_name || '';
   const jobTitle = contact.job_title || '';
   const company = contact.company || '';
-  const initials = getInitials(contactName);
+  const initials = getInitialsFromName(contactName);
   
   // Populate the modal with contact details
   
@@ -1846,52 +2000,83 @@ function openContactDetailModal(contact) {
   const jobTitleValue = modal.querySelector('.info-item:nth-child(4) .info-value');
   if (jobTitleValue) jobTitleValue.textContent = jobTitle;
   
-  const linkedinValue = modal.querySelector('.info-item:nth-child(5) .info-value a');
-  if (linkedinValue) {
+  const linkedInValue = modal.querySelector('.info-item:nth-child(5) .info-value a');
+  if (linkedInValue) {
     if (contact.linkedin_url) {
-      linkedinValue.textContent = contact.linkedin_url.replace('https://linkedin.com/in/', '');
-      linkedinValue.href = contact.linkedin_url;
-      linkedinValue.parentElement.style.display = 'block';
+      linkedInValue.textContent = 'View Profile';
+      linkedInValue.href = contact.linkedin_url;
+      linkedInValue.style.display = 'inline';
     } else {
-      linkedinValue.parentElement.style.display = 'none';
+      linkedInValue.style.display = 'none';
     }
   }
   
-  const lastContactValue = modal.querySelector('.info-item:nth-child(6) .info-value');
-  if (lastContactValue) {
-    // Format date if available, otherwise show "Never"
-    if (contact.last_contact_date) {
-      const date = new Date(contact.last_contact_date);
-      lastContactValue.textContent = date.toLocaleDateString();
-    } else {
-      lastContactValue.textContent = 'Never';
-    }
-  }
+  // Store contact ID in the modal for reference
+  modal.dataset.contactId = contact.id;
   
-  // Set up action buttons
-  const emailButton = modal.querySelector('.contact-actions button:nth-child(1)');
-  if (emailButton) {
-    if (contact.email) {
-      emailButton.onclick = function() {
-        window.location.href = `mailto:${contact.email}`;
-      };
-      emailButton.disabled = false;
-    } else {
-      emailButton.disabled = true;
-    }
-  }
-  
-  const editButton = modal.querySelector('.contact-actions button:nth-child(2)');
-  if (editButton) {
-    editButton.onclick = function() {
-      openEditContactModal(contact);
-    };
-  }
-  
-  // Load notes, reminders, and attachments if the backend API is available
+  // Load contact notes, reminders, and attachments
   loadContactNotes(contact.id);
   loadContactReminders(contact.id);
   loadContactAttachments(contact.id);
+  
+  // Set up edit button
+  const editButton = modal.querySelector('.edit-contact-btn');
+  if (editButton) {
+    editButton.onclick = () => {
+      // Close the detail modal
+      closeModal('contact-detail-modal');
+      
+      // Open the edit modal with this contact's data
+      const editModal = document.getElementById('new-contact-modal');
+      if (editModal) {
+        // Set form values
+        const form = editModal.querySelector('form');
+        if (form) {
+          form.reset();
+          form.elements['contact-id'].value = contact.id;
+          form.elements['contact-name'].value = contactName;
+          form.elements['contact-email'].value = contact.email || '';
+          form.elements['contact-phone'].value = contact.phone || '';
+          form.elements['contact-company'].value = company;
+          form.elements['contact-job-title'].value = jobTitle;
+          form.elements['contact-linkedin'].value = contact.linkedin_url || '';
+          form.elements['contact-notes'].value = contact.notes || '';
+        }
+        
+        // Update modal title
+        const modalTitle = editModal.querySelector('.modal-title');
+        if (modalTitle) modalTitle.textContent = 'Edit Contact';
+        
+        // Show the modal
+        openModal('new-contact-modal');
+      }
+    };
+  }
+  
+  // If activeTab is specified, activate that tab
+  if (activeTab) {
+    const tabButton = modal.querySelector(`.tab-button[data-tab="${activeTab}"]`);
+    if (tabButton) {
+      // Deactivate all tabs
+      modal.querySelectorAll('.tab-button').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      
+      // Hide all tab content
+      modal.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+      });
+      
+      // Activate the specified tab
+      tabButton.classList.add('active');
+      
+      // Show the corresponding tab content
+      const tabContent = modal.querySelector(`.tab-content[data-tab="${activeTab}"]`);
+      if (tabContent) {
+        tabContent.classList.add('active');
+      }
+    }
+  }
   
   // Show the modal
   openModal('contact-detail-modal');

@@ -172,6 +172,21 @@ function setupIpcHandlers() {
     }
   });
 
+  ipcMain.handle('get-recent-contacts', async (event, limit = 5) => {
+    try {
+      // Get all contacts and sort by updated_at
+      const contacts = await contactService.getContacts();
+      const sortedContacts = contacts
+        .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+        .slice(0, limit);
+      
+      return { success: true, data: sortedContacts };
+    } catch (error) {
+      console.error('Error getting recent contacts:', error);
+      return { success: false, message: error.message };
+    }
+  });
+
   ipcMain.handle('delete-contact', async (event, id) => {
     try {
       await contactService.deleteContact(id);
@@ -220,6 +235,16 @@ function setupIpcHandlers() {
       return { success: true, data: reminders };
     } catch (error) {
       console.error('Error getting upcoming reminders:', error);
+      return { success: false, message: error.message };
+    }
+  });
+
+  ipcMain.handle('get-reminder-by-id', async (event, id) => {
+    try {
+      const reminder = await contactService.getReminder(id);
+      return { success: true, data: reminder };
+    } catch (error) {
+      console.error(`Error getting reminder #${id}:`, error);
       return { success: false, message: error.message };
     }
   });

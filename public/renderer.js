@@ -53,22 +53,30 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 // Check and apply dark mode immediately on page load
 function checkAndApplyDarkMode() {
+  // Check if user has explicitly set a preference
+  const userSetPref = localStorage.getItem('darkModeUserSet') === 'true';
+  
   // First check localStorage (fallback for when electronAPI isn't available)
   const storedDarkMode = localStorage.getItem('darkMode');
   
-  if (storedDarkMode === 'true' || storedDarkMode === true) {
-    applyDarkMode(true);
-    return;
-  } else if (storedDarkMode === 'false' || storedDarkMode === false) {
-    applyDarkMode(false);
-    return;
+  // If the user has set a preference, use it
+  if (userSetPref) {
+    if (storedDarkMode === 'true' || storedDarkMode === true) {
+      applyDarkMode(true);
+      return;
+    } else if (storedDarkMode === 'false' || storedDarkMode === false) {
+      applyDarkMode(false);
+      return;
+    }
   }
   
-  // If no stored preference, check system preference
+  // If no stored preference or not set by user, check system preference
   if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
     applyDarkMode(true);
+    console.log('Applied dark mode based on system preference');
   } else {
     applyDarkMode(false);
+    console.log('Applied light mode based on system preference');
   }
 }
 
@@ -76,6 +84,7 @@ function checkAndApplyDarkMode() {
 function applyDarkMode(enable) {
   if (enable) {
     document.body.classList.add('dark-mode');
+    document.body.classList.remove('light-mode');
     isDarkMode = true;
     
     // Update the moon icon to sun if it exists
@@ -86,6 +95,7 @@ function applyDarkMode(enable) {
     }
   } else {
     document.body.classList.remove('dark-mode');
+    document.body.classList.add('light-mode');
     isDarkMode = false;
     
     // Update the sun icon to moon if it exists

@@ -1138,42 +1138,121 @@ select.form-control {
 }
 
 /* Improved dark mode styles */
+body.dark-mode {
+  --background-color: #1D2125;
+  --card-background: #2C3E50;
+  --text-primary: #E6E6E6;
+  --text-secondary: #B8C2CC;
+  --text-muted: #8492A6;
+  --border-color: #3E4C59;
+}
+
+/* Dark mode for base elements */
+body.dark-mode {
+  color: var(--text-primary);
+  background-color: var(--background-color);
+}
+
+/* Dark mode for cards */
+body.dark-mode .contact-card,
+body.dark-mode .organization-card,
+body.dark-mode .dashboard-card,
+body.dark-mode .modal-content,
+body.dark-mode .reminder-item {
+  background-color: var(--card-background);
+  border-color: var(--border-color);
+}
+
+/* Dark mode for buttons */
+body.dark-mode .btn-outline {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--text-secondary);
+}
+
+body.dark-mode .btn-primary {
+  background-color: var(--primary-color);
+}
+
+body.dark-mode .btn-icon {
+  color: var(--text-secondary);
+}
+
+/* Dark mode for inputs */
+body.dark-mode .search-input,
+body.dark-mode .form-control {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+/* Dark mode for header and tabs */
+body.dark-mode .app-header {
+  background-color: #1a2634;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+body.dark-mode .nav-link {
+  color: var(--text-secondary);
+}
+
+body.dark-mode .nav-link.active {
+  color: var(--text-primary);
+}
+
+body.dark-mode .tab-button {
+  color: var(--text-secondary);
+}
+
+body.dark-mode .tab-button.active {
+  color: var(--text-primary);
+}
+
+/* Dark mode for content */
+body.dark-mode .contact-name,
+body.dark-mode .organization-name,
+body.dark-mode .setting-label,
+body.dark-mode h2,
+body.dark-mode h3,
+body.dark-mode h4 {
+  color: var(--text-primary);
+}
+
+body.dark-mode .contact-job-title,
+body.dark-mode .contact-company,
+body.dark-mode .organization-industry,
+body.dark-mode .setting-description,
+body.dark-mode .reminder-date {
+  color: var(--text-secondary);
+}
+
+/* Dark mode for hover states */
+body.dark-mode .contact-card:hover,
+body.dark-mode .organization-card:hover,
+body.dark-mode .dashboard-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  background-color: #374151;
+}
+
+/* Dark mode for modals */
+body.dark-mode .modal {
+  background-color: rgba(0, 0, 0, 0.7);
+}
+
+body.dark-mode .notification-close:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* System preference for dark mode */
 @media (prefers-color-scheme: dark) {
-  body.dark-mode {
+  /* This will apply dark mode automatically if system preference is dark 
+     and user hasn't manually set a preference */
+  body:not(.light-mode) {
     --background-color: #1D2125;
     --card-background: #2C3E50;
     --text-primary: #E6E6E6;
     --text-secondary: #B8C2CC;
     --text-muted: #8492A6;
     --border-color: #3E4C59;
-  }
-  
-  body.dark-mode .notification-close:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-  }
-  
-  body.dark-mode .btn-outline {
-    border-color: rgba(255, 255, 255, 0.2);
-  }
-  
-  body.dark-mode .search-input,
-  body.dark-mode .form-control {
-    background-color: rgba(0, 0, 0, 0.2);
-    border-color: var(--border-color);
-  }
-  
-  body.dark-mode .modal {
-    background-color: rgba(0, 0, 0, 0.7);
-  }
-  
-  body.dark-mode .app-header {
-    background-color: #1a2634;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  }
-  
-  body.dark-mode .contact-card:hover,
-  body.dark-mode .dashboard-card:hover {
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   }
 }
 

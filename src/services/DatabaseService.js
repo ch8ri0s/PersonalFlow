@@ -204,6 +204,11 @@ class DatabaseService {
    */
   encrypt(data) {
     try {
+      // Handle null/undefined values
+      if (data === null || data === undefined) {
+        return '';
+      }
+      
       // Convert objects to JSON strings
       if (typeof data === 'object') {
         data = JSON.stringify(data);

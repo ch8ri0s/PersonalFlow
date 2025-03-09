@@ -1376,9 +1376,21 @@ async function loadContactsData() {
     // If Electron API is available, use real data
     if (window.electronAPI && typeof window.electronAPI.getContacts === 'function') {
       try {
-        const contacts = await window.electronAPI.getContacts();
-        console.log('Contacts loaded:', contacts);
-        renderContacts(contacts);
+        const response = await window.electronAPI.getContacts();
+        console.log('Contacts loaded:', response);
+        
+        if (response.success) {
+          // Extract the contacts array from the response
+          renderContacts(response.data);
+        } else {
+          console.error('Error loading contacts:', response.message);
+          showError('Loading Failed', 'Failed to load contacts. ' + response.message);
+          
+          // Render empty state
+          if (contactsGrid) {
+            contactsGrid.innerHTML = '<div class="empty-state">Could not load contacts</div>';
+          }
+        }
       } catch (error) {
         console.error('Error loading contacts:', error);
         showError('Loading Failed', 'Failed to load contacts. ' + error.message);
@@ -1554,9 +1566,21 @@ async function loadOrganizationsData() {
     // If Electron API is available, use real data
     if (window.electronAPI && typeof window.electronAPI.getOrganizations === 'function') {
       try {
-        const organizations = await window.electronAPI.getOrganizations();
-        console.log('Organizations loaded:', organizations);
-        renderOrganizations(organizations);
+        const response = await window.electronAPI.getOrganizations();
+        console.log('Organizations loaded:', response);
+        
+        if (response.success) {
+          // Extract the organizations array from the response
+          renderOrganizations(response.data);
+        } else {
+          console.error('Error loading organizations:', response.message);
+          showError('Loading Failed', 'Failed to load organizations. ' + response.message);
+          
+          // Render empty state
+          if (organizationsGrid) {
+            organizationsGrid.innerHTML = '<div class="empty-state">Could not load organizations</div>';
+          }
+        }
       } catch (error) {
         console.error('Error loading organizations:', error);
         showError('Loading Failed', 'Failed to load organizations. ' + error.message);

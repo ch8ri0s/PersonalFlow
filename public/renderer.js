@@ -640,9 +640,15 @@ async function handleContactSubmit(form) {
     if (currentEntityType === 'contact') {
       const formData = new FormData(form);
       
+      // Debug logging for form data
+      console.log('Form Data Contents:');
+      for (const [key, value] of formData.entries()) {
+        console.log(`  ${key}: ${value}`);
+      }
+      
       // Prepare contact data with the correct format for the backend
       const contactData = {
-        id: form.dataset.contactId || null, // For updates, null for new contacts
+        id: formData.get('contact-id') || null, // Changed to use formData instead of dataset
         full_name: formData.get('contact-name'),
         email: formData.get('contact-email') || null,
         phone: formData.get('contact-phone') || null,

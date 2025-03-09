@@ -735,24 +735,26 @@
           </div>
           
           <form id="new-contact-form">
+            <input type="hidden" id="contact-id" name="contact-id">
+            
             <div class="form-group">
               <label for="contact-name">Name</label>
-              <input type="text" id="contact-name" class="form-control" required>
+              <input type="text" id="contact-name" name="contact-name" class="form-control" required>
             </div>
             
             <div class="form-group">
               <label for="contact-email">Email</label>
-              <input type="email" id="contact-email" class="form-control">
+              <input type="email" id="contact-email" name="contact-email" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="contact-phone">Phone</label>
-              <input type="tel" id="contact-phone" class="form-control">
+              <input type="tel" id="contact-phone" name="contact-phone" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="contact-organization">Organization</label>
-              <select id="contact-organization" class="form-control">
+              <select id="contact-organization" name="contact-organization" class="form-control">
                 <option value="">Select an organization</option>
                 <option value="1">Acme Inc</option>
                 <option value="2">Tech Co</option>
@@ -763,17 +765,17 @@
             
             <div class="form-group">
               <label for="contact-job-title">Job Title</label>
-              <input type="text" id="contact-job-title" class="form-control">
+              <input type="text" id="contact-job-title" name="contact-job-title" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="contact-linkedin">LinkedIn URL</label>
-              <input type="url" id="contact-linkedin" class="form-control">
+              <input type="url" id="contact-linkedin" name="contact-linkedin" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="contact-notes">Notes</label>
-              <textarea id="contact-notes" class="form-control"></textarea>
+              <textarea id="contact-notes" name="contact-notes" class="form-control"></textarea>
             </div>
             
             <div class="form-actions">
@@ -783,29 +785,31 @@
           </form>
           
           <form id="new-organization-form" style="display: none;">
+            <input type="hidden" id="organization-id" name="organization-id">
+            
             <div class="form-group">
               <label for="organization-name">Organization Name</label>
-              <input type="text" id="organization-name" class="form-control" required>
+              <input type="text" id="organization-name" name="organization-name" class="form-control" required>
             </div>
             
             <div class="form-group">
               <label for="organization-industry">Industry</label>
-              <input type="text" id="organization-industry" class="form-control">
+              <input type="text" id="organization-industry" name="organization-industry" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="organization-website">Website</label>
-              <input type="url" id="organization-website" class="form-control">
+              <input type="url" id="organization-website" name="organization-website" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="organization-location">Location</label>
-              <input type="text" id="organization-location" class="form-control">
+              <input type="text" id="organization-location" name="organization-location" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="organization-size">Size</label>
-              <select id="organization-size" class="form-control">
+              <select id="organization-size" name="organization-size" class="form-control">
                 <option value="">Select company size</option>
                 <option value="1-10">1-10 employees</option>
                 <option value="11-50">11-50 employees</option>
@@ -818,12 +822,12 @@
             
             <div class="form-group">
               <label for="organization-linkedin">LinkedIn Company URL</label>
-              <input type="url" id="organization-linkedin" class="form-control">
+              <input type="url" id="organization-linkedin" name="organization-linkedin" class="form-control">
             </div>
             
             <div class="form-group">
               <label for="organization-notes">Notes</label>
-              <textarea id="organization-notes" class="form-control"></textarea>
+              <textarea id="organization-notes" name="organization-notes" class="form-control"></textarea>
             </div>
             
             <div class="form-actions">
@@ -844,14 +848,16 @@
         </div>
         <div class="modal-body">
           <form id="new-reminder-form">
+            <input type="hidden" id="reminder-id" name="reminder-id">
+            
             <div class="form-group">
               <label for="reminder-title">Title</label>
-              <input type="text" id="reminder-title" class="form-control" required>
+              <input type="text" id="reminder-title" name="reminder-title" class="form-control" required>
             </div>
             
             <div class="form-group">
               <label for="reminder-contact">Related Contact</label>
-              <select id="reminder-contact" class="form-control">
+              <select id="reminder-contact" name="reminder-contact" class="form-control">
                 <option value="">Select a contact</option>
                 <option value="1">John Doe</option>
                 <option value="2">Alice Smith</option>
@@ -862,7 +868,7 @@
             
             <div class="form-group">
               <label for="reminder-organization">Or Related Organization</label>
-              <select id="reminder-organization" class="form-control">
+              <select id="reminder-organization" name="reminder-organization" class="form-control">
                 <option value="">Select an organization</option>
                 <option value="1">Acme Inc</option>
                 <option value="2">Tech Co</option>
@@ -873,17 +879,17 @@
             
             <div class="form-group">
               <label for="reminder-date">Date</label>
-              <input type="date" id="reminder-date" class="form-control" required>
+              <input type="date" id="reminder-date" name="reminder-date" class="form-control" required>
             </div>
             
             <div class="form-group">
               <label for="reminder-time">Time</label>
-              <input type="time" id="reminder-time" class="form-control" required>
+              <input type="time" id="reminder-time" name="reminder-time" class="form-control" required>
             </div>
             
             <div class="form-group">
               <label for="reminder-description">Description</label>
-              <textarea id="reminder-description" class="form-control"></textarea>
+              <textarea id="reminder-description" name="reminder-description" class="form-control"></textarea>
             </div>
             
             <div class="form-actions">

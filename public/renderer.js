@@ -10,6 +10,32 @@ let settings = null;
 let currentEntityType = 'contact'; // 'contact' or 'organization'
 let isDarkMode = false; // Track dark mode state
 
+// Initialize sample data for browser testing mode
+if (typeof window.electronAPI === 'undefined') {
+  contacts = [
+    {
+      id: '1',
+      full_name: 'John Doe',
+      email: 'john.doe@acme.com',
+      phone: '(555) 123-4567',
+      company: 'Acme Inc',
+      job_title: 'Product Manager',
+      created_at: '2023-05-01T12:00:00Z',
+      updated_at: '2023-05-15T14:30:00Z'
+    },
+    {
+      id: '2',
+      full_name: 'Alice Smith',
+      email: 'alice.smith@techco.com',
+      phone: '(555) 987-6543',
+      company: 'Tech Co',
+      job_title: 'Senior Developer',
+      created_at: '2023-04-15T10:00:00Z',
+      updated_at: '2023-05-10T09:15:00Z'
+    }
+  ];
+}
+
 // Initialize the application
 document.addEventListener('DOMContentLoaded', async () => {
   try {
@@ -621,12 +647,40 @@ function closeModal(modalId) {
   }
 }
 
-// Handle contact form submission
+/**
+ * Handle API errors consistently
+ * @param {Error} error - The error object
+ * @param {string} operation - Description of the operation that failed
+ * @param {boolean} showToUser - Whether to show the error to the user
+ * @returns {Object} - Standardized error response
+ */
+function handleApiError(error, operation, showToUser = true) {
+  console.error(`Error during ${operation}:`, error);
+  
+  // Create standardized error message
+  const errorMessage = error.message || 'An unexpected error occurred';
+  
+  // Show notification to user if requested
+  if (showToUser) {
+    showError('Operation Failed', `${operation}: ${errorMessage}`);
+  }
+  
+  // Return standardized error response
+  return {
+    success: false,
+    error: errorMessage,
+    operation
+  };
+}
+
+/**
+ * Handle contact form submission
+ * @param {HTMLFormElement} form - Contact form element
+ */
 async function handleContactSubmit(form) {
   // Define variables outside try block to ensure they're available in finally
   const submitBtn = form.querySelector('button[type="submit"]');
-  // Use a safer approach for originalBtnText
-  const originalBtnText = submitBtn ? (submitBtn.innerHTML || 'Save') : 'Save'; 
+  const originalBtnText = submitBtn ? (submitBtn.textContent || 'Save Contact') : 'Save Contact';
   console.log('Form submission starting. Button:', submitBtn, 'Original text:', originalBtnText);
   
   try {
@@ -783,12 +837,10 @@ async function handleContactSubmit(form) {
   } finally {
     // Restore button state
     if (submitBtn) {
-      // Create a local copy of the button text to be ultra-safe
-      const textToRestore = typeof originalBtnText !== 'undefined' ? originalBtnText : 'Save';
-      console.log('Restoring button state with text:', textToRestore);
-      
+      // Always restore to the original text
+      console.log('Restoring button state with text:', originalBtnText);
       submitBtn.disabled = false;
-      submitBtn.innerHTML = textToRestore;
+      submitBtn.innerHTML = originalBtnText;
     }
   }
 }
@@ -1386,106 +1438,45 @@ async function markReminderComplete(reminderId) {
 // Load contacts data
 async function loadContactsData() {
   try {
-    console.log('Loading contacts data...');
-    
-    // Clear any existing error notifications
-    document.querySelectorAll('.app-notification').forEach(notification => {
-      notification.remove();
-    });
-    
-    // Show loading indicator
+    // Show loading state
     const contactsGrid = document.querySelector('.contacts-grid');
-    if (contactsGrid) {
-      contactsGrid.innerHTML = '<div class="loading-indicator">Loading contacts...</div>';
+    if (!contactsGrid) {
+      console.error('Contacts grid element not found');
+      return;
     }
     
-    // If Electron API is available, use real data
+    contactsGrid.innerHTML = '<div class="loading-indicator"><div class="spinner"></div><p>Loading contacts...</p></div>';
+    
+    // Check if API is available
     if (window.electronAPI && typeof window.electronAPI.getContacts === 'function') {
       try {
         const response = await window.electronAPI.getContacts();
-        console.log('Contacts loaded:', response);
         
-        if (response.success) {
+        if (response && response.success) {
           // Extract the contacts array from the response and update global state
           contacts = response.data;
-          console.log('Updated global contacts array:', contacts);
-          renderContacts(response.data);
+          renderContacts(contacts);
         } else {
-          console.error('Error loading contacts:', response.message);
-          showError('Loading Failed', 'Failed to load contacts. ' + response.message);
-          
-          // Render empty state
-          if (contactsGrid) {
-            contactsGrid.innerHTML = '<div class="empty-state">Could not load contacts</div>';
-          }
+          contactsGrid.innerHTML = '<div class="empty-state"><p>No contacts found. Add your first contact to get started.</p></div>';
         }
       } catch (error) {
-        console.error('Error loading contacts:', error);
-        showError('Loading Failed', 'Failed to load contacts. ' + error.message);
-        
-        // Render empty state
-        if (contactsGrid) {
-          contactsGrid.innerHTML = '<div class="empty-state">Could not load contacts</div>';
-        }
+        contactsGrid.innerHTML = '<div class="error-state"><p>Could not load contacts. Please try again later.</p></div>';
+        handleApiError(error, 'loading contacts');
       }
     } else {
-      // If no API is available (running in browser), use sample data
-      console.log('Using sample contact data (no backend API detected)');
-      const sampleContacts = [
-        {
-          id: '1',
-          full_name: 'John Doe',
-          email: 'john.doe@acme.com',
-          phone: '(555) 123-4567',
-          company: 'Acme Inc',
-          job_title: 'Product Manager',
-          created_at: '2023-05-01T12:00:00Z',
-          updated_at: '2023-05-15T14:30:00Z'
-        },
-        {
-          id: '2',
-          full_name: 'Alice Smith',
-          email: 'alice.smith@techco.com',
-          phone: '(555) 987-6543',
-          company: 'Tech Co',
-          job_title: 'Senior Developer',
-          created_at: '2023-04-15T10:00:00Z',
-          updated_at: '2023-05-10T09:15:00Z'
-        },
-        {
-          id: '3',
-          full_name: 'Robert Johnson',
-          email: 'robert.j@marketingpro.com',
-          phone: '(555) 456-7890',
-          company: 'Marketing Pro',
-          job_title: 'Marketing Director',
-          created_at: '2023-03-20T15:30:00Z',
-          updated_at: '2023-05-05T11:45:00Z'
-        },
-        {
-          id: '4',
-          full_name: 'Emily Williams',
-          email: 'emily@designstudio.com',
-          phone: '(555) 234-5678',
-          company: 'Design Studio',
-          job_title: 'UX Designer',
-          created_at: '2023-02-10T09:45:00Z',
-          updated_at: '2023-04-28T16:20:00Z'
-        }
-      ];
-      
-      contacts = sampleContacts;
-      renderContacts(sampleContacts);
+      // For browser testing without Electron
+      if (!contacts || contacts.length === 0) {
+        contactsGrid.innerHTML = '<div class="empty-state"><p>No contacts found. Add your first contact to get started.</p></div>';
+      } else {
+        renderContacts(contacts);
+      }
     }
   } catch (error) {
-    console.error('Error loading contacts data:', error);
-    showError('Loading Failed', 'Failed to load contacts data.');
-    
-    // Render empty state
     const contactsGrid = document.querySelector('.contacts-grid');
     if (contactsGrid) {
-      contactsGrid.innerHTML = '<div class="empty-state">Could not load contacts</div>';
+      contactsGrid.innerHTML = '<div class="error-state"><p>An unexpected error occurred. Please try again later.</p></div>';
     }
+    handleApiError(error, 'loading contacts data');
   }
 }
 
@@ -1540,34 +1531,14 @@ function createContactCard(contact) {
     </div>
     <div class="contact-card-body">
       <div class="contact-company">${company}</div>
-      <div class="contact-email">${email}</div>
+      <div class="contact-email">
+        ${email ? `<a href="mailto:${email}" class="email-link">${email}</a>` : ''}
+      </div>
       <div class="contact-phone">${phone}</div>
-    </div>
-    <div class="contact-card-footer">
-      <button class="btn btn-small btn-outline view-contact">View</button>
-      <button class="btn btn-small btn-primary contact-contact">Contact</button>
     </div>
   `;
   
-  // Add event listeners
-  const viewButton = card.querySelector('.view-contact');
-  if (viewButton) {
-    viewButton.addEventListener('click', function(e) {
-      e.stopPropagation();
-      openContactDetailModal(contact);
-    });
-  }
-  
-  const contactButton = card.querySelector('.contact-contact');
-  if (contactButton) {
-    contactButton.addEventListener('click', function(e) {
-      e.stopPropagation();
-      // Show contact options (email, phone, etc.)
-      showContactOptions(contact);
-    });
-  }
-  
-  // Make the entire card clickable
+  // Make the card clickable to view contact details
   card.addEventListener('click', function() {
     openContactDetailModal(contact);
   });
@@ -2008,25 +1979,23 @@ function showReminderNotification(reminder) {
 
 // Open contact detail modal
 function openContactDetailModal(contact, activeTab = null) {
-  // Get the modal
   const modal = document.getElementById('contact-detail-modal');
-  
   if (!modal) return;
   
-  // Format data for display
-  const contactName = contact.full_name || '';
+  // Get contact details from the contact object
+  const fullName = contact.full_name || '';
   const jobTitle = contact.job_title || '';
   const company = contact.company || '';
-  const initials = getInitialsFromName(contactName);
+  const email = contact.email || '';
+  const phone = contact.phone || '';
+  const linkedinUrl = contact.linkedin_url || '';
   
-  // Populate the modal with contact details
-  
-  // Set avatar and name
+  // Set contact avatar and name
   const avatar = modal.querySelector('.contact-avatar');
-  if (avatar) avatar.textContent = initials;
+  if (avatar) avatar.textContent = getInitialsFromName(fullName);
   
   const name = modal.querySelector('.contact-meta h4');
-  if (name) name.textContent = contactName;
+  if (name) name.textContent = fullName;
   
   const jobAndCompany = modal.querySelector('.contact-meta p');
   if (jobAndCompany) {
@@ -2082,31 +2051,65 @@ function openContactDetailModal(contact, activeTab = null) {
       // Close the detail modal
       closeModal('contact-detail-modal');
       
-      // Open the edit modal with this contact's data
-      const editModal = document.getElementById('new-contact-modal');
-      if (editModal) {
-        // Set form values
-        const form = editModal.querySelector('form');
-        if (form) {
-          form.reset();
-          form.elements['contact-id'].value = contact.id;
-          form.elements['contact-name'].value = contactName;
-          form.elements['contact-email'].value = contact.email || '';
-          form.elements['contact-phone'].value = contact.phone || '';
-          form.elements['contact-company'].value = company;
-          form.elements['contact-job-title'].value = jobTitle;
-          form.elements['contact-linkedin'].value = contact.linkedin_url || '';
-          form.elements['contact-notes'].value = contact.notes || '';
-        }
+      // Open the edit contact modal with this contact's data
+      openEditContactModal(contact);
+    };
+  }
+  
+  // Set up delete button
+  const deleteButton = modal.querySelector('.delete-contact-btn');
+  if (deleteButton) {
+    deleteButton.onclick = () => {
+      // Confirm before deleting
+      if (confirm(`Are you sure you want to delete ${contact.full_name}?`)) {
+        // Show loading state
+        deleteButton.disabled = true;
+        deleteButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Deleting...';
         
-        // Update modal title
-        const modalTitle = editModal.querySelector('.modal-title');
-        if (modalTitle) modalTitle.textContent = 'Edit Contact';
-        
-        // Show the modal
-        openModal('new-contact-modal');
+        // Call the API to delete the contact
+        window.electronAPI.deleteContact(contact.id)
+          .then(() => {
+            // Close the modal
+            closeModal('contact-detail-modal');
+            
+            // Reload contacts data
+            loadContactsData();
+            
+            // Show success message
+            showToast('Contact deleted successfully', 'success');
+          })
+          .catch(error => {
+            console.error('Error deleting contact:', error);
+            showToast('Failed to delete contact', 'error');
+            
+            // Reset button state
+            deleteButton.disabled = false;
+            deleteButton.innerHTML = '<i class="fas fa-trash"></i> Delete';
+          });
       }
     };
+  }
+  
+  // Set up email button
+  const emailButton = modal.querySelector('.contact-actions button:first-child');
+  if (emailButton && email) {
+    emailButton.onclick = () => {
+      window.location.href = `mailto:${email}`;
+    };
+    emailButton.style.display = 'inline-flex';
+  } else if (emailButton) {
+    emailButton.style.display = 'none';
+  }
+  
+  // Set up phone button
+  const phoneButton = modal.querySelector('.contact-actions button:nth-child(2)');
+  if (phoneButton && phone) {
+    phoneButton.onclick = () => {
+      window.location.href = `tel:${phone.replace(/[^0-9+]/g, '')}`;
+    };
+    phoneButton.style.display = 'inline-flex';
+  } else if (phoneButton) {
+    phoneButton.style.display = 'none';
   }
   
   // If activeTab is specified, activate that tab
@@ -2127,7 +2130,8 @@ function openContactDetailModal(contact, activeTab = null) {
       tabButton.classList.add('active');
       
       // Show the corresponding tab content
-      const tabContent = modal.querySelector(`.tab-content[data-tab="${activeTab}"]`);
+      const tabContentId = `${activeTab}-tab`;
+      const tabContent = modal.querySelector(`#${tabContentId}`);
       if (tabContent) {
         tabContent.classList.add('active');
       }
@@ -2341,3 +2345,236 @@ function loadContactAttachments(contactId) {
 }
 
 // ... more functions will be implemented later ... 
+
+// Show a toast notification
+function showToast(message, type = 'info') {
+  // Create toast container if it doesn't exist
+  let toastContainer = document.querySelector('.toast-container');
+  if (!toastContainer) {
+    toastContainer = document.createElement('div');
+    toastContainer.className = 'toast-container';
+    document.body.appendChild(toastContainer);
+  }
+  
+  // Create toast element
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  
+  // Add toast content
+  let icon = '';
+  switch (type) {
+    case 'success':
+      icon = '<i class="fas fa-check-circle"></i>';
+      break;
+    case 'error':
+      icon = '<i class="fas fa-exclamation-circle"></i>';
+      break;
+    case 'warning':
+      icon = '<i class="fas fa-exclamation-triangle"></i>';
+      break;
+    default:
+      icon = '<i class="fas fa-info-circle"></i>';
+  }
+  
+  toast.innerHTML = `
+    <div class="toast-content">
+      ${icon}
+      <span>${message}</span>
+    </div>
+    <button class="toast-close"><i class="fas fa-times"></i></button>
+  `;
+  
+  // Add close button functionality
+  const closeBtn = toast.querySelector('.toast-close');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      toast.classList.add('toast-hiding');
+      setTimeout(() => {
+        if (toastContainer.contains(toast)) {
+          toastContainer.removeChild(toast);
+        }
+      }, 300);
+    });
+  }
+  
+  // Add to container
+  toastContainer.appendChild(toast);
+  
+  // Auto-remove after 5 seconds
+  setTimeout(() => {
+    toast.classList.add('toast-hiding');
+    setTimeout(() => {
+      if (toastContainer.contains(toast)) {
+        toastContainer.removeChild(toast);
+      }
+    }, 300);
+  }, 5000);
+}
+
+// Function to open the edit contact modal
+function openEditContactModal(contact) {
+  // Get the modal
+  const modal = document.getElementById('edit-contact-modal');
+  if (!modal) {
+    console.error('Edit contact modal not found');
+    return;
+  }
+  
+  // Populate the form with contact data
+  const form = modal.querySelector('form');
+  if (form) {
+    // Set the contact ID in a hidden field
+    const idField = form.querySelector('#edit-contact-id');
+    if (idField) idField.value = contact.id;
+    
+    // Set other form fields
+    const nameField = form.querySelector('#edit-contact-name');
+    if (nameField) nameField.value = contact.full_name || '';
+    
+    const emailField = form.querySelector('#edit-contact-email');
+    if (emailField) emailField.value = contact.email || '';
+    
+    const phoneField = form.querySelector('#edit-contact-phone');
+    if (phoneField) phoneField.value = contact.phone || '';
+    
+    const companyField = form.querySelector('#edit-contact-company');
+    if (companyField) companyField.value = contact.company || '';
+    
+    const jobTitleField = form.querySelector('#edit-contact-job-title');
+    if (jobTitleField) jobTitleField.value = contact.job_title || '';
+    
+    const linkedinField = form.querySelector('#edit-contact-linkedin');
+    if (linkedinField) linkedinField.value = contact.linkedin_url || '';
+    
+    const notesField = form.querySelector('#edit-contact-notes');
+    if (notesField) notesField.value = contact.notes || '';
+  }
+  
+  // Set up form submission handler if not already set
+  if (!modal.dataset.handlerAttached) {
+    const form = modal.querySelector('form');
+    if (form) {
+      // Add event listener for the Cancel button
+      const cancelButton = form.querySelector('.close-modal');
+      if (cancelButton) {
+        cancelButton.addEventListener('click', function() {
+          closeModal('edit-contact-modal');
+        });
+      }
+      
+      // Add event listener for the close button in the header
+      const closeButton = modal.querySelector('.close-button');
+      if (closeButton) {
+        closeButton.addEventListener('click', function() {
+          closeModal('edit-contact-modal');
+        });
+      }
+      
+      form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        // Get form data
+        const formData = new FormData(form);
+        
+        // Create contact data object
+        const contactData = {
+          id: formData.get('edit-contact-id'),
+          full_name: formData.get('edit-contact-name'),
+          email: formData.get('edit-contact-email') || null,
+          phone: formData.get('edit-contact-phone') || null,
+          company: formData.get('edit-contact-company') || null,
+          job_title: formData.get('edit-contact-job-title') || null,
+          linkedin_url: formData.get('edit-contact-linkedin') || null,
+          notes: formData.get('edit-contact-notes') || null
+        };
+        
+        console.log('Updating contact:', contactData);
+        
+        // Show loading state
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (submitButton) {
+          submitButton.disabled = true;
+          submitButton.classList.add('loading');
+          submitButton.textContent = 'Saving...';
+        }
+        
+        try {
+          // Save the contact
+          if (window.electronAPI && typeof window.electronAPI.saveContact === 'function') {
+            const result = await window.electronAPI.saveContact(contactData);
+            
+            if (result.success) {
+              showToast('Contact updated successfully', 'success');
+              
+              // Close the modal
+              closeModal('edit-contact-modal');
+              
+              // Reload contacts to refresh the view
+              await loadContactsData();
+              
+              // If we have updated contact data in the result, use it to reopen the contact detail modal
+              if (result.data) {
+                openContactDetailModal(result.data);
+              } else {
+                // Otherwise, try to fetch the fresh contact data
+                try {
+                  const freshContact = await window.electronAPI.getContactById(contactData.id);
+                  if (freshContact && freshContact.success) {
+                    openContactDetailModal(freshContact.data);
+                  }
+                } catch (error) {
+                  console.error('Error fetching updated contact:', error);
+                }
+              }
+            } else {
+              showToast('Failed to update contact: ' + result.message, 'error');
+            }
+          } else {
+            // Fallback for browser testing
+            console.log('Browser mode - simulating contact update');
+            
+            // Update contact in local array
+            const index = contacts.findIndex(c => c.id === contactData.id);
+            if (index !== -1) {
+              contacts[index] = {...contacts[index], ...contactData, updated_at: new Date().toISOString()};
+            }
+            
+            showToast('Contact updated successfully (simulated)', 'success');
+            closeModal('edit-contact-modal');
+            
+            // Refresh the contacts view
+            renderContacts(contacts);
+            
+            // Reopen the contact detail modal with updated data
+            openContactDetailModal(contacts[index]);
+          }
+        } catch (error) {
+          console.error('Error updating contact:', error);
+          showToast('Failed to update contact: ' + error.message, 'error');
+        } finally {
+          // Reset button state
+          if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.classList.remove('loading');
+            submitButton.textContent = 'Save Contact';
+          }
+        }
+      });
+      
+      // Mark as handler attached
+      modal.dataset.handlerAttached = 'true';
+    }
+  } else {
+    // Even if the handler is already attached, make sure the submit button is reset
+    // This fixes the issue with the spinning wheel remaining visible
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.classList.remove('loading');
+      submitButton.textContent = 'Save Contact';
+    }
+  }
+  
+  // Show the modal
+  openModal('edit-contact-modal');
+}

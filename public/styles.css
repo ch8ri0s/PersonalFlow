@@ -1051,7 +1051,93 @@ select.form-control {
   }
 }
 
-/* Dark mode support (can be activated via settings) */
+/* Notification styles */
+.app-notification {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  min-width: 300px;
+  max-width: 400px;
+  background-color: var(--card-background);
+  color: var(--text-primary);
+  border-radius: var(--card-border-radius);
+  box-shadow: var(--card-box-shadow);
+  padding: 16px 20px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  animation: notificationFadeIn 0.3s;
+  transition: transform 0.3s, opacity 0.3s;
+}
+
+.app-notification.notification-error {
+  border-left: 4px solid var(--danger-color);
+}
+
+.app-notification.notification-success {
+  border-left: 4px solid var(--success-color);
+}
+
+.app-notification.notification-info {
+  border-left: 4px solid var(--accent-color);
+}
+
+.app-notification.notification-warning {
+  border-left: 4px solid var(--warning-color);
+}
+
+.notification-title {
+  font-weight: 600;
+  font-size: 16px;
+  margin-bottom: 4px;
+  padding-right: 24px;
+}
+
+.notification-message {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.notification-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: none;
+  border: none;
+  font-size: 18px;
+  cursor: pointer;
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  transition: background-color 0.2s;
+}
+
+.notification-close:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.notification-hide {
+  transform: translateX(110%);
+  opacity: 0;
+}
+
+@keyframes notificationFadeIn {
+  from {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+/* Improved dark mode styles */
 @media (prefers-color-scheme: dark) {
   body.dark-mode {
     --background-color: #1D2125;
@@ -1060,5 +1146,33 @@ select.form-control {
     --text-secondary: #B8C2CC;
     --text-muted: #8492A6;
     --border-color: #3E4C59;
+  }
+  
+  body.dark-mode .notification-close:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+  
+  body.dark-mode .btn-outline {
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  
+  body.dark-mode .search-input,
+  body.dark-mode .form-control {
+    background-color: rgba(0, 0, 0, 0.2);
+    border-color: var(--border-color);
+  }
+  
+  body.dark-mode .modal {
+    background-color: rgba(0, 0, 0, 0.7);
+  }
+  
+  body.dark-mode .app-header {
+    background-color: #1a2634;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+  
+  body.dark-mode .contact-card:hover,
+  body.dark-mode .dashboard-card:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   }
 } 

@@ -199,6 +199,19 @@ function setupEventListeners() {
   
   // Reminder buttons
   setupReminderButtons();
+  
+  // Listen for system color scheme changes
+  if (window.matchMedia) {
+    const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    
+    darkModeMediaQuery.addEventListener('change', (e) => {
+      // Only change if user hasn't explicitly set a preference
+      if (settings && settings.darkModeUserSet !== true) {
+        const darkModeOn = e.matches;
+        updateDarkMode(darkModeOn);
+      }
+    });
+  }
 }
 
 // Set up contact buttons
@@ -514,30 +527,66 @@ function setupDarkMode() {
   const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
   if (darkModeToggle) {
     darkModeToggle.addEventListener('change', function() {
-      if (this.checked) {
-        document.body.classList.add('dark-mode');
-        // Save setting
-        if (window.electronAPI) {
-          window.electronAPI.updateSetting('darkMode', true);
-        }
-      } else {
-        document.body.classList.remove('dark-mode');
-        // Save setting
-        if (window.electronAPI) {
-          window.electronAPI.updateSetting('darkMode', false);
-        }
-      }
+      const darkModeOn = this.checked;
+      updateDarkMode(darkModeOn, true); // true means user explicitly set it
     });
     
-    // Initialize dark mode based on settings
-    if (settings && settings.darkMode) {
-      darkModeToggle.checked = true;
-      document.body.classList.add('dark-mode');
-    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      // Or system preference if setting not available
-      darkModeToggle.checked = true;
-      document.body.classList.add('dark-mode');
+    // Initialize dark mode based on settings or system preference
+    initializeDarkMode(darkModeToggle);
+  }
+}
+
+// Initialize dark mode based on settings or system preference
+function initializeDarkMode(darkModeToggle) {
+  // First check if we have a saved setting
+  if (settings && settings.darkMode !== undefined) {
+    darkModeToggle.checked = settings.darkMode;
+    updateDarkMode(settings.darkMode);
+  } 
+  // If no saved setting, check system preference
+  else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    darkModeToggle.checked = true;
+    updateDarkMode(true);
+  }
+  // Default to light mode
+  else {
+    darkModeToggle.checked = false;
+    updateDarkMode(false);
+  }
+}
+
+// Update dark mode
+function updateDarkMode(darkModeOn, userSet = false) {
+  if (darkModeOn) {
+    document.body.classList.add('dark-mode');
+  } else {
+    document.body.classList.remove('dark-mode');
+  }
+  
+  // Save the setting
+  if (window.electronAPI) {
+    // Use the API to save the setting
+    window.electronAPI.updateSetting('darkMode', darkModeOn);
+    
+    // If user explicitly set it, save that info too
+    if (userSet) {
+      window.electronAPI.updateSetting('darkModeUserSet', true);
     }
+    
+    // Update local settings object
+    if (!settings) settings = {};
+    settings.darkMode = darkModeOn;
+    if (userSet) settings.darkModeUserSet = true;
+  } else {
+    // Fallback to localStorage if electronAPI is not available
+    localStorage.setItem('darkMode', darkModeOn ? 'true' : 'false');
+    if (userSet) localStorage.setItem('darkModeUserSet', 'true');
+  }
+  
+  // Update the toggle in settings if it exists and doesn't match current state
+  const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
+  if (darkModeToggle && darkModeToggle.checked !== darkModeOn) {
+    darkModeToggle.checked = darkModeOn;
   }
 }
 
@@ -593,17 +642,59 @@ function filterReminders(filterType) {
 function applySettings() {
   if (!settings) return;
   
-  // Apply dark mode
-  if (settings.darkMode) {
-    document.body.classList.add('dark-mode');
-    const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
-    if (darkModeToggle) {
-      darkModeToggle.checked = true;
-    }
+  // Apply dark mode if set
+  if (settings.darkMode !== undefined) {
+    updateDarkMode(settings.darkMode);
   }
   
   // Apply other settings
-  // ...
+  // Cloud sync setting
+  const cloudSyncToggle = document.querySelector('#settings .settings-group:nth-child(2) .setting-item:first-child input[type="checkbox"]');
+  if (cloudSyncToggle && settings.cloudSync !== undefined) {
+    cloudSyncToggle.checked = settings.cloudSync;
+  }
+  
+  // Background sync setting
+  const bgSyncToggle = document.querySelector('#settings .settings-group:nth-child(2) .setting-item:nth-child(2) input[type="checkbox"]');
+  if (bgSyncToggle && settings.backgroundSync !== undefined) {
+    bgSyncToggle.checked = settings.backgroundSync;
+  }
+  
+  // Sync frequency
+  const syncFrequency = document.querySelector('#sync-frequency');
+  if (syncFrequency && settings.syncFrequency) {
+    syncFrequency.value = settings.syncFrequency;
+  }
+  
+  // AI Features
+  const aiToggle = document.querySelector('#settings .settings-group:nth-child(3) .setting-item:first-child input[type="checkbox"]');
+  if (aiToggle && settings.useAI !== undefined) {
+    aiToggle.checked = settings.useAI;
+  }
+  
+  // AI Model
+  const aiModel = document.querySelector('#ai-model');
+  if (aiModel && settings.aiModel) {
+    aiModel.value = settings.aiModel;
+  }
+  
+  // API Key (just check if it exists, don't show the actual key)
+  const apiKey = document.querySelector('#api-key');
+  if (apiKey && settings.apiKey) {
+    apiKey.value = 'sk-*******************';
+  }
+  
+  // Encrypt Database
+  const encryptDbToggle = document.querySelector('#settings .settings-group:nth-child(4) .setting-item:first-child input[type="checkbox"]');
+  if (encryptDbToggle && settings.encryptDatabase !== undefined) {
+    encryptDbToggle.checked = settings.encryptDatabase;
+  }
+  
+  // Biometric Authentication
+  const biometricToggle = document.querySelector('#settings .settings-group:nth-child(4) .setting-item:nth-child(2) input[type="checkbox"]');
+  if (biometricToggle && settings.biometricAuth !== undefined) {
+    biometricToggle.checked = settings.biometricAuth;
+  }
 }
 
 // Update user UI
@@ -638,7 +729,29 @@ function showNotification(title, message) {
   }
   
   // Also show in-app notification
-  // ...
+  // Create a notification element
+  const notification = document.createElement('div');
+  notification.className = 'app-notification';
+  notification.innerHTML = `
+    <div class="notification-title">${title}</div>
+    <div class="notification-message">${message}</div>
+    <button class="notification-close">&times;</button>
+  `;
+  
+  // Add to document
+  document.body.appendChild(notification);
+  
+  // Add event listener to close button
+  notification.querySelector('.notification-close').addEventListener('click', () => {
+    notification.classList.add('notification-hide');
+    setTimeout(() => notification.remove(), 300);
+  });
+  
+  // Auto-hide after 5 seconds
+  setTimeout(() => {
+    notification.classList.add('notification-hide');
+    setTimeout(() => notification.remove(), 300);
+  }, 5000);
 }
 
 // Show error
@@ -646,7 +759,29 @@ function showError(title, message) {
   console.error(`${title}: ${message}`);
   
   // Show error notification
-  // ...
+  // Create an error notification element
+  const notification = document.createElement('div');
+  notification.className = 'app-notification notification-error';
+  notification.innerHTML = `
+    <div class="notification-title">${title}</div>
+    <div class="notification-message">${message}</div>
+    <button class="notification-close">&times;</button>
+  `;
+  
+  // Add to document
+  document.body.appendChild(notification);
+  
+  // Add event listener to close button
+  notification.querySelector('.notification-close').addEventListener('click', () => {
+    notification.classList.add('notification-hide');
+    setTimeout(() => notification.remove(), 300);
+  });
+  
+  // Auto-hide after 8 seconds (longer for errors)
+  setTimeout(() => {
+    notification.classList.add('notification-hide');
+    setTimeout(() => notification.remove(), 300);
+  }, 8000);
 }
 
 // Update dashboard metrics

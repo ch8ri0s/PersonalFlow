@@ -649,6 +649,7 @@ async function handleContactSubmit(form) {
         company: formData.get('contact-organization') || null,
         job_title: formData.get('contact-job-title') || null,
         linkedin_url: formData.get('contact-linkedin') || null,
+        profile_image_path: null, // Add missing field
         notes: formData.get('contact-notes') || null
       };
       

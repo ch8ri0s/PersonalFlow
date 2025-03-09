@@ -64,6 +64,7 @@ class ContactService {
         company: contactData.company ? (encrypted ? this.db.encrypt(contactData.company) : contactData.company) : null,
         job_title: contactData.job_title ? (encrypted ? this.db.encrypt(contactData.job_title) : contactData.job_title) : null,
         linkedin_url: contactData.linkedin_url || null,
+        profile_image_path: contactData.profile_image_path || null,
         notes: contactData.notes ? (encrypted ? this.db.encrypt(contactData.notes) : contactData.notes) : null,
         encrypted: encrypted,
         updated_at: now
@@ -76,8 +77,8 @@ class ContactService {
         await this.db.dbRun(
           `INSERT INTO contacts (
             id, full_name, email, phone, company, job_title, 
-            linkedin_url, notes, encrypted, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            linkedin_url, profile_image_path, notes, encrypted, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             contact.id,
             contact.full_name,
@@ -86,6 +87,7 @@ class ContactService {
             contact.company,
             contact.job_title,
             contact.linkedin_url,
+            contact.profile_image_path,
             contact.notes,
             contact.encrypted ? 1 : 0,
             contact.created_at,
@@ -105,6 +107,7 @@ class ContactService {
             company = ?,
             job_title = ?,
             linkedin_url = ?,
+            profile_image_path = ?,
             notes = ?,
             encrypted = ?,
             updated_at = ?
@@ -116,6 +119,7 @@ class ContactService {
             contact.company,
             contact.job_title,
             contact.linkedin_url,
+            contact.profile_image_path,
             contact.notes,
             contact.encrypted ? 1 : 0,
             contact.updated_at,

@@ -215,101 +215,187 @@
       </section>
     </main>
     
-    <!-- Contact Detail Modal -->
-    <div id="contactDetailModal" class="modal">
+    <!-- Modals -->
+    <div id="contactModal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h2 id="contactDetailName">Contact Name</h2>
-          <button class="close-button">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div class="contact-details">
-            <!-- Contact details will be populated here -->
-          </div>
-          <div class="contact-tabs">
-            <button class="tab active" data-tab="notes">Notes</button>
-            <button class="tab" data-tab="reminders">Reminders</button>
-            <button class="tab" data-tab="attachments">Attachments</button>
-          </div>
-          <div class="tab-content">
-            <div id="notesTab" class="tab-pane active">
-              <div class="notes-list">
-                <!-- Notes will be loaded here -->
-              </div>
-              <div class="add-note">
-                <textarea id="newNoteInput" placeholder="Add a note..."></textarea>
-                <button id="addNoteButton" class="btn btn-primary">Add Note</button>
-                <button id="summarizeNotesButton" class="btn btn-secondary">Summarize with AI</button>
-              </div>
-            </div>
-            <div id="remindersTab" class="tab-pane">
-              <div class="contact-reminders-list">
-                <!-- Reminders will be loaded here -->
-              </div>
-              <button id="addContactReminderButton" class="btn btn-primary">Add Reminder</button>
-            </div>
-            <div id="attachmentsTab" class="tab-pane">
-              <div class="attachments-list">
-                <!-- Attachments will be loaded here -->
-              </div>
-              <div class="add-attachment">
-                <button id="addAttachmentButton" class="btn btn-primary">Add Attachment</button>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button id="editContactButton" class="btn btn-secondary">Edit Contact</button>
-          <button id="linkedInEnrichButton" class="btn btn-secondary">LinkedIn Enrich</button>
-          <button id="generateEmailButton" class="btn btn-secondary">Generate Email</button>
-          <button id="deleteContactButton" class="btn btn-danger">Delete</button>
-        </div>
-      </div>
-    </div>
-    
-    <!-- Add/Edit Contact Modal -->
-    <div id="editContactModal" class="modal">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 id="editContactTitle">Add Contact</h2>
-          <button class="close-button">&times;</button>
+          <h3 id="contactModalTitle">Add Contact</h3>
+          <button class="close-button" id="closeContactModal">&times;</button>
         </div>
         <div class="modal-body">
           <form id="contactForm">
             <input type="hidden" id="contactId">
             <div class="form-group">
-              <label for="fullName">Full Name*</label>
-              <input type="text" id="fullName" class="form-control" required>
+              <label for="firstName">First Name</label>
+              <input type="text" id="firstName" name="firstName" required>
+            </div>
+            <div class="form-group">
+              <label for="lastName">Last Name</label>
+              <input type="text" id="lastName" name="lastName" required>
             </div>
             <div class="form-group">
               <label for="email">Email</label>
-              <input type="email" id="email" class="form-control">
+              <input type="email" id="email" name="email">
             </div>
             <div class="form-group">
               <label for="phone">Phone</label>
-              <input type="tel" id="phone" class="form-control">
+              <input type="tel" id="phone" name="phone">
             </div>
             <div class="form-group">
               <label for="company">Company</label>
-              <input type="text" id="company" class="form-control">
+              <input type="text" id="company" name="company">
             </div>
             <div class="form-group">
               <label for="jobTitle">Job Title</label>
-              <input type="text" id="jobTitle" class="form-control">
+              <input type="text" id="jobTitle" name="jobTitle">
             </div>
             <div class="form-group">
               <label for="linkedInUrl">LinkedIn URL</label>
-              <input type="url" id="linkedInUrl" class="form-control">
+              <input type="url" id="linkedInUrl" name="linkedInUrl">
             </div>
             <div class="form-group">
               <label for="notes">Notes</label>
-              <textarea id="notes" class="form-control"></textarea>
+              <textarea id="notes" name="notes" rows="4"></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="cancelContactForm">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="saveContactForm">Save</button>
             </div>
           </form>
         </div>
-        <div class="modal-footer">
-          <button id="saveContactButton" class="btn btn-primary">Save Contact</button>
-          <button class="btn btn-secondary cancel-button">Cancel</button>
+      </div>
+    </div>
+
+    <div id="contactDetailModal" class="modal">
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <h3 id="contactDetailName">Contact Details</h3>
+          <button class="close-button" id="closeContactDetailModal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="contact-detail-container">
+            <div class="contact-profile">
+              <div class="contact-avatar" id="contactDetailAvatar"></div>
+              <div class="contact-meta">
+                <h4 id="contactDetailTitle"></h4>
+                <p id="contactDetailCompany"></p>
+              </div>
+              <div class="contact-actions">
+                <button class="btn btn-primary" id="editContactButton">Edit</button>
+                <button class="btn btn-outline" id="enrichContactButton">Enrich from LinkedIn</button>
+              </div>
+            </div>
+            
+            <div class="contact-info-grid">
+              <div class="info-item">
+                <span class="info-label">Email</span>
+                <span class="info-value" id="contactDetailEmail"></span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">Phone</span>
+                <span class="info-value" id="contactDetailPhone"></span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">LinkedIn</span>
+                <a class="info-value" id="contactDetailLinkedIn" href="#" target="_blank"></a>
+              </div>
+            </div>
+            
+            <div class="contact-tabs">
+              <div class="tab-header">
+                <button class="tab-button active" data-tab="notes">Notes</button>
+                <button class="tab-button" data-tab="reminders">Reminders</button>
+                <button class="tab-button" data-tab="attachments">Attachments</button>
+              </div>
+              
+              <div class="tab-content active" id="notesTab">
+                <div class="tab-actions">
+                  <button class="btn btn-small" id="addNoteButton">Add Note</button>
+                  <button class="btn btn-small btn-outline" id="summarizeNotesButton">Summarize Notes</button>
+                </div>
+                <div class="notes-list" id="contactNotesList">
+                  <!-- Notes will be added here -->
+                  <div class="empty-state">No notes yet</div>
+                </div>
+              </div>
+              
+              <div class="tab-content" id="remindersTab">
+                <div class="tab-actions">
+                  <button class="btn btn-small" id="addReminderButton">Add Reminder</button>
+                </div>
+                <div class="reminders-list" id="contactRemindersList">
+                  <!-- Reminders will be added here -->
+                  <div class="empty-state">No reminders yet</div>
+                </div>
+              </div>
+              
+              <div class="tab-content" id="attachmentsTab">
+                <div class="tab-actions">
+                  <button class="btn btn-small" id="addAttachmentButton">Add Attachment</button>
+                </div>
+                <div class="attachments-list" id="contactAttachmentsList">
+                  <!-- Attachments will be added here -->
+                  <div class="empty-state">No attachments yet</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Note Modal -->
+    <div id="noteModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="noteModalTitle">Add Note</h3>
+          <button class="close-button" id="closeNoteModal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <form id="noteForm">
+            <input type="hidden" id="noteId">
+            <input type="hidden" id="noteContactId">
+            <div class="form-group">
+              <label for="noteContent">Note</label>
+              <textarea id="noteContent" name="noteContent" rows="6" required></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="cancelNoteForm">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="saveNoteForm">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reminder Modal -->
+    <div id="reminderModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="reminderModalTitle">Add Reminder</h3>
+          <button class="close-button" id="closeReminderModal">&times;</button>
+        </div>
+        <div class="modal-body">
+          <form id="reminderForm">
+            <input type="hidden" id="reminderId">
+            <input type="hidden" id="reminderContactId">
+            <div class="form-group">
+              <label for="reminderTitle">Title</label>
+              <input type="text" id="reminderTitle" name="reminderTitle" required>
+            </div>
+            <div class="form-group">
+              <label for="reminderDescription">Description</label>
+              <textarea id="reminderDescription" name="reminderDescription" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="reminderDueDate">Due Date</label>
+              <input type="datetime-local" id="reminderDueDate" name="reminderDueDate" required>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="cancelReminderForm">Cancel</button>
+              <button type="submit" class="btn btn-primary" id="saveReminderForm">Save</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>

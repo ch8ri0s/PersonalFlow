@@ -358,14 +358,32 @@ class DatabaseService {
   async addToSyncLog(operation, entityType, entityId) {
     try {
       const id = crypto.randomUUID();
+      
+      // Using direct SQL construction to avoid parameter counting issues
+      const escapedOperation = this.sqlEscape(operation);
+      const escapedEntityType = this.sqlEscape(entityType);
+      const escapedEntityId = this.sqlEscape(entityId);
+      
       await this.dbRun(`
         INSERT INTO sync_log (id, operation, entity_type, entity_id, timestamp, synced)
-        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, FALSE)
-      `, [id, operation, entityType, entityId]);
+        VALUES ('${id}', '${escapedOperation}', '${escapedEntityType}', '${escapedEntityId}', CURRENT_TIMESTAMP, FALSE)
+      `);
+      
+      console.log(`Added to sync log: ${operation} ${entityType} ${entityId}`);
     } catch (error) {
       console.error('Error adding to sync log:', error);
       // Don't throw here to prevent disrupting the main operation
     }
+  }
+  
+  /**
+   * Helper method to escape SQL string values
+   * @param {string} str - String to escape
+   * @returns {string} - Escaped string
+   */
+  sqlEscape(str) {
+    if (!str) return '';
+    return String(str).replace(/'/g, "''");
   }
 
   /**

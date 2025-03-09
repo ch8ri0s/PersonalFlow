@@ -59,6 +59,26 @@ class ContactService {
       const contactId = contactData.id || crypto.randomUUID();
       const now = new Date().toISOString();
       
+      // Encrypt sensitive fields
+      console.log('Encrypting contact data...');
+      const encryptedFullName = this.db.encrypt(contactData.full_name);
+      const encryptedEmail = contactData.email ? this.db.encrypt(contactData.email) : null;
+      const encryptedPhone = contactData.phone ? this.db.encrypt(contactData.phone) : null;
+      const encryptedCompany = contactData.company ? this.db.encrypt(contactData.company) : null;
+      const encryptedJobTitle = contactData.job_title ? this.db.encrypt(contactData.job_title) : null;
+      const encryptedNotes = contactData.notes ? this.db.encrypt(contactData.notes) : null;
+      
+      // Use SQL escaping for all values, including encrypted ones
+      const escapedId = this.sqlEscape(contactId);
+      const escapedFullName = this.sqlEscape(encryptedFullName);
+      const escapedEmail = encryptedEmail ? this.sqlEscape(encryptedEmail) : null;
+      const escapedPhone = encryptedPhone ? this.sqlEscape(encryptedPhone) : null;
+      const escapedCompany = encryptedCompany ? this.sqlEscape(encryptedCompany) : null;
+      const escapedJobTitle = encryptedJobTitle ? this.sqlEscape(encryptedJobTitle) : null;
+      const escapedLinkedIn = contactData.linkedin_url ? this.sqlEscape(contactData.linkedin_url) : null;
+      const escapedProfileImage = contactData.profile_image_path ? this.sqlEscape(contactData.profile_image_path) : null;
+      const escapedNotes = encryptedNotes ? this.sqlEscape(encryptedNotes) : null;
+      
       // Simpler approach - create direct SQL strings without separate parameter arrays
       // This avoids parameter counting issues with DuckDB
       
@@ -83,15 +103,15 @@ class ContactService {
             updated_at
           ) 
           VALUES (
-            '${contactId}',
-            '${this.sqlEscape(contactData.full_name)}',
-            ${contactData.email ? `'${this.sqlEscape(contactData.email)}'` : 'NULL'},
-            ${contactData.phone ? `'${this.sqlEscape(contactData.phone)}'` : 'NULL'},
-            ${contactData.company ? `'${this.sqlEscape(contactData.company)}'` : 'NULL'},
-            ${contactData.job_title ? `'${this.sqlEscape(contactData.job_title)}'` : 'NULL'},
-            ${contactData.linkedin_url ? `'${this.sqlEscape(contactData.linkedin_url)}'` : 'NULL'},
-            ${contactData.profile_image_path ? `'${this.sqlEscape(contactData.profile_image_path)}'` : 'NULL'},
-            ${contactData.notes ? `'${this.sqlEscape(contactData.notes)}'` : 'NULL'},
+            '${escapedId}',
+            '${escapedFullName}',
+            ${escapedEmail ? `'${escapedEmail}'` : 'NULL'},
+            ${escapedPhone ? `'${escapedPhone}'` : 'NULL'},
+            ${escapedCompany ? `'${escapedCompany}'` : 'NULL'},
+            ${escapedJobTitle ? `'${escapedJobTitle}'` : 'NULL'},
+            ${escapedLinkedIn ? `'${escapedLinkedIn}'` : 'NULL'},
+            ${escapedProfileImage ? `'${escapedProfileImage}'` : 'NULL'},
+            ${escapedNotes ? `'${escapedNotes}'` : 'NULL'},
             1,
             '${now}',
             '${now}'
@@ -107,17 +127,17 @@ class ContactService {
         // Direct SQL update - parameters are directly inserted to avoid parameter count issues
         await this.db.dbRun(`
           UPDATE contacts SET
-            full_name = '${this.sqlEscape(contactData.full_name)}',
-            email = ${contactData.email ? `'${this.sqlEscape(contactData.email)}'` : 'NULL'},
-            phone = ${contactData.phone ? `'${this.sqlEscape(contactData.phone)}'` : 'NULL'},
-            company = ${contactData.company ? `'${this.sqlEscape(contactData.company)}'` : 'NULL'},
-            job_title = ${contactData.job_title ? `'${this.sqlEscape(contactData.job_title)}'` : 'NULL'},
-            linkedin_url = ${contactData.linkedin_url ? `'${this.sqlEscape(contactData.linkedin_url)}'` : 'NULL'},
-            profile_image_path = ${contactData.profile_image_path ? `'${this.sqlEscape(contactData.profile_image_path)}'` : 'NULL'},
-            notes = ${contactData.notes ? `'${this.sqlEscape(contactData.notes)}'` : 'NULL'},
+            full_name = '${escapedFullName}',
+            email = ${escapedEmail ? `'${escapedEmail}'` : 'NULL'},
+            phone = ${escapedPhone ? `'${escapedPhone}'` : 'NULL'},
+            company = ${escapedCompany ? `'${escapedCompany}'` : 'NULL'},
+            job_title = ${escapedJobTitle ? `'${escapedJobTitle}'` : 'NULL'},
+            linkedin_url = ${escapedLinkedIn ? `'${escapedLinkedIn}'` : 'NULL'},
+            profile_image_path = ${escapedProfileImage ? `'${escapedProfileImage}'` : 'NULL'},
+            notes = ${escapedNotes ? `'${escapedNotes}'` : 'NULL'},
             encrypted = 1,
             updated_at = '${now}'
-          WHERE id = '${contactId}'
+          WHERE id = '${escapedId}'
         `);
         
         // Add to sync log

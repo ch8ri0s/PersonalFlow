@@ -56,10 +56,10 @@ function checkAndApplyDarkMode() {
   // First check localStorage (fallback for when electronAPI isn't available)
   const storedDarkMode = localStorage.getItem('darkMode');
   
-  if (storedDarkMode === 'true') {
+  if (storedDarkMode === 'true' || storedDarkMode === true) {
     applyDarkMode(true);
     return;
-  } else if (storedDarkMode === 'false') {
+  } else if (storedDarkMode === 'false' || storedDarkMode === false) {
     applyDarkMode(false);
     return;
   }
@@ -77,18 +77,22 @@ function applyDarkMode(enable) {
   if (enable) {
     document.body.classList.add('dark-mode');
     isDarkMode = true;
+    
     // Update the moon icon to sun if it exists
-    const darkModeIcon = document.querySelector('#quickDarkModeToggle i');
-    if (darkModeIcon) {
-      darkModeIcon.className = 'fas fa-sun';
+    const quickToggleIcon = document.querySelector('#quickDarkModeToggle i');
+    if (quickToggleIcon) {
+      quickToggleIcon.classList.remove('fa-moon');
+      quickToggleIcon.classList.add('fa-sun');
     }
   } else {
     document.body.classList.remove('dark-mode');
     isDarkMode = false;
+    
     // Update the sun icon to moon if it exists
-    const darkModeIcon = document.querySelector('#quickDarkModeToggle i');
-    if (darkModeIcon) {
-      darkModeIcon.className = 'fas fa-moon';
+    const quickToggleIcon = document.querySelector('#quickDarkModeToggle i');
+    if (quickToggleIcon) {
+      quickToggleIcon.classList.remove('fa-sun');
+      quickToggleIcon.classList.add('fa-moon');
     }
   }
 }
@@ -789,7 +793,7 @@ function updateDarkMode(darkModeOn, userSet = false) {
   applyDarkMode(darkModeOn);
   
   // Save the setting
-  if (window.electronAPI) {
+  if (window.electronAPI && typeof window.electronAPI.updateSetting === 'function') {
     // Use the API to save the setting
     window.electronAPI.updateSetting('darkMode', darkModeOn);
     
@@ -797,20 +801,19 @@ function updateDarkMode(darkModeOn, userSet = false) {
     if (userSet) {
       window.electronAPI.updateSetting('darkModeUserSet', true);
     }
-    
-    // Update local settings object
-    if (!settings) settings = {};
-    settings.darkMode = darkModeOn;
-    if (userSet) settings.darkModeUserSet = true;
   } else {
-    // Fallback to localStorage if electronAPI is not available
+    // Fallback to localStorage when electronAPI is not available
     localStorage.setItem('darkMode', darkModeOn ? 'true' : 'false');
-    if (userSet) localStorage.setItem('darkModeUserSet', 'true');
+    
+    // If user explicitly set it, save that info too
+    if (userSet) {
+      localStorage.setItem('darkModeUserSet', 'true');
+    }
   }
   
-  // Update the settings toggle checkbox if it exists
+  // Update checkbox if it exists
   const darkModeToggle = document.getElementById('darkModeToggle');
-  if (darkModeToggle && darkModeToggle.checked !== darkModeOn) {
+  if (darkModeToggle) {
     darkModeToggle.checked = darkModeOn;
   }
 }

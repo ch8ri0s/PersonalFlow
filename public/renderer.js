@@ -622,12 +622,16 @@ function closeModal(modalId) {
 
 // Handle contact form submission
 async function handleContactSubmit(form) {
+  // Define variables outside try block to ensure they're available in finally
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let originalBtnText = submitBtn ? submitBtn.innerHTML : 'Save'; 
+  
   try {
     // Show loading state
-    const submitBtn = form.querySelector('button[type="submit"]');
-    const originalBtnText = submitBtn.innerHTML;
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    }
     
     // Different handling based on entity type
     if (currentEntityType === 'contact') {
@@ -768,7 +772,6 @@ async function handleContactSubmit(form) {
     showError('Submission Error', 'There was an error processing your submission.');
   } finally {
     // Restore button state
-    const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalBtnText || 'Save';
@@ -778,12 +781,16 @@ async function handleContactSubmit(form) {
 
 // Handle reminder form submission
 async function handleReminderSubmit(form) {
+  // Define variables outside try block to ensure they're available in finally
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let originalBtnText = submitBtn ? submitBtn.innerHTML : 'Save';
+  
   try {
     // Show loading state
-    const submitBtn = form.querySelector('button[type="submit"]');
-    const originalBtnText = submitBtn.innerHTML;
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    }
     
     const formData = new FormData(form);
     
@@ -867,7 +874,6 @@ async function handleReminderSubmit(form) {
     showError('Submission Error', 'There was an error processing your reminder submission.');
   } finally {
     // Restore button state
-    const submitBtn = form.querySelector('button[type="submit"]');
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalBtnText || 'Save';

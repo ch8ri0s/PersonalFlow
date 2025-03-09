@@ -30,9 +30,27 @@ class DatabaseService {
       this.db = new duckdb.Database(this.dbPath);
       
       // Convert callback-based API to promises
-      this.dbRun = promisify(this.db.run.bind(this.db));
+      const originalDbRun = promisify(this.db.run.bind(this.db));
       this.dbAll = promisify(this.db.all.bind(this.db));
       this.dbGet = promisify(this.db.get.bind(this.db));
+      
+      // Create a wrapper for dbRun that includes logging
+      this.dbRun = async (sql, params = []) => {
+        try {
+          console.log('DatabaseService.dbRun - Executing SQL:', sql);
+          console.log('DatabaseService.dbRun - With parameters:', params.map(p => 
+            typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
+          ));
+          return await originalDbRun(sql, params);
+        } catch (error) {
+          console.error('DatabaseService.dbRun - Error executing SQL:', error);
+          console.error('DatabaseService.dbRun - SQL was:', sql);
+          console.error('DatabaseService.dbRun - Parameters were:', params.map(p => 
+            typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
+          ));
+          throw error;
+        }
+      };
       
       // Initialize the database schema
       await this.initializeSchema();

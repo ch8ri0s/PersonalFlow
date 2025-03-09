@@ -55,6 +55,8 @@ class ContactService {
       const now = new Date().toISOString();
       const encrypted = contactData.encrypt !== false; // Default to true
       
+      console.log('ContactService.saveContact - Input data:', JSON.stringify(contactData));
+      
       // Prepare contact data
       const contact = {
         id: contactId,
@@ -70,9 +72,39 @@ class ContactService {
         updated_at: now
       };
       
+      console.log('ContactService.saveContact - Prepared contact:', {
+        id: contactId,
+        full_name: contactData.full_name, // Show unencrypted value for debugging
+        email: contactData.email || null,
+        phone: contactData.phone || null,
+        company: contactData.company || null,
+        job_title: contactData.job_title || null,
+        linkedin_url: contactData.linkedin_url || null,
+        profile_image_path: contactData.profile_image_path || null,
+        notes: contactData.notes ? 'has notes' : null, // Don't log full notes
+        encrypted: encrypted,
+        updated_at: now,
+        created_at: isNewContact ? now : undefined
+      });
+      
       if (isNewContact) {
         // Insert new contact
         contact.created_at = now;
+        
+        console.log('ContactService.saveContact - INSERT query parameters:', [
+          contact.id,
+          typeof contact.full_name,
+          typeof contact.email,
+          typeof contact.phone,
+          typeof contact.company,
+          typeof contact.job_title,
+          typeof contact.linkedin_url,
+          typeof contact.profile_image_path,
+          typeof contact.notes,
+          contact.encrypted ? 1 : 0,
+          typeof contact.created_at,
+          typeof contact.updated_at
+        ]);
         
         await this.db.dbRun(
           `INSERT INTO contacts (
@@ -99,6 +131,20 @@ class ContactService {
         await this.db.addToSyncLog('INSERT', 'contact', contact.id);
       } else {
         // Update existing contact
+        console.log('ContactService.saveContact - UPDATE query parameters:', [
+          typeof contact.full_name,
+          typeof contact.email,
+          typeof contact.phone,
+          typeof contact.company,
+          typeof contact.job_title,
+          typeof contact.linkedin_url,
+          typeof contact.profile_image_path,
+          typeof contact.notes,
+          contact.encrypted ? 1 : 0,
+          typeof contact.updated_at,
+          contact.id
+        ]);
+        
         await this.db.dbRun(
           `UPDATE contacts SET
             full_name = ?,
@@ -141,6 +187,11 @@ class ContactService {
       return this.getContact(contact.id);
     } catch (error) {
       console.error('Error saving contact:', error);
+      console.error('Contact data that caused the error:', JSON.stringify({
+        ...contactData,
+        // Don't log the actual notes content for privacy
+        notes: contactData.notes ? '(notes content omitted)' : null
+      }));
       throw error;
     }
   }

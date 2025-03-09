@@ -38,16 +38,33 @@ class DatabaseService {
       this.dbRun = async (sql, params = []) => {
         try {
           console.log('DatabaseService.dbRun - Executing SQL:', sql);
-          console.log('DatabaseService.dbRun - With parameters:', params.map(p => 
-            typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
-          ));
-          return await originalDbRun(sql, params);
+          
+          // Check if we have parameters
+          if (params && params.length > 0) {
+            console.log('DatabaseService.dbRun - With parameters:', params.map(p => 
+              typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
+            ));
+            return await originalDbRun(sql, params);
+          } else {
+            // For DDL statements like CREATE TABLE, don't pass parameters array
+            console.log('DatabaseService.dbRun - No parameters provided');
+            return await new Promise((resolve, reject) => {
+              this.db.run(sql, function(err) {
+                if (err) reject(err);
+                else resolve(this);
+              });
+            });
+          }
         } catch (error) {
           console.error('DatabaseService.dbRun - Error executing SQL:', error);
           console.error('DatabaseService.dbRun - SQL was:', sql);
-          console.error('DatabaseService.dbRun - Parameters were:', params.map(p => 
-            typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
-          ));
+          if (params && params.length > 0) {
+            console.error('DatabaseService.dbRun - Parameters were:', params.map(p => 
+              typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
+            ));
+          } else {
+            console.error('DatabaseService.dbRun - Parameters were: []');
+          }
           throw error;
         }
       };

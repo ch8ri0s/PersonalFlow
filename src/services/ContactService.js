@@ -49,6 +49,11 @@ class ContactService {
    */
   async saveContact(contactData) {
     try {
+      // Validate required fields
+      if (!contactData || !contactData.full_name) {
+        throw new Error('Contact name is required');
+      }
+      
       // Generate ID if not provided (new contact)
       const isNewContact = !contactData.id;
       const contactId = contactData.id || crypto.randomUUID();
@@ -68,7 +73,7 @@ class ContactService {
         linkedin_url: contactData.linkedin_url || null,
         profile_image_path: contactData.profile_image_path || null,
         notes: contactData.notes ? (encrypted ? this.db.encrypt(contactData.notes) : contactData.notes) : null,
-        encrypted: encrypted,
+        encrypted: encrypted ? 1 : 0, // Ensure boolean is converted to integer for DuckDB
         updated_at: now
       };
       
@@ -82,7 +87,7 @@ class ContactService {
         linkedin_url: contactData.linkedin_url || null,
         profile_image_path: contactData.profile_image_path || null,
         notes: contactData.notes ? 'has notes' : null, // Don't log full notes
-        encrypted: encrypted,
+        encrypted: encrypted ? 1 : 0,
         updated_at: now,
         created_at: isNewContact ? now : undefined
       });
@@ -91,40 +96,31 @@ class ContactService {
         // Insert new contact
         contact.created_at = now;
         
-        console.log('ContactService.saveContact - INSERT query parameters:', [
+        // Prepare parameter array
+        const insertParams = [
           contact.id,
-          typeof contact.full_name,
-          typeof contact.email,
-          typeof contact.phone,
-          typeof contact.company,
-          typeof contact.job_title,
-          typeof contact.linkedin_url,
-          typeof contact.profile_image_path,
-          typeof contact.notes,
-          contact.encrypted ? 1 : 0,
-          typeof contact.created_at,
-          typeof contact.updated_at
-        ]);
+          contact.full_name,
+          contact.email,
+          contact.phone,
+          contact.company,
+          contact.job_title,
+          contact.linkedin_url,
+          contact.profile_image_path,
+          contact.notes,
+          contact.encrypted,
+          contact.created_at,
+          contact.updated_at
+        ];
+        
+        console.log('ContactService.saveContact - INSERT query with', insertParams.length, 'parameters:', 
+          insertParams.map((param, index) => `Param ${index+1}: ${param === null ? 'NULL' : (typeof param)}`));
         
         await this.db.dbRun(
           `INSERT INTO contacts (
             id, full_name, email, phone, company, job_title, 
             linkedin_url, profile_image_path, notes, encrypted, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            contact.id,
-            contact.full_name,
-            contact.email,
-            contact.phone,
-            contact.company,
-            contact.job_title,
-            contact.linkedin_url,
-            contact.profile_image_path,
-            contact.notes,
-            contact.encrypted ? 1 : 0,
-            contact.created_at,
-            contact.updated_at
-          ]
+          insertParams
         );
         
         // Add to sync log
@@ -145,6 +141,24 @@ class ContactService {
           contact.id
         ]);
         
+        // Prepare parameter array
+        const updateParams = [
+          contact.full_name,
+          contact.email,
+          contact.phone,
+          contact.company,
+          contact.job_title,
+          contact.linkedin_url,
+          contact.profile_image_path,
+          contact.notes,
+          contact.encrypted,
+          contact.updated_at,
+          contact.id
+        ];
+        
+        console.log('ContactService.saveContact - UPDATE query with', updateParams.length, 'parameters:', 
+          updateParams.map((param, index) => `Param ${index+1}: ${param === null ? 'NULL' : (typeof param)}`));
+        
         await this.db.dbRun(
           `UPDATE contacts SET
             full_name = ?,
@@ -158,19 +172,7 @@ class ContactService {
             encrypted = ?,
             updated_at = ?
           WHERE id = ?`,
-          [
-            contact.full_name,
-            contact.email,
-            contact.phone,
-            contact.company,
-            contact.job_title,
-            contact.linkedin_url,
-            contact.profile_image_path,
-            contact.notes,
-            contact.encrypted ? 1 : 0,
-            contact.updated_at,
-            contact.id
-          ]
+          updateParams
         );
         
         // Add to sync log

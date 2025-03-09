@@ -1,0 +1,347 @@
+const duckdb = require('duckdb');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { promisify } = require('util');
+
+/**
+ * DatabaseService handles all database operations with encryption
+ */
+class DatabaseService {
+  constructor(dbPath, encryptionKeyPath) {
+    this.dbPath = dbPath;
+    this.encryptionKeyPath = encryptionKeyPath;
+    this.db = null;
+    this.encryptionKey = null;
+    
+    // Initialize the database
+    this.initialize();
+  }
+
+  /**
+   * Initialize the database connection and ensure tables exist
+   */
+  async initialize() {
+    try {
+      // Load or generate encryption key
+      this.encryptionKey = this.loadOrGenerateEncryptionKey();
+      
+      // Create a new database connection
+      this.db = new duckdb.Database(this.dbPath);
+      
+      // Convert callback-based API to promises
+      this.dbRun = promisify(this.db.run.bind(this.db));
+      this.dbAll = promisify(this.db.all.bind(this.db));
+      this.dbGet = promisify(this.db.get.bind(this.db));
+      
+      // Initialize the database schema
+      await this.initializeSchema();
+      
+      console.log('Database initialized successfully');
+    } catch (error) {
+      console.error('Error initializing database:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Load existing encryption key or generate a new one
+   */
+  loadOrGenerateEncryptionKey() {
+    try {
+      // Check if key file exists
+      if (fs.existsSync(this.encryptionKeyPath)) {
+        // Load existing key
+        return fs.readFileSync(this.encryptionKeyPath);
+      } else {
+        // Generate a new key (32 bytes for AES-256)
+        const key = crypto.randomBytes(32);
+        
+        // Save the key to disk
+        fs.writeFileSync(this.encryptionKeyPath, key, { mode: 0o600 }); // Restricted permissions
+        
+        return key;
+      }
+    } catch (error) {
+      console.error('Error managing encryption key:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Initialize the database schema if it doesn't exist
+   */
+  async initializeSchema() {
+    try {
+      // Create contacts table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS contacts (
+          id VARCHAR PRIMARY KEY,
+          full_name VARCHAR NOT NULL,
+          email VARCHAR,
+          phone VARCHAR,
+          company VARCHAR,
+          job_title VARCHAR,
+          linkedin_url VARCHAR,
+          profile_image_path VARCHAR,
+          notes TEXT,
+          encrypted BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      
+      // Create notes table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS notes (
+          id VARCHAR PRIMARY KEY,
+          contact_id VARCHAR NOT NULL,
+          content TEXT,
+          encrypted BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+        )
+      `);
+      
+      // Create attachments table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS attachments (
+          id VARCHAR PRIMARY KEY,
+          contact_id VARCHAR NOT NULL,
+          file_name VARCHAR NOT NULL,
+          file_path VARCHAR NOT NULL,
+          file_type VARCHAR,
+          file_size INTEGER,
+          encrypted BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+        )
+      `);
+      
+      // Create reminders table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS reminders (
+          id VARCHAR PRIMARY KEY,
+          contact_id VARCHAR NOT NULL,
+          title VARCHAR NOT NULL,
+          description TEXT,
+          due_date TIMESTAMP NOT NULL,
+          completed BOOLEAN DEFAULT FALSE,
+          encrypted BOOLEAN DEFAULT TRUE,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+        )
+      `);
+      
+      // Create settings table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS settings (
+          key VARCHAR PRIMARY KEY,
+          value TEXT,
+          encrypted BOOLEAN DEFAULT FALSE,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      
+      // Create sync_log table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS sync_log (
+          id VARCHAR PRIMARY KEY,
+          operation VARCHAR NOT NULL,
+          entity_type VARCHAR NOT NULL,
+          entity_id VARCHAR NOT NULL,
+          timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          synced BOOLEAN DEFAULT FALSE
+        )
+      `);
+    } catch (error) {
+      console.error('Error initializing schema:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Encrypt data using the encryption key
+   * @param {string|object} data - Data to encrypt
+   * @returns {string} - Encrypted data as base64 string
+   */
+  encrypt(data) {
+    try {
+      // Convert objects to JSON strings
+      if (typeof data === 'object') {
+        data = JSON.stringify(data);
+      }
+      
+      // Generate a random initialization vector
+      const iv = crypto.randomBytes(16);
+      
+      // Create a cipher using AES-256-CBC with the key and IV
+      const cipher = crypto.createCipheriv('aes-256-cbc', this.encryptionKey, iv);
+      
+      // Encrypt the data
+      let encrypted = cipher.update(data, 'utf8', 'base64');
+      encrypted += cipher.final('base64');
+      
+      // Prepend the IV to the encrypted data (IV is needed for decryption)
+      return iv.toString('hex') + ':' + encrypted;
+    } catch (error) {
+      console.error('Encryption error:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Decrypt data using the encryption key
+   * @param {string} encryptedData - Encrypted data with IV
+   * @returns {string|object} - Decrypted data
+   */
+  decrypt(encryptedData) {
+    try {
+      // Split the IV from the encrypted data
+      const parts = encryptedData.split(':');
+      const iv = Buffer.from(parts[0], 'hex');
+      const encrypted = parts[1];
+      
+      // Create a decipher using AES-256-CBC with the key and IV
+      const decipher = crypto.createDecipheriv('aes-256-cbc', this.encryptionKey, iv);
+      
+      // Decrypt the data
+      let decrypted = decipher.update(encrypted, 'base64', 'utf8');
+      decrypted += decipher.final('utf8');
+      
+      // Try to parse as JSON if possible
+      try {
+        return JSON.parse(decrypted);
+      } catch (e) {
+        // Return as string if not valid JSON
+        return decrypted;
+      }
+    } catch (error) {
+      console.error('Decryption error:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Save a contact to the database
+   * @param {Object} contactData - Contact information
+   * @returns {Promise<Object>} - Saved contact
+   */
+  async saveContact(contactData) {
+    try {
+      // Generate UUID if not provided
+      if (!contactData.id) {
+        contactData.id = crypto.randomUUID();
+      }
+      
+      // Encrypt sensitive fields
+      const encryptedName = this.encrypt(contactData.full_name);
+      const encryptedEmail = contactData.email ? this.encrypt(contactData.email) : null;
+      const encryptedPhone = contactData.phone ? this.encrypt(contactData.phone) : null;
+      const encryptedCompany = contactData.company ? this.encrypt(contactData.company) : null;
+      const encryptedJobTitle = contactData.job_title ? this.encrypt(contactData.job_title) : null;
+      const encryptedNotes = contactData.notes ? this.encrypt(contactData.notes) : null;
+      
+      // Check if contact exists
+      const existingContact = await this.dbGet(
+        'SELECT id FROM contacts WHERE id = ?', 
+        [contactData.id]
+      );
+      
+      if (existingContact) {
+        // Update existing contact
+        await this.dbRun(`
+          UPDATE contacts 
+          SET full_name = ?, email = ?, phone = ?, company = ?, 
+              job_title = ?, linkedin_url = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `, [
+          encryptedName, encryptedEmail, encryptedPhone, encryptedCompany,
+          encryptedJobTitle, contactData.linkedin_url, encryptedNotes, contactData.id
+        ]);
+      } else {
+        // Insert new contact
+        await this.dbRun(`
+          INSERT INTO contacts (
+            id, full_name, email, phone, company, job_title, 
+            linkedin_url, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        `, [
+          contactData.id, encryptedName, encryptedEmail, encryptedPhone,
+          encryptedCompany, encryptedJobTitle, contactData.linkedin_url, encryptedNotes
+        ]);
+      }
+      
+      // Add to sync log
+      await this.addToSyncLog('UPSERT', 'contact', contactData.id);
+      
+      return { id: contactData.id, ...contactData };
+    } catch (error) {
+      console.error('Error saving contact:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get all contacts
+   * @returns {Promise<Array>} - List of contacts
+   */
+  async getContacts() {
+    try {
+      const encryptedContacts = await this.dbAll('SELECT * FROM contacts');
+      
+      // Decrypt contact information
+      return encryptedContacts.map(contact => {
+        return {
+          id: contact.id,
+          full_name: this.decrypt(contact.full_name),
+          email: contact.email ? this.decrypt(contact.email) : null,
+          phone: contact.phone ? this.decrypt(contact.phone) : null,
+          company: contact.company ? this.decrypt(contact.company) : null,
+          job_title: contact.job_title ? this.decrypt(contact.job_title) : null,
+          linkedin_url: contact.linkedin_url,
+          profile_image_path: contact.profile_image_path,
+          notes: contact.notes ? this.decrypt(contact.notes) : null,
+          created_at: contact.created_at,
+          updated_at: contact.updated_at
+        };
+      });
+    } catch (error) {
+      console.error('Error getting contacts:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Add an entry to the sync log
+   * @param {string} operation - Operation type (INSERT, UPDATE, DELETE)
+   * @param {string} entityType - Entity type (contact, note, attachment, reminder)
+   * @param {string} entityId - Entity ID
+   */
+  async addToSyncLog(operation, entityType, entityId) {
+    try {
+      const id = crypto.randomUUID();
+      await this.dbRun(`
+        INSERT INTO sync_log (id, operation, entity_type, entity_id, timestamp, synced)
+        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, FALSE)
+      `, [id, operation, entityType, entityId]);
+    } catch (error) {
+      console.error('Error adding to sync log:', error);
+      // Don't throw here to prevent disrupting the main operation
+    }
+  }
+
+  /**
+   * Close the database connection
+   */
+  close() {
+    if (this.db) {
+      this.db.close();
+      this.db = null;
+    }
+  }
+}
+
+module.exports = DatabaseService; 

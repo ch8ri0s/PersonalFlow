@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dark Mode Test - PersonalFlow CRM</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- First include the main app script to have access to all functions -->
+  <script src="renderer.js"></script>
+  <!-- Then include our test script -->
+  <script src="test-dark-mode.js" defer></script>
+  <style>
+    .test-container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      font-family: 'Arial', sans-serif;
+    }
+    
+    .test-header {
+      padding: 10px 15px;
+      background: #f3f4f6;
+      border-radius: 5px;
+      border-left: 4px solid #3b82f6;
+      margin-bottom: 20px;
+    }
+    
+    .test-header h1 {
+      margin: 0;
+      color: #1e3a8a;
+    }
+    
+    .test-console {
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 15px;
+      border-radius: 5px;
+      font-family: 'Courier New', monospace;
+      height: 400px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    
+    .test-manual {
+      margin-top: 20px;
+      padding: 15px;
+      background: #f9fafb;
+      border-radius: 5px;
+      border: 1px solid #e5e7eb;
+    }
+    
+    .test-controls {
+      margin-top: 20px;
+      display: flex;
+      gap: 10px;
+    }
+    
+    .test-controls button {
+      padding: 8px 16px;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    
+    .test-controls button:hover {
+      background: #2563eb;
+    }
+    
+    /* Dark mode overrides */
+    .dark-mode .test-header {
+      background: #1e293b;
+      border-left-color: #60a5fa;
+    }
+    
+    .dark-mode .test-header h1 {
+      color: #e2e8f0;
+    }
+    
+    .dark-mode .test-manual {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-color: #334155;
+    }
+    
+    .dark-mode .test-console {
+      background: #0f172a;
+      border: 1px solid #334155;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <header class="app-header">
+      <div class="logo-container">
+        <h1>PersonalFlow</h1>
+      </div>
+      <nav class="main-nav">
+        <ul>
+          <li><a href="#" class="nav-link active">Test Environment</a></li>
+        </ul>
+      </nav>
+      <div class="user-actions">
+        <button class="btn btn-icon" id="quickDarkModeToggle" title="Toggle Dark Mode"><i class="fas fa-moon"></i></button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <div class="test-container">
+        <div class="test-header">
+          <h1>Dark Mode Functionality Test</h1>
+        </div>
+        
+        <div class="test-console" id="testConsole">
+          Initializing tests...
+        </div>
+        
+        <div class="test-manual">
+          <h3>Manual Testing</h3>
+          <p>In addition to automated tests, you can try these manual actions:</p>
+          <ol>
+            <li>Click the moon/sun icon in the header to toggle dark mode</li>
+            <li>Toggle the switch below to test the settings toggle</li>
+            <li>Clear your browser's localStorage and reload to test default behavior</li>
+          </ol>
+          
+          <div class="setting-item">
+            <label class="switch">
+              <input type="checkbox" id="darkModeToggle">
+              <span class="slider"></span>
+            </label>
+            <div class="setting-info">
+              <span class="setting-label">Dark Mode</span>
+              <span class="setting-description">Switch between light and dark theme</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="test-controls">
+          <button id="runTestsBtn">Run Tests Again</button>
+          <button id="clearStorageBtn">Clear localStorage</button>
+          <button id="backToAppBtn">Back to App</button>
+        </div>
+      </div>
+    </main>
+  </div>
+  
+  <script>
+    // Override console.log to also display in our test console
+    const originalConsoleLog = console.log;
+    console.log = function() {
+      // Call original console.log
+      originalConsoleLog.apply(console, arguments);
+      
+      // Add to our test console
+      const testConsole = document.getElementById('testConsole');
+      if (testConsole) {
+        const args = Array.from(arguments);
+        testConsole.innerHTML += args.join(' ') + '\n';
+        testConsole.scrollTop = testConsole.scrollHeight;
+      }
+    };
+    
+    // Add button functionality
+    document.getElementById('runTestsBtn').addEventListener('click', function() {
+      document.getElementById('testConsole').innerHTML = '';
+      runAllTests();
+    });
+    
+    document.getElementById('clearStorageBtn').addEventListener('click', function() {
+      localStorage.clear();
+      console.log('localStorage cleared.');
+      setTimeout(() => {
+        console.log('Reloading page...');
+        window.location.reload();
+      }, 500);
+    });
+    
+    document.getElementById('backToAppBtn').addEventListener('click', function() {
+      window.location.href = './index.html';
+    });
+  </script>
+</body>
+</html> 

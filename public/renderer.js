@@ -2,6 +2,7 @@
 let currentView = 'dashboard';
 let contacts = [];
 let organizations = [];
+let reminders = []; // Add global reminders array
 let currentUser = null;
 let subscriptionStatus = null;
 let syncStatus = null;
@@ -1398,7 +1399,9 @@ async function loadContactsData() {
         console.log('Contacts loaded:', response);
         
         if (response.success) {
-          // Extract the contacts array from the response
+          // Extract the contacts array from the response and update global state
+          contacts = response.data;
+          console.log('Updated global contacts array:', contacts);
           renderContacts(response.data);
         } else {
           console.error('Error loading contacts:', response.message);
@@ -1588,7 +1591,9 @@ async function loadOrganizationsData() {
         console.log('Organizations loaded:', response);
         
         if (response.success) {
-          // Extract the organizations array from the response
+          // Extract the organizations array from the response and update global state
+          organizations = response.data;
+          console.log('Updated global organizations array:', organizations);
           renderOrganizations(response.data);
         } else {
           console.error('Error loading organizations:', response.message);
@@ -1934,8 +1939,10 @@ async function loadRemindersData() {
       const response = await window.electronAPI.getAllReminders();
       
       if (response.success) {
-        const reminders = response.data;
-        renderReminders(reminders);
+        const loadedReminders = response.data;
+        reminders = loadedReminders;
+        console.log('Updated global reminders array:', reminders);
+        renderReminders(loadedReminders);
       } else {
         console.error('Error loading reminders:', response.message);
         showError('Loading Failed', 'Failed to load reminders.');

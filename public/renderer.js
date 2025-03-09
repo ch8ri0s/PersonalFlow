@@ -624,7 +624,9 @@ function closeModal(modalId) {
 async function handleContactSubmit(form) {
   // Define variables outside try block to ensure they're available in finally
   const submitBtn = form.querySelector('button[type="submit"]');
-  let originalBtnText = submitBtn ? submitBtn.innerHTML : 'Save'; 
+  // Use a safer approach for originalBtnText
+  const originalBtnText = submitBtn ? (submitBtn.innerHTML || 'Save') : 'Save'; 
+  console.log('Form submission starting. Button:', submitBtn, 'Original text:', originalBtnText);
   
   try {
     // Show loading state
@@ -773,8 +775,12 @@ async function handleContactSubmit(form) {
   } finally {
     // Restore button state
     if (submitBtn) {
+      // Create a local copy of the button text to be ultra-safe
+      const textToRestore = typeof originalBtnText !== 'undefined' ? originalBtnText : 'Save';
+      console.log('Restoring button state with text:', textToRestore);
+      
       submitBtn.disabled = false;
-      submitBtn.innerHTML = originalBtnText || 'Save';
+      submitBtn.innerHTML = textToRestore;
     }
   }
 }
@@ -783,7 +789,9 @@ async function handleContactSubmit(form) {
 async function handleReminderSubmit(form) {
   // Define variables outside try block to ensure they're available in finally
   const submitBtn = form.querySelector('button[type="submit"]');
-  let originalBtnText = submitBtn ? submitBtn.innerHTML : 'Save';
+  // Use a safer approach for originalBtnText
+  const originalBtnText = submitBtn ? (submitBtn.innerHTML || 'Save') : 'Save';
+  console.log('Reminder form submission starting. Button:', submitBtn, 'Original text:', originalBtnText);
   
   try {
     // Show loading state
@@ -875,8 +883,12 @@ async function handleReminderSubmit(form) {
   } finally {
     // Restore button state
     if (submitBtn) {
+      // Create a local copy of the button text to be ultra-safe
+      const textToRestore = typeof originalBtnText !== 'undefined' ? originalBtnText : 'Save';
+      console.log('Restoring button state with text:', textToRestore);
+      
       submitBtn.disabled = false;
-      submitBtn.innerHTML = originalBtnText || 'Save';
+      submitBtn.innerHTML = textToRestore;
     }
   }
 }

@@ -1175,4 +1175,200 @@ select.form-control {
   body.dark-mode .dashboard-card:hover {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   }
+}
+
+/* Organizations styles */
+.organizations-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.organizations-search {
+  margin-bottom: 16px;
+}
+
+.organizations-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 640px) {
+  .organizations-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .organizations-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .organizations-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.organization-card {
+  background-color: var(--card-background);
+  border-radius: var(--card-border-radius);
+  box-shadow: var(--card-box-shadow);
+  overflow: hidden;
+  transition: transform 0.2s, box-shadow 0.2s;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  cursor: pointer;
+}
+
+.organization-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 16px rgba(9, 30, 66, 0.1);
+}
+
+.organization-card-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.organization-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent-color), var(--primary-dark));
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.organization-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.organization-industry {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.organization-card-body {
+  padding: 16px 24px;
+  flex-grow: 1;
+}
+
+.organization-location,
+.organization-website,
+.organization-employees {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.organization-card-footer {
+  padding: 16px 24px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* Entity type toggle */
+.entity-type-toggle {
+  display: flex;
+  width: 100%;
+  border-radius: var(--border-radius);
+  background-color: var(--background-color);
+  border: 1px solid var(--border-color);
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+
+.entity-type-toggle-btn {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  background: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.entity-type-toggle-btn.active {
+  background-color: var(--primary-color);
+  color: white;
+}
+
+/* Organization detail modal */
+.organization-detail-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.organization-profile {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.organization-profile .organization-avatar {
+  width: 72px;
+  height: 72px;
+  font-size: 24px;
+}
+
+.organization-meta {
+  flex: 1;
+}
+
+.organization-meta h4 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 4px;
+}
+
+.organization-meta p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.organization-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.organization-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* Dark mode support for organization components */
+@media (prefers-color-scheme: dark) {
+  body.dark-mode .organization-card:hover {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  }
 } 

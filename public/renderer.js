@@ -1,10 +1,12 @@
 // Global state
 let currentView = 'dashboard';
 let contacts = [];
+let organizations = [];
 let currentUser = null;
 let subscriptionStatus = null;
 let syncStatus = null;
 let settings = null;
+let currentEntityType = 'contact'; // 'contact' or 'organization'
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', async () => {
@@ -31,6 +33,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     // Set up filter tabs
     setupFilterTabs();
+    
+    // Set up entity type toggle
+    setupEntityTypeToggle();
+    
+    // Set up new entity button
+    setupNewEntityButton();
     
     console.log('Application initialized successfully');
   } catch (error) {
@@ -197,6 +205,9 @@ function setupEventListeners() {
   // Contact buttons
   setupContactButtons();
   
+  // Organization buttons
+  setupOrganizationButtons();
+  
   // Reminder buttons
   setupReminderButtons();
   
@@ -214,14 +225,99 @@ function setupEventListeners() {
   }
 }
 
+// Set up entity type toggle
+function setupEntityTypeToggle() {
+  const toggleButtons = document.querySelectorAll('.entity-type-toggle-btn');
+  const contactForm = document.getElementById('new-contact-form');
+  const organizationForm = document.getElementById('new-organization-form');
+  
+  toggleButtons.forEach(button => {
+    button.addEventListener('click', function() {
+      const entityType = this.getAttribute('data-type');
+      
+      // Update the UI
+      toggleButtons.forEach(btn => btn.classList.remove('active'));
+      this.classList.add('active');
+      
+      // Show the appropriate form
+      if (entityType === 'contact') {
+        contactForm.style.display = 'block';
+        organizationForm.style.display = 'none';
+        currentEntityType = 'contact';
+        
+        // Update modal title
+        const modalTitle = this.closest('.modal-content').querySelector('.modal-header h3');
+        if (modalTitle) modalTitle.textContent = 'New Contact';
+      } else {
+        contactForm.style.display = 'none';
+        organizationForm.style.display = 'block';
+        currentEntityType = 'organization';
+        
+        // Update modal title
+        const modalTitle = this.closest('.modal-content').querySelector('.modal-header h3');
+        if (modalTitle) modalTitle.textContent = 'New Organization';
+      }
+    });
+  });
+}
+
+// Set up new entity button in the header
+function setupNewEntityButton() {
+  const newEntityButton = document.getElementById('newEntityButton');
+  if (newEntityButton) {
+    newEntityButton.addEventListener('click', function() {
+      // Check which view is active to determine what to create
+      if (currentView === 'organizations') {
+        openNewEntityModal('organization');
+      } else {
+        openNewEntityModal('contact');
+      }
+    });
+    
+    // Update button text based on current view
+    document.querySelectorAll('.nav-link').forEach(link => {
+      link.addEventListener('click', function() {
+        const view = this.getAttribute('data-view');
+        if (view === 'organizations') {
+          newEntityButton.innerHTML = '<i class="fas fa-plus"></i> New Organization';
+        } else {
+          newEntityButton.innerHTML = '<i class="fas fa-plus"></i> New Contact';
+        }
+      });
+    });
+  }
+}
+
+// Open the new entity modal with the correct type selected
+function openNewEntityModal(entityType) {
+  const modal = document.getElementById('new-contact-modal');
+  const contactForm = document.getElementById('new-contact-form');
+  const organizationForm = document.getElementById('new-organization-form');
+  const toggleButtons = modal.querySelectorAll('.entity-type-toggle-btn');
+  
+  // Set the correct entity type
+  toggleButtons.forEach(btn => {
+    if (btn.getAttribute('data-type') === entityType) {
+      btn.click(); // Simulate click to trigger the handler
+    }
+  });
+  
+  // Reset forms
+  contactForm.reset();
+  organizationForm.reset();
+  
+  // Show the modal
+  openModal('new-contact-modal');
+}
+
 // Set up contact buttons
 function setupContactButtons() {
-  // New contact buttons
+  // New contact buttons in contact view
   const addContactButtons = document.querySelectorAll('.btn-primary');
   addContactButtons.forEach(button => {
-    if (button.textContent.includes('New Contact')) {
+    if (button.textContent.includes('New Contact') && button.closest('#contacts')) {
       button.addEventListener('click', () => {
-        openModal('new-contact-modal');
+        openNewEntityModal('contact');
       });
     }
   });
@@ -235,12 +331,59 @@ function setupContactButtons() {
   });
   
   // View buttons
-  const viewButtons = document.querySelectorAll('.btn-small.btn-outline');
+  const viewButtons = document.querySelectorAll('.contact-card .btn-small.btn-outline');
   viewButtons.forEach(button => {
     if (button.textContent.includes('View')) {
       button.addEventListener('click', (e) => {
         e.stopPropagation(); // Prevent triggering card click
         openModal('contact-detail-modal');
+      });
+    }
+  });
+}
+
+// Set up organization buttons
+function setupOrganizationButtons() {
+  // New organization buttons in organization view
+  const addOrgButtons = document.querySelectorAll('.btn-primary');
+  addOrgButtons.forEach(button => {
+    if (button.textContent.includes('New Organization') && button.closest('#organizations')) {
+      button.addEventListener('click', () => {
+        openNewEntityModal('organization');
+      });
+    }
+  });
+  
+  // Organization card clicks
+  const orgCards = document.querySelectorAll('.organization-card');
+  orgCards.forEach(card => {
+    card.addEventListener('click', () => {
+      openModal('organization-detail-modal');
+    });
+  });
+  
+  // View buttons
+  const viewButtons = document.querySelectorAll('.organization-card .btn-small.btn-outline');
+  viewButtons.forEach(button => {
+    if (button.textContent.includes('View')) {
+      button.addEventListener('click', (e) => {
+        e.stopPropagation(); // Prevent triggering card click
+        openModal('organization-detail-modal');
+      });
+    }
+  });
+  
+  // Contact buttons in organization cards
+  const contactButtons = document.querySelectorAll('.organization-card .btn-small.btn-primary');
+  contactButtons.forEach(button => {
+    if (button.textContent.includes('Contacts')) {
+      button.addEventListener('click', (e) => {
+        e.stopPropagation(); // Prevent triggering card click
+        openModal('organization-detail-modal');
+        
+        // Switch to contacts tab
+        const contactsTab = document.querySelector('#organization-detail-modal .tab-button[data-tab="org-contacts"]');
+        if (contactsTab) contactsTab.click();
       });
     }
   });
@@ -332,6 +475,9 @@ async function loadViewData(viewName) {
     case 'contacts':
       await loadContactsData();
       break;
+    case 'organizations':
+      await loadOrganizationsData();
+      break;
     case 'reminders':
       await loadRemindersData();
       break;
@@ -418,40 +564,76 @@ function closeModal(modalId) {
 // Handle contact form submission
 async function handleContactSubmit(form) {
   try {
-    const formData = new FormData(form);
-    const contactData = {
-      name: formData.get('contact-name'),
-      email: formData.get('contact-email'),
-      phone: formData.get('contact-phone'),
-      company: formData.get('contact-company'),
-      jobTitle: formData.get('contact-job-title'),
-      linkedIn: formData.get('contact-linkedin'),
-      notes: formData.get('contact-notes')
-    };
-    
-    console.log('Creating contact:', contactData);
-    
-    // Call API to create contact
-    const response = await window.electronAPI.createContact(contactData);
-    
-    if (response.success) {
-      showNotification('Contact Created', 'Contact was created successfully.');
-      closeModal('new-contact-modal');
-      form.reset();
+    // Different handling based on entity type
+    if (currentEntityType === 'contact') {
+      const formData = new FormData(form);
+      const contactData = {
+        name: formData.get('contact-name'),
+        email: formData.get('contact-email'),
+        phone: formData.get('contact-phone'),
+        organization: formData.get('contact-organization'),
+        jobTitle: formData.get('contact-job-title'),
+        linkedIn: formData.get('contact-linkedin'),
+        notes: formData.get('contact-notes')
+      };
       
-      // Reload contacts data
-      if (currentView === 'contacts') {
-        await loadContactsData();
-      } else if (currentView === 'dashboard') {
-        await loadRecentContacts();
-        updateDashboardMetrics();
+      console.log('Creating contact:', contactData);
+      
+      // Call API to create contact
+      const response = await window.electronAPI.createContact(contactData);
+      
+      if (response.success) {
+        showNotification('Contact Created', 'Contact was created successfully.');
+        closeModal('new-contact-modal');
+        form.reset();
+        
+        // Reload contacts data
+        if (currentView === 'contacts') {
+          await loadContactsData();
+        } else if (currentView === 'dashboard') {
+          await loadRecentContacts();
+          updateDashboardMetrics();
+        }
+      } else {
+        showError('Failed to Create Contact', response.message);
       }
     } else {
-      showError('Failed to Create Contact', response.message);
+      // Handle organization creation
+      const organizationForm = document.getElementById('new-organization-form');
+      const formData = new FormData(organizationForm);
+      const organizationData = {
+        name: formData.get('organization-name'),
+        industry: formData.get('organization-industry'),
+        website: formData.get('organization-website'),
+        location: formData.get('organization-location'),
+        size: formData.get('organization-size'),
+        linkedIn: formData.get('organization-linkedin'),
+        notes: formData.get('organization-notes')
+      };
+      
+      console.log('Creating organization:', organizationData);
+      
+      // Call API to create organization
+      const response = await window.electronAPI.createOrganization(organizationData);
+      
+      if (response.success) {
+        showNotification('Organization Created', 'Organization was created successfully.');
+        closeModal('new-contact-modal');
+        organizationForm.reset();
+        
+        // Reload organizations data
+        if (currentView === 'organizations') {
+          await loadOrganizationsData();
+        } else if (currentView === 'dashboard') {
+          updateDashboardMetrics();
+        }
+      } else {
+        showError('Failed to Create Organization', response.message);
+      }
     }
   } catch (error) {
-    console.error('Error creating contact:', error);
-    showError('Contact Creation Failed', error.message);
+    console.error('Error creating entity:', error);
+    showError(`${currentEntityType === 'contact' ? 'Contact' : 'Organization'} Creation Failed`, error.message);
   }
 }
 
@@ -878,6 +1060,97 @@ function renderContacts(contactsData) {
 function createContactCard(contact) {
   // Create card element from contact data
   // ...
+}
+
+// Load organizations data
+async function loadOrganizationsData() {
+  try {
+    console.log('Loading organizations data...');
+    
+    if (window.electronAPI) {
+      const response = await window.electronAPI.getAllOrganizations();
+      
+      if (response.success) {
+        organizations = response.data;
+        renderOrganizations(organizations);
+      } else {
+        console.error('Error loading organizations:', response.message);
+        showError('Loading Failed', 'Failed to load organizations.');
+      }
+    }
+  } catch (error) {
+    console.error('Error loading organizations data:', error);
+    showError('Loading Failed', 'Failed to load organizations data.');
+  }
+}
+
+// Render organizations
+function renderOrganizations(organizationsData) {
+  const organizationsGrid = document.querySelector('.organizations-grid');
+  
+  if (!organizationsGrid || !organizationsData) return;
+  
+  // Clear existing content
+  organizationsGrid.innerHTML = '';
+  
+  if (organizationsData.length === 0) {
+    organizationsGrid.innerHTML = '<div class="empty-state">No organizations yet</div>';
+    return;
+  }
+  
+  // Render each organization
+  organizationsData.forEach(org => {
+    const orgCard = createOrganizationCard(org);
+    organizationsGrid.appendChild(orgCard);
+  });
+  
+  // Re-attach event listeners
+  setupOrganizationButtons();
+}
+
+// Create organization card
+function createOrganizationCard(organization) {
+  // Create a new organization card element
+  const card = document.createElement('div');
+  card.className = 'organization-card';
+  card.dataset.id = organization.id;
+  
+  // Get organization initials
+  const initials = getInitials(organization.name);
+  
+  // Build card HTML
+  card.innerHTML = `
+    <div class="organization-card-header">
+      <div class="organization-avatar">${initials}</div>
+      <div>
+        <div class="organization-name">${organization.name}</div>
+        <div class="organization-industry">${organization.industry || 'Unknown Industry'}</div>
+      </div>
+    </div>
+    <div class="organization-card-body">
+      <div class="organization-location">${organization.location || 'No location specified'}</div>
+      <div class="organization-website">${organization.website || 'No website'}</div>
+      <div class="organization-employees">${organization.size || 'Unknown size'}</div>
+    </div>
+    <div class="organization-card-footer">
+      <button class="btn btn-small btn-outline">View</button>
+      <button class="btn btn-small btn-primary">Contacts (${organization.contacts?.length || 0})</button>
+    </div>
+  `;
+  
+  return card;
+}
+
+// Helper function to get initials from a name
+function getInitials(name) {
+  if (!name) return '??';
+  
+  const words = name.split(' ');
+  if (words.length === 1) {
+    return name.substring(0, 2).toUpperCase();
+  }
+  
+  return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
 }
 
 // Load reminders data

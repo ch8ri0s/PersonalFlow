@@ -44,6 +44,13 @@ This plan is organized into five phases: Environment Setup, Frontend Development
    - Create a component for the contact listing view (e.g., `ContactsListView.swift` for macOS and its counterpart for Windows) with sorting and filtering capabilities.
    - Reference: PRD Section "Contacts Listing and Detailed Views".
 
+8.1 **Implement Organization Feature:** 
+   - Add an Organization tab next to Contacts in the main navigation.
+   - Create UI components for organization listing, creation, editing, and viewing.
+   - Implement a toggle in the creation modal to switch between contact and organization types.
+   - Update contact creation/editing to allow association with organizations.
+   - Reference: PRD Section "Contacts Listing and Detailed Views" and "Organization Management".
+
 ### B. Mobile (React Native)
 
 9. **Initialize React Native Project:** ✅
@@ -57,6 +64,12 @@ This plan is organized into five phases: Environment Setup, Frontend Development
 11. **Develop Contact Detail View:** ✅
     - Build a React Native component in `/mobile/components/ContactDetail.js` that shows detailed contact info and options to edit, add notes, or trigger LinkedIn enrichment.
     - Reference: PRD Section "Contacts Listing and Detailed Views".
+
+11.1 **Develop Organization Feature for Mobile:**
+    - Create React Native components for organization management (listing, detail view, creation, editing).
+    - Update contact components to display organization information and allow selection during creation/editing.
+    - Implement a toggle in creation forms to switch between contact and organization types.
+    - Reference: PRD Section "Organization Management".
 
 12. **Validation (Mobile and Desktop):** ✅
     - Build and run the desktop applications on respective simulators and run the mobile app using `npx react-native run-ios` and `npx react-native run-android` to check UI integrity.
@@ -104,8 +117,26 @@ This plan is organized into five phases: Environment Setup, Frontend Development
     - Create REST endpoints under `/backend/routes/contacts.py` for CRUD operations on contacts and unlimited notes.
     - Reference: PRD Section "Contacts Listing and Detailed Views".
 
+19.1 **Implement Organization Service:**
+    - Create `src/services/OrganizationService.js` to manage organizations in the database.
+    - Implement CRUD operations for organizations.
+    - Add methods to associate/disassociate contacts with organizations.
+    - Update database schema to include organizations and contact-organization relationships.
+    - Reference: PRD Section "Organization Management".
+
+19.2 **Develop API Endpoints for Organization Management:**
+    - Create REST endpoints under `/backend/routes/organizations.py` for CRUD operations on organizations.
+    - Implement endpoints to retrieve contacts associated with a specific organization.
+    - Add functionality to handle organization-contact relationships.
+    - Reference: PRD Section "Organization Management".
+
 20. **Implement LinkedIn Enrichment Endpoint:**
     - Create a manual trigger endpoint `GET /api/v1/enrich/:contactID` in `/backend/routes/enrichment.py` to perform scraping for designated profile details.
+    - Reference: Q&A (LinkedIn Data Enrichment).
+
+20.1 **Extend LinkedIn Enrichment for Organizations:**
+    - Add functionality to enrich organization data from LinkedIn Company pages.
+    - Create endpoint `GET /api/v1/enrich/organization/:organizationID` for organization enrichment.
     - Reference: Q&A (LinkedIn Data Enrichment).
 
 21. **Integrate Stripe for Payment Processing:**
@@ -114,6 +145,11 @@ This plan is organized into five phases: Environment Setup, Frontend Development
 
 22. **Implement Reporting Dashboard API:**
     - Develop endpoint `GET /api/v1/reports` in `/backend/routes/reports.py` that aggregates metrics like communication frequency, time since last contact, and follow-up effectiveness.
+    - Reference: Q&A (Reporting Dashboard Expectations).
+
+22.1 **Extend Reporting Dashboard for Organizations:**
+    - Add organization-specific metrics to the reporting endpoints.
+    - Implement functionality to analyze contact engagement by organization.
     - Reference: Q&A (Reporting Dashboard Expectations).
 
 23. **Validation (Backend):** ✅
@@ -127,12 +163,27 @@ This plan is organized into five phases: Environment Setup, Frontend Development
     - In the desktop projects, add networking libraries (e.g., URLSession for macOS) and create services (e.g., `/shared/services/apiClient.swift`) to connect UI actions with backend endpoints (onboarding, contact CRUD, sync, AI assistance).
     - Reference: App Flow Document: Integrated AI Assistance.
 
+24.1 **Integrate Organization APIs with Frontend (Desktop):**
+    - Connect organization UI components with backend APIs for organization management.
+    - Implement data flow for organization-contact relationships.
+    - Reference: App Flow Document: Organization Management.
+
 25. **Integrate Frontend with Backend APIs (Mobile):**
     - In the React Native project, use `fetch` or Axios in `/mobile/services/apiClient.js` to call endpoints for contacts, sync, enrichment, and AI features.
     - Reference: App Flow Document: Syncing and AI Integration.
 
+25.1 **Integrate Organization APIs with Frontend (Mobile):**
+    - Connect organization UI components in React Native with organization backend APIs.
+    - Implement mobile-specific UI flows for organization management.
+    - Reference: App Flow Document: Organization Management.
+
 26. **Implement Conflict Resolution Notifications:**
     - In both desktop and mobile apps, add UI alerts that listen for conflict notifications from the sync API. Display user notifications for manual review when last-write-wins triggers a conflict.
+    - Reference: PRD Section "Syncing, Offline Mode, and Settings".
+
+26.1 **Extend Conflict Resolution for Organizations:**
+    - Include organization data in the conflict resolution system.
+    - Implement UI for resolving conflicts in organization-contact relationships.
     - Reference: PRD Section "Syncing, Offline Mode, and Settings".
 
 27. **Integrate Biometric Authentication Controls:**
@@ -141,6 +192,7 @@ This plan is organized into five phases: Environment Setup, Frontend Development
 
 28. **Validation (Integration):**
     - Simulate end-to-end flows: onboard a user, create/edit contact data, trigger LinkedIn enrichment, and verify AI-generated outreach, ensuring UI alerts display correctly for sync conflicts.
+    - Test organization creation, contact association, and organization-specific features.
 
 ---
 
@@ -160,6 +212,7 @@ This plan is organized into five phases: Environment Setup, Frontend Development
 
 32. **Validation (Deployment):**
     - Run complete end-to-end tests across all platforms and verify data sync, encryption, AI functionality, and payment processing using Stripe's sandbox environment.
+    - Test all organization features in the production environment.
 
 ---
 
@@ -170,7 +223,7 @@ This plan is organized into five phases: Environment Setup, Frontend Development
     - Reference: PRD Section "Encrypted Data Storage and Secure Access".
 
 34. **Perform User Acceptance Tests (UAT):**
-    - Simulate user flows for contact management, follow-up reminders, reporting dashboard insights, and AI feature activation to ensure the user experience matches the simple and modern design.
+    - Simulate user flows for contact management, organization management, follow-up reminders, reporting dashboard insights, and AI feature activation to ensure the user experience matches the simple and modern design.
     - Reference: PRD Overview and App Flow Document.
 
 ---
@@ -194,11 +247,13 @@ This step-by-step plan addresses the core functionalities outlined in the PRD an
 1. Frontend development for desktop and mobile platforms
 2. API endpoints for various features
 3. Integration between frontend and backend components
+4. Organization feature implementation
 
 ### Next Steps 🚀
-1. Complete remaining API endpoints
-2. Finalize the integration between frontend and backend
-3. Implement conflict resolution notifications
-4. Set up biometric authentication
+1. Implement Organization feature in frontend and backend
+2. Complete remaining API endpoints
+3. Finalize the integration between frontend and backend
+4. Implement conflict resolution notifications
+5. Set up biometric authentication
 
 Happy Coding!

@@ -18,13 +18,14 @@
         <ul>
           <li><a href="#" class="nav-link active" data-view="dashboard">Dashboard</a></li>
           <li><a href="#" class="nav-link" data-view="contacts">Contacts</a></li>
+          <li><a href="#" class="nav-link" data-view="organizations">Organizations</a></li>
           <li><a href="#" class="nav-link" data-view="reminders">Reminders</a></li>
           <li><a href="#" class="nav-link" data-view="settings">Settings</a></li>
         </ul>
       </nav>
       <div class="user-actions">
         <button class="btn btn-icon" title="Sync"><i class="fas fa-sync-alt"></i></button>
-        <button class="btn btn-primary">
+        <button class="btn btn-primary" id="newEntityButton">
           <i class="fas fa-plus"></i> New Contact
         </button>
       </div>
@@ -226,6 +227,105 @@
               <div class="contact-card-footer">
                 <button class="btn btn-small btn-outline">View</button>
                 <button class="btn btn-small btn-primary">Contact</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Organizations View -->
+      <div id="organizations" class="view">
+        <div class="section-header">
+          <h2>Organizations</h2>
+          <div class="section-actions">
+            <div class="organizations-search">
+              <input type="text" class="search-input" placeholder="Search organizations...">
+            </div>
+            <button class="btn btn-primary">
+              <i class="fas fa-plus"></i> New Organization
+            </button>
+          </div>
+        </div>
+        
+        <div class="organizations-container">
+          <div class="organizations-grid">
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">AI</div>
+                <div>
+                  <div class="organization-name">Acme Inc</div>
+                  <div class="organization-industry">Technology</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">San Francisco, CA</div>
+                <div class="organization-website">www.acmeinc.com</div>
+                <div class="organization-employees">250+ employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (5)</button>
+              </div>
+            </div>
+            
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">TC</div>
+                <div>
+                  <div class="organization-name">Tech Co</div>
+                  <div class="organization-industry">Software Development</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">Austin, TX</div>
+                <div class="organization-website">www.techco.com</div>
+                <div class="organization-employees">50-100 employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (3)</button>
+              </div>
+            </div>
+            
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">MP</div>
+                <div>
+                  <div class="organization-name">Marketing Pro</div>
+                  <div class="organization-industry">Marketing</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">Chicago, IL</div>
+                <div class="organization-website">www.marketingpro.com</div>
+                <div class="organization-employees">10-50 employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (2)</button>
+              </div>
+            </div>
+            
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">DS</div>
+                <div>
+                  <div class="organization-name">Design Studio</div>
+                  <div class="organization-industry">Design</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">New York, NY</div>
+                <div class="organization-website">www.designstudio.com</div>
+                <div class="organization-employees">5-10 employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (1)</button>
               </div>
             </div>
           </div>
@@ -628,6 +728,11 @@
           <button class="close-button">&times;</button>
         </div>
         <div class="modal-body">
+          <div class="entity-type-toggle">
+            <button class="entity-type-toggle-btn active" data-type="contact">Contact</button>
+            <button class="entity-type-toggle-btn" data-type="organization">Organization</button>
+          </div>
+          
           <form id="new-contact-form">
             <div class="form-group">
               <label for="contact-name">Name</label>
@@ -645,8 +750,14 @@
             </div>
             
             <div class="form-group">
-              <label for="contact-company">Company</label>
-              <input type="text" id="contact-company" class="form-control">
+              <label for="contact-organization">Organization</label>
+              <select id="contact-organization" class="form-control">
+                <option value="">Select an organization</option>
+                <option value="1">Acme Inc</option>
+                <option value="2">Tech Co</option>
+                <option value="3">Marketing Pro</option>
+                <option value="4">Design Studio</option>
+              </select>
             </div>
             
             <div class="form-group">
@@ -667,6 +778,56 @@
             <div class="form-actions">
               <button type="button" class="btn btn-outline">Cancel</button>
               <button type="submit" class="btn btn-primary">Save Contact</button>
+            </div>
+          </form>
+          
+          <form id="new-organization-form" style="display: none;">
+            <div class="form-group">
+              <label for="organization-name">Organization Name</label>
+              <input type="text" id="organization-name" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-industry">Industry</label>
+              <input type="text" id="organization-industry" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-website">Website</label>
+              <input type="url" id="organization-website" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-location">Location</label>
+              <input type="text" id="organization-location" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-size">Size</label>
+              <select id="organization-size" class="form-control">
+                <option value="">Select company size</option>
+                <option value="1-10">1-10 employees</option>
+                <option value="11-50">11-50 employees</option>
+                <option value="51-200">51-200 employees</option>
+                <option value="201-500">201-500 employees</option>
+                <option value="501-1000">501-1000 employees</option>
+                <option value="1001+">1001+ employees</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-linkedin">LinkedIn Company URL</label>
+              <input type="url" id="organization-linkedin" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-notes">Notes</label>
+              <textarea id="organization-notes" class="form-control"></textarea>
+            </div>
+            
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Organization</button>
             </div>
           </form>
         </div>
@@ -699,6 +860,17 @@
             </div>
             
             <div class="form-group">
+              <label for="reminder-organization">Or Related Organization</label>
+              <select id="reminder-organization" class="form-control">
+                <option value="">Select an organization</option>
+                <option value="1">Acme Inc</option>
+                <option value="2">Tech Co</option>
+                <option value="3">Marketing Pro</option>
+                <option value="4">Design Studio</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
               <label for="reminder-date">Date</label>
               <input type="date" id="reminder-date" class="form-control" required>
             </div>
@@ -718,6 +890,183 @@
               <button type="submit" class="btn btn-primary">Save Reminder</button>
             </div>
           </form>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Organization Detail Modal -->
+    <div id="organization-detail-modal" class="modal">
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <h3>Organization Details</h3>
+          <button class="close-button">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="organization-detail-container">
+            <div class="organization-profile">
+              <div class="organization-avatar">AI</div>
+              <div class="organization-meta">
+                <h4>Acme Inc</h4>
+                <p>Technology • San Francisco, CA</p>
+              </div>
+              <div class="organization-actions">
+                <button class="btn btn-outline">
+                  <i class="fas fa-globe"></i> Website
+                </button>
+                <button class="btn btn-primary">
+                  <i class="fas fa-pen"></i> Edit
+                </button>
+              </div>
+            </div>
+            
+            <div class="organization-info-grid">
+              <div class="info-item">
+                <div class="info-label">Website</div>
+                <div class="info-value">
+                  <a href="https://www.acmeinc.com" target="_blank">www.acmeinc.com</a>
+                </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Industry</div>
+                <div class="info-value">Technology</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Location</div>
+                <div class="info-value">San Francisco, CA</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Size</div>
+                <div class="info-value">250+ employees</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">LinkedIn</div>
+                <div class="info-value">
+                  <a href="https://linkedin.com/company/acmeinc" target="_blank">linkedin.com/company/acmeinc</a>
+                </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Last Contact</div>
+                <div class="info-value">May 20, 2023</div>
+              </div>
+            </div>
+            
+            <div class="contact-tabs">
+              <div class="tab-header">
+                <button class="tab-button active" data-tab="org-contacts">Contacts</button>
+                <button class="tab-button" data-tab="org-notes">Notes</button>
+                <button class="tab-button" data-tab="org-reminders">Reminders</button>
+                <button class="tab-button" data-tab="org-attachments">Attachments</button>
+              </div>
+              
+              <div id="org-contacts-tab" class="tab-content active">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Contact
+                  </button>
+                </div>
+                
+                <div class="org-contacts-list">
+                  <div class="contact-list-item">
+                    <div class="contact-avatar">JD</div>
+                    <div class="contact-info">
+                      <div class="contact-name">John Doe</div>
+                      <div class="contact-job-title">Product Manager</div>
+                    </div>
+                    <div class="contact-actions">
+                      <button class="btn btn-icon"><i class="fas fa-envelope"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-phone"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-external-link-alt"></i></button>
+                    </div>
+                  </div>
+                  
+                  <div class="contact-list-item">
+                    <div class="contact-avatar">AS</div>
+                    <div class="contact-info">
+                      <div class="contact-name">Alice Smith</div>
+                      <div class="contact-job-title">Senior Developer</div>
+                    </div>
+                    <div class="contact-actions">
+                      <button class="btn btn-icon"><i class="fas fa-envelope"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-phone"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-external-link-alt"></i></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="org-notes-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Note
+                  </button>
+                </div>
+                
+                <div class="notes-list">
+                  <div class="note-item">
+                    <div class="note-header">
+                      <div class="note-date">May 20, 2023</div>
+                      <div class="note-actions">
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="note-content">
+                      Meeting with the Acme team about potential partnership opportunities. They are interested in our services and will follow up next week.
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="org-reminders-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Reminder
+                  </button>
+                </div>
+                
+                <div class="reminders-list">
+                  <div class="reminder-item">
+                    <div class="reminder-header">
+                      <div class="reminder-title">Follow up on partnership proposal</div>
+                      <div class="reminder-actions">
+                        <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="reminder-date">Tomorrow, 2:00 PM</div>
+                    <div class="reminder-description">
+                      Call John to discuss the partnership proposal we sent last week.
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="org-attachments-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Attachment
+                  </button>
+                </div>
+                
+                <div class="attachments-list">
+                  <div class="attachment-item">
+                    <div class="attachment-icon">
+                      <i class="fas fa-file-pdf"></i>
+                    </div>
+                    <div class="attachment-info">
+                      <div class="attachment-name">Partnership Proposal.pdf</div>
+                      <div class="attachment-meta">Added May 20, 2023 • 3.2 MB</div>
+                    </div>
+                    <div class="attachment-actions">
+                      <button class="btn btn-icon"><i class="fas fa-download"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

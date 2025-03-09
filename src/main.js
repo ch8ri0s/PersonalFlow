@@ -73,21 +73,23 @@ function createWindow() {
 // Initialize all services
 async function initializeServices() {
   try {
-    // Initialize database service
-    db = new DatabaseService(dbPath, encryptionKeyPath);
+    // Initialize database service using singleton pattern
+    db = DatabaseService.getInstance(dbPath, encryptionKeyPath);
     await db.initialize();
     
     // Initialize settings service with database reference
     settingsService = new SettingsService(db);
     await settingsService.initialize();
     
-    // Initialize other services with dependencies
+    // Initialize contact service
     contactService = new ContactService(db);
     await contactService.initialize();
     
+    // Initialize AI service
     aiService = new AIService(settingsService);
     await aiService.initialize();
     
+    // Initialize sync service
     syncService = new SyncService(db, settingsService);
     await syncService.initialize();
     
@@ -108,21 +110,59 @@ async function initializeServices() {
     await userService.initialize();
     
     console.log('All services initialized successfully');
+    
+    // Return success
+    return true;
   } catch (error) {
     console.error('Error initializing services:', error);
-    dialog.showErrorBox('Initialization Error', `Failed to initialize services: ${error.message}`);
+    
+    // Show error dialog only if window is created
+    if (mainWindow) {
+      dialog.showErrorBox('Initialization Error', `Failed to initialize services: ${error.message}\n\nPlease restart the application. If the problem persists, please contact support.`);
+    }
+    
+    // Return failure
+    return false;
   }
 }
 
 // Initialize the app when Electron is ready
 app.whenReady().then(async () => {
+  // Create the main window
   createWindow();
 
-  // Initialize services
-  await initializeServices();
-  
-  // Set up IPC handlers for communication with renderer process
-  setupIpcHandlers();
+  try {
+    // Initialize services and check for success
+    const servicesInitialized = await initializeServices();
+    
+    if (!servicesInitialized) {
+      console.error('Failed to initialize services, some functionality may be limited');
+      // Optionally show a notification in the renderer
+      if (mainWindow && mainWindow.webContents) {
+        mainWindow.webContents.send('services-init-failed');
+      }
+    }
+    
+    // Set up IPC handlers for communication with renderer process
+    setupIpcHandlers();
+    
+    // Show the window when everything is ready
+    if (mainWindow) {
+      mainWindow.show();
+      // If in dev mode, open DevTools
+      if (isDev) {
+        mainWindow.webContents.openDevTools();
+      }
+    }
+  } catch (error) {
+    console.error('Critical error during app initialization:', error);
+    if (mainWindow) {
+      dialog.showErrorBox(
+        'Critical Error', 
+        `A critical error occurred during application startup: ${error.message}\n\nThe application may not function correctly.`
+      );
+    }
+  }
 
   // On macOS, recreate the window when the dock icon is clicked
   app.on('activate', () => {

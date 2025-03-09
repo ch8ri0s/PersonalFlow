@@ -8,26 +8,74 @@ const { promisify } = require('util');
  * DatabaseService handles all database operations with encryption
  */
 class DatabaseService {
+  // Static property to track if instance is already created (Singleton pattern)
+  static instance = null;
+
+  /**
+   * Get the singleton instance of DatabaseService
+   * @param {string} dbPath - Path to the database file
+   * @param {string} encryptionKeyPath - Path to the encryption key file
+   * @returns {DatabaseService} - The singleton instance
+   */
+  static getInstance(dbPath, encryptionKeyPath) {
+    if (!DatabaseService.instance) {
+      DatabaseService.instance = new DatabaseService(dbPath, encryptionKeyPath);
+    }
+    return DatabaseService.instance;
+  }
+
   constructor(dbPath, encryptionKeyPath) {
+    // If instance exists, return it (enforce singleton pattern)
+    if (DatabaseService.instance) {
+      return DatabaseService.instance;
+    }
+
     this.dbPath = dbPath;
     this.encryptionKeyPath = encryptionKeyPath;
     this.db = null;
     this.encryptionKey = null;
+    this.initialized = false;
+    this.initializing = false;
     
-    // Initialize the database
-    this.initialize();
+    // Set the instance
+    DatabaseService.instance = this;
   }
 
   /**
    * Initialize the database connection and ensure tables exist
+   * @returns {Promise<void>}
    */
   async initialize() {
+    // Prevent multiple initialization attempts
+    if (this.initialized) {
+      return Promise.resolve();
+    }
+    
+    if (this.initializing) {
+      // Wait until initialization is complete
+      return new Promise((resolve, reject) => {
+        const checkInterval = setInterval(() => {
+          if (this.initialized) {
+            clearInterval(checkInterval);
+            resolve();
+          } else if (!this.initializing) {
+            clearInterval(checkInterval);
+            reject(new Error('Database initialization failed'));
+          }
+        }, 100);
+      });
+    }
+    
+    this.initializing = true;
+    
     try {
       // Load or generate encryption key
       this.encryptionKey = this.loadOrGenerateEncryptionKey();
       
-      // Create a new database connection
-      this.db = new duckdb.Database(this.dbPath);
+      // Create a new database connection if it doesn't exist
+      if (!this.db) {
+        this.db = new duckdb.Database(this.dbPath);
+      }
       
       // Convert callback-based API to promises
       const originalDbRun = promisify(this.db.run.bind(this.db));
@@ -38,6 +86,11 @@ class DatabaseService {
       this.dbRun = async (sql, params = []) => {
         try {
           console.log('DatabaseService.dbRun - Executing SQL:', sql);
+          
+          // Check if the database connection is still valid
+          if (!this.db) {
+            throw new Error('Database connection has been closed');
+          }
           
           // Check if we have parameters
           if (params && params.length > 0) {
@@ -73,9 +126,13 @@ class DatabaseService {
       await this.initializeSchema();
       
       console.log('Database initialized successfully');
+      this.initialized = true;
     } catch (error) {
       console.error('Error initializing database:', error);
+      this.initialized = false;
       throw error;
+    } finally {
+      this.initializing = false;
     }
   }
 
@@ -89,6 +146,12 @@ class DatabaseService {
         // Load existing key
         return fs.readFileSync(this.encryptionKeyPath);
       } else {
+        // Ensure directory exists
+        const keyDir = path.dirname(this.encryptionKeyPath);
+        if (!fs.existsSync(keyDir)) {
+          fs.mkdirSync(keyDir, { recursive: true });
+        }
+        
         // Generate a new key (32 bytes for AES-256)
         const key = crypto.randomBytes(32);
         
@@ -209,6 +272,11 @@ class DatabaseService {
         return '';
       }
       
+      // Convert empty strings to a standardized format
+      if (data === '') {
+        return 'EMPTY:';
+      }
+      
       // Convert objects to JSON strings
       if (typeof data === 'object') {
         data = JSON.stringify(data);
@@ -228,7 +296,8 @@ class DatabaseService {
       return iv.toString('hex') + ':' + encrypted;
     } catch (error) {
       console.error('Encryption error:', error);
-      throw error;
+      // Return empty string on encryption error rather than failing
+      return '';
     }
   }
 
@@ -239,16 +308,41 @@ class DatabaseService {
    */
   decrypt(encryptedData) {
     try {
+      // Handle null/undefined/empty values
+      if (!encryptedData) {
+        return '';
+      }
+      
+      // Handle our special empty string marker
+      if (encryptedData === 'EMPTY:') {
+        return '';
+      }
+      
       // Split the IV from the encrypted data
       const parts = encryptedData.split(':');
-      const iv = Buffer.from(parts[0], 'hex');
-      const encrypted = parts[1];
+      
+      // Verify we have valid parts
+      if (parts.length !== 2) {
+        console.warn('Invalid encrypted data format:', encryptedData);
+        return '';
+      }
+      
+      const ivPart = parts[0];
+      const encryptedPart = parts[1];
+      
+      // Verify IV is valid hex
+      if (!/^[0-9a-f]+$/i.test(ivPart) || ivPart.length !== 32) {
+        console.warn('Invalid IV format:', ivPart);
+        return '';
+      }
+      
+      const iv = Buffer.from(ivPart, 'hex');
       
       // Create a decipher using AES-256-CBC with the key and IV
       const decipher = crypto.createDecipheriv('aes-256-cbc', this.encryptionKey, iv);
       
       // Decrypt the data
-      let decrypted = decipher.update(encrypted, 'base64', 'utf8');
+      let decrypted = decipher.update(encryptedPart, 'base64', 'utf8');
       decrypted += decipher.final('utf8');
       
       // Try to parse as JSON if possible
@@ -260,7 +354,8 @@ class DatabaseService {
       }
     } catch (error) {
       console.error('Decryption error:', error);
-      throw error;
+      // Return empty value on decryption error rather than failing
+      return '';
     }
   }
 
@@ -398,6 +493,8 @@ class DatabaseService {
     if (this.db) {
       this.db.close();
       this.db = null;
+      this.initialized = false;
+      console.log('Database connection closed');
     }
   }
 }

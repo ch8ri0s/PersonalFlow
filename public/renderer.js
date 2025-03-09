@@ -20,6 +20,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Load data
     await loadDashboardData();
     
+    // Set up modals
+    setupModals();
+    
+    // Set up tabs
+    setupTabs();
+    
+    // Set up dark mode
+    setupDarkMode();
+    
+    // Set up filter tabs
+    setupFilterTabs();
+    
     console.log('Application initialized successfully');
   } catch (error) {
     console.error('Error initializing application:', error);
@@ -177,16 +189,67 @@ function setupEventListeners() {
   });
   
   // Set up sync button
-  const syncButton = document.getElementById('syncButton');
+  const syncButton = document.querySelector('.btn-icon[title="Sync"]');
   if (syncButton) {
     syncButton.addEventListener('click', handleSync);
   }
+  
+  // Contact buttons
+  setupContactButtons();
+  
+  // Reminder buttons
+  setupReminderButtons();
+}
+
+// Set up contact buttons
+function setupContactButtons() {
+  // New contact buttons
+  const addContactButtons = document.querySelectorAll('.btn-primary');
+  addContactButtons.forEach(button => {
+    if (button.textContent.includes('New Contact')) {
+      button.addEventListener('click', () => {
+        openModal('new-contact-modal');
+      });
+    }
+  });
+  
+  // Contact card clicks
+  const contactCards = document.querySelectorAll('.contact-card');
+  contactCards.forEach(card => {
+    card.addEventListener('click', () => {
+      openModal('contact-detail-modal');
+    });
+  });
+  
+  // View buttons
+  const viewButtons = document.querySelectorAll('.btn-small.btn-outline');
+  viewButtons.forEach(button => {
+    if (button.textContent.includes('View')) {
+      button.addEventListener('click', (e) => {
+        e.stopPropagation(); // Prevent triggering card click
+        openModal('contact-detail-modal');
+      });
+    }
+  });
+}
+
+// Set up reminder buttons
+function setupReminderButtons() {
+  // New reminder buttons
+  const addReminderButtons = document.querySelectorAll('.btn-primary');
+  addReminderButtons.forEach(button => {
+    if (button.textContent.includes('New Reminder')) {
+      button.addEventListener('click', () => {
+        openModal('new-reminder-modal');
+      });
+    }
+  });
 }
 
 // Handle sync button click
 async function handleSync() {
   try {
-    const syncButton = document.getElementById('syncButton');
+    const syncButton = document.querySelector('.btn-icon[title="Sync"]');
     syncButton.classList.add('syncing');
     
     const response = await window.electronAPI.startSync();
@@ -200,7 +263,7 @@ async function handleSync() {
     console.error('Error starting sync:', error);
     showError('Sync Failed', error.message);
   } finally {
-    const syncButton = document.getElementById('syncButton');
+    const syncButton = document.querySelector('.btn-icon[title="Sync"]');
     syncButton.classList.remove('syncing');
   }
 }
@@ -260,904 +323,493 @@ async function loadViewData(viewName) {
       await loadRemindersData();
       break;
     case 'settings':
-      await loadSettingsData();
+      // Settings data is already loaded
       break;
-    // Add more cases for other views
   }
 }
 
 // Load dashboard data
 async function loadDashboardData() {
   try {
-    // Get contacts count
-    const contactsResponse = await window.electronAPI.getContacts();
-    if (contactsResponse.success) {
-      contacts = contactsResponse.data;
-      updateDashboardMetrics();
-    }
+    console.log('Loading dashboard data...');
     
-    // Get upcoming reminders
-    const remindersResponse = await window.electronAPI.getUpcomingReminders();
-    if (remindersResponse.success) {
-      updateUpcomingReminders(remindersResponse.data);
-    }
+    // Load recent contacts
+    await loadRecentContacts();
     
-    // Get recent contacts
-    updateRecentContacts();
+    // Load upcoming reminders
+    await loadUpcomingReminders();
+    
+    // Update metrics
+    updateDashboardMetrics();
   } catch (error) {
     console.error('Error loading dashboard data:', error);
-    showError('Error', 'Failed to load dashboard data.');
+    showError('Loading Failed', 'Failed to load dashboard data.');
   }
+}
+
+// Set up modals
+function setupModals() {
+  // Close buttons for modals
+  const closeButtons = document.querySelectorAll('.close-button');
+  closeButtons.forEach(button => {
+    button.addEventListener('click', function() {
+      const modal = this.closest('.modal');
+      closeModal(modal.id);
+    });
+  });
+  
+  // Close modal when clicking outside content
+  const modals = document.querySelectorAll('.modal');
+  modals.forEach(modal => {
+    modal.addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeModal(this.id);
+      }
+    });
+  });
+  
+  // Handle form submissions
+  const newContactForm = document.getElementById('new-contact-form');
+  if (newContactForm) {
+    newContactForm.addEventListener('submit', async function(e) {
+      e.preventDefault();
+      await handleContactSubmit(this);
+    });
+  }
+  
+  const newReminderForm = document.getElementById('new-reminder-form');
+  if (newReminderForm) {
+    newReminderForm.addEventListener('submit', async function(e) {
+      e.preventDefault();
+      await handleReminderSubmit(this);
+    });
+  }
+}
+
+// Open a modal by ID
+function openModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) {
+    modal.classList.add('show');
+  }
+}
+
+// Close a modal by ID
+function closeModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) {
+    modal.classList.remove('show');
+  }
+}
+
+// Handle contact form submission
+async function handleContactSubmit(form) {
+  try {
+    const formData = new FormData(form);
+    const contactData = {
+      name: formData.get('contact-name'),
+      email: formData.get('contact-email'),
+      phone: formData.get('contact-phone'),
+      company: formData.get('contact-company'),
+      jobTitle: formData.get('contact-job-title'),
+      linkedIn: formData.get('contact-linkedin'),
+      notes: formData.get('contact-notes')
+    };
+    
+    console.log('Creating contact:', contactData);
+    
+    // Call API to create contact
+    const response = await window.electronAPI.createContact(contactData);
+    
+    if (response.success) {
+      showNotification('Contact Created', 'Contact was created successfully.');
+      closeModal('new-contact-modal');
+      form.reset();
+      
+      // Reload contacts data
+      if (currentView === 'contacts') {
+        await loadContactsData();
+      } else if (currentView === 'dashboard') {
+        await loadRecentContacts();
+        updateDashboardMetrics();
+      }
+    } else {
+      showError('Failed to Create Contact', response.message);
+    }
+  } catch (error) {
+    console.error('Error creating contact:', error);
+    showError('Contact Creation Failed', error.message);
+  }
+}
+
+// Handle reminder form submission
+async function handleReminderSubmit(form) {
+  try {
+    const formData = new FormData(form);
+    
+    const reminderDate = formData.get('reminder-date');
+    const reminderTime = formData.get('reminder-time');
+    const dueDate = new Date(`${reminderDate}T${reminderTime}`);
+    
+    const reminderData = {
+      title: formData.get('reminder-title'),
+      description: formData.get('reminder-description'),
+      dueDate: dueDate.toISOString(),
+      contactId: formData.get('reminder-contact') || null
+    };
+    
+    console.log('Creating reminder:', reminderData);
+    
+    // Call API to create reminder
+    const response = await window.electronAPI.createReminder(reminderData);
+    
+    if (response.success) {
+      showNotification('Reminder Created', 'Reminder was created successfully.');
+      closeModal('new-reminder-modal');
+      form.reset();
+      
+      // Reload reminders data
+      if (currentView === 'reminders') {
+        await loadRemindersData();
+      } else if (currentView === 'dashboard') {
+        await loadUpcomingReminders();
+        updateDashboardMetrics();
+      }
+    } else {
+      showError('Failed to Create Reminder', response.message);
+    }
+  } catch (error) {
+    console.error('Error creating reminder:', error);
+    showError('Reminder Creation Failed', error.message);
+  }
+}
+
+// Set up tabs
+function setupTabs() {
+  const tabButtons = document.querySelectorAll('.tab-button');
+  tabButtons.forEach(button => {
+    button.addEventListener('click', function() {
+      const tabGroup = this.closest('.contact-tabs');
+      const tabContainer = this.closest('.tab-header');
+      const tabButtons = tabContainer.querySelectorAll('.tab-button');
+      const tabContents = tabGroup.querySelectorAll('.tab-content');
+      
+      // Remove active class from all tabs
+      tabButtons.forEach(btn => btn.classList.remove('active'));
+      tabContents.forEach(content => content.classList.remove('active'));
+      
+      // Add active class to clicked tab and corresponding content
+      this.classList.add('active');
+      const tabId = this.getAttribute('data-tab');
+      const tabContent = document.getElementById(`${tabId}-tab`);
+      if (tabContent) {
+        tabContent.classList.add('active');
+      }
+    });
+  });
+}
+
+// Set up dark mode
+function setupDarkMode() {
+  const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
+  if (darkModeToggle) {
+    darkModeToggle.addEventListener('change', function() {
+      if (this.checked) {
+        document.body.classList.add('dark-mode');
+        // Save setting
+        if (window.electronAPI) {
+          window.electronAPI.updateSetting('darkMode', true);
+        }
+      } else {
+        document.body.classList.remove('dark-mode');
+        // Save setting
+        if (window.electronAPI) {
+          window.electronAPI.updateSetting('darkMode', false);
+        }
+      }
+    });
+    
+    // Initialize dark mode based on settings
+    if (settings && settings.darkMode) {
+      darkModeToggle.checked = true;
+      document.body.classList.add('dark-mode');
+    } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      // Or system preference if setting not available
+      darkModeToggle.checked = true;
+      document.body.classList.add('dark-mode');
+    }
+  }
+}
+
+// Set up filter tabs
+function setupFilterTabs() {
+  const filterTabs = document.querySelectorAll('.filter-tabs .tab');
+  filterTabs.forEach(tab => {
+    tab.addEventListener('click', function() {
+      // Remove active class from all tabs
+      const tabs = this.closest('.filter-tabs').querySelectorAll('.tab');
+      tabs.forEach(t => t.classList.remove('active'));
+      
+      // Add active class to clicked tab
+      this.classList.add('active');
+      
+      // Filter reminders
+      const filter = this.textContent.trim().toLowerCase();
+      filterReminders(filter);
+    });
+  });
+}
+
+// Filter reminders
+function filterReminders(filterType) {
+  const reminderItems = document.querySelectorAll('.reminders-list .reminder-item');
+  
+  reminderItems.forEach(item => {
+    item.style.display = 'block';
+    
+    if (filterType === 'all') {
+      // Show all reminders
+      return;
+    }
+    
+    if (filterType === 'completed' && !item.classList.contains('completed')) {
+      item.style.display = 'none';
+      return;
+    }
+    
+    if (filterType === 'upcoming' && (item.classList.contains('completed') || item.classList.contains('overdue'))) {
+      item.style.display = 'none';
+      return;
+    }
+    
+    if (filterType === 'overdue' && !item.classList.contains('overdue')) {
+      item.style.display = 'none';
+      return;
+    }
+  });
+}
+
+// Apply settings to UI
+function applySettings() {
+  if (!settings) return;
+  
+  // Apply dark mode
+  if (settings.darkMode) {
+    document.body.classList.add('dark-mode');
+    const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
+    if (darkModeToggle) {
+      darkModeToggle.checked = true;
+    }
+  }
+  
+  // Apply other settings
+  // ...
+}
+
+// Update user UI
+function updateUserUI() {
+  if (!currentUser) return;
+  
+  // Update user profile elements
+  // ...
+}
+
+// Update subscription UI
+function updateSubscriptionUI() {
+  if (!subscriptionStatus) return;
+  
+  // Update subscription elements
+  // ...
+}
+
+// Update sync UI
+function updateSyncUI() {
+  if (!syncStatus) return;
+  
+  // Update sync status elements
+  // ...
+}
+
+// Show notification
+function showNotification(title, message) {
+  // Browser notification if supported
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification(title, { body: message });
+  }
+  
+  // Also show in-app notification
+  // ...
+}
+
+// Show error
+function showError(title, message) {
+  console.error(`${title}: ${message}`);
+  
+  // Show error notification
+  // ...
 }
 
 // Update dashboard metrics
 function updateDashboardMetrics() {
-  // Update total contacts count
-  const totalContactsElement = document.getElementById('totalContacts');
-  if (totalContactsElement) {
-    totalContactsElement.textContent = contacts.length;
-  }
-  
-  // More metrics updates can be added here
+  // Update metrics based on loaded data
+  // ...
 }
 
-// Update recent contacts list
-function updateRecentContacts() {
-  const recentContactsList = document.getElementById('recentContactsList');
-  if (!recentContactsList) return;
-  
-  // Clear current list
-  recentContactsList.innerHTML = '';
-  
-  // Sort contacts by created date (descending)
-  const sortedContacts = [...contacts].sort((a, b) => {
-    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-  });
-  
-  // Take the first 5
-  const recentContacts = sortedContacts.slice(0, 5);
-  
-  if (recentContacts.length === 0) {
-    recentContactsList.innerHTML = '<li class="empty-state">No contacts yet</li>';
-    return;
+// Load recent contacts
+async function loadRecentContacts() {
+  try {
+    if (window.electronAPI) {
+      const response = await window.electronAPI.getRecentContacts();
+      
+      if (response.success) {
+        // Update recent contacts UI
+        // ...
+      } else {
+        console.error('Error loading recent contacts:', response.message);
+      }
+    }
+  } catch (error) {
+    console.error('Error loading recent contacts:', error);
+    throw error;
   }
-  
-  // Add to list
-  recentContacts.forEach(contact => {
-    const li = document.createElement('li');
-    li.className = 'contact-item';
-    li.innerHTML = `
-      <div class="contact-name">${contact.firstName} ${contact.lastName}</div>
-      <div class="contact-details">${contact.company || ''}</div>
-    `;
-    li.addEventListener('click', () => showContactDetails(contact.id));
-    recentContactsList.appendChild(li);
-  });
 }
 
-// Update upcoming reminders
-function updateUpcomingReminders(reminders) {
-  const remindersList = document.getElementById('upcomingRemindersList');
-  if (!remindersList) return;
-  
-  // Clear current list
-  remindersList.innerHTML = '';
-  
-  if (!reminders || reminders.length === 0) {
-    remindersList.innerHTML = '<li class="empty-state">No reminders</li>';
-    return;
+// Load upcoming reminders
+async function loadUpcomingReminders() {
+  try {
+    if (window.electronAPI) {
+      const response = await window.electronAPI.getUpcomingReminders();
+      
+      if (response.success) {
+        // Update upcoming reminders UI
+        // ...
+      } else {
+        console.error('Error loading upcoming reminders:', response.message);
+      }
+    }
+  } catch (error) {
+    console.error('Error loading upcoming reminders:', error);
+    throw error;
   }
-  
-  // Add to list
-  reminders.forEach(reminder => {
-    const li = document.createElement('li');
-    li.className = 'reminder-item';
-    
-    // Find contact name
-    const contact = contacts.find(c => c.id === reminder.contactId);
-    const contactName = contact ? `${contact.firstName} ${contact.lastName}` : 'Unknown Contact';
-    
-    // Format date
-    const dueDate = new Date(reminder.dueDate);
-    const formattedDate = dueDate.toLocaleDateString();
-    
-    li.innerHTML = `
-      <div class="reminder-title">${reminder.title}</div>
-      <div class="reminder-details">
-        <span class="reminder-contact">${contactName}</span>
-        <span class="reminder-date">${formattedDate}</span>
-      </div>
-    `;
-    remindersList.appendChild(li);
-  });
 }
 
 // Load contacts data
 async function loadContactsData() {
   try {
-    const response = await window.electronAPI.getContacts();
+    console.log('Loading contacts data...');
     
-    if (response.success) {
-      contacts = response.data;
-      updateContactsGrid();
-    } else {
-      console.error('Error loading contacts:', response.message);
-      showError('Error', 'Failed to load contacts.');
+    if (window.electronAPI) {
+      const response = await window.electronAPI.getAllContacts();
+      
+      if (response.success) {
+        contacts = response.data;
+        renderContacts(contacts);
+      } else {
+        console.error('Error loading contacts:', response.message);
+        showError('Loading Failed', 'Failed to load contacts.');
+      }
     }
   } catch (error) {
-    console.error('Error loading contacts:', error);
-    showError('Error', 'Failed to load contacts.');
+    console.error('Error loading contacts data:', error);
+    showError('Loading Failed', 'Failed to load contacts data.');
   }
 }
 
-// Update contacts grid
-function updateContactsGrid() {
-  const contactsGrid = document.getElementById('contactsGrid');
-  if (!contactsGrid) return;
+// Render contacts
+function renderContacts(contactsData) {
+  const contactsGrid = document.querySelector('.contacts-grid');
   
-  // Clear current grid
+  if (!contactsGrid || !contactsData) return;
+  
+  // Clear existing content
   contactsGrid.innerHTML = '';
   
-  if (contacts.length === 0) {
+  if (contactsData.length === 0) {
     contactsGrid.innerHTML = '<div class="empty-state">No contacts yet</div>';
     return;
   }
   
-  // Add contacts to grid
-  contacts.forEach(contact => {
-    const contactCard = document.createElement('div');
-    contactCard.className = 'contact-card';
-    contactCard.dataset.id = contact.id;
-    
-    const fullName = `${contact.firstName || ''} ${contact.lastName || ''}`.trim() || 'Unnamed Contact';
-    
-    contactCard.innerHTML = `
-      <div class="contact-card-header">
-        <div class="contact-avatar">${getInitials(contact.firstName, contact.lastName)}</div>
-        <div class="contact-name">${fullName}</div>
-      </div>
-      <div class="contact-card-body">
-        ${contact.jobTitle ? `<div class="contact-job-title">${contact.jobTitle}</div>` : ''}
-        ${contact.company ? `<div class="contact-company">${contact.company}</div>` : ''}
-        ${contact.email ? `<div class="contact-email">${contact.email}</div>` : ''}
-        ${contact.phone ? `<div class="contact-phone">${contact.phone}</div>` : ''}
-      </div>
-      <div class="contact-card-footer">
-        <button class="btn btn-small view-contact" data-id="${contact.id}">View</button>
-        <button class="btn btn-small btn-outline edit-contact" data-id="${contact.id}">Edit</button>
-      </div>
-    `;
-    
+  // Render each contact
+  contactsData.forEach(contact => {
+    const contactCard = createContactCard(contact);
     contactsGrid.appendChild(contactCard);
   });
   
-  // Add event listeners to view and edit buttons
-  document.querySelectorAll('.view-contact').forEach(button => {
-    button.addEventListener('click', (event) => {
-      const contactId = event.target.dataset.id;
-      showContactDetails(contactId);
-    });
-  });
-  
-  document.querySelectorAll('.edit-contact').forEach(button => {
-    button.addEventListener('click', (event) => {
-      const contactId = event.target.dataset.id;
-      showContactEdit(contactId);
-    });
-  });
-  
-  // Also allow clicking on the entire card to view details
-  document.querySelectorAll('.contact-card').forEach(card => {
-    card.addEventListener('click', (event) => {
-      // Only trigger if not clicking a button
-      if (!event.target.closest('button')) {
-        const contactId = card.dataset.id;
-        showContactDetails(contactId);
+  // Re-attach event listeners
+  setupContactButtons();
+}
+
+// Create contact card
+function createContactCard(contact) {
+  // Create card element from contact data
+  // ...
+}
+
+// Load reminders data
+async function loadRemindersData() {
+  try {
+    console.log('Loading reminders data...');
+    
+    if (window.electronAPI) {
+      const response = await window.electronAPI.getAllReminders();
+      
+      if (response.success) {
+        const reminders = response.data;
+        renderReminders(reminders);
+      } else {
+        console.error('Error loading reminders:', response.message);
+        showError('Loading Failed', 'Failed to load reminders.');
       }
-    });
-  });
-}
-
-// Show contact details
-async function showContactDetails(contactId) {
-  try {
-    // Get contact details
-    const response = await window.electronAPI.getContactById(contactId);
-    
-    if (!response.success) {
-      showError('Error', `Failed to load contact details: ${response.message}`);
-      return;
-    }
-    
-    const contact = response.data;
-    
-    // Populate contact details modal
-    document.getElementById('contactDetailName').textContent = `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
-    document.getElementById('contactDetailTitle').textContent = contact.jobTitle || '';
-    document.getElementById('contactDetailCompany').textContent = contact.company || '';
-    document.getElementById('contactDetailEmail').textContent = contact.email || 'No email provided';
-    document.getElementById('contactDetailPhone').textContent = contact.phone || 'No phone provided';
-    
-    const linkedInLink = document.getElementById('contactDetailLinkedIn');
-    if (contact.linkedInUrl) {
-      linkedInLink.href = contact.linkedInUrl;
-      linkedInLink.textContent = 'View Profile';
-    } else {
-      linkedInLink.href = '#';
-      linkedInLink.textContent = 'No profile linked';
-    }
-    
-    // Set avatar initials
-    document.getElementById('contactDetailAvatar').textContent = getInitials(contact.firstName, contact.lastName);
-    
-    // Set up edit button
-    document.getElementById('editContactButton').dataset.id = contact.id;
-    
-    // Set up enrich button
-    const enrichButton = document.getElementById('enrichContactButton');
-    enrichButton.dataset.id = contact.id;
-    
-    // Load notes
-    await loadContactNotes(contactId);
-    
-    // Load reminders
-    await loadContactReminders(contactId);
-    
-    // Show the modal
-    const modal = document.getElementById('contactDetailModal');
-    modal.classList.add('show');
-    
-    // Set up tab switching
-    setupContactDetailTabs();
-  } catch (error) {
-    console.error('Error showing contact details:', error);
-    showError('Error', 'Failed to load contact details.');
-  }
-}
-
-// Setup contact detail tabs
-function setupContactDetailTabs() {
-  const tabButtons = document.querySelectorAll('.tab-button');
-  const tabContents = document.querySelectorAll('.tab-content');
-  
-  tabButtons.forEach(button => {
-    button.addEventListener('click', () => {
-      // Remove active class from all buttons and contents
-      tabButtons.forEach(btn => btn.classList.remove('active'));
-      tabContents.forEach(content => content.classList.remove('active'));
-      
-      // Add active class to the clicked button
-      button.classList.add('active');
-      
-      // Show the corresponding content
-      const tabName = button.dataset.tab;
-      document.getElementById(`${tabName}Tab`).classList.add('active');
-    });
-  });
-}
-
-// Load contact notes
-async function loadContactNotes(contactId) {
-  try {
-    const response = await window.electronAPI.getNotesByContactId(contactId);
-    
-    const notesList = document.getElementById('contactNotesList');
-    notesList.innerHTML = '';
-    
-    if (!response.success) {
-      notesList.innerHTML = '<div class="empty-state">Failed to load notes</div>';
-      return;
-    }
-    
-    const notes = response.data;
-    
-    if (notes.length === 0) {
-      notesList.innerHTML = '<div class="empty-state">No notes yet</div>';
-      return;
-    }
-    
-    // Sort notes by date (newest first)
-    notes.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    
-    // Create note elements
-    notes.forEach(note => {
-      const noteElement = document.createElement('div');
-      noteElement.className = 'note-item';
-      
-      // Format date
-      const date = new Date(note.createdAt);
-      const formattedDate = date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
-      
-      noteElement.innerHTML = `
-        <div class="note-header">
-          <span class="note-date">${formattedDate}</span>
-          <div class="note-actions">
-            <button class="btn-icon edit-note" data-id="${note.id}">✏️</button>
-            <button class="btn-icon delete-note" data-id="${note.id}">🗑️</button>
-          </div>
-        </div>
-        <div class="note-content">${note.content}</div>
-      `;
-      
-      notesList.appendChild(noteElement);
-    });
-    
-    // Add event listeners
-    document.querySelectorAll('.edit-note').forEach(button => {
-      button.addEventListener('click', (event) => {
-        const noteId = event.target.dataset.id;
-        const note = notes.find(n => n.id === noteId);
-        if (note) {
-          showNoteEdit(note);
-        }
-      });
-    });
-    
-    document.querySelectorAll('.delete-note').forEach(button => {
-      button.addEventListener('click', (event) => {
-        const noteId = event.target.dataset.id;
-        deleteNote(noteId, contactId);
-      });
-    });
-    
-    // Set up add note button
-    document.getElementById('addNoteButton').dataset.contactId = contactId;
-    document.getElementById('addNoteButton').addEventListener('click', () => {
-      showNoteAdd(contactId);
-    });
-    
-    // Set up summarize notes button
-    document.getElementById('summarizeNotesButton').dataset.contactId = contactId;
-    document.getElementById('summarizeNotesButton').addEventListener('click', () => {
-      summarizeNotes(contactId);
-    });
-  } catch (error) {
-    console.error('Error loading notes:', error);
-    document.getElementById('contactNotesList').innerHTML = '<div class="empty-state">Failed to load notes</div>';
-  }
-}
-
-// Load contact reminders
-async function loadContactReminders(contactId) {
-  try {
-    const response = await window.electronAPI.getRemindersByContactId(contactId);
-    
-    const remindersList = document.getElementById('contactRemindersList');
-    remindersList.innerHTML = '';
-    
-    if (!response.success) {
-      remindersList.innerHTML = '<div class="empty-state">Failed to load reminders</div>';
-      return;
-    }
-    
-    const reminders = response.data;
-    
-    if (reminders.length === 0) {
-      remindersList.innerHTML = '<div class="empty-state">No reminders yet</div>';
-      return;
-    }
-    
-    // Sort reminders by due date (earliest first)
-    reminders.sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate));
-    
-    // Create reminder elements
-    reminders.forEach(reminder => {
-      const reminderElement = document.createElement('div');
-      reminderElement.className = 'reminder-item';
-      
-      // Add class based on status
-      if (reminder.completed) {
-        reminderElement.classList.add('completed');
-      } else if (new Date(reminder.dueDate) < new Date()) {
-        reminderElement.classList.add('overdue');
-      }
-      
-      // Format date
-      const dueDate = new Date(reminder.dueDate);
-      const formattedDate = dueDate.toLocaleDateString() + ' ' + dueDate.toLocaleTimeString();
-      
-      reminderElement.innerHTML = `
-        <div class="reminder-header">
-          <span class="reminder-title">${reminder.title}</span>
-          <div class="reminder-actions">
-            <button class="btn-icon toggle-reminder" data-id="${reminder.id}" title="${reminder.completed ? 'Mark as incomplete' : 'Mark as complete'}">
-              ${reminder.completed ? '✅' : '⭕'}
-            </button>
-            <button class="btn-icon edit-reminder" data-id="${reminder.id}" title="Edit">✏️</button>
-            <button class="btn-icon delete-reminder" data-id="${reminder.id}" title="Delete">🗑️</button>
-          </div>
-        </div>
-        <div class="reminder-date">${formattedDate}</div>
-        ${reminder.description ? `<div class="reminder-description">${reminder.description}</div>` : ''}
-      `;
-      
-      remindersList.appendChild(reminderElement);
-    });
-    
-    // Set up add reminder button
-    document.getElementById('addReminderButton').dataset.contactId = contactId;
-    document.getElementById('addReminderButton').addEventListener('click', () => {
-      showReminderAdd(contactId);
-    });
-  } catch (error) {
-    console.error('Error loading reminders:', error);
-    document.getElementById('contactRemindersList').innerHTML = '<div class="empty-state">Failed to load reminders</div>';
-  }
-}
-
-// Show contact edit form
-function showContactEdit(contactId) {
-  // Clear the form
-  document.getElementById('contactForm').reset();
-  
-  // Set the form title
-  const modalTitle = document.getElementById('contactModalTitle');
-  
-  if (contactId) {
-    // Edit existing contact
-    modalTitle.textContent = 'Edit Contact';
-    
-    // Find the contact
-    const contact = contacts.find(c => c.id === contactId);
-    
-    if (contact) {
-      // Fill the form
-      document.getElementById('contactId').value = contact.id;
-      document.getElementById('firstName').value = contact.firstName || '';
-      document.getElementById('lastName').value = contact.lastName || '';
-      document.getElementById('email').value = contact.email || '';
-      document.getElementById('phone').value = contact.phone || '';
-      document.getElementById('company').value = contact.company || '';
-      document.getElementById('jobTitle').value = contact.jobTitle || '';
-      document.getElementById('linkedInUrl').value = contact.linkedInUrl || '';
-      document.getElementById('notes').value = contact.notes || '';
-    }
-  } else {
-    // Add new contact
-    modalTitle.textContent = 'Add Contact';
-    document.getElementById('contactId').value = '';
-  }
-  
-  // Show the modal
-  const modal = document.getElementById('contactModal');
-  modal.classList.add('show');
-}
-
-// Handle contact form submission
-async function handleContactFormSubmit(event) {
-  event.preventDefault();
-  
-  try {
-    // Get form data
-    const contactId = document.getElementById('contactId').value;
-    const firstName = document.getElementById('firstName').value;
-    const lastName = document.getElementById('lastName').value;
-    const email = document.getElementById('email').value;
-    const phone = document.getElementById('phone').value;
-    const company = document.getElementById('company').value;
-    const jobTitle = document.getElementById('jobTitle').value;
-    const linkedInUrl = document.getElementById('linkedInUrl').value;
-    const notes = document.getElementById('notes').value;
-    
-    // Create contact object
-    const contactData = {
-      firstName,
-      lastName,
-      email,
-      phone,
-      company,
-      jobTitle,
-      linkedInUrl,
-      notes
-    };
-    
-    // If editing, add the ID
-    if (contactId) {
-      contactData.id = contactId;
-    }
-    
-    // Save contact
-    const response = await window.electronAPI.saveContact(contactData);
-    
-    if (response.success) {
-      // Hide the modal
-      document.getElementById('contactModal').classList.remove('show');
-      
-      // Reload contacts
-      await loadContactsData();
-      
-      // Show success message
-      showNotification('Success', contactId ? 'Contact updated successfully' : 'Contact added successfully');
-    } else {
-      showError('Error', `Failed to save contact: ${response.message}`);
     }
   } catch (error) {
-    console.error('Error saving contact:', error);
-    showError('Error', 'Failed to save contact');
+    console.error('Error loading reminders data:', error);
+    showError('Loading Failed', 'Failed to load reminders data.');
   }
 }
 
-// Delete a contact
-async function deleteContact(contactId) {
-  try {
-    if (!confirm('Are you sure you want to delete this contact? This action cannot be undone.')) {
-      return;
-    }
-    
-    const response = await window.electronAPI.deleteContact(contactId);
-    
-    if (response.success) {
-      // Close the detail modal if open
-      document.getElementById('contactDetailModal').classList.remove('show');
-      
-      // Reload contacts
-      await loadContactsData();
-      
-      // Show success message
-      showNotification('Success', 'Contact deleted successfully');
-    } else {
-      showError('Error', `Failed to delete contact: ${response.message}`);
-    }
-  } catch (error) {
-    console.error('Error deleting contact:', error);
-    showError('Error', 'Failed to delete contact');
+// Render reminders
+function renderReminders(remindersData) {
+  const remindersList = document.querySelector('.reminders-list');
+  
+  if (!remindersList || !remindersData) return;
+  
+  // Clear existing content
+  remindersList.innerHTML = '';
+  
+  if (remindersData.length === 0) {
+    remindersList.innerHTML = '<div class="empty-state">No reminders yet</div>';
+    return;
   }
-}
-
-// Show add note form
-function showNoteAdd(contactId) {
-  // Clear the form
-  document.getElementById('noteForm').reset();
   
-  // Set the contact ID
-  document.getElementById('noteContactId').value = contactId;
-  document.getElementById('noteId').value = '';
-  
-  // Set the form title
-  document.getElementById('noteModalTitle').textContent = 'Add Note';
-  
-  // Show the modal
-  const modal = document.getElementById('noteModal');
-  modal.classList.add('show');
-}
-
-// Show edit note form
-function showNoteEdit(note) {
-  // Fill the form
-  document.getElementById('noteId').value = note.id;
-  document.getElementById('noteContactId').value = note.contactId;
-  document.getElementById('noteContent').value = note.content;
-  
-  // Set the form title
-  document.getElementById('noteModalTitle').textContent = 'Edit Note';
-  
-  // Show the modal
-  const modal = document.getElementById('noteModal');
-  modal.classList.add('show');
-}
-
-// Handle note form submission
-async function handleNoteFormSubmit(event) {
-  event.preventDefault();
-  
-  try {
-    // Get form data
-    const noteId = document.getElementById('noteId').value;
-    const contactId = document.getElementById('noteContactId').value;
-    const content = document.getElementById('noteContent').value;
-    
-    // Create note object
-    const noteData = {
-      content,
-      contactId
-    };
-    
-    // If editing, add the ID
-    if (noteId) {
-      noteData.id = noteId;
-    }
-    
-    // Save note
-    const response = await window.electronAPI.saveNote(noteData);
-    
-    if (response.success) {
-      // Hide the modal
-      document.getElementById('noteModal').classList.remove('show');
-      
-      // Reload notes
-      await loadContactNotes(contactId);
-      
-      // Show success message
-      showNotification('Success', noteId ? 'Note updated successfully' : 'Note added successfully');
-    } else {
-      showError('Error', `Failed to save note: ${response.message}`);
-    }
-  } catch (error) {
-    console.error('Error saving note:', error);
-    showError('Error', 'Failed to save note');
-  }
-}
-
-// Delete a note
-async function deleteNote(noteId, contactId) {
-  try {
-    if (!confirm('Are you sure you want to delete this note?')) {
-      return;
-    }
-    
-    const response = await window.electronAPI.deleteNote(noteId);
-    
-    if (response.success) {
-      // Reload notes
-      await loadContactNotes(contactId);
-      
-      // Show success message
-      showNotification('Success', 'Note deleted successfully');
-    } else {
-      showError('Error', `Failed to delete note: ${response.message}`);
-    }
-  } catch (error) {
-    console.error('Error deleting note:', error);
-    showError('Error', 'Failed to delete note');
-  }
-}
-
-// Summarize notes with AI
-async function summarizeNotes(contactId) {
-  try {
-    showNotification('Processing', 'Summarizing notes with AI...');
-    
-    const response = await window.electronAPI.summarizeNotes(contactId);
-    
-    if (response.success) {
-      // Show the summary in a modal or alert
-      alert(`Notes Summary:\n\n${response.data}`);
-    } else {
-      showError('Error', `Failed to summarize notes: ${response.message}`);
-    }
-  } catch (error) {
-    console.error('Error summarizing notes:', error);
-    showError('Error', 'Failed to summarize notes');
-  }
-}
-
-// Show add reminder form
-function showReminderAdd(contactId) {
-  // Clear the form
-  document.getElementById('reminderForm').reset();
-  
-  // Set the contact ID
-  document.getElementById('reminderContactId').value = contactId;
-  document.getElementById('reminderId').value = '';
-  
-  // Set default due date to tomorrow
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  document.getElementById('reminderDueDate').value = tomorrow.toISOString().slice(0, 16);
-  
-  // Set the form title
-  document.getElementById('reminderModalTitle').textContent = 'Add Reminder';
-  
-  // Show the modal
-  const modal = document.getElementById('reminderModal');
-  modal.classList.add('show');
-}
-
-// Handle reminder form submission
-async function handleReminderFormSubmit(event) {
-  event.preventDefault();
-  
-  try {
-    // Get form data
-    const reminderId = document.getElementById('reminderId').value;
-    const contactId = document.getElementById('reminderContactId').value;
-    const title = document.getElementById('reminderTitle').value;
-    const description = document.getElementById('reminderDescription').value;
-    const dueDate = document.getElementById('reminderDueDate').value;
-    
-    // Create reminder object
-    const reminderData = {
-      title,
-      description,
-      contactId,
-      dueDate: new Date(dueDate).toISOString(),
-      completed: false
-    };
-    
-    // If editing, add the ID
-    if (reminderId) {
-      reminderData.id = reminderId;
-    }
-    
-    // Save reminder
-    const response = await window.electronAPI.saveReminder(reminderData);
-    
-    if (response.success) {
-      // Hide the modal
-      document.getElementById('reminderModal').classList.remove('show');
-      
-      // Reload reminders
-      await loadContactReminders(contactId);
-      
-      // Show success message
-      showNotification('Success', reminderId ? 'Reminder updated successfully' : 'Reminder added successfully');
-    } else {
-      showError('Error', `Failed to save reminder: ${response.message}`);
-    }
-  } catch (error) {
-    console.error('Error saving reminder:', error);
-    showError('Error', 'Failed to save reminder');
-  }
-}
-
-// Helper function to get initials from name
-function getInitials(firstName, lastName) {
-  const firstInitial = firstName ? firstName.charAt(0) : '';
-  const lastInitial = lastName ? lastName.charAt(0) : '';
-  return (firstInitial + lastInitial).toUpperCase() || '?';
-}
-
-// Set up event listeners after the page loads
-document.addEventListener('DOMContentLoaded', () => {
-  // Set up contact form submission
-  const contactForm = document.getElementById('contactForm');
-  contactForm.addEventListener('submit', handleContactFormSubmit);
-  
-  // Cancel button for contact form
-  document.getElementById('cancelContactForm').addEventListener('click', () => {
-    document.getElementById('contactModal').classList.remove('show');
+  // Render each reminder
+  remindersData.forEach(reminder => {
+    const reminderItem = createReminderItem(reminder);
+    remindersList.appendChild(reminderItem);
   });
-  
-  // Close button for contact modal
-  document.getElementById('closeContactModal').addEventListener('click', () => {
-    document.getElementById('contactModal').classList.remove('show');
-  });
-  
-  // Close button for contact detail modal
-  document.getElementById('closeContactDetailModal').addEventListener('click', () => {
-    document.getElementById('contactDetailModal').classList.remove('show');
-  });
-  
-  // Add contact button
-  document.getElementById('addContactButton').addEventListener('click', () => {
-    showContactEdit();
-  });
-  
-  // Set up note form submission
-  const noteForm = document.getElementById('noteForm');
-  noteForm.addEventListener('submit', handleNoteFormSubmit);
-  
-  // Cancel button for note form
-  document.getElementById('cancelNoteForm').addEventListener('click', () => {
-    document.getElementById('noteModal').classList.remove('show');
-  });
-  
-  // Close button for note modal
-  document.getElementById('closeNoteModal').addEventListener('click', () => {
-    document.getElementById('noteModal').classList.remove('show');
-  });
-  
-  // Set up reminder form submission
-  const reminderForm = document.getElementById('reminderForm');
-  reminderForm.addEventListener('submit', handleReminderFormSubmit);
-  
-  // Cancel button for reminder form
-  document.getElementById('cancelReminderForm').addEventListener('click', () => {
-    document.getElementById('reminderModal').classList.remove('show');
-  });
-  
-  // Close button for reminder modal
-  document.getElementById('closeReminderModal').addEventListener('click', () => {
-    document.getElementById('reminderModal').classList.remove('show');
-  });
-});
-
-// Update user UI elements
-function updateUserUI() {
-  // Implementation will be added later
-  console.log('Update user UI:', currentUser);
 }
 
-// Apply settings to UI
-function applySettings() {
-  // Implementation will be added later
-  console.log('Apply settings to UI:', settings);
+// Create reminder item
+function createReminderItem(reminder) {
+  // Create reminder element from reminder data
+  // ...
 }
 
-// Update subscription UI
-function updateSubscriptionUI() {
-  // Implementation will be added later
-  console.log('Update subscription UI:', subscriptionStatus);
-}
-
-// Update sync UI
-function updateSyncUI() {
-  const syncButton = document.getElementById('syncButton');
-  
-  if (syncButton) {
-    // Update sync button state based on sync status
-    if (syncStatus && syncStatus.syncing) {
-      syncButton.classList.add('syncing');
-    } else {
-      syncButton.classList.remove('syncing');
-    }
-    
-    // Update tooltip with last sync time
-    if (syncStatus && syncStatus.lastSync) {
-      const lastSyncDate = new Date(syncStatus.lastSync);
-      syncButton.title = `Last synced: ${lastSyncDate.toLocaleString()}`;
-    } else {
-      syncButton.title = 'Sync';
-    }
-  }
-}
-
-// Show onboarding wizard
+// Show onboarding
 function showOnboarding(step) {
-  // Implementation will be added later
-  console.log('Show onboarding at step:', step);
-}
-
-// Show notification
-function showNotification(title, message) {
-  // Simple implementation for now
-  console.log('NOTIFICATION:', title, message);
-  
-  // Create notification element
-  const notification = document.createElement('div');
-  notification.className = 'notification';
-  notification.innerHTML = `
-    <div class="notification-title">${title}</div>
-    <div class="notification-message">${message}</div>
-  `;
-  
-  // Add to document
-  document.body.appendChild(notification);
-  
-  // Remove after timeout
-  setTimeout(() => {
-    notification.classList.add('notification-hide');
-    setTimeout(() => {
-      notification.remove();
-    }, 300);
-  }, 5000);
-}
-
-// Show error notification
-function showError(title, message) {
-  console.error(title, message);
-  
-  // Create error notification element
-  const notification = document.createElement('div');
-  notification.className = 'notification notification-error';
-  notification.innerHTML = `
-    <div class="notification-title">${title}</div>
-    <div class="notification-message">${message}</div>
-  `;
-  
-  // Add to document
-  document.body.appendChild(notification);
-  
-  // Remove after timeout
-  setTimeout(() => {
-    notification.classList.add('notification-hide');
-    setTimeout(() => {
-      notification.remove();
-    }, 300);
-  }, 8000);
+  // Show onboarding flow based on current step
+  // ...
 }
 
 // Show update notification
 function showUpdateNotification(version) {
-  // Implementation will be added later
-  console.log('Show update notification for version:', version);
+  // Show notification about app update
+  // ...
 }
 
 // Show reminder notification
 function showReminderNotification(reminder) {
-  // Implementation will be added later
-  console.log('Show reminder notification:', reminder);
+  // Show notification for due reminder
+  // ...
 }
 
 // ... more functions will be implemented later ... 

@@ -58,125 +58,70 @@ class ContactService {
       const isNewContact = !contactData.id;
       const contactId = contactData.id || crypto.randomUUID();
       const now = new Date().toISOString();
-      const encrypted = contactData.encrypt !== false; // Default to true
       
-      console.log('ContactService.saveContact - Input data:', JSON.stringify(contactData));
-      
-      // Prepare contact data
-      const contact = {
-        id: contactId,
-        full_name: encrypted ? this.db.encrypt(contactData.full_name) : contactData.full_name,
-        email: contactData.email ? (encrypted ? this.db.encrypt(contactData.email) : contactData.email) : null,
-        phone: contactData.phone ? (encrypted ? this.db.encrypt(contactData.phone) : contactData.phone) : null,
-        company: contactData.company ? (encrypted ? this.db.encrypt(contactData.company) : contactData.company) : null,
-        job_title: contactData.job_title ? (encrypted ? this.db.encrypt(contactData.job_title) : contactData.job_title) : null,
-        linkedin_url: contactData.linkedin_url || null,
-        profile_image_path: contactData.profile_image_path || null,
-        notes: contactData.notes ? (encrypted ? this.db.encrypt(contactData.notes) : contactData.notes) : null,
-        encrypted: encrypted ? 1 : 0, // Ensure boolean is converted to integer for DuckDB
-        updated_at: now
-      };
-      
-      console.log('ContactService.saveContact - Prepared contact:', {
-        id: contactId,
-        full_name: contactData.full_name, // Show unencrypted value for debugging
-        email: contactData.email || null,
-        phone: contactData.phone || null,
-        company: contactData.company || null,
-        job_title: contactData.job_title || null,
-        linkedin_url: contactData.linkedin_url || null,
-        profile_image_path: contactData.profile_image_path || null,
-        notes: contactData.notes ? 'has notes' : null, // Don't log full notes
-        encrypted: encrypted ? 1 : 0,
-        updated_at: now,
-        created_at: isNewContact ? now : undefined
-      });
+      // Simpler approach - create direct SQL strings without separate parameter arrays
+      // This avoids parameter counting issues with DuckDB
       
       if (isNewContact) {
-        // Insert new contact
-        contact.created_at = now;
+        // Insert a new contact using direct values in SQL
+        console.log('Creating new contact with ID:', contactId);
         
-        // Prepare parameter array
-        const insertParams = [
-          contact.id,
-          contact.full_name,
-          contact.email,
-          contact.phone,
-          contact.company,
-          contact.job_title,
-          contact.linkedin_url,
-          contact.profile_image_path,
-          contact.notes,
-          contact.encrypted,
-          contact.created_at,
-          contact.updated_at
-        ];
-        
-        console.log('ContactService.saveContact - INSERT query with', insertParams.length, 'parameters:', 
-          insertParams.map((param, index) => `Param ${index+1}: ${param === null ? 'NULL' : (typeof param)}`));
-        
-        await this.db.dbRun(
-          `INSERT INTO contacts (
-            id, full_name, email, phone, company, job_title, 
-            linkedin_url, profile_image_path, notes, encrypted, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          insertParams
-        );
+        // Direct SQL insertion - parameters are directly inserted to avoid parameter count issues
+        await this.db.dbRun(`
+          INSERT INTO contacts (
+            id, 
+            full_name, 
+            email, 
+            phone, 
+            company, 
+            job_title, 
+            linkedin_url, 
+            profile_image_path, 
+            notes, 
+            encrypted, 
+            created_at, 
+            updated_at
+          ) 
+          VALUES (
+            '${contactId}',
+            '${this.sqlEscape(contactData.full_name)}',
+            ${contactData.email ? `'${this.sqlEscape(contactData.email)}'` : 'NULL'},
+            ${contactData.phone ? `'${this.sqlEscape(contactData.phone)}'` : 'NULL'},
+            ${contactData.company ? `'${this.sqlEscape(contactData.company)}'` : 'NULL'},
+            ${contactData.job_title ? `'${this.sqlEscape(contactData.job_title)}'` : 'NULL'},
+            ${contactData.linkedin_url ? `'${this.sqlEscape(contactData.linkedin_url)}'` : 'NULL'},
+            ${contactData.profile_image_path ? `'${this.sqlEscape(contactData.profile_image_path)}'` : 'NULL'},
+            ${contactData.notes ? `'${this.sqlEscape(contactData.notes)}'` : 'NULL'},
+            1,
+            '${now}',
+            '${now}'
+          )
+        `);
         
         // Add to sync log
-        await this.db.addToSyncLog('INSERT', 'contact', contact.id);
+        await this.db.addToSyncLog('INSERT', 'contact', contactId);
       } else {
-        // Update existing contact
-        console.log('ContactService.saveContact - UPDATE query parameters:', [
-          typeof contact.full_name,
-          typeof contact.email,
-          typeof contact.phone,
-          typeof contact.company,
-          typeof contact.job_title,
-          typeof contact.linkedin_url,
-          typeof contact.profile_image_path,
-          typeof contact.notes,
-          contact.encrypted ? 1 : 0,
-          typeof contact.updated_at,
-          contact.id
-        ]);
+        // Update existing contact using direct values in SQL
+        console.log('Updating existing contact with ID:', contactId);
         
-        // Prepare parameter array
-        const updateParams = [
-          contact.full_name,
-          contact.email,
-          contact.phone,
-          contact.company,
-          contact.job_title,
-          contact.linkedin_url,
-          contact.profile_image_path,
-          contact.notes,
-          contact.encrypted,
-          contact.updated_at,
-          contact.id
-        ];
-        
-        console.log('ContactService.saveContact - UPDATE query with', updateParams.length, 'parameters:', 
-          updateParams.map((param, index) => `Param ${index+1}: ${param === null ? 'NULL' : (typeof param)}`));
-        
-        await this.db.dbRun(
-          `UPDATE contacts SET
-            full_name = ?,
-            email = ?,
-            phone = ?,
-            company = ?,
-            job_title = ?,
-            linkedin_url = ?,
-            profile_image_path = ?,
-            notes = ?,
-            encrypted = ?,
-            updated_at = ?
-          WHERE id = ?`,
-          updateParams
-        );
+        // Direct SQL update - parameters are directly inserted to avoid parameter count issues
+        await this.db.dbRun(`
+          UPDATE contacts SET
+            full_name = '${this.sqlEscape(contactData.full_name)}',
+            email = ${contactData.email ? `'${this.sqlEscape(contactData.email)}'` : 'NULL'},
+            phone = ${contactData.phone ? `'${this.sqlEscape(contactData.phone)}'` : 'NULL'},
+            company = ${contactData.company ? `'${this.sqlEscape(contactData.company)}'` : 'NULL'},
+            job_title = ${contactData.job_title ? `'${this.sqlEscape(contactData.job_title)}'` : 'NULL'},
+            linkedin_url = ${contactData.linkedin_url ? `'${this.sqlEscape(contactData.linkedin_url)}'` : 'NULL'},
+            profile_image_path = ${contactData.profile_image_path ? `'${this.sqlEscape(contactData.profile_image_path)}'` : 'NULL'},
+            notes = ${contactData.notes ? `'${this.sqlEscape(contactData.notes)}'` : 'NULL'},
+            encrypted = 1,
+            updated_at = '${now}'
+          WHERE id = '${contactId}'
+        `);
         
         // Add to sync log
-        await this.db.addToSyncLog('UPDATE', 'contact', contact.id);
+        await this.db.addToSyncLog('UPDATE', 'contact', contactId);
       }
       
       // If sync service is available, trigger sync
@@ -186,16 +131,21 @@ class ContactService {
         });
       }
       
-      return this.getContact(contact.id);
+      return this.getContact(contactId);
     } catch (error) {
       console.error('Error saving contact:', error);
-      console.error('Contact data that caused the error:', JSON.stringify({
-        ...contactData,
-        // Don't log the actual notes content for privacy
-        notes: contactData.notes ? '(notes content omitted)' : null
-      }));
       throw error;
     }
+  }
+  
+  /**
+   * Helper method to escape SQL string values
+   * @param {string} str - String to escape
+   * @returns {string} - Escaped string
+   */
+  sqlEscape(str) {
+    if (!str) return '';
+    return String(str).replace(/'/g, "''");
   }
 
   /**

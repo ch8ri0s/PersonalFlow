@@ -7,11 +7,15 @@ let subscriptionStatus = null;
 let syncStatus = null;
 let settings = null;
 let currentEntityType = 'contact'; // 'contact' or 'organization'
+let isDarkMode = false; // Track dark mode state
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', async () => {
   try {
     console.log('Initializing application...');
+    
+    // First check for system or stored dark mode preference and apply immediately
+    checkAndApplyDarkMode();
     
     // Set up navigation
     setupNavigation();
@@ -28,7 +32,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Set up tabs
     setupTabs();
     
-    // Set up dark mode
+    // Set up dark mode toggle
     setupDarkMode();
     
     // Set up filter tabs
@@ -46,6 +50,48 @@ document.addEventListener('DOMContentLoaded', async () => {
     showError('Failed to initialize the application. Please restart.', error.message);
   }
 });
+
+// Check and apply dark mode immediately on page load
+function checkAndApplyDarkMode() {
+  // First check localStorage (fallback for when electronAPI isn't available)
+  const storedDarkMode = localStorage.getItem('darkMode');
+  
+  if (storedDarkMode === 'true') {
+    applyDarkMode(true);
+    return;
+  } else if (storedDarkMode === 'false') {
+    applyDarkMode(false);
+    return;
+  }
+  
+  // If no stored preference, check system preference
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    applyDarkMode(true);
+  } else {
+    applyDarkMode(false);
+  }
+}
+
+// Simple function to just apply dark mode without saving settings
+function applyDarkMode(enable) {
+  if (enable) {
+    document.body.classList.add('dark-mode');
+    isDarkMode = true;
+    // Update the moon icon to sun if it exists
+    const darkModeIcon = document.querySelector('#quickDarkModeToggle i');
+    if (darkModeIcon) {
+      darkModeIcon.className = 'fas fa-sun';
+    }
+  } else {
+    document.body.classList.remove('dark-mode');
+    isDarkMode = false;
+    // Update the sun icon to moon if it exists
+    const darkModeIcon = document.querySelector('#quickDarkModeToggle i');
+    if (darkModeIcon) {
+      darkModeIcon.className = 'fas fa-moon';
+    }
+  }
+}
 
 // Initialize the application services
 async function initializeApp() {
@@ -217,9 +263,8 @@ function setupEventListeners() {
     
     darkModeMediaQuery.addEventListener('change', (e) => {
       // Only change if user hasn't explicitly set a preference
-      if (settings && settings.darkModeUserSet !== true) {
-        const darkModeOn = e.matches;
-        updateDarkMode(darkModeOn);
+      if (!localStorage.getItem('darkModeUserSet')) {
+        updateDarkMode(e.matches);
       }
     });
   }
@@ -706,44 +751,42 @@ function setupTabs() {
 
 // Set up dark mode
 function setupDarkMode() {
-  const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
+  // Main settings toggle
+  const darkModeToggle = document.getElementById('darkModeToggle');
   if (darkModeToggle) {
-    darkModeToggle.addEventListener('change', function() {
-      const darkModeOn = this.checked;
-      updateDarkMode(darkModeOn, true); // true means user explicitly set it
-    });
+    // Make sure the checkbox state matches the current mode
+    darkModeToggle.checked = isDarkMode;
     
-    // Initialize dark mode based on settings or system preference
-    initializeDarkMode(darkModeToggle);
+    darkModeToggle.addEventListener('change', function() {
+      updateDarkMode(this.checked, true); // true = user explicitly set it
+    });
+  }
+  
+  // Quick toggle in header
+  const quickDarkModeToggle = document.getElementById('quickDarkModeToggle');
+  if (quickDarkModeToggle) {
+    quickDarkModeToggle.addEventListener('click', function() {
+      updateDarkMode(!isDarkMode, true); // Toggle the current state
+    });
+  }
+  
+  // Listen for system color scheme changes
+  if (window.matchMedia) {
+    const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    
+    darkModeMediaQuery.addEventListener('change', (e) => {
+      // Only change if user hasn't explicitly set a preference
+      if (!localStorage.getItem('darkModeUserSet')) {
+        updateDarkMode(e.matches);
+      }
+    });
   }
 }
 
-// Initialize dark mode based on settings or system preference
-function initializeDarkMode(darkModeToggle) {
-  // First check if we have a saved setting
-  if (settings && settings.darkMode !== undefined) {
-    darkModeToggle.checked = settings.darkMode;
-    updateDarkMode(settings.darkMode);
-  } 
-  // If no saved setting, check system preference
-  else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    darkModeToggle.checked = true;
-    updateDarkMode(true);
-  }
-  // Default to light mode
-  else {
-    darkModeToggle.checked = false;
-    updateDarkMode(false);
-  }
-}
-
-// Update dark mode
+// Update dark mode - both applies it and saves the setting
 function updateDarkMode(darkModeOn, userSet = false) {
-  if (darkModeOn) {
-    document.body.classList.add('dark-mode');
-  } else {
-    document.body.classList.remove('dark-mode');
-  }
+  // Apply the mode
+  applyDarkMode(darkModeOn);
   
   // Save the setting
   if (window.electronAPI) {
@@ -765,8 +808,8 @@ function updateDarkMode(darkModeOn, userSet = false) {
     if (userSet) localStorage.setItem('darkModeUserSet', 'true');
   }
   
-  // Update the toggle in settings if it exists and doesn't match current state
-  const darkModeToggle = document.querySelector('#settings .setting-item:first-child input[type="checkbox"]');
+  // Update the settings toggle checkbox if it exists
+  const darkModeToggle = document.getElementById('darkModeToggle');
   if (darkModeToggle && darkModeToggle.checked !== darkModeOn) {
     darkModeToggle.checked = darkModeOn;
   }

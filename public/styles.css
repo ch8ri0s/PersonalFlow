@@ -1450,4 +1450,70 @@ body.dark-mode .notification-close:hover {
   body.dark-mode .organization-card:hover {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   }
+}
+
+/* Loading states */
+.loading-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.loading-indicator::before {
+  content: '';
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.5em;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  border-top-color: transparent;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Disabled button styles */
+button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Contact options dropdown */
+.contact-options-dropdown {
+  position: absolute;
+  background-color: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--card-box-shadow);
+  min-width: 180px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.contact-option {
+  padding: 8px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contact-option:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.contact-option i {
+  width: 16px;
+  text-align: center;
+}
+
+body.dark-mode .contact-option:hover {
+  background-color: rgba(255, 255, 255, 0.1);
 } 

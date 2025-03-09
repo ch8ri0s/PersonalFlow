@@ -623,118 +623,255 @@ function closeModal(modalId) {
 // Handle contact form submission
 async function handleContactSubmit(form) {
   try {
+    // Show loading state
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    
     // Different handling based on entity type
     if (currentEntityType === 'contact') {
       const formData = new FormData(form);
+      
+      // Prepare contact data with the correct format for the backend
       const contactData = {
-        name: formData.get('contact-name'),
-        email: formData.get('contact-email'),
-        phone: formData.get('contact-phone'),
-        organization: formData.get('contact-organization'),
-        jobTitle: formData.get('contact-job-title'),
-        linkedIn: formData.get('contact-linkedin'),
-        notes: formData.get('contact-notes')
+        id: form.dataset.contactId || null, // For updates, null for new contacts
+        full_name: formData.get('contact-name'),
+        email: formData.get('contact-email') || null,
+        phone: formData.get('contact-phone') || null,
+        company: formData.get('contact-organization') || null,
+        job_title: formData.get('contact-job-title') || null,
+        linkedin_url: formData.get('contact-linkedin') || null,
+        notes: formData.get('contact-notes') || null
       };
       
-      console.log('Creating contact:', contactData);
+      console.log('Saving contact:', contactData);
       
-      // Call API to create contact
-      const response = await window.electronAPI.createContact(contactData);
-      
-      if (response.success) {
-        showNotification('Contact Created', 'Contact was created successfully.');
+      // Check if backend API is available
+      if (window.electronAPI && typeof window.electronAPI.saveContact === 'function') {
+        try {
+          const savedContact = await window.electronAPI.saveContact(contactData);
+          console.log('Contact saved:', savedContact);
+          
+          showNotification('Success', contactData.id ? 'Contact updated successfully.' : 'Contact created successfully.');
+          closeModal('new-contact-modal');
+          form.reset();
+          
+          // Reload contacts data
+          if (currentView === 'contacts') {
+            await loadContactsData();
+          } else if (currentView === 'dashboard') {
+            await loadDashboardData();
+          }
+        } catch (error) {
+          console.error('Error saving contact:', error);
+          showError('Save Failed', 'Failed to save contact. ' + error.message);
+        }
+      } else {
+        // Browser mode - simulate success
+        console.log('Browser mode - simulating contact save');
+        
+        // Generate a random ID for new contacts
+        if (!contactData.id) {
+          contactData.id = 'temp_' + Math.random().toString(36).substring(2, 15);
+          contactData.created_at = new Date().toISOString();
+        }
+        contactData.updated_at = new Date().toISOString();
+        
+        // Add to local contacts array
+        const existingIndex = contacts.findIndex(c => c.id === contactData.id);
+        if (existingIndex >= 0) {
+          contacts[existingIndex] = contactData;
+        } else {
+          contacts.unshift(contactData);
+        }
+        
+        // Show success notification
+        showNotification('Success', contactData.id ? 'Contact updated successfully.' : 'Contact created successfully.');
         closeModal('new-contact-modal');
         form.reset();
         
-        // Reload contacts data
+        // Re-render contacts if on contacts view
         if (currentView === 'contacts') {
-          await loadContactsData();
+          renderContacts(contacts);
         } else if (currentView === 'dashboard') {
-          await loadRecentContacts();
-          updateDashboardMetrics();
+          await loadDashboardData();
         }
-      } else {
-        showError('Failed to Create Contact', response.message);
       }
-    } else {
-      // Handle organization creation
-      const organizationForm = document.getElementById('new-organization-form');
-      const formData = new FormData(organizationForm);
+    } else if (currentEntityType === 'organization') {
+      const formData = new FormData(form);
+      
+      // Prepare organization data
       const organizationData = {
+        id: form.dataset.organizationId || null, // For updates
         name: formData.get('organization-name'),
-        industry: formData.get('organization-industry'),
-        website: formData.get('organization-website'),
-        location: formData.get('organization-location'),
-        size: formData.get('organization-size'),
-        linkedIn: formData.get('organization-linkedin'),
-        notes: formData.get('organization-notes')
+        industry: formData.get('organization-industry') || null,
+        website: formData.get('organization-website') || null,
+        location: formData.get('organization-location') || null,
+        size: formData.get('organization-size') || null,
+        linkedin_url: formData.get('organization-linkedin') || null,
+        notes: formData.get('organization-notes') || null
       };
       
-      console.log('Creating organization:', organizationData);
+      console.log('Saving organization:', organizationData);
       
-      // Call API to create organization
-      const response = await window.electronAPI.createOrganization(organizationData);
-      
-      if (response.success) {
-        showNotification('Organization Created', 'Organization was created successfully.');
-        closeModal('new-contact-modal');
-        organizationForm.reset();
-        
-        // Reload organizations data
-        if (currentView === 'organizations') {
-          await loadOrganizationsData();
-        } else if (currentView === 'dashboard') {
-          updateDashboardMetrics();
+      // Check if backend API is available
+      if (window.electronAPI && typeof window.electronAPI.saveOrganization === 'function') {
+        try {
+          const savedOrg = await window.electronAPI.saveOrganization(organizationData);
+          console.log('Organization saved:', savedOrg);
+          
+          showNotification('Success', organizationData.id ? 'Organization updated successfully.' : 'Organization created successfully.');
+          closeModal('new-contact-modal');
+          form.reset();
+          
+          // Reload organizations data if on organizations view
+          if (currentView === 'organizations') {
+            await loadOrganizationsData();
+          }
+        } catch (error) {
+          console.error('Error saving organization:', error);
+          showError('Save Failed', 'Failed to save organization. ' + error.message);
         }
       } else {
-        showError('Failed to Create Organization', response.message);
+        // Browser mode - simulate success
+        console.log('Browser mode - simulating organization save');
+        
+        // Generate a random ID for new organizations
+        if (!organizationData.id) {
+          organizationData.id = 'temp_' + Math.random().toString(36).substring(2, 15);
+          organizationData.created_at = new Date().toISOString();
+        }
+        organizationData.updated_at = new Date().toISOString();
+        
+        // Add to local organizations array
+        const existingIndex = organizations.findIndex(o => o.id === organizationData.id);
+        if (existingIndex >= 0) {
+          organizations[existingIndex] = organizationData;
+        } else {
+          organizations.unshift(organizationData);
+        }
+        
+        // Show success notification
+        showNotification('Success', organizationData.id ? 'Organization updated successfully.' : 'Organization created successfully.');
+        closeModal('new-contact-modal');
+        form.reset();
+        
+        // Re-render organizations if on organizations view
+        if (currentView === 'organizations') {
+          renderOrganizations(organizations);
+        }
       }
     }
   } catch (error) {
-    console.error('Error creating entity:', error);
-    showError(`${currentEntityType === 'contact' ? 'Contact' : 'Organization'} Creation Failed`, error.message);
+    console.error('Error handling form submission:', error);
+    showError('Submission Error', 'There was an error processing your submission.');
+  } finally {
+    // Restore button state
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnText || 'Save';
+    }
   }
 }
 
 // Handle reminder form submission
 async function handleReminderSubmit(form) {
   try {
+    // Show loading state
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+    
     const formData = new FormData(form);
     
+    // Combine date and time into a single datetime
     const reminderDate = formData.get('reminder-date');
     const reminderTime = formData.get('reminder-time');
     const dueDate = new Date(`${reminderDate}T${reminderTime}`);
     
+    // Determine which entity this reminder is associated with
+    const contactId = formData.get('reminder-contact') || null;
+    const organizationId = formData.get('reminder-organization') || null;
+    
+    // Prepare reminder data
     const reminderData = {
+      id: form.dataset.reminderId || null, // For updates
       title: formData.get('reminder-title'),
-      description: formData.get('reminder-description'),
-      dueDate: dueDate.toISOString(),
-      contactId: formData.get('reminder-contact') || null
+      description: formData.get('reminder-description') || null,
+      due_date: dueDate.toISOString(),
+      contact_id: contactId,
+      organization_id: organizationId,
+      status: 'pending'
     };
     
-    console.log('Creating reminder:', reminderData);
+    console.log('Saving reminder:', reminderData);
     
-    // Call API to create reminder
-    const response = await window.electronAPI.createReminder(reminderData);
-    
-    if (response.success) {
-      showNotification('Reminder Created', 'Reminder was created successfully.');
+    if (window.electronAPI && typeof window.electronAPI.saveReminder === 'function') {
+      try {
+        const savedReminder = await window.electronAPI.saveReminder(reminderData);
+        console.log('Reminder saved:', savedReminder);
+        
+        showNotification('Success', reminderData.id ? 'Reminder updated successfully.' : 'Reminder created successfully.');
+        closeModal('new-reminder-modal');
+        form.reset();
+        
+        // Reload reminders data
+        if (currentView === 'reminders') {
+          await loadRemindersData();
+        } else if (currentView === 'dashboard') {
+          await loadDashboardData();
+        }
+        
+        // If opened from a contact detail, refresh the contact's reminders
+        const contactDetailModal = document.getElementById('contact-detail-modal');
+        if (contactDetailModal && contactDetailModal.classList.contains('show') && contactId) {
+          loadContactReminders(contactId);
+        }
+        
+        // If opened from an organization detail, refresh the organization's reminders
+        const orgDetailModal = document.getElementById('organization-detail-modal');
+        if (orgDetailModal && orgDetailModal.classList.contains('show') && organizationId) {
+          loadOrganizationReminders(organizationId);
+        }
+      } catch (error) {
+        console.error('Error saving reminder:', error);
+        showError('Save Failed', 'Failed to save reminder. ' + error.message);
+      }
+    } else {
+      // Browser mode - simulate success
+      console.log('Browser mode - simulating reminder save');
+      
+      // Generate a random ID for new reminders
+      if (!reminderData.id) {
+        reminderData.id = 'temp_' + Math.random().toString(36).substring(2, 15);
+        reminderData.created_at = new Date().toISOString();
+      }
+      reminderData.updated_at = new Date().toISOString();
+      
+      // Show success notification
+      showNotification('Success', reminderData.id ? 'Reminder updated successfully.' : 'Reminder created successfully.');
       closeModal('new-reminder-modal');
       form.reset();
       
-      // Reload reminders data
+      // If in reminders view, would typically reload data here
       if (currentView === 'reminders') {
-        await loadRemindersData();
-      } else if (currentView === 'dashboard') {
-        await loadUpcomingReminders();
-        updateDashboardMetrics();
+        // In a real implementation, we would update the UI
+        showNotification('Demo Mode', 'Reminder would appear in the reminders list.');
       }
-    } else {
-      showError('Failed to Create Reminder', response.message);
     }
   } catch (error) {
-    console.error('Error creating reminder:', error);
-    showError('Reminder Creation Failed', error.message);
+    console.error('Error handling reminder submission:', error);
+    showError('Submission Error', 'There was an error processing your reminder submission.');
+  } finally {
+    // Restore button state
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnText || 'Save';
+    }
   }
 }
 
@@ -1071,20 +1208,90 @@ async function loadContactsData() {
   try {
     console.log('Loading contacts data...');
     
-    if (window.electronAPI) {
-      const response = await window.electronAPI.getAllContacts();
-      
-      if (response.success) {
-        contacts = response.data;
+    // Clear any existing error notifications
+    document.querySelectorAll('.app-notification').forEach(notification => {
+      notification.remove();
+    });
+    
+    // Show loading indicator
+    const contactsGrid = document.querySelector('.contacts-grid');
+    if (contactsGrid) {
+      contactsGrid.innerHTML = '<div class="loading-indicator">Loading contacts...</div>';
+    }
+    
+    // If Electron API is available, use real data
+    if (window.electronAPI && typeof window.electronAPI.getContacts === 'function') {
+      try {
+        const contacts = await window.electronAPI.getContacts();
+        console.log('Contacts loaded:', contacts);
         renderContacts(contacts);
-      } else {
-        console.error('Error loading contacts:', response.message);
-        showError('Loading Failed', 'Failed to load contacts.');
+      } catch (error) {
+        console.error('Error loading contacts:', error);
+        showError('Loading Failed', 'Failed to load contacts. ' + error.message);
+        
+        // Render empty state
+        if (contactsGrid) {
+          contactsGrid.innerHTML = '<div class="empty-state">Could not load contacts</div>';
+        }
       }
+    } else {
+      // If no API is available (running in browser), use sample data
+      console.log('Using sample contact data (no backend API detected)');
+      const sampleContacts = [
+        {
+          id: '1',
+          full_name: 'John Doe',
+          email: 'john.doe@acme.com',
+          phone: '(555) 123-4567',
+          company: 'Acme Inc',
+          job_title: 'Product Manager',
+          created_at: '2023-05-01T12:00:00Z',
+          updated_at: '2023-05-15T14:30:00Z'
+        },
+        {
+          id: '2',
+          full_name: 'Alice Smith',
+          email: 'alice.smith@techco.com',
+          phone: '(555) 987-6543',
+          company: 'Tech Co',
+          job_title: 'Senior Developer',
+          created_at: '2023-04-15T10:00:00Z',
+          updated_at: '2023-05-10T09:15:00Z'
+        },
+        {
+          id: '3',
+          full_name: 'Robert Johnson',
+          email: 'robert.j@marketingpro.com',
+          phone: '(555) 456-7890',
+          company: 'Marketing Pro',
+          job_title: 'Marketing Director',
+          created_at: '2023-03-20T15:30:00Z',
+          updated_at: '2023-05-05T11:45:00Z'
+        },
+        {
+          id: '4',
+          full_name: 'Emily Williams',
+          email: 'emily@designstudio.com',
+          phone: '(555) 234-5678',
+          company: 'Design Studio',
+          job_title: 'UX Designer',
+          created_at: '2023-02-10T09:45:00Z',
+          updated_at: '2023-04-28T16:20:00Z'
+        }
+      ];
+      
+      contacts = sampleContacts;
+      renderContacts(sampleContacts);
     }
   } catch (error) {
     console.error('Error loading contacts data:', error);
     showError('Loading Failed', 'Failed to load contacts data.');
+    
+    // Render empty state
+    const contactsGrid = document.querySelector('.contacts-grid');
+    if (contactsGrid) {
+      contactsGrid.innerHTML = '<div class="empty-state">Could not load contacts</div>';
+    }
   }
 }
 
@@ -1114,8 +1321,64 @@ function renderContacts(contactsData) {
 
 // Create contact card
 function createContactCard(contact) {
-  // Create card element from contact data
-  // ...
+  // Create the card element
+  const card = document.createElement('div');
+  card.className = 'contact-card';
+  card.dataset.id = contact.id;
+  
+  // Get initials for the avatar
+  const initials = getInitials(contact.full_name);
+  
+  // Format content
+  const jobTitle = contact.job_title || '';
+  const company = contact.company || '';
+  const email = contact.email || '';
+  const phone = contact.phone || '';
+  
+  // Create card HTML content
+  card.innerHTML = `
+    <div class="contact-card-header">
+      <div class="contact-avatar">${initials}</div>
+      <div>
+        <div class="contact-name">${contact.full_name}</div>
+        <div class="contact-job-title">${jobTitle}</div>
+      </div>
+    </div>
+    <div class="contact-card-body">
+      <div class="contact-company">${company}</div>
+      <div class="contact-email">${email}</div>
+      <div class="contact-phone">${phone}</div>
+    </div>
+    <div class="contact-card-footer">
+      <button class="btn btn-small btn-outline view-contact">View</button>
+      <button class="btn btn-small btn-primary contact-contact">Contact</button>
+    </div>
+  `;
+  
+  // Add event listeners
+  const viewButton = card.querySelector('.view-contact');
+  if (viewButton) {
+    viewButton.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openContactDetailModal(contact);
+    });
+  }
+  
+  const contactButton = card.querySelector('.contact-contact');
+  if (contactButton) {
+    contactButton.addEventListener('click', function(e) {
+      e.stopPropagation();
+      // Show contact options (email, phone, etc.)
+      showContactOptions(contact);
+    });
+  }
+  
+  // Make the entire card clickable
+  card.addEventListener('click', function() {
+    openContactDetailModal(contact);
+  });
+  
+  return card;
 }
 
 // Load organizations data
@@ -1123,20 +1386,90 @@ async function loadOrganizationsData() {
   try {
     console.log('Loading organizations data...');
     
-    if (window.electronAPI) {
-      const response = await window.electronAPI.getAllOrganizations();
-      
-      if (response.success) {
-        organizations = response.data;
+    // Clear any existing error notifications
+    document.querySelectorAll('.app-notification').forEach(notification => {
+      notification.remove();
+    });
+    
+    // Show loading indicator
+    const organizationsGrid = document.querySelector('.organizations-grid');
+    if (organizationsGrid) {
+      organizationsGrid.innerHTML = '<div class="loading-indicator">Loading organizations...</div>';
+    }
+    
+    // If Electron API is available, use real data
+    if (window.electronAPI && typeof window.electronAPI.getOrganizations === 'function') {
+      try {
+        const organizations = await window.electronAPI.getOrganizations();
+        console.log('Organizations loaded:', organizations);
         renderOrganizations(organizations);
-      } else {
-        console.error('Error loading organizations:', response.message);
-        showError('Loading Failed', 'Failed to load organizations.');
+      } catch (error) {
+        console.error('Error loading organizations:', error);
+        showError('Loading Failed', 'Failed to load organizations. ' + error.message);
+        
+        // Render empty state
+        if (organizationsGrid) {
+          organizationsGrid.innerHTML = '<div class="empty-state">Could not load organizations</div>';
+        }
       }
+    } else {
+      // If no API is available (running in browser), use sample data
+      console.log('Using sample organization data (no backend API detected)');
+      const sampleOrganizations = [
+        {
+          id: '1',
+          name: 'Acme Inc',
+          industry: 'Technology',
+          location: 'San Francisco, CA',
+          website: 'www.acmeinc.com',
+          size: '250+ employees',
+          created_at: '2023-01-15T10:00:00Z',
+          updated_at: '2023-05-20T14:30:00Z'
+        },
+        {
+          id: '2',
+          name: 'Tech Co',
+          industry: 'Software Development',
+          location: 'Austin, TX',
+          website: 'www.techco.com',
+          size: '50-100 employees',
+          created_at: '2023-02-10T11:15:00Z',
+          updated_at: '2023-05-18T09:45:00Z'
+        },
+        {
+          id: '3',
+          name: 'Marketing Pro',
+          industry: 'Marketing',
+          location: 'Chicago, IL',
+          website: 'www.marketingpro.com',
+          size: '10-50 employees',
+          created_at: '2023-03-05T13:30:00Z',
+          updated_at: '2023-05-15T16:20:00Z'
+        },
+        {
+          id: '4',
+          name: 'Design Studio',
+          industry: 'Design',
+          location: 'New York, NY',
+          website: 'www.designstudio.com',
+          size: '5-10 employees',
+          created_at: '2023-04-20T09:00:00Z',
+          updated_at: '2023-05-10T11:10:00Z'
+        }
+      ];
+      
+      organizations = sampleOrganizations;
+      renderOrganizations(sampleOrganizations);
     }
   } catch (error) {
     console.error('Error loading organizations data:', error);
     showError('Loading Failed', 'Failed to load organizations data.');
+    
+    // Render empty state
+    const organizationsGrid = document.querySelector('.organizations-grid');
+    if (organizationsGrid) {
+      organizationsGrid.innerHTML = '<div class="empty-state">Could not load organizations</div>';
+    }
   }
 }
 
@@ -1172,7 +1505,13 @@ function createOrganizationCard(organization) {
   card.dataset.id = organization.id;
   
   // Get organization initials
-  const initials = getInitials(organization.name);
+  const initials = getInitialsFromName(organization.name);
+  
+  // Format content
+  const industryText = organization.industry || 'Unknown Industry';
+  const locationText = organization.location || '';
+  const websiteText = organization.website || '';
+  const sizeText = organization.size || '';
   
   // Build card HTML
   card.innerHTML = `
@@ -1180,33 +1519,214 @@ function createOrganizationCard(organization) {
       <div class="organization-avatar">${initials}</div>
       <div>
         <div class="organization-name">${organization.name}</div>
-        <div class="organization-industry">${organization.industry || 'Unknown Industry'}</div>
+        <div class="organization-industry">${industryText}</div>
       </div>
     </div>
     <div class="organization-card-body">
-      <div class="organization-location">${organization.location || 'No location specified'}</div>
-      <div class="organization-website">${organization.website || 'No website'}</div>
-      <div class="organization-employees">${organization.size || 'Unknown size'}</div>
+      <div class="organization-location">${locationText}</div>
+      <div class="organization-website">${websiteText}</div>
+      <div class="organization-employees">${sizeText}</div>
     </div>
     <div class="organization-card-footer">
-      <button class="btn btn-small btn-outline">View</button>
-      <button class="btn btn-small btn-primary">Contacts (${organization.contacts?.length || 0})</button>
+      <button class="btn btn-small btn-outline view-org">View</button>
+      <button class="btn btn-small btn-primary contacts-org">Contacts (${organization.contactCount || 0})</button>
     </div>
   `;
+  
+  // Add event listeners
+  const viewButton = card.querySelector('.view-org');
+  if (viewButton) {
+    viewButton.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openOrganizationDetailModal(organization);
+    });
+  }
+  
+  const contactsButton = card.querySelector('.contacts-org');
+  if (contactsButton) {
+    contactsButton.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openOrganizationDetailModal(organization, 'contacts');
+    });
+  }
+  
+  // Make the entire card clickable
+  card.addEventListener('click', function() {
+    openOrganizationDetailModal(organization);
+  });
   
   return card;
 }
 
-// Helper function to get initials from a name
-function getInitials(name) {
+// Get initials from a name (organization or contact)
+function getInitialsFromName(name) {
   if (!name) return '??';
   
-  const words = name.split(' ');
+  const words = name.trim().split(/\s+/);
   if (words.length === 1) {
-    return name.substring(0, 2).toUpperCase();
+    // For single word, take first two letters
+    return words[0].substring(0, 2).toUpperCase();
+  } else {
+    // For multiple words, take first letter of first and last words
+    return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
+  }
+}
+
+// Open organization detail modal
+function openOrganizationDetailModal(organization, activeTab = null) {
+  // Get the modal element
+  const modal = document.getElementById('organization-detail-modal');
+  if (!modal) return;
+  
+  // Format data for display
+  const orgName = organization.name || '';
+  const industry = organization.industry || '';
+  const location = organization.location || '';
+  const initials = getInitialsFromName(orgName);
+  
+  // Populate modal with organization details
+  
+  // Set avatar and name
+  const avatar = modal.querySelector('.organization-avatar');
+  if (avatar) avatar.textContent = initials;
+  
+  const name = modal.querySelector('.organization-meta h4');
+  if (name) name.textContent = orgName;
+  
+  const details = modal.querySelector('.organization-meta p');
+  if (details) {
+    let detailsText = '';
+    if (industry) detailsText += industry;
+    if (industry && location) detailsText += ' • ';
+    if (location) detailsText += location;
+    details.textContent = detailsText;
   }
   
-  return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
+  // Set info fields
+  const websiteValue = modal.querySelector('.info-item:nth-child(1) .info-value a');
+  if (websiteValue) {
+    if (organization.website) {
+      websiteValue.textContent = organization.website;
+      websiteValue.href = organization.website.startsWith('http') ? 
+        organization.website : 'https://' + organization.website;
+      websiteValue.parentElement.style.display = 'block';
+    } else {
+      websiteValue.parentElement.style.display = 'none';
+    }
+  }
+  
+  const industryValue = modal.querySelector('.info-item:nth-child(2) .info-value');
+  if (industryValue) industryValue.textContent = industry;
+  
+  const locationValue = modal.querySelector('.info-item:nth-child(3) .info-value');
+  if (locationValue) locationValue.textContent = location;
+  
+  const sizeValue = modal.querySelector('.info-item:nth-child(4) .info-value');
+  if (sizeValue) sizeValue.textContent = organization.size || '';
+  
+  const linkedinValue = modal.querySelector('.info-item:nth-child(5) .info-value a');
+  if (linkedinValue) {
+    if (organization.linkedin_url) {
+      linkedinValue.textContent = organization.linkedin_url.replace('https://linkedin.com/company/', '');
+      linkedinValue.href = organization.linkedin_url;
+      linkedinValue.parentElement.style.display = 'block';
+    } else {
+      linkedinValue.parentElement.style.display = 'none';
+    }
+  }
+  
+  const lastContactValue = modal.querySelector('.info-item:nth-child(6) .info-value');
+  if (lastContactValue) {
+    if (organization.last_contact_date) {
+      const date = new Date(organization.last_contact_date);
+      lastContactValue.textContent = date.toLocaleDateString();
+    } else {
+      lastContactValue.textContent = 'Never';
+    }
+  }
+  
+  // Set up action buttons
+  const websiteButton = modal.querySelector('.organization-actions button:nth-child(1)');
+  if (websiteButton) {
+    if (organization.website) {
+      websiteButton.onclick = function() {
+        const url = organization.website.startsWith('http') ? 
+          organization.website : 'https://' + organization.website;
+        window.open(url, '_blank');
+      };
+      websiteButton.disabled = false;
+    } else {
+      websiteButton.disabled = true;
+    }
+  }
+  
+  const editButton = modal.querySelector('.organization-actions button:nth-child(2)');
+  if (editButton) {
+    editButton.onclick = function() {
+      openEditOrganizationModal(organization);
+    };
+  }
+  
+  // If an active tab was specified, activate it
+  if (activeTab) {
+    const tabButton = modal.querySelector(`.tab-button[data-tab="org-${activeTab}"]`);
+    if (tabButton) {
+      // Remove active class from all tab buttons and content
+      modal.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+      modal.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+      
+      // Add active class to selected tab button and content
+      tabButton.classList.add('active');
+      const tabContent = document.getElementById(`org-${activeTab}-tab`);
+      if (tabContent) tabContent.classList.add('active');
+    }
+  }
+  
+  // Load organization-related data
+  loadOrganizationContacts(organization.id);
+  loadOrganizationNotes(organization.id);
+  loadOrganizationReminders(organization.id);
+  loadOrganizationAttachments(organization.id);
+  
+  // Show the modal
+  openModal('organization-detail-modal');
+}
+
+// Placeholder functions for loading organization-related data
+function loadOrganizationContacts(orgId) {
+  // Implementation will be added later
+  const contactsTab = document.getElementById('org-contacts-tab');
+  const contactsList = contactsTab?.querySelector('.org-contacts-list');
+  
+  if (!contactsList) return;
+  contactsList.innerHTML = '<div class="empty-state">Coming soon</div>';
+}
+
+function loadOrganizationNotes(orgId) {
+  // Implementation will be added later
+  const notesTab = document.getElementById('org-notes-tab');
+  const notesList = notesTab?.querySelector('.notes-list');
+  
+  if (!notesList) return;
+  notesList.innerHTML = '<div class="empty-state">Coming soon</div>';
+}
+
+function loadOrganizationReminders(orgId) {
+  // Implementation will be added later
+  const remindersTab = document.getElementById('org-reminders-tab');
+  const remindersList = remindersTab?.querySelector('.reminders-list');
+  
+  if (!remindersList) return;
+  remindersList.innerHTML = '<div class="empty-state">Coming soon</div>';
+}
+
+function loadOrganizationAttachments(orgId) {
+  // Implementation will be added later
+  const attachmentsTab = document.getElementById('org-attachments-tab');
+  const attachmentsList = attachmentsTab?.querySelector('.attachments-list');
+  
+  if (!attachmentsList) return;
+  attachmentsList.innerHTML = '<div class="empty-state">Coming soon</div>';
 }
 
 // Load reminders data
@@ -1274,6 +1794,309 @@ function showUpdateNotification(version) {
 function showReminderNotification(reminder) {
   // Show notification for due reminder
   // ...
+}
+
+// Open contact detail modal
+function openContactDetailModal(contact) {
+  // Get the modal
+  const modal = document.getElementById('contact-detail-modal');
+  
+  if (!modal) return;
+  
+  // Format data for display
+  const contactName = contact.full_name || '';
+  const jobTitle = contact.job_title || '';
+  const company = contact.company || '';
+  const initials = getInitials(contactName);
+  
+  // Populate the modal with contact details
+  
+  // Set avatar and name
+  const avatar = modal.querySelector('.contact-avatar');
+  if (avatar) avatar.textContent = initials;
+  
+  const name = modal.querySelector('.contact-meta h4');
+  if (name) name.textContent = contactName;
+  
+  const jobAndCompany = modal.querySelector('.contact-meta p');
+  if (jobAndCompany) {
+    let jobCompanyText = '';
+    if (jobTitle) jobCompanyText += jobTitle;
+    if (jobTitle && company) jobCompanyText += ' at ';
+    if (company) jobCompanyText += company;
+    jobAndCompany.textContent = jobCompanyText;
+  }
+  
+  // Set contact info fields
+  const emailValue = modal.querySelector('.info-item:nth-child(1) .info-value a');
+  if (emailValue && contact.email) {
+    emailValue.textContent = contact.email;
+    emailValue.href = `mailto:${contact.email}`;
+  }
+  
+  const phoneValue = modal.querySelector('.info-item:nth-child(2) .info-value a');
+  if (phoneValue && contact.phone) {
+    phoneValue.textContent = contact.phone;
+    phoneValue.href = `tel:${contact.phone.replace(/[^0-9+]/g, '')}`;
+  }
+  
+  const companyValue = modal.querySelector('.info-item:nth-child(3) .info-value');
+  if (companyValue) companyValue.textContent = company;
+  
+  const jobTitleValue = modal.querySelector('.info-item:nth-child(4) .info-value');
+  if (jobTitleValue) jobTitleValue.textContent = jobTitle;
+  
+  const linkedinValue = modal.querySelector('.info-item:nth-child(5) .info-value a');
+  if (linkedinValue) {
+    if (contact.linkedin_url) {
+      linkedinValue.textContent = contact.linkedin_url.replace('https://linkedin.com/in/', '');
+      linkedinValue.href = contact.linkedin_url;
+      linkedinValue.parentElement.style.display = 'block';
+    } else {
+      linkedinValue.parentElement.style.display = 'none';
+    }
+  }
+  
+  const lastContactValue = modal.querySelector('.info-item:nth-child(6) .info-value');
+  if (lastContactValue) {
+    // Format date if available, otherwise show "Never"
+    if (contact.last_contact_date) {
+      const date = new Date(contact.last_contact_date);
+      lastContactValue.textContent = date.toLocaleDateString();
+    } else {
+      lastContactValue.textContent = 'Never';
+    }
+  }
+  
+  // Set up action buttons
+  const emailButton = modal.querySelector('.contact-actions button:nth-child(1)');
+  if (emailButton) {
+    if (contact.email) {
+      emailButton.onclick = function() {
+        window.location.href = `mailto:${contact.email}`;
+      };
+      emailButton.disabled = false;
+    } else {
+      emailButton.disabled = true;
+    }
+  }
+  
+  const editButton = modal.querySelector('.contact-actions button:nth-child(2)');
+  if (editButton) {
+    editButton.onclick = function() {
+      openEditContactModal(contact);
+    };
+  }
+  
+  // Load notes, reminders, and attachments if the backend API is available
+  loadContactNotes(contact.id);
+  loadContactReminders(contact.id);
+  loadContactAttachments(contact.id);
+  
+  // Show the modal
+  openModal('contact-detail-modal');
+}
+
+// Show contact options dropdown
+function showContactOptions(contact) {
+  // Create a dropdown for contact options (email, phone, etc.)
+  const dropdown = document.createElement('div');
+  dropdown.className = 'contact-options-dropdown';
+  
+  // Add options based on available contact methods
+  let options = '';
+  
+  if (contact.email) {
+    options += `<div class="contact-option" data-action="email" data-value="${contact.email}">
+      <i class="fas fa-envelope"></i> Email
+    </div>`;
+  }
+  
+  if (contact.phone) {
+    options += `<div class="contact-option" data-action="phone" data-value="${contact.phone}">
+      <i class="fas fa-phone"></i> Call
+    </div>`;
+  }
+  
+  if (contact.linkedin_url) {
+    options += `<div class="contact-option" data-action="linkedin" data-value="${contact.linkedin_url}">
+      <i class="fab fa-linkedin"></i> LinkedIn
+    </div>`;
+  }
+  
+  // Add "Add Reminder" option
+  options += `<div class="contact-option" data-action="reminder" data-id="${contact.id}">
+    <i class="fas fa-bell"></i> Add Reminder
+  </div>`;
+  
+  dropdown.innerHTML = options;
+  
+  // Position the dropdown
+  const rect = event.target.getBoundingClientRect();
+  dropdown.style.position = 'absolute';
+  dropdown.style.top = `${rect.bottom + window.scrollY}px`;
+  dropdown.style.left = `${rect.left + window.scrollX}px`;
+  
+  // Add the dropdown to the document
+  document.body.appendChild(dropdown);
+  
+  // Add event listeners to options
+  dropdown.querySelectorAll('.contact-option').forEach(option => {
+    option.addEventListener('click', function() {
+      const action = this.dataset.action;
+      const value = this.dataset.value;
+      const id = this.dataset.id;
+      
+      switch (action) {
+        case 'email':
+          window.location.href = `mailto:${value}`;
+          break;
+        case 'phone':
+          window.location.href = `tel:${value.replace(/[^0-9+]/g, '')}`;
+          break;
+        case 'linkedin':
+          window.open(value, '_blank');
+          break;
+        case 'reminder':
+          openNewReminderModal(id);
+          break;
+      }
+      
+      // Remove the dropdown
+      document.body.removeChild(dropdown);
+    });
+  });
+  
+  // Remove dropdown when clicking outside
+  document.addEventListener('click', function removeDropdown(e) {
+    if (!dropdown.contains(e.target) && e.target !== event.target) {
+      if (document.body.contains(dropdown)) {
+        document.body.removeChild(dropdown);
+      }
+      document.removeEventListener('click', removeDropdown);
+    }
+  });
+}
+
+// Function to load contact notes
+async function loadContactNotes(contactId) {
+  const notesTab = document.getElementById('notes-tab');
+  const notesList = notesTab?.querySelector('.notes-list');
+  
+  if (!notesList) return;
+  
+  // Clear existing notes
+  notesList.innerHTML = '<div class="loading-indicator">Loading notes...</div>';
+  
+  try {
+    // If backend API is available, load real notes
+    if (window.electronAPI && typeof window.electronAPI.getNotesByContactId === 'function') {
+      const notes = await window.electronAPI.getNotesByContactId(contactId);
+      
+      if (notes && notes.length > 0) {
+        notesList.innerHTML = '';
+        notes.forEach(note => {
+          const noteElement = createNoteElement(note);
+          notesList.appendChild(noteElement);
+        });
+      } else {
+        notesList.innerHTML = '<div class="empty-state">No notes yet</div>';
+      }
+    } else {
+      // Sample data for demonstration
+      setTimeout(() => {
+        const sampleNotes = [
+          {
+            id: '1',
+            content: 'Initial meeting about the new project. Interested in our services and wants to set up a follow-up meeting next week with the team.',
+            created_at: '2023-05-15T14:30:00Z'
+          },
+          {
+            id: '2',
+            content: 'Introduction call. Mentioned looking for a new solution for the team\'s project management needs.',
+            created_at: '2023-04-28T09:15:00Z'
+          }
+        ];
+        
+        if (sampleNotes.length > 0) {
+          notesList.innerHTML = '';
+          sampleNotes.forEach(note => {
+            const noteElement = createNoteElement(note);
+            notesList.appendChild(noteElement);
+          });
+        } else {
+          notesList.innerHTML = '<div class="empty-state">No notes yet</div>';
+        }
+      }, 500);
+    }
+  } catch (error) {
+    console.error('Error loading notes:', error);
+    notesList.innerHTML = '<div class="empty-state">Failed to load notes</div>';
+  }
+}
+
+// Create note element
+function createNoteElement(note) {
+  const noteDate = new Date(note.created_at).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+  
+  const noteElement = document.createElement('div');
+  noteElement.className = 'note-item';
+  noteElement.dataset.id = note.id;
+  
+  noteElement.innerHTML = `
+    <div class="note-header">
+      <div class="note-date">${noteDate}</div>
+      <div class="note-actions">
+        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+      </div>
+    </div>
+    <div class="note-content">${note.content}</div>
+  `;
+  
+  // Add event listeners
+  const editButton = noteElement.querySelector('.note-actions button:nth-child(1)');
+  if (editButton) {
+    editButton.addEventListener('click', function() {
+      // Implement edit note functionality
+      editNote(note);
+    });
+  }
+  
+  const deleteButton = noteElement.querySelector('.note-actions button:nth-child(2)');
+  if (deleteButton) {
+    deleteButton.addEventListener('click', function() {
+      // Implement delete note functionality
+      deleteNote(note.id);
+    });
+  }
+  
+  return noteElement;
+}
+
+// Functions for loading reminders and attachments
+// Similar to loadContactNotes but will be implemented as needed
+
+function loadContactReminders(contactId) {
+  // This will be implemented similar to loadContactNotes
+  const remindersTab = document.getElementById('reminders-tab');
+  const remindersList = remindersTab?.querySelector('.reminders-list');
+  
+  if (!remindersList) return;
+  remindersList.innerHTML = '<div class="empty-state">Coming soon</div>';
+}
+
+function loadContactAttachments(contactId) {
+  // This will be implemented similar to loadContactNotes
+  const attachmentsTab = document.getElementById('attachments-tab');
+  const attachmentsList = attachmentsTab?.querySelector('.attachments-list');
+  
+  if (!attachmentsList) return;
+  attachmentsList.innerHTML = '<div class="empty-state">Coming soon</div>';
 }
 
 // ... more functions will be implemented later ... 

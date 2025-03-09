@@ -1521,7 +1521,7 @@ function createContactCard(contact) {
   card.dataset.id = contact.id;
   
   // Get initials for the avatar
-  const initials = getInitials(contact.full_name);
+  const initials = getInitialsFromName(contact.full_name);
   
   // Format content
   const jobTitle = contact.job_title || '';

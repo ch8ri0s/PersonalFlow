@@ -856,11 +856,12 @@ class ContactService {
   /**
    * Get upcoming reminders
    * @param {number} limit - Maximum number of reminders to return
-   * @returns {Promise<Array>} - Upcoming reminders
+   * @returns {Promise<Array>} - Array of reminders
    */
   async getUpcomingReminders(limit = 10) {
     try {
       const now = new Date().toISOString();
+      const limitVal = limit || 10; // Ensure we have a valid limit value
       
       const reminders = await this.db.dbAll(
         `SELECT r.*, c.full_name as contact_name
@@ -869,7 +870,7 @@ class ContactService {
          WHERE r.due_date >= ? AND r.completed = 0
          ORDER BY r.due_date ASC
          LIMIT ?`,
-        [now, limit]
+        [now, limitVal]
       );
       
       // Decrypt sensitive data

@@ -10,6 +10,14 @@ const { promisify } = require('util');
 class DatabaseService {
   // Static property to track if instance is already created (Singleton pattern)
   static instance = null;
+  
+  // Connection status tracking
+  static connectionStates = {
+    DISCONNECTED: 'disconnected',
+    CONNECTING: 'connecting',
+    CONNECTED: 'connected',
+    ERROR: 'error'
+  };
 
   /**
    * Get the singleton instance of DatabaseService
@@ -36,6 +44,11 @@ class DatabaseService {
     this.encryptionKey = null;
     this.initialized = false;
     this.initializing = false;
+    this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
+    this.connectionAttempts = 0;
+    this.maxConnectionAttempts = 3;
+    this.connectionTimeout = 5000; // 5 seconds timeout
+    this.lastError = null;
     
     // Set the instance
     DatabaseService.instance = this;
@@ -58,38 +71,105 @@ class DatabaseService {
           if (this.initialized) {
             clearInterval(checkInterval);
             resolve();
+          } else if (this.connectionState === DatabaseService.connectionStates.ERROR) {
+            clearInterval(checkInterval);
+            reject(new Error(`Database initialization failed: ${this.lastError?.message || 'Unknown error'}`));
           } else if (!this.initializing) {
             clearInterval(checkInterval);
-            reject(new Error('Database initialization failed'));
+            reject(new Error('Database initialization interrupted'));
           }
         }, 100);
       });
     }
     
     this.initializing = true;
+    this.connectionState = DatabaseService.connectionStates.CONNECTING;
     
     try {
       // Load or generate encryption key
       this.encryptionKey = this.loadOrGenerateEncryptionKey();
       
       // Create a new database connection if it doesn't exist
-      if (!this.db) {
-        this.db = new duckdb.Database(this.dbPath);
-      }
+      await this.connect();
+      
+      // Initialize the database schema
+      await this.initializeSchema();
+      
+      console.log('Database initialized successfully');
+      this.initialized = true;
+      this.connectionState = DatabaseService.connectionStates.CONNECTED;
+      this.connectionAttempts = 0; // Reset connection attempts counter
+    } catch (error) {
+      console.error('Error initializing database:', error);
+      this.initialized = false;
+      this.connectionState = DatabaseService.connectionStates.ERROR;
+      this.lastError = error;
+      throw error;
+    } finally {
+      this.initializing = false;
+    }
+  }
+
+  /**
+   * Create or reuse a database connection
+   * @returns {Promise<any>} - Database connection
+   */
+  async connect() {
+    // If we already have a valid connection, return it
+    if (this.db && this.connectionState === DatabaseService.connectionStates.CONNECTED) {
+      return this.db;
+    }
+    
+    // Track connection attempts
+    this.connectionAttempts++;
+    this.connectionState = DatabaseService.connectionStates.CONNECTING;
+    
+    try {
+      // Create a new database connection with timeout
+      this.db = await new Promise((resolve, reject) => {
+        // Set timeout to prevent hanging
+        const timer = setTimeout(() => {
+          reject(new Error(`Database connection timed out after ${this.connectionTimeout}ms`));
+        }, this.connectionTimeout);
+        
+        try {
+          // Ensure directory exists
+          const dbDir = path.dirname(this.dbPath);
+          if (!fs.existsSync(dbDir)) {
+            fs.mkdirSync(dbDir, { recursive: true });
+          }
+          
+          // Create new connection
+          const db = new duckdb.Database(this.dbPath);
+          
+          // Clear timeout and resolve
+          clearTimeout(timer);
+          resolve(db);
+        } catch (err) {
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
       
       // Convert callback-based API to promises
       const originalDbRun = promisify(this.db.run.bind(this.db));
-      this.dbAll = promisify(this.db.all.bind(this.db));
-      this.dbGet = promisify(this.db.get.bind(this.db));
+      const originalDbAll = promisify(this.db.all.bind(this.db));
+      const originalDbGet = promisify(this.db.get.bind(this.db));
       
-      // Create a wrapper for dbRun that includes logging
+      // Create a wrapper for dbRun that includes logging and reconnection
       this.dbRun = async (sql, params = []) => {
         try {
           console.log('DatabaseService.dbRun - Executing SQL:', sql);
           
           // Check if the database connection is still valid
-          if (!this.db) {
-            throw new Error('Database connection has been closed');
+          if (!this.db || this.connectionState !== DatabaseService.connectionStates.CONNECTED) {
+            // Try to reconnect
+            if (this.connectionAttempts < this.maxConnectionAttempts) {
+              console.log(`Connection lost, reconnecting (attempt ${this.connectionAttempts})...`);
+              await this.connect();
+            } else {
+              throw new Error(`Failed to connect after ${this.maxConnectionAttempts} attempts`);
+            }
           }
           
           // Check if we have parameters
@@ -118,21 +198,88 @@ class DatabaseService {
           } else {
             console.error('DatabaseService.dbRun - Parameters were: []');
           }
+          
+          // Update connection state if it's a connection error
+          if (error.code === 'DUCKDB_NODEJS_ERROR' && error.errorType === 'Connection') {
+            this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
+          }
+          
           throw error;
         }
       };
       
-      // Initialize the database schema
-      await this.initializeSchema();
+      // Also wrap dbAll and dbGet with reconnection logic
+      this.dbAll = async (sql, params = []) => {
+        try {
+          // Check connection before executing
+          if (!this.db || this.connectionState !== DatabaseService.connectionStates.CONNECTED) {
+            if (this.connectionAttempts < this.maxConnectionAttempts) {
+              console.log(`Connection lost, reconnecting (attempt ${this.connectionAttempts})...`);
+              await this.connect();
+            } else {
+              throw new Error(`Failed to connect after ${this.maxConnectionAttempts} attempts`);
+            }
+          }
+          
+          // Check if we have parameters
+          if (params && params.length > 0) {
+            return await originalDbAll(sql, params);
+          } else {
+            // For direct SQL queries without parameters
+            return await new Promise((resolve, reject) => {
+              this.db.all(sql, function(err, rows) {
+                if (err) reject(err);
+                else resolve(rows);
+              });
+            });
+          }
+        } catch (error) {
+          // Update connection state if it's a connection error
+          if (error.code === 'DUCKDB_NODEJS_ERROR' && error.errorType === 'Connection') {
+            this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
+          }
+          throw error;
+        }
+      };
       
-      console.log('Database initialized successfully');
-      this.initialized = true;
+      this.dbGet = async (sql, params = []) => {
+        try {
+          // Check connection before executing
+          if (!this.db || this.connectionState !== DatabaseService.connectionStates.CONNECTED) {
+            if (this.connectionAttempts < this.maxConnectionAttempts) {
+              console.log(`Connection lost, reconnecting (attempt ${this.connectionAttempts})...`);
+              await this.connect();
+            } else {
+              throw new Error(`Failed to connect after ${this.maxConnectionAttempts} attempts`);
+            }
+          }
+          
+          return await originalDbGet(sql, params);
+        } catch (error) {
+          // Update connection state if it's a connection error
+          if (error.code === 'DUCKDB_NODEJS_ERROR' && error.errorType === 'Connection') {
+            this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
+          }
+          throw error;
+        }
+      };
+      
+      this.connectionState = DatabaseService.connectionStates.CONNECTED;
+      this.lastError = null;
+      return this.db;
     } catch (error) {
-      console.error('Error initializing database:', error);
-      this.initialized = false;
-      throw error;
-    } finally {
-      this.initializing = false;
+      this.connectionState = DatabaseService.connectionStates.ERROR;
+      this.lastError = error;
+      console.error('Database connection error:', error);
+      
+      // If we've reached max attempts, give up
+      if (this.connectionAttempts >= this.maxConnectionAttempts) {
+        throw new Error(`Failed to connect to database after ${this.maxConnectionAttempts} attempts: ${error.message}`);
+      }
+      
+      // Otherwise, retry after a delay
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      return this.connect();
     }
   }
 
@@ -487,15 +634,36 @@ class DatabaseService {
   }
 
   /**
-   * Close the database connection
+   * Get current connection state
+   * @returns {string} - Connection state
    */
-  close() {
+  getConnectionState() {
+    return this.connectionState;
+  }
+
+  /**
+   * Check if the database is connected
+   * @returns {boolean} - True if connected
+   */
+  isConnected() {
+    return this.connectionState === DatabaseService.connectionStates.CONNECTED;
+  }
+
+  /**
+   * Gracefully close the database connection
+   */
+  async close() {
     if (this.db) {
-      this.db.close();
-      this.db = null;
-      this.initialized = false;
-      console.log('Database connection closed');
+      return new Promise((resolve) => {
+        this.db.close(() => {
+          this.db = null;
+          this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
+          this.initialized = false;
+          resolve();
+        });
+      });
     }
+    return Promise.resolve();
   }
 }
 

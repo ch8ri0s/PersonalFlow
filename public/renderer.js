@@ -2069,6 +2069,9 @@ function openContactDetailModal(contact, activeTab = null) {
         // Call the API to delete the contact
         window.electronAPI.deleteContact(contact.id)
           .then(() => {
+            // Reset button state
+            deleteButton.disabled = false;
+            deleteButton.innerHTML = '<i class="fas fa-trash"></i> Delete';
             // Close the modal
             closeModal('contact-detail-modal');
             

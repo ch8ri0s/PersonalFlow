@@ -269,9 +269,9 @@ function setupIpcHandlers() {
     }
   });
 
-  ipcMain.handle('get-upcoming-reminders', async (event) => {
+  ipcMain.handle('get-upcoming-reminders', async (event, limit = 10) => {
     try {
-      const reminders = await contactService.getUpcomingReminders();
+      const reminders = await contactService.getUpcomingReminders(limit);
       return { success: true, data: reminders };
     } catch (error) {
       console.error('Error getting upcoming reminders:', error);

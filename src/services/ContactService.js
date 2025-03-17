@@ -202,13 +202,16 @@ class ContactService {
    * @param {string} contactId - Contact ID
    * @returns {Promise<Object>} - Contact data
    */
-  async getContact(contactId) {
+  async getContactById(contactId) {
     try {
-      const contact = await this.db.dbGet('SELECT * FROM contacts WHERE id = ?', [contactId]);
+      // Use dbAll with LIMIT 1 instead of dbGet to avoid DuckDB limitations
+      const contacts = await this.db.dbAll('SELECT * FROM contacts WHERE id = ? LIMIT 1', [contactId]);
       
-      if (!contact) {
+      if (!contacts || contacts.length === 0) {
         return null;
       }
+      
+      const contact = contacts[0];
       
       // Decrypt sensitive data
       if (contact.encrypted) {
@@ -228,6 +231,11 @@ class ContactService {
       console.error(`Error getting contact ${contactId}:`, error);
       return null;
     }
+  }
+
+  // Keep the old method for backward compatibility
+  async getContact(contactId) {
+    return this.getContactById(contactId);
   }
 
   /**
@@ -384,33 +392,32 @@ class ContactService {
       const note = {
         id: noteId,
         contact_id: contactId,
-        title: noteData.title ? (encrypted ? this.db.encrypt(noteData.title) : noteData.title) : null,
         content: encrypted ? this.db.encrypt(noteData.content) : noteData.content,
         encrypted: encrypted,
         created_at: now,
         updated_at: now
       };
       
-      // Insert note
-      await this.db.dbRun(
-        `INSERT INTO notes (
-          id, contact_id, title, content, encrypted, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          note.id,
-          note.contact_id,
-          note.title,
-          note.content,
-          note.encrypted ? 1 : 0,
-          note.created_at,
-          note.updated_at
-        ]
-      );
+      // Use direct SQL to avoid parameter binding issues
+      const encryptedVal = note.encrypted ? 1 : 0;
+      const sql = `
+        INSERT INTO notes (
+          id, contact_id, content, encrypted, created_at, updated_at
+        ) VALUES (
+          '${note.id}', 
+          '${note.contact_id}', 
+          '${note.content.replace(/'/g, "''")}', 
+          ${encryptedVal}, 
+          '${note.created_at}', 
+          '${note.updated_at}'
+        )
+      `;
+      
+      await this.db.dbRun(sql);
       
       // Update contact's updated_at timestamp
       await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?',
-        [now, contactId]
+        `UPDATE contacts SET updated_at = '${now}' WHERE id = '${contactId}'`
       );
       
       // Add to sync log
@@ -437,17 +444,19 @@ class ContactService {
    */
   async getNote(noteId) {
     try {
-      const note = await this.db.dbGet('SELECT * FROM notes WHERE id = ?', [noteId]);
+      // Use dbAll instead of dbGet to avoid "get() is not implemented" error
+      const notes = await this.db.dbAll('SELECT * FROM notes WHERE id = ? LIMIT 1', [noteId]);
       
-      if (!note) {
+      if (!notes || notes.length === 0) {
         return null;
       }
+      
+      const note = notes[0];
       
       // Decrypt sensitive data
       if (note.encrypted) {
         return {
           ...note,
-          title: note.title ? this.db.decrypt(note.title) : null,
           content: this.db.decrypt(note.content)
         };
       }
@@ -854,38 +863,54 @@ class ContactService {
   }
 
   /**
-   * Get upcoming reminders
+   * Get upcoming reminders for all contacts
    * @param {number} limit - Maximum number of reminders to return
-   * @returns {Promise<Array>} - Array of reminders
+   * @returns {Promise<Array>} - Array of upcoming reminders
    */
   async getUpcomingReminders(limit = 10) {
     try {
-      const now = new Date().toISOString();
-      const limitVal = limit || 10; // Ensure we have a valid limit value
+      // Validate limit parameter
+      let limitVal = parseInt(limit, 10);
+      if (isNaN(limitVal) || limitVal <= 0) {
+        console.warn(`Invalid limit value: ${limit}, using default of 10`);
+        limitVal = 10;
+      }
       
-      const reminders = await this.db.dbAll(
-        `SELECT r.*, c.full_name as contact_name
-         FROM reminders r
-         JOIN contacts c ON r.contact_id = c.id
-         WHERE r.due_date >= ? AND r.completed = 0
-         ORDER BY r.due_date ASC
-         LIMIT ?`,
-        [now, limitVal]
-      );
+      // Use direct SQL without parameters to avoid issues with DuckDB
+      const sql = `
+        SELECT r.*, c.full_name, c.email, c.phone
+        FROM reminders r
+        JOIN contacts c ON r.contact_id = c.id
+        WHERE r.completed = FALSE
+        ORDER BY r.due_date ASC
+        LIMIT ${limitVal}
+      `;
+      
+      const reminders = await this.db.dbAll(sql);
       
       // Decrypt sensitive data
       return reminders.map(reminder => {
-        const decryptedReminder = {
-          ...reminder,
-          title: reminder.encrypted ? this.db.decrypt(reminder.title) : reminder.title,
-          description: reminder.description && reminder.encrypted ? 
-            this.db.decrypt(reminder.description) : reminder.description,
-          contact_name: reminder.contact_name && reminder.encrypted ? 
-            this.db.decrypt(reminder.contact_name) : reminder.contact_name,
-          completed: reminder.completed === 1
-        };
-        
-        return decryptedReminder;
+        try {
+          // Decrypt reminder fields if encrypted
+          if (reminder.encrypted) {
+            reminder.title = this.db.decrypt(reminder.title);
+            reminder.description = this.db.decrypt(reminder.description);
+          }
+          
+          // Decrypt contact fields
+          reminder.full_name = this.db.decrypt(reminder.full_name);
+          if (reminder.email) reminder.email = this.db.decrypt(reminder.email);
+          if (reminder.phone) reminder.phone = this.db.decrypt(reminder.phone);
+          
+          return reminder;
+        } catch (decryptError) {
+          console.warn(`Error decrypting reminder data: ${decryptError.message}`);
+          // Return reminder with placeholder for decryption errors
+          reminder.title = reminder.title ? '[Decryption Error]' : '';
+          reminder.description = reminder.description ? '[Decryption Error]' : '';
+          reminder.full_name = reminder.full_name ? '[Decryption Error]' : '';
+          return reminder;
+        }
       });
     } catch (error) {
       console.error('Error getting upcoming reminders:', error);
@@ -1087,6 +1112,45 @@ class ContactService {
     } catch (error) {
       console.error(`Error getting attachment file ${attachmentId}:`, error);
       return null;
+    }
+  }
+
+  /**
+   * Get notes for a specific contact
+   * @param {string} contactId - Contact ID
+   * @returns {Promise<Array>} - Array of notes
+   */
+  async getNotesByContactId(contactId) {
+    try {
+      if (!contactId) {
+        throw new Error('Contact ID is required');
+      }
+      
+      // Use direct SQL without parameters to avoid issues with DuckDB
+      const sql = `
+        SELECT * FROM notes 
+        WHERE contact_id = '${this.db.sqlEscape(contactId)}'
+        ORDER BY created_at DESC
+      `;
+      
+      const notes = await this.db.dbAll(sql);
+      
+      // Decrypt note content
+      return notes.map(note => {
+        try {
+          if (note.encrypted) {
+            note.content = this.db.decrypt(note.content);
+          }
+          return note;
+        } catch (decryptError) {
+          console.warn(`Error decrypting note: ${decryptError.message}`);
+          note.content = '[Decryption Error]';
+          return note;
+        }
+      });
+    } catch (error) {
+      console.error('Error getting notes for contact:', error);
+      return []; // Return empty array instead of throwing error
     }
   }
 }

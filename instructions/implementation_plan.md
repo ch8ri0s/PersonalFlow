@@ -255,77 +255,107 @@ This step-by-step plan addresses the core functionalities outlined in the PRD an
 3. Finalize the integration between frontend and backend
 4. Implement conflict resolution notifications
 5. Set up biometric authentication
+6. Update application to use Electron as the primary framework
+7. Implement LLM agent capabilities using Transformers.js and LangChain.js
+8. Add voice interaction with Web Speech API
+9. Integrate TipTap for rich text editing in chat interface
 
 ---
 
 ## Phase 6: LLM Agent Capabilities Implementation
 
-This phase focuses on implementing intelligent agent capabilities powered by local LLM models (primarily Mistral) to enhance the application with advanced automation features while maintaining data privacy.
+This phase focuses on implementing intelligent agent capabilities powered by local LLM models using Transformers.js and LangChain.js within an Electron environment, adding voice interaction capabilities with the Web Speech API, and providing a rich text interface using TipTap.
 
 ### A. Architecture and Foundation
 
-35. **Set Up Local LLM Infrastructure:**
-    - Implement a `src/services/LocalLLMService.js` service to manage local model loading, inference, and resource optimization.
-    - Add model download/update capabilities with version control and integrity verification.
-    - Implement a tiered approach with model selection based on user hardware capabilities.
-    - Reference: PRD Section "Intelligent AI Assistance".
+35. **Set Up Electron with LLM Infrastructure:**
+    - Refactor current application to use Electron as the primary framework for both UI and backend
+    - Implement a `src/services/TransformersService.js` service to manage local model loading, inference, and resource optimization using Transformers.js
+    - Add model download/update capabilities with version control and integrity verification
+    - Implement a tiered approach with model selection based on user hardware capabilities
+    - Reference: PRD Section "Intelligent AI Assistance"
 
 ```javascript
-// Example implementation in LocalLLMService.js
-class LocalLLMService {
+// Example implementation in TransformersService.js
+const { pipeline, env } = require('@xenova/transformers');
+const path = require('path');
+const fs = require('fs');
+const { app } = require('electron');
+
+class TransformersService {
   constructor(settingsService) {
     this.settings = settingsService;
     this.modelPath = path.join(app.getPath('userData'), 'models');
     this.modelConfig = {
-      mistral7b: {
-        fileName: 'mistral-7b-instruct-v0.2.Q4_K_M.gguf',
-        url: 'https://huggingface.co/TheBloke/Mistral-7B-Instruct-v0.2-GGUF/resolve/main/mistral-7b-instruct-v0.2.Q4_K_M.gguf',
-        contextSize: 4096,
-        systemPrompt: 'You are an AI assistant helping with contact management tasks.'
+      mistral7bInstruct: {
+        model: 'Xenova/mistral-7b-instruct-v0.2',
+        task: 'text-generation',
+        quantized: true
       },
-      manusSmall: {
-        fileName: 'manus-small.gguf',
-        url: '...',
-        contextSize: 2048,
-        systemPrompt: 'You are a helpful assistant for organizing contact information.'
+      mistralSmall: {
+        model: 'Xenova/mistral-small',
+        task: 'text-generation',
+        quantized: true
       }
     };
-    this.model = null;
+    this.pipeline = null;
     this.initialized = false;
+    
+    // Create models directory if it doesn't exist
+    if (!fs.existsSync(this.modelPath)) {
+      fs.mkdirSync(this.modelPath, { recursive: true });
+    }
+    
+    // Set the transformers.js cache directory to our app's models folder
+    env.cacheDir = this.modelPath;
   }
 
   async initialize() {
-    if (this.initialized) return;
+    if (this.initialized) return true;
     
     try {
-      // Check available system resources
-      const memInfo = await this.getSystemMemory();
+      // Check available system memory
+      const memInfo = this.getSystemMemory();
       const modelType = this.selectModelBasedOnHardware(memInfo);
-      
-      // Ensure model file exists
-      await this.ensureModelExists(modelType);
-      
-      // Initialize model using llama.cpp Node bindings
-      const llamaCppPath = path.join(__dirname, '..', 'lib', 'llama-node');
-      this.model = new LLama(llamaCppPath);
-      
       const config = this.modelConfig[modelType];
-      await this.model.load(path.join(this.modelPath, config.fileName), {
-        contextSize: config.contextSize,
-        threads: Math.max(1, require('os').cpus().length - 1),
-        batchSize: 512
-      });
+      
+      console.log(`Initializing Transformers.js with model: ${config.model}`);
+      
+      // Create a text-generation pipeline with the selected model
+      this.pipeline = await pipeline(config.task, config.model);
       
       this.initialized = true;
       return true;
     } catch (error) {
-      console.error('Failed to initialize LLM:', error);
+      console.error('Failed to initialize Transformers model:', error);
       // Set to fallback mode
       this.fallbackMode = true;
       return false;
     }
   }
 
+  getSystemMemory() {
+    // Use node's os module to get system memory info
+    const os = require('os');
+    const totalMemoryGB = os.totalmem() / (1024 * 1024 * 1024);
+    const freeMemoryGB = os.freemem() / (1024 * 1024 * 1024);
+    
+    return {
+      total: totalMemoryGB,
+      free: freeMemoryGB,
+      usage: (1 - freeMemoryGB / totalMemoryGB) * 100
+    };
+  }
+
+  selectModelBasedOnHardware(memInfo) {
+    // Choose appropriate model based on available memory
+    if (memInfo.free > 4) {
+      return 'mistral7bInstruct'; // Use larger model if more than 4GB free
+    } else {
+      return 'mistralSmall'; // Use smaller model for limited resources
+    }
+  }
+  
   async generate(prompt, options = {}) {
     await this.initialize();
     
@@ -333,46 +363,116 @@ class LocalLLMService {
       return this.fallbackGeneration(prompt, options);
     }
     
-    const config = {
-      maxTokens: options.maxTokens || 1024,
-      temperature: options.temperature || 0.7,
-      topP: options.topP || 0.95,
-      stopSequences: options.stopSequences || ["</response>"]
-    };
-    
     try {
-      const result = await this.model.generate({
-        prompt: this.formatPrompt(prompt, options.systemPrompt),
-        ...config
+      const output = await this.pipeline(prompt, {
+        max_new_tokens: options.maxTokens || 1024,
+        temperature: options.temperature || 0.7,
+        top_p: options.topP || 0.95,
+        do_sample: true,
+        return_full_text: false
       });
       
-      return this.parseResponse(result.text);
+      return output[0].generated_text;
     } catch (error) {
-      console.error('Error generating text with local model:', error);
+      console.error('Error generating text with Transformers.js:', error);
       return this.fallbackGeneration(prompt, options);
     }
   }
   
+  async fallbackGeneration(prompt, options = {}) {
+    // Implement fallback to cloud API if local generation fails
+    console.log('Using fallback generation method');
+    // This could use an already-implemented AIService that connects to cloud APIs
+    return "I'm sorry, I couldn't process that locally. Please try again later or with a simpler query.";
+  }
+  
   // Additional methods for model management and inference...
 }
+
+module.exports = TransformersService;
 ```
 
-36. **Create Agent Base Architecture:**
-    - Develop a `src/agents/AgentBase.js` class with common agent functionality and configuration.
-    - Implement agent task definition, execution tracking, event emission, and error handling.
-    - Create a registry system for agent capabilities and task routing.
-    - Reference: PRD Section "Intelligent AI Assistance".
+36. **Create LangChain.js Agent Architecture:**
+    - Develop a `src/agents/LangChainAgentService.js` class to manage agent functionality using LangChain.js
+    - Implement agent task definition, chain construction, execution tracking, and error handling
+    - Create a registry system for agent capabilities and task routing
+    - Reference: PRD Section "Intelligent AI Assistance"
 
 ```javascript
-// Example implementation in AgentBase.js
-class AgentBase {
-  constructor(llmService, dbService, settingsService) {
-    this.llm = llmService;
-    this.db = dbService;
+// Example implementation in LangChainAgentService.js
+const { LLMChain, PromptTemplate } = require('langchain/chains');
+const { AgentExecutor, ZeroShotAgent } = require('langchain/agents');
+const { BaseCallbackHandler } = require('langchain/callbacks');
+const { Tool } = require('langchain/tools');
+const { ChatOpenAI } = require('langchain/chat_models/openai');
+const { initializeAgentExecutorWithOptions } = require('langchain/agents');
+const { LLM } = require('langchain/llms/base');
+const EventEmitter = require('events');
+
+// Custom LLM class for Transformers.js integration with LangChain
+class TransformersLLM extends LLM {
+  constructor(transformersService, options = {}) {
+    super(options);
+    this.transformersService = transformersService;
+    this.defaultOptions = options;
+  }
+  
+  async _call(prompt, options) {
+    const mergedOptions = {...this.defaultOptions, ...options};
+    return this.transformersService.generate(prompt, mergedOptions);
+  }
+  
+  _llmType() {
+    return 'transformers_local';
+  }
+}
+
+class AgentCallbackHandler extends BaseCallbackHandler {
+  constructor(eventEmitter) {
+    super();
+    this.events = eventEmitter;
+  }
+  
+  handleLLMStart(llm, prompts) {
+    this.events.emit('llm:start', { llm, prompts });
+  }
+  
+  handleLLMEnd(output) {
+    this.events.emit('llm:end', { output });
+  }
+  
+  handleToolStart(tool, input) {
+    this.events.emit('tool:start', { tool, input });
+  }
+  
+  handleToolEnd(output) {
+    this.events.emit('tool:end', { output });
+  }
+  
+  handleAgentAction(action) {
+    this.events.emit('agent:action', { action });
+  }
+}
+
+class LangChainAgentService {
+  constructor(transformersService, databaseService, settingsService) {
+    this.transformersService = transformersService;
+    this.db = databaseService;
     this.settings = settingsService;
+    this.events = new EventEmitter();
+    this.tools = new Map();
+    this.agents = new Map();
     this.taskQueue = [];
     this.isProcessing = false;
-    this.events = new EventEmitter();
+    
+    // Set up the LLM from our transformers service
+    this.llm = new TransformersLLM(transformersService, {
+      temperature: 0.7,
+      maxTokens: 1024
+    });
+    
+    // Set up callback handler for events
+    this.callbackHandler = new AgentCallbackHandler(this.events);
   }
   
   // Register event listener
@@ -381,26 +481,76 @@ class AgentBase {
     return this;
   }
   
-  // Queue a task for processing
-  async queueTask(taskDefinition) {
-    const task = {
-      id: crypto.randomUUID(),
+  // Register a tool that agents can use
+  registerTool(name, description, func) {
+    const tool = new Tool({
+      name,
+      description,
+      func: async (input) => {
+        try {
+          return await func(input);
+        } catch (error) {
+          console.error(`Error in tool ${name}:`, error);
+          return `Error using ${name}: ${error.message}`;
+        }
+      }
+    });
+    
+    this.tools.set(name, tool);
+    return this;
+  }
+  
+  // Create an agent with specific tools
+  async createAgent(agentId, description, toolNames = []) {
+    // Get the requested tools
+    const selectedTools = toolNames
+      .map(name => this.tools.get(name))
+      .filter(Boolean);
+    
+    if (selectedTools.length === 0) {
+      throw new Error('No valid tools specified for agent');
+    }
+    
+    // Create the agent executor
+    const executor = await initializeAgentExecutorWithOptions(
+      selectedTools,
+      this.llm,
+      {
+        agentType: "zero-shot-react-description",
+        verbose: true,
+        maxIterations: 5,
+        agentArgs: {
+          prefix: `You are an AI assistant helping with a personal CRM system. ${description}`
+        }
+      }
+    );
+    
+    this.agents.set(agentId, executor);
+    return executor;
+  }
+  
+  // Queue a task for execution by an agent
+  async queueTask(agentId, task) {
+    // Create task object
+    const taskObj = {
+      id: require('crypto').randomUUID(),
+      agentId,
+      task,
       status: 'queued',
-      created: new Date(),
-      definition: taskDefinition,
       result: null,
-      error: null
+      error: null,
+      created: new Date()
     };
     
-    this.taskQueue.push(task);
-    this.events.emit('task:queued', task);
+    this.taskQueue.push(taskObj);
+    this.events.emit('task:queued', taskObj);
     
     // Start processing if not already running
     if (!this.isProcessing) {
       this.processQueue();
     }
     
-    return task.id;
+    return taskObj.id;
   }
   
   // Process the task queue
@@ -411,15 +561,26 @@ class AgentBase {
     const task = this.taskQueue.shift();
     
     try {
+      // Get the agent
+      const agent = this.agents.get(task.agentId);
+      if (!agent) {
+        throw new Error(`Agent not found: ${task.agentId}`);
+      }
+      
       task.status = 'processing';
       this.events.emit('task:processing', task);
       
-      // Execute the task
-      task.result = await this.executeTask(task.definition);
-      task.status = 'completed';
+      // Run the agent with the task input
+      const result = await agent.call(
+        { input: task.task },
+        [this.callbackHandler]
+      );
       
+      task.result = result.output;
+      task.status = 'completed';
       this.events.emit('task:completed', task);
     } catch (error) {
+      console.error(`Error processing task ${task.id}:`, error);
       task.status = 'failed';
       task.error = error.message;
       this.events.emit('task:failed', task);
@@ -434,613 +595,759 @@ class AgentBase {
     
     return task;
   }
-  
-  // Execute a task (to be implemented by subclasses)
-  async executeTask(taskDefinition) {
-    throw new Error('Method not implemented');
-  }
-  
-  // Helper function to get capabilities
-  getCapabilities() {
-    return {
-      name: this.constructor.name,
-      description: 'Base agent with no specific capabilities',
-      supportedTasks: []
-    };
-  }
 }
+
+module.exports = LangChainAgentService;
 ```
 
 ### B. CSV/VCF Contact Import Agent
 
-37. **Implement Contact Import Agent:**
-    - Create a `src/agents/ContactImportAgent.js` class that extends AgentBase for processing contact files.
-    - Implement file detection, parsing, and intelligent field mapping for CSV and VCF formats.
-    - Add data normalization, validation, and duplicate detection capabilities.
-    - Reference: PRD Section "Secure Contact Management & Unlimited Notes".
+37. **Implement Contact Import Agent with LangChain:**
+    - Create a `src/agents/ContactImportAgent.js` class that uses LangChain.js for processing contact files
+    - Implement file detection, parsing, and intelligent field mapping for CSV and VCF formats
+    - Add data normalization, validation, and duplicate detection capabilities
+    - Reference: PRD Section "Secure Contact Management & Unlimited Notes"
 
 ```javascript
 // Example implementation in ContactImportAgent.js
-class ContactImportAgent extends AgentBase {
-  constructor(llmService, dbService, contactService) {
-    super(llmService, dbService);
+const fs = require('fs').promises;
+const path = require('path');
+const Papa = require('papaparse');
+const { StructuredOutputParser } = require('langchain/output_parsers');
+const { PromptTemplate } = require('langchain/prompts');
+
+class ContactImportAgent {
+  constructor(langChainService, contactService) {
+    this.langChainService = langChainService;
     this.contactService = contactService;
+    this.agentId = 'contact-import-agent';
+    
+    // Register tools for the agent
+    this.registerTools();
+    
+    // Initialize the agent
+    this.initializeAgent();
   }
   
-  getCapabilities() {
-    return {
-      name: 'ContactImportAgent',
-      description: 'Imports and processes contact files in CSV and VCF formats',
-      supportedTasks: ['process_csv', 'process_vcf', 'detect_format']
-    };
+  async registerTools() {
+    // Register tools for working with contacts
+    this.langChainService.registerTool(
+      'detect_file_format',
+      'Detects the format of a contact file (CSV or VCF) from its contents',
+      async (filePath) => {
+        return await this.detectFileFormat(filePath);
+      }
+    );
+    
+    this.langChainService.registerTool(
+      'analyze_csv_headers',
+      'Analyzes CSV headers and maps them to contact schema fields',
+      async (input) => {
+        const { csvHeaders, contactSchema } = JSON.parse(input);
+        return await this.analyzeCSVHeaders(csvHeaders, contactSchema);
+      }
+    );
+    
+    this.langChainService.registerTool(
+      'extract_vcard_data',
+      'Extracts contact data from a VCF/vCard entry',
+      async (vcardContent) => {
+        return await this.extractVCardData(vcardContent);
+      }
+    );
+    
+    this.langChainService.registerTool(
+      'save_contact',
+      'Saves a contact to the database',
+      async (contactData) => {
+        const contact = JSON.parse(contactData);
+        return await this.contactService.saveContact(contact);
+      }
+    );
   }
   
-  async executeTask(task) {
-    switch (task.type) {
-      case 'process_csv':
-        return this.processCSV(task.filePath, task.options);
-      case 'process_vcf':
-        return this.processVCF(task.filePath, task.options);
-      case 'detect_format':
-        return this.detectFileFormat(task.filePath);
-      default:
-        throw new Error(`Unsupported task type: ${task.type}`);
+  async initializeAgent() {
+    // Create the contact import agent with the registered tools
+    await this.langChainService.createAgent(
+      this.agentId,
+      'You help with importing and processing contact files in CSV and VCF formats.',
+      [
+        'detect_file_format',
+        'analyze_csv_headers',
+        'extract_vcard_data',
+        'save_contact'
+      ]
+    );
+  }
+  
+  async importFile(filePath, options = {}) {
+    const format = await this.detectFileFormat(filePath);
+    
+    if (format.format === 'csv') {
+      return await this.processCSV(filePath, options);
+    } else if (format.format === 'vcf') {
+      return await this.processVCF(filePath, options);
+    } else {
+      throw new Error(`Unsupported file format: ${format.format || 'unknown'}`);
     }
   }
   
   async detectFileFormat(filePath) {
-    // Read the first few lines to detect format
     const fileExtension = path.extname(filePath).toLowerCase();
-    const fileContent = await fs.readFile(filePath, 'utf8', { maxBytes: 1024 });
+    const fileContent = await fs.readFile(filePath, 'utf8');
+    const sampleContent = fileContent.slice(0, 1000);
     
-    // Check for VCF signature
+    // Basic format detection based on content and extension
     if (fileContent.trimStart().startsWith('BEGIN:VCARD') || fileExtension === '.vcf') {
       return { format: 'vcf', confidence: 0.99 };
     }
     
-    // Check for CSV-like structure
     if (fileContent.includes(',') && fileContent.includes('\n') || fileExtension === '.csv') {
       return { format: 'csv', confidence: 0.95, delimiter: this.detectDelimiter(fileContent) };
     }
     
-    // Use LLM for more complex detection
-    const formatAnalysis = await this.llm.generate({
-      task: 'analyze_file_format',
-      content: fileContent.slice(0, 500),
-      options: {
-        temperature: 0.1,
-        maxTokens: 100
-      }
-    });
+    // Use LangChain for more complex detection
+    const taskId = await this.langChainService.queueTask(
+      this.agentId,
+      `Determine the file format of this content sample:\n${sampleContent}\n\nRespond with JSON in the format: {"format": "csv"|"vcf"|"unknown", "confidence": 0.0-1.0, "delimiter": ","|";"|"tab" if format is csv}`
+    );
     
-    return formatAnalysis;
+    // Wait for task completion and get the result
+    return new Promise((resolve, reject) => {
+      const listener = (task) => {
+        if (task.id !== taskId) return;
+        
+        if (task.status === 'completed') {
+          try {
+            const result = JSON.parse(task.result);
+            this.langChainService.events.off('task:completed', listener);
+            this.langChainService.events.off('task:failed', errorListener);
+            resolve(result);
+          } catch (error) {
+            reject(new Error(`Invalid format detection result: ${error.message}`));
+          }
+        }
+      };
+      
+      const errorListener = (task) => {
+        if (task.id !== taskId) return;
+        
+        this.langChainService.events.off('task:completed', listener);
+        this.langChainService.events.off('task:failed', errorListener);
+        reject(new Error(`Format detection failed: ${task.error}`));
+      };
+      
+      this.langChainService.events.on('task:completed', listener);
+      this.langChainService.events.on('task:failed', errorListener);
+    });
   }
   
   async processCSV(filePath, options = {}) {
-    // Read and parse CSV file
+    // Read CSV file
     const fileContent = await fs.readFile(filePath, 'utf8');
-    const delimiter = options.delimiter || this.detectDelimiter(fileContent);
-    const rows = this.parseCSV(fileContent, delimiter);
     
-    if (rows.length === 0) {
+    // Parse CSV
+    const { data } = Papa.parse(fileContent, {
+      header: true,
+      skipEmptyLines: true
+    });
+    
+    if (data.length === 0) {
       throw new Error('No data found in CSV file');
     }
     
-    // Use LLM to analyze headers and map to our schema
-    const headerMapping = await this.llm.generate({
-      task: 'map_csv_headers',
-      content: JSON.stringify(rows[0]),
-      targetSchema: JSON.stringify(this.contactService.getContactSchema()),
-      options: {
-        temperature: 0.1,
-        maxTokens: 500
-      }
-    });
+    // Get the headers from the first row
+    const headers = Object.keys(data[0]);
     
-    // Process header mapping
-    const mapping = JSON.parse(headerMapping);
+    // Get contact schema for mapping
+    const contactSchema = await this.contactService.getContactSchema();
     
-    // Transform data using the mapping
-    const contacts = [];
-    let skippedRows = 0;
+    // Use LangChain to map headers to contact schema fields
+    const headerMapping = await this.analyzeCSVHeaders(headers, contactSchema);
     
-    for (let i = 1; i < rows.length; i++) {
-      try {
-        const contact = this.transformRowToContact(rows[i], rows[0], mapping);
-        
-        // Validate essential fields
-        if (this.validateContact(contact)) {
-          contacts.push(contact);
-        } else {
-          skippedRows++;
-        }
-      } catch (error) {
-        console.error(`Error processing row ${i}:`, error);
-        skippedRows++;
-      }
-    }
-    
-    return {
-      total: rows.length - 1,
-      imported: contacts.length,
-      skipped: skippedRows,
-      contacts: contacts
-    };
-  }
-  
-  async processVCF(filePath, options = {}) {
-    // Read VCF file
-    const fileContent = await fs.readFile(filePath, 'utf8');
-    const vcards = this.parseVCF(fileContent);
-    
-    if (vcards.length === 0) {
-      throw new Error('No contact cards found in VCF file');
-    }
-    
-    // Process each vCard
-    const contacts = [];
-    let skippedCards = 0;
-    
-    for (const vcard of vcards) {
-      try {
-        // Use LLM to extract structured data
-        const contactData = await this.llm.generate({
-          task: 'extract_contact_from_vcf',
-          content: vcard,
-          targetSchema: JSON.stringify(this.contactService.getContactSchema()),
-          options: {
-            temperature: 0.1,
-            maxTokens: 500
-          }
-        });
-        
-        const contact = JSON.parse(contactData);
-        
-        // Validate essential fields
-        if (this.validateContact(contact)) {
-          contacts.push(contact);
-        } else {
-          skippedCards++;
-        }
-      } catch (error) {
-        console.error('Error processing vCard:', error);
-        skippedCards++;
-      }
-    }
-    
-    return {
-      total: vcards.length,
-      imported: contacts.length,
-      skipped: skippedCards,
-      contacts: contacts
-    };
-  }
-  
-  // Additional helper methods for parsing, validation, and transformation...
-}
-```
-
-38. **Create UI Components for Import Workflow:**
-    - Develop `public/components/ImportWizard.js` with multi-step UI for file selection, field mapping, validation, and confirmation.
-    - Add drag-and-drop functionality and progress indicators.
-    - Implement preview functionality to display sample data before import.
-    - Reference: PRD Section "User Flow".
-
-39. **Integrate Import Agent with Frontend:**
-    - Connect import wizard UI with the ContactImportAgent.
-    - Implement real-time feedback for mapping quality and validation issues.
-    - Add options for handling duplicates and merging strategies.
-    - Reference: App Flow Document: Contact Management.
-
-### C. LinkedIn Profile Enrichment Agent
-
-40. **Implement LinkedIn Enrichment Agent:**
-    - Create a `src/agents/LinkedInEnrichmentAgent.js` class for intelligent profile enrichment.
-    - Add search generation, profile identification, and data extraction capabilities.
-    - Implement privacy-focused scraping with rate limiting and data validation.
-    - Reference: PRD Section "LinkedIn Enrichment".
-
-```javascript
-// Example implementation in LinkedInEnrichmentAgent.js
-class LinkedInEnrichmentAgent extends AgentBase {
-  constructor(llmService, dbService, contactService) {
-    super(llmService, dbService);
-    this.contactService = contactService;
-    this.scraperConfig = {
-      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-      delay: 2000, // ms between requests
-      maxRetries: 3,
-      timeout: 30000
-    };
-  }
-  
-  getCapabilities() {
-    return {
-      name: 'LinkedInEnrichmentAgent',
-      description: 'Enhances contact profiles with data from LinkedIn',
-      supportedTasks: ['enrich_contact', 'find_profile', 'extract_profile_data']
-    };
-  }
-  
-  async executeTask(task) {
-    switch (task.type) {
-      case 'enrich_contact':
-        return this.enrichContact(task.contactId, task.options);
-      case 'find_profile':
-        return this.findLinkedInProfile(task.contact);
-      case 'extract_profile_data':
-        return this.extractProfileData(task.profileUrl, task.contact);
-      default:
-        throw new Error(`Unsupported task type: ${task.type}`);
-    }
-  }
-  
-  async enrichContact(contactId, options = {}) {
-    // Retrieve contact from database
-    const contact = await this.contactService.getContactById(contactId);
-    if (!contact) {
-      throw new Error(`Contact not found: ${contactId}`);
-    }
-    
-    // Skip if we already have LinkedIn data and it's recent
-    if (contact.linkedin_url && contact.linkedin_scraped_at) {
-      const lastScraped = new Date(contact.linkedin_scraped_at);
-      const daysSinceLastScrape = (Date.now() - lastScraped.getTime()) / (1000 * 60 * 60 * 24);
-      
-      if (daysSinceLastScrape < (options.refreshThreshold || 30)) {
-        return { status: 'skipped', reason: 'recently_scraped', contact };
-      }
-    }
-    
-    // Generate optimal search query for LinkedIn
-    const searchQuery = await this.llm.generate({
-      task: 'create_linkedin_search',
-      content: JSON.stringify({
-        name: contact.full_name,
-        company: contact.company,
-        jobTitle: contact.job_title,
-        email: contact.email
-      }),
-      options: {
-        temperature: 0.3,
-        maxTokens: 200
-      }
-    });
-    
-    // Find LinkedIn profile
-    const profileResults = await this.searchLinkedIn(searchQuery.trim());
-    
-    // Use LLM to identify the correct profile from results
-    const profileSelection = await this.llm.generate({
-      task: 'identify_correct_profile',
-      content: JSON.stringify({
-        contact: {
-          name: contact.full_name,
-          company: contact.company,
-          jobTitle: contact.job_title,
-          email: contact.email
-        },
-        searchResults: profileResults
-      }),
-      options: {
-        temperature: 0.1,
-        maxTokens: 300
-      }
-    });
-    
-    const profileUrl = JSON.parse(profileSelection).profileUrl;
-    if (!profileUrl) {
-      return { status: 'failed', reason: 'no_profile_found', contact };
-    }
-    
-    // Extract data from profile
-    const profileData = await this.extractProfileData(profileUrl, contact);
-    
-    // Update contact with new information
-    const updatedContact = await this.contactService.saveContact({
-      ...contact,
-      ...profileData,
-      linkedin_url: profileUrl,
-      linkedin_scraped_at: new Date().toISOString()
-    });
-    
-    return {
-      status: 'success',
-      contact: updatedContact,
-      changes: this.identifyChanges(contact, updatedContact)
-    };
-  }
-  
-  async searchLinkedIn(query) {
-    // Implement search with appropriate headers and delays to avoid detection
-    // This is a simplified implementation - real implementation would need more robust anti-detection measures
-    
-    // Apply rate limiting
-    await this.applyRateLimit();
-    
-    try {
-      const searchUrl = `https://www.google.com/search?q=site:linkedin.com/in/ ${encodeURIComponent(query)}`;
-      const response = await fetch(searchUrl, {
-        headers: {
-          'User-Agent': this.scraperConfig.userAgent
-        },
-        timeout: this.scraperConfig.timeout
-      });
-      
-      const html = await response.text();
-      
-      // Extract LinkedIn profile URLs from search results
-      const profileUrls = this.extractLinkedInUrls(html);
-      
-      return profileUrls.map(url => ({
-        url,
-        title: this.extractTitleFromSearchResult(html, url)
-      }));
-    } catch (error) {
-      console.error('Error searching LinkedIn profiles:', error);
-      throw new Error(`LinkedIn search failed: ${error.message}`);
-    }
-  }
-  
-  async extractProfileData(profileUrl, contact) {
-    // Apply rate limiting
-    await this.applyRateLimit();
-    
-    try {
-      // Fetch profile page with appropriate headers
-      const response = await fetch(profileUrl, {
-        headers: {
-          'User-Agent': this.scraperConfig.userAgent
-        },
-        timeout: this.scraperConfig.timeout
-      });
-      
-      const html = await response.text();
-      
-      // Use LLM to extract structured information from profile HTML
-      const extractionResult = await this.llm.generate({
-        task: 'extract_linkedin_data',
-        content: JSON.stringify({
-          profileHtml: html.substring(0, 15000), // First 15k chars to avoid token limits
-          currentContact: contact
-        }),
-        options: {
-          temperature: 0.1,
-          maxTokens: 1000
-        }
-      });
-      
-      // Parse and validate extracted data
-      const extractedData = JSON.parse(extractionResult);
-      return this.validateExtractedData(extractedData);
-    } catch (error) {
-      console.error('Error extracting LinkedIn profile data:', error);
-      throw new Error(`LinkedIn data extraction failed: ${error.message}`);
-    }
-  }
-  
-  // Additional helper methods for rate limiting, data extraction, etc.
-}
-```
-
-41. **Create Enrichment UI Components:**
-    - Develop `public/components/EnrichmentPanel.js` to display enrichment controls and progress.
-    - Add visual indicators for data differences and update confirmations.
-    - Implement batch enrichment capabilities for processing multiple contacts.
-    - Reference: App Flow Document: Contact Management.
-
-42. **Integrate Enrichment Agent with Frontend:**
-    - Connect contact detail view with LinkedInEnrichmentAgent.
-    - Add enrichment history and diff visualization for showing what changed.
-    - Implement manual correction capabilities for enriched data.
-    - Reference: App Flow Document: Contact Management.
-
-### D. Organization Generation Agent
-
-43. **Implement Organization Generation Agent:**
-    - Create a `src/agents/OrganizationAgent.js` class for deriving organization data from email domains.
-    - Add business intelligence capabilities to identify company details from domain names.
-    - Implement batch processing for identifying organization patterns across contacts.
-    - Reference: PRD Section "Organization Management".
-
-```javascript
-// Example implementation in OrganizationAgent.js
-class OrganizationAgent extends AgentBase {
-  constructor(llmService, dbService, organizationService, contactService) {
-    super(llmService, dbService);
-    this.organizationService = organizationService;
-    this.contactService = contactService;
-  }
-  
-  getCapabilities() {
-    return {
-      name: 'OrganizationAgent',
-      description: 'Creates and manages organizations based on contact information',
-      supportedTasks: ['create_from_email', 'batch_process', 'detect_duplicates']
-    };
-  }
-  
-  async executeTask(task) {
-    switch (task.type) {
-      case 'create_from_email':
-        return this.createFromEmail(task.email, task.options);
-      case 'batch_process':
-        return this.batchProcessContacts(task.options);
-      case 'detect_duplicates':
-        return this.detectDuplicateOrganizations(task.options);
-      default:
-        throw new Error(`Unsupported task type: ${task.type}`);
-    }
-  }
-  
-  async createFromEmail(email, options = {}) {
-    if (!email || !email.includes('@')) {
-      throw new Error('Invalid email format');
-    }
-    
-    const domain = email.split('@')[1];
-    
-    // Check if organization already exists for this domain
-    const existingOrg = await this.organizationService.findByDomain(domain);
-    if (existingOrg) {
-      return { status: 'exists', organization: existingOrg };
-    }
-    
-    // Gather additional context about the domain
-    const domainContext = await this.gatherDomainContext(domain);
-    
-    // Generate organization profile from domain
-    const orgProfileGeneration = await this.llm.generate({
-      task: 'generate_organization_profile',
-      content: JSON.stringify({
-        domain,
-        domainContext,
-        options
-      }),
-      options: {
-        temperature: 0.4,
-        maxTokens: 800
-      }
-    });
-    
-    const orgProfile = JSON.parse(orgProfileGeneration);
-    
-    // Validate and enhance with additional data if available
-    const validatedProfile = await this.validateOrganizationProfile(orgProfile, domain);
-    
-    // Generate a unique ID for the organization
-    validatedProfile.id = validatedProfile.id || crypto.randomUUID();
-    validatedProfile.domain = domain;
-    validatedProfile.created_at = new Date().toISOString();
-    validatedProfile.updated_at = new Date().toISOString();
-    
-    // Save new organization
-    const savedOrg = await this.organizationService.saveOrganization(validatedProfile);
-    
-    return { status: 'created', organization: savedOrg };
-  }
-  
-  async batchProcessContacts(options = {}) {
-    // Get all contacts with email but no organization
-    const contacts = await this.contactService.findContactsWithoutOrganization();
-    
-    if (contacts.length === 0) {
-      return { status: 'complete', processed: 0, created: 0, message: 'No contacts found without organizations' };
-    }
-    
-    // Group contacts by email domain
-    const domainGroups = this.groupByDomain(contacts);
-    
+    // Process and import contacts
     const results = {
-      total: contacts.length,
-      processed: 0,
-      created: 0,
-      updated: 0,
+      total: data.length,
+      imported: 0,
       skipped: 0,
-      organizations: []
+      contacts: []
     };
     
-    // Process each domain group
-    for (const [domain, domainContacts] of Object.entries(domainGroups)) {
+    for (const row of data) {
       try {
-        // Create or get organization for domain
-        const sampleEmail = domainContacts[0].email;
-        const orgResult = await this.createFromEmail(sampleEmail, options);
+        // Transform CSV row to contact object using the mapping
+        const contact = this.transformRowToContact(row, headerMapping);
         
-        if (orgResult.organization) {
-          // Associate contacts with the organization
-          const updatePromises = domainContacts.map(contact => 
-            this.contactService.updateContact({
-              id: contact.id,
-              organization_id: orgResult.organization.id,
-              company: orgResult.organization.name
-            })
-          );
-          
-          await Promise.all(updatePromises);
-          
-          results.processed += domainContacts.length;
-          results.organizations.push(orgResult.organization);
-          
-          if (orgResult.status === 'created') {
-            results.created++;
-          } else {
-            results.updated++;
-          }
+        // Validate contact
+        if (this.validateContact(contact)) {
+          // Save contact to database
+          const savedContact = await this.contactService.saveContact(contact);
+          results.contacts.push(savedContact);
+          results.imported++;
         } else {
-          results.skipped += domainContacts.length;
+          results.skipped++;
         }
       } catch (error) {
-        console.error(`Error processing domain ${domain}:`, error);
-        results.skipped += domainContacts.length;
+        console.error('Error processing CSV row:', error);
+        results.skipped++;
       }
     }
     
     return results;
   }
   
-  // Group contacts by email domain
-  groupByDomain(contacts) {
-    const domains = {};
+  async analyzeCSVHeaders(headers, contactSchema) {
+    // Use LangChain to map CSV headers to contact schema fields
+    const parser = StructuredOutputParser.fromNamesAndDescriptions({
+      mapping: "A JSON object mapping CSV headers to contact schema fields",
+    });
     
-    for (const contact of contacts) {
-      if (!contact.email || !contact.email.includes('@')) continue;
-      
-      const domain = contact.email.split('@')[1];
-      if (!domains[domain]) {
-        domains[domain] = [];
-      }
-      
-      domains[domain].push(contact);
-    }
+    const formatInstructions = parser.getFormatInstructions();
     
-    return domains;
+    const prompt = new PromptTemplate({
+      template: `You are an assistant that maps CSV headers to contact schema fields.
+
+CSV Headers:
+{headers}
+
+Contact Schema Fields:
+{schemaFields}
+
+Create a mapping from CSV headers to the appropriate contact schema fields.
+If a header doesn't map to any schema field, map it to null.
+{formatInstructions}`,
+      inputVariables: ["headers", "schemaFields"],
+      partialVariables: { formatInstructions },
+    });
+    
+    const taskId = await this.langChainService.queueTask(
+      this.agentId,
+      await prompt.format({
+        headers: JSON.stringify(headers),
+        schemaFields: JSON.stringify(Object.keys(contactSchema))
+      })
+    );
+    
+    // Wait for task completion and get the result
+    return new Promise((resolve, reject) => {
+      const listener = (task) => {
+        if (task.id !== taskId) return;
+        
+        if (task.status === 'completed') {
+          try {
+            const result = JSON.parse(task.result);
+            this.langChainService.events.off('task:completed', listener);
+            this.langChainService.events.off('task:failed', errorListener);
+            resolve(result.mapping);
+          } catch (error) {
+            reject(new Error(`Invalid header mapping result: ${error.message}`));
+          }
+        }
+      };
+      
+      const errorListener = (task) => {
+        if (task.id !== taskId) return;
+        
+        this.langChainService.events.off('task:completed', listener);
+        this.langChainService.events.off('task:failed', errorListener);
+        reject(new Error(`Header mapping failed: ${task.error}`));
+      };
+      
+      this.langChainService.events.on('task:completed', listener);
+      this.langChainService.events.on('task:failed', errorListener);
+    });
   }
   
-  // Additional helper methods for domain analysis and validation...
+  // Additional methods for VCF processing, validation, etc.
 }
+
+module.exports = ContactImportAgent;
 ```
 
-44. **Create Organization Management UI:**
-    - Develop `public/components/OrganizationGenerator.js` for visualizing domain-based organization creation.
-    - Add batch processing interface with preview and confirmation steps.
-    - Implement manual adjustment capabilities for generated organizations.
-    - Reference: App Flow Document: Organization Management.
+38. **Create UI Components for Import Workflow with TipTap:**
+    - Develop `public/components/ImportWizard.js` with multi-step UI for file selection, field mapping, validation, and confirmation
+    - Add drag-and-drop functionality and progress indicators using Electron native capabilities
+    - Implement preview functionality with TipTap for rich text display of sample data before import
+    - Reference: PRD Section "User Flow"
 
-45. **Integrate Organization Agent with Frontend:**
-    - Connect contact management flows with OrganizationAgent.
-    - Add automatic suggestions for organization creation when adding new contacts.
-    - Implement organization merging and relationship management.
-    - Reference: App Flow Document: Organization Management.
+```javascript
+// Example implementation in ImportWizard.js (frontend component)
+import React, { useState, useRef, useCallback, useEffect } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableCell from '@tiptap/extension-table-cell';
+import TableHeader from '@tiptap/extension-table-header';
+import { ProgressBar, Button, FileInput, Card, Tabs, Tab } from './ui-components';
 
-### E. Agent System Integration
+// Function to communicate with Electron backend
+const { ipcRenderer } = window.require('electron');
 
-46. **Create Agent Management Service:**
-    - Develop `src/services/AgentManagerService.js` to coordinate agent activities.
-    - Implement agent discovery, registration, and capability management.
-    - Add centralized logging, performance monitoring, and error reporting.
-    - Reference: PRD Section "Intelligent AI Assistance".
+const ImportWizard = () => {
+  const [currentStep, setCurrentStep] = useState(0);
+  const [filePath, setFilePath] = useState('');
+  const [fileFormat, setFileFormat] = useState(null);
+  const [previewData, setPreviewData] = useState(null);
+  const [headerMapping, setHeaderMapping] = useState({});
+  const [importResults, setImportResults] = useState(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const fileInputRef = useRef(null);
+  
+  // TipTap editor for preview
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      Table.configure({
+        resizable: true,
+      }),
+      TableRow,
+      TableCell,
+      TableHeader,
+    ],
+    content: '<p>Select a file to preview data</p>',
+  });
+  
+  // File drag and drop
+  const onDrop = useCallback((event) => {
+    event.preventDefault();
+    
+    if (event.dataTransfer.files.length > 0) {
+      const file = event.dataTransfer.files[0];
+      handleFileSelection(file.path);
+    }
+  }, []);
+  
+  const handleFileSelection = async (path) => {
+    setFilePath(path);
+    setIsProcessing(true);
+    
+    try {
+      // Detect file format via Electron IPC
+      const format = await ipcRenderer.invoke('contact-import:detect-format', path);
+      setFileFormat(format);
+      
+      // Get preview data
+      const preview = await ipcRenderer.invoke('contact-import:preview', path, format);
+      setPreviewData(preview);
+      
+      // Update TipTap editor with preview data
+      updateEditorWithPreview(preview, format);
+      
+      // Move to next step
+      setCurrentStep(1);
+    } catch (error) {
+      console.error('Error processing file:', error);
+      // Show error notification
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+  
+  const updateEditorWithPreview = (preview, format) => {
+    if (!editor) return;
+    
+    if (format.format === 'csv') {
+      // Create table for CSV data
+      let content = '<table><thead><tr>';
+      
+      // Headers
+      for (const header of preview.headers) {
+        content += `<th>${header}</th>`;
+      }
+      content += '</tr></thead><tbody>';
+      
+      // Rows (sample data)
+      for (const row of preview.rows) {
+        content += '<tr>';
+        for (const header of preview.headers) {
+          content += `<td>${row[header] || ''}</td>`;
+        }
+        content += '</tr>';
+      }
+      
+      content += '</tbody></table>';
+      editor.commands.setContent(content);
+    } else if (format.format === 'vcf') {
+      // Create formatted display for VCF data
+      let content = '<div>';
+      
+      for (const card of preview.cards) {
+        content += `<div class="vcard-preview">
+          <h3>${card.name || 'Contact'}</h3>
+          <p><strong>Email:</strong> ${card.email || 'N/A'}</p>
+          <p><strong>Phone:</strong> ${card.phone || 'N/A'}</p>
+          <p><strong>Company:</strong> ${card.company || 'N/A'}</p>
+        </div>`;
+      }
+      
+      content += '</div>';
+      editor.commands.setContent(content);
+    }
+  };
+  
+  const handleHeaderMapping = async () => {
+    setIsProcessing(true);
+    
+    try {
+      // Get contact schema
+      const schema = await ipcRenderer.invoke('contact:get-schema');
+      
+      // Get mapping suggestion
+      const mapping = await ipcRenderer.invoke('contact-import:analyze-headers', 
+        previewData.headers, 
+        schema
+      );
+      
+      setHeaderMapping(mapping);
+      setCurrentStep(2);
+    } catch (error) {
+      console.error('Error mapping headers:', error);
+      // Show error notification
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+  
+  const startImport = async () => {
+    setIsProcessing(true);
+    
+    try {
+      // Start the import process
+      const results = await ipcRenderer.invoke('contact-import:import', 
+        filePath, 
+        fileFormat,
+        headerMapping
+      );
+      
+      setImportResults(results);
+      setCurrentStep(3);
+    } catch (error) {
+      console.error('Error importing contacts:', error);
+      // Show error notification
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+  
+  // Render different steps based on currentStep
+  const renderStep = () => {
+    switch (currentStep) {
+      case 0: // File selection
+        return (
+          <div 
+            className="file-drop-area"
+            onDrop={onDrop}
+            onDragOver={(e) => e.preventDefault()}
+          >
+            <FileInput
+              ref={fileInputRef}
+              onChange={(e) => handleFileSelection(e.target.files[0].path)}
+              accept=".csv,.vcf"
+            />
+            <p>Drag & drop a CSV or VCF file here, or click to browse</p>
+          </div>
+        );
+        
+      case 1: // Preview data
+        return (
+          <>
+            <div className="preview-container">
+              <h3>File Preview</h3>
+              <EditorContent editor={editor} />
+            </div>
+            <div className="action-buttons">
+              <Button onClick={() => setCurrentStep(0)}>Back</Button>
+              <Button primary onClick={handleHeaderMapping}>Continue</Button>
+            </div>
+          </>
+        );
+        
+      case 2: // Mapping configuration
+        return (
+          <>
+            <div className="mapping-container">
+              <h3>Field Mapping</h3>
+              {previewData && previewData.headers && (
+                <table className="mapping-table">
+                  <thead>
+                    <tr>
+                      <th>CSV Header</th>
+                      <th>Maps To</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewData.headers.map(header => (
+                      <tr key={header}>
+                        <td>{header}</td>
+                        <td>
+                          <select
+                            value={headerMapping[header] || ''}
+                            onChange={(e) => {
+                              setHeaderMapping({
+                                ...headerMapping,
+                                [header]: e.target.value || null
+                              });
+                            }}
+                          >
+                            <option value="">Not Used</option>
+                            {/* Schema fields would be dynamically populated */}
+                            <option value="full_name">Full Name</option>
+                            <option value="email">Email</option>
+                            <option value="phone">Phone</option>
+                            <option value="company">Company</option>
+                            <option value="job_title">Job Title</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="action-buttons">
+              <Button onClick={() => setCurrentStep(1)}>Back</Button>
+              <Button primary onClick={startImport}>Import Contacts</Button>
+            </div>
+          </>
+        );
+        
+      case 3: // Import results
+        return (
+          <>
+            <div className="results-container">
+              <h3>Import Complete</h3>
+              {importResults && (
+                <>
+                  <p>Successfully imported {importResults.imported} contacts.</p>
+                  {importResults.skipped > 0 && (
+                    <p>Skipped {importResults.skipped} contacts due to validation issues.</p>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="action-buttons">
+              <Button onClick={() => setCurrentStep(0)}>Import Another File</Button>
+              <Button primary onClick={() => window.close()}>Done</Button>
+            </div>
+          </>
+        );
+    }
+  };
+  
+  return (
+    <div className="import-wizard">
+      <h2>Import Contacts</h2>
+      <ProgressBar steps={4} currentStep={currentStep} />
+      {isProcessing ? (
+        <div className="processing-indicator">
+          <p>Processing...</p>
+          {/* Add loading spinner */}
+        </div>
+      ) : (
+        renderStep()
+      )}
+    </div>
+  );
+};
 
-47. **Implement System-wide Preferences:**
-    - Update settings UI to include LLM agent configurations.
-    - Add controls for model selection, privacy thresholds, and resource usage.
-    - Implement agent activity dashboards and history views.
-    - Reference: PRD Section "User Settings Management".
+export default ImportWizard;
+```
 
-48. **Add Progressive Enhancement:**
-    - Implement tiered functionality based on available hardware:
-      - Basic tier: Rule-based processing without LLM
-      - Standard tier: Local Mistral 7B (quantized)
-      - Advanced tier: Optional cloud API connections
-    - Add graceful fallback strategies when local model fails.
-    - Reference: PRD Section "Intelligent AI Assistance".
+39. **Integrate Import Agent with Web Speech API:**
+    - Connect import wizard UI with the ContactImportAgent
+    - Add voice commands for navigating through the import process using the Web Speech API
+    - Implement real-time feedback for mapping quality and validation issues
+    - Reference: App Flow Document: Contact Management
 
-49. **Validation (Agent System):**
-    - Test end-to-end workflows for all agent use cases.
-    - Benchmark performance on different hardware configurations.
-    - Verify privacy protection and data security during agent operations.
-    - Reference: "Known Issues & Potential Pitfalls".
+```javascript
+// Example implementation for voice command integration
+// Speech.js - Voice interaction utilities
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const SpeechGrammarList = window.SpeechGrammarList || window.webkitSpeechGrammarList;
+const SpeechSynthesisUtterance = window.SpeechSynthesisUtterance || window.webkitSpeechSynthesisUtterance;
 
----
+class SpeechService {
+  constructor() {
+    if (!SpeechRecognition) {
+      console.warn('Speech recognition not supported in this browser');
+      this.available = false;
+      return;
+    }
+    
+    this.available = true;
+    this.recognition = new SpeechRecognition();
+    this.recognition.continuous = true;
+    this.recognition.interimResults = true;
+    this.recognition.lang = 'en-US';
+    
+    this.grammarList = new SpeechGrammarList();
+    this.synthesis = window.speechSynthesis;
+    
+    this.isListening = false;
+    this.commands = new Map();
+    
+    // Set up recognition handlers
+    this.recognition.onresult = this.handleResult.bind(this);
+    this.recognition.onerror = this.handleError.bind(this);
+    this.recognition.onend = this.handleEnd.bind(this);
+  }
+  
+  // Add a voice command
+  addCommand(phrase, callback) {
+    this.commands.set(phrase.toLowerCase(), callback);
+    
+    // Update grammar
+    const grammar = `#JSGF V1.0; grammar commands; public <command> = ${Array.from(this.commands.keys()).join(' | ')} ;`;
+    const grammarList = new SpeechGrammarList();
+    grammarList.addFromString(grammar, 1);
+    this.recognition.grammars = grammarList;
+    
+    return this;
+  }
+  
+  // Start listening for commands
+  startListening() {
+    if (!this.available || this.isListening) return;
+    
+    try {
+      this.recognition.start();
+      this.isListening = true;
+      console.log('Started listening for voice commands');
+    } catch (error) {
+      console.error('Error starting speech recognition:', error);
+    }
+    
+    return this;
+  }
+  
+  // Stop listening
+  stopListening() {
+    if (!this.available || !this.isListening) return;
+    
+    try {
+      this.recognition.stop();
+      this.isListening = false;
+      console.log('Stopped listening for voice commands');
+    } catch (error) {
+      console.error('Error stopping speech recognition:', error);
+    }
+    
+    return this;
+  }
+  
+  // Speak text
+  speak(text, callback) {
+    if (!this.available) return;
+    
+    // Create utterance
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = 1.0;
+    utterance.pitch = 1.0;
+    
+    // Set up callback
+    if (callback) {
+      utterance.onend = callback;
+    }
+    
+    // Speak
+    this.synthesis.speak(utterance);
+    
+    return this;
+  }
+  
+  // Handle speech recognition result
+  handleResult(event) {
+    const results = event.results;
+    
+    for (let i = event.resultIndex; i < results.length; i++) {
+      const result = results[i];
+      
+      if (result.isFinal) {
+        const transcript = result[0].transcript.trim().toLowerCase();
+        console.log('Heard:', transcript);
+        
+        // Check for matching commands
+        for (const [phrase, callback] of this.commands.entries()) {
+          if (transcript.includes(phrase)) {
+            callback(transcript);
+            break;
+          }
+        }
+      }
+    }
+  }
+  
+  // Handle speech recognition errors
+  handleError(event) {
+    console.error('Speech recognition error:', event.error);
+    this.isListening = false;
+  }
+  
+  // Handle speech recognition end
+  handleEnd() {
+    console.log('Speech recognition ended');
+    this.isListening = false;
+    
+    // Restart if needed
+    if (this.autoRestart) {
+      this.startListening();
+    }
+  }
+}
 
-Happy Coding!
+// Example usage in ImportWizard.js:
+useEffect(() => {
+  const speechService = new SpeechService();
+  
+  if (speechService.available) {
+    // Add voice commands for import wizard
+    speechService
+      .addCommand('next step', () => {
+        if (currentStep < 3) {
+          handleNextStep();
+          speechService.speak(`Moving to step ${currentStep + 2}`);
+        }
+      })
+      .addCommand('previous step', () => {
+        if (currentStep > 0) {
+          setCurrentStep(currentStep - 1);
+          speechService.speak(`Moving back to step ${currentStep}`);
+        }
+      })
+      .addCommand('start import', () => {
+        if (currentStep === 2) {
+          startImport();
+          speechService.speak('Starting import process');
+        }
+      })
+      .addCommand('select file', () => {
+        if (currentStep === 0 && fileInputRef.current) {
+          fileInputRef.current.click();
+          speechService.speak('Please select a file');
+        }
+      })
+      .startListening();
+    
+    speechService.speak('Voice commands activated. You can say "next step", "previous step", "start import", or "select file".');
+  }
+  
+  return () => {
+    // Clean up
+    if (speechService.available) {
+      speechService.stopListening();
+    }
+  };
+}, [currentStep]);
+```
+
+### C. LinkedIn Profile Enrichment Agent
+
+40. **Implement LinkedIn Enrichment Agent with LangChain + Transformers.js:**
+    - Create a `src/agents/LinkedInEnrichmentAgent.js` class utilizing LangChain for intelligent profile enrichment
+    - Add search generation, profile identification, and data extraction capabilities
+    - Implement privacy-focused scraping with rate limiting and data validation
+    - Reference: PRD Section "LinkedIn Enrichment"
+
+// Continue with remaining implementation details...

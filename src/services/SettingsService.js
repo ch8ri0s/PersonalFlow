@@ -248,6 +248,11 @@ class SettingsService {
       aiEnabled: false,
       aiModel: 'local', // local, openai, anthropic, mistral
       
+      // Local AI settings
+      localAiEnabled: true,
+      preferredLocalModel: 'mistralSmall', // Default to smaller model
+      modelDownloadPath: null, // Use default path
+      
       // Security settings
       biometricEnabled: true,
       

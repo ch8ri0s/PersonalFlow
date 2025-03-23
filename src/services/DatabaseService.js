@@ -1,8 +1,11 @@
-const duckdb = require('duckdb');
+const sqlite3 = require('sqlite3').verbose();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { promisify } = require('util');
+const { app } = require('electron');
+const logger = require('../utils/logger');
+const { sqlEscape } = require('../utils/dbHelpers');
 
 /**
  * DatabaseService handles all database operations with encryption
@@ -11,11 +14,11 @@ class DatabaseService {
   // Static property to track if instance is already created (Singleton pattern)
   static instance = null;
   
-  // Connection status tracking
-  static connectionStates = {
+  // Database connection states
+  static CONNECTION_STATES = {
     DISCONNECTED: 'disconnected',
-    CONNECTING: 'connecting',
     CONNECTED: 'connected',
+    CONNECTING: 'connecting',
     ERROR: 'error'
   };
 
@@ -38,17 +41,20 @@ class DatabaseService {
       return DatabaseService.instance;
     }
 
-    this.dbPath = dbPath;
+    this.dbPath = dbPath || path.join(app.getPath('userData'), 'database.db');
     this.encryptionKeyPath = encryptionKeyPath;
     this.db = null;
     this.encryptionKey = null;
     this.initialized = false;
     this.initializing = false;
-    this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
+    this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
     this.connectionAttempts = 0;
     this.maxConnectionAttempts = 3;
     this.connectionTimeout = 5000; // 5 seconds timeout
     this.lastError = null;
+    this.schemaInitialized = false;
+    this.connectionRetries = 0;
+    this.maxRetries = 3;
     
     // Set the instance
     DatabaseService.instance = this;
@@ -59,54 +65,32 @@ class DatabaseService {
    * @returns {Promise<void>}
    */
   async initialize() {
-    // Prevent multiple initialization attempts
-    if (this.initialized) {
-      return Promise.resolve();
-    }
-    
-    if (this.initializing) {
-      // Wait until initialization is complete
-      return new Promise((resolve, reject) => {
-        const checkInterval = setInterval(() => {
-          if (this.initialized) {
-            clearInterval(checkInterval);
-            resolve();
-          } else if (this.connectionState === DatabaseService.connectionStates.ERROR) {
-            clearInterval(checkInterval);
-            reject(new Error(`Database initialization failed: ${this.lastError?.message || 'Unknown error'}`));
-          } else if (!this.initializing) {
-            clearInterval(checkInterval);
-            reject(new Error('Database initialization interrupted'));
-          }
-        }, 100);
-      });
-    }
-    
-    this.initializing = true;
-    this.connectionState = DatabaseService.connectionStates.CONNECTING;
-    
     try {
-      // Load or generate encryption key
-      this.encryptionKey = this.loadOrGenerateEncryptionKey();
+      logger.info('DatabaseService.initialize - Starting database initialization');
       
-      // Create a new database connection if it doesn't exist
+      // Check if database directory exists, create it if not
+      const dbDir = path.dirname(this.dbPath);
+      if (!fs.existsSync(dbDir)) {
+        fs.mkdirSync(dbDir, { recursive: true });
+        logger.info(`DatabaseService.initialize - Created database directory: ${dbDir}`);
+      }
+
+      // Connect to database
       await this.connect();
       
-      // Initialize the database schema
-      await this.initializeSchema();
+      // Initialize schema if not already done
+      if (!this.schemaInitialized) {
+        await this.initializeSchema();
+        this.schemaInitialized = true;
+      }
       
-      console.log('Database initialized successfully');
       this.initialized = true;
-      this.connectionState = DatabaseService.connectionStates.CONNECTED;
-      this.connectionAttempts = 0; // Reset connection attempts counter
+      logger.info('DatabaseService.initialize - Database initialization completed successfully');
+      return true;
     } catch (error) {
-      console.error('Error initializing database:', error);
-      this.initialized = false;
-      this.connectionState = DatabaseService.connectionStates.ERROR;
-      this.lastError = error;
-      throw error;
-    } finally {
-      this.initializing = false;
+      this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
+      logger.error(`DatabaseService.initialize - Error initializing database: ${error.message}`, error);
+      throw new Error(`Failed to initialize database: ${error.message}`);
     }
   }
 
@@ -115,171 +99,46 @@ class DatabaseService {
    * @returns {Promise<any>} - Database connection
    */
   async connect() {
-    // If we already have a valid connection, return it
-    if (this.db && this.connectionState === DatabaseService.connectionStates.CONNECTED) {
-      return this.db;
+    if (this.connectionState === DatabaseService.CONNECTION_STATES.CONNECTED && this.db) {
+      return true;
     }
-    
-    // Track connection attempts
-    this.connectionAttempts++;
-    this.connectionState = DatabaseService.connectionStates.CONNECTING;
-    
+
     try {
-      // Create a new database connection with timeout
-      this.db = await new Promise((resolve, reject) => {
-        // Set timeout to prevent hanging
-        const timer = setTimeout(() => {
-          reject(new Error(`Database connection timed out after ${this.connectionTimeout}ms`));
-        }, this.connectionTimeout);
-        
-        try {
-          // Ensure directory exists
-          const dbDir = path.dirname(this.dbPath);
-          if (!fs.existsSync(dbDir)) {
-            fs.mkdirSync(dbDir, { recursive: true });
-          }
-          
-          // Create new connection
-          const db = new duckdb.Database(this.dbPath);
-          
-          // Clear timeout and resolve
-          clearTimeout(timer);
-          resolve(db);
-        } catch (err) {
-          clearTimeout(timer);
-          reject(err);
-        }
-      });
+      this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTING;
+      logger.info(`DatabaseService.connect - Connecting to database at ${this.dbPath}`);
       
-      // Convert callback-based API to promises
-      const originalDbRun = promisify(this.db.run.bind(this.db));
-      const originalDbAll = promisify(this.db.all.bind(this.db));
-      const originalDbGet = promisify(this.db.get.bind(this.db));
-      
-      // Create a wrapper for dbRun that includes logging and reconnection
-      this.dbRun = async (sql, params = []) => {
-        try {
-          console.log('DatabaseService.dbRun - Executing SQL:', sql);
-          
-          // Check if the database connection is still valid
-          if (!this.db || this.connectionState !== DatabaseService.connectionStates.CONNECTED) {
-            // Try to reconnect
-            if (this.connectionAttempts < this.maxConnectionAttempts) {
-              console.log(`Connection lost, reconnecting (attempt ${this.connectionAttempts})...`);
-              await this.connect();
-            } else {
-              throw new Error(`Failed to connect after ${this.maxConnectionAttempts} attempts`);
-            }
-          }
-          
-          // Check if we have parameters
-          if (params && params.length > 0) {
-            console.log('DatabaseService.dbRun - With parameters:', params.map(p => 
-              typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
-            ));
-            return await originalDbRun(sql, params);
-          } else {
-            // For DDL statements like CREATE TABLE, don't pass parameters array
-            console.log('DatabaseService.dbRun - No parameters provided');
-            return await new Promise((resolve, reject) => {
-              this.db.run(sql, function(err) {
-                if (err) reject(err);
-                else resolve(this);
-              });
-            });
-          }
-        } catch (error) {
-          console.error('DatabaseService.dbRun - Error executing SQL:', error);
-          console.error('DatabaseService.dbRun - SQL was:', sql);
-          if (params && params.length > 0) {
-            console.error('DatabaseService.dbRun - Parameters were:', params.map(p => 
-              typeof p === 'string' && p.length > 100 ? `${p.substring(0, 20)}...(truncated)` : p
-            ));
-          } else {
-            console.error('DatabaseService.dbRun - Parameters were: []');
-          }
-          
-          // Update connection state if it's a connection error
-          if (error.code === 'DUCKDB_NODEJS_ERROR' && error.errorType === 'Connection') {
-            this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
-          }
-          
-          throw error;
-        }
-      };
-      
-      // Also wrap dbAll and dbGet with reconnection logic
-      this.dbAll = async (sql, params = []) => {
-        try {
-          // Check connection before executing
-          if (!this.db || this.connectionState !== DatabaseService.connectionStates.CONNECTED) {
-            if (this.connectionAttempts < this.maxConnectionAttempts) {
-              console.log(`Connection lost, reconnecting (attempt ${this.connectionAttempts})...`);
-              await this.connect();
-            } else {
-              throw new Error(`Failed to connect after ${this.maxConnectionAttempts} attempts`);
-            }
-          }
-          
-          // Check if we have parameters
-          if (params && params.length > 0) {
-            return await originalDbAll(sql, params);
-          } else {
-            // For direct SQL queries without parameters
-            return await new Promise((resolve, reject) => {
-              this.db.all(sql, function(err, rows) {
-                if (err) reject(err);
-                else resolve(rows);
-              });
-            });
-          }
-        } catch (error) {
-          // Update connection state if it's a connection error
-          if (error.code === 'DUCKDB_NODEJS_ERROR' && error.errorType === 'Connection') {
-            this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
-          }
-          throw error;
-        }
-      };
-      
-      this.dbGet = async (sql, params = []) => {
-        try {
-          // Check connection before executing
-          if (!this.db || this.connectionState !== DatabaseService.connectionStates.CONNECTED) {
-            if (this.connectionAttempts < this.maxConnectionAttempts) {
-              console.log(`Connection lost, reconnecting (attempt ${this.connectionAttempts})...`);
-              await this.connect();
-            } else {
-              throw new Error(`Failed to connect after ${this.maxConnectionAttempts} attempts`);
-            }
-          }
-          
-          return await originalDbGet(sql, params);
-        } catch (error) {
-          // Update connection state if it's a connection error
-          if (error.code === 'DUCKDB_NODEJS_ERROR' && error.errorType === 'Connection') {
-            this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
-          }
-          throw error;
-        }
-      };
-      
-      this.connectionState = DatabaseService.connectionStates.CONNECTED;
-      this.lastError = null;
-      return this.db;
-    } catch (error) {
-      this.connectionState = DatabaseService.connectionStates.ERROR;
-      this.lastError = error;
-      console.error('Database connection error:', error);
-      
-      // If we've reached max attempts, give up
-      if (this.connectionAttempts >= this.maxConnectionAttempts) {
-        throw new Error(`Failed to connect to database after ${this.maxConnectionAttempts} attempts: ${error.message}`);
+      // Close any existing connection
+      if (this.db) {
+        await this.close();
       }
       
-      // Otherwise, retry after a delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      return this.connect();
+      // Create a new database connection with promise wrapper
+      return new Promise((resolve, reject) => {
+        this.db = new sqlite3.Database(this.dbPath, (err) => {
+          if (err) {
+            this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
+            logger.error(`DatabaseService.connect - Failed to connect to database: ${err.message}`, err);
+            reject(new Error(`Failed to connect to database: ${err.message}`));
+            return;
+          }
+          
+          this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTED;
+          logger.info('DatabaseService.connect - Connected to database successfully');
+          resolve(true);
+        });
+      });
+    } catch (error) {
+      this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
+      logger.error(`DatabaseService.connect - Error connecting to database: ${error.message}`, error);
+      
+      // Implement retry logic
+      if (this.connectionRetries < this.maxRetries) {
+        this.connectionRetries++;
+        logger.info(`DatabaseService.connect - Retrying connection (${this.connectionRetries}/${this.maxRetries})`);
+        return this.connect();
+      }
+      
+      throw new Error(`Failed to connect to database after ${this.maxRetries} attempts: ${error.message}`);
     }
   }
 
@@ -314,95 +173,166 @@ class DatabaseService {
   }
 
   /**
-   * Initialize the database schema if it doesn't exist
+   * Initialize the database schema
    */
   async initializeSchema() {
     try {
-      // Create contacts table
-      await this.dbRun(`
-        CREATE TABLE IF NOT EXISTS contacts (
-          id VARCHAR PRIMARY KEY,
-          full_name VARCHAR NOT NULL,
-          email VARCHAR,
-          phone VARCHAR,
-          company VARCHAR,
-          job_title VARCHAR,
-          linkedin_url VARCHAR,
-          profile_image_path VARCHAR,
-          notes TEXT,
-          encrypted BOOLEAN DEFAULT TRUE,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
+      let retries = 0;
+      const maxRetries = 3;
       
-      // Create notes table
-      await this.dbRun(`
-        CREATE TABLE IF NOT EXISTS notes (
-          id VARCHAR PRIMARY KEY,
-          contact_id VARCHAR NOT NULL,
-          content TEXT,
-          encrypted BOOLEAN DEFAULT TRUE,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (contact_id) REFERENCES contacts(id)
-        )
-      `);
-      
-      // Create attachments table
-      await this.dbRun(`
-        CREATE TABLE IF NOT EXISTS attachments (
-          id VARCHAR PRIMARY KEY,
-          contact_id VARCHAR NOT NULL,
-          file_name VARCHAR NOT NULL,
-          file_path VARCHAR NOT NULL,
-          file_type VARCHAR,
-          file_size INTEGER,
-          encrypted BOOLEAN DEFAULT TRUE,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (contact_id) REFERENCES contacts(id)
-        )
-      `);
-      
-      // Create reminders table
-      await this.dbRun(`
-        CREATE TABLE IF NOT EXISTS reminders (
-          id VARCHAR PRIMARY KEY,
-          contact_id VARCHAR NOT NULL,
-          title VARCHAR NOT NULL,
-          description TEXT,
-          due_date TIMESTAMP NOT NULL,
-          completed BOOLEAN DEFAULT FALSE,
-          encrypted BOOLEAN DEFAULT TRUE,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (contact_id) REFERENCES contacts(id)
-        )
-      `);
-      
-      // Create settings table
-      await this.dbRun(`
-        CREATE TABLE IF NOT EXISTS settings (
-          key VARCHAR PRIMARY KEY,
-          value TEXT,
-          encrypted BOOLEAN DEFAULT FALSE,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-      
-      // Create sync_log table
-      await this.dbRun(`
-        CREATE TABLE IF NOT EXISTS sync_log (
-          id VARCHAR PRIMARY KEY,
-          operation VARCHAR NOT NULL,
-          entity_type VARCHAR NOT NULL,
-          entity_id VARCHAR NOT NULL,
-          timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          synced BOOLEAN DEFAULT FALSE
-        )
-      `);
+      while (retries < maxRetries) {
+        try {
+          console.log('Initializing database schema...');
+          
+          // Enable foreign keys
+          this.dbRun('PRAGMA foreign_keys = ON;');
+          
+          // Create contacts table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS contacts (
+              id TEXT PRIMARY KEY,
+              first_name TEXT,
+              last_name TEXT,
+              email TEXT,
+              phone TEXT,
+              organization_id TEXT,
+              job_title TEXT,
+              address TEXT,
+              birthday TEXT,
+              linkedin_url TEXT,
+              twitter_url TEXT,
+              website TEXT,
+              tags TEXT,
+              custom_fields TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          `);
+          
+          // Create notes table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS notes (
+              id TEXT PRIMARY KEY,
+              contact_id TEXT NOT NULL,
+              content TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+            )
+          `);
+          
+          // Create attachments table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS attachments (
+              id TEXT PRIMARY KEY,
+              contact_id TEXT NOT NULL,
+              file_name TEXT,
+              file_path TEXT,
+              file_type TEXT,
+              file_size INTEGER,
+              description TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+            )
+          `);
+          
+          // Create reminders table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS reminders (
+              id TEXT PRIMARY KEY,
+              contact_id TEXT NOT NULL,
+              title TEXT NOT NULL,
+              description TEXT,
+              reminder_date TEXT NOT NULL,
+              completed INTEGER DEFAULT 0,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+            )
+          `);
+          
+          // Create settings table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS settings (
+              key TEXT PRIMARY KEY,
+              value TEXT,
+              updated_at TEXT NOT NULL
+            )
+          `);
+          
+          // Create sync_log table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS sync_log (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              action TEXT NOT NULL,
+              entity_type TEXT NOT NULL,
+              entity_id TEXT NOT NULL,
+              timestamp TEXT NOT NULL,
+              synced INTEGER DEFAULT 0
+            )
+          `);
+          
+          // Create user_profiles table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS user_profiles (
+              id TEXT PRIMARY KEY,
+              username TEXT NOT NULL,
+              email TEXT,
+              name TEXT,
+              preferences TEXT,
+              onboarding_completed INTEGER DEFAULT 0,
+              onboarding_step INTEGER DEFAULT 0,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          `);
+          
+          // Create organizations table
+          this.dbRun(`
+            CREATE TABLE IF NOT EXISTS organizations (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              website TEXT,
+              industry TEXT,
+              description TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          `);
+          
+          // Verify all tables were created
+          const tables = await this.dbAll("SELECT name FROM sqlite_master WHERE type='table'");
+          if (tables && Array.isArray(tables)) {
+            console.log('Tables created:', tables.map(t => t.name).join(', '));
+          } else {
+            console.log('Tables created but verification returned unexpected result');
+          }
+          
+          console.log('Schema initialization complete');
+          return true;
+        } catch (error) {
+          retries++;
+          console.error(`Schema initialization failed (attempt ${retries}/${maxRetries}):`, error);
+          
+          if (retries >= maxRetries) {
+            throw error;
+          }
+          
+          // Wait before retrying
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          
+          // Try to close and reconnect to the database
+          try {
+            this.close();
+            await this.connect();
+          } catch (reconnectError) {
+            console.error('Error reconnecting to database:', reconnectError);
+          }
+        }
+      }
     } catch (error) {
-      console.error('Error initializing schema:', error);
+      console.error('Failed to initialize schema after multiple attempts:', error);
       throw error;
     }
   }
@@ -597,40 +527,37 @@ class DatabaseService {
   }
 
   /**
-   * Add an entry to the sync log
-   * @param {string} operation - Operation type (INSERT, UPDATE, DELETE)
-   * @param {string} entityType - Entity type (contact, note, attachment, reminder)
-   * @param {string} entityId - Entity ID
+   * Add an operation to the sync log
+   * @param {string} operation - The operation type (CREATE, UPDATE, DELETE)
+   * @param {string} entityType - The entity type (contact, note, reminder, etc.)
+   * @param {string} entityId - The entity ID
    */
   async addToSyncLog(operation, entityType, entityId) {
     try {
-      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const deviceId = await this.getDeviceId();
       
-      // Using direct SQL construction to avoid parameter counting issues
-      const escapedOperation = this.sqlEscape(operation);
-      const escapedEntityType = this.sqlEscape(entityType);
-      const escapedEntityId = this.sqlEscape(entityId);
+      const escapedOperation = sqlEscape(operation);
+      const escapedEntityType = sqlEscape(entityType);
+      const escapedEntityId = sqlEscape(entityId);
       
-      await this.dbRun(`
-        INSERT INTO sync_log (id, operation, entity_type, entity_id, timestamp, synced)
-        VALUES ('${id}', '${escapedOperation}', '${escapedEntityType}', '${escapedEntityId}', CURRENT_TIMESTAMP, FALSE)
-      `);
+      const query = `
+        INSERT INTO sync_log (
+          operation,
+          entity_type,
+          entity_id,
+          timestamp,
+          device_id
+        )
+        VALUES (?, ?, ?, ?, ?)
+      `;
       
-      console.log(`Added to sync log: ${operation} ${entityType} ${entityId}`);
+      await this.dbRun(query, [operation, entityType, entityId, now, deviceId]);
+      logger.info(`Added to sync log: ${operation} ${entityType} ${entityId}`);
     } catch (error) {
-      console.error('Error adding to sync log:', error);
+      logger.error('Error adding to sync log:', { error });
       // Don't throw here to prevent disrupting the main operation
     }
-  }
-  
-  /**
-   * Helper method to escape SQL string values
-   * @param {string} str - String to escape
-   * @returns {string} - Escaped string
-   */
-  sqlEscape(str) {
-    if (!str) return '';
-    return String(str).replace(/'/g, "''");
   }
 
   /**
@@ -646,24 +573,190 @@ class DatabaseService {
    * @returns {boolean} - True if connected
    */
   isConnected() {
-    return this.connectionState === DatabaseService.connectionStates.CONNECTED;
+    return this.connectionState === DatabaseService.CONNECTION_STATES.CONNECTED;
   }
 
   /**
    * Gracefully close the database connection
    */
   async close() {
-    if (this.db) {
-      return new Promise((resolve) => {
-        this.db.close(() => {
-          this.db = null;
-          this.connectionState = DatabaseService.connectionStates.DISCONNECTED;
-          this.initialized = false;
-          resolve();
-        });
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
+        resolve(true);
+        return;
+      }
+      
+      this.db.close((err) => {
+        if (err) {
+          logger.error(`DatabaseService.close - Error closing database connection: ${err.message}`, err);
+          reject(err);
+          return;
+        }
+        
+        this.db = null;
+        this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
+        this.connectionRetries = 0;
+        logger.info('DatabaseService.close - Database connection closed successfully');
+        resolve(true);
       });
+    });
+  }
+
+  /**
+   * Reset the database - WARNING: This will delete all data
+   * @param {boolean} backup - Whether to backup the database before resetting
+   * @returns {Promise<boolean>} - True if successful
+   */
+  async resetDatabase(backup = true) {
+    try {
+      logger.info('DatabaseService.resetDatabase - Starting database reset');
+      
+      // Create backup first
+      const backupPath = `${this.dbPath}.backup-${new Date().toISOString().replace(/:/g, '-')}`;
+      
+      // Only backup if the database file exists
+      if (fs.existsSync(this.dbPath)) {
+        fs.copyFileSync(this.dbPath, backupPath);
+        logger.info(`DatabaseService.resetDatabase - Database backed up to ${backupPath}`);
+        
+        // Close the connection before deleting
+        await this.close();
+        
+        // Delete the database file
+        fs.unlinkSync(this.dbPath);
+        logger.info(`DatabaseService.resetDatabase - Database file deleted`);
+      } else {
+        logger.info(`DatabaseService.resetDatabase - No database file to backup or delete`);
+      }
+      
+      // Reset state
+      this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
+      this.schemaInitialized = false;
+      this.initialized = false;
+      this.connectionRetries = 0;
+      
+      // Reinitialize the database
+      await this.initialize();
+      
+      logger.info('DatabaseService.resetDatabase - Database reset completed successfully');
+      return { success: true, message: 'Database reset successful', backupPath };
+    } catch (error) {
+      logger.error(`DatabaseService.resetDatabase - Error resetting database: ${error.message}`, error);
+      return { success: false, message: `Failed to reset database: ${error.message}` };
     }
-    return Promise.resolve();
+  }
+
+  /**
+   * Execute a SQL query that doesn't return data
+   */
+  dbRun(sql, params = []) {
+    return new Promise(async (resolve, reject) => {
+      try {
+        if (!this.db || this.connectionState !== DatabaseService.CONNECTION_STATES.CONNECTED) {
+          await this.connect();
+        }
+        
+        this.db.run(sql, params, function(err) {
+          if (err) {
+            logger.error(`DatabaseService.dbRun - Error executing SQL: ${err.message}`, { sql, params, error: err });
+            reject(err);
+            return;
+          }
+          
+          resolve({ changes: this.changes, lastID: this.lastID });
+        });
+      } catch (error) {
+        logger.error(`DatabaseService.dbRun - Error executing SQL: ${error.message}`, { sql, params, error });
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * Execute a SQL query that returns multiple rows
+   */
+  dbAll(sql, params = []) {
+    return new Promise(async (resolve, reject) => {
+      try {
+        if (!this.db || this.connectionState !== DatabaseService.CONNECTION_STATES.CONNECTED) {
+          await this.connect();
+        }
+        
+        this.db.all(sql, params, (err, rows) => {
+          if (err) {
+            logger.error(`DatabaseService.dbAll - Error executing SQL: ${err.message}`, { sql, params, error: err });
+            reject(err);
+            return;
+          }
+          
+          resolve(rows || []);
+        });
+      } catch (error) {
+        logger.error(`DatabaseService.dbAll - Error executing SQL: ${error.message}`, { sql, params, error });
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * Execute a SQL query that returns a single row
+   */
+  dbGet(sql, params = []) {
+    return new Promise(async (resolve, reject) => {
+      try {
+        if (!this.db || this.connectionState !== DatabaseService.CONNECTION_STATES.CONNECTED) {
+          await this.connect();
+        }
+        
+        this.db.get(sql, params, (err, row) => {
+          if (err) {
+            logger.error(`DatabaseService.dbGet - Error executing SQL: ${err.message}`, { sql, params, error: err });
+            reject(err);
+            return;
+          }
+          
+          resolve(row || null);
+        });
+      } catch (error) {
+        logger.error(`DatabaseService.dbGet - Error executing SQL: ${error.message}`, { sql, params, error });
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * Reset and recreate the user_profiles table
+   * @returns {Promise<boolean>} - True if successful
+   */
+  async resetUserProfilesTable() {
+    try {
+      logger.info('DatabaseService.resetUserProfilesTable - Dropping and recreating user_profiles table');
+      
+      // Drop the table if it exists
+      await this.dbRun(`DROP TABLE IF EXISTS user_profiles`);
+      
+      // Create the table with the updated schema
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS user_profiles (
+          id TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          email TEXT,
+          name TEXT,
+          preferences TEXT,
+          onboarding_completed INTEGER DEFAULT 0,
+          onboarding_step INTEGER DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      
+      logger.info('DatabaseService.resetUserProfilesTable - Successfully reset user_profiles table');
+      return true;
+    } catch (error) {
+      logger.error('DatabaseService.resetUserProfilesTable - Error resetting user_profiles table:', error);
+      return false;
+    }
   }
 }
 

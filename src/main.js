@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const isDev = process.env.NODE_ENV !== 'production';
+const logger = require('./utils/logger');
 
 // Import services
 const DatabaseService = require('./services/DatabaseService');
@@ -13,18 +15,38 @@ const LinkedInService = require('./services/LinkedInService');
 const PaymentService = require('./services/PaymentService');
 const ReportingService = require('./services/ReportingService');
 const UserService = require('./services/UserService');
+const OrganizationService = require('./services/OrganizationService');
+// We'll load TransformersService dynamically later
+let TransformersService = null;
+// Import AgentManager for managing AI agents
+const AgentManager = require('./services/agents/AgentManager');
 
 // Keep a global reference of the window object to prevent garbage collection
 let mainWindow;
 
 // Global references to service instances
-let db, settingsService, contactService, aiService, syncService, linkedInService, paymentService, reportingService, userService;
+let db, settingsService, contactService, aiService, syncService, linkedInService, paymentService, reportingService, userService, transformersService;
+// Add organizationService reference
+let organizationService;
+// Add agentManager reference
+let agentManager;
 
 // Configuration for development vs production
-const isDev = process.argv.includes('--dev');
 const userDataPath = app.getPath('userData');
 const dbPath = path.join(userDataPath, 'personalflow.db');
 const encryptionKeyPath = path.join(userDataPath, 'encryption.key');
+
+// In development mode, use electron-reload to watch for changes
+if (isDev) {
+  try {
+    require('electron-reload')(__dirname, {
+      electron: path.join(__dirname, '..', 'node_modules', '.bin', 'electron'),
+      hardResetMethod: 'exit'
+    });
+  } catch (err) {
+    console.error('Failed to load electron-reload:', err);
+  }
+}
 
 // Ensure app directories exist
 function ensureDirectories() {
@@ -49,25 +71,31 @@ function createWindow() {
     backgroundColor: '#ffffff'
   });
 
-  // Load the appropriate file based on dev/prod environment
+  // Load the app - use Vite dev server in development mode, 
+  // or load the built HTML file in production
   if (isDev) {
-    mainWindow.loadFile(path.join(__dirname, '../public/index.html'));
-    
-    // Open DevTools in development mode
+    mainWindow.loadURL('http://localhost:3000');
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../public/index.html'));
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 
-  // Show window when ready to prevent flickering
+  // Show window when ready
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
   });
 
-  // Handle window close
+  // Dereference the window object when closed
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+// Add IPC event emission for agent progress updates
+function sendProgressUpdate(channel, percent, message) {
+  if (mainWindow && mainWindow.webContents) {
+    mainWindow.webContents.send(channel, percent, message);
+  }
 }
 
 // Initialize all services
@@ -76,6 +104,9 @@ async function initializeServices() {
     // Initialize database service using singleton pattern
     db = DatabaseService.getInstance(dbPath, encryptionKeyPath);
     await db.initialize();
+    
+    // Reset user_profiles table to ensure it has the correct schema
+    await db.resetUserProfilesTable();
     
     // Initialize settings service with database reference
     settingsService = new SettingsService(db);
@@ -88,6 +119,22 @@ async function initializeServices() {
     // Initialize AI service
     aiService = new AIService(settingsService);
     await aiService.initialize();
+    
+    // Load TransformersService dynamically and initialize it only if settings allow
+    try {
+      const settings = await settingsService.getSettings();
+      
+      if (settings.localAiEnabled !== false) { // Default to true if not set
+        TransformersService = require('./services/TransformersService');
+        transformersService = new TransformersService(settingsService);
+        await transformersService.initialize();
+      } else {
+        logger.info('Local AI is disabled in settings, skipping TransformersService initialization');
+      }
+    } catch (error) {
+      logger.error('Error initializing TransformersService:', { error });
+      logger.info('Continuing without local AI capabilities');
+    }
     
     // Initialize sync service
     syncService = new SyncService(db, settingsService);
@@ -109,12 +156,45 @@ async function initializeServices() {
     userService = new UserService(db, settingsService);
     await userService.initialize();
     
-    console.log('All services initialized successfully');
+    // Initialize Organization service
+    organizationService = new OrganizationService(db);
+    await organizationService.initialize();
+    
+    // Initialize AgentManager with all required services
+    agentManager = new AgentManager({
+      transformersService,
+      contactService,
+      organizationService,
+      scrapeService: linkedInService // Use LinkedIn service for scraping
+    });
+    
+    // Set up progress callbacks for agents
+    if (agentManager.agents.contactImport) {
+      agentManager.agents.contactImport.setProgressCallback((percent, message) => {
+        sendProgressUpdate('import-progress', percent, message);
+      });
+    }
+    
+    if (agentManager.agents.linkedInEnrichment) {
+      agentManager.agents.linkedInEnrichment.setProgressCallback((percent, message) => {
+        sendProgressUpdate('enrich-progress', percent, message);
+      });
+    }
+    
+    if (agentManager.agents.organization) {
+      agentManager.agents.organization.setProgressCallback((percent, message) => {
+        sendProgressUpdate('org-progress', percent, message);
+      });
+    }
+    
+    logger.info('AgentManager created (will initialize on demand)');
+    
+    logger.info('All services initialized successfully');
     
     // Return success
     return true;
   } catch (error) {
-    console.error('Error initializing services:', error);
+    logger.error('Error initializing services:', { error });
     
     // Show error dialog only if window is created
     if (mainWindow) {
@@ -136,7 +216,7 @@ app.whenReady().then(async () => {
     const servicesInitialized = await initializeServices();
     
     if (!servicesInitialized) {
-      console.error('Failed to initialize services, some functionality may be limited');
+      logger.error('Failed to initialize services, some functionality may be limited');
       // Optionally show a notification in the renderer
       if (mainWindow && mainWindow.webContents) {
         mainWindow.webContents.send('services-init-failed');
@@ -155,7 +235,7 @@ app.whenReady().then(async () => {
       }
     }
   } catch (error) {
-    console.error('Critical error during app initialization:', error);
+    logger.error('Critical error during app initialization:', { error });
     if (mainWindow) {
       dialog.showErrorBox(
         'Critical Error', 
@@ -181,6 +261,11 @@ app.on('window-all-closed', () => {
 
 // Set up IPC handlers for communication between main and renderer processes
 function setupIpcHandlers() {
+  // Register AgentManager IPC handlers if available
+  if (agentManager) {
+    agentManager.registerIpcHandlers(ipcMain);
+  }
+  
   // Contact management handlers
   ipcMain.handle('save-contact', async (event, contactData) => {
     try {
@@ -194,6 +279,10 @@ function setupIpcHandlers() {
 
   ipcMain.handle('get-contacts', async (event) => {
     try {
+      if (!contactService) {
+        console.error('Contact service is not initialized');
+        return { success: false, message: 'Contact service is not available' };
+      }
       const contacts = await contactService.getContacts();
       return { success: true, data: contacts };
     } catch (error) {
@@ -214,6 +303,10 @@ function setupIpcHandlers() {
 
   ipcMain.handle('get-recent-contacts', async (event, limit = 5) => {
     try {
+      if (!contactService) {
+        console.error('Contact service is not initialized');
+        return { success: false, message: 'Contact service is not available' };
+      }
       // Get all contacts and sort by updated_at
       const contacts = await contactService.getContacts();
       const sortedContacts = contacts
@@ -269,9 +362,13 @@ function setupIpcHandlers() {
     }
   });
 
-  ipcMain.handle('get-upcoming-reminders', async (event, limit = 10) => {
+  ipcMain.handle('get-upcoming-reminders', async (event) => {
     try {
-      const reminders = await contactService.getUpcomingReminders(limit);
+      if (!contactService) {
+        console.error('Contact service is not initialized');
+        return { success: false, message: 'Contact service is not available' };
+      }
+      const reminders = await contactService.getUpcomingReminders();
       return { success: true, data: reminders };
     } catch (error) {
       console.error('Error getting upcoming reminders:', error);
@@ -348,6 +445,37 @@ function setupIpcHandlers() {
       return { success: true, data: settings };
     } catch (error) {
       console.error('Error getting settings:', error);
+      return { success: false, message: error.message };
+    }
+  });
+
+  // Database reset handler
+  ipcMain.handle('reset-database', async (event, { backup = true, confirmationCode } = {}) => {
+    try {
+      // This is a destructive operation, require confirmation code
+      if (confirmationCode !== 'RESET_DB_CONFIRM') {
+        return { success: false, message: 'Invalid confirmation code' };
+      }
+      
+      console.warn('Database reset requested by user');
+      
+      // Check if database service is available
+      if (!db) {
+        return { success: false, message: 'Database service is not available' };
+      }
+      
+      const result = await db.resetDatabase(backup);
+      
+      // Create the basic tables again and reinitialize services
+      const servicesInitialized = await initializeServices();
+      
+      if (!servicesInitialized) {
+        return { success: false, message: 'Database reset was successful but services failed to initialize' };
+      }
+      
+      return { success: true, message: 'Database reset successful' };
+    } catch (error) {
+      console.error('Error resetting database:', error);
       return { success: false, message: error.message };
     }
   });
@@ -531,10 +659,63 @@ function setupIpcHandlers() {
       return { success: false, message: error.message };
     }
   });
+
+  // Local AI model handlers
+  ipcMain.handle('get-available-local-models', async (event) => {
+    try {
+      if (!transformersService) {
+        return { success: false, message: 'Local AI is not available' };
+      }
+      const models = transformersService.getAvailableModels();
+      return { success: true, data: models };
+    } catch (error) {
+      console.error('Error getting available local models:', error);
+      return { success: false, message: error.message };
+    }
+  });
+
+  ipcMain.handle('change-local-model', async (event, modelId) => {
+    try {
+      if (!transformersService) {
+        return { success: false, message: 'Local AI is not available' };
+      }
+      const success = await transformersService.changeModel(modelId);
+      return { success, data: { modelId } };
+    } catch (error) {
+      console.error(`Error changing local model to ${modelId}:`, error);
+      return { success: false, message: error.message };
+    }
+  });
+
+  ipcMain.handle('clear-model-cache', async (event) => {
+    try {
+      if (!transformersService) {
+        return { success: false, message: 'Local AI is not available' };
+      }
+      const success = await transformersService.clearModelCache();
+      return { success };
+    } catch (error) {
+      console.error('Error clearing model cache:', error);
+      return { success: false, message: error.message };
+    }
+  });
+
+  ipcMain.handle('generate-text-with-local-model', async (event, prompt, options) => {
+    try {
+      if (!transformersService) {
+        return { success: false, message: 'Local AI is not available' };
+      }
+      const text = await transformersService.generate(prompt, options);
+      return { success: true, data: { text } };
+    } catch (error) {
+      console.error('Error generating text with local model:', error);
+      return { success: false, message: error.message };
+    }
+  });
 }
 
 // Add process error handlers for better debugging
 process.on('uncaughtException', (error) => {
-  console.error('Uncaught Exception:', error);
+  logger.error('Uncaught Exception:', { error });
   dialog.showErrorBox('Error', `An unexpected error occurred: ${error.message}`);
 }); 

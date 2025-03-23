@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 // Expose a limited set of functionality to the renderer process
-contextBridge.exposeInMainWorld('electronAPI', {
+contextBridge.exposeInMainWorld('api', {
   // Contact management
   saveContact: (contactData) => ipcRenderer.invoke('save-contact', contactData),
   getContacts: () => ipcRenderer.invoke('get-contacts'),
@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSyncStatus: () => ipcRenderer.invoke('get-sync-status'),
   configureSyncSettings: (settings) => ipcRenderer.invoke('configure-sync-settings', settings),
   
+  // Database management
+  resetDatabase: (options) => ipcRenderer.invoke('reset-database', options),
+  
   // Subscription management
   getSubscriptionStatus: () => ipcRenderer.invoke('get-subscription-status'),
   openSubscriptionPortal: () => ipcRenderer.invoke('open-subscription-portal'),
@@ -66,6 +69,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   
+  // Local AI model management
+  getAvailableLocalModels: () => ipcRenderer.invoke('get-available-local-models'),
+  changeLocalModel: (modelId) => ipcRenderer.invoke('change-local-model', modelId),
+  clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
+  generateTextWithLocalModel: (prompt, options) => ipcRenderer.invoke('generate-text-with-local-model', prompt, options),
+  
+  // AI Agents
+  getAgentAvailability: () => ipcRenderer.invoke('get-agent-availability'),
+  importContactsFromFile: (filePath) => ipcRenderer.invoke('import-contacts-from-file', filePath),
+  enrichContact: (contactId, forceRefresh) => ipcRenderer.invoke('enrich-contact', contactId, forceRefresh),
+  batchEnrichContacts: (contactIds, forceRefresh) => ipcRenderer.invoke('batch-enrich-contacts', contactIds, forceRefresh),
+  createOrganizationFromDomain: (domain, contactIds) => ipcRenderer.invoke('create-organization-from-domain', domain, contactIds),
+  createOrganizationsForAllContacts: (updateExisting) => ipcRenderer.invoke('create-organizations-for-all-contacts', updateExisting),
+  
   // System operations
   exportData: (options) => ipcRenderer.invoke('export-data', options),
   importData: (options) => ipcRenderer.invoke('import-data', options),
@@ -76,7 +93,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onExportComplete: (callback) => ipcRenderer.on('export-complete', callback),
   onImportComplete: (callback) => ipcRenderer.on('import-complete', callback),
   onUpdateAvailable: (callback) => ipcRenderer.on('update-available', callback),
-  onReminderDue: (callback) => ipcRenderer.on('reminder-due', callback)
+  onReminderDue: (callback) => ipcRenderer.on('reminder-due', callback),
+  
+  // AI Agent event listeners
+  onImportProgress: (callback) => ipcRenderer.on('import-progress', callback),
+  onEnrichProgress: (callback) => ipcRenderer.on('enrich-progress', callback),
+  onOrgProgress: (callback) => ipcRenderer.on('org-progress', callback)
 });
 
 // Additional initialization code can go here if needed 

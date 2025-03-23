@@ -1,0 +1,306 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { FaArrowLeft, FaEdit, FaTrash, FaPlus, FaSyncAlt } from 'react-icons/fa';
+import '../styles/ContactDetail.css';
+
+const ContactDetail = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [contact, setContact] = useState(null);
+  const [notes, setNotes] = useState([]);
+  const [reminders, setReminders] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('notes');
+
+  useEffect(() => {
+    const loadContactDetails = async () => {
+      setIsLoading(true);
+      try {
+        // Load contact
+        const contactResult = await window.api.getContactById(id);
+        if (contactResult.success) {
+          setContact(contactResult.data);
+        } else {
+          console.error('Failed to load contact:', contactResult.message);
+        }
+
+        // Load notes
+        const notesResult = await window.api.getNotesByContactId(id);
+        if (notesResult.success) {
+          setNotes(notesResult.data || []);
+        } else {
+          console.error('Failed to load notes:', notesResult.message);
+        }
+
+        // Load reminders
+        const remindersResult = await window.api.getRemindersByContactId(id);
+        if (remindersResult.success) {
+          setReminders(remindersResult.data || []);
+        } else {
+          console.error('Failed to load reminders:', remindersResult.message);
+        }
+      } catch (error) {
+        console.error('Error loading contact details:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    if (id) {
+      loadContactDetails();
+    }
+  }, [id]);
+
+  const handleDeleteContact = async () => {
+    if (!window.confirm('Are you sure you want to delete this contact? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      const result = await window.api.deleteContact(id);
+      if (result.success) {
+        navigate('/contacts');
+      } else {
+        console.error('Failed to delete contact:', result.message);
+        alert('Failed to delete contact: ' + result.message);
+      }
+    } catch (error) {
+      console.error('Error deleting contact:', error);
+      alert('Error deleting contact: ' + error.message);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="loading-indicator">
+        <p>Loading contact details...</p>
+      </div>
+    );
+  }
+
+  if (!contact) {
+    return (
+      <div className="error-state">
+        <p>Contact not found.</p>
+        <Link to="/contacts" className="btn btn-primary">
+          <FaArrowLeft /> Back to Contacts
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="contact-detail-container">
+      <div className="contact-header">
+        <Link to="/contacts" className="back-button">
+          <FaArrowLeft /> Back to Contacts
+        </Link>
+        <div className="contact-actions">
+          <button className="btn btn-outline">
+            <FaSyncAlt /> Enrich
+          </button>
+          <Link to={`/contacts/${id}/edit`} className="btn btn-outline">
+            <FaEdit /> Edit
+          </Link>
+          <button 
+            className="btn btn-danger"
+            onClick={handleDeleteContact}
+          >
+            <FaTrash /> Delete
+          </button>
+        </div>
+      </div>
+
+      <div className="contact-profile">
+        <div className="contact-avatar large">
+          {contact.full_name.substring(0, 2).toUpperCase()}
+        </div>
+        <div className="contact-info">
+          <h1>{contact.full_name}</h1>
+          {contact.job_title && <p className="job-title">{contact.job_title}</p>}
+          {contact.company && <p className="company">{contact.company}</p>}
+          {contact.email && (
+            <p className="contact-email">
+              <strong>Email:</strong> <a href={`mailto:${contact.email}`}>{contact.email}</a>
+            </p>
+          )}
+          {contact.phone && (
+            <p className="contact-phone">
+              <strong>Phone:</strong> <a href={`tel:${contact.phone}`}>{contact.phone}</a>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="contact-tabs">
+        <button 
+          className={`tab-button ${activeTab === 'notes' ? 'active' : ''}`}
+          onClick={() => setActiveTab('notes')}
+        >
+          Notes
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'reminders' ? 'active' : ''}`}
+          onClick={() => setActiveTab('reminders')}
+        >
+          Reminders
+        </button>
+        <button 
+          className={`tab-button ${activeTab === 'details' ? 'active' : ''}`}
+          onClick={() => setActiveTab('details')}
+        >
+          Details
+        </button>
+      </div>
+
+      <div className="tab-content">
+        {activeTab === 'notes' && (
+          <div className="notes-tab">
+            <div className="section-header">
+              <h3>Notes</h3>
+              <Link to={`/contacts/${id}/notes/new`} className="btn btn-primary">
+                <FaPlus /> Add Note
+              </Link>
+            </div>
+            {notes.length > 0 ? (
+              <div className="notes-list">
+                {notes.map(note => (
+                  <div className="note-card" key={note.id}>
+                    <div className="note-header">
+                      <span className="note-date">
+                        {new Date(note.created_at).toLocaleDateString()}
+                      </span>
+                      <div className="note-actions">
+                        <Link to={`/contacts/${id}/notes/${note.id}/edit`} className="btn-icon">
+                          <FaEdit />
+                        </Link>
+                      </div>
+                    </div>
+                    <div className="note-content">{note.content}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <p>No notes yet. Add your first note to keep track of your interactions.</p>
+                <Link to={`/contacts/${id}/notes/new`} className="btn btn-primary">
+                  <FaPlus /> Add Note
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'reminders' && (
+          <div className="reminders-tab">
+            <div className="section-header">
+              <h3>Reminders</h3>
+              <Link to={`/contacts/${id}/reminders/new`} className="btn btn-primary">
+                <FaPlus /> Add Reminder
+              </Link>
+            </div>
+            {reminders.length > 0 ? (
+              <div className="reminders-list">
+                {reminders.map(reminder => (
+                  <div 
+                    className={`reminder-card ${new Date(reminder.due_date) < new Date() ? 'overdue' : ''}`} 
+                    key={reminder.id}
+                  >
+                    <div className="reminder-header">
+                      <span className="reminder-date">
+                        {new Date(reminder.due_date).toLocaleDateString()}
+                        {new Date(reminder.due_date) < new Date() && 
+                          <span className="overdue-badge">Overdue</span>
+                        }
+                      </span>
+                      <div className="reminder-actions">
+                        <Link to={`/contacts/${id}/reminders/${reminder.id}/edit`} className="btn-icon">
+                          <FaEdit />
+                        </Link>
+                      </div>
+                    </div>
+                    <div className="reminder-title">{reminder.title}</div>
+                    <div className="reminder-description">{reminder.description}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state">
+                <p>No reminders set. Add a reminder to never miss a follow-up.</p>
+                <Link to={`/contacts/${id}/reminders/new`} className="btn btn-primary">
+                  <FaPlus /> Add Reminder
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'details' && (
+          <div className="details-tab">
+            <h3>Contact Details</h3>
+            <div className="details-grid">
+              {contact.address && (
+                <div className="detail-item">
+                  <span className="detail-label">Address</span>
+                  <span className="detail-value">{contact.address}</span>
+                </div>
+              )}
+              {contact.website && (
+                <div className="detail-item">
+                  <span className="detail-label">Website</span>
+                  <span className="detail-value">
+                    <a href={contact.website} target="_blank" rel="noopener noreferrer">
+                      {contact.website}
+                    </a>
+                  </span>
+                </div>
+              )}
+              {contact.linkedin && (
+                <div className="detail-item">
+                  <span className="detail-label">LinkedIn</span>
+                  <span className="detail-value">
+                    <a href={contact.linkedin} target="_blank" rel="noopener noreferrer">
+                      {contact.linkedin}
+                    </a>
+                  </span>
+                </div>
+              )}
+              {contact.twitter && (
+                <div className="detail-item">
+                  <span className="detail-label">Twitter</span>
+                  <span className="detail-value">
+                    <a href={`https://twitter.com/${contact.twitter}`} target="_blank" rel="noopener noreferrer">
+                      @{contact.twitter}
+                    </a>
+                  </span>
+                </div>
+              )}
+              {contact.birthday && (
+                <div className="detail-item">
+                  <span className="detail-label">Birthday</span>
+                  <span className="detail-value">
+                    {new Date(contact.birthday).toLocaleDateString()}
+                  </span>
+                </div>
+              )}
+              {contact.tags && contact.tags.length > 0 && (
+                <div className="detail-item">
+                  <span className="detail-label">Tags</span>
+                  <span className="detail-value">
+                    <div className="tags-list">
+                      {contact.tags.map((tag, index) => (
+                        <span className="tag" key={index}>{tag}</span>
+                      ))}
+                    </div>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default ContactDetail; 

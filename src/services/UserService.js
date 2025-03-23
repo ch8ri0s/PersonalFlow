@@ -2,6 +2,8 @@ const { app } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { serializeForStorage, deserializeFromStorage } = require('../utils/dbHelpers');
+const logger = require('../utils/logger');
 
 /**
  * Service for user profile management and onboarding
@@ -18,6 +20,10 @@ class UserService {
     this.userProfilePath = path.join(app.getPath('userData'), 'user_profile.json');
     this.currentUser = null;
     this.initialized = false;
+    this.shouldWriteToFile = false; // Default to false - will be updated during initialization
+    this.userProfileCache = null;
+    this.userProfileCacheExpiry = null;
+    this.cacheTTL = 60000; // 1 minute cache TTL by default
   }
 
   /**
@@ -28,13 +34,27 @@ class UserService {
       // Create user profile table if it doesn't exist
       await this.createUserProfileTable();
       
+      // Check settings for backward compatibility mode
+      try {
+        const settings = await this.settingsService.getSettings();
+        this.shouldWriteToFile = settings.enableLegacyFileStorage === true;
+        
+        // Set cache TTL from settings if available
+        if (settings.userProfileCacheTTL && typeof settings.userProfileCacheTTL === 'number') {
+          this.cacheTTL = settings.userProfileCacheTTL;
+        }
+      } catch (error) {
+        logger.error('Error loading settings for UserService:', { error });
+        // Keep default values for shouldWriteToFile and cacheTTL
+      }
+      
       // Load current user profile
       await this.loadUserProfile();
       
       this.initialized = true;
-      console.log('User service initialized');
+      logger.info('User service initialized');
     } catch (error) {
-      console.error('Failed to initialize user service:', error);
+      logger.error('Failed to initialize user service:', { error });
       throw error;
     }
   }
@@ -44,23 +64,31 @@ class UserService {
    */
   async createUserProfileTable() {
     try {
+      logger.info('Creating user_profiles table if not exists');
+      
+      // Drop the table if it exists to recreate with new schema
+      const dropQuery = `DROP TABLE IF EXISTS user_profiles`;
+      await this.db.dbRun(dropQuery);
+      logger.info('Dropped existing user_profiles table');
+      
       const query = `
         CREATE TABLE IF NOT EXISTS user_profiles (
-          id INTEGER PRIMARY KEY,
-          email TEXT UNIQUE,
+          id TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          email TEXT,
           name TEXT,
-          profile_picture TEXT,
           preferences TEXT,
-          onboarding_completed BOOLEAN DEFAULT 0,
+          onboarding_completed INTEGER DEFAULT 0,
           onboarding_step INTEGER DEFAULT 0,
-          created_at TIMESTAMP DEFAULT current_timestamp,
-          updated_at TIMESTAMP DEFAULT current_timestamp
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
         )
       `;
       
       await this.db.dbRun(query);
+      logger.info('user_profiles table created or verified');
     } catch (error) {
-      console.error('Error creating user profile table:', error);
+      logger.error('Error creating user profile table:', { error });
       throw error;
     }
   }
@@ -79,7 +107,7 @@ class UserService {
         
         // Parse JSON preferences
         if (profile.preferences) {
-          profile.preferences = JSON.parse(profile.preferences);
+          profile.preferences = deserializeFromStorage(profile.preferences);
         } else {
           profile.preferences = {};
         }
@@ -102,7 +130,7 @@ class UserService {
       // If no user profile exists, create a default one
       return await this.createDefaultUserProfile();
     } catch (error) {
-      console.error('Error loading user profile:', error);
+      logger.error('Error loading user profile:', { error });
       return await this.createDefaultUserProfile();
     }
   }
@@ -113,9 +141,9 @@ class UserService {
   async createDefaultUserProfile() {
     try {
       const defaultProfile = {
+        username: 'user',
         name: 'User',
         email: '',
-        profile_picture: '',
         preferences: {},
         onboarding_completed: false,
         onboarding_step: 0
@@ -127,14 +155,14 @@ class UserService {
       this.currentUser = savedProfile;
       return savedProfile;
     } catch (error) {
-      console.error('Error creating default user profile:', error);
+      logger.error('Error creating default user profile:', { error });
       
       // Create a basic profile without saving to database as a fallback
       const fallbackProfile = {
         id: 1,
+        username: 'user',
         name: 'User',
         email: '',
-        profile_picture: '',
         preferences: {},
         onboarding_completed: false,
         onboarding_step: 0
@@ -151,115 +179,123 @@ class UserService {
    */
   async saveUserProfile(profile) {
     try {
-      // Clone the profile to avoid modifying the original
+      if (!profile) {
+        throw new Error('Profile cannot be null');
+      }
+      
       const profileToSave = { ...profile };
       
       // Convert preferences to JSON string if it's an object
-      if (typeof profileToSave.preferences === 'object') {
-        profileToSave.preferences = JSON.stringify(profileToSave.preferences);
+      if (profileToSave.preferences && typeof profileToSave.preferences === 'object') {
+        profileToSave.preferences = serializeForStorage(profileToSave.preferences);
       }
       
-      // Check if profile exists in database
-      let existingProfile = null;
+      // Convert onboarding_completed to integer
+      if (typeof profileToSave.onboarding_completed === 'boolean') {
+        profileToSave.onboarding_completed = profileToSave.onboarding_completed ? 1 : 0;
+      }
+      
+      const now = new Date().toISOString();
+      profileToSave.updated_at = now;
+      
       if (profileToSave.id) {
-        const query = `SELECT id FROM user_profiles WHERE id = ${profileToSave.id}`;
-        const result = await this.db.dbAll(query);
-        existingProfile = result && result.length > 0 ? result[0] : null;
-      } else {
-        const query = `SELECT id FROM user_profiles LIMIT 1`;
-        const result = await this.db.dbAll(query);
-        existingProfile = result && result.length > 0 ? result[0] : null;
-      }
-      
-      // Update or insert profile
-      if (existingProfile) {
-        const id = existingProfile.id;
-        const name = profileToSave.name || '';
-        const email = profileToSave.email || '';
-        const profile_picture = profileToSave.profile_picture || '';
-        const preferences = profileToSave.preferences || '{}';
-        const onboarding_completed = profileToSave.onboarding_completed ? 1 : 0;
-        const onboarding_step = profileToSave.onboarding_step || 0;
-        
+        // Update existing profile
         const updateQuery = `
           UPDATE user_profiles 
           SET 
-            name = '${name.replace(/'/g, "''")}',
-            email = '${email.replace(/'/g, "''")}',
-            profile_picture = '${profile_picture.replace(/'/g, "''")}',
-            preferences = '${preferences.replace(/'/g, "''")}',
-            onboarding_completed = ${onboarding_completed},
-            onboarding_step = ${onboarding_step},
-            updated_at = current_timestamp
-          WHERE id = ${id}
+            name = ?, 
+            username = ?,
+            email = ?, 
+            preferences = ?, 
+            onboarding_completed = ?, 
+            onboarding_step = ?,
+            updated_at = ?
+          WHERE id = ?
         `;
         
-        await this.db.dbRun(updateQuery);
+        const params = [
+          profileToSave.name || '',
+          profileToSave.username || '',
+          profileToSave.email || '',
+          profileToSave.preferences || '{}',
+          profileToSave.onboarding_completed,
+          profileToSave.onboarding_step || 0,
+          now,
+          profileToSave.id
+        ];
         
-        profileToSave.id = id;
+        await this.db.dbRun(updateQuery, params);
       } else {
-        // Get the next ID - use a different approach since dbGet has issues
-        let nextId = 1;
-        try {
-          const idsQuery = `SELECT id FROM user_profiles ORDER BY id DESC LIMIT 1`;
-          const idsResult = await this.db.dbAll(idsQuery);
-          if (idsResult && idsResult.length > 0 && idsResult[0].id) {
-            nextId = idsResult[0].id + 1;
-          }
-        } catch (error) {
-          console.warn('Error getting next ID, using default:', error);
-          // Use default ID of 1
-        }
+        // Create new profile
+        profileToSave.id = crypto.randomUUID();
+        profileToSave.created_at = now;
         
-        const name = profileToSave.name || '';
-        const email = profileToSave.email || '';
-        const profile_picture = profileToSave.profile_picture || '';
-        const preferences = profileToSave.preferences || '{}';
-        const onboarding_completed = profileToSave.onboarding_completed ? 1 : 0;
-        const onboarding_step = profileToSave.onboarding_step || 0;
-        
-        // Include the ID in the insert
+        // Insert new profile
         const insertQuery = `
           INSERT INTO user_profiles (
             id,
+            username,
             name, 
             email, 
-            profile_picture, 
             preferences, 
             onboarding_completed, 
-            onboarding_step
+            onboarding_step,
+            created_at,
+            updated_at
           ) 
-          VALUES (
-            ${nextId},
-            '${name.replace(/'/g, "''")}',
-            '${email.replace(/'/g, "''")}',
-            '${profile_picture.replace(/'/g, "''")}',
-            '${preferences.replace(/'/g, "''")}',
-            ${onboarding_completed},
-            ${onboarding_step}
-          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `;
         
-        await this.db.dbRun(insertQuery);
+        const params = [
+          profileToSave.id,
+          profileToSave.username || '',
+          profileToSave.name || '',
+          profileToSave.email || '',
+          profileToSave.preferences || '{}',
+          profileToSave.onboarding_completed,
+          profileToSave.onboarding_step || 0,
+          now,
+          now
+        ];
         
-        profileToSave.id = nextId;
+        await this.db.dbRun(insertQuery, params);
       }
       
-      // Also save to file for backward compatibility
+      // Only save to file for backward compatibility if enabled
+      if (this.shouldWriteToFile) {
+        // Parse preferences back to object if it's a string
+        const fileProfile = { ...profileToSave };
+        if (typeof fileProfile.preferences === 'string') {
+          fileProfile.preferences = deserializeFromStorage(fileProfile.preferences);
+        }
+        
+        fs.writeFileSync(this.userProfilePath, JSON.stringify(fileProfile, null, 2), 'utf8');
+      }
+      
+      // Parse preferences back to object for in-memory use if it's a string
       if (typeof profileToSave.preferences === 'string') {
-        profileToSave.preferences = JSON.parse(profileToSave.preferences);
+        profileToSave.preferences = deserializeFromStorage(profileToSave.preferences);
       }
       
-      fs.writeFileSync(this.userProfilePath, JSON.stringify(profileToSave, null, 2), 'utf8');
-      
-      // Update current user
+      // Update current user and cache
       this.currentUser = profileToSave;
+      this.updateUserCache(profileToSave);
       
       return profileToSave;
     } catch (error) {
-      console.error('Error saving user profile:', error);
+      logger.error('Error saving user profile:', { error });
       throw error;
     }
+  }
+
+  /**
+   * Update the user cache
+   * @private
+   * @param {Object} profile - User profile to cache
+   */
+  updateUserCache(profile) {
+    this.userProfileCache = profile;
+    this.userProfileCacheExpiry = Date.now() + this.cacheTTL;
   }
 
   /**
@@ -272,13 +308,21 @@ class UserService {
         throw new Error('User service not initialized');
       }
       
+      // Return from cache if valid
+      if (this.userProfileCache && Date.now() < this.userProfileCacheExpiry) {
+        return this.userProfileCache;
+      }
+      
       if (!this.currentUser) {
         await this.loadUserProfile();
       }
       
+      // Update cache with current data
+      this.updateUserCache(this.currentUser);
+      
       return this.currentUser;
     } catch (error) {
-      console.error('Error getting current user:', error);
+      logger.error('Error getting current user:', { error });
       throw error;
     }
   }
@@ -311,7 +355,7 @@ class UserService {
       // Save updated profile
       return await this.saveUserProfile(updatedProfile);
     } catch (error) {
-      console.error('Error updating user profile:', error);
+      logger.error('Error updating user profile:', { error });
       throw error;
     }
   }
@@ -340,7 +384,7 @@ class UserService {
       // Save updated profile
       return await this.updateUserProfile({ preferences });
     } catch (error) {
-      console.error(`Error updating preference ${key}:`, error);
+      logger.error(`Error updating preference ${key}:`, { error });
       throw error;
     }
   }
@@ -365,7 +409,7 @@ class UserService {
         currentProfile.preferences.hasOwnProperty(key) ? 
         currentProfile.preferences[key] : defaultValue;
     } catch (error) {
-      console.error(`Error getting preference ${key}:`, error);
+      logger.error(`Error getting preference ${key}:`, { error });
       return defaultValue;
     }
   }
@@ -387,7 +431,7 @@ class UserService {
         onboarding_completed: completed
       });
     } catch (error) {
-      console.error('Error updating onboarding status:', error);
+      logger.error('Error updating onboarding status:', { error });
       throw error;
     }
   }
@@ -409,7 +453,7 @@ class UserService {
         completed: currentProfile.onboarding_completed || false
       };
     } catch (error) {
-      console.error('Error getting onboarding status:', error);
+      logger.error('Error getting onboarding status:', { error });
       return { step: 0, completed: false };
     }
   }
@@ -420,36 +464,8 @@ class UserService {
    * @returns {Object} The updated user profile
    */
   async setProfilePicture(filePath) {
-    try {
-      if (!this.initialized) {
-        throw new Error('User service not initialized');
-      }
-      
-      if (!filePath || !fs.existsSync(filePath)) {
-        throw new Error('Invalid profile picture path');
-      }
-      
-      // Copy the file to app data directory
-      const fileName = `profile_${Date.now()}_${path.basename(filePath)}`;
-      const targetPath = path.join(app.getPath('userData'), 'profile_pictures', fileName);
-      
-      // Ensure directory exists
-      const targetDir = path.dirname(targetPath);
-      if (!fs.existsSync(targetDir)) {
-        fs.mkdirSync(targetDir, { recursive: true });
-      }
-      
-      // Copy file
-      fs.copyFileSync(filePath, targetPath);
-      
-      // Update profile
-      return await this.updateUserProfile({
-        profile_picture: targetPath
-      });
-    } catch (error) {
-      console.error('Error setting profile picture:', error);
-      throw error;
-    }
+    logger.warn('setProfilePicture method is disabled - profile_picture field removed from schema');
+    return this.getCurrentUser();
   }
 
   /**
@@ -478,7 +494,7 @@ class UserService {
       
       return userId;
     } catch (error) {
-      console.error('Error generating anonymous user ID:', error);
+      logger.error('Error generating anonymous user ID:', { error });
       
       // Fallback to a random ID
       const fallbackId = crypto.randomBytes(8).toString('hex');

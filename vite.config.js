@@ -10,10 +10,18 @@ export default defineConfig({
     electron({
       main: {
         entry: 'src/main.js',
+        vite: {
+          build: {
+            outDir: 'dist-electron',
+            sourcemap: true,
+            minify: false,
+          },
+        },
       },
       preload: {
-        input: resolve('src/preload.js'),
+        input: 'src/preload.js',
       },
+      renderer: {},
     }),
   ],
   resolve: {
@@ -24,10 +32,19 @@ export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
   publicDir: resolve(__dirname, 'src/renderer/public'),
   build: {
-    outDir: resolve(__dirname, 'dist'),
+    outDir: 'dist',
     emptyOutDir: true,
+    sourcemap: true,
   },
   server: {
     port: 3000,
+    strictPort: true,
+    host: true,
+    hmr: {
+      overlay: false,
+    },
+    watch: {
+      usePolling: true,
+    },
   },
 }); 

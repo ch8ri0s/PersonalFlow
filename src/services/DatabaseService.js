@@ -3,9 +3,27 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { promisify } = require('util');
-const { app } = require('electron');
 const logger = require('../utils/logger');
 const { sqlEscape } = require('../utils/dbHelpers');
+
+// Handle running outside of Electron
+let app;
+try {
+  // Try to load electron directly
+  const { app: electronApp } = require('electron');
+  app = electronApp;
+} catch (error) {
+  // Create mock app for running in Node.js environment
+  app = {
+    getPath: (name) => {
+      if (name === 'userData') {
+        return path.join(process.cwd(), 'userData');
+      }
+      return '';
+    }
+  };
+  console.log('DatabaseService: Running with mock Electron app');
+}
 
 /**
  * DatabaseService handles all database operations with encryption
@@ -42,7 +60,7 @@ class DatabaseService {
     }
 
     this.dbPath = dbPath || path.join(app.getPath('userData'), 'database.db');
-    this.encryptionKeyPath = encryptionKeyPath;
+    this.encryptionKeyPath = encryptionKeyPath || path.join(app.getPath('userData'), 'encryption.key');
     this.db = null;
     this.encryptionKey = null;
     this.initialized = false;
@@ -50,389 +68,366 @@ class DatabaseService {
     this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
     this.connectionAttempts = 0;
     this.maxConnectionAttempts = 3;
-    this.connectionTimeout = 5000; // 5 seconds timeout
-    this.lastError = null;
-    this.schemaInitialized = false;
-    this.connectionRetries = 0;
-    this.maxRetries = 3;
+    this.testMode = process.env.NODE_ENV === 'test';
     
-    // Set the instance
+    // Store instance in static property (singleton pattern)
     DatabaseService.instance = this;
   }
 
   /**
-   * Initialize the database connection and ensure tables exist
-   * @returns {Promise<void>}
+   * Initialize the database service
+   * @param {Object} options - Initialization options
+   * @returns {Promise<boolean>} - True if initialization was successful
    */
-  async initialize() {
+  async initialize(options = {}) {
+    if (this.initialized) return true;
+    if (this.initializing) return false;
+    
+    this.initializing = true;
+    
     try {
-      logger.info('DatabaseService.initialize - Starting database initialization');
+      logger.info('Initializing database service');
       
-      // Check if database directory exists, create it if not
+      // Create database directory if it doesn't exist
       const dbDir = path.dirname(this.dbPath);
       if (!fs.existsSync(dbDir)) {
         fs.mkdirSync(dbDir, { recursive: true });
-        logger.info(`DatabaseService.initialize - Created database directory: ${dbDir}`);
+        logger.info(`Created database directory: ${dbDir}`);
       }
-
-      // Connect to database
+      
+      // Check if we're in test mode
+      if (this.testMode) {
+        logger.info('Running in test mode');
+        // If in test mode and file exists, make a copy
+        if (fs.existsSync(this.dbPath)) {
+          const backupPath = `${this.dbPath}.backup`;
+          fs.copyFileSync(this.dbPath, backupPath);
+          logger.info(`Backup created at ${backupPath}`);
+        }
+      }
+      
+      // Check file permissions before trying to open the database
+      await this.ensureDatabaseFilePermissions();
+      
+      // Initialize encryption
+      await this.initializeEncryption();
+      
+      // Open database connection
       await this.connect();
       
-      // Initialize schema if not already done
-      if (!this.schemaInitialized) {
-        await this.initializeSchema();
-        this.schemaInitialized = true;
-      }
+      // Initialize schema (creates tables if they don't exist)
+      await this.initializeSchema();
       
       this.initialized = true;
-      logger.info('DatabaseService.initialize - Database initialization completed successfully');
+      this.initializing = false;
+      logger.info('Database service initialized successfully');
       return true;
     } catch (error) {
       this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
-      logger.error(`DatabaseService.initialize - Error initializing database: ${error.message}`, error);
-      throw new Error(`Failed to initialize database: ${error.message}`);
+      this.initializing = false;
+      logger.error('Failed to initialize database service', { error: error.message, stack: error.stack });
+      throw error;
     }
   }
 
   /**
-   * Create or reuse a database connection
-   * @returns {Promise<any>} - Database connection
+   * Ensure the database file has the correct permissions
    */
-  async connect() {
-    if (this.connectionState === DatabaseService.CONNECTION_STATES.CONNECTED && this.db) {
-      return true;
-    }
-
+  async ensureDatabaseFilePermissions() {
     try {
-      this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTING;
-      logger.info(`DatabaseService.connect - Connecting to database at ${this.dbPath}`);
+      // Check if database file exists
+      const fileExists = fs.existsSync(this.dbPath);
       
-      // Close any existing connection
-      if (this.db) {
-        await this.close();
-      }
-      
-      // Create a new database connection with promise wrapper
-      return new Promise((resolve, reject) => {
-        this.db = new sqlite3.Database(this.dbPath, (err) => {
-          if (err) {
-            this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
-            logger.error(`DatabaseService.connect - Failed to connect to database: ${err.message}`, err);
-            reject(new Error(`Failed to connect to database: ${err.message}`));
-            return;
+      if (fileExists) {
+        try {
+          // Try to check file permissions
+          const stats = fs.statSync(this.dbPath);
+          
+          // On non-Windows platforms, check permissions
+          if (process.platform !== 'win32') {
+            const mode = stats.mode;
+            const isReadable = (mode & fs.constants.S_IRUSR) !== 0;
+            const isWritable = (mode & fs.constants.S_IWUSR) !== 0;
+            
+            if (!isReadable || !isWritable) {
+              logger.warn(`Database file has incorrect permissions: ${this.dbPath}`);
+              
+              // Try to fix permissions (owner read/write)
+              fs.chmodSync(this.dbPath, 0o600);
+              logger.info('Fixed database file permissions to 0o600');
+            }
           }
           
-          this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTED;
-          logger.info('DatabaseService.connect - Connected to database successfully');
-          resolve(true);
-        });
-      });
-    } catch (error) {
-      this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
-      logger.error(`DatabaseService.connect - Error connecting to database: ${error.message}`, error);
-      
-      // Implement retry logic
-      if (this.connectionRetries < this.maxRetries) {
-        this.connectionRetries++;
-        logger.info(`DatabaseService.connect - Retrying connection (${this.connectionRetries}/${this.maxRetries})`);
-        return this.connect();
+          // Ensure we can actually read the file
+          fs.accessSync(this.dbPath, fs.constants.R_OK | fs.constants.W_OK);
+          logger.info('Database file permissions verified');
+        } catch (error) {
+          logger.error('Error checking database file permissions', { error: error.message });
+          
+          // Attempt to recover by recreating the file
+          try {
+            logger.warn('Attempting to delete and recreate database file');
+            
+            // Make a backup if possible
+            try {
+              const backupPath = `${this.dbPath}.old`;
+              fs.copyFileSync(this.dbPath, backupPath);
+              logger.info(`Created backup at ${backupPath}`);
+            } catch (backupError) {
+              logger.warn('Could not create backup before recreating database file', { error: backupError.message });
+            }
+            
+            // Remove and recreate
+            fs.unlinkSync(this.dbPath);
+            fs.writeFileSync(this.dbPath, '', { mode: 0o600 });
+            logger.info('Successfully recreated database file');
+          } catch (recreateError) {
+            logger.error('Failed to recreate database file', { error: recreateError.message });
+            throw new Error(`Cannot access or create database file: ${recreateError.message}`);
+          }
+        }
+      } else {
+        // Create empty file with appropriate permissions
+        logger.info(`Creating new database file: ${this.dbPath}`);
+        fs.writeFileSync(this.dbPath, '', { mode: 0o600 });
+        logger.info('Created new database file with correct permissions');
       }
       
-      throw new Error(`Failed to connect to database after ${this.maxRetries} attempts: ${error.message}`);
+      return true;
+    } catch (error) {
+      logger.error('Fatal error ensuring database file permissions', { error: error.message });
+      throw error;
     }
   }
 
   /**
-   * Load existing encryption key or generate a new one
+   * Initialize database encryption
    */
-  loadOrGenerateEncryptionKey() {
+  async initializeEncryption() {
     try {
-      // Check if key file exists
-      if (fs.existsSync(this.encryptionKeyPath)) {
-        // Load existing key
-        return fs.readFileSync(this.encryptionKeyPath);
-      } else {
-        // Ensure directory exists
+      // Check if encryption key exists
+      if (!fs.existsSync(this.encryptionKeyPath)) {
+        // Create directory if it doesn't exist
         const keyDir = path.dirname(this.encryptionKeyPath);
         if (!fs.existsSync(keyDir)) {
           fs.mkdirSync(keyDir, { recursive: true });
         }
         
-        // Generate a new key (32 bytes for AES-256)
-        const key = crypto.randomBytes(32);
-        
-        // Save the key to disk
-        fs.writeFileSync(this.encryptionKeyPath, key, { mode: 0o600 }); // Restricted permissions
-        
-        return key;
+        // Generate new encryption key
+        this.encryptionKey = crypto.randomBytes(32);
+        fs.writeFileSync(this.encryptionKeyPath, this.encryptionKey, { mode: 0o600 }); // rw-------
+        logger.info('Generated new encryption key');
+      } else {
+        // Read existing encryption key
+        this.encryptionKey = fs.readFileSync(this.encryptionKeyPath);
+        logger.info('Loaded existing encryption key');
       }
     } catch (error) {
-      console.error('Error managing encryption key:', error);
-      throw error;
+      logger.error('Error initializing encryption', { error: error.message });
+      throw new Error(`Failed to initialize encryption: ${error.message}`);
     }
   }
 
   /**
-   * Initialize the database schema
+   * Connect to the database
+   */
+  async connect() {
+    if (this.db !== null) {
+      return;
+    }
+    
+    this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTING;
+    this.connectionAttempts++;
+    
+    try {
+      logger.info(`Attempting to connect to database (attempt ${this.connectionAttempts}/${this.maxConnectionAttempts})`);
+      
+      // Create database connection
+      this.db = await new Promise((resolve, reject) => {
+        const db = new sqlite3.Database(this.dbPath, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, (err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve(db);
+          }
+        });
+      });
+      
+      // Enable foreign keys
+      await this.dbRun('PRAGMA foreign_keys = ON');
+      
+      // Set busy timeout to prevent "database is locked" errors
+      await this.dbRun('PRAGMA busy_timeout = 5000');
+      
+      // Journal mode to WAL for better concurrency
+      await this.dbRun('PRAGMA journal_mode = WAL');
+      
+      this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTED;
+      this.connectionAttempts = 0;
+      logger.info('Successfully connected to database');
+    } catch (error) {
+      this.connectionState = DatabaseService.CONNECTION_STATES.ERROR;
+      logger.error(`Failed to connect to database (attempt ${this.connectionAttempts}/${this.maxConnectionAttempts})`, { error: error.message });
+      
+      if (this.connectionAttempts < this.maxConnectionAttempts) {
+        logger.info('Retrying database connection...');
+        
+        // Short delay before retry
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
+        return this.connect();
+      } else {
+        throw new Error(`Failed to connect to database after ${this.maxConnectionAttempts} attempts: ${error.message}`);
+      }
+    }
+  }
+
+  /**
+   * Initialize database schema
    */
   async initializeSchema() {
     try {
-      let retries = 0;
-      const maxRetries = 3;
+      logger.info('Initializing database schema');
       
-      while (retries < maxRetries) {
-        try {
-          console.log('Initializing database schema...');
-          
-          // Enable foreign keys
-          this.dbRun('PRAGMA foreign_keys = ON;');
-          
-          // Create contacts table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS contacts (
-              id TEXT PRIMARY KEY,
-              first_name TEXT,
-              last_name TEXT,
-              email TEXT,
-              phone TEXT,
-              organization_id TEXT,
-              job_title TEXT,
-              address TEXT,
-              birthday TEXT,
-              linkedin_url TEXT,
-              twitter_url TEXT,
-              website TEXT,
-              tags TEXT,
-              custom_fields TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL
-            )
-          `);
-          
-          // Create notes table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS notes (
-              id TEXT PRIMARY KEY,
-              contact_id TEXT NOT NULL,
-              content TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL,
-              FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
-            )
-          `);
-          
-          // Create attachments table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS attachments (
-              id TEXT PRIMARY KEY,
-              contact_id TEXT NOT NULL,
-              file_name TEXT,
-              file_path TEXT,
-              file_type TEXT,
-              file_size INTEGER,
-              description TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL,
-              FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
-            )
-          `);
-          
-          // Create reminders table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS reminders (
-              id TEXT PRIMARY KEY,
-              contact_id TEXT NOT NULL,
-              title TEXT NOT NULL,
-              description TEXT,
-              reminder_date TEXT NOT NULL,
-              completed INTEGER DEFAULT 0,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL,
-              FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
-            )
-          `);
-          
-          // Create settings table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS settings (
-              key TEXT PRIMARY KEY,
-              value TEXT,
-              updated_at TEXT NOT NULL
-            )
-          `);
-          
-          // Create sync_log table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS sync_log (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              action TEXT NOT NULL,
-              entity_type TEXT NOT NULL,
-              entity_id TEXT NOT NULL,
-              timestamp TEXT NOT NULL,
-              synced INTEGER DEFAULT 0
-            )
-          `);
-          
-          // Create user_profiles table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS user_profiles (
-              id TEXT PRIMARY KEY,
-              username TEXT NOT NULL,
-              email TEXT,
-              name TEXT,
-              preferences TEXT,
-              onboarding_completed INTEGER DEFAULT 0,
-              onboarding_step INTEGER DEFAULT 0,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL
-            )
-          `);
-          
-          // Create organizations table
-          this.dbRun(`
-            CREATE TABLE IF NOT EXISTS organizations (
-              id TEXT PRIMARY KEY,
-              name TEXT NOT NULL,
-              website TEXT,
-              industry TEXT,
-              description TEXT,
-              created_at TEXT NOT NULL,
-              updated_at TEXT NOT NULL
-            )
-          `);
-          
-          // Verify all tables were created
-          const tables = await this.dbAll("SELECT name FROM sqlite_master WHERE type='table'");
-          if (tables && Array.isArray(tables)) {
-            console.log('Tables created:', tables.map(t => t.name).join(', '));
-          } else {
-            console.log('Tables created but verification returned unexpected result');
-          }
-          
-          console.log('Schema initialization complete');
-          return true;
-        } catch (error) {
-          retries++;
-          console.error(`Schema initialization failed (attempt ${retries}/${maxRetries}):`, error);
-          
-          if (retries >= maxRetries) {
-            throw error;
-          }
-          
-          // Wait before retrying
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          
-          // Try to close and reconnect to the database
-          try {
-            this.close();
-            await this.connect();
-          } catch (reconnectError) {
-            console.error('Error reconnecting to database:', reconnectError);
-          }
-        }
-      }
+      // Create settings table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS settings (
+          key TEXT PRIMARY KEY,
+          value TEXT,
+          encrypted INTEGER DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      
+      // Create contacts table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS contacts (
+          id TEXT PRIMARY KEY,
+          first_name TEXT,
+          last_name TEXT,
+          email TEXT,
+          phone TEXT,
+          company TEXT,
+          job_title TEXT,
+          notes TEXT,
+          linkedin TEXT,
+          twitter TEXT,
+          website TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      
+      // Create reminders table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS reminders (
+          id TEXT PRIMARY KEY,
+          contact_id TEXT,
+          title TEXT NOT NULL,
+          description TEXT,
+          reminder_date TIMESTAMP,
+          completed INTEGER DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+        )
+      `);
+      
+      // Create notes table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS notes (
+          id TEXT PRIMARY KEY,
+          contact_id TEXT,
+          content TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+        )
+      `);
+      
+      // Create attachments table
+      await this.dbRun(`
+        CREATE TABLE IF NOT EXISTS attachments (
+          id TEXT PRIMARY KEY,
+          contact_id TEXT,
+          filename TEXT,
+          original_filename TEXT,
+          mime_type TEXT,
+          size INTEGER,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+        )
+      `);
+      
+      logger.info('Database schema initialization completed successfully');
+      return true;
     } catch (error) {
-      console.error('Failed to initialize schema after multiple attempts:', error);
-      throw error;
+      logger.error('Error initializing database schema', { error: error.message, sql: error.sql });
+      throw new Error(`Failed to initialize database schema: ${error.message}`);
     }
+  }
+
+  /**
+   * Close the database connection
+   */
+  async close() {
+    if (this.db === null) {
+      return;
+    }
+    
+    return new Promise((resolve, reject) => {
+      this.db.close((err) => {
+        if (err) {
+          logger.error('Error closing database connection', { error: err });
+          reject(err);
+        } else {
+          this.db = null;
+          this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
+          logger.info('Closed database connection');
+          resolve();
+        }
+      });
+    });
   }
 
   /**
    * Encrypt data using the encryption key
-   * @param {string|object} data - Data to encrypt
-   * @returns {string} - Encrypted data as base64 string
+   * @param {string} data - Data to encrypt
+   * @returns {string} - Encrypted data
    */
   encrypt(data) {
+    if (!data) return data;
+    
     try {
-      // Handle null/undefined values
-      if (data === null || data === undefined) {
-        return '';
-      }
-      
-      // Convert empty strings to a standardized format
-      if (data === '') {
-        return 'EMPTY:';
-      }
-      
-      // Convert objects to JSON strings
-      if (typeof data === 'object') {
-        data = JSON.stringify(data);
-      }
-      
-      // Generate a random initialization vector
       const iv = crypto.randomBytes(16);
-      
-      // Create a cipher using AES-256-CBC with the key and IV
       const cipher = crypto.createCipheriv('aes-256-cbc', this.encryptionKey, iv);
-      
-      // Encrypt the data
-      let encrypted = cipher.update(data, 'utf8', 'base64');
-      encrypted += cipher.final('base64');
-      
-      // Prepend the IV to the encrypted data (IV is needed for decryption)
-      return iv.toString('hex') + ':' + encrypted;
+      const encrypted = Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]);
+      return iv.toString('hex') + ':' + encrypted.toString('hex');
     } catch (error) {
-      console.error('Encryption error:', error);
-      // Return empty string on encryption error rather than failing
-      return '';
+      logger.error('Error encrypting data', { error });
+      throw new Error(`Failed to encrypt data: ${error.message}`);
     }
   }
 
   /**
    * Decrypt data using the encryption key
-   * @param {string} encryptedData - Encrypted data with IV
-   * @returns {string|object} - Decrypted data
+   * @param {string} data - Encrypted data
+   * @returns {string} - Decrypted data
    */
-  decrypt(encryptedData) {
+  decrypt(data) {
+    if (!data) return data;
+    
     try {
-      // Handle null/undefined/empty values
-      if (!encryptedData) {
-        return '';
-      }
-      
-      // Handle our special empty string marker
-      if (encryptedData === 'EMPTY:') {
-        return '';
-      }
-      
-      // Split the IV from the encrypted data
-      const parts = encryptedData.split(':');
-      
-      // Verify we have valid parts
-      if (parts.length !== 2) {
-        console.warn('Invalid encrypted data format:', encryptedData);
-        return '';
-      }
-      
-      const ivPart = parts[0];
-      const encryptedPart = parts[1];
-      
-      // Verify IV is valid hex
-      if (!/^[0-9a-f]+$/i.test(ivPart) || ivPart.length !== 32) {
-        console.warn('Invalid IV format:', ivPart);
-        return '';
-      }
-      
-      const iv = Buffer.from(ivPart, 'hex');
-      
-      // Create a decipher using AES-256-CBC with the key and IV
+      const parts = data.split(':');
+      const iv = Buffer.from(parts[0], 'hex');
+      const encryptedData = Buffer.from(parts[1], 'hex');
       const decipher = crypto.createDecipheriv('aes-256-cbc', this.encryptionKey, iv);
-      
-      // Decrypt the data
-      let decrypted = decipher.update(encryptedPart, 'base64', 'utf8');
-      decrypted += decipher.final('utf8');
-      
-      // Try to parse as JSON if possible
-      try {
-        return JSON.parse(decrypted);
-      } catch (e) {
-        // Return as string if not valid JSON
-        return decrypted;
-      }
+      const decrypted = Buffer.concat([decipher.update(encryptedData), decipher.final()]);
+      return decrypted.toString('utf8');
     } catch (error) {
-      console.error('Decryption error:', error);
-      // Return empty value on decryption error rather than failing
-      return '';
+      logger.error('Error decrypting data', { error });
+      throw new Error(`Failed to decrypt data: ${error.message}`);
     }
   }
 
@@ -574,33 +569,6 @@ class DatabaseService {
    */
   isConnected() {
     return this.connectionState === DatabaseService.CONNECTION_STATES.CONNECTED;
-  }
-
-  /**
-   * Gracefully close the database connection
-   */
-  async close() {
-    return new Promise((resolve, reject) => {
-      if (!this.db) {
-        this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
-        resolve(true);
-        return;
-      }
-      
-      this.db.close((err) => {
-        if (err) {
-          logger.error(`DatabaseService.close - Error closing database connection: ${err.message}`, err);
-          reject(err);
-          return;
-        }
-        
-        this.db = null;
-        this.connectionState = DatabaseService.CONNECTION_STATES.DISCONNECTED;
-        this.connectionRetries = 0;
-        logger.info('DatabaseService.close - Database connection closed successfully');
-        resolve(true);
-      });
-    });
   }
 
   /**
@@ -756,6 +724,47 @@ class DatabaseService {
     } catch (error) {
       logger.error('DatabaseService.resetUserProfilesTable - Error resetting user_profiles table:', error);
       return false;
+    }
+  }
+
+  /**
+   * Validate database schema
+   * @returns {Promise<Object>} - Schema validation result
+   */
+  async validateSchema() {
+    try {
+      logger.info('DatabaseService.validateSchema - Validating database schema');
+      
+      // Get a list of all tables
+      const tables = await this.dbAll("SELECT name FROM sqlite_master WHERE type='table'");
+      const tableNames = tables.map(t => t.name);
+      
+      // Required tables
+      const requiredTables = ['settings', 'contacts', 'reminders', 'notes', 'attachments'];
+      const missingTables = requiredTables.filter(table => !tableNames.includes(table));
+      
+      // Check columns for each table
+      const tableSchemas = {};
+      
+      for (const table of tableNames) {
+        if (requiredTables.includes(table)) {
+          const columns = await this.dbAll(`PRAGMA table_info(${table})`);
+          tableSchemas[table] = columns.map(col => ({
+            name: col.name,
+            type: col.type
+          }));
+        }
+      }
+      
+      return {
+        valid: missingTables.length === 0,
+        tables: tableNames,
+        missingTables,
+        tableSchemas
+      };
+    } catch (error) {
+      logger.error(`DatabaseService.validateSchema - Error validating schema: ${error.message}`, error);
+      throw error;
     }
   }
 }

@@ -5,11 +5,17 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dev": "concurrently \"vite\" \"wait-on http://localhost:3000 && electron . --dev\"",
+    "dev": "vite --host",
+    "dev:electron": "concurrently -k \"npm run dev\" \"wait-on -v tcp:3000 && cross-env ELECTRON_DEV=true electron .\"",
     "build": "vite build && electron-builder",
     "test": "jest",
+    "test:schema": "jest tests/schemaValidator.test.js",
+    "check:services": "node src/checkServices.js",
     "lint": "eslint .",
-    "setup": "npm install && npm run dev"
+    "setup": "npm install && npm run dev:electron",
+    "db:check": "node src/utils/dbCheckAndFix.js",
+    "db:fix": "node src/utils/dbCheckAndFix.js --fix",
+    "db:simple-fix": "node src/utils/db-fix.js"
   },
   "keywords": [
     "crm",
@@ -50,6 +56,7 @@
     "@types/react-router-dom": "^5.3.3",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
     "electron": "^27.1.0",
     "electron-builder": "^24.6.4",
     "electron-is-dev": "^3.0.1",

@@ -12,8 +12,7 @@ class ContactService {
   constructor(db, syncService) {
     this.db = db;
     this.syncService = syncService;
-    this.userDataPath = app.getPath('userData');
-    this.attachmentsDir = path.join(this.userDataPath, 'attachments');
+    this.attachmentsDir = path.join(app.getPath('userData'), 'attachments');
     this.initialized = false;
   }
 
@@ -22,13 +21,116 @@ class ContactService {
    */
   async initialize() {
     try {
-      // Ensure attachments directory exists
-      this.ensureAttachmentsDirectory();
-      console.log('Contact service initialized');
+      await this.initializeTable();
+      await this.migrateSchema();
       this.initialized = true;
+      console.log('Contact service initialized');
       return true;
     } catch (error) {
-      console.error('Failed to initialize contact service:', error);
+      console.error('Error initializing ContactService:', error);
+      this.initialized = false;
+      throw error;
+    }
+  }
+
+  async initializeTable() {
+    try {
+      // Create contacts table if it doesn't exist
+      await this.db.dbRun(`
+        CREATE TABLE IF NOT EXISTS contacts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          first_name TEXT,
+          last_name TEXT,
+          email TEXT,
+          phone TEXT,
+          company TEXT,
+          job_title TEXT,
+          notes TEXT,
+          linkedin TEXT,
+          twitter TEXT,
+          website TEXT,
+          created_at TEXT,
+          updated_at TEXT
+        )
+      `);
+      
+      // Create reminders table if it doesn't exist
+      await this.db.dbRun(`
+        CREATE TABLE IF NOT EXISTS reminders (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          contact_id INTEGER,
+          title TEXT,
+          description TEXT,
+          reminder_date TEXT,
+          completed INTEGER DEFAULT 0,
+          created_at TEXT,
+          updated_at TEXT,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+        )
+      `);
+      
+      // Create notes table if it doesn't exist
+      await this.db.dbRun(`
+        CREATE TABLE IF NOT EXISTS notes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          contact_id INTEGER,
+          content TEXT,
+          created_at TEXT,
+          updated_at TEXT,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+        )
+      `);
+      
+      // Create attachments table if it doesn't exist
+      await this.db.dbRun(`
+        CREATE TABLE IF NOT EXISTS attachments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          contact_id INTEGER,
+          filename TEXT,
+          original_filename TEXT,
+          mime_type TEXT,
+          size INTEGER,
+          created_at TEXT,
+          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+        )
+      `);
+      
+      return true;
+    } catch (error) {
+      console.error('Error initializing contacts table:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Migrate database schema to add missing columns
+   */
+  async migrateSchema() {
+    try {
+      // Check what columns exist
+      const tableInfo = await this.db.dbAll("PRAGMA table_info(contacts)");
+      const columns = tableInfo.map(col => col.name);
+      
+      // Add missing columns if they don't exist
+      const requiredColumns = {
+        'company': 'TEXT',
+        'notes': 'TEXT',
+        'linkedin': 'TEXT',
+        'twitter': 'TEXT',
+        'website': 'TEXT',
+        'job_title': 'TEXT'
+      };
+      
+      for (const [column, type] of Object.entries(requiredColumns)) {
+        if (!columns.includes(column)) {
+          console.log(`Adding missing ${column} column to contacts table`);
+          await this.db.dbRun(`ALTER TABLE contacts ADD COLUMN ${column} ${type}`);
+        }
+      }
+      
+      return true;
+    } catch (error) {
+      console.error('Error migrating schema:', error);
       throw error;
     }
   }
@@ -69,66 +171,41 @@ class ContactService {
       
       // Insert or update the contact
       if (isNewContact) {
-        // Insert a new contact
-        console.log('Creating new contact with ID:', contactId);
-        
-        await this.db.dbRun(`
+        // Insert new contact
+        const result = await this.db.dbRun(`
           INSERT INTO contacts (
-            id, 
-            first_name, 
-            last_name, 
-            email, 
-            phone, 
-            organization_id, 
-            job_title, 
-            address,
-            birthday,
-            linkedin_url, 
-            twitter_url,
-            website,
-            tags,
-            custom_fields,
-            created_at, 
-            updated_at
-          ) 
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            id, first_name, last_name, email, phone, company, job_title,
+            notes, linkedin, twitter, website, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
           contactId,
           firstName,
           lastName,
           contactData.email || null,
           contactData.phone || null,
-          contactData.organization_id || null,
+          contactData.company || null,
           contactData.job_title || null,
-          contactData.address || null,
-          contactData.birthday || null,
-          contactData.linkedin_url || null,
-          contactData.twitter_url || null,
+          contactData.notes || null,
+          contactData.linkedin || null,
+          contactData.twitter || null,
           contactData.website || null,
-          contactData.tags || null,
-          contactData.custom_fields ? JSON.stringify(contactData.custom_fields) : null,
           now,
           now
         ]);
       } else {
         // Update existing contact
-        console.log('Updating existing contact with ID:', contactId);
-        
         await this.db.dbRun(`
           UPDATE contacts SET
             first_name = ?,
             last_name = ?,
             email = ?,
             phone = ?,
-            organization_id = ?,
+            company = ?,
             job_title = ?,
-            address = ?,
-            birthday = ?,
-            linkedin_url = ?,
-            twitter_url = ?,
+            notes = ?,
+            linkedin = ?,
+            twitter = ?,
             website = ?,
-            tags = ?,
-            custom_fields = ?,
             updated_at = ?
           WHERE id = ?
         `, [
@@ -136,15 +213,12 @@ class ContactService {
           lastName,
           contactData.email || null,
           contactData.phone || null,
-          contactData.organization_id || null,
+          contactData.company || null,
           contactData.job_title || null,
-          contactData.address || null,
-          contactData.birthday || null,
-          contactData.linkedin_url || null,
-          contactData.twitter_url || null,
+          contactData.notes || null,
+          contactData.linkedin || null,
+          contactData.twitter || null,
           contactData.website || null,
-          contactData.tags || null,
-          contactData.custom_fields ? JSON.stringify(contactData.custom_fields) : null,
           now,
           contactId
         ]);
@@ -169,12 +243,17 @@ class ContactService {
    * @returns {Promise<Array>} - List of contacts
    */
   async getContacts() {
+    if (!this.initialized) {
+      console.error('Contact service is not initialized');
+      throw new Error('Contact service is not available');
+    }
+    
     try {
-      const contacts = await this.db.dbAll('SELECT * FROM contacts ORDER BY first_name, last_name');
-      return contacts || [];
+      const rows = await this.db.dbAll('SELECT * FROM contacts ORDER BY first_name, last_name');
+      return rows.map(row => this._formatContact(row));
     } catch (error) {
       console.error('Error getting contacts:', error);
-      return [];
+      throw error;
     }
   }
 
@@ -194,7 +273,8 @@ class ContactService {
    */
   async getContact(contactId) {
     try {
-      return await this.db.dbGet('SELECT * FROM contacts WHERE id = ?', [contactId]);
+      const contact = await this.db.dbGet('SELECT * FROM contacts WHERE id = ?', [contactId]);
+      return this._formatContact(contact);
     } catch (error) {
       console.error(`Error getting contact with ID ${contactId}:`, error);
       return null;
@@ -208,31 +288,22 @@ class ContactService {
    */
   async deleteContact(contactId) {
     try {
-      // Get all attachments for this contact
-      const attachments = await this.getContactAttachments(contactId);
+      console.log(`Attempting to delete contact with ID: ${contactId}`);
       
-      // Delete all files first
-      for (const attachment of attachments) {
-        try {
-          if (attachment.file_path) {
-            const fullPath = path.join(this.attachmentsDir, attachment.file_path);
-            if (fs.existsSync(fullPath)) {
-              fs.unlinkSync(fullPath);
-            }
-          }
-        } catch (fileError) {
-          console.error(`Error deleting attachment file for ${attachment.id}:`, fileError);
-        }
+      // Delete the contact record - notes and reminders will be deleted through CASCADE
+      const result = await this.db.dbRun('DELETE FROM contacts WHERE id = ?', [contactId]);
+      
+      // Check if any rows were affected
+      if (result && result.changes > 0) {
+        console.log(`Contact with ID ${contactId} successfully deleted (${result.changes} rows affected)`);
+        return true;
+      } else {
+        console.warn(`No contact found with ID ${contactId} to delete`);
+        throw new Error(`Contact with ID ${contactId} not found`);
       }
-      
-      // Delete all database records for this contact
-      // Notes and attachments will be deleted automatically due to CASCADE constraints
-      await this.db.dbRun('DELETE FROM contacts WHERE id = ?', [contactId]);
-      
-      return true;
     } catch (error) {
       console.error(`Error deleting contact with ID ${contactId}:`, error);
-      return false;
+      throw error; // Re-throw the error so the IPC handler can catch it
     }
   }
 
@@ -257,9 +328,7 @@ class ContactService {
         OR email LIKE ? 
         OR phone LIKE ? 
         OR job_title LIKE ?
-        OR organization_id IN (
-          SELECT id FROM organizations WHERE name LIKE ?
-        )
+        OR company LIKE ?
         ORDER BY first_name, last_name
       `, [searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm]);
     } catch (error) {
@@ -669,6 +738,98 @@ class ContactService {
    */
   async getNotesByContactId(contactId) {
     return this.getContactNotes(contactId);
+  }
+
+  async createContact(contactData) {
+    try {
+      // Check if at least first name or last name is provided
+      if (!contactData.firstName && !contactData.lastName) {
+        throw new Error('At least first name or last name is required');
+      }
+
+      // Generate a unique ID for the contact
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      
+      const result = await this.db.dbRun(
+        `INSERT INTO contacts (
+          id, first_name, last_name, email, phone, company, job_title, notes, linkedin, twitter, website, 
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          contactData.firstName || '', 
+          contactData.lastName || '', 
+          contactData.email || null, 
+          contactData.phone || null, 
+          contactData.company || null, 
+          contactData.jobTitle || null, 
+          contactData.notes || null, 
+          contactData.linkedin || null, 
+          contactData.twitter || null, 
+          contactData.website || null, 
+          now, 
+          now
+        ]
+      );
+      
+      logger.info(`Contact created with ID: ${id}`);
+      return this.getContactById(id);
+    } catch (error) {
+      logger.error('Error creating contact:', error);
+      throw error;
+    }
+  }
+
+  async updateContact(contactData) {
+    const { id, firstName, lastName, email, phone, company, jobTitle, notes, linkedin, twitter, website } = contactData;
+    const now = new Date().toISOString();
+    
+    try {
+      await this.db.dbRun(
+        `UPDATE contacts SET 
+          first_name = ?, 
+          last_name = ?, 
+          email = ?, 
+          phone = ?, 
+          company = ?, 
+          job_title = ?, 
+          notes = ?, 
+          linkedin = ?, 
+          twitter = ?, 
+          website = ?, 
+          updated_at = ? 
+        WHERE id = ?`,
+        [firstName, lastName, email, phone, company, jobTitle, notes, linkedin, twitter, website, now, id]
+      );
+      
+      return this.getContactById(id);
+    } catch (error) {
+      console.error('Error updating contact:', error);
+      throw error;
+    }
+  }
+
+  // Format the contact data to match the frontend requirements
+  _formatContact(row) {
+    if (!row) return null;
+    
+    return {
+      id: row.id,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      full_name: `${row.first_name || ''} ${row.last_name || ''}`.trim(),
+      email: row.email,
+      phone: row.phone,
+      company: row.company,
+      jobTitle: row.job_title,
+      notes: row.notes,
+      linkedin: row.linkedin,
+      twitter: row.twitter,
+      website: row.website,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at
+    };
   }
 }
 

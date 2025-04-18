@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FaPlus, FaSearch, FaFilter } from 'react-icons/fa';
+import { FaPlus, FaSearch, FaFilter, FaUserPlus } from 'react-icons/fa';
 import '../styles/Contacts.css';
 
 const Contacts = () => {
@@ -43,28 +43,20 @@ const Contacts = () => {
 
   return (
     <div className="contacts-container">
-      <div className="section-header">
+      <div className="contacts-header">
         <h2>Contacts</h2>
-        <div className="header-actions">
+        <div className="contacts-actions">
           <div className="search-container">
+            <FaSearch className="search-icon" />
             <input
               type="text"
               placeholder="Search contacts..."
               value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              onChange={(e) => setSearchTerm(e.target.value)}
               className="search-input"
             />
-            <FaSearch className="search-icon" />
           </div>
-          <button 
-            className="btn btn-outline filter-btn"
-            onClick={() => setShowFilters(!showFilters)}
-          >
-            <FaFilter /> Filter
-          </button>
-          <Link to="/contacts/new" className="btn btn-primary">
-            <FaPlus /> New Contact
-          </Link>
+
         </div>
       </div>
 

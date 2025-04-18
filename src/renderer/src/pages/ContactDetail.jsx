@@ -33,11 +33,17 @@ const ContactDetail = () => {
         }
 
         // Load reminders
-        const remindersResult = await window.api.getRemindersByContactId(id);
-        if (remindersResult.success) {
-          setReminders(remindersResult.data || []);
-        } else {
-          console.error('Failed to load reminders:', remindersResult.message);
+        try {
+          const remindersResult = await window.api.getRemindersByContactId(id);
+          if (remindersResult && remindersResult.success) {
+            setReminders(remindersResult.data || []);
+          } else {
+            console.error('Failed to load reminders:', remindersResult ? remindersResult.message : 'No result returned');
+            setReminders([]);
+          }
+        } catch (error) {
+          console.error('Error loading reminders:', error);
+          setReminders([]);
         }
       } catch (error) {
         console.error('Error loading contact details:', error);
@@ -51,22 +57,19 @@ const ContactDetail = () => {
     }
   }, [id]);
 
-  const handleDeleteContact = async () => {
-    if (!window.confirm('Are you sure you want to delete this contact? This action cannot be undone.')) {
-      return;
-    }
-
-    try {
-      const result = await window.api.deleteContact(id);
-      if (result.success) {
-        navigate('/contacts');
-      } else {
-        console.error('Failed to delete contact:', result.message);
-        alert('Failed to delete contact: ' + result.message);
+  const handleDelete = async () => {
+    if (window.confirm('Are you sure you want to delete this contact?')) {
+      try {
+        const result = await window.api.deleteContact(id);
+        if (result.success) {
+          navigate('/contacts');
+        } else {
+          alert('Failed to delete contact: ' + result.message);
+        }
+      } catch (error) {
+        console.error('Error deleting contact:', error);
+        alert('Error deleting contact: ' + error.message);
       }
-    } catch (error) {
-      console.error('Error deleting contact:', error);
-      alert('Error deleting contact: ' + error.message);
     }
   };
 
@@ -91,21 +94,18 @@ const ContactDetail = () => {
 
   return (
     <div className="contact-detail-container">
-      <div className="contact-header">
-        <Link to="/contacts" className="back-button">
-          <FaArrowLeft /> Back to Contacts
-        </Link>
-        <div className="contact-actions">
-          <button className="btn btn-outline">
-            <FaSyncAlt /> Enrich
-          </button>
-          <Link to={`/contacts/${id}/edit`} className="btn btn-outline">
+      <div className="contact-detail-header">
+        <div className="contact-detail-header-left">
+          <Link to="/contacts" className="back-button">
+            <FaArrowLeft /> Back
+          </Link>
+          <h2>Contact Details</h2>
+        </div>
+        <div className="contact-detail-header-right">
+          <Link to={`/contacts/${id}/edit`} className="btn btn-secondary">
             <FaEdit /> Edit
           </Link>
-          <button 
-            className="btn btn-danger"
-            onClick={handleDeleteContact}
-          >
+          <button onClick={handleDelete} className="btn btn-danger">
             <FaTrash /> Delete
           </button>
         </div>
@@ -113,18 +113,18 @@ const ContactDetail = () => {
 
       <div className="contact-profile">
         <div className="contact-avatar large">
-          {contact.full_name.substring(0, 2).toUpperCase()}
+          {contact && contact.full_name ? contact.full_name.substring(0, 2).toUpperCase() : '??'}
         </div>
         <div className="contact-info">
-          <h1>{contact.full_name}</h1>
-          {contact.job_title && <p className="job-title">{contact.job_title}</p>}
-          {contact.company && <p className="company">{contact.company}</p>}
-          {contact.email && (
+          <h1>{contact?.full_name || 'Unknown Contact'}</h1>
+          {contact?.job_title && <p className="job-title">{contact.job_title}</p>}
+          {contact?.company && <p className="company">{contact.company}</p>}
+          {contact?.email && (
             <p className="contact-email">
               <strong>Email:</strong> <a href={`mailto:${contact.email}`}>{contact.email}</a>
             </p>
           )}
-          {contact.phone && (
+          {contact?.phone && (
             <p className="contact-phone">
               <strong>Phone:</strong> <a href={`tel:${contact.phone}`}>{contact.phone}</a>
             </p>
@@ -239,13 +239,13 @@ const ContactDetail = () => {
           <div className="details-tab">
             <h3>Contact Details</h3>
             <div className="details-grid">
-              {contact.address && (
+              {contact?.address && (
                 <div className="detail-item">
                   <span className="detail-label">Address</span>
                   <span className="detail-value">{contact.address}</span>
                 </div>
               )}
-              {contact.website && (
+              {contact?.website && (
                 <div className="detail-item">
                   <span className="detail-label">Website</span>
                   <span className="detail-value">
@@ -255,7 +255,7 @@ const ContactDetail = () => {
                   </span>
                 </div>
               )}
-              {contact.linkedin && (
+              {contact?.linkedin && (
                 <div className="detail-item">
                   <span className="detail-label">LinkedIn</span>
                   <span className="detail-value">
@@ -265,7 +265,7 @@ const ContactDetail = () => {
                   </span>
                 </div>
               )}
-              {contact.twitter && (
+              {contact?.twitter && (
                 <div className="detail-item">
                   <span className="detail-label">Twitter</span>
                   <span className="detail-value">
@@ -275,7 +275,7 @@ const ContactDetail = () => {
                   </span>
                 </div>
               )}
-              {contact.birthday && (
+              {contact?.birthday && (
                 <div className="detail-item">
                   <span className="detail-label">Birthday</span>
                   <span className="detail-value">
@@ -283,7 +283,7 @@ const ContactDetail = () => {
                   </span>
                 </div>
               )}
-              {contact.tags && contact.tags.length > 0 && (
+              {contact?.tags && contact.tags.length > 0 && (
                 <div className="detail-item">
                   <span className="detail-label">Tags</span>
                   <span className="detail-value">

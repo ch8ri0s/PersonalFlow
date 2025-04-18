@@ -1,25 +1,27 @@
-const { app, shell } = require('electron');
-const Stripe = require('stripe');
-const path = require('path');
-const fs = require('fs');
+import Stripe from 'stripe';
+import { logger } from '../utils/logger.js';
+import path from 'path';
+import fs from 'fs';
+import { app, shell } from 'electron';
+import { join } from 'path';
 
 /**
  * Service for handling payments and subscriptions via Stripe
  */
-class PaymentService {
+export default class PaymentService {
   /**
    * Initialize the payment service
    * @param {Object} settingsService - The settings service instance
    */
   constructor(settingsService) {
     this.settingsService = settingsService;
+    this._initialized = false;
     this.stripe = null;
     this.stripePublicKey = null;
     this.stripeSecretKey = null;
     this.productId = null;
     this.priceId = null;
     this.planDetails = null;
-    this.initialized = false;
     
     // Path for storing subscription data
     this.subscriptionDataPath = path.join(app.getPath('userData'), 'subscription.json');
@@ -29,41 +31,26 @@ class PaymentService {
    * Initialize the payment service with Stripe credentials
    */
   async initialize() {
+    if (this._initialized) {
+      return;
+    }
+
     try {
-      // Load settings
       const settings = await this.settingsService.getSettings();
-      
-      // Check if Stripe keys are available in settings
-      this.stripePublicKey = settings.stripePublicKey;
-      this.stripeSecretKey = settings.stripeSecretKey;
-      this.productId = settings.stripeProductId;
-      this.priceId = settings.stripePriceId;
-      
-      // Create Stripe instance if secret key is available
-      if (this.stripeSecretKey) {
-        this.stripe = new Stripe(this.stripeSecretKey);
-        console.log('Stripe API initialized');
-      } else {
-        console.log('Stripe keys not found in settings, running in development mode');
+      if (!settings.stripeSecretKey) {
+        logger.warn('Stripe API key not configured. Payment service will not be fully functional.');
+        this._initialized = false;
+        return;
       }
-      
-      // Set default plan details for development
-      this.planDetails = {
-        name: 'PersonalFlow Premium',
-        priceMonthly: 9.99,
-        features: [
-          'Unlimited contacts',
-          'Cloud synchronization',
-          'LinkedIn enrichment',
-          'Advanced AI insights',
-          'Priority support'
-        ]
-      };
-      
-      this.initialized = true;
-      console.log('Payment service initialized');
+
+      this.stripe = new Stripe(settings.stripeSecretKey, {
+        apiVersion: '2023-10-16'
+      });
+
+      this._initialized = true;
+      logger.info('Payment service initialized successfully');
     } catch (error) {
-      console.error('Failed to initialize payment service:', error);
+      logger.error('Failed to initialize payment service:', error);
       throw error;
     }
   }
@@ -76,11 +63,6 @@ class PaymentService {
     try {
       // Load subscription data from file
       const subscriptionData = await this.loadSubscriptionData();
-      
-      // In development mode, return mock data if no subscription data exists
-      if (!subscriptionData.customerId && process.argv.includes('--dev')) {
-        return this.getMockSubscriptionStatus();
-      }
       
       // If we have a customer ID and Stripe is initialized, check subscription on Stripe
       if (subscriptionData.customerId && this.stripe) {
@@ -407,36 +389,116 @@ class PaymentService {
     }
   }
 
-  /**
-   * Get mock subscription status for development
-   * @returns {Object} Mock subscription status
-   */
-  getMockSubscriptionStatus() {
-    // Generate random subscription status for testing
-    const isActive = Math.random() > 0.3; // 70% chance of being active
-    
-    if (isActive) {
-      // Calculate a future date for period end
-      const currentPeriodEnd = new Date();
-      currentPeriodEnd.setDate(currentPeriodEnd.getDate() + 30);
-      
+  async createSubscription(customerId, priceId) {
+    if (!this._initialized) {
+      throw new Error('Payment service not initialized');
+    }
+
+    try {
+      // Create the subscription
+      const subscription = await this.stripe.subscriptions.create({
+        customer: customerId,
+        items: [{ price: priceId }],
+        payment_behavior: 'default_incomplete',
+        expand: ['latest_invoice.payment_intent']
+      });
+
       return {
-        active: true,
-        plan: 'premium',
-        customerId: 'mock_cus_123456',
-        subscriptionId: 'mock_sub_123456',
-        currentPeriodEnd: currentPeriodEnd,
-        cancelAtPeriodEnd: false,
-        message: 'Mock subscription active'
+        subscriptionId: subscription.id,
+        clientSecret: subscription.latest_invoice.payment_intent.client_secret
       };
-    } else {
-      return {
-        active: false,
-        plan: 'free',
-        message: 'Mock subscription inactive'
-      };
+    } catch (error) {
+      logger.error('Error creating subscription:', error);
+      throw error;
     }
   }
-}
 
-module.exports = PaymentService; 
+  async cancelSubscription(subscriptionId) {
+    if (!this._initialized) {
+      throw new Error('Payment service not initialized');
+    }
+
+    try {
+      const canceledSubscription = await this.stripe.subscriptions.del(subscriptionId);
+      return {
+        success: true,
+        status: canceledSubscription.status,
+        canceledAt: canceledSubscription.canceled_at
+      };
+    } catch (error) {
+      logger.error('Error canceling subscription:', error);
+      throw error;
+    }
+  }
+
+  async createCustomer(email, name) {
+    if (!this._initialized) {
+      throw new Error('Payment service not initialized');
+    }
+
+    try {
+      const customer = await this.stripe.customers.create({
+        email,
+        name
+      });
+
+      return {
+        customerId: customer.id,
+        email: customer.email,
+        name: customer.name
+      };
+    } catch (error) {
+      logger.error('Error creating customer:', error);
+      throw error;
+    }
+  }
+
+  async updatePaymentMethod(customerId, paymentMethodId) {
+    if (!this._initialized) {
+      throw new Error('Payment service not initialized');
+    }
+
+    try {
+      await this.stripe.paymentMethods.attach(paymentMethodId, {
+        customer: customerId
+      });
+
+      await this.stripe.customers.update(customerId, {
+        invoice_settings: {
+          default_payment_method: paymentMethodId
+        }
+      });
+
+      return { success: true };
+    } catch (error) {
+      logger.error('Error updating payment method:', error);
+      throw error;
+    }
+  }
+
+  async listInvoices(customerId) {
+    if (!this._initialized) {
+      throw new Error('Payment service not initialized');
+    }
+
+    try {
+      const invoices = await this.stripe.invoices.list({
+        customer: customerId,
+        limit: 10,
+        status: 'paid'
+      });
+
+      return invoices.data.map(invoice => ({
+        id: invoice.id,
+        amount: invoice.amount_paid,
+        currency: invoice.currency,
+        status: invoice.status,
+        created: invoice.created,
+        pdfUrl: invoice.invoice_pdf
+      }));
+    } catch (error) {
+      logger.error('Error listing invoices:', error);
+      throw error;
+    }
+  }
+} 

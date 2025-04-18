@@ -157,6 +157,19 @@
   font-size: 0.9375rem;
 }
 
+.mock-data-notice {
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  background-color: #fff3cd;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.mock-data-notice p {
+  color: #856404;
+  margin: 0;
+}
+
 @media (max-width: 768px) {
   .metrics-grid {
     grid-template-columns: 1fr;

@@ -3,14 +3,14 @@
  * Handles all IPC requests related to AI services, including outreach templates,
  * note summarization, and local AI models
  */
-const logger = require('../../utils/logger');
+import { logger } from '../../utils/logger.js';
 
 /**
  * Register all AI-related IPC handlers
  * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
  * @param {Object} services - The services container
  */
-function registerAIHandlers(ipcMain, services) {
+export const registerAIHandlers = (ipcMain, services) => {
   const { aiService, transformersService } = services;
   
   if (!aiService) {
@@ -87,8 +87,4 @@ function registerAIHandlers(ipcMain, services) {
   }
 
   logger.info('AI handlers registered successfully');
-}
-
-module.exports = {
-  registerAIHandlers
-}; 
+} 

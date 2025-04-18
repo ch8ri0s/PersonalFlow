@@ -3,10 +3,12 @@
  * Agent for importing and processing contact data from CSV or VCF files
  */
 
-const fs = require('fs');
-const path = require('path');
-const { parse: csvParse } = require('csv-parse/sync');
-const vcardParser = require('vcard-parser');
+import { promises as fs } from 'fs';
+import { join, extname } from 'path';
+import { parse as csvParse } from 'csv-parse/sync';
+import * as vcf from 'vcf';
+import { logger } from '../../utils/logger.js';
+import DatabaseService from '../DatabaseService.js';
 
 class ContactImportAgent {
   /**
@@ -56,7 +58,7 @@ class ContactImportAgent {
     this._updateProgress(0, 'Starting import...');
     
     try {
-      const fileExt = path.extname(filePath).toLowerCase().substring(1);
+      const fileExt = extname(filePath).toLowerCase().substring(1);
       
       if (!this.supportedFormats.includes(fileExt)) {
         throw new Error(`Unsupported file format: ${fileExt}. Supported formats: ${this.supportedFormats.join(', ')}`);
@@ -98,7 +100,7 @@ class ContactImportAgent {
     this._updateProgress(10, 'Reading CSV file...');
     
     try {
-      const fileContent = fs.readFileSync(filePath, 'utf8');
+      const fileContent = await fs.readFile(filePath, 'utf8');
       const records = csvParse(fileContent, {
         columns: true,
         skip_empty_lines: true,
@@ -122,7 +124,7 @@ class ContactImportAgent {
     this._updateProgress(10, 'Reading VCF file...');
     
     try {
-      const fileContent = fs.readFileSync(filePath, 'utf8');
+      const fileContent = await fs.readFile(filePath, 'utf8');
       
       // Split the content into individual vCards
       const vcards = fileContent.split('END:VCARD')
@@ -135,8 +137,50 @@ class ContactImportAgent {
       const records = [];
       for (let i = 0; i < vcards.length; i++) {
         try {
-          const parsedCard = vcardParser.parse(vcards[i]);
-          records.push(this._convertVCardToContact(parsedCard));
+          const vcardStr = vcards[i];
+          const vcard = new vcf.VCard().parse(vcardStr);
+          
+          // Extract name parts
+          const name = vcard.get('n');
+          const nameParts = name.split(';');
+          const firstName = nameParts[1] || '';
+          const lastName = nameParts[0] || '';
+          
+          // Extract email
+          const email = vcard.get('email') || '';
+          
+          // Extract phone
+          const phone = vcard.get('tel') || '';
+          
+          // Extract organization
+          const org = vcard.get('org') || '';
+          const company = Array.isArray(org) ? org[0] : org;
+          
+          // Extract job title
+          const jobTitle = vcard.get('title') || '';
+          
+          // Extract address
+          const adr = vcard.get('adr') || '';
+          const adrParts = adr.split(';');
+          const address = {
+            street: adrParts[2] || '',
+            city: adrParts[3] || '',
+            state: adrParts[4] || '',
+            zipCode: adrParts[5] || '',
+            country: adrParts[6] || ''
+          };
+          
+          const contact = {
+            firstName,
+            lastName,
+            email,
+            phone,
+            company,
+            jobTitle,
+            address
+          };
+          
+          records.push(contact);
           
           if (i % 10 === 0) {
             this._updateProgress(20 + Math.floor((i / vcards.length) * 10), 
@@ -152,68 +196,6 @@ class ContactImportAgent {
     } catch (error) {
       throw new Error(`Error parsing VCF file: ${error.message}`);
     }
-  }
-
-  /**
-   * Convert vCard data to contact format
-   * @param {Object} vcard - Parsed vCard data
-   * @returns {Object} - Contact data
-   * @private
-   */
-  _convertVCardToContact(vcard) {
-    const contact = {};
-    
-    // Name
-    if (vcard.n) {
-      const nameParts = vcard.n.value[0].split(';');
-      contact.firstName = nameParts[1] || '';
-      contact.lastName = nameParts[0] || '';
-    }
-    
-    if (vcard.fn) {
-      contact.fullName = vcard.fn.value;
-    }
-    
-    // Email
-    if (vcard.email) {
-      contact.email = Array.isArray(vcard.email) 
-        ? vcard.email[0].value 
-        : vcard.email.value;
-    }
-    
-    // Phone
-    if (vcard.tel) {
-      contact.phone = Array.isArray(vcard.tel) 
-        ? vcard.tel[0].value 
-        : vcard.tel.value;
-    }
-    
-    // Organization
-    if (vcard.org) {
-      contact.company = Array.isArray(vcard.org.value) 
-        ? vcard.org.value[0] 
-        : vcard.org.value;
-    }
-
-    // Title
-    if (vcard.title) {
-      contact.jobTitle = vcard.title.value;
-    }
-    
-    // Address
-    if (vcard.adr) {
-      const adr = Array.isArray(vcard.adr) ? vcard.adr[0] : vcard.adr;
-      const adrParts = adr.value[0].split(';');
-      contact.address = {
-        street: adrParts[2] || '',
-        city: adrParts[3] || '',
-        state: adrParts[4] || '',
-        zipCode: adrParts[5] || '',
-        country: adrParts[6] || ''
-      };
-    }
-    
-    return contact;
   }
 
   /**
@@ -452,4 +434,4 @@ Return only valid JSON without any additional text.
   }
 }
 
-module.exports = ContactImportAgent; 
+export default ContactImportAgent; 

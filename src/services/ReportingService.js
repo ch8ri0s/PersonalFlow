@@ -1,6 +1,6 @@
-const { app } = require('electron');
-const path = require('path');
-const fs = require('fs');
+import { app } from 'electron';
+import { join } from 'path';
+import fs from 'fs';
 
 /**
  * Service for generating reports and analytics dashboards
@@ -14,7 +14,7 @@ class ReportingService {
   constructor(databaseService, contactService) {
     this.db = databaseService;
     this.contactService = contactService;
-    this.reportsDir = path.join(app.getPath('userData'), 'reports');
+    this.reportsDir = join(app.getPath('userData'), 'reports');
     this.initialized = false;
   }
 
@@ -385,7 +385,7 @@ class ReportingService {
       };
       
       // Cache dashboard to a file for faster future access
-      const dashboardPath = path.join(this.reportsDir, 'latest_dashboard.json');
+      const dashboardPath = join(this.reportsDir, 'latest_dashboard.json');
       fs.writeFileSync(dashboardPath, JSON.stringify(dashboard, null, 2), 'utf8');
       
       return dashboard;
@@ -412,7 +412,7 @@ class ReportingService {
       const format = options.format || 'csv';
       const now = new Date();
       const timestamp = `${now.getFullYear()}${(now.getMonth() + 1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}_${now.getHours().toString().padStart(2, '0')}${now.getMinutes().toString().padStart(2, '0')}`;
-      const exportPath = path.join(this.reportsDir, `contacts_export_${timestamp}.${format}`);
+      const exportPath = join(this.reportsDir, `contacts_export_${timestamp}.${format}`);
       
       // Get contacts data
       let contacts;
@@ -497,4 +497,4 @@ class ReportingService {
   }
 }
 
-module.exports = ReportingService; 
+export default ReportingService; 

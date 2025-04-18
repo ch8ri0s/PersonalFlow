@@ -14,11 +14,7 @@ const Contacts = () => {
       setIsLoading(true);
       try {
         const result = await window.api.getContacts();
-        if (result.success) {
-          setContacts(result.data || []);
-        } else {
-          console.error('Failed to load contacts:', result.message);
-        }
+        setContacts(result || []);
       } catch (error) {
         console.error('Error loading contacts:', error);
       } finally {

@@ -2,9 +2,9 @@
  * Export IPC handlers
  * Handles all IPC requests related to data exports (CSV, PDF, etc.)
  */
-const logger = require('../../utils/logger');
-const path = require('path');
-const { dialog, app } = require('electron');
+import { logger } from '../../utils/logger.js';
+import { join } from 'path';
+import { dialog, app } from 'electron';
 
 /**
  * Register all export related IPC handlers
@@ -12,7 +12,7 @@ const { dialog, app } = require('electron');
  * @param {Object} services - The services container
  * @param {BrowserWindow} mainWindow - The main application window
  */
-function registerExportHandlers(ipcMain, services, mainWindow) {
+export const registerExportHandlers = (ipcMain, services, mainWindow) => {
   const { contactService } = services;
   
   if (contactService) {
@@ -21,7 +21,7 @@ function registerExportHandlers(ipcMain, services, mainWindow) {
         // Ask user where to save the file
         const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
           title: 'Export Contacts',
-          defaultPath: path.join(app.getPath('documents'), `contacts.${format}`),
+          defaultPath: join(app.getPath('documents'), `contacts.${format}`),
           filters: [
             { name: format.toUpperCase(), extensions: [format] }
           ]
@@ -50,7 +50,7 @@ function registerExportHandlers(ipcMain, services, mainWindow) {
         // Ask user where to save the file
         const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
           title: 'Export Contact Details',
-          defaultPath: path.join(app.getPath('documents'), `contact_${contactId}.${format}`),
+          defaultPath: join(app.getPath('documents'), `contact_${contactId}.${format}`),
           filters: [
             { name: format.toUpperCase(), extensions: [format] }
           ]
@@ -74,8 +74,4 @@ function registerExportHandlers(ipcMain, services, mainWindow) {
   } else {
     logger.warn('Contact service not available, skipping export handlers registration');
   }
-}
-
-module.exports = {
-  registerExportHandlers
-}; 
+} 

@@ -15,6 +15,9 @@ export default defineConfig({
             outDir: 'dist-electron',
             sourcemap: true,
             minify: false,
+            rollupOptions: {
+              external: ['electron', 'sqlite3', 'better-sqlite3'],
+            }
           },
         },
       },
@@ -37,8 +40,8 @@ export default defineConfig({
     sourcemap: true,
   },
   server: {
-    port: 3000,
-    strictPort: true,
+    port: 3002,
+    strictPort: false,
     host: true,
     hmr: {
       overlay: false,
@@ -47,4 +50,7 @@ export default defineConfig({
       usePolling: true,
     },
   },
+  optimizeDeps: {
+    exclude: ['electron', 'sqlite3', 'better-sqlite3']
+  }
 }); 

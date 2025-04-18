@@ -2,9 +2,9 @@
  * Database schema validator
  * Validates the database schema against expected structure
  */
-const logger = require('./logger');
+import { logger } from './logger.js';
 
-class SchemaValidator {
+export default class SchemaValidator {
   constructor(dbService) {
     this.db = dbService;
   }
@@ -173,6 +173,4 @@ class SchemaValidator {
       };
     }
   }
-}
-
-module.exports = SchemaValidator; 
+} 

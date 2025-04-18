@@ -2,16 +2,28 @@
  * Main entry point for the Electron application
  * Orchestrates the application startup, window creation, and service initialization
  */
-const { app } = require('electron');
-const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
-const logger = require('./utils/logger');
-const path = require('path');
+import { app, BrowserWindow, ipcMain } from 'electron';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createWindow, ensureWindow, showErrorDialog, getMainWindow, closeAllWindows, loadMainWindowContent } from './electron/windowManager.js';
+import { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate, setupAppLifecycle, setupAppEvents } from './electron/appSetup.js';
+import { initializeServices, shutdownServices, getServices } from './electron/serviceManager.js';
+import { registerAllHandlers } from './electron/handlers/indexHandlers.js';
+import { logger } from './utils/logger.js';
 
-// Import our modularized components
-const { createWindow, ensureWindow, showErrorDialog } = require('./electron/windowManager');
-const { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate } = require('./electron/appSetup');
-const { initializeServices, shutdownServices, getServices } = require('./electron/serviceManager');
-const { setupIpcHandlers } = require('./electron/ipcHandlers');
+const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+const mainFilePath = fileURLToPath(import.meta.url);
+const mainDirPath = path.dirname(mainFilePath);
+
+// Update the Vite dev server URL
+const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
+
+// Export necessary functions for testing
+export const testExports = {
+  getServices,
+  initializeServices,
+  shutdownServices
+};
 
 // Set up error handlers for better debugging and stability
 process.on('uncaughtException', (error) => {
@@ -31,44 +43,61 @@ let mainWindow = null;
  */
 app.whenReady().then(async () => {
   logger.info('Application starting...');
-  
-  // Setup development environment if needed
-  if (isDev) {
-    setupDevelopmentEnvironment();
-  }
-  
-  // Ensure required directories exist and have correct permissions
-  const directoriesReady = ensureDirectories();
-  if (!directoriesReady) {
-    logger.error('Failed to initialize directories');
-    return;
-  }
-  
-  // Create the main application window
-  mainWindow = createWindow();
-  
+
   try {
-    // Initialize services (database, contacts, settings, etc.)
+    // Setup development environment if needed
+    if (isDev) {
+      await setupDevelopmentEnvironment();
+      logger.info('Development environment setup complete');
+    }
+    
+    // Ensure required directories exist and have correct permissions
+    const directoriesReady = await ensureDirectories();
+    if (!directoriesReady) {
+      throw new Error('Failed to initialize required directories');
+    }
+    logger.info('Directories initialized successfully');
+
+    // Initialize services (database, contacts, settings, etc.) BEFORE creating the window
     logger.info('Initializing services...');
     const servicesInitialized = await initializeServices();
     
     if (!servicesInitialized) {
-      logger.error('Failed to initialize services, some functionality may be limited');
-      sendProgressUpdate('services-init-failed', 0, 'Service initialization failed');
-    } else {
-      logger.info('All services initialized successfully');
+      throw new Error('Failed to initialize services');
     }
+    logger.info('All services initialized successfully');
     
-    // Set up IPC handlers for communication with renderer process
-    // Pass services and mainWindow to setupIpcHandlers
+    // Get initialized services
     const services = getServices();
-    const handlersRegistered = setupIpcHandlers(services, mainWindow);
-    
-    if (!handlersRegistered) {
-      logger.error('Failed to register IPC handlers, some functionality may be limited');
-    } else {
-      logger.info('IPC handlers registered successfully');
+    const availableServices = Object.keys(services).filter(key => services[key]);
+    logger.info('Available services:', availableServices.join(', '));
+        
+    if (availableServices.length === 0) {
+      throw new Error('No services available after initialization');
     }
+    
+    // Create the main application window AFTER services are ready
+    mainWindow = createWindow();
+    if (!mainWindow) {
+      throw new Error('Failed to create main window');
+    }
+    logger.info('Main window created successfully');
+
+    // Set up IPC handlers AFTER the window exists
+    logger.info('Registering IPC handlers...');
+    const handlersRegistered = await registerAllHandlers(ipcMain, services, mainWindow); 
+    if (!handlersRegistered) {
+      throw new Error('Failed to register IPC handlers');
+    }
+    
+    // Log registered handlers for debugging
+    const registeredHandlers = ipcMain.eventNames();
+    logger.info('Registered IPC handlers:', registeredHandlers.join(', ')); 
+    
+    // Load the content AFTER handlers are registered
+    logger.info('Loading main window content...');
+    await loadMainWindowContent(mainWindow);
+    logger.info('Main window content loaded.');
     
     logger.info('Application initialization completed successfully');
   } catch (error) {
@@ -77,6 +106,13 @@ app.whenReady().then(async () => {
       'Critical Error', 
       `A critical error occurred during application startup: ${error.message}\n\nThe application may not function correctly.`
     );
+    
+    // Try to clean up any partially initialized services
+    try {
+      await shutdownServices();
+    } catch (shutdownError) {
+      logger.error('Error during service shutdown after initialization failure:', shutdownError);
+    }
   }
 });
 
@@ -106,13 +142,4 @@ app.on('window-all-closed', () => {
 app.on('before-quit', async (event) => {
   logger.info('Application shutting down...');
   await shutdownServices();
-});
-
-// Export necessary functions for testing
-if (process.env.NODE_ENV === 'test') {
-  module.exports = {
-    getServices,
-    initializeServices,
-    shutdownServices
-  };
-} 
+}); 

@@ -2,15 +2,16 @@
  * System and settings IPC handlers
  * Handles all IPC requests related to app settings, database management, and system information
  */
-const { app } = require('electron');
-const logger = require('../../utils/logger');
+import { app } from 'electron';
+import { logger } from '../../utils/logger.js';
+import { initializeServices } from '../serviceManager.js';
 
 /**
  * Register all system and settings related IPC handlers
  * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
  * @param {Object} services - The services container
  */
-function registerSystemHandlers(ipcMain, services) {
+export const registerSystemHandlers = (ipcMain, services) => {
   const { db, settingsService } = services;
   
   // Settings handlers
@@ -54,7 +55,7 @@ function registerSystemHandlers(ipcMain, services) {
         const result = await db.resetDatabase(backup);
         
         // Create the basic tables again and reinitialize services
-        const servicesInitialized = await require('../serviceManager').initializeServices();
+        const servicesInitialized = await initializeServices();
         
         if (!servicesInitialized) {
           return { success: false, message: 'Database reset was successful but services failed to initialize' };
@@ -78,8 +79,4 @@ function registerSystemHandlers(ipcMain, services) {
   });
   
   logger.info('System handlers registered successfully');
-}
-
-module.exports = {
-  registerSystemHandlers
-}; 
+} 

@@ -1,36 +1,37 @@
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const logger = require('../utils/logger');
+import fs from 'fs';
+import { join } from 'path';
+import crypto from 'crypto';
+import { logger } from '../utils/logger.js';
 
-// Handle running outside of Electron
-let app;
-try {
-  // Try to load electron directly
-  const { app: electronApp } = require('electron');
-  app = electronApp;
-} catch (error) {
-  // Create mock app for running in Node.js environment
-  app = {
-    getPath: (name) => {
-      if (name === 'userData') {
-        return path.join(process.cwd(), 'userData');
+// Helper function to get the Electron app object or a mock
+async function getElectronApp() {
+  try {
+    // Try to load electron directly
+    const { app: electronApp } = await import('electron');
+    return electronApp;
+  } catch (error) {
+    // Create mock app for running in Node.js environment
+    console.log('SettingsService: Running with mock Electron app');
+    return {
+      getPath: (name) => {
+        if (name === 'userData') {
+          return join(process.cwd(), 'userData');
+        }
+        return '';
       }
-      return '';
-    }
-  };
-  console.log('SettingsService: Running with mock Electron app');
+    };
+  }
 }
 
 /**
  * SettingsService manages user settings and preferences
  */
-class SettingsService {
+export default class SettingsService {
   constructor(db) {
     this.db = db;
     this.settings = null;
-    this.userDataPath = app.getPath('userData');
-    this.settingsPath = path.join(this.userDataPath, 'settings.json');
+    this.userDataPath = null; // Defer initialization
+    this.settingsPath = null; // Defer initialization
     this.initialized = false;
     this.initializing = false;
   }
@@ -40,13 +41,33 @@ class SettingsService {
    */
   async initialize() {
     if (this.initialized) return true;
-    if (this.initializing) return false;
+    // Prevent concurrent initialization attempts
+    if (this.initializing) {
+        logger.warn('SettingsService initialization already in progress.');
+        // Optionally, wait for the ongoing initialization to complete
+        // This requires a more complex promise-based locking mechanism
+        // For now, just return false to indicate it's not ready yet
+        return false; 
+    }
     
     this.initializing = true;
     
     try {
       logger.info('Initializing settings service');
+
+      // Get app object and set paths
+      const app = await getElectronApp();
+      this.userDataPath = app.getPath('userData');
+      this.settingsPath = join(this.userDataPath, 'settings.json');
+      logger.info(`User data path: ${this.userDataPath}`);
+      logger.info(`Settings path: ${this.settingsPath}`);
       
+      // Ensure userData directory exists
+      if (!fs.existsSync(this.userDataPath)) {
+        fs.mkdirSync(this.userDataPath, { recursive: true });
+        logger.info(`Created userData directory: ${this.userDataPath}`);
+      }
+
       // Ensure settings table exists
       await this.ensureSettingsTable();
       
@@ -54,7 +75,6 @@ class SettingsService {
       await this.loadSettings();
       
       this.initialized = true;
-      this.initializing = false;
       logger.info('Settings service initialized successfully');
       return true;
     } catch (error) {
@@ -63,18 +83,22 @@ class SettingsService {
       // Set default settings even on error
       this.settings = this.getDefaultSettings();
       
-      // Try to save defaults to file as fallback
-      try {
-        this.saveSettingsToFile();
-      } catch (fileError) {
-        logger.error('Could not save default settings to file:', fileError);
+      // Try to save defaults to file as fallback (if path is known)
+      if (this.settingsPath) {
+          try {
+              this.saveSettingsToFile();
+          } catch (fileError) {
+              logger.error('Could not save default settings to file:', fileError);
+          }
+      } else {
+           logger.error('Cannot save default settings to file: settingsPath not initialized.');
       }
       
-      this.initialized = true;
-      this.initializing = false;
-      
+      this.initialized = true; // Mark as initialized even with defaults/error
       logger.info('Settings service initialized with defaults due to error');
-      return true;
+      return true; // Indicate initialization completed (even if with defaults)
+    } finally {
+        this.initializing = false; // Ensure flag is reset
     }
   }
 
@@ -203,6 +227,11 @@ class SettingsService {
    * Load settings from file
    */
   loadSettingsFromFile() {
+    if (!this.settingsPath) {
+      logger.error('Cannot load settings from file: settingsPath is not set.');
+      this.settings = this.getDefaultSettings();
+      return;
+    }
     try {
       if (fs.existsSync(this.settingsPath)) {
         const settingsData = fs.readFileSync(this.settingsPath, 'utf8');
@@ -295,29 +324,22 @@ class SettingsService {
    * Save settings to file
    */
   saveSettingsToFile() {
+     if (!this.settingsPath) {
+      logger.error('Cannot save settings to file: settingsPath is not set.');
+      return;
+    }
     try {
-      // Ensure directory exists
-      if (!fs.existsSync(path.dirname(this.settingsPath))) {
-        fs.mkdirSync(path.dirname(this.settingsPath), { recursive: true });
+      // Ensure the directory exists before writing
+      const dir = join(this.userDataPath); // Use join directly
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+        logger.info(`Created directory for settings file: ${dir}`);
       }
-      
-      // Create a safe copy of settings that doesn't include sensitive information
-      const safeSettings = { ...this.settings };
-      
-      // Remove sensitive data
-      delete safeSettings.openaiApiKey;
-      delete safeSettings.anthropicApiKey;
-      delete safeSettings.mistralApiKey;
-      delete safeSettings.syncCredentials;
-      
-      // Save to file
-      fs.writeFileSync(this.settingsPath, JSON.stringify(safeSettings, null, 2));
+
+      fs.writeFileSync(this.settingsPath, JSON.stringify(this.settings, null, 2), 'utf8');
       logger.info('Settings saved to file');
-      
-      return true;
     } catch (error) {
       logger.error('Error saving settings to file:', error);
-      throw error;
     }
   }
 
@@ -421,6 +443,4 @@ class SettingsService {
     this.settings = this.getDefaultSettings();
     return this.saveSettings(this.settings);
   }
-}
-
-module.exports = SettingsService; 
+} 

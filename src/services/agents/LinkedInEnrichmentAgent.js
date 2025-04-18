@@ -366,4 +366,4 @@ Return only valid JSON without any additional text.
   }
 }
 
-module.exports = LinkedInEnrichmentAgent; 
+export default LinkedInEnrichmentAgent; 

@@ -3,12 +3,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Expose IPC functions to the renderer process
 contextBridge.exposeInMainWorld('api', {
   // Contact management
-  getContacts: () => ipcRenderer.invoke('get-contacts'),
-  getContactById: (id) => ipcRenderer.invoke('get-contact-by-id', id),
-  createContact: (contactData) => ipcRenderer.invoke('create-contact', contactData),
-  updateContact: (contactData) => ipcRenderer.invoke('update-contact', contactData),
-  deleteContact: (id) => ipcRenderer.invoke('delete-contact', id),
-  getRecentContacts: (limit) => ipcRenderer.invoke('get-recent-contacts', limit),
+  getContacts: () => ipcRenderer.invoke('contact:getAll'),
+  getContactById: (id) => ipcRenderer.invoke('contact:getById', id),
+  createContact: (contactData) => ipcRenderer.invoke('contact:create', contactData),
+  updateContact: (contactData) => ipcRenderer.invoke('contact:update', contactData),
+  deleteContact: (id) => ipcRenderer.invoke('contact:delete', id),
   
   // Notes
   getNotesByContactId: (contactId) => ipcRenderer.invoke('get-notes-by-contact-id', contactId),
@@ -19,6 +18,13 @@ contextBridge.exposeInMainWorld('api', {
   getReminderById: (id) => ipcRenderer.invoke('get-reminder-by-id', id),
   getRemindersByContactId: (contactId) => ipcRenderer.invoke('get-reminders-by-contact-id', contactId),
   saveReminder: (reminder) => ipcRenderer.invoke('save-reminder', reminder),
+  
+  // Organization Management
+  getOrganizations: () => ipcRenderer.invoke('organization:getAll'),
+  getOrganizationById: (id) => ipcRenderer.invoke('organization:getById', id),
+  createOrganization: (orgData) => ipcRenderer.invoke('organization:create', orgData),
+  updateOrganization: (id, orgData) => ipcRenderer.invoke('organization:update', id, orgData),
+  deleteOrganization: (id) => ipcRenderer.invoke('organization:delete', id),
   
   // AI features
   generateOutreachTemplate: (contactId, purpose) => 

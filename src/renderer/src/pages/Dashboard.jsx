@@ -17,16 +17,19 @@ const Dashboard = () => {
     const loadDashboardData = async () => {
       setIsLoading(true);
       try {
-        // Load recent contacts
-        const contactsResponse = await window.api.getRecentContacts(5);
-        if (contactsResponse.success) {
-          setRecentContacts(contactsResponse.data || []);
+        // Load recent contacts - Fetch all and slice
+        // const allContactsResult = await window.api.invoke('contact:getAll');
+        const contactsResponse = await window.api.getContacts(); // Reverted to use exposed function
+        // setRecentContacts((allContactsResult || []).slice(0, 5)); 
+        if (contactsResponse) { // Check if response is valid
+          setRecentContacts((contactsResponse || []).slice(0, 5)); // Slice for recent
         } else {
-          console.error('Failed to load recent contacts:', contactsResponse.message);
+          console.error('Failed to load contacts: No response received');
           setRecentContacts([]);
         }
         
         // Load upcoming reminders
+        // Assuming getUpcomingReminders still uses the old success/data format until verified
         const remindersResponse = await window.api.getUpcomingReminders();
         if (remindersResponse.success) {
           setUpcomingReminders(remindersResponse.data || []);
@@ -36,17 +39,18 @@ const Dashboard = () => {
         }
         
         // Get metrics
-        const allContactsResponse = await window.api.getContacts();
-        const totalContacts = allContactsResponse.success 
-          ? (allContactsResponse.data || []).length 
-          : 0;
+        // const allContactsResponse = await window.api.getContacts(); 
+        const allContacts = contactsResponse || []; // Reuse the contacts fetched earlier
+        const totalContacts = allContacts.length;
+
+        // Fetch organizations
+        const orgsResponse = await window.api.getOrganizations(); // Use new exposed function
+        const totalOrganizations = orgsResponse ? orgsResponse.length : 0;
         
         setMetrics({
           totalContacts,
-          totalOrganizations: 0, // Will be updated when organization feature is implemented
-          pendingReminders: remindersResponse.success 
-            ? (remindersResponse.data || []).length 
-            : 0
+          totalOrganizations, 
+          pendingReminders: (remindersResponse?.data || []).length // Safely access data
         });
       } catch (error) {
         console.error('Error loading dashboard data:', error);

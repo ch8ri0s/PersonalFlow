@@ -2,14 +2,14 @@
  * Reporting IPC handlers
  * Handles all IPC requests related to activity reporting and metrics
  */
-const logger = require('../../utils/logger');
+import { logger } from '../../utils/logger.js';
 
 /**
  * Register all reporting related IPC handlers
  * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
  * @param {Object} services - The services container
  */
-function registerReportingHandlers(ipcMain, services) {
+export const registerReportingHandlers = (ipcMain, services) => {
   const { reportingService } = services;
   
   if (reportingService) {
@@ -57,8 +57,4 @@ function registerReportingHandlers(ipcMain, services) {
   } else {
     logger.warn('Reporting service not available, skipping reporting handlers registration');
   }
-}
-
-module.exports = {
-  registerReportingHandlers
-}; 
+} 

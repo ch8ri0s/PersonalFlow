@@ -7,6 +7,7 @@ PersonalFlow CRM is a smart contact management tool designed for freelancers, co
 ## Frontend Technologies
 
 For the desktop side on Mac and Windows, we are employing native or cross-platform tools to create an engaging and responsive application experience. Users will enjoy a clean and modern interface that works seamlessly on their desktop while still feeling intuitive. For mobile devices, we’re using React Native. This cross-platform framework ensures that the mobile version of PersonalFlow CRM looks and performs consistently, providing a smooth experience whether users are on a smartphone or tablet. Using these technologies helps us offer a natural, native feel along with the powerful advantage of a unified codebase across platforms.
+UI look and feel shall be based on Shadcn & Tailwind CSS
 
 ## Backend Technologies
 

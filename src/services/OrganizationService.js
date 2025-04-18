@@ -3,7 +3,7 @@
  * Service for managing organization data
  */
 
-const { v4: uuidv4 } = require('uuid');
+import { v4 as uuidv4 } from 'uuid';
 
 class OrganizationService {
   /**
@@ -245,4 +245,4 @@ class OrganizationService {
   }
 }
 
-module.exports = OrganizationService; 
+export default OrganizationService; 

@@ -2,35 +2,41 @@
  * App setup and initialization module
  * Handles directory creation, permission management, and environment setup
  */
-const { app } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const logger = require('../utils/logger');
+import { app, BrowserWindow } from 'electron';
+import { join, dirname } from 'path';
+import fs from 'fs';
+import { logger } from '../utils/logger.js';
+import { fileURLToPath } from 'url';
+
+// Get current directory for ESM
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 /**
  * Paths configuration for the application
  */
-const paths = {
+export const paths = {
   userDataPath: app.getPath('userData'),
-  get dbPath() { return path.join(this.userDataPath, 'database.db'); },
-  get encryptionKeyPath() { return path.join(this.userDataPath, 'encryption.key'); },
-  get modelsCachePath() { return path.join(this.userDataPath, 'models'); },
-  get exportsPath() { return path.join(this.userDataPath, 'exports'); },
-  get backupsPath() { return path.join(this.userDataPath, 'backups'); },
-  get logsPath() { return path.join(this.userDataPath, 'logs'); }
+  get dbPath() { return join(this.userDataPath, 'database.db'); },
+  get encryptionKeyPath() { return join(this.userDataPath, 'encryption.key'); },
+  get modelsCachePath() { return join(this.userDataPath, 'models'); },
+  get exportsPath() { return join(this.userDataPath, 'exports'); },
+  get backupsPath() { return join(this.userDataPath, 'backups'); },
+  get logsPath() { return join(this.userDataPath, 'logs'); }
 };
 
 /**
  * Setup development environment if needed
  */
-function setupDevelopmentEnvironment() {
+export async function setupDevelopmentEnvironment() {
   const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
   if (!isDev) return;
 
   logger.info('Setting up development environment...');
   try {
-    require('electron-reload')(__dirname, {
-      electron: path.join(__dirname, '..', '..', 'node_modules', '.bin', 'electron'),
+    const electronReload = await import('electron-reload');
+    electronReload.default(__dirname, {
+      electron: join(__dirname, '..', '..', 'node_modules', '.bin', 'electron'),
       hardResetMethod: 'exit'
     });
     logger.info('Development hot reload enabled');
@@ -43,11 +49,11 @@ function setupDevelopmentEnvironment() {
  * Ensure all required directories exist and have proper permissions
  * @returns {boolean} True if all directories are ready, false otherwise
  */
-function ensureDirectories() {
+export function ensureDirectories() {
   try {
     const dirsToCheck = [
       paths.userDataPath,
-      path.dirname(paths.dbPath),
+      dirname(paths.dbPath),
       paths.modelsCachePath,
       paths.exportsPath,
       paths.backupsPath,
@@ -100,19 +106,11 @@ function ensureDirectories() {
  * @param {number} percent - The progress percentage (0-100)
  * @param {string} message - The progress message
  */
-function sendProgressUpdate(channel, percent, message) {
-  const { BrowserWindow } = require('electron');
+export function sendProgressUpdate(channel, percent, message) {
   const mainWindow = BrowserWindow.getAllWindows().find(w => !w.isDestroyed());
   
   if (mainWindow && mainWindow.webContents) {
     mainWindow.webContents.send(channel, percent, message);
     logger.debug(`Progress update sent: [${channel}] ${percent}% - ${message}`);
   }
-}
-
-module.exports = {
-  paths,
-  setupDevelopmentEnvironment,
-  ensureDirectories,
-  sendProgressUpdate
-}; 
+} 

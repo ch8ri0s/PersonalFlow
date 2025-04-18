@@ -2,14 +2,14 @@
  * User profile IPC handlers
  * Handles all IPC requests related to user profiles and onboarding
  */
-const logger = require('../../utils/logger');
+import { logger } from '../../utils/logger.js';
 
 /**
  * Register all user-related IPC handlers
  * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
  * @param {Object} services - The services container
  */
-function registerUserHandlers(ipcMain, services) {
+export const registerUserHandlers = (ipcMain, services) => {
   const { userService } = services;
   
   if (!userService) {
@@ -69,8 +69,4 @@ function registerUserHandlers(ipcMain, services) {
   });
 
   logger.info('User handlers registered successfully');
-}
-
-module.exports = {
-  registerUserHandlers
-}; 
+} 

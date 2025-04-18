@@ -1,13 +1,13 @@
-const fetch = require('node-fetch');
-const { app } = require('electron');
-const path = require('path');
-const fs = require('fs');
+import fetch from 'node-fetch';
+import { app } from 'electron';
+import path from 'path';
+import fs from 'fs';
+import { logger } from '../utils/logger';
 
 /**
- * Service for enriching contact data using LinkedIn information
- * This service handles profile data retrieval, parsing, and extraction
+ * Service for handling LinkedIn integrations and profile enrichment
  */
-class LinkedInService {
+export default class LinkedInService {
   /**
    * Initialize the LinkedIn service
    * @param {Object} settingsService - The settings service instance
@@ -17,28 +17,30 @@ class LinkedInService {
     this.settingsService = settingsService;
     this.contactService = contactService;
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
-    this.apiKey = null;
-    this.initialized = false;
+    this._initialized = false;
   }
 
   /**
    * Initialize the LinkedIn service
    */
   async initialize() {
+    if (this._initialized) {
+      return;
+    }
+
     try {
       // Create cache directory if it doesn't exist
       if (!fs.existsSync(this.cacheDir)) {
         fs.mkdirSync(this.cacheDir, { recursive: true });
       }
 
-      // Load API key from settings
+      // Get LinkedIn API settings
       const settings = await this.settingsService.getSettings();
       this.apiKey = settings.linkedinApiKey;
-      
-      this.initialized = true;
-      console.log('LinkedIn service initialized');
+      this._initialized = true;
+      logger.info('LinkedIn service initialized successfully');
     } catch (error) {
-      console.error('Failed to initialize LinkedIn service:', error);
+      logger.error('Failed to initialize LinkedIn service:', error);
       throw error;
     }
   }
@@ -51,7 +53,7 @@ class LinkedInService {
    */
   async enrichContact(contactId, linkedInUrl) {
     try {
-      if (!this.initialized) {
+      if (!this._initialized) {
         throw new Error('LinkedIn service not initialized');
       }
 
@@ -80,7 +82,7 @@ class LinkedInService {
       
       return result;
     } catch (error) {
-      console.error(`Error enriching contact ${contactId} from LinkedIn:`, error);
+      logger.error(`Error enriching contact ${contactId} from LinkedIn:`, error);
       throw error;
     }
   }
@@ -117,11 +119,11 @@ class LinkedInService {
       
       return profileData;
     } catch (error) {
-      console.error(`Error getting LinkedIn profile data for ${linkedInUrl}:`, error);
+      logger.error(`Error getting LinkedIn profile data for ${linkedInUrl}:`, error);
       
       // Return dummy data in development mode or when API key is missing
       if (!this.apiKey || process.argv.includes('--dev')) {
-        console.log('Using mock LinkedIn data for development');
+        logger.info('Using mock LinkedIn data for development');
         return this.getMockProfileData(linkedInUrl);
       }
       
@@ -158,7 +160,7 @@ class LinkedInService {
       const data = await response.json();
       return data;
     } catch (error) {
-      console.error('Error fetching from LinkedIn API:', error);
+      logger.error('Error fetching from LinkedIn API:', error);
       throw error;
     }
   }
@@ -247,7 +249,7 @@ class LinkedInService {
         throw new Error('Unsupported LinkedIn URL format');
       }
     } catch (error) {
-      console.error('Failed to parse LinkedIn URL:', error);
+      logger.error('Failed to parse LinkedIn URL:', error);
       throw new Error('Invalid LinkedIn URL format');
     }
   }
@@ -321,6 +323,4 @@ class LinkedInService {
       ]
     };
   }
-}
-
-module.exports = LinkedInService; 
+} 

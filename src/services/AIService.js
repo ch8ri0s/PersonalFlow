@@ -1,13 +1,12 @@
-const { MistralClient } = require('@mistralai/mistralai');
-const fetch = require('node-fetch');
-const path = require('path');
-const fs = require('fs');
-const crypto = require('crypto');
+import { app } from 'electron';
+import fs from 'fs';
+import { join } from 'path';
+import crypto from 'crypto';
 
 /**
  * AIService handles AI operations with different providers
  */
-class AIService {
+export default class AIService {
   constructor(settingsService) {
     this.settingsService = settingsService;
     this.mistralClient = null;
@@ -389,6 +388,4 @@ ${recentNotes.map(note => `- ${note.content.substring(0, 100)}${note.content.len
 Note: This is an automated summary. For complete notes, please review all entries.
     `;
   }
-}
-
-module.exports = AIService; 
+} 

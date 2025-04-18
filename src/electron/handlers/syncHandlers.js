@@ -2,14 +2,14 @@
  * Sync and payment IPC handlers
  * Handles all IPC requests related to cloud synchronization and subscription management
  */
-const logger = require('../../utils/logger');
+import { logger } from '../../utils/logger.js';
 
 /**
  * Register all sync and payment related IPC handlers
  * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
  * @param {Object} services - The services container
  */
-function registerSyncHandlers(ipcMain, services) {
+export const registerSyncHandlers = (ipcMain, services) => {
   const { syncService, paymentService } = services;
   
   // Sync handlers
@@ -85,8 +85,4 @@ function registerSyncHandlers(ipcMain, services) {
   } else {
     logger.warn('Payment service not available, skipping payment handlers registration');
   }
-}
-
-module.exports = {
-  registerSyncHandlers
-}; 
+} 

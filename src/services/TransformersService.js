@@ -147,4 +147,4 @@ class TransformersService {
   }
 }
 
-module.exports = TransformersService; 
+export default TransformersService; 

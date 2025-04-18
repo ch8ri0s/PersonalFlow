@@ -2,10 +2,16 @@
  * Window management module
  * Handles window creation, management, and UI-related functionality
  */
-const { BrowserWindow, dialog } = require('electron');
-const path = require('path');
-const logger = require('../utils/logger');
-const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+import { BrowserWindow, dialog, app } from 'electron';
+import { join } from 'path';
+import { logger } from '../utils/logger.js';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
+
+const isDev = process.env.NODE_ENV !== 'production';
+const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
+const MAX_RETRIES = 5;
+const RETRY_DELAY = 1000;
 
 // Keep a global reference of the window object to prevent garbage collection
 let mainWindow = null;
@@ -14,24 +20,46 @@ let mainWindow = null;
  * Creates the main application window
  * @returns {BrowserWindow} The created window
  */
-function createWindow() {
+export function createWindow() {
   // Check if window already exists
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
+    logger.info(`Window created with ID: ${mainWindow.id}`);
     return mainWindow;
   }
   
   logger.info('Creating main application window...');
   
+  // Determine preload script path
+  let preloadPath;
+  const __dirname = fileURLToPath(new URL('.', import.meta.url));
+
+  if (isDev) {
+    preloadPath = join(process.cwd(), 'dist', 'preload', 'index.mjs');
+  } else {
+    preloadPath = join(__dirname, '..', 'preload', 'index.mjs');
+  }
+  
+  logger.info(`Using preload script at: ${preloadPath}`);
+  
+  // Check if preload script exists
+  if (!fs.existsSync(preloadPath)) {
+    logger.warn(`Preload script not found at: ${preloadPath}`);
+  } else {
+    logger.info('Preload script found successfully');
+  }
+
   // Create the window with secure defaults
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
     webPreferences: {
-      nodeIntegration: false,  // For security
-      contextIsolation: true,  // For security
-      preload: path.join(__dirname, '..', 'preload.js')
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      enableRemoteModule: false,
+      sandbox: false 
     },
     show: false,  // Don't show until content is loaded
     backgroundColor: '#ffffff'
@@ -40,43 +68,13 @@ function createWindow() {
   // Load the app
   if (isDev) {
     // In development, load from Vite dev server
-    logger.info('Loading app from Vite dev server at http://localhost:3000');
-    mainWindow.loadURL('http://localhost:3000').catch(err => {
-      logger.error('Failed to connect to Vite dev server:', err);
-      // Retry with increasing delays
-      let retryCount = 0;
-      const maxRetries = 5;
-      
-      const retryLoadWithDelay = (delay) => {
-        setTimeout(() => {
-          if (!mainWindow || mainWindow.isDestroyed()) return; // Window might have been closed
-          
-          logger.info(`Retry ${retryCount + 1}/${maxRetries} connecting to Vite server...`);
-          mainWindow.loadURL('http://localhost:3000').catch(err => {
-            retryCount++;
-            if (retryCount < maxRetries) {
-              retryLoadWithDelay(delay * 1.5); // Increase delay for next retry
-            } else {
-              logger.error('Failed to connect to Vite dev server after multiple retries');
-              showErrorDialog(
-                'Development Server Error',
-                'Could not connect to the Vite development server at http://localhost:3000.\n\n' +
-                'Please make sure the server is running by executing "npm run dev" in a separate terminal.'
-              );
-            }
-          });
-        }, delay);
-      };
-      
-      retryLoadWithDelay(1000); // Start with 1 second delay
-    });
-    
-    // Open DevTools in development mode
+    logger.info(`Loading app from Vite dev server at ${VITE_DEV_SERVER_URL}`);
+    loadMainWindowContent(mainWindow);
     mainWindow.webContents.openDevTools();
   } else {
     // In production, load the built files
     logger.info('Loading app from built files');
-    mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html')).catch(err => {
+    mainWindow.loadFile(join(__dirname, '..', '..', 'dist', 'index.html')).catch(err => {
       logger.error('Failed to load built files:', err);
       showErrorDialog(
         'Application Error',
@@ -84,6 +82,21 @@ function createWindow() {
       );
     });
   }
+
+  // Debug events
+  mainWindow.webContents.on('dom-ready', () => {
+    logger.info('DOM ready event fired');
+    mainWindow.webContents.executeJavaScript('console.log("API object:", window.api); if (window.api) { console.log("API methods:", Object.keys(window.api)); }')
+      .catch(err => logger.error('Error executing JS:', err));
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    logger.info('Page loaded completely');
+  });
+
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
+    logger.error(`Failed to load: ${errorDescription} (${errorCode})`);
+  });
 
   // Show window when content is loaded to avoid flickering
   mainWindow.once('ready-to-show', () => {
@@ -97,27 +110,60 @@ function createWindow() {
     mainWindow = null;
   });
 
-  // Handle load failures
-  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
-    logger.error('Window failed to load:', errorCode, errorDescription);
-    if (isDev) {
-      // In development, retry loading if Vite server might not be ready
-      setTimeout(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.loadURL('http://localhost:3000');
-        }
-      }, 1000);
-    }
-  });
-
+  logger.info(`Window created with ID: ${mainWindow.id}`);
   return mainWindow;
+}
+
+/**
+ * Loads the content for the main window with retry logic.
+ * @param {BrowserWindow} window - The main window instance.
+ */
+export async function loadMainWindowContent(window) {
+  const urlToLoad = VITE_DEV_SERVER_URL || `file://${join(app.getAppPath(), 'dist/renderer/index.html')}`;
+  logger.info(`Attempting to load URL: ${urlToLoad}`);
+  try {
+    await loadWithRetry(window, urlToLoad);
+  } catch (error) {
+    logger.error(`Failed to load main window content after multiple retries: ${error.message}`);
+    showErrorDialog('Application Load Error', `Could not load the application content from ${urlToLoad}. Please check your network connection and build configuration.`);
+    app.quit(); // Quit if we can't load the main content
+  }
+}
+
+/**
+ * Load URL with retry logic
+ * @param {BrowserWindow} window - The window to load the URL in
+ * @param {string} url - The URL to load
+ * @param {number} retryCount - Current retry attempt
+ */
+async function loadWithRetry(window, url, retryCount = 0) {
+  try {
+    await window.loadURL(url);
+  } catch (error) {
+    logger.error(`Failed to load URL (attempt ${retryCount + 1}/${MAX_RETRIES}):`, error);
+    
+    if (retryCount < MAX_RETRIES) {
+      logger.info(`Retrying in ${RETRY_DELAY}ms...`);
+      // Use setTimeout with await for proper async delay
+      await new Promise(resolve => setTimeout(resolve, RETRY_DELAY)); 
+      if (!window.isDestroyed()) {
+        await loadWithRetry(window, url, retryCount + 1);
+      } else {
+         logger.warn('Window was destroyed during retry attempt.');
+      }
+    } else {
+      logger.error('Max retries reached, throwing error');
+      // Re-throw the error to be caught by loadMainWindowContent
+      throw error; 
+    }
+  }
 }
 
 /**
  * Get the main window or create it if it doesn't exist
  * @returns {BrowserWindow} The main window
  */
-function ensureWindow() {
+export function ensureWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return createWindow();
   }
@@ -135,22 +181,29 @@ function ensureWindow() {
  * @param {string} title - The dialog title
  * @param {string} message - The error message
  */
-function showErrorDialog(title, message) {
-  logger.error(`Error dialog shown: ${title} - ${message}`);
-  dialog.showErrorBox(title, message);
+export function showErrorDialog(title, message) {
+  logger.error('Error dialog shown:', { title, message });
+  // Check if dialog module is available before showing error box
+  if(dialog) {
+      dialog.showErrorBox(title, message);
+  } else {
+      logger.error("Dialog module not available. Cannot show error box.");
+  }
 }
 
 /**
  * Get the main window instance
  * @returns {BrowserWindow|null} The main window or null if it doesn't exist
  */
-function getMainWindow() {
+export function getMainWindow() {
   return mainWindow;
 }
 
-module.exports = {
-  createWindow,
-  ensureWindow,
-  getMainWindow,
-  showErrorDialog
-}; 
+/**
+ * Closes all currently open Electron windows.
+ */
+export function closeAllWindows() {
+  BrowserWindow.getAllWindows().forEach(window => window.close());
+  mainWindow = null; 
+  logger.info('All windows closed.');
+} 

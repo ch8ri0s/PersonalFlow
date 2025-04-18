@@ -3,9 +3,9 @@
  * Service to initialize and manage AI agent instances
  */
 
-const ContactImportAgent = require('./ContactImportAgent');
-const LinkedInEnrichmentAgent = require('./LinkedInEnrichmentAgent');
-const OrganizationAgent = require('./OrganizationAgent');
+import ContactImportAgent from './ContactImportAgent.js';
+import LinkedInEnrichmentAgent from './LinkedInEnrichmentAgent.js';
+import OrganizationAgent from './OrganizationAgent.js';
 
 class AgentManager {
   /**
@@ -28,11 +28,11 @@ class AgentManager {
     try {
       console.log('Initializing AI Agents...');
       
-      // Initialize ContactImportAgent
-      this.agents.contactImport = new ContactImportAgent(
-        this.services.transformersService,
-        this.services.contactService
-      );
+      // Initialize ContactImportAgent with the correct DatabaseService instance
+      if (!this.services.db) {
+        throw new Error('DatabaseService is required but not available in services');
+      }
+      this.agents.contactImport = new ContactImportAgent(this.services.db);
       
       // Initialize LinkedInEnrichmentAgent
       this.agents.linkedInEnrichment = new LinkedInEnrichmentAgent(
@@ -229,4 +229,4 @@ class AgentManager {
   }
 }
 
-module.exports = AgentManager; 
+export default AgentManager; 

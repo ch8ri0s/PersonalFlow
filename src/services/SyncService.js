@@ -1,8 +1,8 @@
-const fetch = require('node-fetch');
-const crypto = require('crypto');
-const fs = require('fs');
-const path = require('path');
-const { app } = require('electron');
+import { app } from 'electron';
+import fs from 'fs';
+import { join } from 'path';
+import crypto from 'crypto';
+import fetch from 'node-fetch';
 
 /**
  * SyncService handles cloud synchronization of data
@@ -21,7 +21,7 @@ class SyncService {
     };
     this.syncAPIBaseUrl = 'https://api.personalflow.app/v1';
     this.userDataPath = app.getPath('userData');
-    this.syncLockPath = path.join(this.userDataPath, 'sync.lock');
+    this.syncLockPath = join(this.userDataPath, 'sync.lock');
     
     // Initialize the service
     this.initialize();
@@ -638,7 +638,7 @@ class SyncService {
           );
           
           if (attachment && attachment.file_path) {
-            const filePath = path.join(this.userDataPath, attachment.file_path);
+            const filePath = join(this.userDataPath, attachment.file_path);
             if (fs.existsSync(filePath)) {
               fs.unlinkSync(filePath);
             }
@@ -661,7 +661,7 @@ class SyncService {
    */
   getDeviceId() {
     try {
-      const deviceIdPath = path.join(this.userDataPath, 'device_id');
+      const deviceIdPath = join(this.userDataPath, 'device_id');
       
       // If device ID exists, return it
       if (fs.existsSync(deviceIdPath)) {
@@ -795,4 +795,4 @@ class SyncService {
   }
 }
 
-module.exports = SyncService; 
+export default SyncService; 

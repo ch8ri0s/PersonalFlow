@@ -1,14 +1,15 @@
-const { app } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const crypto = require('crypto');
-const { serializeForStorage, deserializeFromStorage } = require('../utils/dbHelpers');
-const logger = require('../utils/logger');
+import { app } from 'electron';
+import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
+import { serializeForStorage, deserializeFromStorage } from '../utils/dbHelpers.js';
+import { logger } from '../utils/logger.js';
+import { join } from 'path';
 
 /**
  * Service for user profile management and onboarding
  */
-class UserService {
+export default class UserService {
   /**
    * Initialize the user service
    * @param {Object} databaseService - The database service instance
@@ -459,16 +460,6 @@ class UserService {
   }
 
   /**
-   * Set profile picture
-   * @param {string} filePath - Path to the profile picture file
-   * @returns {Object} The updated user profile
-   */
-  async setProfilePicture(filePath) {
-    logger.warn('setProfilePicture method is disabled - profile_picture field removed from schema');
-    return this.getCurrentUser();
-  }
-
-  /**
    * Generate a user identifier for analytics
    * This creates a consistent but anonymous ID based on machine info
    * @returns {string} A unique user identifier
@@ -501,6 +492,4 @@ class UserService {
       return fallbackId;
     }
   }
-}
-
-module.exports = UserService; 
+} 

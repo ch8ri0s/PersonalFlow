@@ -2,162 +2,212 @@
  * Contact management IPC handlers
  * Handles all IPC requests related to contacts, notes, and reminders
  */
-const logger = require('../../utils/logger');
+import { logger } from '../../utils/logger.js';
+
+const CONTACT_EVENTS = {
+  CREATE: 'contact:create',
+  UPDATE: 'contact:update',
+  DELETE: 'contact:delete',
+  GET_ALL: 'contact:getAll',
+  GET_BY_ID: 'contact:getById',
+  GET_BY_USER: 'contact:getByUser',
+  GET_BY_ORG: 'contact:getByOrg',
+  SEARCH: 'contact:search',
+  IMPORT: 'contact:import',
+  EXPORT: 'contact:export'
+};
 
 /**
  * Register all contact-related IPC handlers
  * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
- * @param {Object} services - The services container
+ * @param {Object} contactService - The contact service instance
+ * @returns {string[]} Array of registered event names
  */
-function registerContactHandlers(ipcMain, services) {
-  const { contactService } = services;
-  
-  if (!contactService) {
-    logger.warn('Contact service not available, skipping contact handlers registration');
-    return;
+export function registerContactHandlers(ipcMain, contactService) {
+  if (!ipcMain) {
+    throw new Error('ipcMain is required');
   }
-  
-  // Contact management handlers
-  ipcMain.handle('save-contact', async (event, contactData) => {
-    try {
-      const result = await contactService.saveContact(contactData);
-      return { success: true, data: result };
-    } catch (error) {
-      logger.error('Error saving contact:', error);
-      return { success: false, message: error.message };
-    }
-  });
+  if (!contactService) {
+    throw new Error('contactService is required');
+  }
 
-  ipcMain.handle('get-contacts', async () => {
-    try {
-      return { success: true, data: await contactService.getContacts() };
-    } catch (error) {
-      logger.error('Error getting contacts:', error);
-      return { success: false, message: error.message };
-    }
-  });
+  const registeredEvents = [];
 
-  ipcMain.handle('get-recent-contacts', async (_, limit = 5) => {
-    try {
-      const contacts = await contactService.getContacts();
-      // Sort contacts by updated_at and get the most recent ones
-      const sortedContacts = contacts
-        .sort((a, b) => new Date(b.updatedAt || b.updated_at) - new Date(a.updatedAt || a.updated_at))
-        .slice(0, limit);
-      
-      return { success: true, data: sortedContacts };
-    } catch (error) {
-      logger.error('Error getting recent contacts:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  ipcMain.handle('get-contact-by-id', async (_, id) => {
-    try {
-      return { success: true, data: await contactService.getContactById(id) };
-    } catch (error) {
-      logger.error('Error getting contact by id:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  ipcMain.handle('create-contact', async (_, contactData) => {
-    try {
-      return { success: true, data: await contactService.createContact(contactData) };
-    } catch (error) {
-      logger.error('Error creating contact:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  ipcMain.handle('update-contact', async (_, contactData) => {
-    try {
-      return { success: true, data: await contactService.updateContact(contactData) };
-    } catch (error) {
-      logger.error('Error updating contact:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  ipcMain.handle('delete-contact', async (_, id) => {
-    try {
-      await contactService.deleteContact(id);
-      return { success: true };
-    } catch (error) {
-      logger.error('Error deleting contact:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  // Notes handlers
-  ipcMain.handle('save-note', async (event, note) => {
-    try {
-      const result = await contactService.saveNote(note);
-      return { success: true, data: result };
-    } catch (error) {
-      logger.error('Error saving note:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  ipcMain.handle('get-notes-by-contact-id', async (event, contactId) => {
-    try {
-      const notes = await contactService.getNotesByContactId(contactId);
-      return { success: true, data: notes };
-    } catch (error) {
-      logger.error(`Error getting notes for contact #${contactId}:`, error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  // Reminder handlers
-  ipcMain.handle('save-reminder', async (event, reminder) => {
-    try {
-      const result = await contactService.saveReminder(reminder);
-      return { success: true, data: result };
-    } catch (error) {
-      logger.error('Error saving reminder:', error);
-      return { success: false, message: error.message };
-    }
-  });
-
-  ipcMain.handle('get-upcoming-reminders', async (event) => {
-    try {
-      if (!contactService) {
-        logger.error('Contact service is not initialized');
-        return { success: false, message: 'Contact service is not available' };
+  try {
+    // Create contact
+    ipcMain.handle(CONTACT_EVENTS.CREATE, async (event, contactData) => {
+      try {
+        if (!contactData) {
+          throw new Error('Contact data is required');
+        }
+        
+        const { user_id, org_id } = contactData;
+        if (!user_id) {
+          throw new Error('user_id is required');
+        }
+        if (!org_id) {
+          throw new Error('org_id is required');
+        }
+        
+        logger.info('Creating new contact:', { user_id, org_id });
+        const contact = await contactService.createContact(contactData);
+        return contact;
+      } catch (error) {
+        logger.error('Error creating contact:', error);
+        throw error;
       }
-      const reminders = await contactService.getUpcomingReminders();
-      return { success: true, data: reminders };
-    } catch (error) {
-      logger.error('Error getting upcoming reminders:', error);
-      return { success: false, message: error.message };
-    }
-  });
+    });
+    registeredEvents.push(CONTACT_EVENTS.CREATE);
 
-  ipcMain.handle('get-reminder-by-id', async (event, id) => {
-    try {
-      const reminder = await contactService.getReminder(id);
-      return { success: true, data: reminder };
-    } catch (error) {
-      logger.error(`Error getting reminder #${id}:`, error);
-      return { success: false, message: error.message };
-    }
-  });
+    // Update contact
+    ipcMain.handle(CONTACT_EVENTS.UPDATE, async (event, id, contactData) => {
+      try {
+        if (!id) {
+          throw new Error('Contact ID is required');
+        }
+        if (!contactData) {
+          throw new Error('Contact data is required');
+        }
+        
+        const { user_id, org_id } = contactData;
+        if (!user_id) {
+          throw new Error('user_id is required');
+        }
+        if (!org_id) {
+          throw new Error('org_id is required');
+        }
+        
+        logger.info('Updating contact:', { id, user_id, org_id });
+        const contact = await contactService.updateContact(id, contactData);
+        return contact;
+      } catch (error) {
+        logger.error('Error updating contact:', error);
+        throw error;
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.UPDATE);
 
-  ipcMain.handle('get-reminders-by-contact-id', async (event, contactId) => {
-    try {
-      const reminders = await contactService.getContactReminders(contactId);
-      return { success: true, data: reminders };
-    } catch (error) {
-      logger.error(`Error getting reminders for contact #${contactId}:`, error);
-      return { success: false, message: error.message };
-    }
-  });
+    // Delete contact
+    ipcMain.handle(CONTACT_EVENTS.DELETE, async (event, id) => {
+      try {
+        if (!id) {
+          throw new Error('Contact ID is required');
+        }
+        
+        logger.info('Deleting contact:', id);
+        await contactService.deleteContact(id);
+        return true;
+      } catch (error) {
+        logger.error('Error deleting contact:', error);
+        throw error;
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.DELETE);
 
-  logger.info('Contact handlers registered successfully');
-}
+    // Get all contacts
+    ipcMain.handle(CONTACT_EVENTS.GET_ALL, async (event, { user_id, org_id }) => {
+      try {
+        if (!user_id) {
+          throw new Error('User ID is required to get contacts');
+        }
+        if (!org_id) {
+          throw new Error('Organization ID is required to get contacts');
+        }
+        
+        logger.info('Fetching all contacts for', { user_id, org_id });
+        const result = await contactService.getContacts({ user_id, org_id });
+        return result.contacts;
+      } catch (error) {
+        logger.error(`Error fetching contacts for user ${user_id}, org ${org_id}:`, error);
+        throw new Error(`Failed to fetch contacts: ${error.message}`);
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.GET_ALL);
 
-module.exports = {
-  registerContactHandlers
-}; 
+    // Get contact by ID
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_ID, async (event, id) => {
+      try {
+        if (!id) {
+          throw new Error('Contact ID is required');
+        }
+        
+        logger.info('Fetching contact by ID:', id);
+        const contact = await contactService.getContactById(id);
+        return contact;
+      } catch (error) {
+        logger.error('Error fetching contact by ID:', error);
+        throw error;
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.GET_BY_ID);
+
+    // Get contacts by user ID
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_USER, async (event, userId) => {
+      try {
+        if (!userId) {
+          throw new Error('User ID is required');
+        }
+        
+        logger.info('Fetching contacts for user:', userId);
+        const contacts = await contactService.getContactsByUser(userId);
+        return contacts;
+      } catch (error) {
+        logger.error('Error fetching contacts by user:', error);
+        throw error;
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.GET_BY_USER);
+
+    // Get contacts by organization ID
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_ORG, async (event, orgId) => {
+      try {
+        if (!orgId) {
+          throw new Error('Organization ID is required');
+        }
+        
+        logger.info('Fetching contacts for organization:', orgId);
+        const contacts = await contactService.getContactsByOrg(orgId);
+        return contacts;
+      } catch (error) {
+        logger.error('Error fetching contacts by organization:', error);
+        throw error;
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.GET_BY_ORG);
+
+    // Search contacts
+    ipcMain.handle(CONTACT_EVENTS.SEARCH, async (event, query) => {
+      try {
+        if (!query) {
+          throw new Error('Search query is required');
+        }
+        
+        logger.info('Searching contacts:', query);
+        const contacts = await contactService.searchContacts(query);
+        return contacts;
+      } catch (error) {
+        logger.error('Error searching contacts:', error);
+        throw error;
+      }
+    });
+    registeredEvents.push(CONTACT_EVENTS.SEARCH);
+
+    logger.info('Contact handlers registered successfully');
+    return registeredEvents;
+    
+  } catch (error) {
+    logger.error('Error registering contact handlers:', error);
+    
+    // Clean up any registered handlers
+    registeredEvents.forEach(eventName => {
+      try {
+        ipcMain.removeHandler(eventName);
+        logger.info(`Removed handler for event: ${eventName}`);
+      } catch (cleanupError) {
+        logger.error(`Error removing handler for ${eventName}:`, cleanupError);
+      }
+    });
+    
+    throw error;
+  }
+} 

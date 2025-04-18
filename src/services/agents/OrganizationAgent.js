@@ -461,4 +461,4 @@ Return only the JSON object without additional text.
   }
 }
 
-module.exports = OrganizationAgent; 
+export default OrganizationAgent; 

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FaSave, FaCog, FaCloudUploadAlt, FaRobot, FaBell, FaPalette } from 'react-icons/fa';
 import '../styles/Settings.css';
 
-const Settings = () => {
+const Settings = ({ darkMode, setDarkMode }) => {
   const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -29,14 +29,22 @@ const Settings = () => {
 
     const loadLocalModels = async () => {
       try {
+        if (!window.api.getAvailableLocalModels) {
+          console.warn('Local AI models feature not available');
+          setLocalModels([]);
+          return;
+        }
+        
         const result = await window.api.getAvailableLocalModels();
-        if (result.success) {
+        if (result?.success) {
           setLocalModels(result.data || []);
         } else {
-          console.error('Failed to load local models:', result.message);
+          console.error('Failed to load local models:', result?.message || 'Unknown error');
+          setLocalModels([]);
         }
       } catch (error) {
         console.error('Error loading local models:', error);
+        setLocalModels([]);
       }
     };
 
@@ -46,6 +54,13 @@ const Settings = () => {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    if (name === 'theme') {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = value === 'dark' || (value === 'system' && prefersDark);
+      setDarkMode(isDark);
+      document.documentElement.classList.toggle('dark-mode', isDark);
+      localStorage.setItem('theme', value);
+    }
     setSettings(prevSettings => ({
       ...prevSettings,
       [name]: type === 'checkbox' ? checked : value
@@ -76,15 +91,21 @@ const Settings = () => {
 
   const handleChangeModel = async (modelId) => {
     try {
+      if (!window.api.changeLocalModel) {
+        console.warn('Local AI models feature not available');
+        setSaveMessage({ type: 'error', text: 'Local AI models feature not available' });
+        return;
+      }
+      
       const result = await window.api.changeLocalModel(modelId);
-      if (result.success) {
+      if (result?.success) {
         setSettings(prevSettings => ({
           ...prevSettings,
           preferredLocalModel: modelId
         }));
         setSaveMessage({ type: 'success', text: 'Model changed successfully!' });
       } else {
-        setSaveMessage({ type: 'error', text: `Failed to change model: ${result.message}` });
+        setSaveMessage({ type: 'error', text: `Failed to change model: ${result?.message || 'Unknown error'}` });
       }
       
       setTimeout(() => {
@@ -102,11 +123,17 @@ const Settings = () => {
     }
     
     try {
+      if (!window.api.clearModelCache) {
+        console.warn('Model cache clearing not available');
+        setSaveMessage({ type: 'error', text: 'Model cache clearing not available' });
+        return;
+      }
+      
       const result = await window.api.clearModelCache();
-      if (result.success) {
+      if (result?.success) {
         setSaveMessage({ type: 'success', text: 'Model cache cleared successfully!' });
       } else {
-        setSaveMessage({ type: 'error', text: `Failed to clear model cache: ${result.message}` });
+        setSaveMessage({ type: 'error', text: `Failed to clear model cache: ${result?.message || 'Unknown error'}` });
       }
       
       setTimeout(() => {
@@ -458,7 +485,7 @@ const Settings = () => {
               <select 
                 id="theme"
                 name="theme"
-                value={settings.theme || 'light'}
+                value={localStorage.getItem('theme') || 'system'}
                 onChange={handleChange}
                 className="form-control"
               >

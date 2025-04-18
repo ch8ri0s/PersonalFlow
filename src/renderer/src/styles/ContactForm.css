@@ -1,0 +1,431 @@
+.contact-form-container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.contact-form {
+  background-color: #fff;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  margin-bottom: 2rem;
+}
+
+.form-section {
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.form-section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.form-section h3 {
+  color: #1a1a1a;
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-bottom: 1.5rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.form-group.full-width {
+  grid-column: span 2;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  color: #4a5568;
+  font-size: 0.9375rem;
+}
+
+.required {
+  color: #e53e3e;
+  margin-left: 0.25rem;
+}
+
+.input-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-icon i {
+  position: absolute;
+  left: 1rem;
+  color: #718096;
+  font-size: 1rem;
+}
+
+.input-with-icon input {
+  padding-left: 2.75rem !important;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 1rem;
+  transition: all 0.2s ease;
+  background-color: #fff;
+  color: #2d3748;
+}
+
+.form-group input::placeholder,
+.form-group textarea::placeholder {
+  color: #a0aec0;
+}
+
+.form-group input:hover,
+.form-group textarea:hover,
+.form-group select:hover {
+  border-color: #cbd5e0;
+}
+
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus {
+  border-color: #4a6cf7;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(74, 108, 247, 0.15);
+}
+
+.form-group input.error,
+.form-group textarea.error,
+.form-group select.error {
+  border-color: #e53e3e;
+  background-color: #fff5f5;
+}
+
+.form-group input.error:focus,
+.form-group textarea.error:focus,
+.form-group select.error:focus {
+  box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.15);
+}
+
+.error-message {
+  color: #e53e3e;
+  font-size: 0.875rem;
+  margin-top: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.error-message::before {
+  content: "⚠️";
+  font-size: 1rem;
+}
+
+.form-status {
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  animation: slideDown 0.3s ease;
+}
+
+.form-status.saving {
+  background-color: #ebf8ff;
+  color: #2b6cb0;
+  border: 1px solid #bee3f8;
+}
+
+.form-status.success {
+  background-color: #f0fff4;
+  color: #2f855a;
+  border: 1px solid #c6f6d5;
+}
+
+.form-status.error {
+  background-color: #fff5f5;
+  color: #c53030;
+  border: 1px solid #fed7d7;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #f0f0f0;
+}
+
+.btn {
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 120px;
+}
+
+.btn-primary {
+  background-color: #4a6cf7;
+  color: white;
+  border: none;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #3a5ce5;
+  transform: translateY(-1px);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-secondary {
+  background-color: #f7fafc;
+  color: #4a5568;
+  border: 1px solid #e2e8f0;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #edf2f7;
+  border-color: #cbd5e0;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn.loading {
+  position: relative;
+  cursor: wait;
+}
+
+.spinner {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .contact-form {
+    padding: 1.5rem;
+  }
+  
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  
+  .form-group.full-width {
+    grid-column: auto;
+  }
+  
+  .form-actions {
+    flex-direction: column-reverse;
+    gap: 0.75rem;
+  }
+  
+  .btn {
+    width: 100%;
+  }
+}
+
+/* Dark mode support */
+:root.dark-mode .contact-form-container {
+  background-color: var(--bg-secondary);
+}
+
+:root.dark-mode .contact-form {
+  background-color: var(--bg-primary);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+}
+
+:root.dark-mode .form-section {
+  border-bottom-color: var(--border-color);
+}
+
+:root.dark-mode .form-section h3 {
+  color: var(--text-primary);
+}
+
+:root.dark-mode .form-group label {
+  color: var(--text-secondary);
+}
+
+:root.dark-mode .input-with-icon i {
+  color: var(--text-muted);
+}
+
+:root.dark-mode .form-group input,
+:root.dark-mode .form-group textarea,
+:root.dark-mode .form-group select {
+  background-color: var(--bg-tertiary);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+:root.dark-mode .form-group input::placeholder,
+:root.dark-mode .form-group textarea::placeholder {
+  color: var(--text-muted);
+}
+
+:root.dark-mode .form-group input:hover,
+:root.dark-mode .form-group textarea:hover,
+:root.dark-mode .form-group select:hover {
+  border-color: var(--primary-color);
+}
+
+:root.dark-mode .form-group input:focus,
+:root.dark-mode .form-group textarea:focus,
+:root.dark-mode .form-group select:focus {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+}
+
+:root.dark-mode .form-group input:disabled,
+:root.dark-mode .form-group textarea:disabled,
+:root.dark-mode .form-group select:disabled {
+  background-color: var(--bg-secondary);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+:root.dark-mode .btn-secondary {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+:root.dark-mode .btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-secondary);
+  border-color: var(--border-color);
+}
+
+:root.dark-mode .form-status,
+.dark .form-status,
+.form-status.dark {
+  background-color: #1f2937;
+  border-width: 2px;
+}
+
+:root.dark-mode .form-status.saving,
+.dark .form-status.saving,
+.form-status.dark.saving {
+  background-color: #172554;
+  color: #93c5fd;
+  border-color: #1d4ed8;
+}
+
+:root.dark-mode .form-status.success,
+.dark .form-status.success,
+.form-status.dark.success {
+  background-color: #14532d;
+  color: #86efac;
+  border-color: #15803d;
+}
+
+:root.dark-mode .form-status.error,
+.dark .form-status.error,
+.form-status.dark.error {
+  background-color: #7f1d1d;
+  color: #fca5a5;
+  border-color: #b91c1c;
+}
+
+:root.dark-mode .btn-primary,
+.dark .btn-primary,
+.btn-primary.dark {
+  background-color: #3b82f6;
+}
+
+:root.dark-mode .btn-primary:hover:not(:disabled),
+.dark .btn-primary:hover:not(:disabled),
+.btn-primary.dark:hover:not(:disabled) {
+  background-color: #2563eb;
+}
+
+:root.dark-mode .btn-primary:active:not(:disabled),
+.dark .btn-primary:active:not(:disabled),
+.btn-primary.dark:active:not(:disabled) {
+  background-color: #1d4ed8;
+}
+
+:root.dark-mode .btn:disabled,
+.dark .btn:disabled,
+.btn.dark:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+:root.dark-mode .form-actions,
+.dark .form-actions,
+.form-actions.dark {
+  border-top-color: #374151;
+}
+
+:root.dark-mode .spinner,
+.dark .spinner,
+.spinner.dark {
+  border-color: rgba(255, 255, 255, 0.2);
+  border-top-color: #fff;
+}
+
+/* Keep the media query as a fallback for system preference */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    /* All dark mode styles */
+    & .contact-form-container {
+      background-color: #111827;
+    }
+
+    & .contact-form {
+      background-color: #1f2937;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+    }
+    
+    /* ... rest of the dark mode styles ... */
+  }
+} 

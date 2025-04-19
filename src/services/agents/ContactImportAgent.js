@@ -6,7 +6,8 @@
 import { promises as fs } from 'fs';
 import { join, extname } from 'path';
 import { parse as csvParse } from 'csv-parse/sync';
-import * as vcf from 'vcf';
+import ContactService from '../ContactService.js';
+import vCardParser from 'vcard-parser';
 import { logger } from '../../utils/logger.js';
 import DatabaseService from '../DatabaseService.js';
 
@@ -138,7 +139,7 @@ class ContactImportAgent {
       for (let i = 0; i < vcards.length; i++) {
         try {
           const vcardStr = vcards[i];
-          const vcard = new vcf.VCard().parse(vcardStr);
+          const vcard = new vCardParser.VCard().parse(vcardStr);
           
           // Extract name parts
           const name = vcard.get('n');

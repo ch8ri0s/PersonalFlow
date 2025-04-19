@@ -1,47 +1,126 @@
+import { defineConfig } from 'electron-vite'
+import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
-import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin({
-      exclude: ['node-fetch']
-    })],
     build: {
-      outDir: 'dist/main',
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main.js')
         },
-        external: ['electron'],
         output: {
-          format: 'cjs'
-        }
-      }
+          format: 'cjs',
+          entryFileNames: 'index.cjs',
+          chunkFileNames: '[name]-[hash].cjs',
+          inlineDynamicImports: false,
+        },
+        // IMPORTANT: This list must be manually maintained.
+        // When adding new native modules or Node.js built-in modules to the project,
+        // make sure to add them to this list of externals to prevent bundling issues.
+        external: [
+          'electron',
+          'better-sqlite3', // Native module
+          'fsevents',
+          // Node.js built-in modules
+          'path',
+          'url',
+          'fs',
+          'crypto',
+          'os',
+          'child_process',
+          'events',
+          'util',
+          'stream',
+          'http',
+          'https',
+          'zlib',
+          'assert',
+          'dns',
+          'net',
+          'tls',
+          'http2',
+          'perf_hooks',
+          'querystring',
+          'buffer',
+          /node:/,  // Any Node.js internal modules
+          /^electron(\/.+)?$/,  // Electron and its modules
+          /\.(node|dll)$/i,  // Native modules
+        ],
+      },
+      outDir: 'dist-electron/main',
+      sourcemap: process.env.NODE_ENV !== 'production',
+      minify: process.env.NODE_ENV === 'production',
     }
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
     build: {
-      outDir: 'dist/preload',
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/preload.js')
         },
-        external: ['electron']
-      }
+        output: {
+          format: 'cjs',
+          entryFileNames: 'preload.cjs'
+        },
+        // IMPORTANT: This list must be manually maintained.
+        // When adding new native modules or Node.js built-in modules to the project,
+        // make sure to add them to this list of externals to prevent bundling issues.
+        // This should be kept in sync with the main process externals list above.
+        external: [
+          'electron',
+          // Node.js built-in modules
+          'path',
+          'url',
+          'fs',
+          'os',
+          'crypto',
+          'child_process',
+          'events',
+          'util',
+          'stream',
+          'http',
+          'https',
+          'zlib',
+          'assert',
+          'dns',
+          'net',
+          'tls',
+          'http2',
+          'perf_hooks',
+          'querystring',
+          'buffer',
+          /node:/,  // Any Node.js internal modules
+          /^electron(\/.+)?$/,  // Electron and its modules
+          /\.(node|dll)$/i,  // Native modules
+        ],
+      },
+      outDir: 'dist-electron/preload',
+      sourcemap: false,
+      minify: process.env.NODE_ENV === 'production',
     }
   },
   renderer: {
-    root: resolve(__dirname, 'src/renderer'),
-    plugins: [vue()],
+    root: 'src/renderer',
+    plugins: [react()],
     build: {
-      outDir: 'dist/renderer',
-      rollupOptions: {
-        input: {
-          index: resolve(__dirname, 'src/renderer/index.html')
-        }
+      outDir: resolve(__dirname, 'dist'),
+      emptyOutDir: true,
+      sourcemap: process.env.NODE_ENV !== 'production',
+      base: './'
+    },
+    resolve: {
+      alias: {
+        '@': resolve(__dirname, 'src/renderer/src'),
       }
+    },
+    server: {
+      port: 3002,
+      strictPort: true,
+      host: true
+    },
+    optimizeDeps: {
+      exclude: ['electron', 'better-sqlite3']
     }
   }
 }); 

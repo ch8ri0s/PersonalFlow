@@ -82,4 +82,8 @@ Desktop.ini
 documentation.zip
 
 # Temporary files
-tmp/ 
+tmp/ /release/
+/dist-electron*/
+/dist-minimal/
+/userData/
+/src/renderer/dist-electron/

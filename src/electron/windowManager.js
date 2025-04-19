@@ -9,7 +9,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
+const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
 const MAX_RETRIES = 5;
 const RETRY_DELAY = 1000;
 
@@ -36,9 +36,15 @@ export function createWindow() {
   const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
   if (isDev) {
-    preloadPath = join(process.cwd(), 'dist', 'preload', 'index.mjs');
+    // Check if we're using dev-specific directories
+    const devAppDir = process.env.ELECTRON_DEV_APP_DIR;
+    if (devAppDir) {
+      preloadPath = join(devAppDir, 'preload', 'preload.cjs');
+    } else {
+      preloadPath = join(process.cwd(), 'dist-electron', 'preload', 'preload.cjs');
+    }
   } else {
-    preloadPath = join(__dirname, '..', 'preload', 'index.mjs');
+    preloadPath = join(__dirname, '..', 'preload', 'preload.cjs');
   }
   
   logger.info(`Using preload script at: ${preloadPath}`);
@@ -117,9 +123,14 @@ export function createWindow() {
 /**
  * Loads the content for the main window with retry logic.
  * @param {BrowserWindow} window - The main window instance.
+ * @description This function should ONLY be called in development mode.
+ * In production, window loading is handled directly in createWindow() via loadFile().
  */
 export async function loadMainWindowContent(window) {
-  const urlToLoad = VITE_DEV_SERVER_URL || `file://${join(app.getAppPath(), 'dist/renderer/index.html')}`;
+  // Choose dev server in development, or load static files in production
+  const urlToLoad = isDev
+    ? VITE_DEV_SERVER_URL
+    : `file://${join(app.getAppPath(), 'dist/renderer/index.html')}`;
   logger.info(`Attempting to load URL: ${urlToLoad}`);
   try {
     await loadWithRetry(window, urlToLoad);
@@ -206,4 +217,11 @@ export function closeAllWindows() {
   BrowserWindow.getAllWindows().forEach(window => window.close());
   mainWindow = null; 
   logger.info('All windows closed.');
-} 
+}
+
+// Set up enhanced error handling
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught Exception:', error);
+  console.error('Stack:', error.stack);
+  showErrorDialog('Uncaught Exception', `${error.message}\n\nStack: ${error.stack}`);
+}); 

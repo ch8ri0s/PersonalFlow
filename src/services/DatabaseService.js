@@ -74,7 +74,7 @@ export default class DatabaseService {
    * @param {Object} options - Initialization options
    * @returns {Promise<boolean>} - True if initialization was successful
    */
-  initialize(options = {}) {
+  async initialize(options = {}) {
     if (this.initialized) return true;
     if (this.initializing) return false;
     
@@ -210,10 +210,11 @@ export default class DatabaseService {
         verbose: process.env.NODE_ENV === 'development' ? logger.debug : null, // Log statements in dev
         timeout: 10000 // 10 seconds timeout for acquiring locks
       };
+      logger.info(`*** DatabaseService: About to call 'new Database(${this.dbPath})' ***`);
       this.db = new Database(this.dbPath, options);
+      logger.info("*** DatabaseService: 'new Database()' call completed. ***");
       this.db.pragma('journal_mode = WAL'); // Recommended for better-sqlite3
       this.connectionState = DatabaseService.CONNECTION_STATES.CONNECTED;
-      logger.info('Successfully connected to database');
       this.connectionAttempts = 0; // Reset attempts on success
     } catch (error) {
       logger.error(`Database connection failed: ${error.message}`);
@@ -813,4 +814,5 @@ export default class DatabaseService {
     this.closeSync();
   }
 } 
+module.exports = DatabaseService; 
 module.exports = DatabaseService; 

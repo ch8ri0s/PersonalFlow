@@ -6,7 +6,7 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createWindow, ensureWindow, showErrorDialog, getMainWindow, closeAllWindows, loadMainWindowContent } from './electron/windowManager.js';
-import { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate, setupAppLifecycle, setupAppEvents } from './electron/appSetup.js';
+import { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate } from './electron/appSetup.js';
 import { initializeServices, shutdownServices, getServices } from './electron/serviceManager.js';
 import { registerAllHandlers } from './electron/handlers/indexHandlers.js';
 import { logger } from './utils/logger.js';
@@ -59,13 +59,24 @@ app.whenReady().then(async () => {
     logger.info('Directories initialized successfully');
 
     // Initialize services (database, contacts, settings, etc.) BEFORE creating the window
-    logger.info('Initializing services...');
-    const servicesInitialized = await initializeServices();
+    let servicesInitialized = false;
+    try {
+      logger.info('Attempting to initialize services...');
+      servicesInitialized = await initializeServices();
+      if (!servicesInitialized) {
+        logger.warn('initializeServices returned false.');
+      } else {
+        logger.info('initializeServices call completed successfully.');
+      }
+    } catch (serviceError) {
+      logger.error('*** IMMEDIATE ERROR DURING initializeServices ***:', serviceError);
+      // Re-throw the error to be caught by the outer handler, or handle directly
+      throw new Error(`Service initialization failed: ${serviceError.message}`);
+    }
     
     if (!servicesInitialized) {
       throw new Error('Failed to initialize services');
     }
-    logger.info('All services initialized successfully');
     
     // Get initialized services
     const services = getServices();
@@ -94,10 +105,13 @@ app.whenReady().then(async () => {
     const registeredHandlers = ipcMain.eventNames();
     logger.info('Registered IPC handlers:', registeredHandlers.join(', ')); 
     
-    // Load the content AFTER handlers are registered
-    logger.info('Loading main window content...');
-    await loadMainWindowContent(mainWindow);
-    logger.info('Main window content loaded.');
+    // Only load content in dev mode here, as production loading is handled in createWindow()
+    if (isDev) {
+      // Load the content AFTER handlers are registered
+      logger.info('Loading main window content...');
+      await loadMainWindowContent(mainWindow);
+      logger.info('Main window content loaded.');
+    }
     
     logger.info('Application initialization completed successfully');
   } catch (error) {

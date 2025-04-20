@@ -1,0 +1,172 @@
+import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+
+// Define types for our API methods
+interface ContactAPI {
+  getContacts: () => Promise<any[]>;
+  getContactById: (id: string) => Promise<any>;
+  createContact: (contactData: any) => Promise<any>;
+  updateContact: (contactData: any) => Promise<any>;
+  deleteContact: (id: string) => Promise<boolean>;
+}
+
+interface NotesAPI {
+  getNotesByContactId: (contactId: string) => Promise<any[]>;
+  saveNote: (note: any) => Promise<any>;
+}
+
+interface RemindersAPI {
+  getUpcomingReminders: () => Promise<any[]>;
+  getReminderById: (id: string) => Promise<any>;
+  getRemindersByContactId: (contactId: string) => Promise<any[]>;
+  saveReminder: (reminder: any) => Promise<any>;
+}
+
+interface OrganizationAPI {
+  getOrganizations: () => Promise<any[]>;
+  getOrganizationById: (id: string) => Promise<any>;
+  createOrganization: (orgData: any) => Promise<any>;
+  updateOrganization: (id: string, orgData: any) => Promise<any>;
+  deleteOrganization: (id: string) => Promise<boolean>;
+}
+
+interface AIAPI {
+  generateOutreachTemplate: (contactId: string, purpose: string) => Promise<string>;
+  summarizeNotes: (contactId: string) => Promise<string>;
+  getAvailableLocalModels: () => Promise<any[]>;
+  changeLocalModel: (modelId: string) => Promise<boolean>;
+  clearModelCache: () => Promise<boolean>;
+}
+
+interface SettingsAPI {
+  getSettings: () => Promise<any>;
+  saveSettings: (settings: any) => Promise<boolean>;
+}
+
+interface SyncAPI {
+  startSync: () => Promise<boolean>;
+  getSyncStatus: () => Promise<any>;
+}
+
+interface UserAPI {
+  getCurrentUser: () => Promise<any>;
+  updateUserProfile: (profileData: any) => Promise<boolean>;
+  getOnboardingStatus: () => Promise<any>;
+  updateOnboardingStatus: (step: string, completed: boolean) => Promise<boolean>;
+}
+
+interface UtilityAPI {
+  resetDatabase: (options: any) => Promise<boolean>;
+}
+
+interface EventAPI {
+  on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
+}
+
+interface AppInfoAPI {
+  appVersion: string;
+  isDev: boolean;
+}
+
+// Combine all API interfaces
+interface ElectronAPI extends 
+  ContactAPI, 
+  NotesAPI,
+  RemindersAPI,
+  OrganizationAPI,
+  AIAPI,
+  SettingsAPI,
+  SyncAPI,
+  UserAPI,
+  UtilityAPI,
+  EventAPI,
+  AppInfoAPI {}
+
+// Declare the API in the window object for TypeScript
+declare global {
+  interface Window {
+    api: ElectronAPI;
+  }
+}
+
+// Expose IPC functions to the renderer process
+contextBridge.exposeInMainWorld('api', {
+  // Contact management
+  getContacts: () => ipcRenderer.invoke('contact:getAll'),
+  getContactById: (id: string) => ipcRenderer.invoke('contact:getById', id),
+  createContact: (contactData: any) => ipcRenderer.invoke('contact:create', contactData),
+  updateContact: (contactData: any) => ipcRenderer.invoke('contact:update', contactData),
+  deleteContact: (id: string) => ipcRenderer.invoke('contact:delete', id),
+  
+  // Notes
+  getNotesByContactId: (contactId: string) => ipcRenderer.invoke('get-notes-by-contact-id', contactId),
+  saveNote: (note: any) => ipcRenderer.invoke('save-note', note),
+  
+  // Reminders
+  getUpcomingReminders: () => ipcRenderer.invoke('get-upcoming-reminders'),
+  getReminderById: (id: string) => ipcRenderer.invoke('get-reminder-by-id', id),
+  getRemindersByContactId: (contactId: string) => ipcRenderer.invoke('get-reminders-by-contact-id', contactId),
+  saveReminder: (reminder: any) => ipcRenderer.invoke('save-reminder', reminder),
+  
+  // Organization Management
+  getOrganizations: () => ipcRenderer.invoke('organization:getAll'),
+  getOrganizationById: (id: string) => ipcRenderer.invoke('organization:getById', id),
+  createOrganization: (orgData: any) => ipcRenderer.invoke('organization:create', orgData),
+  updateOrganization: (id: string, orgData: any) => ipcRenderer.invoke('organization:update', id, orgData),
+  deleteOrganization: (id: string) => ipcRenderer.invoke('organization:delete', id),
+  
+  // AI features
+  generateOutreachTemplate: (contactId: string, purpose: string) => 
+    ipcRenderer.invoke('generate-outreach-template', contactId, purpose),
+  summarizeNotes: (contactId: string) => ipcRenderer.invoke('summarize-notes', contactId),
+  
+  // Local AI models
+  getAvailableLocalModels: () => ipcRenderer.invoke('get-available-local-models'),
+  changeLocalModel: (modelId: string) => ipcRenderer.invoke('change-local-model', modelId),
+  clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
+  
+  // Settings
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  saveSettings: (settings: any) => ipcRenderer.invoke('save-settings', settings),
+  
+  // Sync
+  startSync: () => ipcRenderer.invoke('start-sync'),
+  getSyncStatus: () => ipcRenderer.invoke('get-sync-status'),
+  
+  // User profile
+  getCurrentUser: () => ipcRenderer.invoke('get-current-user'),
+  updateUserProfile: (profileData: any) => ipcRenderer.invoke('update-user-profile', profileData),
+  getOnboardingStatus: () => ipcRenderer.invoke('get-onboarding-status'),
+  updateOnboardingStatus: (step: string, completed: boolean) => 
+    ipcRenderer.invoke('update-onboarding-status', step, completed),
+  
+  // Event listeners
+  on: (channel: string, callback: (...args: any[]) => void) => {
+    const validChannels = [
+      'sync-status-change', 
+      'reminder-notification', 
+      'export-complete', 
+      'import-progress',
+      'enrich-progress',
+      'org-progress',
+      'services-init-failed'
+    ];
+    
+    if (validChannels.includes(channel)) {
+      // Deliberately strip event as it includes `sender` 
+      const subscription = (_event: IpcRendererEvent, ...args: any[]) => callback(...args);
+      ipcRenderer.on(channel, subscription);
+      return () => {
+        ipcRenderer.removeListener(channel, subscription);
+      };
+    }
+    
+    return null;
+  },
+  
+  // Utilities
+  resetDatabase: (options: any) => ipcRenderer.invoke('reset-database', options),
+  
+  // App information
+  appVersion: process.env.npm_package_version || '0.1.0',
+  isDev: process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true'
+}); 

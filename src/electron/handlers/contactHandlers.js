@@ -2,7 +2,7 @@
  * Contact management IPC handlers
  * Handles all IPC requests related to contacts, notes, and reminders
  */
-import { logger } from '../../utils/logger.js';
+import { logger } from '../../utils/logger.ts';
 
 const CONTACT_EVENTS = {
   CREATE: 'contact:create',

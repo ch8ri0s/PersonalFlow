@@ -9,20 +9,40 @@
  * Run with: npm run db:check
  */
 
-const fs = require('fs');
-const path = require('path');
-const logger = require('./logger');
+import fs from 'fs';
+import path from 'path';
+import { logger } from './logger';
+import type { DatabaseService } from '../types/services';
+
+// Define the validation result interface
+interface ValidationResult {
+  valid: boolean;
+  issues: string[];
+  warnings: string[];
+}
+
+// Define minimal schema validator interface
+interface SchemaValidator {
+  validate(strict: boolean): Promise<ValidationResult>;
+}
+
+// Define App type to match Electron.App's getPath but accept string
+interface AppLike {
+  getPath(name: string): string;
+}
 
 // Handle running outside of Electron
-let app;
+let app: AppLike;
+
 try {
   // Try to load electron directly
-  const { app: electronApp } = require('electron');
-  app = electronApp;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const electron = require('electron');
+  app = electron.app;
 } catch (error) {
   // Create mock app for running in Node.js environment
   app = {
-    getPath: (name) => {
+    getPath: (name: string): string => {
       if (name === 'userData') {
         return path.join(process.cwd(), 'userData');
       }
@@ -33,14 +53,10 @@ try {
   console.log('Running in Node.js environment with mock Electron app');
 }
 
-// After app is initialized, load the database service
-const DatabaseService = require('../services/DatabaseService');
-const SchemaValidator = require('./schemaValidator');
-
 /**
  * Main function to check and fix database issues
  */
-async function checkAndFixDatabase() {
+async function checkAndFixDatabase(): Promise<boolean> {
   logger.info('Starting database check and fix process');
 
   try {
@@ -60,8 +76,36 @@ async function checkAndFixDatabase() {
     // Display current database status
     displayDatabaseStatus(dbPath);
     
-    // Create database service instance
-    const db = DatabaseService.getInstance(dbPath, encryptionKeyPath);
+    // Dynamically import modules (to avoid issues when running outside of Electron)
+    let db: DatabaseService;
+    let validator: SchemaValidator;
+    
+    try {
+      // Import the database service module
+      const databaseModule = await import('../services/DatabaseService');
+      // The getInstance method might be a default export or a named export
+      const getInstance = databaseModule.getInstance || databaseModule.default?.getInstance;
+      
+      if (!getInstance) {
+        throw new Error('getInstance method not found in DatabaseService module');
+      }
+      
+      db = getInstance(dbPath, encryptionKeyPath);
+      
+      // Import the schema validator module
+      const validatorModule = await import('./schemaValidator');
+      const ValidatorClass = validatorModule.SchemaValidator || validatorModule.default?.SchemaValidator;
+      
+      if (!ValidatorClass) {
+        throw new Error('SchemaValidator class not found in schemaValidator module');
+      }
+      
+      validator = new ValidatorClass(db);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to import required modules', { error: errorMessage });
+      return false;
+    }
     
     // Initialize database
     logger.info('Initializing database service...');
@@ -69,7 +113,6 @@ async function checkAndFixDatabase() {
     
     // Validate schema
     logger.info('Validating database schema...');
-    const validator = new SchemaValidator(db);
     
     // First check in non-strict mode to get details
     const validationResult = await validator.validate(false);
@@ -98,12 +141,13 @@ async function checkAndFixDatabase() {
     }
     
     // Clean up
-    await db.close();
+    await db.shutdown();
     logger.info('Database check and fix completed');
     
     return true;
   } catch (error) {
-    logger.error('Error during database check and fix:', error);
+    const err = error instanceof Error ? error : new Error(String(error));
+    logger.error('Error during database check and fix', { error: err.message });
     return false;
   }
 }
@@ -111,7 +155,7 @@ async function checkAndFixDatabase() {
 /**
  * Display current database status
  */
-function displayDatabaseStatus(dbPath) {
+function displayDatabaseStatus(dbPath: string): void {
   try {
     // Check if database file exists
     if (fs.existsSync(dbPath)) {
@@ -163,14 +207,15 @@ function displayDatabaseStatus(dbPath) {
       logger.info(`Database directory permissions: ${dirPermissionsDesc}`);
     }
   } catch (error) {
-    logger.error('Error checking database status:', error);
+    const err = error instanceof Error ? error : new Error(String(error));
+    logger.error('Error checking database status', { error: err.message });
   }
 }
 
 /**
  * Fix schema issues in the database
  */
-async function fixSchemaIssues(db, validationResult) {
+async function fixSchemaIssues(db: DatabaseService, validationResult: ValidationResult): Promise<boolean> {
   try {
     // Get list of missing/invalid tables
     const tableIssues = validationResult.issues
@@ -180,7 +225,7 @@ async function fixSchemaIssues(db, validationResult) {
         const match = issue.match(/Table (\w+)/);
         return match ? match[1] : null;
       })
-      .filter(Boolean);
+      .filter(Boolean) as string[];
     
     // Recreate missing tables
     for (const table of tableIssues) {
@@ -189,7 +234,7 @@ async function fixSchemaIssues(db, validationResult) {
       // Use the schema initialization code in DatabaseService
       switch (table) {
         case 'settings':
-          await db.dbRun(`
+          await db.executeQuery(`
             CREATE TABLE IF NOT EXISTS settings (
               key TEXT PRIMARY KEY,
               value TEXT,
@@ -201,7 +246,7 @@ async function fixSchemaIssues(db, validationResult) {
           break;
           
         case 'contacts':
-          await db.dbRun(`
+          await db.executeQuery(`
             CREATE TABLE IF NOT EXISTS contacts (
               id TEXT PRIMARY KEY,
               first_name TEXT,
@@ -221,7 +266,7 @@ async function fixSchemaIssues(db, validationResult) {
           break;
           
         case 'reminders':
-          await db.dbRun(`
+          await db.executeQuery(`
             CREATE TABLE IF NOT EXISTS reminders (
               id TEXT PRIMARY KEY,
               contact_id TEXT,
@@ -237,7 +282,7 @@ async function fixSchemaIssues(db, validationResult) {
           break;
           
         case 'notes':
-          await db.dbRun(`
+          await db.executeQuery(`
             CREATE TABLE IF NOT EXISTS notes (
               id TEXT PRIMARY KEY,
               contact_id TEXT,
@@ -250,7 +295,7 @@ async function fixSchemaIssues(db, validationResult) {
           break;
           
         case 'attachments':
-          await db.dbRun(`
+          await db.executeQuery(`
             CREATE TABLE IF NOT EXISTS attachments (
               id TEXT PRIMARY KEY,
               contact_id TEXT,
@@ -281,7 +326,8 @@ async function fixSchemaIssues(db, validationResult) {
     
     return true;
   } catch (error) {
-    logger.error('Error fixing schema issues:', error);
+    const err = error instanceof Error ? error : new Error(String(error));
+    logger.error('Error fixing schema issues', { error: err.message });
     return false;
   }
 }
@@ -289,7 +335,7 @@ async function fixSchemaIssues(db, validationResult) {
 /**
  * Format file size in human-readable format
  */
-function formatFileSize(bytes) {
+function formatFileSize(bytes: number): string {
   if (bytes < 1024) {
     return bytes + ' bytes';
   } else if (bytes < 1024 * 1024) {
@@ -306,9 +352,10 @@ if (require.main === module) {
       process.exit(success ? 0 : 1);
     })
     .catch(error => {
-      logger.error('Unhandled error in database check and fix:', error);
+      const err = error instanceof Error ? error : new Error(String(error));
+      logger.error('Unhandled error in database check and fix', { error: err.message });
       process.exit(1);
     });
-} else {
-  module.exports = { checkAndFixDatabase };
-} 
+}
+
+export { checkAndFixDatabase }; 

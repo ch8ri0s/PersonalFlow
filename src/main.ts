@@ -2,21 +2,16 @@
  * Main entry point for the Electron application
  * Orchestrates the application startup, window creation, and service initialization
  */
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import { createWindow, ensureWindow, showErrorDialog, getMainWindow, closeAllWindows, loadMainWindowContent } from './electron/windowManager.js';
-import { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate } from './electron/appSetup.js';
-import { initializeServices, shutdownServices, getServices } from './electron/serviceManager.js';
-import { registerAllHandlers } from './electron/handlers/indexHandlers.js';
-import { logger } from './utils/logger.js';
+import { createWindow, ensureWindow, showErrorDialog, getMainWindow, closeAllWindows, loadMainWindowContent } from './electron/windowManager';
+import { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate } from './electron/appSetup';
+import { initializeServices, shutdownServices, getServices } from './electron/serviceManager';
+import { registerAllHandlers } from './electron/handlers/indexHandlers';
+import { logger } from './utils/logger';
+import { Services } from './types/serviceManager';
 
 const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
-const mainFilePath = fileURLToPath(import.meta.url);
-const mainDirPath = path.dirname(mainFilePath);
-
-// Update the Vite dev server URL
-const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
 
 // Export necessary functions for testing
 export const testExports = {
@@ -26,17 +21,17 @@ export const testExports = {
 };
 
 // Set up error handlers for better debugging and stability
-process.on('uncaughtException', (error) => {
-  logger.error('Uncaught Exception:', { error });
+process.on('uncaughtException', (error: Error) => {
+  logger.error('Uncaught Exception:', { error: error.message });
   showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
 });
 
-process.on('unhandledRejection', (reason, promise) => {
+process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
   logger.error('Unhandled Promise Rejection:', { reason });
 });
 
 // Store the main window reference
-let mainWindow = null;
+let mainWindow: BrowserWindow | null = null;
 
 /**
  * Initialize the application when Electron is ready
@@ -68,7 +63,7 @@ app.whenReady().then(async () => {
       } else {
         logger.info('initializeServices call completed successfully.');
       }
-    } catch (serviceError) {
+    } catch (serviceError: any) {
       logger.error('*** IMMEDIATE ERROR DURING initializeServices ***:', serviceError);
       // Re-throw the error to be caught by the outer handler, or handle directly
       throw new Error(`Service initialization failed: ${serviceError.message}`);
@@ -80,8 +75,8 @@ app.whenReady().then(async () => {
     
     // Get initialized services
     const services = getServices();
-    const availableServices = Object.keys(services).filter(key => services[key]);
-    logger.info('Available services:', availableServices.join(', '));
+    const availableServices = Object.keys(services).filter(key => services[key as keyof Services]);
+    logger.info('Available services: ' + availableServices.join(', '));
         
     if (availableServices.length === 0) {
       throw new Error('No services available after initialization');
@@ -96,14 +91,14 @@ app.whenReady().then(async () => {
 
     // Set up IPC handlers AFTER the window exists
     logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(ipcMain, services, mainWindow); 
+    const handlersRegistered = await registerAllHandlers(ipcMain, services as any, mainWindow); 
     if (!handlersRegistered) {
       throw new Error('Failed to register IPC handlers');
     }
     
     // Log registered handlers for debugging
     const registeredHandlers = ipcMain.eventNames();
-    logger.info('Registered IPC handlers:', registeredHandlers.join(', ')); 
+    logger.info('Registered IPC handlers: ' + registeredHandlers.join(', ')); 
     
     // Only load content in dev mode here, as production loading is handled in createWindow()
     if (isDev) {
@@ -114,7 +109,7 @@ app.whenReady().then(async () => {
     }
     
     logger.info('Application initialization completed successfully');
-  } catch (error) {
+  } catch (error: any) {
     logger.error('Critical error during app initialization:', error);
     showErrorDialog(
       'Critical Error', 
@@ -124,7 +119,7 @@ app.whenReady().then(async () => {
     // Try to clean up any partially initialized services
     try {
       await shutdownServices();
-    } catch (shutdownError) {
+    } catch (shutdownError: any) {
       logger.error('Error during service shutdown after initialization failure:', shutdownError);
     }
   }

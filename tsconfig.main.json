@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "outDir": "dist-electron/main",
+    "baseUrl": ".",
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": [
+    "src/main.ts", 
+    "src/electron/**/*",
+    "src/types/**/*",
+    "src/utils/**/*",
+    "src/services/**/*",
+    "*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist*",
+    "dist-electron*",
+    "**/*.test.*",
+    "tests",
+    "src/renderer/**/*"
+  ]
+} 

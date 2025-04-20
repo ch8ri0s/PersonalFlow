@@ -1,0 +1,45 @@
+import { 
+  DatabaseService, 
+  SettingsService, 
+  ContactService, 
+  AIService, 
+  SyncService, 
+  UserService, 
+  OrganizationService 
+} from './services';
+
+/**
+ * Interface defining all available services in the application
+ */
+export interface Services {
+  db: DatabaseService | null;
+  settingsService: SettingsService | null;
+  contactService: ContactService | null;
+  aiService: AIService | null;
+  syncService: SyncService | null;
+  linkedInService: any | null;
+  paymentService: any | null;
+  reportingService: any | null;
+  userService: UserService | null;
+  organizationService: OrganizationService | null;
+  transformersService: any | null;
+  agentManager: any | null;
+}
+
+/**
+ * Interface for TransformersService options
+ */
+export interface TransformersOptions {
+  cacheDir: string;
+  useLocalModels: boolean;
+  modelName: string;
+}
+
+/**
+ * Service initialization status type
+ */
+export interface ServiceInitResult {
+  success: boolean;
+  message: string;
+  service?: string;
+} 

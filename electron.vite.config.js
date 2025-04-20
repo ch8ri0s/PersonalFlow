@@ -7,7 +7,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/main.js')
+          index: resolve(__dirname, 'src/main.ts')
         },
         output: {
           format: 'cjs',
@@ -57,7 +57,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/preload.js')
+          index: resolve(__dirname, process.env.ELECTRON_PRELOAD_TS === '1' ? 'src/preload.ts' : 'src/preload.js')
         },
         output: {
           format: 'cjs',
@@ -102,7 +102,11 @@ export default defineConfig({
   },
   renderer: {
     root: 'src/renderer',
-    plugins: [react()],
+    plugins: [
+      react({
+        include: /\.(tsx|jsx|ts|js)$/
+      })
+    ],
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
@@ -112,11 +116,13 @@ export default defineConfig({
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
-      }
+      },
+      extensions: ['.js', '.jsx', '.ts', '.tsx', '.json']
     },
     server: {
       port: 3002,
-      strictPort: true,
+      // Allow fallback to an available port if the default port is occupied
+      strictPort: false,
       host: true
     },
     optimizeDeps: {

@@ -5,7 +5,15 @@
 
 export const SCHEMA_VERSION = '1.0.0';
 
-export const TABLES = {
+export interface TableDefinitions {
+  [tableName: string]: string;
+}
+
+export interface ViewDefinitions {
+  [viewName: string]: string;
+}
+
+export const TABLES: TableDefinitions = {
   // People (Contacts)
   people: `
     CREATE TABLE IF NOT EXISTS people (
@@ -192,7 +200,7 @@ export const TABLES = {
 };
 
 // Indexes for performance
-export const INDEXES = [
+export const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_people_email ON people(email)',
   'CREATE INDEX IF NOT EXISTS idx_companies_name ON companies(name)',
   'CREATE INDEX IF NOT EXISTS idx_deals_stage ON deals(stage)',
@@ -209,7 +217,7 @@ export const INDEXES = [
 ];
 
 // Views for common queries
-export const VIEWS = {
+export const VIEWS: ViewDefinitions = {
   // View for person details with primary company
   person_details: `
     CREATE VIEW IF NOT EXISTS person_details AS

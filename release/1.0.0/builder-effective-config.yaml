@@ -1,0 +1,21 @@
+directories:
+  output: release/${version}
+  buildResources: assets
+appId: com.personalflow.crm
+productName: PersonalFlow CRM
+mac:
+  category: public.app-category.productivity
+win:
+  target: nsis
+linux:
+  target:
+    - AppImage
+  artifactName: ${productName}-Linux-${version}.${ext}
+files:
+  - filter:
+      - dist-electron/main/**/*
+      - dist-electron/preload/**/*
+      - dist/**/*
+      - node_modules/**/*
+      - package.json
+electronVersion: 27.3.11

@@ -5,17 +5,25 @@
 import { app, BrowserWindow } from 'electron';
 import { join, dirname } from 'path';
 import fs from 'fs';
-import { logger } from '../utils/logger.js';
+import { logger } from '../utils/logger';
 import { fileURLToPath } from 'url';
+import path from 'path';
 
-// Get current directory for ESM
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+// Define paths type
+interface ApplicationPaths {
+  userDataPath: string;
+  dbPath: string;
+  encryptionKeyPath: string;
+  modelsCachePath: string;
+  exportsPath: string;
+  backupsPath: string;
+  logsPath: string;
+}
 
 /**
  * Paths configuration for the application
  */
-export const paths = {
+export const paths: ApplicationPaths = {
   userDataPath: app.getPath('userData'),
   get dbPath() { return join(this.userDataPath, 'database.db'); },
   get encryptionKeyPath() { return join(this.userDataPath, 'encryption.key'); },
@@ -28,19 +36,25 @@ export const paths = {
 /**
  * Setup development environment if needed
  */
-export async function setupDevelopmentEnvironment() {
+export async function setupDevelopmentEnvironment(): Promise<void> {
   const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
   if (!isDev) return;
 
   logger.info('Setting up development environment...');
   try {
+    // Use dynamic import for electron-reload
     const electronReload = await import('electron-reload');
+    // Use the current directory for CommonJS compatibility
+    const __dirname = process.env.NODE_ENV === 'development' 
+      ? process.cwd()
+      : path.resolve(path.dirname(''));
+      
     electronReload.default(__dirname, {
       electron: join(__dirname, '..', '..', 'node_modules', '.bin', 'electron'),
       hardResetMethod: 'exit'
     });
     logger.info('Development hot reload enabled');
-  } catch (err) {
+  } catch (err: any) {
     logger.warn('Failed to set up electron-reload:', err.message);
   }
 }
@@ -49,7 +63,7 @@ export async function setupDevelopmentEnvironment() {
  * Ensure all required directories exist and have proper permissions
  * @returns {boolean} True if all directories are ready, false otherwise
  */
-export function ensureDirectories() {
+export function ensureDirectories(): boolean {
   try {
     const dirsToCheck = [
       paths.userDataPath,
@@ -84,7 +98,7 @@ export function ensureDirectories() {
           try {
             fs.chmodSync(file.path, 0o600); // Secure permissions - user read/write only
             logger.info(`Successfully fixed permissions for ${file.path}`);
-          } catch (chmodError) {
+          } catch (chmodError: any) {
             logger.error(`Failed to fix permissions for ${file.path}: ${chmodError.message}`);
             return false;
           }
@@ -94,7 +108,7 @@ export function ensureDirectories() {
 
     logger.info('All directories and permissions verified successfully');
     return true;
-  } catch (error) {
+  } catch (error: any) {
     logger.error(`Failed to ensure directories: ${error.message}`);
     return false;
   }
@@ -106,7 +120,7 @@ export function ensureDirectories() {
  * @param {number} percent - The progress percentage (0-100)
  * @param {string} message - The progress message
  */
-export function sendProgressUpdate(channel, percent, message) {
+export function sendProgressUpdate(channel: string, percent: number, message: string): void {
   const mainWindow = BrowserWindow.getAllWindows().find(w => !w.isDestroyed());
   
   if (mainWindow && mainWindow.webContents) {

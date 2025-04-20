@@ -3,10 +3,11 @@
  * Handles window creation, management, and UI-related functionality
  */
 import { BrowserWindow, dialog, app } from 'electron';
-import { join } from 'path';
-import { logger } from '../utils/logger.js';
+import { join, dirname } from 'path';
+import { logger } from '../utils/logger';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
+import path from 'path';
 
 const isDev = process.env.NODE_ENV !== 'production';
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
@@ -14,13 +15,13 @@ const MAX_RETRIES = 5;
 const RETRY_DELAY = 1000;
 
 // Keep a global reference of the window object to prevent garbage collection
-let mainWindow = null;
+let mainWindow: BrowserWindow | null = null;
 
 /**
  * Creates the main application window
  * @returns {BrowserWindow} The created window
  */
-export function createWindow() {
+export function createWindow(): BrowserWindow {
   // Check if window already exists
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -32,8 +33,11 @@ export function createWindow() {
   logger.info('Creating main application window...');
   
   // Determine preload script path
-  let preloadPath;
-  const __dirname = fileURLToPath(new URL('.', import.meta.url));
+  let preloadPath: string;
+  // Use __dirname directly for CommonJS compatibility
+  const __dirname = process.env.NODE_ENV === 'development' 
+    ? process.cwd()
+    : path.resolve(path.dirname(''));
 
   if (isDev) {
     // Check if we're using dev-specific directories
@@ -64,7 +68,7 @@ export function createWindow() {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      enableRemoteModule: false,
+      // Remove enableRemoteModule as it's deprecated
       sandbox: false 
     },
     show: false,  // Don't show until content is loaded
@@ -92,8 +96,11 @@ export function createWindow() {
   // Debug events
   mainWindow.webContents.on('dom-ready', () => {
     logger.info('DOM ready event fired');
-    mainWindow.webContents.executeJavaScript('console.log("API object:", window.api); if (window.api) { console.log("API methods:", Object.keys(window.api)); }')
-      .catch(err => logger.error('Error executing JS:', err));
+    // Add null check before using mainWindow
+    if (mainWindow) {
+      mainWindow.webContents.executeJavaScript('console.log("API object:", window.api); if (window.api) { console.log("API methods:", Object.keys(window.api)); }')
+        .catch(err => logger.error('Error executing JS:', err));
+    }
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
@@ -106,7 +113,7 @@ export function createWindow() {
 
   // Show window when content is loaded to avoid flickering
   mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
+    mainWindow?.show();
     logger.info('Main window is now visible');
   });
 
@@ -126,7 +133,7 @@ export function createWindow() {
  * @description This function should ONLY be called in development mode.
  * In production, window loading is handled directly in createWindow() via loadFile().
  */
-export async function loadMainWindowContent(window) {
+export async function loadMainWindowContent(window: BrowserWindow): Promise<void> {
   // Choose dev server in development, or load static files in production
   const urlToLoad = isDev
     ? VITE_DEV_SERVER_URL
@@ -134,7 +141,7 @@ export async function loadMainWindowContent(window) {
   logger.info(`Attempting to load URL: ${urlToLoad}`);
   try {
     await loadWithRetry(window, urlToLoad);
-  } catch (error) {
+  } catch (error: any) {
     logger.error(`Failed to load main window content after multiple retries: ${error.message}`);
     showErrorDialog('Application Load Error', `Could not load the application content from ${urlToLoad}. Please check your network connection and build configuration.`);
     app.quit(); // Quit if we can't load the main content
@@ -147,10 +154,10 @@ export async function loadMainWindowContent(window) {
  * @param {string} url - The URL to load
  * @param {number} retryCount - Current retry attempt
  */
-async function loadWithRetry(window, url, retryCount = 0) {
+async function loadWithRetry(window: BrowserWindow, url: string, retryCount = 0): Promise<void> {
   try {
     await window.loadURL(url);
-  } catch (error) {
+  } catch (error: any) {
     logger.error(`Failed to load URL (attempt ${retryCount + 1}/${MAX_RETRIES}):`, error);
     
     if (retryCount < MAX_RETRIES) {
@@ -174,7 +181,7 @@ async function loadWithRetry(window, url, retryCount = 0) {
  * Get the main window or create it if it doesn't exist
  * @returns {BrowserWindow} The main window
  */
-export function ensureWindow() {
+export function ensureWindow(): BrowserWindow {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return createWindow();
   }
@@ -192,7 +199,7 @@ export function ensureWindow() {
  * @param {string} title - The dialog title
  * @param {string} message - The error message
  */
-export function showErrorDialog(title, message) {
+export function showErrorDialog(title: string, message: string): void {
   logger.error('Error dialog shown:', { title, message });
   // Check if dialog module is available before showing error box
   if(dialog) {
@@ -206,21 +213,21 @@ export function showErrorDialog(title, message) {
  * Get the main window instance
  * @returns {BrowserWindow|null} The main window or null if it doesn't exist
  */
-export function getMainWindow() {
+export function getMainWindow(): BrowserWindow | null {
   return mainWindow;
 }
 
 /**
  * Closes all currently open Electron windows.
  */
-export function closeAllWindows() {
+export function closeAllWindows(): void {
   BrowserWindow.getAllWindows().forEach(window => window.close());
   mainWindow = null; 
   logger.info('All windows closed.');
 }
 
 // Set up enhanced error handling
-process.on('uncaughtException', (error) => {
+process.on('uncaughtException', (error: Error) => {
   console.error('Uncaught Exception:', error);
   console.error('Stack:', error.stack);
   showErrorDialog('Uncaught Exception', `${error.message}\n\nStack: ${error.stack}`);

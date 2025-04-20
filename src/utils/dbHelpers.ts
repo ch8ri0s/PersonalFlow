@@ -1,17 +1,18 @@
 /**
  * Database utility functions for use across the application
  */
+import { logger } from './logger';
 
 /**
  * Escape SQL string to prevent SQL injection
- * @param {string} str - String to escape
- * @returns {string} - Escaped string
+ * @param str - String to escape
+ * @returns Escaped string
  */
-export function sqlEscape(str) {
+export function sqlEscape(str: string | any): string | any {
   if (typeof str !== 'string') {
     return str;
   }
-  return str.replace(/[\0\x08\x09\x1a\n\r"'\\\%]/g, char => {
+  return str.replace(/[\0\x08\x09\x1a\n\r"'\\\%]/g, (char: string) => {
     switch (char) {
       case "\0":
         return "\\0";
@@ -38,10 +39,10 @@ export function sqlEscape(str) {
 
 /**
  * Serialize data for storage in database
- * @param {any} data - Data to serialize
- * @returns {string} - Serialized data
+ * @param data - Data to serialize
+ * @returns Serialized data
  */
-export function serializeForStorage(data) {
+export function serializeForStorage<T>(data: T): string | null {
   if (data === null || data === undefined) {
     return null;
   }
@@ -49,35 +50,41 @@ export function serializeForStorage(data) {
   try {
     return JSON.stringify(data);
   } catch (error) {
-    console.error('Error serializing data for storage:', error);
+    logger.error('Error serializing data for storage:', { error });
     return null;
   }
 }
 
 /**
  * Deserialize data from database storage
- * @param {string} data - Data to deserialize
- * @returns {any} - Deserialized data
+ * @param data - Data to deserialize
+ * @returns Deserialized data
  */
-export function deserializeFromStorage(data) {
+export function deserializeFromStorage<T>(data: string | null | undefined): T | null {
   if (data === null || data === undefined) {
     return null;
   }
   
   try {
-    return JSON.parse(data);
+    return JSON.parse(data) as T;
   } catch (error) {
-    console.error('Error deserializing data from storage:', error);
+    logger.error('Error deserializing data from storage:', { error });
     return null;
   }
 }
 
 /**
- * Convert a value to a SQL-safe format
- * @param {any} value - Value to convert
- * @returns {string|number|null} - SQL-safe value
+ * Types for SQL value conversion
  */
-export function toSqlValue(value) {
+type SqlValue = string | number | boolean | null | undefined | object;
+type SqlValueResult = string | number | 'NULL';
+
+/**
+ * Convert a value to a SQL-safe format
+ * @param value - Value to convert
+ * @returns SQL-safe value
+ */
+export function toSqlValue(value: SqlValue): SqlValueResult {
   if (value === null || value === undefined) {
     return 'NULL';
   }
@@ -99,10 +106,10 @@ export function toSqlValue(value) {
 
 /**
  * Generate a WHERE clause from an object of conditions
- * @param {Object} conditions - Object of field:value pairs
- * @returns {string} - WHERE clause
+ * @param conditions - Object of field:value pairs
+ * @returns WHERE clause
  */
-export function generateWhereClause(conditions) {
+export function generateWhereClause(conditions: Record<string, SqlValue> | null | undefined): string {
   if (!conditions || Object.keys(conditions).length === 0) {
     return '';
   }
@@ -119,10 +126,10 @@ export function generateWhereClause(conditions) {
 
 /**
  * Generate SET clause for UPDATE statements
- * @param {Object} data - Object of field:value pairs
- * @returns {string} - SET clause
+ * @param data - Object of field:value pairs
+ * @returns SET clause
  */
-export function generateSetClause(data) {
+export function generateSetClause(data: Record<string, SqlValue> | null | undefined): string {
   if (!data || Object.keys(data).length === 0) {
     return '';
   }
@@ -135,13 +142,25 @@ export function generateSetClause(data) {
 }
 
 /**
- * Builds a parameterized SQL query for updating multiple fields
- * @param {string} tableName - The name of the table to update
- * @param {Object} fields - Object with field names as keys and their values
- * @param {string} whereClause - The WHERE clause for the update
- * @returns {Object} - Object with sql string and params array
+ * Interface for query objects
  */
-export function buildUpdateQuery(tableName, fields, whereClause) {
+export interface QueryObject {
+  sql: string;
+  params: any[];
+}
+
+/**
+ * Builds a parameterized SQL query for updating multiple fields
+ * @param tableName - The name of the table to update
+ * @param fields - Object with field names as keys and their values
+ * @param whereClause - The WHERE clause for the update
+ * @returns Object with sql string and params array
+ */
+export function buildUpdateQuery(
+  tableName: string, 
+  fields: Record<string, any>, 
+  whereClause: string
+): QueryObject {
   const fieldNames = Object.keys(fields).filter(key => fields[key] !== undefined);
   const params = fieldNames.map(key => fields[key]);
   
@@ -154,11 +173,14 @@ export function buildUpdateQuery(tableName, fields, whereClause) {
 
 /**
  * Builds a parameterized SQL query for inserting a record
- * @param {string} tableName - The name of the table to insert into
- * @param {Object} fields - Object with field names as keys and their values
- * @returns {Object} - Object with sql string and params array
+ * @param tableName - The name of the table to insert into
+ * @param fields - Object with field names as keys and their values
+ * @returns Object with sql string and params array
  */
-export function buildInsertQuery(tableName, fields) {
+export function buildInsertQuery(
+  tableName: string, 
+  fields: Record<string, any>
+): QueryObject {
   const fieldNames = Object.keys(fields).filter(key => fields[key] !== undefined);
   const params = fieldNames.map(key => fields[key]);
   
@@ -176,14 +198,14 @@ export function buildInsertQuery(tableName, fields) {
 
 /**
  * Safely parse JSON string, returning a default value if parsing fails
- * @param {string} jsonString - The JSON string to parse
- * @param {*} defaultValue - Default value to return if parsing fails
- * @returns {*} Parsed JSON object or default value
+ * @param jsonString - The JSON string to parse
+ * @param defaultValue - Default value to return if parsing fails
+ * @returns Parsed JSON object or default value
  */
-export const safeParseJson = (jsonString, defaultValue = {}) => {
+export const safeParseJson = <T>(jsonString: string | null | undefined, defaultValue: T = {} as T): T => {
   if (!jsonString) return defaultValue;
   try {
-    return JSON.parse(jsonString);
+    return JSON.parse(jsonString) as T;
   } catch (error) {
     return defaultValue;
   }
@@ -191,19 +213,19 @@ export const safeParseJson = (jsonString, defaultValue = {}) => {
 
 /**
  * Convert an array of values into SQL placeholders
- * @param {Array} array - Array of values
- * @returns {string} SQL placeholders (?, ?, ?)
+ * @param array - Array of values
+ * @returns SQL placeholders (?, ?, ?)
  */
-export const createPlaceholders = (array) => {
+export const createPlaceholders = (array: any[]): string => {
   return Array(array.length).fill('?').join(',');
 };
 
 /**
  * Create a WHERE clause for multiple conditions
- * @param {Object} conditions - Object with field:value pairs
- * @returns {Object} Object with sql and params
+ * @param conditions - Object with field:value pairs
+ * @returns Object with sql and params
  */
-export const createWhereClause = (conditions) => {
+export const createWhereClause = (conditions: Record<string, any>): QueryObject => {
   const fields = Object.keys(conditions);
   const sql = fields.map(field => `${field} = ?`).join(' AND ');
   const params = fields.map(field => conditions[field]);
@@ -212,10 +234,10 @@ export const createWhereClause = (conditions) => {
 
 /**
  * Create SET clause for UPDATE statements
- * @param {Object} fields - Object with field:value pairs
- * @returns {Object} Object with sql and params
+ * @param fields - Object with field:value pairs
+ * @returns Object with sql and params
  */
-export const createSetClause = (fields) => {
+export const createSetClause = (fields: Record<string, any>): QueryObject => {
   const keys = Object.keys(fields);
   const sql = keys.map(key => `${key} = ?`).join(', ');
   const params = keys.map(key => fields[key]);

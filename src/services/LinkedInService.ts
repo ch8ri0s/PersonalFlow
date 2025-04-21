@@ -2,18 +2,41 @@ import fetch from 'node-fetch';
 import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { logger } from '../utils/logger';
+import { SettingsService, ContactService } from '../types/services';
+
+interface LinkedInProfileData {
+  firstName?: string;
+  lastName?: string;
+  headline?: string;
+  company?: {
+    name: string;
+  };
+  location?: {
+    name: string;
+  };
+  industry?: string;
+  profileUrl?: string;
+  [key: string]: any;
+}
 
 /**
  * Service for handling LinkedIn integrations and profile enrichment
  */
 export default class LinkedInService {
+  private settingsService: SettingsService;
+  private contactService: ContactService;
+  private cacheDir: string;
+  private _initialized: boolean;
+  private apiKey: string | null = null;
+
   /**
    * Initialize the LinkedIn service
-   * @param {Object} settingsService - The settings service instance
-   * @param {Object} contactService - The contact service instance
+   * @param settingsService - The settings service instance
+   * @param contactService - The contact service instance
    */
-  constructor(settingsService, contactService) {
+  constructor(settingsService: SettingsService, contactService: ContactService) {
     this.settingsService = settingsService;
     this.contactService = contactService;
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
@@ -23,7 +46,7 @@ export default class LinkedInService {
   /**
    * Initialize the LinkedIn service
    */
-  async initialize() {
+  async initialize(): Promise<void> {
     if (this._initialized) {
       return;
     }
@@ -35,8 +58,8 @@ export default class LinkedInService {
       }
 
       // Get LinkedIn API settings
-      const settings = await this.settingsService.getSettings();
-      this.apiKey = settings.linkedinApiKey;
+      const settings = await this.settingsService.getAll();
+      this.apiKey = settings.linkedinApiKey || null;
       this._initialized = true;
       logger.info('LinkedIn service initialized successfully');
     } catch (error) {
@@ -47,11 +70,11 @@ export default class LinkedInService {
 
   /**
    * Enrich a contact with LinkedIn data
-   * @param {number} contactId - The ID of the contact to enrich
-   * @param {string} linkedInUrl - The LinkedIn profile URL
-   * @returns {Object} The enriched contact data
+   * @param contactId - The ID of the contact to enrich
+   * @param linkedInUrl - The LinkedIn profile URL
+   * @returns The enriched contact data
    */
-  async enrichContact(contactId, linkedInUrl) {
+  async enrichContact(contactId: string, linkedInUrl: string): Promise<any> {
     try {
       if (!this._initialized) {
         throw new Error('LinkedIn service not initialized');
@@ -66,7 +89,7 @@ export default class LinkedInService {
       }
 
       // Get the contact from the database
-      const contact = await this.contactService.getContactById(contactId);
+      const contact = await this.contactService.getById(contactId);
       if (!contact) {
         throw new Error(`Contact with ID ${contactId} not found`);
       }
@@ -78,7 +101,7 @@ export default class LinkedInService {
       const enrichedContact = this.mapLinkedInDataToContact(contact, profileData);
       
       // Save the enriched contact
-      const result = await this.contactService.saveContact(enrichedContact);
+      const result = await this.contactService.update(contactId, enrichedContact);
       
       return result;
     } catch (error) {
@@ -90,10 +113,10 @@ export default class LinkedInService {
   /**
    * Get profile data from LinkedIn URL
    * First checks local cache, then tries to fetch from API
-   * @param {string} linkedInUrl - The LinkedIn profile URL
-   * @returns {Object} The profile data
+   * @param linkedInUrl - The LinkedIn profile URL
+   * @returns The profile data
    */
-  async getProfileData(linkedInUrl) {
+  async getProfileData(linkedInUrl: string): Promise<LinkedInProfileData> {
     try {
       // Generate a cache key from the LinkedIn URL
       const cacheKey = this.getCacheKeyFromUrl(linkedInUrl);
@@ -133,10 +156,10 @@ export default class LinkedInService {
 
   /**
    * Fetch profile data from LinkedIn API
-   * @param {string} linkedInUrl - The LinkedIn profile URL
-   * @returns {Object} The profile data
+   * @param linkedInUrl - The LinkedIn profile URL
+   * @returns The profile data
    */
-  async fetchProfileFromApi(linkedInUrl) {
+  async fetchProfileFromApi(linkedInUrl: string): Promise<LinkedInProfileData> {
     if (!this.apiKey) {
       throw new Error('LinkedIn API key not configured');
     }
@@ -158,7 +181,7 @@ export default class LinkedInService {
       }
 
       const data = await response.json();
-      return data;
+      return data as LinkedInProfileData;
     } catch (error) {
       logger.error('Error fetching from LinkedIn API:', error);
       throw error;
@@ -167,11 +190,11 @@ export default class LinkedInService {
 
   /**
    * Map LinkedIn profile data to contact fields
-   * @param {Object} contact - The original contact data
-   * @param {Object} profileData - The LinkedIn profile data
-   * @returns {Object} The enriched contact
+   * @param contact - The original contact data
+   * @param profileData - The LinkedIn profile data
+   * @returns The enriched contact
    */
-  mapLinkedInDataToContact(contact, profileData) {
+  mapLinkedInDataToContact(contact: any, profileData: LinkedInProfileData): any {
     // Create a new object to avoid modifying the original
     const enrichedContact = { ...contact };
     
@@ -220,20 +243,20 @@ export default class LinkedInService {
 
   /**
    * Helper to generate a cache key from a URL
-   * @param {string} url - The LinkedIn profile URL
-   * @returns {string} A cache key
+   * @param url - The LinkedIn profile URL
+   * @returns A cache key
    */
-  getCacheKeyFromUrl(url) {
+  getCacheKeyFromUrl(url: string): string {
     const username = this.extractUsernameFromUrl(url);
     return `linkedin_${username}`;
   }
 
   /**
    * Extract username from LinkedIn URL
-   * @param {string} url - The LinkedIn profile URL
-   * @returns {string} The username
+   * @param url - The LinkedIn profile URL
+   * @returns The username
    */
-  extractUsernameFromUrl(url) {
+  extractUsernameFromUrl(url: string): string {
     try {
       const urlObj = new URL(url);
       const pathname = urlObj.pathname;
@@ -249,78 +272,52 @@ export default class LinkedInService {
         throw new Error('Unsupported LinkedIn URL format');
       }
     } catch (error) {
-      logger.error('Failed to parse LinkedIn URL:', error);
-      throw new Error('Invalid LinkedIn URL format');
+      logger.error('Error extracting username from LinkedIn URL:', error);
+      // Fallback to a basic hash of the URL
+      const hash = crypto.createHash('md5').update(url).digest('hex');
+      return `unknown_${hash.substring(0, 8)}`;
     }
   }
 
   /**
    * Generate mock profile data for development and testing
-   * @param {string} linkedInUrl - The LinkedIn profile URL
-   * @returns {Object} Mock profile data
+   * @param linkedInUrl - The LinkedIn profile URL
+   * @returns Mock profile data
    */
-  getMockProfileData(linkedInUrl) {
+  getMockProfileData(linkedInUrl: string): LinkedInProfileData {
     const username = this.extractUsernameFromUrl(linkedInUrl);
     
+    // Create predictable but varied mock data based on the username
+    const hash = crypto.createHash('md5').update(username).digest('hex');
+    const firstNameOptions = ['Alex', 'Taylor', 'Jordan', 'Morgan', 'Casey'];
+    const lastNameOptions = ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones'];
+    const companyOptions = ['Acme Inc.', 'Tech Solutions', 'Global Services', 'Innovative Labs', 'Enterprise Corp'];
+    const titleOptions = ['Product Manager', 'Software Engineer', 'Marketing Director', 'Sales Lead', 'UX Designer'];
+    const industryOptions = ['Technology', 'Marketing', 'Finance', 'Healthcare', 'Education'];
+    const locationOptions = ['San Francisco, CA', 'New York, NY', 'Austin, TX', 'Seattle, WA', 'Boston, MA'];
+    
+    // Use hash to deterministically select options
+    const hashNum = parseInt(hash.substring(0, 8), 16);
+    const firstNameIndex = hashNum % firstNameOptions.length;
+    const lastNameIndex = (hashNum >> 4) % lastNameOptions.length;
+    const companyIndex = (hashNum >> 8) % companyOptions.length;
+    const titleIndex = (hashNum >> 12) % titleOptions.length;
+    const industryIndex = (hashNum >> 16) % industryOptions.length;
+    const locationIndex = (hashNum >> 20) % locationOptions.length;
+    
     return {
-      id: `mock-${username}`,
-      firstName: 'Mock',
-      lastName: username.charAt(0).toUpperCase() + username.slice(1),
-      headline: 'Senior Software Engineer',
-      profileUrl: linkedInUrl,
+      firstName: firstNameOptions[firstNameIndex],
+      lastName: lastNameOptions[lastNameIndex],
+      headline: titleOptions[titleIndex],
       company: {
-        name: 'Tech Innovations Inc.'
+        name: companyOptions[companyIndex]
       },
       location: {
-        name: 'San Francisco Bay Area'
+        name: locationOptions[locationIndex]
       },
-      industry: 'Information Technology',
-      summary: 'Experienced software developer with a passion for creating efficient, user-friendly applications.',
-      positions: [
-        {
-          title: 'Senior Software Engineer',
-          company: 'Tech Innovations Inc.',
-          startDate: {
-            month: 1,
-            year: 2019
-          },
-          current: true
-        },
-        {
-          title: 'Software Developer',
-          company: 'CodeCraft Solutions',
-          startDate: {
-            month: 6,
-            year: 2015
-          },
-          endDate: {
-            month: 12,
-            year: 2018
-          },
-          current: false
-        }
-      ],
-      education: [
-        {
-          schoolName: 'University of Technology',
-          degree: 'Bachelor of Science',
-          fieldOfStudy: 'Computer Science',
-          startDate: {
-            year: 2011
-          },
-          endDate: {
-            year: 2015
-          }
-        }
-      ],
-      skills: [
-        'JavaScript',
-        'React',
-        'Node.js',
-        'TypeScript',
-        'Docker',
-        'AWS'
-      ]
+      industry: industryOptions[industryIndex],
+      profileUrl: linkedInUrl,
+      mockData: true
     };
   }
 } 

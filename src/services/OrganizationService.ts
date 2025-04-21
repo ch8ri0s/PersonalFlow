@@ -1,16 +1,51 @@
-/**
- * OrganizationService.js
- * Service for managing organization data
- */
-
 import { v4 as uuidv4 } from 'uuid';
+import { logger } from '../utils/logger';
+import { DatabaseService } from '../types/services';
+
+interface Organization {
+  id: string;
+  name: string;
+  domain: string | null;
+  description: string;
+  industry: string;
+  size: string;
+  location: string;
+  logo: string;
+  website: string;
+  linkedin: string;
+  twitter: string;
+  facebook: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface OrganizationData {
+  id?: string;
+  name?: string;
+  domain?: string | null;
+  description?: string;
+  industry?: string;
+  size?: string;
+  location?: string;
+  logo?: string;
+  website?: string;
+  linkedin?: string;
+  twitter?: string;
+  facebook?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 class OrganizationService {
+  private db: DatabaseService;
+  private initialized: boolean;
+  private tableName: string;
+
   /**
    * Create a new OrganizationService instance
-   * @param {Object} databaseService - The database service
+   * @param databaseService - The database service
    */
-  constructor(databaseService) {
+  constructor(databaseService: DatabaseService) {
     this.db = databaseService;
     this.initialized = false;
     this.tableName = 'organizations';
@@ -18,9 +53,9 @@ class OrganizationService {
 
   /**
    * Initialize the organization service
-   * @returns {Promise<boolean>} - Initialization success status
+   * @returns Initialization success status
    */
-  async initialize() {
+  async initialize(): Promise<boolean> {
     if (this.initialized) return true;
     
     try {
@@ -45,25 +80,43 @@ class OrganizationService {
       `);
       
       this.initialized = true;
-      console.log('OrganizationService initialized successfully');
+      logger.info('OrganizationService initialized successfully');
       return true;
     } catch (error) {
-      console.error('Failed to initialize OrganizationService:', error);
+      logger.error('Error initializing OrganizationService:', { error });
+      return false;
+    }
+  }
+
+  /**
+   * Shutdown the organization service
+   * @returns Shutdown success status
+   */
+  async shutdown(): Promise<boolean> {
+    try {
+      // Release any resources held by the service
+      this.initialized = false;
+      
+      // Log the successful shutdown
+      logger.info('OrganizationService shut down successfully');
+      return true;
+    } catch (error) {
+      logger.error('Error shutting down OrganizationService:', { error });
       return false;
     }
   }
 
   /**
    * Create a new organization
-   * @param {Object} organizationData - Organization data to create
-   * @returns {Promise<Object>} - Created organization
+   * @param organizationData - Organization data to create
+   * @returns Created organization
    */
-  async createOrganization(organizationData) {
+  async createOrganization(organizationData: OrganizationData): Promise<Organization> {
     if (!this.initialized) {
       await this.initialize();
     }
     
-    const organization = {
+    const organization: Organization = {
       id: organizationData.id || uuidv4(),
       name: organizationData.name || '',
       domain: organizationData.domain || null,
@@ -82,7 +135,7 @@ class OrganizationService {
     
     const keys = Object.keys(organization);
     const placeholders = keys.map(() => '?').join(', ');
-    const values = keys.map(key => organization[key]);
+    const values = keys.map(key => organization[key as keyof Organization]);
     
     const sql = `INSERT INTO ${this.tableName} (${keys.join(', ')}) VALUES (${placeholders})`;
     
@@ -93,10 +146,10 @@ class OrganizationService {
 
   /**
    * Get an organization by ID
-   * @param {string} id - Organization ID
-   * @returns {Promise<Object|null>} - Organization data or null if not found
+   * @param id - Organization ID
+   * @returns Organization data or null if not found
    */
-  async getOrganization(id) {
+  async getOrganization(id: string): Promise<Organization | null> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -107,17 +160,17 @@ class OrganizationService {
       const organization = await this.db.dbGet(sql, [id]);
       return organization || null;
     } catch (error) {
-      console.error(`Error getting organization ${id}:`, error);
+      logger.error(`Error getting organization ${id}:`, { error });
       return null;
     }
   }
 
   /**
    * Get an organization by domain
-   * @param {string} domain - Organization domain
-   * @returns {Promise<Object|null>} - Organization data or null if not found
+   * @param domain - Organization domain
+   * @returns Organization data or null if not found
    */
-  async getOrganizationByDomain(domain) {
+  async getOrganizationByDomain(domain: string): Promise<Organization | null> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -128,16 +181,16 @@ class OrganizationService {
       const organization = await this.db.dbGet(sql, [domain]);
       return organization || null;
     } catch (error) {
-      console.error(`Error getting organization by domain ${domain}:`, error);
+      logger.error(`Error getting organization by domain ${domain}:`, { error });
       return null;
     }
   }
 
   /**
    * Get all organizations
-   * @returns {Promise<Array>} - Array of organizations
+   * @returns Array of organizations
    */
-  async getAllOrganizations() {
+  async getAllOrganizations(): Promise<Organization[]> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -148,18 +201,18 @@ class OrganizationService {
       const organizations = await this.db.dbAll(sql);
       return organizations || [];
     } catch (error) {
-      console.error('Error getting all organizations:', error);
+      logger.error('Error getting all organizations:', { error });
       return [];
     }
   }
 
   /**
    * Update an organization
-   * @param {string} id - Organization ID
-   * @param {Object} organizationData - Updated organization data
-   * @returns {Promise<Object|null>} - Updated organization or null if failed
+   * @param id - Organization ID
+   * @param organizationData - Updated organization data
+   * @returns Updated organization or null if failed
    */
-  async updateOrganization(id, organizationData) {
+  async updateOrganization(id: string, organizationData: OrganizationData): Promise<Organization | null> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -183,7 +236,7 @@ class OrganizationService {
       // Prepare SQL
       const keys = Object.keys(organization).filter(key => key !== 'id');
       const setClause = keys.map(key => `${key} = ?`).join(', ');
-      const values = keys.map(key => organization[key]);
+      const values = keys.map(key => organization[key as keyof Organization]);
       values.push(id); // Add ID for WHERE clause
       
       const sql = `UPDATE ${this.tableName} SET ${setClause} WHERE id = ?`;
@@ -192,17 +245,17 @@ class OrganizationService {
       
       return organization;
     } catch (error) {
-      console.error(`Error updating organization ${id}:`, error);
+      logger.error(`Error updating organization ${id}:`, { error });
       return null;
     }
   }
 
   /**
    * Delete an organization
-   * @param {string} id - Organization ID
-   * @returns {Promise<boolean>} - Success status
+   * @param id - Organization ID
+   * @returns Success status
    */
-  async deleteOrganization(id) {
+  async deleteOrganization(id: string): Promise<boolean> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -212,17 +265,17 @@ class OrganizationService {
       await this.db.dbRun(sql, [id]);
       return true;
     } catch (error) {
-      console.error(`Error deleting organization ${id}:`, error);
+      logger.error(`Error deleting organization ${id}:`, { error });
       return false;
     }
   }
 
   /**
    * Search organizations by name or domain
-   * @param {string} query - Search query
-   * @returns {Promise<Array>} - Array of matching organizations
+   * @param query - Search query
+   * @returns Array of matching organizations
    */
-  async searchOrganizations(query) {
+  async searchOrganizations(query: string): Promise<Organization[]> {
     if (!this.initialized) {
       await this.initialize();
     }
@@ -239,7 +292,7 @@ class OrganizationService {
       const organizations = await this.db.dbAll(sql, [searchTerm, searchTerm, searchTerm, searchTerm]);
       return organizations || [];
     } catch (error) {
-      console.error(`Error searching organizations for "${query}":`, error);
+      logger.error(`Error searching organizations for "${query}":`, { error });
       return [];
     }
   }

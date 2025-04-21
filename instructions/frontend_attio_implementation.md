@@ -16,6 +16,29 @@ Maintain offline-first and encrypted local DB features.
 
 Key Entities & UI Mapping
 
+## Screen‑by‑Screen Breakdown
+
+### Left Nav Bar
+- Dashboard  
+- Contacts  
+- Reminders  
+- Reports  
+- Settings  
+
+### Center Main View
+- **Dashboard**: Stats cards, activity feed, upcoming reminders, AI suggestions  
+- **Contacts**: Table with search, filters, group‑by, inline edit  
+- **Reminders**: Task list/calendar of follow‑ups & birthdays  
+- **Reports**: Interactive charts & export controls  
+- **Settings**: General, Security, Integrations, AI, About  
+
+### Right Side Panel
+- **Contact Details**: Fields, notes, history, reminders, enrich button  
+- Editable in place or via “Edit” form  
+
+Responsive: Side panel overlays on narrow windows; table scrolls horizontally if needed.
+
+
 1. Person (Contact)
 
 Full name, title, email, phone
@@ -26,7 +49,7 @@ Related to: Companies (as employees), Deals (as participants)
 
 UI View: Profile-style pane with tabs for Timeline, Notes, Deals, Attachments
 
-2. Company
+2. Organization
 
 Company name, industry, size, location
 
@@ -154,7 +177,7 @@ Reactivity for linked entities: auto-update associated data
 
 Optimistic updates for edits and notes
 
-Relationships modeled and persisted in encrypted DuckDB schema
+Relationships modeled and persisted in encrypted SQLLitee schema
 
 Performance & Responsiveness
 

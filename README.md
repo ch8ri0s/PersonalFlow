@@ -19,7 +19,7 @@ PersonalFlow CRM is a versatile tool designed for managing personal and professi
 
 ## Tech Stack
 
-- **Storage**: DuckDB (local) with AES-256 encryption
+- **Storage**: SQLLite (local) with AES-256 encryption
 - **Desktop Platforms**: Native/cross-platform tools for Mac & Windows
 - **Mobile**: React Native for iOS & Android
 - **AI Integration**: Local Mistral model with option for external APIs (GPT-4/Claude)

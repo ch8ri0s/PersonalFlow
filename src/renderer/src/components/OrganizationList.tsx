@@ -1,37 +1,39 @@
 import React, { useState, useEffect } from 'react';
+import { FaSearch, FaSort, FaSortUp, FaSortDown, FaEdit, FaTrash } from 'react-icons/fa';
 import './OrganizationList.css';
+import { Organization, OrganizationListProps } from '../types';
 
-const OrganizationList = ({
+const OrganizationList: React.FC<OrganizationListProps> = ({
   organizations = [],
   onSelect,
   onEdit,
   onDelete,
   isLoading = false
 }) => {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [sortBy, setSortBy] = useState('name');
-  const [sortOrder, setSortOrder] = useState('asc');
-  const [filteredOrgs, setFilteredOrgs] = useState(organizations);
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [sortBy, setSortBy] = useState<string>('name');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [filteredOrgs, setFilteredOrgs] = useState<Organization[]>(organizations);
 
   useEffect(() => {
     const filtered = organizations.filter(org => {
       const searchLower = searchTerm.toLowerCase();
       return (
         org.name.toLowerCase().includes(searchLower) ||
-        org.industry?.toLowerCase().includes(searchLower) ||
-        org.location?.toLowerCase().includes(searchLower) ||
+        (org.industry?.toLowerCase() || '').includes(searchLower) ||
+        (org.location?.toLowerCase() || '').includes(searchLower) ||
         org.tags?.some(tag => tag.toLowerCase().includes(searchLower))
       );
     });
 
     const sorted = [...filtered].sort((a, b) => {
-      let aValue = a[sortBy] || '';
-      let bValue = b[sortBy] || '';
+      let aValue: string | number = a[sortBy as keyof Organization] as string || '';
+      let bValue: string | number = b[sortBy as keyof Organization] as string || '';
       
       if (sortBy === 'size') {
         // Convert size ranges to numbers for sorting
-        const sizeToNumber = (size) => {
-          const ranges = {
+        const sizeToNumber = (size: string): number => {
+          const ranges: Record<string, number> = {
             '1-10': 1,
             '11-50': 2,
             '51-200': 3,
@@ -41,8 +43,8 @@ const OrganizationList = ({
           };
           return ranges[size] || 0;
         };
-        aValue = sizeToNumber(a.size);
-        bValue = sizeToNumber(b.size);
+        aValue = sizeToNumber(a.size as string);
+        bValue = sizeToNumber(b.size as string);
       }
 
       if (sortOrder === 'asc') {
@@ -55,7 +57,7 @@ const OrganizationList = ({
     setFilteredOrgs(sorted);
   }, [organizations, searchTerm, sortBy, sortOrder]);
 
-  const handleSort = (field) => {
+  const handleSort = (field: string): void => {
     if (sortBy === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
@@ -64,7 +66,7 @@ const OrganizationList = ({
     }
   };
 
-  const renderSortIcon = (field) => {
+  const renderSortIcon = (field: string): string => {
     if (sortBy !== field) return '↕';
     return sortOrder === 'asc' ? '↑' : '↓';
   };
@@ -130,7 +132,7 @@ const OrganizationList = ({
                     className="edit-button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onEdit(org);
+                      onEdit(org.id);
                     }}
                   >
                     Edit

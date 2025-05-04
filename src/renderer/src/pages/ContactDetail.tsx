@@ -2,22 +2,30 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { FaArrowLeft, FaEdit, FaTrash, FaPlus, FaSyncAlt } from 'react-icons/fa';
 import '../styles/ContactDetail.css';
+import { Contact, Note, Reminder } from '../types';
 
-const ContactDetail = () => {
-  const { id } = useParams();
+// API response interfaces
+interface ApiResponse<T> {
+  success: boolean;
+  message?: string;
+  data?: T;
+}
+
+const ContactDetail: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [contact, setContact] = useState(null);
-  const [notes, setNotes] = useState([]);
-  const [reminders, setReminders] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('notes');
+  const [contact, setContact] = useState<Contact | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<'notes' | 'reminders' | 'details'>('notes');
 
   useEffect(() => {
     const loadContactDetails = async () => {
       setIsLoading(true);
       try {
         // Load contact
-        const contactResult = await window.api.getContactById(id);
+        const contactResult = await window.api.getContactById(id!);
         if (contactResult.success) {
           setContact(contactResult.data);
         } else {
@@ -25,7 +33,7 @@ const ContactDetail = () => {
         }
 
         // Load notes
-        const notesResult = await window.api.getNotesByContactId(id);
+        const notesResult = await window.api.getNotesByContactId(id!);
         if (notesResult.success) {
           setNotes(notesResult.data || []);
         } else {
@@ -34,7 +42,7 @@ const ContactDetail = () => {
 
         // Load reminders
         try {
-          const remindersResult = await window.api.getRemindersByContactId(id);
+          const remindersResult = await window.api.getRemindersByContactId(id!);
           if (remindersResult && remindersResult.success) {
             setReminders(remindersResult.data || []);
           } else {
@@ -58,6 +66,8 @@ const ContactDetail = () => {
   }, [id]);
 
   const handleDelete = async () => {
+    if (!id) return;
+    
     if (window.confirm('Are you sure you want to delete this contact?')) {
       try {
         const result = await window.api.deleteContact(id);
@@ -68,7 +78,7 @@ const ContactDetail = () => {
         }
       } catch (error) {
         console.error('Error deleting contact:', error);
-        alert('Error deleting contact: ' + error.message);
+        alert('Error deleting contact: ' + (error instanceof Error ? error.message : 'Unknown error'));
       }
     }
   };
@@ -113,18 +123,18 @@ const ContactDetail = () => {
 
       <div className="contact-profile">
         <div className="contact-avatar large">
-          {contact && contact.full_name ? contact.full_name.substring(0, 2).toUpperCase() : '??'}
+          {`${contact.first_name || ''} ${contact.last_name || ''}`.trim().substring(0, 2).toUpperCase() || '??'}
         </div>
         <div className="contact-info">
-          <h1>{contact?.full_name || 'Unknown Contact'}</h1>
-          {contact?.job_title && <p className="job-title">{contact.job_title}</p>}
-          {contact?.company && <p className="company">{contact.company}</p>}
-          {contact?.email && (
+          <h1>{`${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'}</h1>
+          {contact.job_title && <p className="job-title">{contact.job_title}</p>}
+          {contact.company && <p className="company">{contact.company}</p>}
+          {contact.email && (
             <p className="contact-email">
               <strong>Email:</strong> <a href={`mailto:${contact.email}`}>{contact.email}</a>
             </p>
           )}
-          {contact?.phone && (
+          {contact.phone && (
             <p className="contact-phone">
               <strong>Phone:</strong> <a href={`tel:${contact.phone}`}>{contact.phone}</a>
             </p>
@@ -239,60 +249,52 @@ const ContactDetail = () => {
           <div className="details-tab">
             <h3>Contact Details</h3>
             <div className="details-grid">
-              {contact?.address && (
+              {contact.address && (
                 <div className="detail-item">
                   <span className="detail-label">Address</span>
                   <span className="detail-value">{contact.address}</span>
                 </div>
               )}
-              {contact?.website && (
+              {contact.website && (
                 <div className="detail-item">
                   <span className="detail-label">Website</span>
-                  <span className="detail-value">
-                    <a href={contact.website} target="_blank" rel="noopener noreferrer">
-                      {contact.website}
-                    </a>
-                  </span>
+                  <a href={contact.website} target="_blank" rel="noopener noreferrer">
+                    {contact.website}
+                  </a>
                 </div>
               )}
-              {contact?.linkedin && (
+              {contact.linkedin && (
                 <div className="detail-item">
                   <span className="detail-label">LinkedIn</span>
-                  <span className="detail-value">
-                    <a href={contact.linkedin} target="_blank" rel="noopener noreferrer">
-                      {contact.linkedin}
-                    </a>
-                  </span>
+                  <a href={contact.linkedin} target="_blank" rel="noopener noreferrer">
+                    {contact.linkedin}
+                  </a>
                 </div>
               )}
-              {contact?.twitter && (
+              {contact.twitter && (
                 <div className="detail-item">
                   <span className="detail-label">Twitter</span>
-                  <span className="detail-value">
-                    <a href={`https://twitter.com/${contact.twitter}`} target="_blank" rel="noopener noreferrer">
-                      @{contact.twitter}
-                    </a>
-                  </span>
+                  <a href={`https://twitter.com/${contact.twitter}`} target="_blank" rel="noopener noreferrer">
+                    @{contact.twitter}
+                  </a>
                 </div>
               )}
-              {contact?.birthday && (
+              {contact.birthday && (
                 <div className="detail-item">
                   <span className="detail-label">Birthday</span>
-                  <span className="detail-value">
-                    {new Date(contact.birthday).toLocaleDateString()}
-                  </span>
+                  {new Date(contact.birthday).toLocaleDateString()}
                 </div>
               )}
-              {contact?.tags && contact.tags.length > 0 && (
-                <div className="detail-item">
+              {contact.tags && contact.tags.length > 0 && (
+                <div className="detail-item full-width">
                   <span className="detail-label">Tags</span>
-                  <span className="detail-value">
-                    <div className="tags-list">
-                      {contact.tags.map((tag, index) => (
-                        <span className="tag" key={index}>{tag}</span>
-                      ))}
-                    </div>
-                  </span>
+                  <div className="tags-container">
+                    {contact.tags.map((tag: string, index: number) => (
+                      <span key={index} className="tag">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

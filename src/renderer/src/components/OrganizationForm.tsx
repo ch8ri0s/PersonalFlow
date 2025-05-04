@@ -1,29 +1,55 @@
 import React, { useState, useEffect } from 'react';
+import { FaTimes } from 'react-icons/fa';
 import './OrganizationForm.css';
+import { Organization, OrganizationFormProps } from '../types';
 
-const OrganizationForm = ({ 
+interface FormData {
+  id: string;
+  name: string;
+  industry: string;
+  website: string;
+  linkedinUrl: string;
+  description: string;
+  size: string;
+  location: string;
+  tags: string[];
+  created_at: number;
+  updated_at: number;
+  [key: string]: any;
+}
+
+interface FormErrors {
+  name?: string;
+  website?: string;
+  linkedinUrl?: string;
+  [key: string]: string | undefined;
+}
+
+const OrganizationForm: React.FC<OrganizationFormProps> = ({ 
   initialData = null, 
   onSubmit, 
   onCancel,
   isLoading = false 
 }) => {
-  const [formData, setFormData] = useState({
-    name: '',
-    industry: '',
-    website: '',
-    linkedinUrl: '',
-    description: '',
-    size: '',
-    location: '',
-    tags: [],
-    ...initialData
+  const [formData, setFormData] = useState<FormData>({
+    id: initialData?.id || '',
+    name: initialData?.name || '',
+    industry: initialData?.industry || '',
+    website: initialData?.website || '',
+    linkedinUrl: initialData?.linkedinUrl || '',
+    description: initialData?.description || '',
+    size: initialData?.size || '',
+    location: initialData?.location || '',
+    tags: initialData?.tags || [],
+    created_at: initialData?.created_at || Date.now(),
+    updated_at: Date.now()
   });
 
-  const [errors, setErrors] = useState({});
-  const [touched, setTouched] = useState({});
-  const [tagInput, setTagInput] = useState('');
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [tagInput, setTagInput] = useState<string>('');
 
-  const validateField = (name, value) => {
+  const validateField = (name: string, value: any): string => {
     switch (name) {
       case 'name':
         return !value ? 'Organization name is required' : '';
@@ -42,7 +68,7 @@ const OrganizationForm = ({
     }
   };
 
-  const handleChange = (e) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>): void => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     setTouched(prev => ({ ...prev, [name]: true }));
@@ -51,14 +77,14 @@ const OrganizationForm = ({
     setErrors(prev => ({ ...prev, [name]: error }));
   };
 
-  const handleBlur = (e) => {
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>): void => {
     const { name, value } = e.target;
     setTouched(prev => ({ ...prev, [name]: true }));
     const error = validateField(name, value);
     setErrors(prev => ({ ...prev, [name]: error }));
   };
 
-  const handleTagInputKeyDown = (e) => {
+  const handleTagInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
       const newTag = tagInput.trim();
@@ -72,25 +98,39 @@ const OrganizationForm = ({
     }
   };
 
-  const removeTag = (tagToRemove) => {
+  const removeTag = (tagToRemove: string): void => {
     setFormData(prev => ({
       ...prev,
       tags: prev.tags.filter(tag => tag !== tagToRemove)
     }));
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     
     // Validate all fields
-    const newErrors = {};
+    const newErrors: FormErrors = {};
     Object.keys(formData).forEach(key => {
       const error = validateField(key, formData[key]);
       if (error) newErrors[key] = error;
     });
 
     if (Object.keys(newErrors).length === 0) {
-      onSubmit(formData);
+      // Create a valid Organization object from form data
+      const organizationData: Organization = {
+        id: formData.id || crypto.randomUUID(),
+        name: formData.name,
+        description: formData.description,
+        website: formData.website,
+        industry: formData.industry,
+        size: formData.size,
+        location: formData.location,
+        linkedinUrl: formData.linkedinUrl,
+        tags: formData.tags,
+        created_at: formData.created_at,
+        updated_at: Date.now()
+      };
+      onSubmit(organizationData);
     } else {
       setErrors(newErrors);
       setTouched(Object.keys(formData).reduce((acc, key) => ({ ...acc, [key]: true }), {}));
@@ -209,49 +249,49 @@ const OrganizationForm = ({
           <label htmlFor="tags">Tags</label>
           <div className="tags-input-container">
             <div className="tags-list">
-              {formData.tags.map(tag => (
+              {formData.tags.map((tag: string) => (
                 <span key={tag} className="tag">
                   {tag}
                   <button
                     type="button"
-                    onClick={() => removeTag(tag)}
                     className="remove-tag"
+                    onClick={() => removeTag(tag)}
                     disabled={isLoading}
                   >
-                    ×
+                    <FaTimes />
                   </button>
                 </span>
               ))}
             </div>
             <input
               type="text"
-              id="tags"
+              id="tagInput"
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={handleTagInputKeyDown}
-              placeholder="Add tags (press Enter or comma to add)"
+              placeholder="Add tags... (press Enter)"
               disabled={isLoading}
             />
           </div>
         </div>
-      </div>
 
-      <div className="form-actions">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="button secondary"
-          disabled={isLoading}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          className="button primary"
-          disabled={isLoading}
-        >
-          {isLoading ? 'Saving...' : (initialData ? 'Update Organization' : 'Create Organization')}
-        </button>
+        <div className="form-actions">
+          <button
+            type="button"
+            className="cancel-button"
+            onClick={onCancel}
+            disabled={isLoading}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="submit-button"
+            disabled={isLoading}
+          >
+            {isLoading ? 'Saving...' : initialData ? 'Update Organization' : 'Create Organization'}
+          </button>
+        </div>
       </div>
     </form>
   );

@@ -1,21 +1,35 @@
-import React, { useState } from 'react';
-import { logger } from '../utils/logger';
+import React, { useState, FormEvent, ChangeEvent } from 'react';
+// Type definition for the logger
+interface Logger {
+  info: (message: string, data?: Record<string, any>) => void;
+  warn: (message: string, data?: Record<string, any>) => void;
+  error: (message: string | Error, data?: Record<string, any>) => void;
+  debug: (message: string, data?: Record<string, any>) => void;
+}
+
+// Import with type annotation
+const { logger } = require('../utils/logger') as { logger: Logger };
+
+interface LogResponse {
+  success: boolean;
+  message: string;
+}
 
 /**
  * Example component that demonstrates the use of the logger
  */
 function LoggingExample() {
-  const [logLevel, setLogLevel] = useState('info');
-  const [message, setMessage] = useState('');
-  const [data, setData] = useState('{}');
-  const [response, setResponse] = useState(null);
+  const [logLevel, setLogLevel] = useState<string>('info');
+  const [message, setMessage] = useState<string>('');
+  const [data, setData] = useState<string>('{}');
+  const [response, setResponse] = useState<LogResponse | null>(null);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     
     try {
       // Parse the data JSON or use empty object if invalid
-      let parsedData = {};
+      let parsedData: Record<string, any> = {};
       try {
         parsedData = JSON.parse(data);
       } catch (err) {
@@ -48,10 +62,10 @@ function LoggingExample() {
         success: true,
         message: `Successfully logged message with level: ${logLevel}`
       });
-    } catch (error) {
+    } catch (error: unknown) {
       setResponse({
         success: false,
-        message: `Error logging message: ${error.message}`
+        message: `Error logging message: ${error instanceof Error ? error.message : 'Unknown error'}`
       });
     }
   };
@@ -65,8 +79,12 @@ function LoggingExample() {
     // Test error object logging
     try {
       throw new Error('Test error object');
-    } catch (error) {
-      logger.error(error, { context: 'Testing error object logging' });
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        logger.error(error, { context: 'Testing error object logging' });
+      } else {
+        logger.error('Unknown error occurred', { context: 'Testing error object logging' });
+      }
     }
     
     setResponse({
@@ -102,7 +120,7 @@ function LoggingExample() {
                 id="logLevel"
                 className="form-select" 
                 value={logLevel}
-                onChange={(e) => setLogLevel(e.target.value)}
+                onChange={(e: ChangeEvent<HTMLSelectElement>) => setLogLevel(e.target.value)}
               >
                 <option value="info">Info</option>
                 <option value="warn">Warning</option>
@@ -118,7 +136,7 @@ function LoggingExample() {
                 className="form-control" 
                 id="message"
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                onChange={(e: ChangeEvent<HTMLInputElement>) => setMessage(e.target.value)}
                 required
               />
             </div>
@@ -128,9 +146,9 @@ function LoggingExample() {
               <textarea 
                 className="form-control" 
                 id="data"
-                rows="4"
+                rows={4}
                 value={data}
-                onChange={(e) => setData(e.target.value)}
+                onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setData(e.target.value)}
                 placeholder="{}"
               />
               <small className="form-text text-muted">

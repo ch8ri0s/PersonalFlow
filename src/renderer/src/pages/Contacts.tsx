@@ -2,19 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FaPlus, FaSearch, FaFilter, FaUserPlus } from 'react-icons/fa';
 import '../styles/Contacts.css';
+import { Contact } from '../types';
 
-const Contacts = () => {
-  const [contacts, setContacts] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+interface ContactsApiResponse {
+  success: boolean;
+  data: Contact[];
+  message?: string;
+}
+
+const Contacts: React.FC = () => {
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [showFilters, setShowFilters] = useState<boolean>(false);
 
   useEffect(() => {
     const loadContacts = async () => {
       setIsLoading(true);
       try {
-        const result = await window.api.getContacts();
-        setContacts(result || []);
+        const result = await window.api.getContacts() as ContactsApiResponse;
+        setContacts(result.data || []);
       } catch (error) {
         console.error('Error loading contacts:', error);
       } finally {
@@ -29,8 +36,10 @@ const Contacts = () => {
     if (!searchTerm) return true;
     
     const searchLower = searchTerm.toLowerCase();
+    const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+    
     return (
-      contact.full_name.toLowerCase().includes(searchLower) ||
+      fullName.toLowerCase().includes(searchLower) ||
       (contact.email && contact.email.toLowerCase().includes(searchLower)) ||
       (contact.company && contact.company.toLowerCase().includes(searchLower)) ||
       (contact.job_title && contact.job_title.toLowerCase().includes(searchLower))
@@ -78,23 +87,26 @@ const Contacts = () => {
         <div className="contacts-list-container">
           {filteredContacts.length > 0 ? (
             <div className="contacts-grid">
-              {filteredContacts.map(contact => (
-                <Link 
-                  to={`/contacts/${contact.id}`} 
-                  className="contact-card" 
-                  key={contact.id}
-                >
-                  <div className="contact-avatar">
-                    {contact.full_name.substring(0, 2).toUpperCase()}
-                  </div>
-                  <div className="contact-info">
-                    <h3>{contact.full_name}</h3>
-                    {contact.job_title && <p className="job-title">{contact.job_title}</p>}
-                    {contact.company && <p className="company">{contact.company}</p>}
-                    {contact.email && <p className="email">{contact.email}</p>}
-                  </div>
-                </Link>
-              ))}
+              {filteredContacts.map(contact => {
+                const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+                return (
+                  <Link 
+                    to={`/contacts/${contact.id}`} 
+                    className="contact-card" 
+                    key={contact.id}
+                  >
+                    <div className="contact-avatar">
+                      {fullName.substring(0, 2).toUpperCase() || '??'}
+                    </div>
+                    <div className="contact-info">
+                      <h3>{fullName || 'Unnamed Contact'}</h3>
+                      {contact.job_title && <p className="job-title">{contact.job_title}</p>}
+                      {contact.company && <p className="company">{contact.company}</p>}
+                      {contact.email && <p className="email">{contact.email}</p>}
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           ) : (
             <div className="empty-state">

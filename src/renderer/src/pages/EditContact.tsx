@@ -2,27 +2,34 @@ import React, { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { FaArrowLeft } from 'react-icons/fa';
 import ContactForm from '../components/ContactForm';
+import { Contact } from '../types';
 
-const EditContact = () => {
-  const { id } = useParams();
+interface ContactApiResponse {
+  success: boolean;
+  message?: string;
+  data?: Contact;
+}
+
+const EditContact: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [contact, setContact] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [contact, setContact] = useState<Contact | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
     const loadContact = async () => {
       setIsLoading(true);
       try {
-        const result = await window.api.getContactById(id);
+        const result = await window.api.getContactById(id!) as ContactApiResponse;
         if (result.success) {
-          setContact(result.data);
+          setContact(result.data || null);
         } else {
           console.error('Failed to load contact:', result.message);
           alert('Failed to load contact: ' + result.message);
         }
       } catch (error) {
         console.error('Error loading contact:', error);
-        alert('Error loading contact: ' + error.message);
+        alert('Error loading contact: ' + (error instanceof Error ? error.message : 'Unknown error'));
       } finally {
         setIsLoading(false);
       }

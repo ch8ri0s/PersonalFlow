@@ -1,10 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import React, { FC, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../styles/ContactForm.css';
+import { Contact } from '../types';
 
-const ContactForm = ({ contact, onCancel }) => {
+interface ContactFormProps {
+  contact?: Contact;
+  onCancel: () => void;
+}
+
+interface FormData {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  company: string;
+  jobTitle: string;
+  notes: string;
+  linkedin: string;
+  twitter: string;
+  website: string;
+  [key: string]: string;
+}
+
+interface FormErrors {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string;
+  linkedin?: string;
+  twitter?: string;
+  website?: string;
+  [key: string]: string | undefined;
+}
+
+const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<FormData>({
     firstName: '',
     lastName: '',
     email: '',
@@ -17,23 +48,23 @@ const ContactForm = ({ contact, onCancel }) => {
     website: ''
   });
   
-  const [errors, setErrors] = useState({});
+  const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [touchedFields, setTouchedFields] = useState({});
-  const [formStatus, setFormStatus] = useState('idle'); // 'idle' | 'saving' | 'success' | 'error'
+  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
+  const [formStatus, setFormStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
 
   // If contact is provided, populate the form with contact data
   useEffect(() => {
     if (contact) {
       console.log('Contact data received:', contact);
       setFormData({
-        firstName: contact.firstName || '',
-        lastName: contact.lastName || '',
+        firstName: contact.first_name || '',
+        lastName: contact.last_name || '',
         email: contact.email || '',
         phone: contact.phone || '',
-        company: contact.company || '',
-        jobTitle: contact.jobTitle || '',
-        notes: contact.notes || '',
+        company: contact.company || contact.organization || '',
+        jobTitle: contact.job_title || '',
+        notes: contact.notes ? contact.notes.join('\n') : '',
         linkedin: contact.linkedin || '',
         twitter: contact.twitter || '',
         website: contact.website || ''
@@ -42,7 +73,7 @@ const ContactForm = ({ contact, onCancel }) => {
   }, [contact]);
 
   const validateForm = () => {
-    const newErrors = {};
+    const newErrors: FormErrors = {};
     
     if (!formData.firstName.trim()) {
       newErrors.firstName = 'First name is required';
@@ -76,7 +107,7 @@ const ContactForm = ({ contact, onCancel }) => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleChange = (e) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
@@ -87,12 +118,12 @@ const ContactForm = ({ contact, onCancel }) => {
     if (errors[name]) {
       setErrors(prev => ({
         ...prev,
-        [name]: null
+        [name]: undefined
       }));
     }
   };
 
-  const handleBlur = (e) => {
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name } = e.target;
     setTouchedFields(prev => ({
       ...prev,
@@ -101,7 +132,7 @@ const ContactForm = ({ contact, onCancel }) => {
     validateForm();
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!validateForm()) {
@@ -116,28 +147,30 @@ const ContactForm = ({ contact, onCancel }) => {
       
       if (contact && contact.id) {
         // Update existing contact
-        result = await window.api.updateContact({
+        result = await window.api['contact:update'](contact.id, {
           id: contact.id,
           ...formData
         });
       } else {
         // Create new contact
-        result = await window.api.createContact(formData);
+        result = await window.api['contact:create'](formData);
       }
       
-      if (result.success) {
+      if (result && result.success) {
         setFormStatus('success');
         // Navigate to contact details page or contacts list after a brief delay
         setTimeout(() => {
           if (contact && contact.id) {
             navigate(`/contacts/${contact.id}`);
-          } else {
+          } else if (result.data && result.data.id) {
             navigate(`/contacts/${result.data.id}`);
+          } else {
+            navigate('/contacts');
           }
         }, 1000);
       } else {
         setFormStatus('error');
-        throw new Error(result.message);
+        throw new Error(result?.message || 'Unknown error');
       }
     } catch (error) {
       console.error(`Error ${contact ? 'updating' : 'creating'} contact:`, error);
@@ -361,7 +394,7 @@ const ContactForm = ({ contact, onCancel }) => {
               value={formData.notes}
               onChange={handleChange}
               disabled={isSubmitting}
-              rows="4"
+              rows={4}
               placeholder="Add any additional notes about this contact..."
             />
           </div>

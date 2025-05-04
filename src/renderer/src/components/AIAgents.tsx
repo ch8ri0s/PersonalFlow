@@ -1,17 +1,65 @@
 import React, { useState, useEffect } from 'react';
 import './AIAgents.css';
 
-const AIAgents = () => {
-  const [activeTab, setActiveTab] = useState('import');
-  const [isLoading, setIsLoading] = useState(true);
-  const [agentStatus, setAgentStatus] = useState(null);
-  const [importFile, setImportFile] = useState(null);
-  const [importResults, setImportResults] = useState(null);
-  const [enrichContact, setEnrichContact] = useState('');
-  const [enrichResults, setEnrichResults] = useState(null);
-  const [domain, setDomain] = useState('');
-  const [orgResults, setOrgResults] = useState(null);
-  const [progress, setProgress] = useState({ percent: 0, message: '' });
+interface AgentCapabilities {
+  contactImport?: boolean;
+  linkedInEnrichment?: boolean;
+  organization?: boolean;
+}
+
+interface AgentStatus {
+  agentsInitialized: boolean;
+  transformersAvailable: boolean;
+  capabilities?: AgentCapabilities;
+}
+
+interface Progress {
+  percent: number;
+  message: string;
+}
+
+interface ImportResults {
+  success: boolean;
+  message: string;
+  total?: number;
+  imported?: number;
+  failed?: number;
+}
+
+interface EnrichResults {
+  success: boolean;
+  message: string;
+  changes?: number;
+}
+
+interface OrganizationResult {
+  success: boolean;
+  message: string;
+  organization?: {
+    id?: string;
+    name?: string;
+    domain?: string;
+    description?: string;
+    industry?: string;
+  };
+}
+
+interface ImportFile {
+  name: string;
+  path: string;
+}
+
+const AIAgents: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<string>('import');
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
+  const [importFile, setImportFile] = useState<ImportFile | null>(null);
+  const [importResults, setImportResults] = useState<ImportResults | null>(null);
+  const [enrichContact, setEnrichContact] = useState<string>('');
+  const [enrichResults, setEnrichResults] = useState<EnrichResults | null>(null);
+  const [domain, setDomain] = useState<string>('');
+  const [orgResults, setOrgResults] = useState<OrganizationResult | null>(null);
+  const [progress, setProgress] = useState<Progress>({ percent: 0, message: '' });
   
   // Load agent availability status
   useEffect(() => {
@@ -24,7 +72,7 @@ const AIAgents = () => {
         } else {
           console.error('Error checking agent availability:', response.message);
         }
-      } catch (error) {
+      } catch (error: unknown) {
         console.error('Error checking agent availability:', error);
       } finally {
         setIsLoading(false);
@@ -35,10 +83,14 @@ const AIAgents = () => {
   }, []);
   
   // Handle file selection for import
-  const handleFileSelect = (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      setImportFile(file);
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      const file = files[0];
+      setImportFile({
+        name: file.name,
+        path: file.path
+      });
       setImportResults(null);
     }
   };
@@ -52,7 +104,7 @@ const AIAgents = () => {
     
     try {
       // Register for progress updates
-      window.api.on('import-progress', (percent, message) => {
+      window.api.on('import-progress', (percent: number, message: string) => {
         setProgress({ percent, message });
       });
       
@@ -68,10 +120,11 @@ const AIAgents = () => {
           failed: 0
         });
       }
-    } catch (error) {
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       setImportResults({ 
         success: false, 
-        message: error.message,
+        message: errorMessage,
         imported: 0,
         failed: 0
       });
@@ -90,7 +143,7 @@ const AIAgents = () => {
     
     try {
       // Register for progress updates
-      window.api.on('enrich-progress', (percent, message) => {
+      window.api.on('enrich-progress', (percent: number, message: string) => {
         setProgress({ percent, message });
       });
       
@@ -105,10 +158,11 @@ const AIAgents = () => {
           changes: 0
         });
       }
-    } catch (error) {
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       setEnrichResults({ 
         success: false, 
-        message: error.message,
+        message: errorMessage,
         changes: 0
       });
     } finally {
@@ -126,7 +180,7 @@ const AIAgents = () => {
     
     try {
       // Register for progress updates
-      window.api.on('org-progress', (percent, message) => {
+      window.api.on('org-progress', (percent: number, message: string) => {
         setProgress({ percent, message });
       });
       
@@ -140,10 +194,11 @@ const AIAgents = () => {
           message: response.message
         });
       }
-    } catch (error) {
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       setOrgResults({ 
         success: false, 
-        message: error.message
+        message: errorMessage
       });
     } finally {
       setIsLoading(false);
@@ -248,28 +303,28 @@ const AIAgents = () => {
                 <h3>Import Contacts</h3>
                 <p>Import contacts from CSV or VCF files.</p>
                 
-                <div className="file-input-container">
-                  <input
-                    type="file"
-                    accept=".csv,.vcf"
-                    onChange={handleFileSelect}
-                    id="file-input"
-                  />
-                  <label htmlFor="file-input" className="file-input-label">
-                    Choose File
-                  </label>
-                  <span className="file-name">
-                    {importFile ? importFile.name : 'No file selected'}
-                  </span>
+                <div className="import-form">
+                  <div className="form-group">
+                    <label htmlFor="importFile">Select a file to import:</label>
+                    <input 
+                      type="file" 
+                      id="importFile" 
+                      accept=".csv,.vcf" 
+                      onChange={handleFileSelect}
+                    />
+                    <p className="file-info">
+                      {importFile ? importFile.name : 'No file selected'}
+                    </p>
+                  </div>
+                  
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={handleImport}
+                    disabled={!importFile || !agentStatus?.capabilities?.contactImport}
+                  >
+                    Import Contacts
+                  </button>
                 </div>
-                
-                <button 
-                  className="action-button" 
-                  onClick={handleImport}
-                  disabled={!importFile || !agentStatus?.capabilities?.contactImport}
-                >
-                  Import Contacts
-                </button>
                 
                 {importResults && (
                   <div className={`results-container ${importResults.success ? 'success' : 'error'}`}>
@@ -277,16 +332,16 @@ const AIAgents = () => {
                     {importResults.success ? (
                       <>
                         <p>{importResults.message}</p>
-                        <div className="stats">
-                          <div className="stat-item">
-                            <span className="stat-label">Total:</span>
+                        <div className="import-stats">
+                          <div className="stat">
+                            <span className="stat-label">Total Contacts:</span>
                             <span className="stat-value">{importResults.total}</span>
                           </div>
-                          <div className="stat-item">
+                          <div className="stat">
                             <span className="stat-label">Imported:</span>
                             <span className="stat-value">{importResults.imported}</span>
                           </div>
-                          <div className="stat-item">
+                          <div className="stat">
                             <span className="stat-label">Failed:</span>
                             <span className="stat-value">{importResults.failed}</span>
                           </div>
@@ -303,26 +358,28 @@ const AIAgents = () => {
             {activeTab === 'enrich' && (
               <div className="enrich-tab">
                 <h3>Enrich Contact</h3>
-                <p>Enhance contact details with LinkedIn data.</p>
+                <p>Enrich a contact&apos;s information from LinkedIn.</p>
                 
-                <div className="input-group">
-                  <label htmlFor="contact-id">Contact ID:</label>
-                  <input
-                    type="text"
-                    id="contact-id"
-                    value={enrichContact}
-                    onChange={(e) => setEnrichContact(e.target.value)}
-                    placeholder="Enter contact ID"
-                  />
+                <div className="enrich-form">
+                  <div className="form-group">
+                    <label htmlFor="enrichContact">LinkedIn Profile URL or Email:</label>
+                    <input 
+                      type="text" 
+                      id="enrichContact" 
+                      value={enrichContact}
+                      onChange={(e) => setEnrichContact(e.target.value)}
+                      placeholder="https://linkedin.com/in/username or email@domain.com"
+                    />
+                  </div>
+                  
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={handleEnrich}
+                    disabled={!enrichContact || !agentStatus?.capabilities?.linkedInEnrichment}
+                  >
+                    Enrich Contact
+                  </button>
                 </div>
-                
-                <button 
-                  className="action-button" 
-                  onClick={handleEnrich}
-                  disabled={!enrichContact || !agentStatus?.capabilities?.linkedInEnrichment}
-                >
-                  Enrich Contact
-                </button>
                 
                 {enrichResults && (
                   <div className={`results-container ${enrichResults.success ? 'success' : 'error'}`}>
@@ -343,26 +400,28 @@ const AIAgents = () => {
             {activeTab === 'organization' && (
               <div className="organization-tab">
                 <h3>Create Organization</h3>
-                <p>Generate organization information from domain name.</p>
+                <p>Auto-create an organization profile from a domain name.</p>
                 
-                <div className="input-group">
-                  <label htmlFor="domain">Domain:</label>
-                  <input
-                    type="text"
-                    id="domain"
-                    value={domain}
-                    onChange={(e) => setDomain(e.target.value)}
-                    placeholder="example.com"
-                  />
+                <div className="org-form">
+                  <div className="form-group">
+                    <label htmlFor="domain">Domain Name:</label>
+                    <input 
+                      type="text" 
+                      id="domain" 
+                      value={domain}
+                      onChange={(e) => setDomain(e.target.value)}
+                      placeholder="example.com"
+                    />
+                  </div>
+                  
+                  <button 
+                    className="btn btn-primary" 
+                    onClick={handleCreateOrg}
+                    disabled={!domain || !agentStatus?.capabilities?.organization}
+                  >
+                    Create Organization
+                  </button>
                 </div>
-                
-                <button 
-                  className="action-button" 
-                  onClick={handleCreateOrg}
-                  disabled={!domain || !agentStatus?.capabilities?.organization}
-                >
-                  Create Organization
-                </button>
                 
                 {orgResults && (
                   <div className={`results-container ${orgResults.success ? 'success' : 'error'}`}>

@@ -17,7 +17,8 @@
     "checkJs": false
   },
   "include": [
-    "src/main.ts", 
+    "src/main.ts",
+    "src/preload.ts",
     "src/electron/**/*",
     "src/types/**/*",
     "src/utils/**/*",

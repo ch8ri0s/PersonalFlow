@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { FC, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FaMoon, FaSun, FaBars, FaSync, FaPlus } from 'react-icons/fa';
 import '../styles/Header.css';
+import { HeaderProps } from '../types';
 
-const Header = ({ darkMode, toggleDarkMode, toggleSidebar }) => {
-  const [showNewMenu, setShowNewMenu] = useState(false);
+const Header: React.FC<HeaderProps> = ({ darkMode, toggleDarkMode, toggleSidebar }) => {
+  const [showNewMenu, setShowNewMenu] = useState<boolean>(false);
   
   const handleNewEntityClick = () => {
     setShowNewMenu(!showNewMenu);

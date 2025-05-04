@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { FC } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   FaTachometerAlt, 
@@ -9,8 +9,9 @@ import {
   FaChartBar
 } from 'react-icons/fa';
 import '../styles/Sidebar.css';
+import { SidebarProps } from '../types';
 
-const Sidebar = ({ collapsed, currentPath }) => {
+const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath }) => {
   const navItems = [
     { path: '/dashboard', label: 'Dashboard', icon: <FaTachometerAlt /> },
     { path: '/contacts', label: 'Contacts', icon: <FaAddressBook /> },

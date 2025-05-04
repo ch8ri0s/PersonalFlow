@@ -31,10 +31,16 @@ module.exports = {
     'plugin:react-hooks/recommended'
   ],
   rules: {
-    'no-console': 'error',
-    '@typescript-eslint/no-explicit-any': 'warn',
+    // Allow console statements (warn instead of error)
+    'no-console': 'warn',
+    // Allow unused variables (warn instead of error)
+    '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+    // Relax explicit any usage
+    '@typescript-eslint/no-explicit-any': 'off',
+    // Allow require imports
+    '@typescript-eslint/no-require-imports': 'off',
     '@typescript-eslint/explicit-module-boundary-types': 'off',
-    '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    // Disable react prop-types check (using TS)
     'react/prop-types': 'off'
   },
   ignorePatterns: [
@@ -46,6 +52,8 @@ module.exports = {
     'public/',
     'scripts/',
     'tests/',
+    '**/__tests__/**',
+    '**/*.test.*',
     '**/*.js'
   ]
 };

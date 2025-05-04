@@ -2,16 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
 import '../styles/Dashboard.css';
+import { Contact, Organization, Reminder } from '../types';
 
-const Dashboard = () => {
-  const [recentContacts, setRecentContacts] = useState([]);
-  const [upcomingReminders, setUpcomingReminders] = useState([]);
-  const [metrics, setMetrics] = useState({
+interface ReminderApiResponse {
+  success: boolean;
+  message?: string;
+  data?: Reminder[];
+}
+
+interface DashboardMetrics {
+  totalContacts: number;
+  totalOrganizations: number;
+  pendingReminders: number;
+}
+
+const Dashboard: React.FC = () => {
+  const [recentContacts, setRecentContacts] = useState<Contact[]>([]);
+  const [upcomingReminders, setUpcomingReminders] = useState<Reminder[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalContacts: 0,
     totalOrganizations: 0,
     pendingReminders: 0
   });
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
     const loadDashboardData = async () => {
@@ -19,10 +32,10 @@ const Dashboard = () => {
       try {
         // Load recent contacts - Fetch all and slice
         // const allContactsResult = await window.api.invoke('contact:getAll');
-        const contactsResponse = await window.api.getContacts(); // Reverted to use exposed function
+        const contactsResponse = await window.api.getContacts() as { success: boolean, data: Contact[] };
         // setRecentContacts((allContactsResult || []).slice(0, 5)); 
-        if (contactsResponse) { // Check if response is valid
-          setRecentContacts((contactsResponse || []).slice(0, 5)); // Slice for recent
+        if (contactsResponse?.data) { // Check if response is valid
+          setRecentContacts((contactsResponse.data || []).slice(0, 5)); // Slice for recent
         } else {
           console.error('Failed to load contacts: No response received');
           setRecentContacts([]);
@@ -30,22 +43,22 @@ const Dashboard = () => {
         
         // Load upcoming reminders
         // Assuming getUpcomingReminders still uses the old success/data format until verified
-        const remindersResponse = await window.api.getUpcomingReminders();
-        if (remindersResponse.success) {
+        const remindersResponse = await window.api.getUpcomingReminders() as ReminderApiResponse;
+        if (remindersResponse?.success) {
           setUpcomingReminders(remindersResponse.data || []);
         } else {
-          console.error('Failed to load upcoming reminders:', remindersResponse.message);
+          console.error('Failed to load upcoming reminders:', remindersResponse?.message);
           setUpcomingReminders([]);
         }
         
         // Get metrics
         // const allContactsResponse = await window.api.getContacts(); 
-        const allContacts = contactsResponse || []; // Reuse the contacts fetched earlier
+        const allContacts = contactsResponse?.data || []; // Reuse the contacts fetched earlier
         const totalContacts = allContacts.length;
 
         // Fetch organizations
-        const orgsResponse = await window.api.getOrganizations(); // Use new exposed function
-        const totalOrganizations = orgsResponse ? orgsResponse.length : 0;
+        const orgsResponse = await window.api.getOrganizations() as { success: boolean, data: Organization[] };
+        const totalOrganizations = orgsResponse?.data ? orgsResponse.data.length : 0;
         
         setMetrics({
           totalContacts,
@@ -123,21 +136,24 @@ const Dashboard = () => {
                 
                 <div className="contacts-list">
                   {recentContacts.length > 0 ? (
-                    recentContacts.map(contact => (
-                      <Link 
-                        to={`/contacts/${contact.id}`} 
-                        className="contact-item" 
-                        key={contact.id}
-                      >
-                        <div className="contact-avatar">
-                          {contact.full_name.substring(0, 2).toUpperCase()}
-                        </div>
-                        <div className="contact-info">
-                          <h4>{contact.full_name}</h4>
-                          <p>{contact.company}</p>
-                        </div>
-                      </Link>
-                    ))
+                    recentContacts.map(contact => {
+                      const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+                      return (
+                        <Link 
+                          to={`/contacts/${contact.id}`} 
+                          className="contact-item" 
+                          key={contact.id}
+                        >
+                          <div className="contact-avatar">
+                            {fullName.substring(0, 2).toUpperCase() || '??'}
+                          </div>
+                          <div className="contact-info">
+                            <h4>{fullName || 'Unnamed Contact'}</h4>
+                            <p>{contact.company || ''}</p>
+                          </div>
+                        </Link>
+                      );
+                    })
                   ) : (
                     <p className="empty-state">No contacts found</p>
                   )}
@@ -161,7 +177,7 @@ const Dashboard = () => {
                         </div>
                         <div className="reminder-info">
                           <h4>{reminder.title}</h4>
-                          <p>{new Date(reminder.reminder_date).toLocaleDateString()}</p>
+                          <p>{new Date(reminder.due_date).toLocaleDateString()}</p>
                         </div>
                       </div>
                     ))

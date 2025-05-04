@@ -1,9 +1,19 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
 import './ReminderList.css';
+import { Reminder } from '../types';
 
-const ReminderList = ({ reminders }) => {
+export interface ReminderListProps {
+  reminders: Reminder[];
+  onCompleteReminder?: (id: string) => void;
+  onDeleteReminder?: (id: string) => void;
+}
+
+const ReminderList: React.FC<ReminderListProps> = ({ 
+  reminders, 
+  onCompleteReminder, 
+  onDeleteReminder 
+}) => {
   if (!reminders || reminders.length === 0) {
     return (
       <div className="reminder-list empty">
@@ -12,7 +22,7 @@ const ReminderList = ({ reminders }) => {
     );
   }
 
-  const formatDate = (date) => {
+  const formatDate = (date: number | string): string => {
     return new Date(date).toLocaleDateString('en-US', {
       weekday: 'short',
       month: 'short',
@@ -22,24 +32,26 @@ const ReminderList = ({ reminders }) => {
     });
   };
 
-  const getReminderStatus = (reminder) => {
+  const getReminderStatus = (reminder: Reminder): string => {
     const now = new Date();
-    const dueDate = new Date(reminder.dueDate);
+    const dueDate = new Date(reminder.due_date);
     
     if (reminder.completed) {
       return 'completed';
     } else if (dueDate < now) {
       return 'overdue';
-    } else if (dueDate - now < 24 * 60 * 60 * 1000) { // Less than 24 hours
+    } else if (dueDate.getTime() - now.getTime() < 24 * 60 * 60 * 1000) { // Less than 24 hours
       return 'urgent';
     }
     return 'upcoming';
   };
 
-  const handleComplete = async (reminderId) => {
+  const handleComplete = async (reminderId: string): Promise<void> => {
     try {
       await window.api.completeReminder(reminderId);
-      // You might want to refresh the reminders list here
+      if (onCompleteReminder) {
+        onCompleteReminder(reminderId);
+      }
     } catch (error) {
       console.error('Error completing reminder:', error);
     }
@@ -63,14 +75,14 @@ const ReminderList = ({ reminders }) => {
               <div className="reminder-meta">
                 <p className="due-date">
                   <i className="fas fa-clock"></i>
-                  {formatDate(reminder.dueDate)}
+                  {formatDate(reminder.due_date)}
                 </p>
                 
-                {reminder.contactId && (
+                {reminder.contact_id && (
                   <p className="contact">
                     <i className="fas fa-user"></i>
-                    <Link to={`/contacts/${reminder.contactId}`}>
-                      {reminder.contactName}
+                    <Link to={`/contacts/${reminder.contact_id}`}>
+                      {reminder.contact_name || 'Unknown Contact'}
                     </Link>
                   </p>
                 )}
@@ -100,20 +112,6 @@ const ReminderList = ({ reminders }) => {
       })}
     </div>
   );
-};
-
-ReminderList.propTypes = {
-  reminders: PropTypes.arrayOf(
-    PropTypes.shape({
-      id: PropTypes.string.isRequired,
-      title: PropTypes.string.isRequired,
-      description: PropTypes.string,
-      dueDate: PropTypes.string.isRequired,
-      completed: PropTypes.bool.isRequired,
-      contactId: PropTypes.string,
-      contactName: PropTypes.string
-    })
-  ).isRequired
 };
 
 export default ReminderList; 

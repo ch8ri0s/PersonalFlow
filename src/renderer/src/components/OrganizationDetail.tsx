@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import './OrganizationDetail.css';
+import { Link } from 'react-router-dom';
+import { FaEdit, FaTrash, FaLinkedin, FaGlobe, FaEnvelope } from 'react-icons/fa';
+import '../styles/OrganizationDetail.css';
+import { Organization, Contact, OrganizationDetailProps } from '../types';
 
-const OrganizationDetail = ({
+const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
   organization,
   contacts = [],
   onEdit,
@@ -10,7 +13,7 @@ const OrganizationDetail = ({
   isLoading = false,
   isEnriching = false
 }) => {
-  const [activeTab, setActiveTab] = useState('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'contacts'>('details');
 
   if (isLoading) {
     return (
@@ -29,8 +32,8 @@ const OrganizationDetail = ({
     );
   }
 
-  const handleEnrichClick = () => {
-    if (organization.linkedinUrl) {
+  const handleEnrichClick = (): void => {
+    if (organization.linkedinUrl && onEnrichFromLinkedIn) {
       onEnrichFromLinkedIn(organization.id);
     }
   };
@@ -88,7 +91,7 @@ const OrganizationDetail = ({
         <div className="detail-section">
           <h3>Tags</h3>
           <div className="tags-list">
-            {organization.tags.map(tag => (
+            {organization.tags.map((tag: string) => (
               <span key={tag} className="tag">{tag}</span>
             ))}
           </div>
@@ -104,11 +107,11 @@ const OrganizationDetail = ({
         <p className="no-contacts">No contacts associated with this organization</p>
       ) : (
         <div className="contacts-list">
-          {contacts.map(contact => (
+          {contacts.map((contact: Contact) => (
             <div key={contact.id} className="contact-card">
               <div className="contact-info">
-                <h4>{`${contact.first_name} ${contact.last_name}`}</h4>
-                {contact.title && <p className="title">{contact.title}</p>}
+                <h4>{`${contact.first_name || ''} ${contact.last_name || ''}`}</h4>
+                {contact.job_title && <p className="title">{contact.job_title}</p>}
               </div>
               <div className="contact-details">
                 {contact.email && (
@@ -137,26 +140,30 @@ const OrganizationDetail = ({
           <button
             className="enrich-button"
             onClick={handleEnrichClick}
-            disabled={isEnriching || !organization.linkedinUrl}
+            disabled={isEnriching || !organization.linkedinUrl || !onEnrichFromLinkedIn}
           >
             {isEnriching ? 'Enriching...' : 'Enrich from LinkedIn'}
           </button>
-          <button
-            className="edit-button"
-            onClick={() => onEdit(organization)}
-          >
-            Edit
-          </button>
-          <button
-            className="delete-button"
-            onClick={() => {
-              if (window.confirm('Are you sure you want to delete this organization?')) {
-                onDelete(organization.id);
-              }
-            }}
-          >
-            Delete
-          </button>
+          {onEdit && (
+            <button
+              className="edit-button"
+              onClick={() => onEdit(organization.id)}
+            >
+              Edit
+            </button>
+          )}
+          {onDelete && (
+            <button
+              className="delete-button"
+              onClick={() => {
+                if (window.confirm('Are you sure you want to delete this organization?')) {
+                  onDelete(organization.id);
+                }
+              }}
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
 

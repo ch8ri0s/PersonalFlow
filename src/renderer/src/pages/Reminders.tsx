@@ -2,17 +2,26 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FaPlus, FaCheck, FaClock, FaBell } from 'react-icons/fa';
 import '../styles/Reminders.css';
+import { Reminder } from '../types';
 
-const Reminders = () => {
-  const [reminders, setReminders] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState('upcoming');
+interface ReminderApiResponse {
+  success: boolean;
+  message?: string;
+  data?: Reminder[];
+}
+
+type FilterType = 'upcoming' | 'today' | 'overdue' | 'completed' | 'all';
+
+const Reminders: React.FC = () => {
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [activeFilter, setActiveFilter] = useState<FilterType>('upcoming');
 
   useEffect(() => {
     const loadReminders = async () => {
       setIsLoading(true);
       try {
-        const result = await window.api.getUpcomingReminders();
+        const result = await window.api.getUpcomingReminders() as ReminderApiResponse;
         if (result.success) {
           setReminders(result.data || []);
         } else {
@@ -28,7 +37,7 @@ const Reminders = () => {
     loadReminders();
   }, []);
 
-  const handleMarkComplete = async (id) => {
+  const handleMarkComplete = async (id: string): Promise<void> => {
     try {
       // In a real implementation, this would update the reminder status in the backend
       console.log('Marking reminder as complete:', id);

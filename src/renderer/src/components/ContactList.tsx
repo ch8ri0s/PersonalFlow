@@ -1,9 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import PropTypes from 'prop-types';
-import './ContactList.css';
+import { FaSearch, FaPlus, FaTrash, FaEdit } from 'react-icons/fa';
+import '../styles/ContactList.css';
+import { Contact, ContactListProps } from '../types';
 
-const ContactList = ({ contacts, showActions = true }) => {
+const ContactList: React.FC<ContactListProps> = ({ 
+  contacts = [], 
+  showActions = true,
+  onContactClick,
+  onCreateContact,
+  onDeleteContact
+}) => {
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
   if (!contacts || contacts.length === 0) {
     return (
       <div className="contact-list empty">
@@ -15,18 +24,22 @@ const ContactList = ({ contacts, showActions = true }) => {
   return (
     <div className="contact-list">
       {contacts.map(contact => (
-        <div key={contact.id} className="contact-card">
+        <div 
+          key={contact.id} 
+          className="contact-card"
+          onClick={() => onContactClick && onContactClick(contact)}
+        >
           <div className="contact-info">
             <h3>
               <Link to={`/contacts/${contact.id}`}>
-                {contact.firstName} {contact.lastName}
+                {contact.first_name} {contact.last_name}
               </Link>
             </h3>
             {contact.company && (
               <p className="company">{contact.company}</p>
             )}
-            {contact.jobTitle && (
-              <p className="job-title">{contact.jobTitle}</p>
+            {contact.job_title && (
+              <p className="job-title">{contact.job_title}</p>
             )}
           </div>
           
@@ -55,27 +68,26 @@ const ContactList = ({ contacts, showActions = true }) => {
                 <i className="fas fa-sticky-note"></i>
                 Notes
               </Link>
+              {onDeleteContact && (
+                <button 
+                  className="delete-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (window.confirm('Are you sure you want to delete this contact?')) {
+                      onDeleteContact(contact.id);
+                    }
+                  }}
+                >
+                  <i className="fas fa-trash"></i>
+                  Delete
+                </button>
+              )}
             </div>
           )}
         </div>
       ))}
     </div>
   );
-};
-
-ContactList.propTypes = {
-  contacts: PropTypes.arrayOf(
-    PropTypes.shape({
-      id: PropTypes.string.isRequired,
-      firstName: PropTypes.string,
-      lastName: PropTypes.string,
-      company: PropTypes.string,
-      jobTitle: PropTypes.string,
-      email: PropTypes.string,
-      phone: PropTypes.string
-    })
-  ).isRequired,
-  showActions: PropTypes.bool
 };
 
 export default ContactList; 

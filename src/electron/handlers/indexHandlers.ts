@@ -11,6 +11,7 @@ import { registerSystemHandlers } from './systemHandlers';
 import { registerExportHandlers } from './exportHandlers';
 import { registerSyncHandlers } from './syncHandlers';
 import { registerReportingHandlers } from './reportingHandlers';
+import { registerReminderHandlers } from './reminderHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -70,6 +71,11 @@ export async function registerAllHandlers(
         name: 'contact',
         register: () => registerContactHandlers(ipcMain, services.contactService),
         requires: ['contactService', 'userService', 'organizationService']
+      },
+      {
+        name: 'reminder',
+        register: () => registerReminderHandlers(ipcMain, services.contactService),
+        requires: ['contactService']
       },
       {
         name: 'export',

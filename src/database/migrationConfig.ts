@@ -61,7 +61,7 @@ class BetterSqliteStorage {
         ORDER BY executed_at
       `);
       const rows = stmt.all() as { name: string }[];
-      return rows.map(row => row.name);
+      return rows.map((row) => row.name);
     } catch (error) {
       logger.error('Failed to get executed migrations', error);
       throw error;
@@ -71,13 +71,13 @@ class BetterSqliteStorage {
 
 /**
  * Create an Umzug instance configured for better-sqlite3
- * 
+ *
  * @param db The better-sqlite3 database instance
  * @returns An Umzug instance configured for the project
  */
 export function createMigrator(db: Database) {
   const migrationsDir = path.join(__dirname, 'migrations');
-  
+
   // Ensure migrations directory exists
   if (!fs.existsSync(migrationsDir)) {
     fs.mkdirSync(migrationsDir, { recursive: true });
@@ -86,7 +86,7 @@ export function createMigrator(db: Database) {
   return new Umzug({
     migrations: {
       glob: ['*.ts', { cwd: migrationsDir }],
-      resolve: params => {
+      resolve: (params) => {
         // Load the migration module
         const migration = require(path.join(migrationsDir, params.name));
         return {
@@ -99,7 +99,9 @@ export function createMigrator(db: Database) {
             if (typeof migration.default?.up === 'function') {
               return migration.default.up(db);
             }
-            throw new Error(`Migration ${params.name} does not have an up function`);
+            throw new Error(
+              `Migration ${params.name} does not have an up function`
+            );
           },
           down: async () => {
             logger.info(`Running migration down: ${params.name}`);
@@ -109,52 +111,55 @@ export function createMigrator(db: Database) {
             if (typeof migration.default?.down === 'function') {
               return migration.default.down(db);
             }
-            throw new Error(`Migration ${params.name} does not have a down function`);
+            throw new Error(
+              `Migration ${params.name} does not have a down function`
+            );
           },
         };
       },
     },
     storage: new BetterSqliteStorage(db),
     logger: {
-      info: message => logger.info(message),
-      warn: message => logger.warn(message),
-      error: message => logger.error(message),
-      debug: message => logger.debug(message),
+      info: (message) => logger.info(message),
+      warn: (message) => logger.warn(message),
+      error: (message) => logger.error(message),
+      debug: (message) => logger.debug(message),
     },
   });
 }
 
 /**
  * Generate a timestamped migration filename
- * 
+ *
  * @param name The descriptive name of the migration
  * @returns A timestamped filename for the migration
  */
 export function generateMigrationName(name: string): string {
-  const timestamp = new Date().toISOString()
+  const timestamp = new Date()
+    .toISOString()
     .replace(/[^0-9]/g, '')
     .slice(0, 14);
-  
+
   return `${timestamp}-${name}.ts`;
 }
 
 /**
  * Creates a new migration file
- * 
+ *
  * @param name The descriptive name of the migration
  * @returns The path to the created migration file
  */
 export function createMigrationFile(name: string): string {
   const migrationsDir = path.join(__dirname, 'migrations');
-  
+
   // Ensure migrations directory exists
   if (!fs.existsSync(migrationsDir)) {
     fs.mkdirSync(migrationsDir, { recursive: true });
   }
-  
+
   const filename = generateMigrationName(name);
   const filePath = path.join(migrationsDir, filename);
-  
+
   const template = `/**
  * Migration: ${name}
  * Created at: ${new Date().toISOString()}
@@ -179,4 +184,4 @@ export async function down(db: Database): Promise<void> {
   fs.writeFileSync(filePath, template);
   logger.info(`Created migration file: ${filePath}`);
   return filePath;
-} 
+}

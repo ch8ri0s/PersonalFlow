@@ -34,7 +34,8 @@ let transformersService: any = null;
 let agentManager: any = null;
 
 // Progress helper for initialization
-const progress = (percent: number, message: string) => sendProgressUpdate('init-progress', percent, message);
+const progress = (percent: number, message: string) =>
+  sendProgressUpdate('init-progress', percent, message);
 
 /**
  * Initialize all services required by the application
@@ -46,7 +47,10 @@ export async function initializeServices(): Promise<boolean> {
     progress(10, 'Initializing database');
     db = DatabaseService.getInstance();
     const userDataPath = app.getPath('userData');
-    db.setDatabasePaths(join(userDataPath, 'database.sqlite'), join(userDataPath, '.key'));
+    db.setDatabasePaths(
+      join(userDataPath, 'database.sqlite'),
+      join(userDataPath, '.key')
+    );
     await db.initialize();
 
     // 2) Settings
@@ -81,7 +85,9 @@ export async function initializeServices(): Promise<boolean> {
       transformersService = new TransformersService({
         cacheDir: join(userDataPath, 'models'),
         useLocalModels: useLocal,
-        modelName: (await settingsService.get('ai.localModelName')) || 'Xenova/all-MiniLM-L6-v2'
+        modelName:
+          (await settingsService.get('ai.localModelName')) ||
+          'Xenova/all-MiniLM-L6-v2',
       });
       await transformersService.initialize();
     }
@@ -138,7 +144,7 @@ export async function shutdownServices(): Promise<boolean> {
     'organizationService',
     'userService',
     'settingsService',
-    'db'
+    'db',
   ];
   let allSuccessful = true;
   for (const key of shutdownOrder) {
@@ -163,7 +169,7 @@ export async function shutdownServices(): Promise<boolean> {
  */
 export function getServices(): Services {
   logger.info('Getting services...');
-  
+
   // Log service availability
   logger.info(`Services availability check:
     - Database: ${db ? 'Available' : 'Not available'}
@@ -171,7 +177,7 @@ export function getServices(): Services {
     - Contact: ${contactService ? 'Available' : 'Not available'}
     - User: ${userService ? 'Available' : 'Not available'}
   `);
-  
+
   return {
     db,
     settingsService,
@@ -184,6 +190,6 @@ export function getServices(): Services {
     userService,
     organizationService,
     transformersService,
-    agentManager
+    agentManager,
   };
-} 
+}

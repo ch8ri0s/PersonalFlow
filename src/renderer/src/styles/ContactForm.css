@@ -8,7 +8,8 @@
   background-color: #fff;
   border-radius: 12px;
   padding: 2rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -1px rgba(0, 0, 0, 0.06);
   margin-bottom: 2rem;
 }
 
@@ -130,7 +131,7 @@
 }
 
 .error-message::before {
-  content: "⚠️";
+  content: '⚠️';
   font-size: 1rem;
 }
 
@@ -253,21 +254,21 @@
   .contact-form {
     padding: 1.5rem;
   }
-  
+
   .form-grid {
     grid-template-columns: 1fr;
     gap: 1rem;
   }
-  
+
   .form-group.full-width {
     grid-column: auto;
   }
-  
+
   .form-actions {
     flex-direction: column-reverse;
     gap: 0.75rem;
   }
-  
+
   .btn {
     width: 100%;
   }
@@ -280,7 +281,8 @@
 
 :root.dark-mode .contact-form {
   background-color: var(--bg-primary);
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3),
+    0 2px 4px -1px rgba(0, 0, 0, 0.2);
 }
 
 :root.dark-mode .form-section {
@@ -415,7 +417,7 @@
 
 /* Keep the media query as a fallback for system preference */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme='light']) {
     /* All dark mode styles */
     & .contact-form-container {
       background-color: #111827;
@@ -423,9 +425,10 @@
 
     & .contact-form {
       background-color: #1f2937;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3),
+        0 2px 4px -1px rgba(0, 0, 0, 0.2);
     }
-    
+
     /* ... rest of the dark mode styles ... */
   }
-} 
+}

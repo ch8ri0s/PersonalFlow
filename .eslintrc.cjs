@@ -5,30 +5,26 @@ module.exports = {
     ecmaVersion: 2020,
     sourceType: 'module',
     ecmaFeatures: {
-      jsx: true
-    }
+      jsx: true,
+    },
   },
   env: {
     browser: true,
     node: true,
     es2021: true,
-    jest: true
+    jest: true,
   },
   settings: {
     react: {
-      version: 'detect'
-    }
+      version: 'detect',
+    },
   },
-  plugins: [
-    '@typescript-eslint',
-    'react',
-    'react-hooks'
-  ],
+  plugins: ['@typescript-eslint', 'react', 'react-hooks'],
   extends: [
     'eslint:recommended',
     'plugin:@typescript-eslint/recommended',
     'plugin:react/recommended',
-    'plugin:react-hooks/recommended'
+    'plugin:react-hooks/recommended',
   ],
   rules: {
     // Allow console statements (warn instead of error)
@@ -41,7 +37,7 @@ module.exports = {
     '@typescript-eslint/no-require-imports': 'off',
     '@typescript-eslint/explicit-module-boundary-types': 'off',
     // Disable react prop-types check (using TS)
-    'react/prop-types': 'off'
+    'react/prop-types': 'off',
   },
   ignorePatterns: [
     'dist*',
@@ -54,6 +50,6 @@ module.exports = {
     'tests/',
     '**/__tests__/**',
     '**/*.test.*',
-    '**/*.js'
-  ]
+    '**/*.js',
+  ],
 };

@@ -45,7 +45,7 @@ logger.setOptions({
   level: 'debug', // 'debug', 'info', 'warn', 'error'
   timestamp: true, // Include timestamp in logs
   console: true, // Output to console
-  sendToMain: true // Forward to main process
+  sendToMain: true, // Forward to main process
 });
 ```
 
@@ -63,4 +63,4 @@ A `LoggingExample` component is provided to demonstrate the usage of the logger.
 2. Logs are formatted with timestamps and structured data
 3. The IPC bridge in the preload script exposes the `log` method to the renderer
 4. The system handlers in the main process receive log messages and forward them to the backend logger
-5. Source information is added to distinguish logs from the renderer vs. main process 
+5. Source information is added to distinguish logs from the renderer vs. main process

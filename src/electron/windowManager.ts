@@ -10,7 +10,8 @@ import fs from 'fs';
 import path from 'path';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
+const VITE_DEV_SERVER_URL =
+  process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
 const MAX_RETRIES = 5;
 const RETRY_DELAY = 1000;
 
@@ -29,15 +30,16 @@ export function createWindow(): BrowserWindow {
     logger.info(`Window created with ID: ${mainWindow.id}`);
     return mainWindow;
   }
-  
+
   logger.info('Creating main application window...');
-  
+
   // Determine preload script path
   let preloadPath: string;
   // Use __dirname directly for CommonJS compatibility
-  const __dirname = process.env.NODE_ENV === 'development' 
-    ? process.cwd()
-    : path.resolve(path.dirname(''));
+  const __dirname =
+    process.env.NODE_ENV === 'development'
+      ? process.cwd()
+      : path.resolve(path.dirname(''));
 
   if (isDev) {
     // Check if we're using dev-specific directories
@@ -45,14 +47,19 @@ export function createWindow(): BrowserWindow {
     if (devAppDir) {
       preloadPath = join(devAppDir, 'preload', 'preload.cjs');
     } else {
-      preloadPath = join(process.cwd(), 'dist-electron', 'preload', 'preload.cjs');
+      preloadPath = join(
+        process.cwd(),
+        'dist-electron',
+        'preload',
+        'preload.cjs'
+      );
     }
   } else {
     preloadPath = join(__dirname, '..', 'preload', 'preload.cjs');
   }
-  
+
   logger.info(`Using preload script at: ${preloadPath}`);
-  
+
   // Check if preload script exists
   if (!fs.existsSync(preloadPath)) {
     logger.warn(`Preload script not found at: ${preloadPath}`);
@@ -69,10 +76,10 @@ export function createWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       // Remove enableRemoteModule as it's deprecated
-      sandbox: false 
+      sandbox: false,
     },
-    show: false,  // Don't show until content is loaded
-    backgroundColor: '#ffffff'
+    show: false, // Don't show until content is loaded
+    backgroundColor: '#ffffff',
   });
 
   // Load the app
@@ -84,13 +91,15 @@ export function createWindow(): BrowserWindow {
   } else {
     // In production, load the built files
     logger.info('Loading app from built files');
-    mainWindow.loadFile(join(__dirname, '..', '..', 'dist', 'index.html')).catch(err => {
-      logger.error('Failed to load built files:', err);
-      showErrorDialog(
-        'Application Error',
-        `Failed to load application files: ${err.message}\n\nPlease reinstall the application.`
-      );
-    });
+    mainWindow
+      .loadFile(join(__dirname, '..', '..', 'dist', 'index.html'))
+      .catch((err) => {
+        logger.error('Failed to load built files:', err);
+        showErrorDialog(
+          'Application Error',
+          `Failed to load application files: ${err.message}\n\nPlease reinstall the application.`
+        );
+      });
   }
 
   // Debug events
@@ -98,8 +107,11 @@ export function createWindow(): BrowserWindow {
     logger.info('DOM ready event fired');
     // Add null check before using mainWindow
     if (mainWindow) {
-      mainWindow.webContents.executeJavaScript('console.log("API object:", window.api); if (window.api) { console.log("API methods:", Object.keys(window.api)); }')
-        .catch(err => logger.error('Error executing JS:', err));
+      mainWindow.webContents
+        .executeJavaScript(
+          'console.log("API object:", window.api); if (window.api) { console.log("API methods:", Object.keys(window.api)); }'
+        )
+        .catch((err) => logger.error('Error executing JS:', err));
     }
   });
 
@@ -107,9 +119,12 @@ export function createWindow(): BrowserWindow {
     logger.info('Page loaded completely');
   });
 
-  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
-    logger.error(`Failed to load: ${errorDescription} (${errorCode})`);
-  });
+  mainWindow.webContents.on(
+    'did-fail-load',
+    (event, errorCode, errorDescription) => {
+      logger.error(`Failed to load: ${errorDescription} (${errorCode})`);
+    }
+  );
 
   // Show window when content is loaded to avoid flickering
   mainWindow.once('ready-to-show', () => {
@@ -133,7 +148,9 @@ export function createWindow(): BrowserWindow {
  * @description This function should ONLY be called in development mode.
  * In production, window loading is handled directly in createWindow() via loadFile().
  */
-export async function loadMainWindowContent(window: BrowserWindow): Promise<void> {
+export async function loadMainWindowContent(
+  window: BrowserWindow
+): Promise<void> {
   // Choose dev server in development, or load static files in production
   const urlToLoad = isDev
     ? VITE_DEV_SERVER_URL
@@ -142,8 +159,13 @@ export async function loadMainWindowContent(window: BrowserWindow): Promise<void
   try {
     await loadWithRetry(window, urlToLoad);
   } catch (error: any) {
-    logger.error(`Failed to load main window content after multiple retries: ${error.message}`);
-    showErrorDialog('Application Load Error', `Could not load the application content from ${urlToLoad}. Please check your network connection and build configuration.`);
+    logger.error(
+      `Failed to load main window content after multiple retries: ${error.message}`
+    );
+    showErrorDialog(
+      'Application Load Error',
+      `Could not load the application content from ${urlToLoad}. Please check your network connection and build configuration.`
+    );
     app.quit(); // Quit if we can't load the main content
   }
 }
@@ -154,25 +176,32 @@ export async function loadMainWindowContent(window: BrowserWindow): Promise<void
  * @param {string} url - The URL to load
  * @param {number} retryCount - Current retry attempt
  */
-async function loadWithRetry(window: BrowserWindow, url: string, retryCount = 0): Promise<void> {
+async function loadWithRetry(
+  window: BrowserWindow,
+  url: string,
+  retryCount = 0
+): Promise<void> {
   try {
     await window.loadURL(url);
   } catch (error: any) {
-    logger.error(`Failed to load URL (attempt ${retryCount + 1}/${MAX_RETRIES}):`, error);
-    
+    logger.error(
+      `Failed to load URL (attempt ${retryCount + 1}/${MAX_RETRIES}):`,
+      error
+    );
+
     if (retryCount < MAX_RETRIES) {
       logger.info(`Retrying in ${RETRY_DELAY}ms...`);
       // Use setTimeout with await for proper async delay
-      await new Promise(resolve => setTimeout(resolve, RETRY_DELAY)); 
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
       if (!window.isDestroyed()) {
         await loadWithRetry(window, url, retryCount + 1);
       } else {
-         logger.warn('Window was destroyed during retry attempt.');
+        logger.warn('Window was destroyed during retry attempt.');
       }
     } else {
       logger.error('Max retries reached, throwing error');
       // Re-throw the error to be caught by loadMainWindowContent
-      throw error; 
+      throw error;
     }
   }
 }
@@ -185,11 +214,11 @@ export function ensureWindow(): BrowserWindow {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return createWindow();
   }
-  
+
   if (mainWindow.isMinimized()) {
     mainWindow.restore();
   }
-  
+
   mainWindow.focus();
   return mainWindow;
 }
@@ -202,10 +231,10 @@ export function ensureWindow(): BrowserWindow {
 export function showErrorDialog(title: string, message: string): void {
   logger.error('Error dialog shown:', { title, message });
   // Check if dialog module is available before showing error box
-  if(dialog) {
-      dialog.showErrorBox(title, message);
+  if (dialog) {
+    dialog.showErrorBox(title, message);
   } else {
-      logger.error("Dialog module not available. Cannot show error box.");
+    logger.error('Dialog module not available. Cannot show error box.');
   }
 }
 
@@ -221,8 +250,8 @@ export function getMainWindow(): BrowserWindow | null {
  * Closes all currently open Electron windows.
  */
 export function closeAllWindows(): void {
-  BrowserWindow.getAllWindows().forEach(window => window.close());
-  mainWindow = null; 
+  BrowserWindow.getAllWindows().forEach((window) => window.close());
+  mainWindow = null;
   logger.info('All windows closed.');
 }
 
@@ -230,5 +259,8 @@ export function closeAllWindows(): void {
 process.on('uncaughtException', (error: Error) => {
   console.error('Uncaught Exception:', error);
   console.error('Stack:', error.stack);
-  showErrorDialog('Uncaught Exception', `${error.message}\n\nStack: ${error.stack}`);
-}); 
+  showErrorDialog(
+    'Uncaught Exception',
+    `${error.message}\n\nStack: ${error.stack}`
+  );
+});

@@ -4,7 +4,7 @@ const { EventEmitter } = require('events');
 const mockDialog = {
   showSaveDialog: jest.fn(),
   showOpenDialog: jest.fn(),
-  showMessageBox: jest.fn()
+  showMessageBox: jest.fn(),
 };
 
 const mockApp = {
@@ -17,15 +17,15 @@ const mockApp = {
       default:
         return '/mock/path';
     }
-  })
+  }),
 };
 
 const mockBrowserWindow = {
   getFocusedWindow: jest.fn().mockReturnValue({
     webContents: {
-      send: jest.fn()
-    }
-  })
+      send: jest.fn(),
+    },
+  }),
 };
 
 // Mock IPC Main
@@ -40,7 +40,7 @@ class MockIpcMain extends EventEmitter {
       }
     });
   }
-  
+
   removeHandler(channel) {
     this.removeAllListeners(channel);
   }
@@ -55,48 +55,48 @@ const createMockServices = () => ({
     createContact: jest.fn(),
     updateContact: jest.fn(),
     deleteContact: jest.fn(),
-    searchContacts: jest.fn()
+    searchContacts: jest.fn(),
   },
   organizationService: {
     createOrganization: jest.fn(),
     getOrganizationById: jest.fn(),
     updateOrganization: jest.fn(),
     deleteOrganization: jest.fn(),
-    searchOrganizations: jest.fn()
+    searchOrganizations: jest.fn(),
   },
   aiService: {
     generateOutreachTemplate: jest.fn(),
     summarizeNotes: jest.fn(),
-    analyzeInteractions: jest.fn()
+    analyzeInteractions: jest.fn(),
   },
   syncService: {
     startSync: jest.fn(),
     stopSync: jest.fn(),
     getSyncStatus: jest.fn(),
-    getLastSyncTime: jest.fn()
+    getLastSyncTime: jest.fn(),
   },
   userService: {
     getCurrentUser: jest.fn(),
     updateUserProfile: jest.fn(),
-    updateSettings: jest.fn()
+    updateSettings: jest.fn(),
   },
   reportingService: {
     generateActivityReport: jest.fn(),
     getContactMetrics: jest.fn(),
-    getOrganizationMetrics: jest.fn()
+    getOrganizationMetrics: jest.fn(),
   },
   settingsService: {
     getSettings: jest.fn(),
     updateSettings: jest.fn(),
-    resetSettings: jest.fn()
-  }
+    resetSettings: jest.fn(),
+  },
 });
 
 // Helper to create a mock event
 const createMockEvent = () => ({
   sender: {
-    send: jest.fn()
-  }
+    send: jest.fn(),
+  },
 });
 
 // Export all mocks and utilities
@@ -111,6 +111,6 @@ module.exports = {
   electron: {
     dialog: mockDialog,
     app: mockApp,
-    BrowserWindow: mockBrowserWindow
-  }
-}; 
+    BrowserWindow: mockBrowserWindow,
+  },
+};

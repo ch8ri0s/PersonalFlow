@@ -33,10 +33,10 @@ const electronProcess1 = spawn(electron, [mainPath], {
   stdio: 'inherit',
   env: {
     ...process.env,
-    ELECTRON_DEV: 'true'
-  }
+    ELECTRON_DEV: 'true',
+  },
 });
 
 electronProcess1.on('close', (code) => {
   console.log(`Electron exited with code ${code}`);
-}); 
+});

@@ -19,25 +19,27 @@ Key Entities & UI Mapping
 ## Screen‑by‑Screen Breakdown
 
 ### Left Nav Bar
-- Dashboard  
-- Contacts  
-- Reminders  
-- Reports  
-- Settings  
+
+- Dashboard
+- Contacts
+- Reminders
+- Reports
+- Settings
 
 ### Center Main View
-- **Dashboard**: Stats cards, activity feed, upcoming reminders, AI suggestions  
-- **Contacts**: Table with search, filters, group‑by, inline edit  
-- **Reminders**: Task list/calendar of follow‑ups & birthdays  
-- **Reports**: Interactive charts & export controls  
-- **Settings**: General, Security, Integrations, AI, About  
+
+- **Dashboard**: Stats cards, activity feed, upcoming reminders, AI suggestions
+- **Contacts**: Table with search, filters, group‑by, inline edit
+- **Reminders**: Task list/calendar of follow‑ups & birthdays
+- **Reports**: Interactive charts & export controls
+- **Settings**: General, Security, Integrations, AI, About
 
 ### Right Side Panel
-- **Contact Details**: Fields, notes, history, reminders, enrich button  
-- Editable in place or via “Edit” form  
+
+- **Contact Details**: Fields, notes, history, reminders, enrich button
+- Editable in place or via “Edit” form
 
 Responsive: Side panel overlays on narrow windows; table scrolls horizontally if needed.
-
 
 1. Person (Contact)
 
@@ -206,4 +208,3 @@ Final Notes
 This frontend plan transforms PersonalFlow CRM into a lightweight yet powerful Attio-style workspace. It enhances both usability and visual clarity while staying true to PersonalFlow's local-first, encrypted core.
 
 All visual components should be implemented as reusable modules, leveraging best practices in styling, testing, and accessibility. The goal is to provide an elegant, powerful, and privacy-respecting CRM for individuals and small teams.
-

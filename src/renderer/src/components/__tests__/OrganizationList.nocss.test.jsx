@@ -8,4 +8,4 @@ describe('OrganizationListNoCss', () => {
     const loadingText = screen.getByText('Loading organizations...');
     expect(loadingText).toBeTruthy();
   });
-}); 
+});

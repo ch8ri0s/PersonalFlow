@@ -198,4 +198,4 @@ export interface ReminderListProps {
 export interface SettingsProps {
   darkMode: boolean;
   setDarkMode: React.Dispatch<React.SetStateAction<boolean>>;
-} 
+}

@@ -22,14 +22,7 @@ const minimalConfig = {
       fileName: () => 'minimal.cjs',
     },
     rollupOptions: {
-      external: [
-        'electron',
-        'path',
-        'url',
-        'fs',
-        'os',
-        /node:.*/
-      ],
+      external: ['electron', 'path', 'url', 'fs', 'os', /node:.*/],
     },
     emptyOutDir: true,
   },
@@ -41,7 +34,7 @@ const minimalConfig = {
     console.log('Building minimal main process...');
     await build(minimalConfig);
     console.log('Build completed.');
-    
+
     // Check if the file was built
     const outputFile = path.join(process.cwd(), 'dist-minimal', 'minimal.cjs');
     if (fs.existsSync(outputFile)) {
@@ -54,4 +47,4 @@ const minimalConfig = {
   } catch (error) {
     console.error('Build failed:', error);
   }
-})(); 
+})();

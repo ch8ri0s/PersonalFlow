@@ -1,6 +1,6 @@
 /**
  * IPC Handlers for Database Migrations
- * 
+ *
  * Provides IPC handlers for migration-related operations
  */
 import { IpcMain } from 'electron';
@@ -9,15 +9,20 @@ import { Services } from '../../types/serviceManager';
 
 /**
  * Register migration-related IPC handlers
- * 
+ *
  * @param ipcMain Electron's IPC main instance
  * @param services Service container
  */
-export function registerMigrationHandlers(ipcMain: IpcMain, services: Services): void {
+export function registerMigrationHandlers(
+  ipcMain: IpcMain,
+  services: Services
+): void {
   const { databaseService } = services;
-  
+
   if (!databaseService) {
-    logger.error('Cannot register migration handlers: Database service not available');
+    logger.error(
+      'Cannot register migration handlers: Database service not available'
+    );
     return;
   }
 
@@ -53,7 +58,7 @@ export function registerMigrationHandlers(ipcMain: IpcMain, services: Services):
       if (!name || typeof name !== 'string') {
         throw new Error('Migration name is required');
       }
-      
+
       logger.info(`IPC: Creating migration: ${name}`);
       const path = databaseService.createMigration(name);
       logger.info(`IPC: Migration created at: ${path}`);
@@ -91,4 +96,4 @@ export function registerMigrationHandlers(ipcMain: IpcMain, services: Services):
   });
 
   logger.info('Migration IPC handlers registered');
-} 
+}

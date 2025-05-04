@@ -27,7 +27,10 @@ export interface DatabaseService extends BaseService {
   connect(options?: any): Promise<boolean>;
   disconnect(): Promise<void>;
   executeQuery(query: string, params?: any[]): any;
-  dbRun<T = any>(query: string, params?: any[]): Promise<{ changes: number; lastInsertRowid?: number }>;
+  dbRun<T = any>(
+    query: string,
+    params?: any[]
+  ): Promise<{ changes: number; lastInsertRowid?: number }>;
   dbGet<T = any>(query: string, params?: any[]): Promise<T | undefined>;
   dbAll<T = any>(query: string, params?: any[]): Promise<T[]>;
   getAll(table: string, conditions?: Record<string, any>): any[];
@@ -63,7 +66,10 @@ export interface ContactService extends BaseService {
   getByUser(userId: string): Promise<Contact[]>;
   getByOrg(orgId: string): Promise<Contact[]>;
   create(contactData: Partial<Contact>): Promise<ServiceResult<Contact>>;
-  update(id: string, contactData: Partial<Contact>): Promise<ServiceResult<Contact>>;
+  update(
+    id: string,
+    contactData: Partial<Contact>
+  ): Promise<ServiceResult<Contact>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
   search(query: string): Promise<Contact[]>;
 }
@@ -74,7 +80,10 @@ export interface OrganizationService extends BaseService {
   getById(id: string): Promise<Organization | null>;
   getByUser(userId: string): Promise<Organization[]>;
   create(orgData: Partial<Organization>): Promise<ServiceResult<Organization>>;
-  update(id: string, orgData: Partial<Organization>): Promise<ServiceResult<Organization>>;
+  update(
+    id: string,
+    orgData: Partial<Organization>
+  ): Promise<ServiceResult<Organization>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
   search(query: string): Promise<Organization[]>;
 }
@@ -100,4 +109,4 @@ export interface SyncService extends BaseService {
   syncNow(): Promise<ServiceResult<boolean>>;
   enableAutoSync(interval: number): void;
   disableAutoSync(): void;
-} 
+}

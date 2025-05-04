@@ -10,4 +10,4 @@ describe('OrganizationList', () => {
     expect(screen.getByText('Loading organizations...')).toBeInTheDocument();
     expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
   });
-}); 
+});

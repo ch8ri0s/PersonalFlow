@@ -13,7 +13,9 @@ console.log('Test script:', packageJson.scripts.test);
 
 try {
   console.log('\n=== TESTING BASIC TEST ===');
-  const basicTestResult = execSync('npm run test:basic -- --no-cache', { stdio: 'pipe' }).toString();
+  const basicTestResult = execSync('npm run test:basic -- --no-cache', {
+    stdio: 'pipe',
+  }).toString();
   console.log('Success!');
 } catch (error) {
   console.log('Failed to run basic test:', error.message);
@@ -22,7 +24,10 @@ try {
 
 try {
   console.log('\n=== TESTING SAMPLE COMPONENT TEST ===');
-  const result = execSync('jest src/renderer/src/components/__tests__/OrganizationDetail.test.jsx --config=jest.config.cjs --no-cache --detectOpenHandles', { stdio: 'pipe' }).toString();
+  const result = execSync(
+    'jest src/renderer/src/components/__tests__/OrganizationDetail.test.jsx --config=jest.config.cjs --no-cache --detectOpenHandles',
+    { stdio: 'pipe' }
+  ).toString();
   console.log('Success!');
 } catch (error) {
   console.log('Failed to run component test:');
@@ -31,7 +36,10 @@ try {
 
 try {
   console.log('\n=== CHECKING BABEL PROCESSING ===');
-  const babelResult = execSync('npx babel src/renderer/src/components/__tests__/OrganizationDetail.test.jsx --config-file ./babel.config.cjs', { stdio: 'pipe' }).toString();
+  const babelResult = execSync(
+    'npx babel src/renderer/src/components/__tests__/OrganizationDetail.test.jsx --config-file ./babel.config.cjs',
+    { stdio: 'pipe' }
+  ).toString();
   console.log('Babel can process the file!');
 } catch (error) {
   console.log('Failed to process with Babel:');
@@ -43,4 +51,4 @@ console.log('Jest config exists:', fs.existsSync('./jest.config.cjs'));
 console.log('Babel config exists:', fs.existsSync('./babel.config.cjs'));
 console.log('Jest setup exists:', fs.existsSync('./jest-setup.cjs'));
 
-console.log('\n=== DIAGNOSTICS COMPLETE ==='); 
+console.log('\n=== DIAGNOSTICS COMPLETE ===');

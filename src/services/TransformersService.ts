@@ -41,11 +41,23 @@ class TransformersService implements TransformersServiceInterface {
     this.pipeline = null;
     this.cacheDir = options?.cacheDir || './ai-models-cache';
     this.useLocalModels = options?.useLocalModels || false;
-    
+
     this.availableModels = [
-      { id: 'Xenova/distilgpt2', name: 'DistilGPT2 (Small)', description: 'Lightweight text generation model' },
-      { id: 'Xenova/all-MiniLM-L6-v2', name: 'MiniLM (Embeddings)', description: 'Optimized for text embeddings and similarity' },
-      { id: 'Xenova/bert-base-uncased', name: 'BERT Base', description: 'General purpose language understanding' }
+      {
+        id: 'Xenova/distilgpt2',
+        name: 'DistilGPT2 (Small)',
+        description: 'Lightweight text generation model',
+      },
+      {
+        id: 'Xenova/all-MiniLM-L6-v2',
+        name: 'MiniLM (Embeddings)',
+        description: 'Optimized for text embeddings and similarity',
+      },
+      {
+        id: 'Xenova/bert-base-uncased',
+        name: 'BERT Base',
+        description: 'General purpose language understanding',
+      },
     ];
   }
 
@@ -58,9 +70,11 @@ class TransformersService implements TransformersServiceInterface {
         logger.info('Local models disabled, skipping initialization');
         return false;
       }
-      
+
       await this.initializeModule();
-      logger.info(`TransformersService initialized with model: ${this.modelId}`);
+      logger.info(
+        `TransformersService initialized with model: ${this.modelId}`
+      );
       this.initialized = true;
       return true;
     } catch (error) {
@@ -77,10 +91,10 @@ class TransformersService implements TransformersServiceInterface {
       const module = await import('@xenova/transformers');
       pipeline = module.pipeline;
       env = module.env;
-      
+
       // Configure cache directory from options
       env.cacheDir = this.cacheDir;
-      
+
       // Load the default model
       await this.loadModel(this.modelId);
       return true;
@@ -100,7 +114,7 @@ class TransformersService implements TransformersServiceInterface {
       if (!pipeline) {
         throw new Error('Transformers module not initialized');
       }
-      
+
       this.pipeline = await pipeline('text-generation', modelId);
       this.modelId = modelId;
       logger.info(`Model ${modelId} loaded successfully`);
@@ -117,21 +131,24 @@ class TransformersService implements TransformersServiceInterface {
    * @param options - Generation options
    * @returns Generated text
    */
-  public async generate(prompt: string, options: GenerationOptions = {}): Promise<string> {
+  public async generate(
+    prompt: string,
+    options: GenerationOptions = {}
+  ): Promise<string> {
     try {
       if (!this.pipeline) {
         throw new Error('Model not loaded');
       }
-      
+
       const defaultOptions: GenerationOptions = {
         max_new_tokens: 50,
         temperature: 0.7,
-        do_sample: true
+        do_sample: true,
       };
-      
+
       const mergedOptions = { ...defaultOptions, ...options };
       const result = await this.pipeline(prompt, mergedOptions);
-      
+
       return result[0].generated_text;
     } catch (error) {
       logger.error('Error generating text:', { error });
@@ -171,7 +188,7 @@ class TransformersService implements TransformersServiceInterface {
       if (!env) {
         throw new Error('Transformers module not initialized');
       }
-      
+
       // Implementation depends on the library's cache handling
       logger.info('Model cache cleared');
       return true;
@@ -182,4 +199,4 @@ class TransformersService implements TransformersServiceInterface {
   }
 }
 
-export default TransformersService; 
+export default TransformersService;

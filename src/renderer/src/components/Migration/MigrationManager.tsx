@@ -11,7 +11,7 @@ const MigrationManager: React.FC = () => {
   const [migrationName, setMigrationName] = useState('');
   const [status, setStatus] = useState('');
   const [loading, setLoading] = useState(false);
-  
+
   const navigate = useNavigate();
 
   // Load migrations on component mount
@@ -26,14 +26,16 @@ const MigrationManager: React.FC = () => {
       // Get pending migrations
       const pending = await window.api.invoke('migration:pending');
       setPendingMigrations(pending);
-      
+
       // Get executed migrations
       const executed = await window.api.invoke('migration:executed');
       setExecutedMigrations(executed);
-      
+
       setStatus('');
     } catch (error) {
-      setStatus(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      setStatus(
+        `Error: ${error instanceof Error ? error.message : String(error)}`
+      );
     } finally {
       setLoading(false);
     }
@@ -47,7 +49,11 @@ const MigrationManager: React.FC = () => {
       setStatus('Migrations completed successfully');
       fetchMigrationStatus();
     } catch (error) {
-      setStatus(`Migration failed: ${error instanceof Error ? error.message : String(error)}`);
+      setStatus(
+        `Migration failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     } finally {
       setLoading(false);
     }
@@ -61,7 +67,11 @@ const MigrationManager: React.FC = () => {
       setStatus('Last migration reverted successfully');
       fetchMigrationStatus();
     } catch (error) {
-      setStatus(`Revert failed: ${error instanceof Error ? error.message : String(error)}`);
+      setStatus(
+        `Revert failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     } finally {
       setLoading(false);
     }
@@ -74,7 +84,7 @@ const MigrationManager: React.FC = () => {
       setStatus('Migration name is required');
       return;
     }
-    
+
     setLoading(true);
     try {
       await window.api.invoke('migration:create', migrationName);
@@ -82,7 +92,11 @@ const MigrationManager: React.FC = () => {
       setMigrationName('');
       fetchMigrationStatus();
     } catch (error) {
-      setStatus(`Create failed: ${error instanceof Error ? error.message : String(error)}`);
+      setStatus(
+        `Create failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     } finally {
       setLoading(false);
     }
@@ -91,13 +105,19 @@ const MigrationManager: React.FC = () => {
   return (
     <div className="container mx-auto p-4">
       <h1 className="text-2xl font-bold mb-4">Database Migration Manager</h1>
-      
+
       {status && (
-        <div className={`p-3 mb-4 rounded ${status.includes('Error') || status.includes('failed') ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+        <div
+          className={`p-3 mb-4 rounded ${
+            status.includes('Error') || status.includes('failed')
+              ? 'bg-red-100 text-red-800'
+              : 'bg-green-100 text-green-800'
+          }`}
+        >
           {status}
         </div>
       )}
-      
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="border rounded p-4">
           <h2 className="text-xl font-semibold mb-2">Pending Migrations</h2>
@@ -120,7 +140,7 @@ const MigrationManager: React.FC = () => {
             Run Migrations
           </button>
         </div>
-        
+
         <div className="border rounded p-4">
           <h2 className="text-xl font-semibold mb-2">Executed Migrations</h2>
           {loading && executedMigrations.length === 0 ? (
@@ -143,7 +163,7 @@ const MigrationManager: React.FC = () => {
           </button>
         </div>
       </div>
-      
+
       <div className="border rounded p-4 mb-6">
         <h2 className="text-xl font-semibold mb-2">Create New Migration</h2>
         <form onSubmit={createMigration} className="space-y-4">
@@ -161,7 +181,8 @@ const MigrationManager: React.FC = () => {
               disabled={loading}
             />
             <p className="text-xs text-gray-500 mt-1">
-              Use descriptive kebab-case names like "add-user-preferences" or "update-contact-schema".
+              Use descriptive kebab-case names like "add-user-preferences" or
+              "update-contact-schema".
             </p>
           </div>
           <button
@@ -173,7 +194,7 @@ const MigrationManager: React.FC = () => {
           </button>
         </form>
       </div>
-      
+
       <button
         onClick={() => navigate('/settings')}
         className="px-4 py-2 border rounded hover:bg-gray-100"
@@ -184,4 +205,4 @@ const MigrationManager: React.FC = () => {
   );
 };
 
-export default MigrationManager; 
+export default MigrationManager;

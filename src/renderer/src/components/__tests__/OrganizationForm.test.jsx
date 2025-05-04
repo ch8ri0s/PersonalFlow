@@ -14,12 +14,12 @@ describe('OrganizationForm', () => {
     description: 'A test organization',
     size: '11-50',
     location: 'San Francisco',
-    tags: ['tech', 'startup']
+    tags: ['tech', 'startup'],
   };
 
   const mockHandlers = {
     onSubmit: jest.fn(),
-    onCancel: jest.fn()
+    onCancel: jest.fn(),
   };
 
   beforeEach(() => {
@@ -28,7 +28,7 @@ describe('OrganizationForm', () => {
 
   it('renders empty form correctly', () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     expect(screen.getByText('New Organization')).toBeInTheDocument();
     expect(screen.getByLabelText(/Organization Name/i)).toHaveValue('');
     expect(screen.getByLabelText(/Industry/i)).toHaveValue('');
@@ -39,73 +39,95 @@ describe('OrganizationForm', () => {
   });
 
   it('renders form with initial data correctly', () => {
-    render(<OrganizationForm initialData={mockOrganization} {...mockHandlers} />);
-    
+    render(
+      <OrganizationForm initialData={mockOrganization} {...mockHandlers} />
+    );
+
     expect(screen.getByText('Edit Organization')).toBeInTheDocument();
-    expect(screen.getByLabelText(/Organization Name/i)).toHaveValue(mockOrganization.name);
-    expect(screen.getByLabelText(/Industry/i)).toHaveValue(mockOrganization.industry);
-    expect(screen.getByLabelText(/Website/i)).toHaveValue(mockOrganization.website);
-    expect(screen.getByLabelText(/LinkedIn Company Page/i)).toHaveValue(mockOrganization.linkedinUrl);
-    expect(screen.getByLabelText(/Description/i)).toHaveValue(mockOrganization.description);
-    expect(screen.getByLabelText(/Location/i)).toHaveValue(mockOrganization.location);
-    
+    expect(screen.getByLabelText(/Organization Name/i)).toHaveValue(
+      mockOrganization.name
+    );
+    expect(screen.getByLabelText(/Industry/i)).toHaveValue(
+      mockOrganization.industry
+    );
+    expect(screen.getByLabelText(/Website/i)).toHaveValue(
+      mockOrganization.website
+    );
+    expect(screen.getByLabelText(/LinkedIn Company Page/i)).toHaveValue(
+      mockOrganization.linkedinUrl
+    );
+    expect(screen.getByLabelText(/Description/i)).toHaveValue(
+      mockOrganization.description
+    );
+    expect(screen.getByLabelText(/Location/i)).toHaveValue(
+      mockOrganization.location
+    );
+
     // Check tags
-    mockOrganization.tags.forEach(tag => {
+    mockOrganization.tags.forEach((tag) => {
       expect(screen.getByText(tag)).toBeInTheDocument();
     });
   });
 
   it('validates required fields', async () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     // Try to submit empty form
     fireEvent.click(screen.getByText(/Create Organization/i));
-    
+
     // Touch the name field to trigger validation
     const nameInput = screen.getByLabelText(/Organization Name/i);
     fireEvent.blur(nameInput);
-    
+
     await waitFor(() => {
-      expect(screen.getByText('Organization name is required')).toBeInTheDocument();
+      expect(
+        screen.getByText('Organization name is required')
+      ).toBeInTheDocument();
     });
   });
 
   it('validates website URL format', async () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     const websiteInput = screen.getByLabelText(/Website/i);
     fireEvent.change(websiteInput, { target: { value: 'invalid-url' } });
     fireEvent.blur(websiteInput);
-    
-    expect(screen.getByText('Please enter a valid website URL')).toBeInTheDocument();
+
+    expect(
+      screen.getByText('Please enter a valid website URL')
+    ).toBeInTheDocument();
   });
 
   it('validates LinkedIn URL format', async () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     const linkedinInput = screen.getByLabelText(/LinkedIn Company Page/i);
-    fireEvent.change(linkedinInput, { target: { value: 'invalid-linkedin-url' } });
+    fireEvent.change(linkedinInput, {
+      target: { value: 'invalid-linkedin-url' },
+    });
     fireEvent.blur(linkedinInput);
-    
-    expect(screen.getByText('Please enter a valid LinkedIn company URL')).toBeInTheDocument();
+
+    expect(
+      screen.getByText('Please enter a valid LinkedIn company URL')
+    ).toBeInTheDocument();
   });
 
   it('handles tag management correctly', async () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     const tagInput = screen.getByPlaceholderText(/Add tags/i);
-    
+
     // Add tag with Enter key
     fireEvent.change(tagInput, { target: { value: 'newtag' } });
     fireEvent.keyDown(tagInput, { key: 'Enter' });
     expect(screen.getByText('newtag')).toBeInTheDocument();
     expect(tagInput).toHaveValue('');
-    
+
     // Add tag with comma
     fireEvent.change(tagInput, { target: { value: 'another' } });
     fireEvent.keyDown(tagInput, { key: ',' });
     expect(screen.getByText('another')).toBeInTheDocument();
-    
+
     // Remove tag
     const removeButtons = screen.getAllByRole('button', { name: '×' });
     fireEvent.click(removeButtons[0]); // Click first remove button
@@ -114,48 +136,56 @@ describe('OrganizationForm', () => {
 
   it('prevents duplicate tags', async () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     const tagInput = screen.getByPlaceholderText(/Add tags/i);
-    
+
     // Add tag
     fireEvent.change(tagInput, { target: { value: 'duplicate' } });
     fireEvent.keyDown(tagInput, { key: 'Enter' });
-    
+
     // Try to add same tag again
     fireEvent.change(tagInput, { target: { value: 'duplicate' } });
     fireEvent.keyDown(tagInput, { key: 'Enter' });
-    
+
     // Should only appear once
     expect(screen.getAllByText('duplicate')).toHaveLength(1);
   });
 
   it('submits form data correctly', async () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     // Fill out form
-    fireEvent.change(screen.getByLabelText(/Organization Name/i), { target: { value: 'New Org' } });
-    fireEvent.change(screen.getByLabelText(/Industry/i), { target: { value: 'Tech' } });
-    fireEvent.change(screen.getByLabelText(/Website/i), { target: { value: 'https://neworg.com' } });
-    
+    fireEvent.change(screen.getByLabelText(/Organization Name/i), {
+      target: { value: 'New Org' },
+    });
+    fireEvent.change(screen.getByLabelText(/Industry/i), {
+      target: { value: 'Tech' },
+    });
+    fireEvent.change(screen.getByLabelText(/Website/i), {
+      target: { value: 'https://neworg.com' },
+    });
+
     // Add a tag
     const tagInput = screen.getByPlaceholderText(/Add tags/i);
     fireEvent.change(tagInput, { target: { value: 'newtag' } });
     fireEvent.keyDown(tagInput, { key: 'Enter' });
-    
+
     // Submit form
     fireEvent.click(screen.getByText('Create Organization'));
-    
-    expect(mockHandlers.onSubmit).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'New Org',
-      industry: 'Tech',
-      website: 'https://neworg.com',
-      tags: ['newtag']
-    }));
+
+    expect(mockHandlers.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'New Org',
+        industry: 'Tech',
+        website: 'https://neworg.com',
+        tags: ['newtag'],
+      })
+    );
   });
 
   it('handles loading state correctly', () => {
     render(<OrganizationForm isLoading={true} {...mockHandlers} />);
-    
+
     expect(screen.getByText('Saving...')).toBeInTheDocument();
     expect(screen.getByText('Saving...')).toBeDisabled();
     expect(screen.getByLabelText(/Organization Name/i)).toBeDisabled();
@@ -164,8 +194,8 @@ describe('OrganizationForm', () => {
 
   it('calls onCancel when cancel button is clicked', () => {
     render(<OrganizationForm {...mockHandlers} />);
-    
+
     fireEvent.click(screen.getByText('Cancel'));
     expect(mockHandlers.onCancel).toHaveBeenCalled();
   });
-}); 
+});

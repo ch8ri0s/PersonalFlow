@@ -25,11 +25,16 @@ class ErrorBoundary extends React.Component {
       return (
         <div className="error-container">
           <h1>Something went wrong.</h1>
-          <p>The application encountered an error. Please try refreshing the page.</p>
+          <p>
+            The application encountered an error. Please try refreshing the
+            page.
+          </p>
           <details>
             <summary>Error Details</summary>
             <p>{this.state.error && this.state.error.toString()}</p>
-            <pre>{this.state.errorInfo && this.state.errorInfo.componentStack}</pre>
+            <pre>
+              {this.state.errorInfo && this.state.errorInfo.componentStack}
+            </pre>
           </details>
           <button onClick={() => window.location.reload()}>Refresh Page</button>
         </div>
@@ -49,4 +54,4 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       </BrowserRouter>
     </ErrorBoundary>
   </React.StrictMode>
-); 
+);

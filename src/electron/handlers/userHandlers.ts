@@ -28,7 +28,10 @@ interface OnboardingStatus {
 // Extend UserService interface with methods used in handlers
 interface ExtendedUserService extends UserService {
   getOnboardingStatus(): Promise<OnboardingStatus>;
-  updateOnboardingStatus(step: string, completed: boolean): Promise<OnboardingStatus>;
+  updateOnboardingStatus(
+    step: string,
+    completed: boolean
+  ): Promise<OnboardingStatus>;
   updateProfile(profileData: Partial<User>): Promise<User>;
   setProfilePicture(imagePath: string): Promise<{ path: string }>;
 }
@@ -40,14 +43,16 @@ interface ExtendedUserService extends UserService {
  * @returns Array of registered event names
  */
 export function registerUserHandlers(
-  ipcMain: IpcMain, 
+  ipcMain: IpcMain,
   services: Services | { userService: ExtendedUserService }
 ): string[] {
   const userService = services.userService as ExtendedUserService;
   const registeredEvents: string[] = [];
-  
+
   if (!userService) {
-    logger.warn('User service not available, skipping user handlers registration');
+    logger.warn(
+      'User service not available, skipping user handlers registration'
+    );
     return registeredEvents;
   }
 
@@ -58,26 +63,29 @@ export function registerUserHandlers(
       return { success: true, data: user } as UserResponse;
     } catch (error) {
       logger.error('Error getting current user:', error);
-      return { 
-        success: false, 
-        message: error instanceof Error ? error.message : String(error) 
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : String(error),
       } as UserResponse;
     }
   });
   registeredEvents.push('get-current-user');
 
-  ipcMain.handle('update-user-profile', async (_event, profileData: Partial<User>) => {
-    try {
-      const user = await userService.updateProfile(profileData);
-      return { success: true, data: user } as UserResponse;
-    } catch (error) {
-      logger.error('Error updating user profile:', error);
-      return { 
-        success: false, 
-        message: error instanceof Error ? error.message : String(error) 
-      } as UserResponse;
+  ipcMain.handle(
+    'update-user-profile',
+    async (_event, profileData: Partial<User>) => {
+      try {
+        const user = await userService.updateProfile(profileData);
+        return { success: true, data: user } as UserResponse;
+      } catch (error) {
+        logger.error('Error updating user profile:', error);
+        return {
+          success: false,
+          message: error instanceof Error ? error.message : String(error),
+        } as UserResponse;
+      }
     }
-  });
+  );
   registeredEvents.push('update-user-profile');
 
   ipcMain.handle('get-onboarding-status', async (_event) => {
@@ -86,26 +94,35 @@ export function registerUserHandlers(
       return { success: true, data: status } as UserResponse<OnboardingStatus>;
     } catch (error) {
       logger.error('Error getting onboarding status:', error);
-      return { 
-        success: false, 
-        message: error instanceof Error ? error.message : String(error) 
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : String(error),
       } as UserResponse<OnboardingStatus>;
     }
   });
   registeredEvents.push('get-onboarding-status');
 
-  ipcMain.handle('update-onboarding-status', async (_event, step: string, completed: boolean) => {
-    try {
-      const status = await userService.updateOnboardingStatus(step, completed);
-      return { success: true, data: status } as UserResponse<OnboardingStatus>;
-    } catch (error) {
-      logger.error('Error updating onboarding status:', error);
-      return { 
-        success: false, 
-        message: error instanceof Error ? error.message : String(error) 
-      } as UserResponse<OnboardingStatus>;
+  ipcMain.handle(
+    'update-onboarding-status',
+    async (_event, step: string, completed: boolean) => {
+      try {
+        const status = await userService.updateOnboardingStatus(
+          step,
+          completed
+        );
+        return {
+          success: true,
+          data: status,
+        } as UserResponse<OnboardingStatus>;
+      } catch (error) {
+        logger.error('Error updating onboarding status:', error);
+        return {
+          success: false,
+          message: error instanceof Error ? error.message : String(error),
+        } as UserResponse<OnboardingStatus>;
+      }
     }
-  });
+  );
   registeredEvents.push('update-onboarding-status');
 
   ipcMain.handle('set-profile-picture', async (_event, imagePath: string) => {
@@ -114,9 +131,9 @@ export function registerUserHandlers(
       return { success: true, data: result } as UserResponse<{ path: string }>;
     } catch (error) {
       logger.error('Error setting profile picture:', error);
-      return { 
-        success: false, 
-        message: error instanceof Error ? error.message : String(error)
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : String(error),
       } as UserResponse<{ path: string }>;
     }
   });
@@ -124,4 +141,4 @@ export function registerUserHandlers(
 
   logger.info('User handlers registered successfully');
   return registeredEvents;
-} 
+}

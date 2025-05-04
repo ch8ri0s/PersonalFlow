@@ -21,7 +21,8 @@ const Reminders: React.FC = () => {
     const loadReminders = async () => {
       setIsLoading(true);
       try {
-        const result = await window.api.getUpcomingReminders() as ReminderApiResponse;
+        const result =
+          (await window.api.getUpcomingReminders()) as ReminderApiResponse;
         if (result.success) {
           setReminders(result.data || []);
         } else {
@@ -42,8 +43,8 @@ const Reminders: React.FC = () => {
       // In a real implementation, this would update the reminder status in the backend
       console.log('Marking reminder as complete:', id);
       // Optimistically update UI
-      setReminders(prevReminders => 
-        prevReminders.map(reminder => 
+      setReminders((prevReminders) =>
+        prevReminders.map((reminder) =>
           reminder.id === id ? { ...reminder, completed: true } : reminder
         )
       );
@@ -52,18 +53,19 @@ const Reminders: React.FC = () => {
     }
   };
 
-  const filteredReminders = reminders.filter(reminder => {
+  const filteredReminders = reminders.filter((reminder) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
+
     const reminderDate = new Date(reminder.due_date);
     reminderDate.setHours(0, 0, 0, 0);
-    
+
     const isOverdue = reminderDate < today && !reminder.completed;
-    const isDueToday = reminderDate.getTime() === today.getTime() && !reminder.completed;
+    const isDueToday =
+      reminderDate.getTime() === today.getTime() && !reminder.completed;
     const isUpcoming = reminderDate > today && !reminder.completed;
     const isCompleted = reminder.completed;
-    
+
     switch (activeFilter) {
       case 'overdue':
         return isOverdue;
@@ -88,26 +90,30 @@ const Reminders: React.FC = () => {
       </div>
 
       <div className="reminder-filters">
-        <button 
-          className={`filter-btn ${activeFilter === 'upcoming' ? 'active' : ''}`}
+        <button
+          className={`filter-btn ${
+            activeFilter === 'upcoming' ? 'active' : ''
+          }`}
           onClick={() => setActiveFilter('upcoming')}
         >
           <FaClock /> Upcoming
         </button>
-        <button 
+        <button
           className={`filter-btn ${activeFilter === 'today' ? 'active' : ''}`}
           onClick={() => setActiveFilter('today')}
         >
           <FaBell /> Today
         </button>
-        <button 
+        <button
           className={`filter-btn ${activeFilter === 'overdue' ? 'active' : ''}`}
           onClick={() => setActiveFilter('overdue')}
         >
           <FaBell className="overdue" /> Overdue
         </button>
-        <button 
-          className={`filter-btn ${activeFilter === 'completed' ? 'active' : ''}`}
+        <button
+          className={`filter-btn ${
+            activeFilter === 'completed' ? 'active' : ''
+          }`}
           onClick={() => setActiveFilter('completed')}
         >
           <FaCheck /> Completed
@@ -122,32 +128,44 @@ const Reminders: React.FC = () => {
         <div className="reminders-list-container">
           {filteredReminders.length > 0 ? (
             <div className="reminders-list">
-              {filteredReminders.map(reminder => {
+              {filteredReminders.map((reminder) => {
                 const reminderDate = new Date(reminder.due_date);
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
-                
+
                 const isOverdue = reminderDate < today && !reminder.completed;
-                const isDueToday = reminderDate.getDate() === today.getDate() && 
-                                 reminderDate.getMonth() === today.getMonth() &&
-                                 reminderDate.getFullYear() === today.getFullYear() &&
-                                 !reminder.completed;
-                
+                const isDueToday =
+                  reminderDate.getDate() === today.getDate() &&
+                  reminderDate.getMonth() === today.getMonth() &&
+                  reminderDate.getFullYear() === today.getFullYear() &&
+                  !reminder.completed;
+
                 return (
-                  <div 
-                    className={`reminder-card ${isOverdue ? 'overdue' : ''} ${isDueToday ? 'today' : ''} ${reminder.completed ? 'completed' : ''}`} 
+                  <div
+                    className={`reminder-card ${isOverdue ? 'overdue' : ''} ${
+                      isDueToday ? 'today' : ''
+                    } ${reminder.completed ? 'completed' : ''}`}
                     key={reminder.id}
                   >
                     <div className="reminder-main">
                       <div className="reminder-info">
                         <h3>{reminder.title}</h3>
-                        <p className="reminder-description">{reminder.description}</p>
+                        <p className="reminder-description">
+                          {reminder.description}
+                        </p>
                         <div className="reminder-meta">
                           <span className="reminder-date">
-                            {reminderDate.toLocaleDateString()} at {reminderDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {reminderDate.toLocaleDateString()} at{' '}
+                            {reminderDate.toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
                           </span>
                           {reminder.contact_id && (
-                            <Link to={`/contacts/${reminder.contact_id}`} className="reminder-contact">
+                            <Link
+                              to={`/contacts/${reminder.contact_id}`}
+                              className="reminder-contact"
+                            >
                               {reminder.contact_name}
                             </Link>
                           )}
@@ -155,14 +173,14 @@ const Reminders: React.FC = () => {
                       </div>
                       <div className="reminder-actions">
                         {!reminder.completed && (
-                          <button 
+                          <button
                             className="btn btn-success"
                             onClick={() => handleMarkComplete(reminder.id)}
                           >
                             <FaCheck /> Complete
                           </button>
                         )}
-                        <Link 
+                        <Link
                           to={`/reminders/${reminder.id}/edit`}
                           className="btn btn-outline"
                         >
@@ -177,10 +195,10 @@ const Reminders: React.FC = () => {
           ) : (
             <div className="empty-state">
               <p>
-                {activeFilter === 'upcoming' && "No upcoming reminders."}
-                {activeFilter === 'today' && "No reminders due today."}
-                {activeFilter === 'overdue' && "No overdue reminders."}
-                {activeFilter === 'completed' && "No completed reminders."}
+                {activeFilter === 'upcoming' && 'No upcoming reminders.'}
+                {activeFilter === 'today' && 'No reminders due today.'}
+                {activeFilter === 'overdue' && 'No overdue reminders.'}
+                {activeFilter === 'completed' && 'No completed reminders.'}
               </p>
               <Link to="/reminders/new" className="btn btn-primary">
                 <FaPlus /> Create Reminder
@@ -193,4 +211,4 @@ const Reminders: React.FC = () => {
   );
 };
 
-export default Reminders; 
+export default Reminders;

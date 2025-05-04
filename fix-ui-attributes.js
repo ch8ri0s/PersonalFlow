@@ -19,25 +19,25 @@ const EXTENSIONS = ['.tsx', '.jsx'];
 const ATTRIBUTE_FIXES = [
   {
     pattern: /rows="(\d+)"/g,
-    replacement: (match, rowNum) => `rows={${parseInt(rowNum, 10)}}`
-  }
+    replacement: (match, rowNum) => `rows={${parseInt(rowNum, 10)}}`,
+  },
 ];
 
 // Find all target files recursively
 function findTargetFiles(dir, filesList = []) {
   const files = fs.readdirSync(dir);
-  
-  files.forEach(file => {
+
+  files.forEach((file) => {
     const filePath = path.join(dir, file);
     const stat = fs.statSync(filePath);
-    
+
     if (stat.isDirectory()) {
       findTargetFiles(filePath, filesList);
     } else if (EXTENSIONS.includes(path.extname(file))) {
       filesList.push(filePath);
     }
   });
-  
+
   return filesList;
 }
 
@@ -46,21 +46,21 @@ function fixFileAttributes(filePath) {
   console.log(`Processing: ${filePath}`);
   let content = fs.readFileSync(filePath, 'utf8');
   let changes = 0;
-  
+
   ATTRIBUTE_FIXES.forEach(({ pattern, replacement }) => {
     const originalContent = content;
     content = content.replace(pattern, replacement);
-    
+
     if (content !== originalContent) {
       changes += (originalContent.match(pattern) || []).length;
     }
   });
-  
+
   if (changes > 0) {
     fs.writeFileSync(filePath, content, 'utf8');
     console.log(`✓ Fixed ${changes} issue(s) in ${filePath}`);
   }
-  
+
   return changes;
 }
 
@@ -68,17 +68,19 @@ function fixFileAttributes(filePath) {
 function main() {
   const targetDir = path.join(__dirname, RENDERER_DIR);
   console.log(`Looking for files in: ${targetDir}`);
-  
+
   const files = findTargetFiles(targetDir);
   console.log(`Found ${files.length} files to process`);
-  
+
   let totalChanges = 0;
-  files.forEach(file => {
+  files.forEach((file) => {
     totalChanges += fixFileAttributes(file);
   });
-  
-  console.log(`\nCompleted with ${totalChanges} fixes across ${files.length} files.`);
+
+  console.log(
+    `\nCompleted with ${totalChanges} fixes across ${files.length} files.`
+  );
 }
 
 // Run the script
-main(); 
+main();

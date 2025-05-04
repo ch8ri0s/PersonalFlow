@@ -9,10 +9,10 @@ export interface ReminderListProps {
   onDeleteReminder?: (id: string) => void;
 }
 
-const ReminderList: React.FC<ReminderListProps> = ({ 
-  reminders, 
-  onCompleteReminder, 
-  onDeleteReminder 
+const ReminderList: React.FC<ReminderListProps> = ({
+  reminders,
+  onCompleteReminder,
+  onDeleteReminder,
 }) => {
   if (!reminders || reminders.length === 0) {
     return (
@@ -28,19 +28,20 @@ const ReminderList: React.FC<ReminderListProps> = ({
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
     });
   };
 
   const getReminderStatus = (reminder: Reminder): string => {
     const now = new Date();
     const dueDate = new Date(reminder.due_date);
-    
+
     if (reminder.completed) {
       return 'completed';
     } else if (dueDate < now) {
       return 'overdue';
-    } else if (dueDate.getTime() - now.getTime() < 24 * 60 * 60 * 1000) { // Less than 24 hours
+    } else if (dueDate.getTime() - now.getTime() < 24 * 60 * 60 * 1000) {
+      // Less than 24 hours
       return 'urgent';
     }
     return 'upcoming';
@@ -59,25 +60,25 @@ const ReminderList: React.FC<ReminderListProps> = ({
 
   return (
     <div className="reminder-list">
-      {reminders.map(reminder => {
+      {reminders.map((reminder) => {
         const status = getReminderStatus(reminder);
-        
+
         return (
           <div key={reminder.id} className={`reminder-card ${status}`}>
             <div className="reminder-header">
               <h3>{reminder.title}</h3>
               <span className="status-badge">{status}</span>
             </div>
-            
+
             <div className="reminder-content">
               <p className="description">{reminder.description}</p>
-              
+
               <div className="reminder-meta">
                 <p className="due-date">
                   <i className="fas fa-clock"></i>
                   {formatDate(reminder.due_date)}
                 </p>
-                
+
                 {reminder.contact_id && (
                   <p className="contact">
                     <i className="fas fa-user"></i>
@@ -88,7 +89,7 @@ const ReminderList: React.FC<ReminderListProps> = ({
                 )}
               </div>
             </div>
-            
+
             <div className="reminder-actions">
               {!reminder.completed && (
                 <button
@@ -99,10 +100,7 @@ const ReminderList: React.FC<ReminderListProps> = ({
                   Complete
                 </button>
               )}
-              <Link
-                to={`/reminders/${reminder.id}/edit`}
-                className="edit-btn"
-              >
+              <Link to={`/reminders/${reminder.id}/edit`} className="edit-btn">
                 <i className="fas fa-edit"></i>
                 Edit
               </Link>
@@ -114,4 +112,4 @@ const ReminderList: React.FC<ReminderListProps> = ({
   );
 };
 
-export default ReminderList; 
+export default ReminderList;

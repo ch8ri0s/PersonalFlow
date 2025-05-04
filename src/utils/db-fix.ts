@@ -34,7 +34,7 @@ function formatFileSize(bytes: number): string {
 async function createTables(db: sqlite3.Database): Promise<void> {
   // Enable foreign keys
   db.pragma('foreign_keys = ON');
-  
+
   try {
     // Create settings table
     db.exec(`
@@ -47,7 +47,7 @@ async function createTables(db: sqlite3.Database): Promise<void> {
       )
     `);
     console.log('Settings table created or exists');
-    
+
     // Create contacts table
     db.exec(`
       CREATE TABLE IF NOT EXISTS contacts (
@@ -67,7 +67,7 @@ async function createTables(db: sqlite3.Database): Promise<void> {
       )
     `);
     console.log('Contacts table created or exists');
-    
+
     // Create reminders table
     db.exec(`
       CREATE TABLE IF NOT EXISTS reminders (
@@ -83,7 +83,7 @@ async function createTables(db: sqlite3.Database): Promise<void> {
       )
     `);
     console.log('Reminders table created or exists');
-    
+
     // Create notes table
     db.exec(`
       CREATE TABLE IF NOT EXISTS notes (
@@ -96,7 +96,7 @@ async function createTables(db: sqlite3.Database): Promise<void> {
       )
     `);
     console.log('Notes table created or exists');
-    
+
     // Create attachments table
     db.exec(`
       CREATE TABLE IF NOT EXISTS attachments (
@@ -131,26 +131,26 @@ async function main(): Promise<void> {
     try {
       const stats = fs.statSync(dbPath);
       console.log(`Database file exists (${formatFileSize(stats.size)})`);
-      
+
       // Check permissions
       let permissionsDesc = '';
-      
+
       try {
         fs.accessSync(dbPath, fs.constants.R_OK);
         permissionsDesc += 'Readable: Yes | ';
       } catch (e) {
         permissionsDesc += 'Readable: No | ';
       }
-      
+
       try {
         fs.accessSync(dbPath, fs.constants.W_OK);
         permissionsDesc += 'Writable: Yes';
       } catch (e) {
         permissionsDesc += 'Writable: No';
       }
-      
+
       console.log(`Database file permissions: ${permissionsDesc}`);
-      
+
       // If permissions are wrong, fix them
       if (permissionsDesc.includes('No')) {
         try {
@@ -174,13 +174,13 @@ async function main(): Promise<void> {
   if (!fs.existsSync(encryptionKeyPath)) {
     try {
       const encryptionKey = crypto.randomBytes(32);
-      
+
       // Ensure directory exists
       const keyDir = path.dirname(encryptionKeyPath);
       if (!fs.existsSync(keyDir)) {
         fs.mkdirSync(keyDir, { recursive: true });
       }
-      
+
       fs.writeFileSync(encryptionKeyPath, encryptionKey, { mode: 0o600 });
       console.log('Generated new encryption key');
     } catch (error) {
@@ -193,7 +193,7 @@ async function main(): Promise<void> {
   try {
     const db = sqlite3(dbPath, { fileMustExist: false });
     console.log('Connected to database');
-    
+
     await createTables(db);
     db.close();
     console.log('Database connection closed');
@@ -212,4 +212,4 @@ if (require.main === module) {
   });
 }
 
-export { main as fixDatabase }; 
+export { main as fixDatabase };

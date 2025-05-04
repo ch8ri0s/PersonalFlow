@@ -9,4 +9,4 @@ describe('OrganizationList', () => {
     const loadingText = screen.getByText('Loading organizations...');
     expect(loadingText).toBeTruthy();
   });
-}); 
+});

@@ -19,4 +19,4 @@ export { default as OrganizationDetail } from './OrganizationDetail';
 export { default as ReminderList } from './ReminderList';
 
 // Export AI-related components
-export { default as AIAgents } from './AIAgents'; 
+export { default as AIAgents } from './AIAgents';

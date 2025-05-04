@@ -57,12 +57,16 @@ class ContactImportAgent {
 
     this.isProcessing = true;
     this._updateProgress(0, 'Starting import...');
-    
+
     try {
       const fileExt = extname(filePath).toLowerCase().substring(1);
-      
+
       if (!this.supportedFormats.includes(fileExt)) {
-        throw new Error(`Unsupported file format: ${fileExt}. Supported formats: ${this.supportedFormats.join(', ')}`);
+        throw new Error(
+          `Unsupported file format: ${fileExt}. Supported formats: ${this.supportedFormats.join(
+            ', '
+          )}`
+        );
       }
 
       let contactsData;
@@ -73,16 +77,16 @@ class ContactImportAgent {
       }
 
       const results = await this._processContacts(contactsData);
-      
+
       this._updateProgress(100, 'Import completed successfully');
       this.isProcessing = false;
-      
+
       return {
         success: true,
         imported: results.imported,
         failed: results.failed,
         total: contactsData.length,
-        message: `Successfully imported ${results.imported} contacts`
+        message: `Successfully imported ${results.imported} contacts`,
       };
     } catch (error) {
       this._updateProgress(0, `Import failed: ${error.message}`);
@@ -99,15 +103,15 @@ class ContactImportAgent {
    */
   async _importFromCSV(filePath) {
     this._updateProgress(10, 'Reading CSV file...');
-    
+
     try {
       const fileContent = await fs.readFile(filePath, 'utf8');
       const records = csvParse(fileContent, {
         columns: true,
         skip_empty_lines: true,
-        trim: true
+        trim: true,
       });
-      
+
       this._updateProgress(30, `Found ${records.length} records in CSV`);
       return records;
     } catch (error) {
@@ -123,43 +127,44 @@ class ContactImportAgent {
    */
   async _importFromVCF(filePath) {
     this._updateProgress(10, 'Reading VCF file...');
-    
+
     try {
       const fileContent = await fs.readFile(filePath, 'utf8');
-      
+
       // Split the content into individual vCards
-      const vcards = fileContent.split('END:VCARD')
-        .filter(card => card.trim().length > 0)
-        .map(card => card + 'END:VCARD');
-      
+      const vcards = fileContent
+        .split('END:VCARD')
+        .filter((card) => card.trim().length > 0)
+        .map((card) => card + 'END:VCARD');
+
       this._updateProgress(20, `Found ${vcards.length} vCards`);
-      
+
       // Parse each vCard
       const records = [];
       for (let i = 0; i < vcards.length; i++) {
         try {
           const vcardStr = vcards[i];
           const vcard = new vCardParser.VCard().parse(vcardStr);
-          
+
           // Extract name parts
           const name = vcard.get('n');
           const nameParts = name.split(';');
           const firstName = nameParts[1] || '';
           const lastName = nameParts[0] || '';
-          
+
           // Extract email
           const email = vcard.get('email') || '';
-          
+
           // Extract phone
           const phone = vcard.get('tel') || '';
-          
+
           // Extract organization
           const org = vcard.get('org') || '';
           const company = Array.isArray(org) ? org[0] : org;
-          
+
           // Extract job title
           const jobTitle = vcard.get('title') || '';
-          
+
           // Extract address
           const adr = vcard.get('adr') || '';
           const adrParts = adr.split(';');
@@ -168,9 +173,9 @@ class ContactImportAgent {
             city: adrParts[3] || '',
             state: adrParts[4] || '',
             zipCode: adrParts[5] || '',
-            country: adrParts[6] || ''
+            country: adrParts[6] || '',
           };
-          
+
           const contact = {
             firstName,
             lastName,
@@ -178,20 +183,22 @@ class ContactImportAgent {
             phone,
             company,
             jobTitle,
-            address
+            address,
           };
-          
+
           records.push(contact);
-          
+
           if (i % 10 === 0) {
-            this._updateProgress(20 + Math.floor((i / vcards.length) * 10), 
-              `Parsed ${i} of ${vcards.length} vCards...`);
+            this._updateProgress(
+              20 + Math.floor((i / vcards.length) * 10),
+              `Parsed ${i} of ${vcards.length} vCards...`
+            );
           }
         } catch (err) {
           console.error(`Error parsing vCard #${i + 1}:`, err);
         }
       }
-      
+
       this._updateProgress(30, `Successfully parsed ${records.length} vCards`);
       return records;
     } catch (error) {
@@ -237,7 +244,7 @@ Return only valid JSON without any additional text.
       // Generate the normalized data
       const result = await this.transformersService.generate(prompt, {
         max_new_tokens: 500,
-        temperature: 0.2
+        temperature: 0.2,
       });
 
       // Extract JSON from the response
@@ -248,10 +255,10 @@ Return only valid JSON without any additional text.
 
       // Parse the JSON
       const normalizedContact = JSON.parse(jsonMatch[0]);
-      
+
       // Validate the normalized contact
       this._validateContact(normalizedContact);
-      
+
       return normalizedContact;
     } catch (error) {
       console.error('Error using LLM for field normalization:', error);
@@ -281,65 +288,65 @@ Return only valid JSON without any additional text.
         city: '',
         state: '',
         zipCode: '',
-        country: ''
-      }
+        country: '',
+      },
     };
 
     // Map of common field name variations
     const fieldMappings = {
       // Name fields
       'first name': 'firstName',
-      'firstname': 'firstName',
+      firstname: 'firstName',
       'given name': 'firstName',
       'last name': 'lastName',
-      'lastname': 'lastName',
-      'surname': 'lastName',
+      lastname: 'lastName',
+      surname: 'lastName',
       'family name': 'lastName',
-      'name': 'fullName',
+      name: 'fullName',
       'full name': 'fullName',
-      
+
       // Contact info
       'e-mail': 'email',
       'email address': 'email',
-      'mail': 'email',
+      mail: 'email',
       'phone number': 'phone',
-      'telephone': 'phone',
-      'mobile': 'phone',
-      'cell': 'phone',
-      
+      telephone: 'phone',
+      mobile: 'phone',
+      cell: 'phone',
+
       // Professional info
-      'organization': 'company',
-      'org': 'company',
-      'business': 'company',
-      'title': 'jobTitle',
+      organization: 'company',
+      org: 'company',
+      business: 'company',
+      title: 'jobTitle',
       'job title': 'jobTitle',
-      'position': 'jobTitle',
-      'role': 'jobTitle',
-      
+      position: 'jobTitle',
+      role: 'jobTitle',
+
       // Address fields
-      'street': 'address.street',
+      street: 'address.street',
       'street address': 'address.street',
-      'city': 'address.city',
-      'town': 'address.city',
-      'state': 'address.state',
-      'province': 'address.state',
-      'region': 'address.state',
-      'zip': 'address.zipCode',
+      city: 'address.city',
+      town: 'address.city',
+      state: 'address.state',
+      province: 'address.state',
+      region: 'address.state',
+      zip: 'address.zipCode',
       'zip code': 'address.zipCode',
       'postal code': 'address.zipCode',
-      'country': 'address.country'
+      country: 'address.country',
     };
 
     // Process each field in the raw contact
     for (const [key, value] of Object.entries(rawContact)) {
       if (!value || value === '') continue;
-      
+
       const lowerKey = key.toLowerCase().trim();
-      
+
       // Handle direct matches
       if (fieldMappings[lowerKey]) {
         const targetField = fieldMappings[lowerKey];
-        
+
         // Handle nested fields like address.street
         if (targetField.includes('.')) {
           const [parent, child] = targetField.split('.');
@@ -350,9 +357,13 @@ Return only valid JSON without any additional text.
         }
         continue;
       }
-      
+
       // Handle special case for full name
-      if (lowerKey === 'name' || lowerKey === 'full name' || lowerKey === 'fullname') {
+      if (
+        lowerKey === 'name' ||
+        lowerKey === 'full name' ||
+        lowerKey === 'fullname'
+      ) {
         const nameParts = value.split(' ');
         if (nameParts.length >= 2) {
           normalizedContact.firstName = nameParts[0];
@@ -362,13 +373,13 @@ Return only valid JSON without any additional text.
         }
         continue;
       }
-      
+
       // For address as a single field
       if (lowerKey === 'address') {
         normalizedContact.address.street = value;
         continue;
       }
-      
+
       // For any unmatched fields, add to notes
       if (normalizedContact.notes) {
         normalizedContact.notes += `\n${key}: ${value}`;
@@ -388,10 +399,17 @@ Return only valid JSON without any additional text.
    */
   _validateContact(contact) {
     // Ensure we have at least one identifier field
-    if (!contact.firstName && !contact.lastName && !contact.email && !contact.phone) {
-      throw new Error('Contact must have at least one identifier (name, email, or phone)');
+    if (
+      !contact.firstName &&
+      !contact.lastName &&
+      !contact.email &&
+      !contact.phone
+    ) {
+      throw new Error(
+        'Contact must have at least one identifier (name, email, or phone)'
+      );
     }
-    
+
     // If email is provided, validate format
     if (contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) {
       throw new Error(`Invalid email format: ${contact.email}`);
@@ -406,33 +424,38 @@ Return only valid JSON without any additional text.
    */
   async _processContacts(contactsData) {
     this._updateProgress(40, 'Processing contacts...');
-    
+
     const results = {
       imported: 0,
-      failed: 0
+      failed: 0,
     };
-    
+
     for (let i = 0; i < contactsData.length; i++) {
       try {
         // Normalize the contact fields
-        const normalizedContact = await this._normalizeFieldNames(contactsData[i]);
-        
+        const normalizedContact = await this._normalizeFieldNames(
+          contactsData[i]
+        );
+
         // Save to database
         await this.contactService.addContact(normalizedContact);
-        
+
         results.imported++;
       } catch (error) {
         console.error(`Error processing contact ${i + 1}:`, error);
         results.failed++;
       }
-      
+
       // Update progress
       const progressPercent = 40 + Math.floor((i / contactsData.length) * 50);
-      this._updateProgress(progressPercent, `Processed ${i + 1} of ${contactsData.length} contacts...`);
+      this._updateProgress(
+        progressPercent,
+        `Processed ${i + 1} of ${contactsData.length} contacts...`
+      );
     }
-    
+
     return results;
   }
 }
 
-export default ContactImportAgent; 
+export default ContactImportAgent;

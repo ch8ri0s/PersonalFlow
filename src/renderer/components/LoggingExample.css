@@ -37,7 +37,8 @@
   color: white;
 }
 
-.error-button, .error-object-button {
+.error-button,
+.error-object-button {
   background-color: #f44336;
   color: white;
 }
@@ -57,4 +58,4 @@
   padding: 10px;
   background-color: #fffde7;
   border-left: 4px solid #ffd600;
-} 
+}

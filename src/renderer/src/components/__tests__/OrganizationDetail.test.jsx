@@ -13,7 +13,7 @@ describe('OrganizationDetail', () => {
     description: 'A test organization',
     website: 'https://test.com',
     linkedinUrl: 'https://linkedin.com/company/test',
-    tags: ['tech', 'startup']
+    tags: ['tech', 'startup'],
   };
 
   const mockContacts = [
@@ -23,14 +23,14 @@ describe('OrganizationDetail', () => {
       last_name: 'Doe',
       title: 'CEO',
       email: 'john@test.com',
-      phone: '123-456-7890'
-    }
+      phone: '123-456-7890',
+    },
   ];
 
   const mockHandlers = {
     onEdit: jest.fn(),
     onDelete: jest.fn(),
-    onEnrichFromLinkedIn: jest.fn()
+    onEnrichFromLinkedIn: jest.fn(),
   };
 
   beforeEach(() => {
@@ -39,13 +39,17 @@ describe('OrganizationDetail', () => {
 
   it('renders loading state correctly', () => {
     render(<OrganizationDetail isLoading={true} />);
-    expect(screen.getByText('Loading organization details...')).toBeInTheDocument();
+    expect(
+      screen.getByText('Loading organization details...')
+    ).toBeInTheDocument();
     expect(screen.getByTestId('loading-spinner')).toBeInTheDocument();
   });
 
   it('renders empty state correctly', () => {
     render(<OrganizationDetail organization={null} />);
-    expect(screen.getByText('Select an organization to view details')).toBeInTheDocument();
+    expect(
+      screen.getByText('Select an organization to view details')
+    ).toBeInTheDocument();
   });
 
   it('renders organization details correctly', async () => {
@@ -71,7 +75,10 @@ describe('OrganizationDetail', () => {
     expect(websiteLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     const linkedinLink = screen.getByText('Company Page');
-    expect(linkedinLink).toHaveAttribute('href', 'https://linkedin.com/company/test');
+    expect(linkedinLink).toHaveAttribute(
+      'href',
+      'https://linkedin.com/company/test'
+    );
     expect(linkedinLink).toHaveAttribute('target', '_blank');
     expect(linkedinLink).toHaveAttribute('rel', 'noopener noreferrer');
 
@@ -95,7 +102,7 @@ describe('OrganizationDetail', () => {
     // Switch to contacts tab
     const contactsTab = screen.getByRole('button', { name: /Contacts \(1\)/ });
     fireEvent.click(contactsTab);
-    
+
     await waitFor(() => {
       expect(screen.getByText('Associated Contacts')).toBeInTheDocument();
       expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -130,15 +137,21 @@ describe('OrganizationDetail', () => {
     expect(mockHandlers.onEdit).toHaveBeenCalledWith(mockOrganization);
 
     // Test enrich button
-    const enrichButton = screen.getByRole('button', { name: /Enrich from LinkedIn/ });
+    const enrichButton = screen.getByRole('button', {
+      name: /Enrich from LinkedIn/,
+    });
     fireEvent.click(enrichButton);
-    expect(mockHandlers.onEnrichFromLinkedIn).toHaveBeenCalledWith(mockOrganization.id);
+    expect(mockHandlers.onEnrichFromLinkedIn).toHaveBeenCalledWith(
+      mockOrganization.id
+    );
 
     // Test delete button with confirmation
     window.confirm = jest.fn(() => true);
     const deleteButton = screen.getByRole('button', { name: /Delete/ });
     fireEvent.click(deleteButton);
-    expect(window.confirm).toHaveBeenCalledWith('Are you sure you want to delete this organization?');
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Are you sure you want to delete this organization?'
+    );
     expect(mockHandlers.onDelete).toHaveBeenCalledWith(mockOrganization.id);
   });
 
@@ -152,7 +165,9 @@ describe('OrganizationDetail', () => {
       />
     );
 
-    const enrichButton = screen.getByRole('button', { name: /Enrich from LinkedIn/ });
+    const enrichButton = screen.getByRole('button', {
+      name: /Enrich from LinkedIn/,
+    });
     expect(enrichButton).toBeDisabled();
   });
 
@@ -182,9 +197,11 @@ describe('OrganizationDetail', () => {
 
     const contactsTab = screen.getByRole('button', { name: /Contacts \(0\)/ });
     fireEvent.click(contactsTab);
-    
+
     await waitFor(() => {
-      expect(screen.getByText('No contacts associated with this organization')).toBeInTheDocument();
+      expect(
+        screen.getByText('No contacts associated with this organization')
+      ).toBeInTheDocument();
     });
   });
-}); 
+});

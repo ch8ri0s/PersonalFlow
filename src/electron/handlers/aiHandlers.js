@@ -12,22 +12,28 @@ import { logger } from '../../utils/logger.js';
  */
 export const registerAIHandlers = (ipcMain, services) => {
   const { aiService, transformersService } = services;
-  
+
   if (!aiService) {
     logger.warn('AI service not available, skipping AI handlers registration');
     return;
   }
 
   // AI assistance handlers
-  ipcMain.handle('generate-outreach-template', async (event, contactId, purpose) => {
-    try {
-      const template = await aiService.generateOutreachTemplate(contactId, purpose);
-      return { success: true, data: template };
-    } catch (error) {
-      logger.error('Error generating outreach template:', error);
-      return { success: false, message: error.message };
+  ipcMain.handle(
+    'generate-outreach-template',
+    async (event, contactId, purpose) => {
+      try {
+        const template = await aiService.generateOutreachTemplate(
+          contactId,
+          purpose
+        );
+        return { success: true, data: template };
+      } catch (error) {
+        logger.error('Error generating outreach template:', error);
+        return { success: false, message: error.message };
+      }
     }
-  });
+  );
 
   ipcMain.handle('summarize-notes', async (event, contactId) => {
     try {
@@ -71,20 +77,25 @@ export const registerAIHandlers = (ipcMain, services) => {
       }
     });
 
-    ipcMain.handle('generate-text-with-local-model', async (event, prompt, options) => {
-      try {
-        const text = await transformersService.generate(prompt, options);
-        return { success: true, data: { text } };
-      } catch (error) {
-        logger.error('Error generating text with local model:', error);
-        return { success: false, message: error.message };
+    ipcMain.handle(
+      'generate-text-with-local-model',
+      async (event, prompt, options) => {
+        try {
+          const text = await transformersService.generate(prompt, options);
+          return { success: true, data: { text } };
+        } catch (error) {
+          logger.error('Error generating text with local model:', error);
+          return { success: false, message: error.message };
+        }
       }
-    });
-    
+    );
+
     logger.info('Local AI model handlers registered successfully');
   } else {
-    logger.info('Transformers service not available, skipping local AI model handlers');
+    logger.info(
+      'Transformers service not available, skipping local AI model handlers'
+    );
   }
 
   logger.info('AI handlers registered successfully');
-} 
+};

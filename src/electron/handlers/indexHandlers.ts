@@ -31,12 +31,12 @@ interface HandlerRegistration {
  * @returns {Promise<boolean>} True if all handlers registered successfully
  */
 export async function registerAllHandlers(
-  ipcMain: IpcMain, 
-  services: Services, 
+  ipcMain: IpcMain,
+  services: Services,
   mainWindow: BrowserWindow
 ): Promise<boolean> {
   const registeredHandlers = new Set<string>();
-  
+
   try {
     // Validate required parameters
     if (!ipcMain) {
@@ -48,108 +48,136 @@ export async function registerAllHandlers(
     if (!mainWindow) {
       throw new Error('Main window reference is required');
     }
-    
+
     // Log available services for debugging
-    logger.info('Available services for handler registration: ' + Object.keys(services).join(', '));
-    
+    logger.info(
+      'Available services for handler registration: ' +
+        Object.keys(services).join(', ')
+    );
+
     // Register handlers in dependency order
     const handlerRegistrations: HandlerRegistration[] = [
       {
         name: 'system',
         register: () => registerSystemHandlers(ipcMain, services),
-        requires: ['settingsService', 'db']
+        requires: ['settingsService', 'db'],
       },
       {
         name: 'user',
         register: () => registerUserHandlers(ipcMain, services.userService),
-        requires: ['userService']
+        requires: ['userService'],
       },
       {
         name: 'organization',
-        register: () => registerOrganizationHandlers(ipcMain, services.organizationService),
-        requires: ['organizationService']
+        register: () =>
+          registerOrganizationHandlers(ipcMain, services.organizationService),
+        requires: ['organizationService'],
       },
       {
         name: 'contact',
-        register: () => registerContactHandlers(ipcMain, services.contactService),
-        requires: ['contactService', 'userService', 'organizationService']
+        register: () =>
+          registerContactHandlers(ipcMain, services.contactService),
+        requires: ['contactService', 'userService', 'organizationService'],
       },
       {
         name: 'reminder',
-        register: () => registerReminderHandlers(ipcMain, services.contactService),
-        requires: ['contactService']
+        register: () =>
+          registerReminderHandlers(ipcMain, services.contactService),
+        requires: ['contactService'],
       },
       {
         name: 'note',
         register: () => registerNoteHandlers(ipcMain, services.contactService),
-        requires: ['contactService']
+        requires: ['contactService'],
       },
       {
         name: 'export',
-        register: () => registerExportHandlers(ipcMain, services.contactService, mainWindow),
-        requires: ['contactService']
+        register: () =>
+          registerExportHandlers(ipcMain, services.contactService, mainWindow),
+        requires: ['contactService'],
       },
       {
         name: 'sync',
         register: () => registerSyncHandlers(ipcMain, services.syncService),
-        requires: ['syncService']
+        requires: ['syncService'],
       },
       {
         name: 'reporting',
-        register: () => registerReportingHandlers(ipcMain, services.reportingService),
-        requires: ['reportingService']
+        register: () =>
+          registerReportingHandlers(ipcMain, services.reportingService),
+        requires: ['reportingService'],
       },
       {
         name: 'migration',
         register: () => registerMigrationHandlers(ipcMain, services),
-        requires: ['db']
-      }
+        requires: ['db'],
+      },
     ];
-    
+
     // Register each handler group
     for (const registration of handlerRegistrations) {
       try {
         // Check required services
-        const missingServices = registration.requires.filter(service => 
-          !services[service as keyof Services]
+        const missingServices = registration.requires.filter(
+          (service) => !services[service as keyof Services]
         );
-        
+
         if (missingServices.length > 0) {
-          logger.warn(`Skipping ${registration.name} handlers - missing required services: ${missingServices.join(', ')}`);
+          logger.warn(
+            `Skipping ${
+              registration.name
+            } handlers - missing required services: ${missingServices.join(
+              ', '
+            )}`
+          );
           continue;
         }
-        
+
         // Register handlers
         let registeredEvents;
         try {
           registeredEvents = registration.register();
         } catch (e: any) {
-          logger.error(`Error in register function for ${registration.name} handlers:`, { message: e?.message || String(e) });
+          logger.error(
+            `Error in register function for ${registration.name} handlers:`,
+            { message: e?.message || String(e) }
+          );
           continue;
         }
-        
+
         if (Array.isArray(registeredEvents)) {
-          registeredEvents.forEach(event => registeredHandlers.add(event));
-          logger.info(`Registered ${registration.name} handlers: ${registeredEvents.join(', ')}`);
+          registeredEvents.forEach((event) => registeredHandlers.add(event));
+          logger.info(
+            `Registered ${registration.name} handlers: ${registeredEvents.join(
+              ', '
+            )}`
+          );
         } else {
-          logger.warn(`No events returned from ${registration.name} handler registration`);
+          logger.warn(
+            `No events returned from ${registration.name} handler registration`
+          );
         }
-        
       } catch (error: any) {
         logger.error(`Error registering ${registration.name} handlers:`, error);
-        throw new Error(`Failed to register ${registration.name} handlers: ${error.message}`);
+        throw new Error(
+          `Failed to register ${registration.name} handlers: ${error.message}`
+        );
       }
     }
-    
+
     // Log all registered handlers for debugging
-    logger.info('All IPC handlers registered successfully. Total handlers: ' + registeredHandlers.size);
-    logger.debug('Registered IPC events: ' + Array.from(registeredHandlers).join(', '));
-    
+    logger.info(
+      'All IPC handlers registered successfully. Total handlers: ' +
+        registeredHandlers.size
+    );
+    logger.debug(
+      'Registered IPC events: ' + Array.from(registeredHandlers).join(', ')
+    );
+
     return true;
-    
   } catch (error: any) {
     logger.error('Failed to register handlers:', error);
-    
+
     // Clean up any registered handlers
     for (const eventName of registeredHandlers) {
       try {
@@ -159,7 +187,7 @@ export async function registerAllHandlers(
         logger.error(`Error removing handler for ${eventName}:`, cleanupError);
       }
     }
-    
+
     throw error;
   }
-} 
+}

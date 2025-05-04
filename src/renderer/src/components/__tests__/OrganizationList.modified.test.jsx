@@ -7,4 +7,4 @@ describe('OrganizationList Simplified', () => {
     render(<OrganizationList isLoading={true} />);
     expect(screen.getByText('Loading organizations...')).toBeTruthy();
   });
-}); 
+});

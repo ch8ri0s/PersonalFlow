@@ -36,17 +36,20 @@ PersonalFlow CRM is a versatile tool designed for managing personal and professi
 ### Installation
 
 1. Clone this repository
+
    ```
    git clone https://github.com/yourusername/personalflow-crm.git
    cd personalflow-crm
    ```
 
 2. Install dependencies
+
    ```
    yarn install # or npm install
    ```
 
 3. Configure environment variables
+
    ```
    cp .env.example .env
    # Edit .env with your API keys and configuration
@@ -60,6 +63,7 @@ PersonalFlow CRM is a versatile tool designed for managing personal and professi
 ## Privacy & Security
 
 PersonalFlow CRM prioritizes your data privacy:
+
 - All data is stored locally by default
 - Strong encryption (AES-256) protects your information
 - Cloud sync is optional and encrypted end-to-end
@@ -142,4 +146,4 @@ A migration management UI is available at `/settings/migrations` in the applicat
 - View pending and executed migrations
 - Run migrations
 - Revert the last migration
-- Create new migrations 
+- Create new migrations

@@ -15,7 +15,7 @@ const OrganizationListNocss: React.FC<OrganizationListNocssProps> = ({
   onSelect,
   onEdit,
   onDelete,
-  isLoading = false
+  isLoading = false,
 }) => {
   if (isLoading) {
     return (
@@ -33,4 +33,4 @@ const OrganizationListNocss: React.FC<OrganizationListNocssProps> = ({
   );
 };
 
-export default OrganizationListNocss; 
+export default OrganizationListNocss;

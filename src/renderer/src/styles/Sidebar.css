@@ -80,9 +80,9 @@
     z-index: 20;
     box-shadow: var(--shadow-lg);
   }
-  
+
   .sidebar.collapsed {
     width: 0;
     border-right: none;
   }
-} 
+}

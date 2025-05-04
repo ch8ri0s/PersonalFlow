@@ -36,7 +36,10 @@ export default class LinkedInService {
    * @param settingsService - The settings service instance
    * @param contactService - The contact service instance
    */
-  constructor(settingsService: SettingsService, contactService: ContactService) {
+  constructor(
+    settingsService: SettingsService,
+    contactService: ContactService
+  ) {
     this.settingsService = settingsService;
     this.contactService = contactService;
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
@@ -96,16 +99,25 @@ export default class LinkedInService {
 
       // Check if we have a cached profile
       const profileData = await this.getProfileData(linkedInUrl);
-      
+
       // Enrich the contact with LinkedIn data
-      const enrichedContact = this.mapLinkedInDataToContact(contact, profileData);
-      
+      const enrichedContact = this.mapLinkedInDataToContact(
+        contact,
+        profileData
+      );
+
       // Save the enriched contact
-      const result = await this.contactService.update(contactId, enrichedContact);
-      
+      const result = await this.contactService.update(
+        contactId,
+        enrichedContact
+      );
+
       return result;
     } catch (error) {
-      logger.error(`Error enriching contact ${contactId} from LinkedIn:`, error);
+      logger.error(
+        `Error enriching contact ${contactId} from LinkedIn:`,
+        error
+      );
       throw error;
     }
   }
@@ -127,7 +139,7 @@ export default class LinkedInService {
         const stats = fs.statSync(cachePath);
         const cacheAge = Date.now() - stats.mtimeMs;
         const maxAge = 30 * 24 * 60 * 60 * 1000; // 30 days in milliseconds
-        
+
         if (cacheAge < maxAge) {
           const cachedData = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
           return cachedData;
@@ -136,20 +148,23 @@ export default class LinkedInService {
 
       // Cache doesn't exist or is too old, fetch from API
       const profileData = await this.fetchProfileFromApi(linkedInUrl);
-      
+
       // Save to cache
       fs.writeFileSync(cachePath, JSON.stringify(profileData), 'utf8');
-      
+
       return profileData;
     } catch (error) {
-      logger.error(`Error getting LinkedIn profile data for ${linkedInUrl}:`, error);
-      
+      logger.error(
+        `Error getting LinkedIn profile data for ${linkedInUrl}:`,
+        error
+      );
+
       // Return dummy data in development mode or when API key is missing
       if (!this.apiKey || process.argv.includes('--dev')) {
         logger.info('Using mock LinkedIn data for development');
         return this.getMockProfileData(linkedInUrl);
       }
-      
+
       throw error;
     }
   }
@@ -167,17 +182,22 @@ export default class LinkedInService {
     try {
       // Extract LinkedIn username from URL
       const username = this.extractUsernameFromUrl(linkedInUrl);
-      
+
       // Make API request
-      const response = await fetch(`https://api.linkedin.com/v2/people/${username}`, {
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Accept': 'application/json'
+      const response = await fetch(
+        `https://api.linkedin.com/v2/people/${username}`,
+        {
+          headers: {
+            Authorization: `Bearer ${this.apiKey}`,
+            Accept: 'application/json',
+          },
         }
-      });
+      );
 
       if (!response.ok) {
-        throw new Error(`LinkedIn API returned ${response.status}: ${response.statusText}`);
+        throw new Error(
+          `LinkedIn API returned ${response.status}: ${response.statusText}`
+        );
       }
 
       const data = await response.json();
@@ -194,50 +214,53 @@ export default class LinkedInService {
    * @param profileData - The LinkedIn profile data
    * @returns The enriched contact
    */
-  mapLinkedInDataToContact(contact: any, profileData: LinkedInProfileData): any {
+  mapLinkedInDataToContact(
+    contact: any,
+    profileData: LinkedInProfileData
+  ): any {
     // Create a new object to avoid modifying the original
     const enrichedContact = { ...contact };
-    
+
     // Map LinkedIn data to contact fields
     if (profileData.firstName && !enrichedContact.firstName) {
       enrichedContact.firstName = profileData.firstName;
     }
-    
+
     if (profileData.lastName && !enrichedContact.lastName) {
       enrichedContact.lastName = profileData.lastName;
     }
-    
+
     if (profileData.headline) {
       enrichedContact.jobTitle = profileData.headline;
     }
-    
+
     if (profileData.company) {
       enrichedContact.company = profileData.company.name;
     }
-    
+
     if (profileData.location) {
       enrichedContact.location = profileData.location.name;
     }
-    
+
     if (profileData.industry) {
       enrichedContact.industry = profileData.industry;
     }
-    
+
     // Add LinkedIn URL if not already present
     if (profileData.profileUrl && !enrichedContact.linkedInUrl) {
       enrichedContact.linkedInUrl = profileData.profileUrl;
     }
-    
+
     // Store the full LinkedIn data as metadata for future use
     if (!enrichedContact.metadata) {
       enrichedContact.metadata = {};
     }
-    
+
     enrichedContact.metadata.linkedInData = {
       lastUpdated: new Date().toISOString(),
-      data: profileData
+      data: profileData,
     };
-    
+
     return enrichedContact;
   }
 
@@ -260,7 +283,7 @@ export default class LinkedInService {
     try {
       const urlObj = new URL(url);
       const pathname = urlObj.pathname;
-      
+
       // Handle different LinkedIn URL formats
       if (pathname.startsWith('/in/')) {
         // Format: linkedin.com/in/username
@@ -286,16 +309,40 @@ export default class LinkedInService {
    */
   getMockProfileData(linkedInUrl: string): LinkedInProfileData {
     const username = this.extractUsernameFromUrl(linkedInUrl);
-    
+
     // Create predictable but varied mock data based on the username
     const hash = crypto.createHash('md5').update(username).digest('hex');
     const firstNameOptions = ['Alex', 'Taylor', 'Jordan', 'Morgan', 'Casey'];
     const lastNameOptions = ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones'];
-    const companyOptions = ['Acme Inc.', 'Tech Solutions', 'Global Services', 'Innovative Labs', 'Enterprise Corp'];
-    const titleOptions = ['Product Manager', 'Software Engineer', 'Marketing Director', 'Sales Lead', 'UX Designer'];
-    const industryOptions = ['Technology', 'Marketing', 'Finance', 'Healthcare', 'Education'];
-    const locationOptions = ['San Francisco, CA', 'New York, NY', 'Austin, TX', 'Seattle, WA', 'Boston, MA'];
-    
+    const companyOptions = [
+      'Acme Inc.',
+      'Tech Solutions',
+      'Global Services',
+      'Innovative Labs',
+      'Enterprise Corp',
+    ];
+    const titleOptions = [
+      'Product Manager',
+      'Software Engineer',
+      'Marketing Director',
+      'Sales Lead',
+      'UX Designer',
+    ];
+    const industryOptions = [
+      'Technology',
+      'Marketing',
+      'Finance',
+      'Healthcare',
+      'Education',
+    ];
+    const locationOptions = [
+      'San Francisco, CA',
+      'New York, NY',
+      'Austin, TX',
+      'Seattle, WA',
+      'Boston, MA',
+    ];
+
     // Use hash to deterministically select options
     const hashNum = parseInt(hash.substring(0, 8), 16);
     const firstNameIndex = hashNum % firstNameOptions.length;
@@ -304,20 +351,20 @@ export default class LinkedInService {
     const titleIndex = (hashNum >> 12) % titleOptions.length;
     const industryIndex = (hashNum >> 16) % industryOptions.length;
     const locationIndex = (hashNum >> 20) % locationOptions.length;
-    
+
     return {
       firstName: firstNameOptions[firstNameIndex],
       lastName: lastNameOptions[lastNameIndex],
       headline: titleOptions[titleIndex],
       company: {
-        name: companyOptions[companyIndex]
+        name: companyOptions[companyIndex],
       },
       location: {
-        name: locationOptions[locationIndex]
+        name: locationOptions[locationIndex],
       },
       industry: industryOptions[industryIndex],
       profileUrl: linkedInUrl,
-      mockData: true
+      mockData: true,
     };
   }
-} 
+}

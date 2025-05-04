@@ -1,6 +1,13 @@
 import React, { FC, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FaSave, FaCog, FaCloudUploadAlt, FaRobot, FaBell, FaPalette } from 'react-icons/fa';
+import {
+  FaSave,
+  FaCog,
+  FaCloudUploadAlt,
+  FaRobot,
+  FaBell,
+  FaPalette,
+} from 'react-icons/fa';
 import '../styles/Settings.css';
 import { SettingsProps, AppSettings, AIModel } from '../types';
 
@@ -53,57 +60,70 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
     }
   }, [settings.aiEnabled]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
     const { name, value, type } = e.target as HTMLInputElement;
     const isCheckbox = type === 'checkbox';
-    const newValue = isCheckbox ? (e.target as HTMLInputElement).checked : value;
-    
-    setSettings(prev => ({ ...prev, [name]: newValue }));
+    const newValue = isCheckbox
+      ? (e.target as HTMLInputElement).checked
+      : value;
+
+    setSettings((prev) => ({ ...prev, [name]: newValue }));
   };
 
   // Save settings
   const handleSave = async () => {
     setIsSaving(true);
     setSaveMessage(null);
-    
+
     try {
       const result = await window.api.saveSettings(settings);
-      
+
       setIsSaving(false);
       setSaveMessage({ type: 'success', text: 'Settings saved successfully' });
-      
+
       // Clear success message after 3 seconds
       setTimeout(() => {
         setSaveMessage(null);
       }, 3000);
     } catch (error: unknown) {
       setIsSaving(false);
-      setSaveMessage({ type: 'error', text: `Error saving settings: ${(error as Error).message}` });
+      setSaveMessage({
+        type: 'error',
+        text: `Error saving settings: ${(error as Error).message}`,
+      });
     }
   };
 
   // Change AI model
   const handleChangeModel = async (modelId: string) => {
     try {
-      setSettings(prev => ({
+      setSettings((prev) => ({
         ...prev,
-        preferredLocalModel: modelId
+        preferredLocalModel: modelId,
       }));
 
       const result = await window.api.changeLocalModel(modelId);
-      
+
       if (result.success) {
         setSaveMessage({ type: 'success', text: result.message });
-        
+
         // Clear success message after 3 seconds
         setTimeout(() => {
           setSaveMessage(null);
         }, 3000);
       } else {
-        setSaveMessage({ type: 'error', text: `Failed to change model: ${result.message}` });
+        setSaveMessage({
+          type: 'error',
+          text: `Failed to change model: ${result.message}`,
+        });
       }
     } catch (error: unknown) {
-      setSaveMessage({ type: 'error', text: `Error changing model: ${(error as Error).message}` });
+      setSaveMessage({
+        type: 'error',
+        text: `Error changing model: ${(error as Error).message}`,
+      });
     }
   };
 
@@ -112,35 +132,35 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
     try {
       // Check if function exists
       if (!window.api.clearModelCache) {
-        setSaveMessage({ 
-          type: 'error', 
-          text: 'Model cache clearing is not available in this version' 
+        setSaveMessage({
+          type: 'error',
+          text: 'Model cache clearing is not available in this version',
         });
         return;
       }
-      
+
       const result = await window.api.clearModelCache();
-      
+
       if (result.success) {
-        setSaveMessage({ 
-          type: 'success', 
-          text: 'Model cache cleared successfully. Model will reload on next use.' 
+        setSaveMessage({
+          type: 'success',
+          text: 'Model cache cleared successfully. Model will reload on next use.',
         });
-        
+
         // Clear success message after 5 seconds
         setTimeout(() => {
           setSaveMessage(null);
         }, 5000);
       } else {
-        setSaveMessage({ 
-          type: 'error', 
-          text: `Failed to clear model cache: ${result.message}` 
+        setSaveMessage({
+          type: 'error',
+          text: `Failed to clear model cache: ${result.message}`,
         });
       }
     } catch (error: unknown) {
-      setSaveMessage({ 
-        type: 'error', 
-        text: `Error clearing model cache: ${(error as Error).message}` 
+      setSaveMessage({
+        type: 'error',
+        text: `Error clearing model cache: ${(error as Error).message}`,
       });
     }
   };
@@ -148,31 +168,31 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   // Render tabs
   const renderTabs = () => (
     <div className="settings-tabs">
-      <button 
+      <button
         className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`}
         onClick={() => setActiveTab('general')}
       >
         <FaCog /> General
       </button>
-      <button 
+      <button
         className={`settings-tab ${activeTab === 'sync' ? 'active' : ''}`}
         onClick={() => setActiveTab('sync')}
       >
         <FaCloudUploadAlt /> Sync
       </button>
-      <button 
+      <button
         className={`settings-tab ${activeTab === 'ai' ? 'active' : ''}`}
         onClick={() => setActiveTab('ai')}
       >
         <FaRobot /> AI & Assistants
       </button>
-      <button 
+      <button
         className={`settings-tab ${activeTab === 'reminders' ? 'active' : ''}`}
         onClick={() => setActiveTab('reminders')}
       >
         <FaBell /> Reminders
       </button>
-      <button 
+      <button
         className={`settings-tab ${activeTab === 'appearance' ? 'active' : ''}`}
         onClick={() => setActiveTab('appearance')}
       >
@@ -185,10 +205,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   const renderGeneralSettings = () => (
     <div className="settings-section">
       <h2>General Settings</h2>
-      
+
       <div className="settings-group">
         <label>Language</label>
-        <select 
+        <select
           name="language"
           value={settings.language || 'en'}
           onChange={handleChange}
@@ -197,10 +217,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           <option value="fr">French</option>
         </select>
       </div>
-      
+
       <div className="settings-group">
         <label>Contacts Per Page</label>
-        <input 
+        <input
           type="number"
           name="contactsPerPage"
           value={settings.contactsPerPage || 20}
@@ -209,10 +229,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           max="100"
         />
       </div>
-      
+
       <div className="settings-group checkbox">
         <label>
-          <input 
+          <input
             type="checkbox"
             name="showCompanyInContacts"
             checked={settings.showCompanyInContacts || false}
@@ -221,10 +241,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           Show Company in Contact List
         </label>
       </div>
-      
+
       <div className="settings-group checkbox">
         <label>
-          <input 
+          <input
             type="checkbox"
             name="showTitleInContacts"
             checked={settings.showTitleInContacts || false}
@@ -240,10 +260,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   const renderSyncSettings = () => (
     <div className="settings-section">
       <h2>Synchronization Settings</h2>
-      
+
       <div className="settings-group checkbox">
         <label>
-          <input 
+          <input
             type="checkbox"
             name="syncEnabled"
             checked={settings.syncEnabled || false}
@@ -252,10 +272,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           Enable Cloud Synchronization
         </label>
       </div>
-      
+
       <div className="settings-group">
         <label>Sync Frequency (minutes)</label>
-        <input 
+        <input
           type="number"
           name="syncFrequency"
           value={settings.syncFrequency || 60}
@@ -265,11 +285,16 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           disabled={!settings.syncEnabled}
         />
       </div>
-      
+
       <div className="sync-status">
-        <p>Last synced: {settings.syncLastRun ? new Date(settings.syncLastRun).toLocaleString() : 'Never'}</p>
-        
-        <button 
+        <p>
+          Last synced:{' '}
+          {settings.syncLastRun
+            ? new Date(settings.syncLastRun).toLocaleString()
+            : 'Never'}
+        </p>
+
+        <button
           className="button"
           disabled={!settings.syncEnabled}
           onClick={() => window.api.startSync()}
@@ -284,10 +309,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   const renderAISettings = () => (
     <div className="settings-section">
       <h2>AI & Assistant Settings</h2>
-      
+
       <div className="settings-group checkbox">
         <label>
-          <input 
+          <input
             type="checkbox"
             name="aiEnabled"
             checked={settings.aiEnabled || false}
@@ -296,10 +321,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           Enable AI Features
         </label>
       </div>
-      
+
       <div className="settings-group">
         <label>AI Provider</label>
-        <select 
+        <select
           name="aiModel"
           value={settings.aiModel || 'local'}
           onChange={handleChange}
@@ -311,14 +336,14 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           <option value="mistral">Mistral AI</option>
         </select>
       </div>
-      
+
       {settings.aiModel === 'local' && (
         <div className="local-model-settings">
           <h3>Local Model Settings</h3>
-          
+
           <div className="settings-group checkbox">
             <label>
-              <input 
+              <input
                 type="checkbox"
                 name="localAiEnabled"
                 checked={settings.localAiEnabled || false}
@@ -327,41 +352,46 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
               Use Local Model
             </label>
           </div>
-          
+
           <h4>Available Models</h4>
           <div className="model-list">
             {localModels.map((model: AIModel) => (
-              <div 
+              <div
                 key={model.id}
-                className={`model-card ${settings.preferredLocalModel === model.id ? 'selected' : ''}`}
+                className={`model-card ${
+                  settings.preferredLocalModel === model.id ? 'selected' : ''
+                }`}
                 onClick={() => handleChangeModel(model.id)}
               >
                 <h4>{model.name}</h4>
                 <div className="model-tags">
-                  <span className={`model-tag ${model.size === 'large' ? 'large' : 'small'}`}>
+                  <span
+                    className={`model-tag ${
+                      model.size === 'large' ? 'large' : 'small'
+                    }`}
+                  >
                     {model.size === 'large' ? 'Large' : 'Small'}
                   </span>
-                  {model.quantized && <span className="model-tag quantized">Quantized</span>}
+                  {model.quantized && (
+                    <span className="model-tag quantized">Quantized</span>
+                  )}
                 </div>
               </div>
             ))}
           </div>
-          
-          <button 
-            className="button secondary"
-            onClick={handleClearModelCache}
-          >
+
+          <button className="button secondary" onClick={handleClearModelCache}>
             Clear Model Cache
           </button>
         </div>
       )}
-      
+
       {settings.aiModel === 'openai' && (
         <div className="api-settings">
           <h3>OpenAI API Settings</h3>
           <div className="settings-group">
             <label>API Key</label>
-            <input 
+            <input
               type="password"
               name="openaiApiKey"
               value={settings.openaiApiKey || ''}
@@ -372,13 +402,13 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           </div>
         </div>
       )}
-      
+
       {settings.aiModel === 'anthropic' && (
         <div className="api-settings">
           <h3>Anthropic API Settings</h3>
           <div className="settings-group">
             <label>API Key</label>
-            <input 
+            <input
               type="password"
               name="anthropicApiKey"
               value={settings.anthropicApiKey || ''}
@@ -389,13 +419,13 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           </div>
         </div>
       )}
-      
+
       {settings.aiModel === 'mistral' && (
         <div className="api-settings">
           <h3>Mistral API Settings</h3>
           <div className="settings-group">
             <label>API Key</label>
-            <input 
+            <input
               type="password"
               name="mistralApiKey"
               value={settings.mistralApiKey || ''}
@@ -413,10 +443,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   const renderRemindersSettings = () => (
     <div className="settings-section">
       <h2>Reminder Settings</h2>
-      
+
       <div className="settings-group checkbox">
         <label>
-          <input 
+          <input
             type="checkbox"
             name="remindersEnabled"
             checked={settings.remindersEnabled || false}
@@ -425,10 +455,10 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           Enable Automatic Reminders
         </label>
       </div>
-      
+
       <div className="settings-group">
         <label>Default Reminder Notice (hours)</label>
-        <input 
+        <input
           type="number"
           name="reminderAdvanceNotice"
           value={settings.reminderAdvanceNotice || 24}
@@ -445,17 +475,17 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   const renderAppearanceSettings = () => (
     <div className="settings-section">
       <h2>Appearance Settings</h2>
-      
+
       <div className="settings-group">
         <label>Theme</label>
         <div className="theme-options">
-          <button 
+          <button
             className={`theme-option ${!darkMode ? 'active' : ''}`}
             onClick={() => setDarkMode(false)}
           >
             Light
           </button>
-          <button 
+          <button
             className={`theme-option ${darkMode ? 'active' : ''}`}
             onClick={() => setDarkMode(true)}
           >
@@ -492,7 +522,7 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
     <div className="settings-page">
       <div className="settings-header">
         <h1>Settings</h1>
-        <button 
+        <button
           className="save-button"
           onClick={handleSave}
           disabled={isSaving}
@@ -500,17 +530,15 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           <FaSave /> {isSaving ? 'Saving...' : 'Save Settings'}
         </button>
       </div>
-      
+
       {saveMessage && (
-        <div className={`message ${saveMessage.type}`}>
-          {saveMessage.text}
-        </div>
+        <div className={`message ${saveMessage.type}`}>{saveMessage.text}</div>
       )}
-      
+
       {renderTabs()}
       {renderActiveTabContent()}
     </div>
   );
 };
 
-export default Settings; 
+export default Settings;

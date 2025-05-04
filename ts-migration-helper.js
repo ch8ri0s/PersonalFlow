@@ -1,11 +1,11 @@
 /**
  * TypeScript Migration Helper
- * 
+ *
  * This script helps automate common TypeScript conversion tasks:
  * 1. Fix import paths (.jsx -> .tsx or removing extensions)
  * 2. Add basic interface definitions
  * 3. Apply common type fixes
- * 
+ *
  * Usage: node ts-migration-helper.js [command] [options]
  */
 
@@ -22,33 +22,33 @@ const RENDERER_DIR = 'src/renderer/src';
 // Command: Fix import paths in all TSX files
 function fixImportPaths() {
   console.log('🔍 Fixing import paths in all TypeScript files...');
-  
+
   // Find all .tsx files
   const tsxFiles = findTsxFiles(RENDERER_DIR);
-  
+
   let fixedCount = 0;
-  
-  tsxFiles.forEach(filePath => {
+
+  tsxFiles.forEach((filePath) => {
     let content = fs.readFileSync(filePath, 'utf8');
-    
+
     // Replace import paths ending with .jsx with either .tsx or nothing
     const oldContent = content;
-    content = content.replace(/from ['"](.*?)\.jsx['"]/g, 'from \'$1\'');
-    
+    content = content.replace(/from ['"](.*?)\.jsx['"]/g, "from '$1'");
+
     if (oldContent !== content) {
       fs.writeFileSync(filePath, content, 'utf8');
       fixedCount++;
       console.log(`✓ Fixed imports in: ${filePath}`);
     }
   });
-  
+
   console.log(`\n✅ Fixed imports in ${fixedCount} files\n`);
 }
 
 // Command: Add window.api types to global.d.ts
 function updateGlobalTypes() {
   console.log('🔧 Updating TypeScript global type definitions...');
-  
+
   // Define content for global.d.ts
   const globalDtsContent = `/**
  * Global type definitions for the application
@@ -105,13 +105,13 @@ interface Window {
 
   // Create or update global.d.ts
   const globalDtsPath = path.join(RENDERER_DIR, 'types', 'global.d.ts');
-  
+
   // Ensure directory exists
   const dir = path.dirname(globalDtsPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  
+
   fs.writeFileSync(globalDtsPath, globalDtsContent, 'utf8');
   console.log(`✓ Created/updated: ${globalDtsPath}`);
 }
@@ -119,21 +119,21 @@ interface Window {
 // Command: Add basic prop interfaces to a component
 function addBasicInterfaces(filePath) {
   console.log(`🔧 Adding basic interfaces to: ${filePath}`);
-  
+
   if (!fs.existsSync(filePath)) {
     console.error(`❌ File not found: ${filePath}`);
     return;
   }
-  
+
   let content = fs.readFileSync(filePath, 'utf8');
   const componentName = path.basename(filePath, '.tsx');
-  
+
   // Check if file already has interfaces
   if (content.includes('interface ')) {
     console.log(`⚠️ File already contains interfaces, skipping: ${filePath}`);
     return;
   }
-  
+
   // Add import for React.FC
   if (!content.includes('React.FC')) {
     content = content.replace(
@@ -141,25 +141,30 @@ function addBasicInterfaces(filePath) {
       `import React, { FC }$1;`
     );
   }
-  
+
   // Try to detect props
-  const propsMatch = content.match(/const\s+(\w+)\s*=\s*\(\s*\{\s*([^}]*)\}\s*\)/);
-  
+  const propsMatch = content.match(
+    /const\s+(\w+)\s*=\s*\(\s*\{\s*([^}]*)\}\s*\)/
+  );
+
   if (propsMatch) {
-    const props = propsMatch[2].split(',')
-      .map(prop => prop.trim())
-      .filter(prop => prop.length > 0);
-    
+    const props = propsMatch[2]
+      .split(',')
+      .map((prop) => prop.trim())
+      .filter((prop) => prop.length > 0);
+
     // Generate interface
     const interfaceName = `${componentName}Props`;
-    const interfaceContent = `interface ${interfaceName} {\n  ${props.map(prop => `${prop}: any;`).join('\n  ')}\n}\n\n`;
-    
+    const interfaceContent = `interface ${interfaceName} {\n  ${props
+      .map((prop) => `${prop}: any;`)
+      .join('\n  ')}\n}\n\n`;
+
     // Insert interface before component declaration
     content = content.replace(
       /const\s+(\w+)\s*=\s*\(\s*\{/,
       `${interfaceContent}const $1: React.FC<${interfaceName}> = ({`
     );
-    
+
     // Write updated content
     fs.writeFileSync(filePath, content, 'utf8');
     console.log(`✓ Added ${interfaceName} to: ${filePath}`);
@@ -171,38 +176,39 @@ function addBasicInterfaces(filePath) {
 // Helper to find all .tsx files in a directory
 function findTsxFiles(dir, fileList = []) {
   const files = fs.readdirSync(dir);
-  
-  files.forEach(file => {
+
+  files.forEach((file) => {
     const filePath = path.join(dir, file);
     const stat = fs.statSync(filePath);
-    
+
     if (stat.isDirectory()) {
       findTsxFiles(filePath, fileList);
     } else if (file.endsWith('.tsx')) {
       fileList.push(filePath);
     }
   });
-  
+
   return fileList;
 }
 
 // Command: run TypeScript check and report errors
 function runTypeCheck() {
   console.log('🔍 Running TypeScript check on renderer...');
-  
+
   try {
     const output = execSync('npm run typecheck:renderer', { encoding: 'utf8' });
     console.log('✅ TypeScript check completed with no errors');
     return [];
   } catch (error) {
     console.log('⚠️ TypeScript check found errors:');
-    
+
     // Parse errors from output
-    const errors = error.stdout.match(/src\/.*?\.tsx:\d+:\d+[\s\S]*?(?=src\/|$)/g) || [];
-    
+    const errors =
+      error.stdout.match(/src\/.*?\.tsx:\d+:\d+[\s\S]*?(?=src\/|$)/g) || [];
+
     // Group errors by file
     const errorsByFile = {};
-    errors.forEach(error => {
+    errors.forEach((error) => {
       const fileMatch = error.match(/src\/(.*?\.tsx):/);
       if (fileMatch) {
         const file = fileMatch[1];
@@ -212,13 +218,13 @@ function runTypeCheck() {
         errorsByFile[file].push(error.trim());
       }
     });
-    
+
     // Display summary
     console.log(`\nFound errors in ${Object.keys(errorsByFile).length} files:`);
-    Object.keys(errorsByFile).forEach(file => {
+    Object.keys(errorsByFile).forEach((file) => {
       console.log(`\n${file}: ${errorsByFile[file].length} errors`);
     });
-    
+
     return errorsByFile;
   }
 }
@@ -227,8 +233,8 @@ function runTypeCheck() {
 function main() {
   const args = process.argv.slice(2);
   const command = args[0];
-  
-  switch(command) {
+
+  switch (command) {
     case 'fix-imports':
       fixImportPaths();
       break;
@@ -251,7 +257,7 @@ function main() {
       updateGlobalTypes();
       // Process all components
       const tsxFiles = findTsxFiles(RENDERER_DIR);
-      tsxFiles.forEach(file => {
+      tsxFiles.forEach((file) => {
         if (file.includes('/components/') || file.includes('/pages/')) {
           addBasicInterfaces(file);
         }
@@ -273,4 +279,4 @@ Commands:
   }
 }
 
-main(); 
+main();

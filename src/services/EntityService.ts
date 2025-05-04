@@ -6,7 +6,7 @@ import {
   DealData,
   ActivityData,
   ActivityTimelineOptions,
-  ActivityStats
+  ActivityStats,
 } from '../types/entity';
 import { EntityService as EntityServiceInterface } from '../types/services';
 
@@ -15,7 +15,7 @@ interface ExtendedDatabaseService {
   dbGet(query: string, params?: any[]): Promise<any>;
   dbAll(query: string, params?: any[]): Promise<any[]>;
   dbRun(query: string, params?: any[]): Promise<any>;
-  
+
   // Entity-specific methods
   createEntity(table: string, data: any): Promise<any>;
   updateEntity(table: string, id: string, data: any): Promise<any>;
@@ -39,7 +39,7 @@ class EntityService implements EntityServiceInterface {
     this.validatePersonData(data);
     const id = uuidv4();
     const person = { id, ...data } as PersonData;
-    
+
     await this.db.createEntity('people', person);
 
     if (data.companies) {
@@ -48,7 +48,7 @@ class EntityService implements EntityServiceInterface {
           person_id: id,
           company_id: company.id,
           role: company.role,
-          is_primary: company.is_primary || false
+          is_primary: company.is_primary || false,
         });
       }
     }
@@ -60,9 +60,12 @@ class EntityService implements EntityServiceInterface {
     return this.getPerson(id);
   }
 
-  async updatePerson(id: string, data: Partial<PersonData>): Promise<PersonData> {
+  async updatePerson(
+    id: string,
+    data: Partial<PersonData>
+  ): Promise<PersonData> {
     this.validatePersonData(data, true);
-    
+
     // Update basic person data
     await this.db.updateEntity('people', id, data);
 
@@ -74,7 +77,7 @@ class EntityService implements EntityServiceInterface {
           person_id: id,
           company_id: company.id,
           role: company.role,
-          is_primary: company.is_primary || false
+          is_primary: company.is_primary || false,
         });
       }
     }
@@ -101,7 +104,7 @@ class EntityService implements EntityServiceInterface {
     this.validateCompanyData(data);
     const id = uuidv4();
     const company = { id, ...data } as CompanyData;
-    
+
     await this.db.createEntity('companies', company);
 
     if (data.tags) {
@@ -111,7 +114,10 @@ class EntityService implements EntityServiceInterface {
     return this.getCompany(id);
   }
 
-  async updateCompany(id: string, data: Partial<CompanyData>): Promise<CompanyData> {
+  async updateCompany(
+    id: string,
+    data: Partial<CompanyData>
+  ): Promise<CompanyData> {
     this.validateCompanyData(data, true);
     await this.db.updateEntity('companies', id, data);
 
@@ -136,7 +142,7 @@ class EntityService implements EntityServiceInterface {
     this.validateDealData(data);
     const id = uuidv4();
     const deal = { id, ...data } as DealData;
-    
+
     await this.db.createEntity('deals', deal);
 
     if (data.participants) {
@@ -145,7 +151,7 @@ class EntityService implements EntityServiceInterface {
           deal_id: id,
           entity_type: participant.type,
           entity_id: participant.id,
-          role: participant.role
+          role: participant.role,
         });
       }
     }
@@ -164,7 +170,7 @@ class EntityService implements EntityServiceInterface {
           deal_id: id,
           entity_type: participant.type,
           entity_id: participant.id,
-          role: participant.role
+          role: participant.role,
         });
       }
     }
@@ -189,23 +195,23 @@ class EntityService implements EntityServiceInterface {
    */
   async createActivity(data: ActivityData): Promise<ActivityData> {
     this.validateActivityData(data);
-    
+
     const id = uuidv4();
     const now = new Date().toISOString();
-    
+
     // Construct enhanced metadata
     const metadata: Record<string, any> = {
       ...data.metadata,
       actor: data.actor && {
         id: data.actor.id,
         type: data.actor.type || 'user',
-        name: data.actor.name
+        name: data.actor.name,
       },
       channel: data.channel && {
         type: data.channel.type,
-        metadata: data.channel.metadata || {}
+        metadata: data.channel.metadata || {},
       },
-      ai_summary: data.ai_summary
+      ai_summary: data.ai_summary,
     };
 
     // Remove extra fields from base activity data
@@ -217,9 +223,9 @@ class EntityService implements EntityServiceInterface {
       title: data.title,
       description: data.description,
       metadata: JSON.stringify(metadata), // SQLite requires JSON to be stringified
-      created_at: now
+      created_at: now,
     };
-    
+
     await this.db.createEntity('activities', activity);
     return this.getActivity(id) as Promise<ActivityData>;
   }
@@ -245,12 +251,15 @@ class EntityService implements EntityServiceInterface {
    * @returns Activity with parsed metadata
    */
   async getActivity(id: string): Promise<ActivityData | null> {
-    const activity = await this.db.dbGet('SELECT * FROM activities WHERE id = ?', [id]);
+    const activity = await this.db.dbGet(
+      'SELECT * FROM activities WHERE id = ?',
+      [id]
+    );
     if (!activity) return null;
 
     return {
       ...activity,
-      metadata: this.safeParseJson(activity.metadata)
+      metadata: this.safeParseJson(activity.metadata),
     };
   }
 
@@ -262,27 +271,27 @@ class EntityService implements EntityServiceInterface {
    * @returns List of activities
    */
   async getActivityTimeline(
-    entityType: string, 
-    entityId: string, 
+    entityType: string,
+    entityId: string,
     options: ActivityTimelineOptions = {}
   ): Promise<ActivityData[]> {
     const defaultOptions = {
       limit: 50,
       offset: 0,
       sort: 'desc',
-      type: null
+      type: null,
     };
-    
+
     const mergedOptions = { ...defaultOptions, ...options };
-    
+
     // Build query
     let query = `
       SELECT * FROM activities
       WHERE entity_type = ? AND entity_id = ?
     `;
-    
+
     const params: any[] = [entityType, entityId];
-    
+
     // Add type filter
     if (mergedOptions.type) {
       if (Array.isArray(mergedOptions.type)) {
@@ -294,19 +303,21 @@ class EntityService implements EntityServiceInterface {
         params.push(mergedOptions.type);
       }
     }
-    
+
     // Add sorting, limit, offset
-    query += ` ORDER BY created_at ${mergedOptions.sort === 'asc' ? 'ASC' : 'DESC'}`;
+    query += ` ORDER BY created_at ${
+      mergedOptions.sort === 'asc' ? 'ASC' : 'DESC'
+    }`;
     query += ` LIMIT ? OFFSET ?`;
     params.push(mergedOptions.limit, mergedOptions.offset);
-    
+
     // Execute query
     const activities = await this.db.dbAll(query, params);
-    
+
     // Parse metadata for each activity
     return activities.map((activity: any) => ({
       ...activity,
-      metadata: this.safeParseJson(activity.metadata)
+      metadata: this.safeParseJson(activity.metadata),
     }));
   }
 
@@ -316,28 +327,34 @@ class EntityService implements EntityServiceInterface {
    * @param entityId - Entity ID
    * @returns Activity statistics
    */
-  async getActivityStats(entityType: string, entityId: string): Promise<ActivityStats> {
+  async getActivityStats(
+    entityType: string,
+    entityId: string
+  ): Promise<ActivityStats> {
     // Get total count
     const countQuery = `
       SELECT COUNT(*) as total FROM activities
       WHERE entity_type = ? AND entity_id = ?
     `;
     const countResult = await this.db.dbGet(countQuery, [entityType, entityId]);
-    
+
     // Get counts by type
     const typeCountQuery = `
       SELECT type, COUNT(*) as count FROM activities
       WHERE entity_type = ? AND entity_id = ?
       GROUP BY type
     `;
-    const typeCounts = await this.db.dbAll(typeCountQuery, [entityType, entityId]);
-    
+    const typeCounts = await this.db.dbAll(typeCountQuery, [
+      entityType,
+      entityId,
+    ]);
+
     // Format by_type object
     const byType: Record<string, number> = {};
     typeCounts.forEach((item: any) => {
       byType[item.type] = item.count;
     });
-    
+
     // Get most recent activity
     const recentQuery = `
       SELECT * FROM activities
@@ -345,18 +362,23 @@ class EntityService implements EntityServiceInterface {
       ORDER BY created_at DESC
       LIMIT 1
     `;
-    const recentActivity = await this.db.dbGet(recentQuery, [entityType, entityId]);
-    
+    const recentActivity = await this.db.dbGet(recentQuery, [
+      entityType,
+      entityId,
+    ]);
+
     // Format activity if exists
-    const formattedActivity = recentActivity ? {
-      ...recentActivity,
-      metadata: this.safeParseJson(recentActivity.metadata)
-    } : undefined;
-    
+    const formattedActivity = recentActivity
+      ? {
+          ...recentActivity,
+          metadata: this.safeParseJson(recentActivity.metadata),
+        }
+      : undefined;
+
     return {
       total: countResult.total,
       by_type: byType,
-      recent_activity: formattedActivity
+      recent_activity: formattedActivity,
     };
   }
 
@@ -368,12 +390,16 @@ class EntityService implements EntityServiceInterface {
    * @param entityId - Entity ID
    * @param tags - Array of tags
    */
-  async addTags(entityType: string, entityId: string, tags: string[]): Promise<void> {
+  async addTags(
+    entityType: string,
+    entityId: string,
+    tags: string[]
+  ): Promise<void> {
     for (const tag of tags) {
       await this.db.createRelationship('entity_tags', {
         entity_type: entityType,
         entity_id: entityId,
-        tag
+        tag,
       });
     }
   }
@@ -384,13 +410,17 @@ class EntityService implements EntityServiceInterface {
    * @param entityId - Entity ID
    * @param tags - Array of tags
    */
-  async updateTags(entityType: string, entityId: string, tags: string[]): Promise<void> {
+  async updateTags(
+    entityType: string,
+    entityId: string,
+    tags: string[]
+  ): Promise<void> {
     // Delete existing tags
     await this.db.dbRun(
       'DELETE FROM entity_tags WHERE entity_type = ? AND entity_id = ?',
       [entityType, entityId]
     );
-    
+
     // Add new tags
     await this.addTags(entityType, entityId, tags);
   }
@@ -401,11 +431,14 @@ class EntityService implements EntityServiceInterface {
    * @param keyField - Field name for entity ID
    * @param keyValue - Entity ID
    */
-  async cleanupRelationships(table: string, keyField: string, keyValue: string): Promise<void> {
-    await this.db.dbRun(
-      `DELETE FROM ${table} WHERE ${keyField} = ?`,
-      [keyValue]
-    );
+  async cleanupRelationships(
+    table: string,
+    keyField: string,
+    keyValue: string
+  ): Promise<void> {
+    await this.db.dbRun(`DELETE FROM ${table} WHERE ${keyField} = ?`, [
+      keyValue,
+    ]);
   }
 
   // Validation methods
@@ -415,7 +448,10 @@ class EntityService implements EntityServiceInterface {
    * @param data - Person data
    * @param isUpdate - Whether this is an update operation
    */
-  private validatePersonData(data: Partial<PersonData>, isUpdate = false): void {
+  private validatePersonData(
+    data: Partial<PersonData>,
+    isUpdate = false
+  ): void {
     const requiredFields = isUpdate ? [] : ['first_name'];
     const errors: string[] = [];
 
@@ -439,7 +475,10 @@ class EntityService implements EntityServiceInterface {
    * @param data - Company data
    * @param isUpdate - Whether this is an update operation
    */
-  private validateCompanyData(data: Partial<CompanyData>, isUpdate = false): void {
+  private validateCompanyData(
+    data: Partial<CompanyData>,
+    isUpdate = false
+  ): void {
     const requiredFields = isUpdate ? [] : ['name'];
     const errors: string[] = [];
 
@@ -522,4 +561,4 @@ class EntityService implements EntityServiceInterface {
   }
 }
 
-export default EntityService; 
+export default EntityService;

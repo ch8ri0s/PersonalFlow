@@ -2,7 +2,10 @@ import { app } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
-import { serializeForStorage, deserializeFromStorage } from '../utils/dbHelpers';
+import {
+  serializeForStorage,
+  deserializeFromStorage,
+} from '../utils/dbHelpers';
 import { logger } from '../utils/logger';
 
 // Define the interfaces here instead of importing them to avoid conflicts
@@ -47,10 +50,16 @@ class UserService {
    * @param databaseService - The database service instance
    * @param settingsService - The settings service instance
    */
-  constructor(databaseService: DatabaseService, settingsService: SettingsService) {
+  constructor(
+    databaseService: DatabaseService,
+    settingsService: SettingsService
+  ) {
     this.db = databaseService;
     this.settingsService = settingsService;
-    this.userProfilePath = path.join(app.getPath('userData'), 'user_profile.json');
+    this.userProfilePath = path.join(
+      app.getPath('userData'),
+      'user_profile.json'
+    );
     this.currentUser = null;
     this.initialized = false;
     this.shouldWriteToFile = false; // Default to false - will be updated during initialization
@@ -75,11 +84,14 @@ class UserService {
 
       // Load the user profile
       await this.loadUserProfile();
-      
+
       this.initialized = true;
       logger.info('User service initialized successfully');
     } catch (error: any) {
-      logger.error('Failed to initialize user service:', { message: error.message, stack: error.stack });
+      logger.error('Failed to initialize user service:', {
+        message: error.message,
+        stack: error.stack,
+      });
       throw error;
     }
   }
@@ -102,7 +114,7 @@ class UserService {
           updated_at TEXT
         )
       `;
-      
+
       await this.db.dbRun(query);
     } catch (error: any) {
       logger.error('Error creating user_profiles table:', error);
@@ -118,32 +130,35 @@ class UserService {
       // First try to load from database
       const query = `SELECT * FROM user_profiles LIMIT 1`;
       const profiles = await this.db.dbAll(query);
-      
+
       if (profiles && profiles.length > 0) {
         const profile = profiles[0];
-        
+
         // Parse JSON preferences
         if (profile.preferences) {
-          profile.preferences = deserializeFromStorage(profile.preferences) || {};
+          profile.preferences =
+            deserializeFromStorage(profile.preferences) || {};
         } else {
           profile.preferences = {};
         }
-        
+
         this.currentUser = profile;
         return profile;
       }
-      
+
       // If not in database, try to load from file (for backward compatibility)
       if (fs.existsSync(this.userProfilePath)) {
-        const userData = JSON.parse(fs.readFileSync(this.userProfilePath, 'utf8'));
-        
+        const userData = JSON.parse(
+          fs.readFileSync(this.userProfilePath, 'utf8')
+        );
+
         // Save to database for future use
         await this.saveUserProfile(userData);
-        
+
         this.currentUser = userData;
         return userData;
       }
-      
+
       // If no user profile exists, create a default one
       return await this.createDefaultUserProfile();
     } catch (error: any) {
@@ -164,13 +179,13 @@ class UserService {
         email: '',
         preferences: {},
         onboarding_completed: 0,
-        onboarding_step: 0
+        onboarding_step: 0,
       };
-      
+
       return await this.saveUserProfile(defaultProfile);
     } catch (error) {
       logger.error('Error creating default user profile:', { error });
-      
+
       // Return a basic profile as fallback
       return {
         id: crypto.randomUUID(),
@@ -181,7 +196,7 @@ class UserService {
         onboarding_completed: 0,
         onboarding_step: 0,
         created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
+        updated_at: new Date().toISOString(),
       };
     }
   }
@@ -195,22 +210,29 @@ class UserService {
       if (!profile) {
         throw new Error('Profile cannot be null');
       }
-      
+
       const profileToSave = { ...profile };
-      
+
       // Convert preferences to JSON string if it's an object
-      if (profileToSave.preferences && typeof profileToSave.preferences === 'object') {
-        profileToSave.preferences = serializeForStorage(profileToSave.preferences);
+      if (
+        profileToSave.preferences &&
+        typeof profileToSave.preferences === 'object'
+      ) {
+        profileToSave.preferences = serializeForStorage(
+          profileToSave.preferences
+        );
       }
-      
+
       // Convert onboarding_completed to integer
       if (typeof profileToSave.onboarding_completed === 'boolean') {
-        profileToSave.onboarding_completed = profileToSave.onboarding_completed ? 1 : 0;
+        profileToSave.onboarding_completed = profileToSave.onboarding_completed
+          ? 1
+          : 0;
       }
-      
+
       const now = new Date().toISOString();
       profileToSave.updated_at = now;
-      
+
       if (profileToSave.id) {
         // Update existing profile
         const updateQuery = `
@@ -225,7 +247,7 @@ class UserService {
             updated_at = ?
           WHERE id = ?
         `;
-        
+
         const params = [
           profileToSave.name || '',
           profileToSave.username || '',
@@ -234,15 +256,15 @@ class UserService {
           profileToSave.onboarding_completed,
           profileToSave.onboarding_step || 0,
           now,
-          profileToSave.id
+          profileToSave.id,
         ];
-        
+
         await this.db.dbRun(updateQuery, params);
       } else {
         // Create new profile
         profileToSave.id = crypto.randomUUID();
         profileToSave.created_at = now;
-        
+
         // Insert new profile
         const insertQuery = `
           INSERT INTO user_profiles (
@@ -258,7 +280,7 @@ class UserService {
           ) 
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `;
-        
+
         const params = [
           profileToSave.id,
           profileToSave.username || '',
@@ -268,35 +290,41 @@ class UserService {
           profileToSave.onboarding_completed,
           profileToSave.onboarding_step || 0,
           now,
-          now
+          now,
         ];
-        
+
         await this.db.dbRun(insertQuery, params);
       }
-      
+
       // Only save to file for backward compatibility if enabled
       if (this.shouldWriteToFile) {
         // Parse preferences back to object if it's a string
         const fileProfile = { ...profileToSave };
         if (typeof fileProfile.preferences === 'string') {
-          fileProfile.preferences = deserializeFromStorage(fileProfile.preferences) || {};
+          fileProfile.preferences =
+            deserializeFromStorage(fileProfile.preferences) || {};
         }
-        
-        fs.writeFileSync(this.userProfilePath, JSON.stringify(fileProfile, null, 2), 'utf8');
+
+        fs.writeFileSync(
+          this.userProfilePath,
+          JSON.stringify(fileProfile, null, 2),
+          'utf8'
+        );
       }
-      
+
       // Parse preferences back to object for in-memory use if it's a string
       const processedProfile = { ...profileToSave };
       if (typeof processedProfile.preferences === 'string') {
-        processedProfile.preferences = deserializeFromStorage(processedProfile.preferences) || {};
+        processedProfile.preferences =
+          deserializeFromStorage(processedProfile.preferences) || {};
       } else if (processedProfile.preferences === null) {
         processedProfile.preferences = {};
       }
-      
+
       // Update current user and cache
       this.currentUser = processedProfile;
       this.updateUserCache(processedProfile);
-      
+
       return processedProfile;
     } catch (error) {
       logger.error('Error saving user profile:', { error });
@@ -322,21 +350,25 @@ class UserService {
       if (!this.initialized) {
         throw new Error('User service not initialized');
       }
-      
+
       // Return from cache if valid
-      if (this.userProfileCache && this.userProfileCacheExpiry && Date.now() < this.userProfileCacheExpiry) {
+      if (
+        this.userProfileCache &&
+        this.userProfileCacheExpiry &&
+        Date.now() < this.userProfileCacheExpiry
+      ) {
         return this.userProfileCache;
       }
-      
+
       if (!this.currentUser) {
         await this.loadUserProfile();
       }
-      
+
       // Update cache with current data
       if (this.currentUser) {
         this.updateUserCache(this.currentUser);
       }
-      
+
       // We've done our best to ensure currentUser isn't null by this point
       return this.currentUser as UserProfile;
     } catch (error) {
@@ -354,7 +386,7 @@ class UserService {
     try {
       const currentProfile = await this.getCurrentUser();
       const updatedProfile = { ...currentProfile, ...data };
-      
+
       return await this.saveUserProfile(updatedProfile);
     } catch (error) {
       logger.error('Error updating user profile:', { error });
@@ -367,15 +399,18 @@ class UserService {
    * @param preferences - The preferences to update
    * @returns The updated user profile
    */
-  async updatePreferences(preferences: Record<string, any>): Promise<UserProfile> {
+  async updatePreferences(
+    preferences: Record<string, any>
+  ): Promise<UserProfile> {
     try {
       const currentProfile = await this.getCurrentUser();
-      const currentPrefs = typeof currentProfile.preferences === 'string' 
-        ? JSON.parse(currentProfile.preferences as string) 
-        : (currentProfile.preferences || {});
-      
+      const currentPrefs =
+        typeof currentProfile.preferences === 'string'
+          ? JSON.parse(currentProfile.preferences as string)
+          : currentProfile.preferences || {};
+
       const updatedPreferences = { ...currentPrefs, ...preferences };
-      
+
       return await this.updateUserProfile({ preferences: updatedPreferences });
     } catch (error) {
       logger.error('Error updating user preferences:', { error });
@@ -396,7 +431,7 @@ class UserService {
         return {};
       }
     }
-    return currentProfile.preferences as Record<string, any> || {};
+    return (currentProfile.preferences as Record<string, any>) || {};
   }
 
   /**
@@ -420,7 +455,7 @@ class UserService {
     try {
       const currentPreferences = await this.getPreferences();
       currentPreferences[key] = value;
-      
+
       return await this.updatePreferences(currentPreferences);
     } catch (error) {
       logger.error('Error setting user preference:', { error });
@@ -434,11 +469,14 @@ class UserService {
    * @param completed - Whether onboarding is completed
    * @returns The updated user profile
    */
-  async updateOnboardingStatus(step: number, completed: boolean = false): Promise<UserProfile> {
+  async updateOnboardingStatus(
+    step: number,
+    completed: boolean = false
+  ): Promise<UserProfile> {
     try {
       return await this.updateUserProfile({
         onboarding_step: step,
-        onboarding_completed: completed ? 1 : 0
+        onboarding_completed: completed ? 1 : 0,
       });
     } catch (error) {
       logger.error('Error updating onboarding status:', { error });
@@ -453,13 +491,14 @@ class UserService {
   async getOnboardingStatus(): Promise<{ completed: boolean; step: number }> {
     try {
       const profile = await this.getCurrentUser();
-      const completed = typeof profile.onboarding_completed === 'number' 
-        ? profile.onboarding_completed === 1 
-        : Boolean(profile.onboarding_completed);
-      
+      const completed =
+        typeof profile.onboarding_completed === 'number'
+          ? profile.onboarding_completed === 1
+          : Boolean(profile.onboarding_completed);
+
       return {
         completed,
-        step: profile.onboarding_step || 0
+        step: profile.onboarding_step || 0,
       };
     } catch (error) {
       logger.error('Error getting onboarding status:', { error });
@@ -474,13 +513,13 @@ class UserService {
   async completeOnboarding(): Promise<UserProfile> {
     try {
       const profile = await this.getCurrentUser();
-      
+
       // Also update settings
       await this.settingsService.set('onboarding_completed', true);
-      
+
       return await this.updateUserProfile({
         onboarding_completed: 1,
-        onboarding_step: profile.onboarding_step || 0
+        onboarding_step: profile.onboarding_step || 0,
       });
     } catch (error) {
       logger.error('Error completing onboarding:', { error });
@@ -494,7 +533,9 @@ class UserService {
    * @returns The updated user profile
    */
   async setProfilePicture(_filePath: string): Promise<UserProfile> {
-    logger.warn('setProfilePicture method is disabled - profile_picture field removed from schema');
+    logger.warn(
+      'setProfilePicture method is disabled - profile_picture field removed from schema'
+    );
     return this.getCurrentUser();
   }
 
@@ -509,7 +550,7 @@ class UserService {
       this.userProfileCacheExpiry = null;
       this.currentUser = null;
       this.initialized = false;
-      
+
       logger.info('UserService shut down successfully');
     } catch (error) {
       logger.error('Error during UserService shutdown:', { error });
@@ -517,4 +558,4 @@ class UserService {
   }
 }
 
-export default UserService; 
+export default UserService;

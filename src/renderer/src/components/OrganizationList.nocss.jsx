@@ -6,7 +6,7 @@ const OrganizationListNoCss = ({
   onSelect,
   onEdit,
   onDelete,
-  isLoading = false
+  isLoading = false,
 }) => {
   if (isLoading) {
     return (
@@ -24,4 +24,4 @@ const OrganizationListNoCss = ({
   );
 };
 
-export default OrganizationListNoCss; 
+export default OrganizationListNoCss;

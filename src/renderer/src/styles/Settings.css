@@ -203,31 +203,31 @@
     flex-direction: column;
     align-items: flex-start;
   }
-  
+
   .section-header button {
     margin-top: 1rem;
     align-self: flex-end;
   }
-  
+
   .settings-tabs {
     padding-bottom: 0.5rem;
   }
-  
+
   .tab-button {
     padding: 0.75rem 1rem;
   }
-  
+
   .sync-status {
     flex-direction: column;
     align-items: flex-start;
     gap: 1rem;
   }
-  
+
   .sync-status button {
     align-self: flex-end;
   }
-  
+
   .model-selection {
     grid-template-columns: 1fr;
   }
-} 
+}

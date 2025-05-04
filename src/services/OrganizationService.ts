@@ -57,7 +57,7 @@ class OrganizationService {
    */
   async initialize(): Promise<boolean> {
     if (this.initialized) return true;
-    
+
     try {
       // Create organizations table if it doesn't exist
       await this.db.dbRun(`
@@ -78,7 +78,7 @@ class OrganizationService {
           updated_at TEXT NOT NULL
         )
       `);
-      
+
       this.initialized = true;
       logger.info('OrganizationService initialized successfully');
       return true;
@@ -96,7 +96,7 @@ class OrganizationService {
     try {
       // Release any resources held by the service
       this.initialized = false;
-      
+
       // Log the successful shutdown
       logger.info('OrganizationService shut down successfully');
       return true;
@@ -111,11 +111,13 @@ class OrganizationService {
    * @param organizationData - Organization data to create
    * @returns Created organization
    */
-  async createOrganization(organizationData: OrganizationData): Promise<Organization> {
+  async createOrganization(
+    organizationData: OrganizationData
+  ): Promise<Organization> {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     const organization: Organization = {
       id: organizationData.id || uuidv4(),
       name: organizationData.name || '',
@@ -130,17 +132,19 @@ class OrganizationService {
       twitter: organizationData.twitter || '',
       facebook: organizationData.facebook || '',
       created_at: organizationData.createdAt || new Date().toISOString(),
-      updated_at: organizationData.updatedAt || new Date().toISOString()
+      updated_at: organizationData.updatedAt || new Date().toISOString(),
     };
-    
+
     const keys = Object.keys(organization);
     const placeholders = keys.map(() => '?').join(', ');
-    const values = keys.map(key => organization[key as keyof Organization]);
-    
-    const sql = `INSERT INTO ${this.tableName} (${keys.join(', ')}) VALUES (${placeholders})`;
-    
+    const values = keys.map((key) => organization[key as keyof Organization]);
+
+    const sql = `INSERT INTO ${this.tableName} (${keys.join(
+      ', '
+    )}) VALUES (${placeholders})`;
+
     await this.db.dbRun(sql, values);
-    
+
     return organization;
   }
 
@@ -153,9 +157,9 @@ class OrganizationService {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     const sql = `SELECT * FROM ${this.tableName} WHERE id = ?`;
-    
+
     try {
       const organization = await this.db.dbGet(sql, [id]);
       return organization || null;
@@ -174,14 +178,16 @@ class OrganizationService {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     const sql = `SELECT * FROM ${this.tableName} WHERE domain = ?`;
-    
+
     try {
       const organization = await this.db.dbGet(sql, [domain]);
       return organization || null;
     } catch (error) {
-      logger.error(`Error getting organization by domain ${domain}:`, { error });
+      logger.error(`Error getting organization by domain ${domain}:`, {
+        error,
+      });
       return null;
     }
   }
@@ -202,9 +208,9 @@ class OrganizationService {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     const sql = `SELECT * FROM ${this.tableName} ORDER BY name ASC`;
-    
+
     try {
       const organizations = await this.db.dbAll(sql);
       return organizations || [];
@@ -220,37 +226,40 @@ class OrganizationService {
    * @param organizationData - Updated organization data
    * @returns Updated organization or null if failed
    */
-  async updateOrganization(id: string, organizationData: OrganizationData): Promise<Organization | null> {
+  async updateOrganization(
+    id: string,
+    organizationData: OrganizationData
+  ): Promise<Organization | null> {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     try {
       // Get current organization
       const currentOrganization = await this.getOrganization(id);
-      
+
       if (!currentOrganization) {
         throw new Error(`Organization with ID ${id} not found`);
       }
-      
+
       // Merge with updates
       const organization = {
         ...currentOrganization,
         ...organizationData,
         id, // Ensure ID doesn't change
-        updated_at: new Date().toISOString()
+        updated_at: new Date().toISOString(),
       };
-      
+
       // Prepare SQL
-      const keys = Object.keys(organization).filter(key => key !== 'id');
-      const setClause = keys.map(key => `${key} = ?`).join(', ');
-      const values = keys.map(key => organization[key as keyof Organization]);
+      const keys = Object.keys(organization).filter((key) => key !== 'id');
+      const setClause = keys.map((key) => `${key} = ?`).join(', ');
+      const values = keys.map((key) => organization[key as keyof Organization]);
       values.push(id); // Add ID for WHERE clause
-      
+
       const sql = `UPDATE ${this.tableName} SET ${setClause} WHERE id = ?`;
-      
+
       await this.db.dbRun(sql, values);
-      
+
       return organization;
     } catch (error) {
       logger.error(`Error updating organization ${id}:`, { error });
@@ -267,7 +276,7 @@ class OrganizationService {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     try {
       const sql = `DELETE FROM ${this.tableName} WHERE id = ?`;
       await this.db.dbRun(sql, [id]);
@@ -287,17 +296,22 @@ class OrganizationService {
     if (!this.initialized) {
       await this.initialize();
     }
-    
+
     const searchTerm = `%${query}%`;
-    
+
     const sql = `
       SELECT * FROM ${this.tableName} 
       WHERE name LIKE ? OR domain LIKE ? OR industry LIKE ? OR location LIKE ?
       ORDER BY name ASC
     `;
-    
+
     try {
-      const organizations = await this.db.dbAll(sql, [searchTerm, searchTerm, searchTerm, searchTerm]);
+      const organizations = await this.db.dbAll(sql, [
+        searchTerm,
+        searchTerm,
+        searchTerm,
+        searchTerm,
+      ]);
       return organizations || [];
     } catch (error) {
       logger.error(`Error searching organizations for "${query}":`, { error });
@@ -306,4 +320,4 @@ class OrganizationService {
   }
 }
 
-export default OrganizationService; 
+export default OrganizationService;

@@ -10,7 +10,7 @@ interface Window {
     resetDatabase: () => Promise<void>;
     getAppVersion: () => Promise<string>;
     log: (level: string, message: string, meta?: any) => Promise<void>;
-    
+
     // Organizations
     'organization:create': (data: any) => Promise<any>;
     'organization:update': (id: string, data: any) => Promise<any>;
@@ -20,7 +20,7 @@ interface Window {
     'organization:getByUser': (userId: string) => Promise<any>;
     'organization:search': (query: string) => Promise<any>;
     getOrganizations: () => Promise<any>;
-    
+
     // Contacts
     'contact:create': (data: any) => Promise<any>;
     'contact:update': (id: string, data: any) => Promise<any>;
@@ -33,30 +33,42 @@ interface Window {
     'contact:addTag': (contactId: string, tagId: string) => Promise<any>;
     'contact:removeTag': (contactId: string, tagId: string) => Promise<any>;
     'contact:getTags': (contactId: string) => Promise<any>;
-    'contact:updateLastContacted': (contactId: string, timestamp: number) => Promise<any>;
+    'contact:updateLastContacted': (
+      contactId: string,
+      timestamp: number
+    ) => Promise<any>;
     getContacts: () => Promise<any>;
     getContactById: (id: string) => Promise<any>;
     getNotesByContactId: (contactId: string) => Promise<any>;
     getRemindersByContactId: (contactId: string) => Promise<any>;
     deleteContact: (id: string) => Promise<any>;
-    
+
     // Reminders
     completeReminder: (id: string) => Promise<any>;
     getUpcomingReminders: () => Promise<any>;
-    
+
     // AI & Models
-    getAvailableLocalModels: () => Promise<{ success: boolean, models: string[], message?: string }>;
-    changeLocalModel: (modelId: string) => Promise<{ success: boolean, message: string }>;
-    clearModelCache: () => Promise<{ success: boolean, message: string }>;
-    
+    getAvailableLocalModels: () => Promise<{
+      success: boolean;
+      models: string[];
+      message?: string;
+    }>;
+    changeLocalModel: (
+      modelId: string
+    ) => Promise<{ success: boolean; message: string }>;
+    clearModelCache: () => Promise<{ success: boolean; message: string }>;
+
     // AI Agents
     invoke: (channel: string, ...args: any[]) => Promise<any>;
-    on: (channel: string, callback: (percent: number, message: string) => void) => void;
+    on: (
+      channel: string,
+      callback: (percent: number, message: string) => void
+    ) => void;
     removeAllListeners: (channel: string) => void;
-    
+
     // Sync
     startSync: () => Promise<any>;
-    
+
     // Other services as needed
   };
 }

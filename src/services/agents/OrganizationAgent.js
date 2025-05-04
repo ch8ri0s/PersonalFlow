@@ -16,7 +16,7 @@ class OrganizationAgent {
     this.organizationService = organizationService;
     this.isProcessing = false;
     this.progressCallback = null;
-    
+
     // Common TLDs for businesses to identify domains
     this.commonTLDs = ['com', 'org', 'net', 'io', 'co', 'ai', 'app', 'tech'];
   }
@@ -57,8 +57,9 @@ class OrganizationAgent {
 
     try {
       // Check if organization already exists
-      const existingOrg = await this.organizationService.getOrganizationByDomain(domain);
-      
+      const existingOrg =
+        await this.organizationService.getOrganizationByDomain(domain);
+
       if (existingOrg) {
         this._updateProgress(100, 'Organization already exists');
         this.isProcessing = false;
@@ -66,29 +67,37 @@ class OrganizationAgent {
           success: true,
           message: 'Organization already exists',
           organization: existingOrg,
-          isNew: false
+          isNew: false,
         };
       }
 
       // Generate organization details
-      const orgDetails = await this._generateOrganizationDetails(domain, relatedContacts);
-      
+      const orgDetails = await this._generateOrganizationDetails(
+        domain,
+        relatedContacts
+      );
+
       // Create the organization
-      const organization = await this.organizationService.createOrganization(orgDetails);
-      
+      const organization = await this.organizationService.createOrganization(
+        orgDetails
+      );
+
       // Link related contacts to the organization
       if (relatedContacts.length > 0) {
-        await this._linkContactsToOrganization(relatedContacts, organization.id);
+        await this._linkContactsToOrganization(
+          relatedContacts,
+          organization.id
+        );
       }
-      
+
       this._updateProgress(100, 'Organization created successfully');
       this.isProcessing = false;
-      
+
       return {
         success: true,
         message: 'Organization created successfully',
         organization,
-        isNew: true
+        isNew: true,
       };
     } catch (error) {
       this._updateProgress(0, `Organization creation failed: ${error.message}`);
@@ -113,29 +122,34 @@ class OrganizationAgent {
     try {
       // Get all contacts
       const contacts = await this.contactService.getAllContacts();
-      
+
       // Group contacts by email domain
-      const contactsByDomain = this._groupContactsByEmailDomain(contacts, updateExisting);
-      
+      const contactsByDomain = this._groupContactsByEmailDomain(
+        contacts,
+        updateExisting
+      );
+
       const results = {
         total: Object.keys(contactsByDomain).length,
         created: 0,
         skipped: 0,
         failed: 0,
-        details: []
+        details: [],
       };
-      
+
       let processedCount = 0;
-      
+
       // Process each domain
       for (const [domain, domainContacts] of Object.entries(contactsByDomain)) {
         try {
           // Update progress
           this._updateProgress(
             Math.floor((processedCount / results.total) * 100),
-            `Processing domain ${processedCount + 1} of ${results.total}: ${domain}...`
+            `Processing domain ${processedCount + 1} of ${
+              results.total
+            }: ${domain}...`
           );
-          
+
           // Skip non-business domains
           if (!this._isLikelyBusinessDomain(domain)) {
             results.skipped++;
@@ -143,41 +157,49 @@ class OrganizationAgent {
               domain,
               success: false,
               message: 'Skipped non-business domain',
-              contactsCount: domainContacts.length
+              contactsCount: domainContacts.length,
             });
             processedCount++;
             continue;
           }
-          
+
           // Check if organization already exists
-          let organization = await this.organizationService.getOrganizationByDomain(domain);
+          let organization =
+            await this.organizationService.getOrganizationByDomain(domain);
           let isNew = false;
-          
+
           if (!organization) {
             // Generate organization details
-            const orgDetails = await this._generateOrganizationDetails(domain, domainContacts);
-            
+            const orgDetails = await this._generateOrganizationDetails(
+              domain,
+              domainContacts
+            );
+
             // Create the organization
-            organization = await this.organizationService.createOrganization(orgDetails);
+            organization = await this.organizationService.createOrganization(
+              orgDetails
+            );
             isNew = true;
             results.created++;
           } else {
             results.skipped++;
           }
-          
+
           // Link contacts to the organization
           await this._linkContactsToOrganization(
-            domainContacts.map(contact => contact.id), 
+            domainContacts.map((contact) => contact.id),
             organization.id
           );
-          
+
           results.details.push({
             domain,
             success: true,
-            message: isNew ? 'Created new organization' : 'Used existing organization',
+            message: isNew
+              ? 'Created new organization'
+              : 'Used existing organization',
             organizationId: organization.id,
             contactsCount: domainContacts.length,
-            isNew
+            isNew,
           });
         } catch (error) {
           results.failed++;
@@ -185,22 +207,25 @@ class OrganizationAgent {
             domain,
             success: false,
             message: `Failed: ${error.message}`,
-            contactsCount: domainContacts.length
+            contactsCount: domainContacts.length,
           });
         }
-        
+
         processedCount++;
       }
-      
+
       this._updateProgress(100, 'Batch organization creation completed');
       this.isProcessing = false;
-      
+
       return {
         success: true,
-        results
+        results,
       };
     } catch (error) {
-      this._updateProgress(0, `Batch organization creation failed: ${error.message}`);
+      this._updateProgress(
+        0,
+        `Batch organization creation failed: ${error.message}`
+      );
       this.isProcessing = false;
       throw error;
     }
@@ -223,23 +248,23 @@ class OrganizationAgent {
       size: '',
       location: '',
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     };
-    
+
     // If transformers service is not available, return basic details
     if (!this.transformersService || !this.transformersService.initialized) {
       return this._extractDetailsFromContacts(orgDetails, relatedContacts);
     }
-    
+
     try {
       // Prepare contacts information for the prompt
-      const contactsInfo = relatedContacts.map(contact => ({
+      const contactsInfo = relatedContacts.map((contact) => ({
         name: `${contact.firstName} ${contact.lastName}`.trim(),
         jobTitle: contact.jobTitle || 'Unknown',
         email: contact.email || 'Unknown',
-        company: contact.company || 'Unknown'
+        company: contact.company || 'Unknown',
       }));
-      
+
       // Create prompt for the LLM
       const prompt = `
 Given the following domain name and related contacts working at the same organization,
@@ -247,11 +272,15 @@ create a detailed organization profile.
 
 Domain: ${domain}
 
-${contactsInfo.length > 0 ? `Related contacts:
+${
+  contactsInfo.length > 0
+    ? `Related contacts:
 \`\`\`
 ${JSON.stringify(contactsInfo, null, 2)}
 \`\`\`
-` : 'No related contacts found.'}
+`
+    : 'No related contacts found.'
+}
 
 Based on this information, generate a structured organization profile.
 If you're uncertain about any field, make a reasonable guess based on the domain name and industry patterns.
@@ -270,27 +299,30 @@ Return only the JSON object without additional text.
       // Generate organization details
       const result = await this.transformersService.generate(prompt, {
         max_new_tokens: 400,
-        temperature: 0.3
+        temperature: 0.3,
       });
-      
+
       // Extract JSON from the response
       const jsonMatch = result.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
         throw new Error('Could not extract valid JSON from model response');
       }
-      
+
       try {
         // Parse the JSON response
         const generatedDetails = JSON.parse(jsonMatch[0]);
-        
+
         // Merge generated details with default details
         return {
           ...orgDetails,
           ...generatedDetails,
-          domain // Ensure domain is preserved
+          domain, // Ensure domain is preserved
         };
       } catch (error) {
-        console.error('Error parsing LLM response for organization details:', error);
+        console.error(
+          'Error parsing LLM response for organization details:',
+          error
+        );
         // Fall back to basic details on error
         return this._extractDetailsFromContacts(orgDetails, relatedContacts);
       }
@@ -312,19 +344,22 @@ Return only the JSON object without additional text.
     for (const contactId of contactIds) {
       try {
         const contact = await this.contactService.getContact(contactId);
-        
+
         if (contact) {
           // Update the contact with the organization ID
           const updatedContact = {
             ...contact,
             organizationId,
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
           };
-          
+
           await this.contactService.updateContact(contactId, updatedContact);
         }
       } catch (error) {
-        console.error(`Error linking contact ${contactId} to organization:`, error);
+        console.error(
+          `Error linking contact ${contactId} to organization:`,
+          error
+        );
         // Continue with other contacts even if one fails
       }
     }
@@ -339,31 +374,31 @@ Return only the JSON object without additional text.
    */
   _groupContactsByEmailDomain(contacts, includeExisting = false) {
     const contactsByDomain = {};
-    
+
     for (const contact of contacts) {
       // Skip contacts without email
       if (!contact.email) continue;
-      
+
       // Skip contacts with existing company names if not includeExisting
       if (!includeExisting && contact.company) continue;
-      
+
       // Skip contacts already linked to an organization
       if (contact.organizationId) continue;
-      
+
       // Extract domain from email
       const emailParts = contact.email.split('@');
       if (emailParts.length !== 2) continue;
-      
+
       const domain = emailParts[1].toLowerCase();
-      
+
       // Add to grouped domains
       if (!contactsByDomain[domain]) {
         contactsByDomain[domain] = [];
       }
-      
+
       contactsByDomain[domain].push(contact);
     }
-    
+
     return contactsByDomain;
   }
 
@@ -375,11 +410,20 @@ Return only the JSON object without additional text.
    */
   _isLikelyBusinessDomain(domain) {
     // Skip common personal email domains
-    const personalDomains = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'aol.com', 'protonmail.com', 'mail.com'];
+    const personalDomains = [
+      'gmail.com',
+      'yahoo.com',
+      'hotmail.com',
+      'outlook.com',
+      'icloud.com',
+      'aol.com',
+      'protonmail.com',
+      'mail.com',
+    ];
     if (personalDomains.includes(domain.toLowerCase())) {
       return false;
     }
-    
+
     // Check TLD is a common business TLD
     const tld = domain.split('.').pop().toLowerCase();
     return this.commonTLDs.includes(tld);
@@ -397,14 +441,14 @@ Return only the JSON object without additional text.
     if (parts.length >= 2) {
       // Use the second-to-last part as the organization name
       const name = parts[parts.length - 2];
-      
+
       // Capitalize and clean up the name
       return name
         .split('-')
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join(' ');
     }
-    
+
     return domain;
   }
 
@@ -419,46 +463,47 @@ Return only the JSON object without additional text.
     if (contacts.length === 0) {
       return orgDetails;
     }
-    
+
     // Find most common company name in contacts
     const companyNames = {};
     let location = '';
-    
+
     for (const contact of contacts) {
       if (contact.company) {
-        companyNames[contact.company] = (companyNames[contact.company] || 0) + 1;
+        companyNames[contact.company] =
+          (companyNames[contact.company] || 0) + 1;
       }
-      
+
       // Try to extract location from address
       if (contact.address && !location) {
         const addressParts = [];
         if (contact.address.city) addressParts.push(contact.address.city);
         if (contact.address.state) addressParts.push(contact.address.state);
         if (contact.address.country) addressParts.push(contact.address.country);
-        
+
         if (addressParts.length > 0) {
           location = addressParts.join(', ');
         }
       }
     }
-    
+
     // Use most common company name if available
     let mostCommonName = orgDetails.name;
     let maxCount = 0;
-    
+
     for (const [name, count] of Object.entries(companyNames)) {
       if (count > maxCount) {
         mostCommonName = name;
         maxCount = count;
       }
     }
-    
+
     return {
       ...orgDetails,
       name: mostCommonName,
-      location
+      location,
     };
   }
 }
 
-export default OrganizationAgent; 
+export default OrganizationAgent;

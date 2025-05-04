@@ -21,7 +21,7 @@ const Organizations: React.FC = () => {
     showCreateForm: false,
     showEditForm: false,
     isLoading: true,
-    error: null
+    error: null,
   });
 
   useEffect(() => {
@@ -31,9 +31,17 @@ const Organizations: React.FC = () => {
   const loadOrganizations = async (): Promise<void> => {
     try {
       const result = await window.api.getOrganizations();
-      setState(prev => ({ ...prev, organizations: result || [], isLoading: false }));
+      setState((prev) => ({
+        ...prev,
+        organizations: result || [],
+        isLoading: false,
+      }));
     } catch (error: unknown) {
-      setState(prev => ({ ...prev, isLoading: false, error: (error as Error).message }));
+      setState((prev) => ({
+        ...prev,
+        isLoading: false,
+        error: (error as Error).message,
+      }));
     }
   };
 
@@ -41,30 +49,33 @@ const Organizations: React.FC = () => {
     try {
       // Use organization:create API method
       const response = await window.api['organization:create'](orgData);
-      setState(prev => ({ 
-        ...prev, 
+      setState((prev) => ({
+        ...prev,
         organizations: [...prev.organizations, response.data],
-        showCreateForm: false
+        showCreateForm: false,
       }));
     } catch (error: unknown) {
-      setState(prev => ({ ...prev, error: (error as Error).message }));
+      setState((prev) => ({ ...prev, error: (error as Error).message }));
     }
   };
 
   const handleUpdateOrg = async (orgData: Organization): Promise<void> => {
     try {
       // Use organization:update API method
-      const response = await window.api['organization:update'](orgData.id, orgData);
-      setState(prev => ({ 
-        ...prev, 
-        organizations: prev.organizations.map(org => 
+      const response = await window.api['organization:update'](
+        orgData.id,
+        orgData
+      );
+      setState((prev) => ({
+        ...prev,
+        organizations: prev.organizations.map((org) =>
           org.id === response.data.id ? response.data : org
         ),
         showEditForm: false,
-        selectedOrg: null
+        selectedOrg: null,
       }));
     } catch (error: unknown) {
-      setState(prev => ({ ...prev, error: (error as Error).message }));
+      setState((prev) => ({ ...prev, error: (error as Error).message }));
     }
   };
 
@@ -72,55 +83,62 @@ const Organizations: React.FC = () => {
     try {
       // Use organization:delete API method
       await window.api['organization:delete'](orgId);
-      setState(prev => ({ 
-        ...prev, 
-        organizations: prev.organizations.filter(org => org.id !== orgId),
-        selectedOrg: null
+      setState((prev) => ({
+        ...prev,
+        organizations: prev.organizations.filter((org) => org.id !== orgId),
+        selectedOrg: null,
       }));
     } catch (error: unknown) {
-      setState(prev => ({ ...prev, error: (error as Error).message }));
+      setState((prev) => ({ ...prev, error: (error as Error).message }));
     }
   };
 
   const handleCreateClick = (): void => {
-    setState(prev => ({ 
-      ...prev, 
+    setState((prev) => ({
+      ...prev,
       showCreateForm: true,
       showEditForm: false,
-      selectedOrg: null
+      selectedOrg: null,
     }));
   };
 
   const handleEditClick = (orgId: string): void => {
-    const org = state.organizations.find(o => o.id === orgId);
+    const org = state.organizations.find((o) => o.id === orgId);
     if (org) {
-      setState(prev => ({ 
-        ...prev, 
+      setState((prev) => ({
+        ...prev,
         showEditForm: true,
         showCreateForm: false,
-        selectedOrg: org
+        selectedOrg: org,
       }));
     }
   };
 
   const handleCancelForm = (): void => {
-    setState(prev => ({ 
-      ...prev, 
+    setState((prev) => ({
+      ...prev,
       showCreateForm: false,
-      showEditForm: false
+      showEditForm: false,
     }));
   };
 
   const handleSelectOrg = (org: Organization): void => {
-    setState(prev => ({ 
-      ...prev, 
-      selectedOrg: org, 
-      showEditForm: false, 
-      showCreateForm: false 
+    setState((prev) => ({
+      ...prev,
+      selectedOrg: org,
+      showEditForm: false,
+      showCreateForm: false,
     }));
   };
 
-  const { organizations, selectedOrg, showCreateForm, showEditForm, isLoading, error } = state;
+  const {
+    organizations,
+    selectedOrg,
+    showCreateForm,
+    showEditForm,
+    isLoading,
+    error,
+  } = state;
 
   if (isLoading) {
     return (
@@ -134,33 +152,30 @@ const Organizations: React.FC = () => {
   return (
     <div className="organizations-container">
       {error && <div className="error-message">{error}</div>}
-      
+
       <div className="organizations-header">
         <h1>Organizations</h1>
-        <button 
-          className="create-button"
-          onClick={handleCreateClick}
-        >
+        <button className="create-button" onClick={handleCreateClick}>
           <FaPlus /> New Organization
         </button>
       </div>
-      
+
       <div className="organizations-content">
         {showCreateForm ? (
-          <OrganizationForm 
+          <OrganizationForm
             onSubmit={handleCreateOrg}
             onCancel={handleCancelForm}
             isLoading={false}
           />
         ) : showEditForm && selectedOrg ? (
-          <OrganizationForm 
+          <OrganizationForm
             initialData={selectedOrg}
             onSubmit={handleUpdateOrg}
             onCancel={handleCancelForm}
             isLoading={false}
           />
         ) : (
-          <OrganizationList 
+          <OrganizationList
             organizations={organizations}
             onSelect={handleSelectOrg}
             onEdit={handleEditClick}
@@ -173,4 +188,4 @@ const Organizations: React.FC = () => {
   );
 };
 
-export default Organizations; 
+export default Organizations;

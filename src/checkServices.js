@@ -11,16 +11,22 @@ const mockElectron = {
   app: {
     getPath: (name) => {
       if (name === 'userData') {
-        return path.join(process.env.HOME || process.env.USERPROFILE, '.personalflow-test');
+        return path.join(
+          process.env.HOME || process.env.USERPROFILE,
+          '.personalflow-test'
+        );
       }
-      return path.join(process.env.HOME || process.env.USERPROFILE, '.personalflow-test');
-    }
-  }
+      return path.join(
+        process.env.HOME || process.env.USERPROFILE,
+        '.personalflow-test'
+      );
+    },
+  },
 };
 
 // Override the electron require to use our mock
 require.cache[require.resolve('electron')] = {
-  exports: mockElectron
+  exports: mockElectron,
 };
 
 // Now we can import services that depend on electron
@@ -30,7 +36,10 @@ const ContactService = require('./services/ContactService');
 const SchemaValidator = require('./utils/schemaValidator');
 
 // Define paths for testing
-const userDataPath = path.join(process.env.HOME || process.env.USERPROFILE, '.personalflow-test');
+const userDataPath = path.join(
+  process.env.HOME || process.env.USERPROFILE,
+  '.personalflow-test'
+);
 const dbPath = path.join(userDataPath, 'test-database.db');
 const encryptionKeyPath = path.join(userDataPath, 'test-encryption.key');
 
@@ -48,32 +57,32 @@ if (fs.existsSync(dbPath)) {
 
 async function runTest() {
   console.log('Starting service initialization test...');
-  
+
   try {
     // Initialize database service
     console.log('Initializing DatabaseService...');
     const db = new DatabaseService(dbPath, encryptionKeyPath);
     await db.initialize();
     console.log('✅ DatabaseService initialized successfully');
-    
+
     // Initialize settings service
     console.log('Initializing SettingsService...');
     const settingsService = new SettingsService(db);
     await settingsService.initialize();
     console.log('✅ SettingsService initialized successfully');
-    
+
     // Initialize contact service
     console.log('Initializing ContactService...');
     const contactService = new ContactService(db);
     await contactService.initialize();
     console.log('✅ ContactService initialized successfully');
-    
+
     // Validate the database schema
     console.log('Validating database schema...');
     const schemaValidator = new SchemaValidator(db);
     await schemaValidator.validate(false);
     console.log('✅ Schema validation checked (non-strict mode)');
-    
+
     // Test creating a contact
     console.log('Testing contact creation...');
     const testContact = {
@@ -86,9 +95,9 @@ async function runTest() {
       notes: 'This is a test contact',
       linkedin: 'https://linkedin.com/in/testuser',
       twitter: 'https://twitter.com/testuser',
-      website: 'https://example.com'
+      website: 'https://example.com',
     };
-    
+
     try {
       const createdContact = await contactService.createContact(testContact);
       if (createdContact && createdContact.id) {
@@ -100,11 +109,11 @@ async function runTest() {
       console.error('Error creating contact:', error);
       throw error;
     }
-    
+
     // Clean up
     await db.close();
     console.log('All tests completed successfully!');
-    
+
     return true;
   } catch (error) {
     console.error('❌ Test failed:', error);
@@ -124,7 +133,7 @@ async function runTest() {
 
 // Run the test
 runTest()
-  .then(success => {
+  .then((success) => {
     if (success) {
       console.log('👍 All service initialization tests passed!');
       process.exit(0);
@@ -133,7 +142,7 @@ runTest()
       process.exit(1);
     }
   })
-  .catch(error => {
+  .catch((error) => {
     console.error('Fatal error during test:', error);
     process.exit(1);
-  }); 
+  });

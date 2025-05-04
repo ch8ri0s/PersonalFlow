@@ -15,23 +15,23 @@ export function sqlEscape(str: string | any): string | any {
   }
   return str.replace(/[\0\x08\x09\x1a\n\r"'\\\%]/g, (char: string) => {
     switch (char) {
-      case "\0":
-        return "\\0";
-      case "\x08":
-        return "\\b";
-      case "\x09":
-        return "\\t";
-      case "\x1a":
-        return "\\z";
-      case "\n":
-        return "\\n";
-      case "\r":
-        return "\\r";
-      case "\"":
+      case '\0':
+        return '\\0';
+      case '\x08':
+        return '\\b';
+      case '\x09':
+        return '\\t';
+      case '\x1a':
+        return '\\z';
+      case '\n':
+        return '\\n';
+      case '\r':
+        return '\\r';
+      case '"':
       case "'":
-      case "\\":
-      case "%":
-        return "\\" + char; // prepends a backslash to backslash, percent, and double/single quotes
+      case '\\':
+      case '%':
+        return '\\' + char; // prepends a backslash to backslash, percent, and double/single quotes
       default:
         return char;
     }
@@ -47,7 +47,7 @@ export function serializeForStorage<T>(data: T): string | null {
   if (data === null || data === undefined) {
     return null;
   }
-  
+
   try {
     return JSON.stringify(data);
   } catch (error) {
@@ -61,11 +61,13 @@ export function serializeForStorage<T>(data: T): string | null {
  * @param data - Data to deserialize
  * @returns Deserialized data
  */
-export function deserializeFromStorage<T>(data: string | null | undefined): T | null {
+export function deserializeFromStorage<T>(
+  data: string | null | undefined
+): T | null {
   if (data === null || data === undefined) {
     return null;
   }
-  
+
   try {
     return JSON.parse(data) as T;
   } catch (error) {
@@ -89,19 +91,19 @@ export function toSqlValue(value: SqlValue): SqlValueResult {
   if (value === null || value === undefined) {
     return 'NULL';
   }
-  
+
   if (typeof value === 'number') {
     return value;
   }
-  
+
   if (typeof value === 'boolean') {
     return value ? 1 : 0;
   }
-  
+
   if (typeof value === 'object') {
     return `'${sqlEscape(JSON.stringify(value))}'`;
   }
-  
+
   return `'${sqlEscape(String(value))}'`;
 }
 
@@ -110,18 +112,20 @@ export function toSqlValue(value: SqlValue): SqlValueResult {
  * @param conditions - Object of field:value pairs
  * @returns WHERE clause
  */
-export function generateWhereClause(conditions: Record<string, SqlValue> | null | undefined): string {
+export function generateWhereClause(
+  conditions: Record<string, SqlValue> | null | undefined
+): string {
   if (!conditions || Object.keys(conditions).length === 0) {
     return '';
   }
-  
+
   const clauses = Object.entries(conditions).map(([field, value]) => {
     if (value === null) {
       return `${field} IS NULL`;
     }
     return `${field} = ${toSqlValue(value)}`;
   });
-  
+
   return `WHERE ${clauses.join(' AND ')}`;
 }
 
@@ -130,15 +134,17 @@ export function generateWhereClause(conditions: Record<string, SqlValue> | null 
  * @param data - Object of field:value pairs
  * @returns SET clause
  */
-export function generateSetClause(data: Record<string, SqlValue> | null | undefined): string {
+export function generateSetClause(
+  data: Record<string, SqlValue> | null | undefined
+): string {
   if (!data || Object.keys(data).length === 0) {
     return '';
   }
-  
+
   const sets = Object.entries(data).map(([field, value]) => {
     return `${field} = ${toSqlValue(value)}`;
   });
-  
+
   return `SET ${sets.join(', ')}`;
 }
 
@@ -158,17 +164,19 @@ export interface QueryObject {
  * @returns Object with sql string and params array
  */
 export function buildUpdateQuery(
-  tableName: string, 
-  fields: Record<string, any>, 
+  tableName: string,
+  fields: Record<string, any>,
   whereClause: string
 ): QueryObject {
-  const fieldNames = Object.keys(fields).filter(key => fields[key] !== undefined);
-  const params = fieldNames.map(key => fields[key]);
-  
-  const setClause = fieldNames.map(field => `${field} = ?`).join(', ');
-  
+  const fieldNames = Object.keys(fields).filter(
+    (key) => fields[key] !== undefined
+  );
+  const params = fieldNames.map((key) => fields[key]);
+
+  const setClause = fieldNames.map((field) => `${field} = ?`).join(', ');
+
   const sql = `UPDATE ${tableName} SET ${setClause} ${whereClause}`;
-  
+
   return { sql, params };
 }
 
@@ -179,17 +187,19 @@ export function buildUpdateQuery(
  * @returns Object with sql string and params array
  */
 export function buildInsertQuery(
-  tableName: string, 
+  tableName: string,
   fields: Record<string, any>
 ): QueryObject {
-  const fieldNames = Object.keys(fields).filter(key => fields[key] !== undefined);
-  const params = fieldNames.map(key => fields[key]);
-  
+  const fieldNames = Object.keys(fields).filter(
+    (key) => fields[key] !== undefined
+  );
+  const params = fieldNames.map((key) => fields[key]);
+
   const fieldsList = fieldNames.join(', ');
   const paramPlaceholders = fieldNames.map(() => '?').join(', ');
-  
+
   const sql = `INSERT INTO ${tableName} (${fieldsList}) VALUES (${paramPlaceholders})`;
-  
+
   return { sql, params };
 }
 
@@ -203,7 +213,10 @@ export function buildInsertQuery(
  * @param defaultValue - Default value to return if parsing fails
  * @returns Parsed JSON object or default value
  */
-export const safeParseJson = <T>(jsonString: string | null | undefined, defaultValue: T = {} as T): T => {
+export const safeParseJson = <T>(
+  jsonString: string | null | undefined,
+  defaultValue: T = {} as T
+): T => {
   if (!jsonString) return defaultValue;
   try {
     return JSON.parse(jsonString) as T;
@@ -226,10 +239,12 @@ export const createPlaceholders = (array: any[]): string => {
  * @param conditions - Object with field:value pairs
  * @returns Object with sql and params
  */
-export const createWhereClause = (conditions: Record<string, any>): QueryObject => {
+export const createWhereClause = (
+  conditions: Record<string, any>
+): QueryObject => {
   const fields = Object.keys(conditions);
-  const sql = fields.map(field => `${field} = ?`).join(' AND ');
-  const params = fields.map(field => conditions[field]);
+  const sql = fields.map((field) => `${field} = ?`).join(' AND ');
+  const params = fields.map((field) => conditions[field]);
   return { sql, params };
 };
 
@@ -240,7 +255,7 @@ export const createWhereClause = (conditions: Record<string, any>): QueryObject 
  */
 export const createSetClause = (fields: Record<string, any>): QueryObject => {
   const keys = Object.keys(fields);
-  const sql = keys.map(key => `${key} = ?`).join(', ');
-  const params = keys.map(key => fields[key]);
+  const sql = keys.map((key) => `${key} = ?`).join(', ');
+  const params = keys.map((key) => fields[key]);
   return { sql, params };
-}; 
+};

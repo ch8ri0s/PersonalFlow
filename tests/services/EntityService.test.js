@@ -15,7 +15,7 @@ jest.mock('../../src/services/DatabaseService', () => ({
   updateEntity: jest.fn(),
   deleteEntity: jest.fn(),
   get: jest.fn(),
-  run: jest.fn()
+  run: jest.fn(),
 }));
 
 describe('EntityService - Activities', () => {
@@ -34,19 +34,19 @@ describe('EntityService - Activities', () => {
       actor: {
         id: 'user123',
         type: 'user',
-        name: 'Jane Smith'
+        name: 'Jane Smith',
       },
       channel: {
         type: 'meeting',
         metadata: {
           platform: 'Teams',
-          duration: 45
-        }
+          duration: 45,
+        },
       },
       ai_summary: {
         key_points: ['Discussed pricing'],
-        sentiment: 'positive'
-      }
+        sentiment: 'positive',
+      },
     };
 
     it('should create an activity with valid data', async () => {
@@ -61,20 +61,20 @@ describe('EntityService - Activities', () => {
           actor: {
             id: 'user123',
             type: 'user',
-            name: 'Jane Smith'
+            name: 'Jane Smith',
           },
           channel: {
             type: 'meeting',
             metadata: {
               platform: 'Teams',
-              duration: 45
-            }
+              duration: 45,
+            },
           },
           ai_summary: {
             key_points: ['Discussed pricing'],
-            sentiment: 'positive'
-          }
-        })
+            sentiment: 'positive',
+          },
+        }),
       };
 
       DatabaseService.createEntity.mockResolvedValue('activity123');
@@ -82,12 +82,15 @@ describe('EntityService - Activities', () => {
 
       const result = await EntityService.createActivity(validActivityData);
 
-      expect(DatabaseService.createEntity).toHaveBeenCalledWith('activities', expect.objectContaining({
-        type: 'meeting',
-        entity_type: 'person',
-        entity_id: 'person123',
-        metadata: expect.any(String)
-      }));
+      expect(DatabaseService.createEntity).toHaveBeenCalledWith(
+        'activities',
+        expect.objectContaining({
+          type: 'meeting',
+          entity_type: 'person',
+          entity_id: 'person123',
+          metadata: expect.any(String),
+        })
+      );
 
       // Verify the parsed result
       expect(result).toEqual({
@@ -100,20 +103,20 @@ describe('EntityService - Activities', () => {
           actor: {
             id: 'user123',
             type: 'user',
-            name: 'Jane Smith'
+            name: 'Jane Smith',
           },
           channel: {
             type: 'meeting',
             metadata: {
               platform: 'Teams',
-              duration: 45
-            }
+              duration: 45,
+            },
           },
           ai_summary: {
             key_points: ['Discussed pricing'],
-            sentiment: 'positive'
-          }
-        }
+            sentiment: 'positive',
+          },
+        },
       });
     });
 
@@ -122,13 +125,13 @@ describe('EntityService - Activities', () => {
         type: 'note',
         entity_type: 'person',
         entity_id: 'person123',
-        title: 'Quick Note'
+        title: 'Quick Note',
       };
 
       const createdActivity = {
         id: 'activity123',
         ...minimalData,
-        metadata: '{}'
+        metadata: '{}',
       };
 
       DatabaseService.createEntity.mockResolvedValue('activity123');
@@ -139,23 +142,25 @@ describe('EntityService - Activities', () => {
     });
 
     it('should handle database errors during creation', async () => {
-      DatabaseService.createEntity.mockRejectedValue(new Error('Database error'));
+      DatabaseService.createEntity.mockRejectedValue(
+        new Error('Database error')
+      );
 
-      await expect(EntityService.createActivity(validActivityData))
-        .rejects
-        .toThrow('Database error');
+      await expect(
+        EntityService.createActivity(validActivityData)
+      ).rejects.toThrow('Database error');
     });
 
     it('should validate required fields', async () => {
       const invalidData = {
         type: 'meeting',
         // Missing entity_type and entity_id
-        title: 'Test'
+        title: 'Test',
       };
 
-      await expect(EntityService.createActivity(invalidData))
-        .rejects
-        .toThrow(ValidationError);
+      await expect(EntityService.createActivity(invalidData)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should validate actor type', async () => {
@@ -164,13 +169,13 @@ describe('EntityService - Activities', () => {
         actor: {
           id: 'user123',
           type: 'invalid_type', // Invalid actor type
-          name: 'Jane'
-        }
+          name: 'Jane',
+        },
       };
 
-      await expect(EntityService.createActivity(invalidActorData))
-        .rejects
-        .toThrow('actor.type must be one of: user, system, ai');
+      await expect(
+        EntityService.createActivity(invalidActorData)
+      ).rejects.toThrow('actor.type must be one of: user, system, ai');
     });
 
     it('should validate channel type', async () => {
@@ -178,12 +183,14 @@ describe('EntityService - Activities', () => {
         ...validActivityData,
         channel: {
           type: 'invalid_channel', // Invalid channel type
-        }
+        },
       };
 
-      await expect(EntityService.createActivity(invalidChannelData))
-        .rejects
-        .toThrow('channel.type must be one of: email, meeting, call, note, ai');
+      await expect(
+        EntityService.createActivity(invalidChannelData)
+      ).rejects.toThrow(
+        'channel.type must be one of: email, meeting, call, note, ai'
+      );
     });
 
     it('should validate actor id when actor is provided', async () => {
@@ -191,21 +198,21 @@ describe('EntityService - Activities', () => {
         ...validActivityData,
         actor: {
           type: 'user',
-          name: 'Jane'
+          name: 'Jane',
           // Missing id
-        }
+        },
       };
 
-      await expect(EntityService.createActivity(invalidActorData))
-        .rejects
-        .toThrow('actor.id is required when actor is provided');
+      await expect(
+        EntityService.createActivity(invalidActorData)
+      ).rejects.toThrow('actor.id is required when actor is provided');
     });
 
     it('should handle invalid JSON in metadata', async () => {
       const mockActivity = {
         id: 'activity123',
         type: 'meeting',
-        metadata: 'invalid json'
+        metadata: 'invalid json',
       };
 
       DatabaseService.dbGet.mockResolvedValue(mockActivity);
@@ -221,8 +228,8 @@ describe('EntityService - Activities', () => {
         type: 'meeting',
         metadata: JSON.stringify({
           actor: { id: 'user123', type: 'user' },
-          channel: { type: 'meeting' }
-        })
+          channel: { type: 'meeting' },
+        }),
       };
 
       DatabaseService.dbGet.mockResolvedValue(mockActivity);
@@ -235,7 +242,7 @@ describe('EntityService - Activities', () => {
       );
       expect(result.metadata).toEqual({
         actor: { id: 'user123', type: 'user' },
-        channel: { type: 'meeting' }
+        channel: { type: 'meeting' },
       });
     });
 
@@ -249,9 +256,9 @@ describe('EntityService - Activities', () => {
     it('should handle database errors', async () => {
       DatabaseService.dbGet.mockRejectedValue(new Error('Database error'));
 
-      await expect(EntityService.getActivity('activity123'))
-        .rejects
-        .toThrow('Database error');
+      await expect(EntityService.getActivity('activity123')).rejects.toThrow(
+        'Database error'
+      );
     });
   });
 
@@ -261,36 +268,40 @@ describe('EntityService - Activities', () => {
         id: 'activity1',
         type: 'email',
         metadata: JSON.stringify({
-          channel: { type: 'email' }
+          channel: { type: 'email' },
         }),
         entity: JSON.stringify({
           type: 'person',
           id: 'person123',
-          name: 'John Doe'
-        })
+          name: 'John Doe',
+        }),
       },
       {
         id: 'activity2',
         type: 'meeting',
         metadata: JSON.stringify({
-          channel: { type: 'meeting' }
+          channel: { type: 'meeting' },
         }),
         entity: JSON.stringify({
           type: 'person',
           id: 'person123',
-          name: 'John Doe'
-        })
-      }
+          name: 'John Doe',
+        }),
+      },
     ];
 
     it('should retrieve timeline with filters', async () => {
       DatabaseService.dbAll.mockResolvedValue(mockActivities);
 
-      const result = await EntityService.getActivityTimeline('person', 'person123', {
-        types: ['email'],
-        channels: ['email'],
-        limit: 10
-      });
+      const result = await EntityService.getActivityTimeline(
+        'person',
+        'person123',
+        {
+          types: ['email'],
+          channels: ['email'],
+          limit: 10,
+        }
+      );
 
       expect(DatabaseService.dbAll).toHaveBeenCalledWith(
         expect.stringContaining('WHERE a.entity_type = ? AND a.entity_id = ?'),
@@ -305,7 +316,10 @@ describe('EntityService - Activities', () => {
     it('should handle empty filters', async () => {
       DatabaseService.dbAll.mockResolvedValue([]);
 
-      const result = await EntityService.getActivityTimeline('person', 'person123');
+      const result = await EntityService.getActivityTimeline(
+        'person',
+        'person123'
+      );
 
       expect(DatabaseService.dbAll).toHaveBeenCalledWith(
         expect.stringContaining('WHERE a.entity_type = ? AND a.entity_id = ?'),
@@ -324,14 +338,17 @@ describe('EntityService - Activities', () => {
           entity: JSON.stringify({
             type: 'person',
             id: 'person123',
-            name: 'John Doe'
-          })
-        }
+            name: 'John Doe',
+          }),
+        },
       ];
 
       DatabaseService.dbAll.mockResolvedValue(activitiesWithInvalidJson);
 
-      const result = await EntityService.getActivityTimeline('person', 'person123');
+      const result = await EntityService.getActivityTimeline(
+        'person',
+        'person123'
+      );
       expect(result[0].metadata).toEqual({});
     });
 
@@ -341,22 +358,25 @@ describe('EntityService - Activities', () => {
           id: 'activity1',
           type: 'email',
           metadata: JSON.stringify({ type: 'email' }),
-          entity: 'invalid json'
-        }
+          entity: 'invalid json',
+        },
       ];
 
       DatabaseService.dbAll.mockResolvedValue(activitiesWithInvalidEntityJson);
 
-      const result = await EntityService.getActivityTimeline('person', 'person123');
+      const result = await EntityService.getActivityTimeline(
+        'person',
+        'person123'
+      );
       expect(result[0].entity).toBeNull();
     });
 
     it('should handle database errors', async () => {
       DatabaseService.dbAll.mockRejectedValue(new Error('Database error'));
 
-      await expect(EntityService.getActivityTimeline('person', 'person123'))
-        .rejects
-        .toThrow('Database error');
+      await expect(
+        EntityService.getActivityTimeline('person', 'person123')
+      ).rejects.toThrow('Database error');
     });
   });
 
@@ -366,15 +386,20 @@ describe('EntityService - Activities', () => {
         total_activities: 5,
         activity_types: JSON.stringify(['email', 'meeting']),
         channel_types: JSON.stringify(['email', 'meeting']),
-        ai_summaries_count: 2
+        ai_summaries_count: 2,
       };
 
       DatabaseService.dbGet.mockResolvedValue(mockStats);
 
-      const result = await EntityService.getActivityStats('person', 'person123');
+      const result = await EntityService.getActivityStats(
+        'person',
+        'person123'
+      );
 
       expect(DatabaseService.dbGet).toHaveBeenCalledWith(
-        expect.stringMatching(/SELECT.*total_activities.*FROM activities.*WHERE entity_type = \? AND entity_id = \?/s),
+        expect.stringMatching(
+          /SELECT.*total_activities.*FROM activities.*WHERE entity_type = \? AND entity_id = \?/s
+        ),
         ['person', 'person123']
       );
 
@@ -382,7 +407,7 @@ describe('EntityService - Activities', () => {
         total_activities: 5,
         activity_types: ['email', 'meeting'],
         channel_types: ['email', 'meeting'],
-        ai_summaries_count: 2
+        ai_summaries_count: 2,
       });
     });
 
@@ -391,12 +416,15 @@ describe('EntityService - Activities', () => {
         total_activities: 5,
         activity_types: 'invalid json',
         channel_types: 'invalid json',
-        ai_summaries_count: 2
+        ai_summaries_count: 2,
       };
 
       DatabaseService.dbGet.mockResolvedValue(mockStatsWithInvalidJson);
 
-      const result = await EntityService.getActivityStats('person', 'person123');
+      const result = await EntityService.getActivityStats(
+        'person',
+        'person123'
+      );
       expect(result.activity_types).toEqual([]);
       expect(result.channel_types).toEqual([]);
     });
@@ -404,20 +432,23 @@ describe('EntityService - Activities', () => {
     it('should handle database errors', async () => {
       DatabaseService.dbGet.mockRejectedValue(new Error('Database error'));
 
-      await expect(EntityService.getActivityStats('person', 'person123'))
-        .rejects
-        .toThrow('Database error');
+      await expect(
+        EntityService.getActivityStats('person', 'person123')
+      ).rejects.toThrow('Database error');
     });
 
     it('should handle null statistics', async () => {
       DatabaseService.dbGet.mockResolvedValue(null);
 
-      const result = await EntityService.getActivityStats('person', 'person123');
+      const result = await EntityService.getActivityStats(
+        'person',
+        'person123'
+      );
       expect(result).toEqual({
         total_activities: 0,
         activity_types: [],
         channel_types: [],
-        ai_summaries_count: 0
+        ai_summaries_count: 0,
       });
     });
   });
@@ -432,10 +463,8 @@ describe('EntityService - Person Methods', () => {
     first_name: 'John',
     last_name: 'Doe',
     email: 'john@example.com',
-    companies: [
-      { id: 'company1', role: 'CEO', is_primary: true }
-    ],
-    tags: ['important', 'client']
+    companies: [{ id: 'company1', role: 'CEO', is_primary: true }],
+    tags: ['important', 'client'],
   };
 
   describe('createPerson', () => {
@@ -443,48 +472,53 @@ describe('EntityService - Person Methods', () => {
       DatabaseService.createEntity.mockResolvedValue('person123');
       DatabaseService.getPersonWithRelations.mockResolvedValue({
         id: 'person123',
-        ...validPersonData
+        ...validPersonData,
       });
 
       const result = await EntityService.createPerson(validPersonData);
 
-      expect(DatabaseService.createEntity).toHaveBeenCalledWith('people', expect.objectContaining({
-        first_name: 'John',
-        last_name: 'Doe'
-      }));
+      expect(DatabaseService.createEntity).toHaveBeenCalledWith(
+        'people',
+        expect.objectContaining({
+          first_name: 'John',
+          last_name: 'Doe',
+        })
+      );
       expect(DatabaseService.createRelationship).toHaveBeenCalledWith(
         'people_companies',
         expect.objectContaining({
           person_id: expect.any(String),
-          company_id: 'company1'
+          company_id: 'company1',
         })
       );
-      expect(result).toEqual(expect.objectContaining({
-        id: 'person123',
-        first_name: 'John'
-      }));
+      expect(result).toEqual(
+        expect.objectContaining({
+          id: 'person123',
+          first_name: 'John',
+        })
+      );
     });
 
     it('should validate required fields', async () => {
       const invalidData = {
-        last_name: 'Doe'
+        last_name: 'Doe',
         // Missing first_name
       };
 
-      await expect(EntityService.createPerson(invalidData))
-        .rejects
-        .toThrow(ValidationError);
+      await expect(EntityService.createPerson(invalidData)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should validate email format', async () => {
       const invalidData = {
         ...validPersonData,
-        email: 'invalid-email'
+        email: 'invalid-email',
       };
 
-      await expect(EntityService.createPerson(invalidData))
-        .rejects
-        .toThrow('Invalid email format');
+      await expect(EntityService.createPerson(invalidData)).rejects.toThrow(
+        'Invalid email format'
+      );
     });
   });
 
@@ -493,18 +527,22 @@ describe('EntityService - Person Methods', () => {
       const updateData = {
         first_name: 'Johnny',
         companies: [{ id: 'company2', role: 'CTO' }],
-        tags: ['vip']
+        tags: ['vip'],
       };
 
       DatabaseService.updateEntity.mockResolvedValue();
       DatabaseService.getPersonWithRelations.mockResolvedValue({
         id: 'person123',
-        ...updateData
+        ...updateData,
       });
 
       const result = await EntityService.updatePerson('person123', updateData);
 
-      expect(DatabaseService.updateEntity).toHaveBeenCalledWith('people', 'person123', updateData);
+      expect(DatabaseService.updateEntity).toHaveBeenCalledWith(
+        'people',
+        'person123',
+        updateData
+      );
       expect(result.first_name).toBe('Johnny');
     });
   });
@@ -522,7 +560,7 @@ describe('EntityService - Company Methods', () => {
   const validCompanyData = {
     name: 'Acme Inc',
     industry: 'Technology',
-    tags: ['enterprise', 'tech']
+    tags: ['enterprise', 'tech'],
   };
 
   describe('createCompany', () => {
@@ -530,26 +568,29 @@ describe('EntityService - Company Methods', () => {
       DatabaseService.createEntity.mockResolvedValue('company123');
       DatabaseService.getCompanyWithRelations.mockResolvedValue({
         id: 'company123',
-        ...validCompanyData
+        ...validCompanyData,
       });
 
       const result = await EntityService.createCompany(validCompanyData);
 
-      expect(DatabaseService.createEntity).toHaveBeenCalledWith('companies', expect.objectContaining({
-        name: 'Acme Inc'
-      }));
+      expect(DatabaseService.createEntity).toHaveBeenCalledWith(
+        'companies',
+        expect.objectContaining({
+          name: 'Acme Inc',
+        })
+      );
       expect(result.name).toBe('Acme Inc');
     });
 
     it('should validate required fields', async () => {
       const invalidData = {
-        industry: 'Technology'
+        industry: 'Technology',
         // Missing name
       };
 
-      await expect(EntityService.createCompany(invalidData))
-        .rejects
-        .toThrow(ValidationError);
+      await expect(EntityService.createCompany(invalidData)).rejects.toThrow(
+        ValidationError
+      );
     });
   });
 
@@ -557,16 +598,19 @@ describe('EntityService - Company Methods', () => {
     it('should update company and tags', async () => {
       const updateData = {
         name: 'Acme Corp',
-        tags: ['enterprise']
+        tags: ['enterprise'],
       };
 
       DatabaseService.updateEntity.mockResolvedValue();
       DatabaseService.getCompanyWithRelations.mockResolvedValue({
         id: 'company123',
-        ...updateData
+        ...updateData,
       });
 
-      const result = await EntityService.updateCompany('company123', updateData);
+      const result = await EntityService.updateCompany(
+        'company123',
+        updateData
+      );
       expect(result.name).toBe('Acme Corp');
     });
   });
@@ -579,8 +623,8 @@ describe('EntityService - Deal Methods', () => {
     status: 'negotiation',
     participants: [
       { type: 'person', id: 'person123', role: 'decision_maker' },
-      { type: 'company', id: 'company123', role: 'client' }
-    ]
+      { type: 'company', id: 'company123', role: 'client' },
+    ],
   };
 
   describe('createDeal', () => {
@@ -588,29 +632,32 @@ describe('EntityService - Deal Methods', () => {
       DatabaseService.createEntity.mockResolvedValue('deal123');
       DatabaseService.getDealWithParticipants.mockResolvedValue({
         id: 'deal123',
-        ...validDealData
+        ...validDealData,
       });
 
       const result = await EntityService.createDeal(validDealData);
 
-      expect(DatabaseService.createEntity).toHaveBeenCalledWith('deals', expect.objectContaining({
-        name: 'Enterprise License',
-        value: 50000
-      }));
-      
+      expect(DatabaseService.createEntity).toHaveBeenCalledWith(
+        'deals',
+        expect.objectContaining({
+          name: 'Enterprise License',
+          value: 50000,
+        })
+      );
+
       // Verify relationship creation for each participant
-      validDealData.participants.forEach(participant => {
+      validDealData.participants.forEach((participant) => {
         expect(DatabaseService.createRelationship).toHaveBeenCalledWith(
           'deal_participants',
           expect.objectContaining({
             deal_id: expect.any(String),
             entity_type: participant.type,
             entity_id: participant.id,
-            role: participant.role
+            role: participant.role,
           })
         );
       });
-      
+
       expect(result.value).toBe(50000);
     });
 
@@ -620,20 +667,20 @@ describe('EntityService - Deal Methods', () => {
         // Missing value and status
       };
 
-      await expect(EntityService.createDeal(invalidData))
-        .rejects
-        .toThrow(ValidationError);
+      await expect(EntityService.createDeal(invalidData)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should validate value type', async () => {
       const invalidData = {
         ...validDealData,
-        value: 'not-a-number'
+        value: 'not-a-number',
       };
 
-      await expect(EntityService.createDeal(invalidData))
-        .rejects
-        .toThrow('value must be a number');
+      await expect(EntityService.createDeal(invalidData)).rejects.toThrow(
+        'value must be a number'
+      );
     });
   });
 });
@@ -647,22 +694,31 @@ describe('EntityService - Tag Methods', () => {
     it('should create new tags and relationships', async () => {
       // Mock tag doesn't exist
       DatabaseService.get.mockResolvedValue(null);
-      
-      await EntityService.addTags('person', 'person123', ['important', 'client']);
 
-      expect(DatabaseService.createEntity).toHaveBeenCalledWith('tags', expect.objectContaining({
-        name: expect.any(String)
-      }));
-      expect(DatabaseService.createRelationship).toHaveBeenCalledWith('entity_tags', expect.objectContaining({
-        entity_type: 'person',
-        entity_id: 'person123'
-      }));
+      await EntityService.addTags('person', 'person123', [
+        'important',
+        'client',
+      ]);
+
+      expect(DatabaseService.createEntity).toHaveBeenCalledWith(
+        'tags',
+        expect.objectContaining({
+          name: expect.any(String),
+        })
+      );
+      expect(DatabaseService.createRelationship).toHaveBeenCalledWith(
+        'entity_tags',
+        expect.objectContaining({
+          entity_type: 'person',
+          entity_id: 'person123',
+        })
+      );
     });
 
     it('should reuse existing tags', async () => {
       // Clear any previous mock calls
       jest.clearAllMocks();
-      
+
       // Mock tag exists
       const existingTag = { id: 'tag123' };
       DatabaseService.get.mockResolvedValue(existingTag);
@@ -671,13 +727,16 @@ describe('EntityService - Tag Methods', () => {
 
       // Should not create new tag entities
       expect(DatabaseService.createEntity).not.toHaveBeenCalled();
-      
+
       // Should create relationship with existing tag object
-      expect(DatabaseService.createRelationship).toHaveBeenCalledWith('entity_tags', {
-        entity_type: 'person',
-        entity_id: 'person123',
-        tag_id: existingTag // Pass the entire tag object
-      });
+      expect(DatabaseService.createRelationship).toHaveBeenCalledWith(
+        'entity_tags',
+        {
+          entity_type: 'person',
+          entity_id: 'person123',
+          tag_id: existingTag, // Pass the entire tag object
+        }
+      );
     });
   });
 
@@ -691,4 +750,4 @@ describe('EntityService - Tag Methods', () => {
       );
     });
   });
-}); 
+});

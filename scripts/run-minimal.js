@@ -30,12 +30,14 @@ try {
 const server = http.createServer((req, res) => {
   console.log(`HTTP request: ${req.url}`);
   res.writeHead(200, { 'Content-Type': 'text/html' });
-  res.end('<html><body><h1>Minimal Electron App</h1><p>If you can see this, it works!</p></body></html>');
+  res.end(
+    '<html><body><h1>Minimal Electron App</h1><p>If you can see this, it works!</p></body></html>'
+  );
 });
 
 server.listen(3002, () => {
   console.log('Started mock HTTP server on port 3002');
-  
+
   // Launch Electron with the minimal main file
   console.log('Launching Electron...');
   const electronProcess = spawn(electron, [mainPath], {
@@ -43,13 +45,13 @@ server.listen(3002, () => {
     env: {
       ...process.env,
       VITE_DEV_SERVER_URL: 'http://localhost:3002',
-      ELECTRON_DEV: 'true'
-    }
+      ELECTRON_DEV: 'true',
+    },
   });
-  
+
   electronProcess.on('close', (code) => {
     console.log(`Electron exited with code ${code}`);
     server.close();
     process.exit(code);
   });
-}); 
+});

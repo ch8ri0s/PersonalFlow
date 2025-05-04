@@ -21,12 +21,17 @@ function App() {
   // Check for saved theme preference and system preference
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    
+    const prefersDark = window.matchMedia(
+      '(prefers-color-scheme: dark)'
+    ).matches;
+
     if (savedTheme === 'dark' || (savedTheme === 'system' && prefersDark)) {
       setDarkMode(true);
       document.documentElement.classList.add('dark-mode');
-    } else if (savedTheme === 'light' || (savedTheme === 'system' && !prefersDark)) {
+    } else if (
+      savedTheme === 'light' ||
+      (savedTheme === 'system' && !prefersDark)
+    ) {
       setDarkMode(false);
       document.documentElement.classList.remove('dark-mode');
     }
@@ -39,7 +44,7 @@ function App() {
         document.documentElement.classList.toggle('dark-mode', e.matches);
       }
     };
-    
+
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
@@ -63,9 +68,9 @@ function App() {
 
   return (
     <div className="app-container">
-      <Header 
-        darkMode={darkMode} 
-        toggleDarkMode={toggleDarkMode} 
+      <Header
+        darkMode={darkMode}
+        toggleDarkMode={toggleDarkMode}
         toggleSidebar={toggleSidebar}
       />
       <div className="app-content">
@@ -82,7 +87,12 @@ function App() {
             <Route path="/timeline" element={<Timeline />} />
             <Route path="/organizations" element={<Organizations />} />
             <Route path="/reminders" element={<Reminders />} />
-            <Route path="/settings" element={<Settings darkMode={darkMode} setDarkMode={setDarkMode} />} />
+            <Route
+              path="/settings"
+              element={
+                <Settings darkMode={darkMode} setDarkMode={setDarkMode} />
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
@@ -91,4 +101,4 @@ function App() {
   );
 }
 
-export default App; 
+export default App;

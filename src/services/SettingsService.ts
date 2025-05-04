@@ -1,7 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { logger } from '../utils/logger';
-import { SettingsService as ISettingsService, ServiceResult } from '../types/services';
+import {
+  SettingsService as ISettingsService,
+  ServiceResult,
+} from '../types/services';
 import { DatabaseService } from '../types/services';
 
 // Type for database entries from the settings table
@@ -26,7 +29,7 @@ try {
         return path.join(process.cwd(), 'userData');
       }
       return '';
-    }
+    },
   };
   // Use logger instead of console.log
   logger.info('SettingsService: Running with mock Electron app');
@@ -87,38 +90,40 @@ class SettingsService implements ISettingsService {
   async initialize(): Promise<boolean> {
     if (this.initialized) return true;
     if (this.initializing) return false;
-    
+
     this.initializing = true;
-    
+
     try {
       logger.info('Initializing settings service');
-      
+
       // Ensure settings table exists
       await this.ensureSettingsTable();
-      
+
       // Load settings from database or file
       await this.loadSettings();
-      
+
       this.initialized = true;
       this.initializing = false;
       logger.info('Settings service initialized successfully');
       return true;
     } catch (error) {
       logger.error('Error initializing settings service:', { error });
-      
+
       // Set default settings even on error
       this.settings = this.getDefaultSettings();
-      
+
       // Try to save defaults to file as fallback
       try {
         this.saveSettingsToFile();
       } catch (fileError) {
-        logger.error('Could not save default settings to file:', { error: fileError });
+        logger.error('Could not save default settings to file:', {
+          error: fileError,
+        });
       }
-      
+
       this.initialized = true;
       this.initializing = false;
-      
+
       logger.info('Settings service initialized with defaults due to error');
       return true;
     }
@@ -134,7 +139,7 @@ class SettingsService implements ISettingsService {
         logger.warn('Database not connected, skipping settings table check');
         return false;
       }
-      
+
       // Create settings table if it doesn't exist
       await this.db.dbRun(`
         CREATE TABLE IF NOT EXISTS settings (
@@ -145,7 +150,7 @@ class SettingsService implements ISettingsService {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
       `);
-      
+
       logger.info('Settings table exists or was created');
       return true;
     } catch (error) {
@@ -170,10 +175,13 @@ class SettingsService implements ISettingsService {
             return;
           }
         } catch (dbError) {
-          logger.warn('Could not load settings from database, falling back to file:', { error: dbError });
+          logger.warn(
+            'Could not load settings from database, falling back to file:',
+            { error: dbError }
+          );
         }
       }
-      
+
       // Fall back to loading from file
       logger.info('Attempting to load settings from file');
       this.loadSettingsFromFile();
@@ -192,17 +200,19 @@ class SettingsService implements ISettingsService {
       if (!this.db || !this.db.isConnected()) {
         return null;
       }
-      
+
       try {
-        const settingsEntries = await this.db.dbAll('SELECT key, value, encrypted FROM settings') as SettingsEntry[];
-        
+        const settingsEntries = (await this.db.dbAll(
+          'SELECT key, value, encrypted FROM settings'
+        )) as SettingsEntry[];
+
         if (!settingsEntries || settingsEntries.length === 0) {
           logger.info('No settings found in database');
           return null;
         }
-        
+
         const settings: Record<string, any> = {};
-        
+
         for (const entry of settingsEntries) {
           // Decrypt value if encrypted
           let value = entry.value;
@@ -212,17 +222,25 @@ class SettingsService implements ISettingsService {
               if (typeof (this.db as any).decrypt === 'function') {
                 value = (this.db as any).decrypt(value);
               } else {
-                logger.warn(`Cannot decrypt setting ${entry.key}: decrypt method not available`);
+                logger.warn(
+                  `Cannot decrypt setting ${entry.key}: decrypt method not available`
+                );
               }
             } catch (decryptError) {
-              logger.error(`Error decrypting setting ${entry.key}:`, { error: decryptError });
+              logger.error(`Error decrypting setting ${entry.key}:`, {
+                error: decryptError,
+              });
               // Use raw value if decryption fails
             }
           }
-          
+
           try {
             // Parse JSON values if they look like JSON
-            if (value && typeof value === 'string' && (value.startsWith('{') || value.startsWith('['))) {
+            if (
+              value &&
+              typeof value === 'string' &&
+              (value.startsWith('{') || value.startsWith('['))
+            ) {
               settings[entry.key] = JSON.parse(value);
             } else {
               settings[entry.key] = value;
@@ -232,7 +250,7 @@ class SettingsService implements ISettingsService {
             settings[entry.key] = value;
           }
         }
-        
+
         return settings as SettingsData;
       } catch (error: any) {
         // Handle specific "no such table" error
@@ -241,7 +259,7 @@ class SettingsService implements ISettingsService {
           await this.ensureSettingsTable();
           return null;
         }
-        
+
         throw error;
       }
     } catch (error) {
@@ -275,25 +293,29 @@ class SettingsService implements ISettingsService {
    * @param {Partial<SettingsData>} newSettings - New settings to save
    * @returns {Promise<ServiceResult<boolean>>} - Result with success flag
    */
-  private async saveSettings(newSettings: Partial<SettingsData> = {}): Promise<ServiceResult<boolean>> {
+  private async saveSettings(
+    newSettings: Partial<SettingsData> = {}
+  ): Promise<ServiceResult<boolean>> {
     try {
       const existingSettings = this.settings || this.getDefaultSettings();
       // Merge with existing settings
       this.settings = { ...existingSettings, ...newSettings };
-      
+
       // Save to database if available
       if (this.db && this.db.isConnected()) {
         try {
           await this.saveSettingsToDb();
           logger.info('Settings saved to database');
         } catch (dbError) {
-          logger.error('Error saving settings to database:', { error: dbError });
+          logger.error('Error saving settings to database:', {
+            error: dbError,
+          });
         }
       }
-      
+
       // Also save to file as backup
       this.saveSettingsToFile();
-      
+
       return { success: true, data: true };
     } catch (error: any) {
       logger.error('Error saving settings:', { error });
@@ -309,36 +331,37 @@ class SettingsService implements ISettingsService {
       if (!this.db || !this.db.isConnected() || !this.settings) {
         throw new Error('Database not available or settings not initialized');
       }
-      
+
       // Ensure settings table exists
       await this.ensureSettingsTable();
-      
+
       // For each setting, insert or update in the database
       for (const [key, value] of Object.entries(this.settings)) {
         // Skip undefined or null values
         if (value === undefined || value === null) {
           continue;
         }
-        
+
         // Determine if the value should be encrypted
         const shouldEncrypt = this.shouldEncryptSetting(key);
-        
+
         // Convert objects to JSON strings
-        const stringValue = typeof value === 'object' ? JSON.stringify(value) : String(value);
-        
+        const stringValue =
+          typeof value === 'object' ? JSON.stringify(value) : String(value);
+
         // Encrypt if necessary
         let dbValue = stringValue;
         if (shouldEncrypt && typeof (this.db as any).encrypt === 'function') {
           dbValue = (this.db as any).encrypt(stringValue);
         }
-        
+
         // Use INSERT OR REPLACE for simplicity
         await this.db.dbRun(
           'INSERT OR REPLACE INTO settings (key, value, encrypted, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',
           [key, dbValue, shouldEncrypt ? 1 : 0]
         );
       }
-      
+
       return true;
     } catch (error) {
       logger.error('Error saving settings to database:', { error });
@@ -354,25 +377,28 @@ class SettingsService implements ISettingsService {
       if (!this.settings) {
         throw new Error('Settings not initialized');
       }
-      
+
       // Ensure directory exists
       if (!fs.existsSync(path.dirname(this.settingsPath))) {
         fs.mkdirSync(path.dirname(this.settingsPath), { recursive: true });
       }
-      
+
       // Create a safe copy of settings that doesn't include sensitive information
       const safeSettings: Record<string, any> = { ...this.settings };
-      
+
       // Remove sensitive data
       delete safeSettings.openaiApiKey;
       delete safeSettings.anthropicApiKey;
       delete safeSettings.mistralApiKey;
       delete safeSettings.syncCredentials;
-      
+
       // Save to file
-      fs.writeFileSync(this.settingsPath, JSON.stringify(safeSettings, null, 2));
+      fs.writeFileSync(
+        this.settingsPath,
+        JSON.stringify(safeSettings, null, 2)
+      );
       logger.info('Settings saved to file');
-      
+
       return true;
     } catch (error) {
       logger.error('Error saving settings to file:', { error });
@@ -388,7 +414,7 @@ class SettingsService implements ISettingsService {
     if (!this.settings) {
       await this.loadSettings();
     }
-    
+
     return this.settings ? { ...this.settings } : {};
   }
 
@@ -401,31 +427,31 @@ class SettingsService implements ISettingsService {
       // General settings
       theme: 'light',
       language: 'en',
-      
+
       // Sync settings
       syncEnabled: false,
       syncFrequency: '60', // minutes
       syncLastRun: null,
-      
+
       // AI settings
       aiEnabled: false,
       aiModel: 'local', // local, openai, anthropic, mistral
-      
+
       // Notification settings
       notificationsEnabled: true,
       reminderNotifications: true,
-      
+
       // Display settings
       contactsPerPage: 10,
       defaultView: 'cards',
-      
+
       // App behavior
       startMinimized: false,
       minimizeToTray: true,
-      
+
       // Developer settings
       devMode: false,
-      verboseLogging: false
+      verboseLogging: false,
     };
   }
 
@@ -436,15 +462,15 @@ class SettingsService implements ISettingsService {
    */
   private shouldEncryptSetting(key: string): boolean {
     const sensitiveKeys = [
-      'openaiApiKey', 
-      'anthropicApiKey', 
+      'openaiApiKey',
+      'anthropicApiKey',
       'mistralApiKey',
       'syncCredentials',
       'syncPassword',
       'emailPassword',
-      'databasePassword'
+      'databasePassword',
     ];
-    
+
     return sensitiveKeys.includes(key);
   }
 
@@ -458,8 +484,10 @@ class SettingsService implements ISettingsService {
     if (!this.settings) {
       await this.loadSettings();
     }
-    
-    return this.settings && this.settings[key] !== undefined ? this.settings[key] : defaultValue;
+
+    return this.settings && this.settings[key] !== undefined
+      ? this.settings[key]
+      : defaultValue;
   }
 
   /**
@@ -469,17 +497,21 @@ class SettingsService implements ISettingsService {
    * @param {boolean} encrypt - Whether to encrypt the value
    * @returns {Promise<boolean>} - Operation success
    */
-  async set(key: string, value: any, encrypt: boolean = false): Promise<boolean> {
+  async set(
+    key: string,
+    value: any,
+    encrypt: boolean = false
+  ): Promise<boolean> {
     // If encrypt is true, mark this key for encryption
     const setting: Partial<SettingsData> = { [key]: value };
-    
+
     // For sensitive data that should be encrypted but the encrypt flag wasn't set
     if (encrypt && !this.shouldEncryptSetting(key)) {
       // Add the key to the encryption logic temporarily by making a special save call
       // This is a safe way to handle the encrypt parameter without modifying the shouldEncryptSetting method
       logger.info(`Encrypting setting ${key} as requested`);
     }
-    
+
     const result = await this.saveSettings(setting);
     return result.success;
   }
@@ -494,24 +526,24 @@ class SettingsService implements ISettingsService {
       if (!this.settings) {
         await this.loadSettings();
       }
-      
+
       if (this.settings && this.settings[key] !== undefined) {
         // Remove from memory
         const newSettings = { ...this.settings };
         delete newSettings[key];
         this.settings = newSettings;
-        
+
         // Remove from database if connected
         if (this.db && this.db.isConnected()) {
           await this.db.dbRun('DELETE FROM settings WHERE key = ?', [key]);
         }
-        
+
         // Update settings file
         this.saveSettingsToFile();
-        
+
         return true;
       }
-      
+
       return false;
     } catch (error) {
       logger.error(`Error deleting setting ${key}:`, { error });
@@ -538,7 +570,7 @@ class SettingsService implements ISettingsService {
       this.settings = null;
       this.initialized = false;
       this.initializing = false;
-      
+
       logger.info('SettingsService shut down successfully');
     } catch (error) {
       logger.error('Error during SettingsService shutdown:', { error });
@@ -546,4 +578,4 @@ class SettingsService implements ISettingsService {
   }
 }
 
-export default SettingsService; 
+export default SettingsService;

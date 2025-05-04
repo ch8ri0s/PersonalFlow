@@ -1,7 +1,7 @@
 /**
  * Migration: add-reminders-table
  * Created at: 2023-10-15
- * 
+ *
  * This migration adds a reminders table for storing follow-up reminders
  */
 import { Database } from 'better-sqlite3';
@@ -35,4 +35,4 @@ export async function down(db: Database): Promise<void> {
     DROP INDEX IF EXISTS idx_reminders_contact_id;
     DROP TABLE IF EXISTS reminders;
   `);
-} 
+}

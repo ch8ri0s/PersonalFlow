@@ -25,11 +25,11 @@ interface FormErrors {
   [key: string]: string | undefined;
 }
 
-const OrganizationForm: React.FC<OrganizationFormProps> = ({ 
-  initialData = null, 
-  onSubmit, 
+const OrganizationForm: React.FC<OrganizationFormProps> = ({
+  initialData = null,
+  onSubmit,
   onCancel,
-  isLoading = false 
+  isLoading = false,
 }) => {
   const [formData, setFormData] = useState<FormData>({
     id: initialData?.id || '',
@@ -42,7 +42,7 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
     location: initialData?.location || '',
     tags: initialData?.tags || [],
     created_at: initialData?.created_at || Date.now(),
-    updated_at: Date.now()
+    updated_at: Date.now(),
   });
 
   const [errors, setErrors] = useState<FormErrors>({});
@@ -54,12 +54,20 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
       case 'name':
         return !value ? 'Organization name is required' : '';
       case 'website':
-        if (value && !/^(https?:\/\/)?([\w-]+\.)+[\w-]+(\/[\w- ./?%&=]*)?$/.test(value)) {
+        if (
+          value &&
+          !/^(https?:\/\/)?([\w-]+\.)+[\w-]+(\/[\w- ./?%&=]*)?$/.test(value)
+        ) {
           return 'Please enter a valid website URL';
         }
         return '';
       case 'linkedinUrl':
-        if (value && !/^(https?:\/\/)?([\w-]+\.)?linkedin\.com\/company\/[\w-]+\/?$/.test(value)) {
+        if (
+          value &&
+          !/^(https?:\/\/)?([\w-]+\.)?linkedin\.com\/company\/[\w-]+\/?$/.test(
+            value
+          )
+        ) {
           return 'Please enter a valid LinkedIn company URL';
         }
         return '';
@@ -68,30 +76,40 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>): void => {
+  const handleChange = (
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >
+  ): void => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    setTouched(prev => ({ ...prev, [name]: true }));
-    
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    setTouched((prev) => ({ ...prev, [name]: true }));
+
     const error = validateField(name, value);
-    setErrors(prev => ({ ...prev, [name]: error }));
+    setErrors((prev) => ({ ...prev, [name]: error }));
   };
 
-  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>): void => {
+  const handleBlur = (
+    e: React.FocusEvent<
+      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+    >
+  ): void => {
     const { name, value } = e.target;
-    setTouched(prev => ({ ...prev, [name]: true }));
+    setTouched((prev) => ({ ...prev, [name]: true }));
     const error = validateField(name, value);
-    setErrors(prev => ({ ...prev, [name]: error }));
+    setErrors((prev) => ({ ...prev, [name]: error }));
   };
 
-  const handleTagInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+  const handleTagInputKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>
+  ): void => {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
       const newTag = tagInput.trim();
       if (newTag && !formData.tags.includes(newTag)) {
-        setFormData(prev => ({
+        setFormData((prev) => ({
           ...prev,
-          tags: [...prev.tags, newTag]
+          tags: [...prev.tags, newTag],
         }));
       }
       setTagInput('');
@@ -99,18 +117,20 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
   };
 
   const removeTag = (tagToRemove: string): void => {
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      tags: prev.tags.filter(tag => tag !== tagToRemove)
+      tags: prev.tags.filter((tag) => tag !== tagToRemove),
     }));
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
+  const handleSubmit = async (
+    e: React.FormEvent<HTMLFormElement>
+  ): Promise<void> => {
     e.preventDefault();
-    
+
     // Validate all fields
     const newErrors: FormErrors = {};
-    Object.keys(formData).forEach(key => {
+    Object.keys(formData).forEach((key) => {
       const error = validateField(key, formData[key]);
       if (error) newErrors[key] = error;
     });
@@ -128,12 +148,17 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
         linkedinUrl: formData.linkedinUrl,
         tags: formData.tags,
         created_at: formData.created_at,
-        updated_at: Date.now()
+        updated_at: Date.now(),
       };
       onSubmit(organizationData);
     } else {
       setErrors(newErrors);
-      setTouched(Object.keys(formData).reduce((acc, key) => ({ ...acc, [key]: true }), {}));
+      setTouched(
+        Object.keys(formData).reduce(
+          (acc, key) => ({ ...acc, [key]: true }),
+          {}
+        )
+      );
     }
   };
 
@@ -141,7 +166,7 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
     <form className="organization-form" onSubmit={handleSubmit}>
       <div className="form-section">
         <h2>{initialData ? 'Edit Organization' : 'New Organization'}</h2>
-        
+
         <div className="form-group">
           <label htmlFor="name">
             Organization Name <span className="required">*</span>
@@ -157,7 +182,9 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
             disabled={isLoading}
             required
           />
-          {errors.name && touched.name && <div className="error-message">{errors.name}</div>}
+          {errors.name && touched.name && (
+            <div className="error-message">{errors.name}</div>
+          )}
         </div>
 
         <div className="form-group">
@@ -184,7 +211,9 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
             className={errors.website && touched.website ? 'error' : ''}
             disabled={isLoading}
           />
-          {errors.website && touched.website && <div className="error-message">{errors.website}</div>}
+          {errors.website && touched.website && (
+            <div className="error-message">{errors.website}</div>
+          )}
         </div>
 
         <div className="form-group">
@@ -199,7 +228,9 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
             className={errors.linkedinUrl && touched.linkedinUrl ? 'error' : ''}
             disabled={isLoading}
           />
-          {errors.linkedinUrl && touched.linkedinUrl && <div className="error-message">{errors.linkedinUrl}</div>}
+          {errors.linkedinUrl && touched.linkedinUrl && (
+            <div className="error-message">{errors.linkedinUrl}</div>
+          )}
         </div>
 
         <div className="form-group">
@@ -284,12 +315,12 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
           >
             Cancel
           </button>
-          <button
-            type="submit"
-            className="submit-button"
-            disabled={isLoading}
-          >
-            {isLoading ? 'Saving...' : initialData ? 'Update Organization' : 'Create Organization'}
+          <button type="submit" className="submit-button" disabled={isLoading}>
+            {isLoading
+              ? 'Saving...'
+              : initialData
+              ? 'Update Organization'
+              : 'Create Organization'}
           </button>
         </div>
       </div>
@@ -297,4 +328,4 @@ const OrganizationForm: React.FC<OrganizationFormProps> = ({
   );
 };
 
-export default OrganizationForm; 
+export default OrganizationForm;

@@ -114,7 +114,8 @@
   background-clip: padding-box;
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
-  transition: border-color var(--anim-fast) ease-in-out, box-shadow var(--anim-fast) ease-in-out;
+  transition: border-color var(--anim-fast) ease-in-out,
+    box-shadow var(--anim-fast) ease-in-out;
 }
 
 .form-control:focus {
@@ -136,18 +137,18 @@
   .app-content {
     flex-direction: column;
   }
-  
+
   .app-main {
     padding: 1rem;
   }
-  
+
   .section-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.5rem;
   }
-  
+
   .card {
     padding: 1rem;
   }
-} 
+}

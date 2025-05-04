@@ -174,19 +174,19 @@
     flex-direction: column;
     align-items: flex-start;
   }
-  
+
   .section-header .btn {
     margin-top: 1rem;
     align-self: flex-end;
   }
-  
+
   .reminder-main {
     flex-direction: column;
   }
-  
+
   .reminder-actions {
     flex-direction: row;
     justify-content: flex-end;
     margin-top: 1rem;
   }
-} 
+}

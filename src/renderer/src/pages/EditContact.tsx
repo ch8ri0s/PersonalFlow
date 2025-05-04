@@ -20,7 +20,9 @@ const EditContact: React.FC = () => {
     const loadContact = async () => {
       setIsLoading(true);
       try {
-        const result = await window.api.getContactById(id!) as ContactApiResponse;
+        const result = (await window.api.getContactById(
+          id!
+        )) as ContactApiResponse;
         if (result.success) {
           setContact(result.data || null);
         } else {
@@ -29,7 +31,10 @@ const EditContact: React.FC = () => {
         }
       } catch (error) {
         console.error('Error loading contact:', error);
-        alert('Error loading contact: ' + (error instanceof Error ? error.message : 'Unknown error'));
+        alert(
+          'Error loading contact: ' +
+            (error instanceof Error ? error.message : 'Unknown error')
+        );
       } finally {
         setIsLoading(false);
       }
@@ -71,10 +76,10 @@ const EditContact: React.FC = () => {
         </Link>
         <h2>Edit Contact</h2>
       </div>
-      
+
       <ContactForm contact={contact} onCancel={handleCancel} />
     </div>
   );
 };
 
-export default EditContact; 
+export default EditContact;

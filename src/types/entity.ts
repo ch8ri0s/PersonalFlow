@@ -96,4 +96,4 @@ export interface ActivityStats {
   total: number;
   by_type: Record<string, number>;
   recent_activity?: ActivityData;
-} 
+}

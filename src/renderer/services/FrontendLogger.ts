@@ -1,5 +1,5 @@
 /**
- * Frontend Logger Service 
+ * Frontend Logger Service
  * Captures client-side logs and forwards them to the backend
  */
 import { LogLevel } from '../../types/logger';
@@ -24,7 +24,11 @@ interface LogEntry {
 
 // Logger API interface
 interface LoggerAPI {
-  log: (level: string, message: string, data?: Record<string, any>) => Promise<any>;
+  log: (
+    level: string,
+    message: string,
+    data?: Record<string, any>
+  ) => Promise<any>;
 }
 
 export class FrontendLogger {
@@ -41,7 +45,7 @@ export class FrontendLogger {
     forwardToBackend: true,
     maxQueueSize: 100,
     batchInterval: 10000, // 10 seconds
-    consoleOutput: true
+    consoleOutput: true,
   };
 
   private constructor() {
@@ -72,7 +76,7 @@ export class FrontendLogger {
    */
   public setOptions(options: Partial<FrontendLogOptions>): void {
     this.options = { ...this.options, ...options };
-    
+
     // Restart batch timer if interval changed
     if (options.batchInterval && this.batchTimer) {
       this.stopBatchTimer();
@@ -111,7 +115,11 @@ export class FrontendLogger {
   /**
    * Create a log entry
    */
-  private createLogEntry(level: LogLevel, message: string, data?: Record<string, any>): LogEntry {
+  private createLogEntry(
+    level: LogLevel,
+    message: string,
+    data?: Record<string, any>
+  ): LogEntry {
     return {
       level,
       message,
@@ -119,7 +127,7 @@ export class FrontendLogger {
       timestamp: new Date().toISOString(),
       context: 'frontend',
       userId: this.userId || undefined,
-      sessionId: this.sessionId
+      sessionId: this.sessionId,
     };
   }
 
@@ -129,12 +137,15 @@ export class FrontendLogger {
   private queueLog(entry: LogEntry): void {
     // Add to queue
     this.logQueue.push(entry);
-    
+
     // Enforce max queue size
-    if (this.options.maxQueueSize && this.logQueue.length > this.options.maxQueueSize) {
+    if (
+      this.options.maxQueueSize &&
+      this.logQueue.length > this.options.maxQueueSize
+    ) {
       this.logQueue.shift(); // Remove oldest entry
     }
-    
+
     // Immediately flush if batch size gets too large
     if (this.logQueue.length >= this.options.maxQueueSize! / 2) {
       this.flushLogsToBackend();
@@ -162,7 +173,7 @@ export class FrontendLogger {
             sessionId: log.sessionId,
             userId: log.userId,
             context: log.context,
-            timestamp: log.timestamp
+            timestamp: log.timestamp,
           });
         }
       }
@@ -223,12 +234,11 @@ export class FrontendLogger {
   public error(message: string | Error, data?: Record<string, any>): void {
     if (this.shouldLog('error')) {
       const errorMessage = message instanceof Error ? message.message : message;
-      const errorData = message instanceof Error 
-        ? { ...data, stack: message.stack } 
-        : data;
-      
+      const errorData =
+        message instanceof Error ? { ...data, stack: message.stack } : data;
+
       this.logToConsole('error', errorMessage, errorData);
-      
+
       const logEntry = this.createLogEntry('error', errorMessage, errorData);
       this.queueLog(logEntry);
     }
@@ -239,12 +249,14 @@ export class FrontendLogger {
    */
   private shouldLog(level: LogLevel): boolean {
     const logLevels: LogLevel[] = ['debug', 'info', 'warn', 'error'];
-    const configuredLevelIndex = logLevels.indexOf(this.options.level || 'info');
+    const configuredLevelIndex = logLevels.indexOf(
+      this.options.level || 'info'
+    );
     const messageLevelIndex = logLevels.indexOf(level);
-    
+
     return messageLevelIndex >= configuredLevelIndex;
   }
 }
 
 // Export singleton instance
-export const frontendLogger = FrontendLogger.getInstance(); 
+export const frontendLogger = FrontendLogger.getInstance();

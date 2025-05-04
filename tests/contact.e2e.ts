@@ -27,24 +27,63 @@ describe('ContactService IPC CRUD E2E Test', function () {
   });
 
   it('should create, read, update, and delete a contact via IPC', async function () {
-    const newContact = { user_id: 'testUser', org_id: 'testOrg', firstName: 'Test', lastName: 'User' };
-    const created: any = await app.electron.ipcRenderer.invoke('contact:create', newContact);
+    const newContact = {
+      user_id: 'testUser',
+      org_id: 'testOrg',
+      firstName: 'Test',
+      lastName: 'User',
+    };
+    const created: any = await app.electron.ipcRenderer.invoke(
+      'contact:create',
+      newContact
+    );
     assert.ok(created.id, 'Contact creation failed to return an id');
 
     const all: any[] = await app.electron.ipcRenderer.invoke('contact:getAll');
     assert.ok(Array.isArray(all), 'getAll did not return an array');
-    assert.ok(all.find(c => c.id === created.id), 'Created contact not found in getAll');
+    assert.ok(
+      all.find((c) => c.id === created.id),
+      'Created contact not found in getAll'
+    );
 
-    const fetched: any = await app.electron.ipcRenderer.invoke('contact:getById', created.id);
-    assert.strictEqual(fetched.id, created.id, 'getById did not return the correct contact');
+    const fetched: any = await app.electron.ipcRenderer.invoke(
+      'contact:getById',
+      created.id
+    );
+    assert.strictEqual(
+      fetched.id,
+      created.id,
+      'getById did not return the correct contact'
+    );
 
-    const updated: any = await app.electron.ipcRenderer.invoke('contact:update', created.id, { firstName: 'Updated', lastName: 'Name', user_id: 'testUser', org_id: 'testOrg' });
-    assert.strictEqual(updated.firstName, 'Updated', 'Contact firstName was not updated');
+    const updated: any = await app.electron.ipcRenderer.invoke(
+      'contact:update',
+      created.id,
+      {
+        firstName: 'Updated',
+        lastName: 'Name',
+        user_id: 'testUser',
+        org_id: 'testOrg',
+      }
+    );
+    assert.strictEqual(
+      updated.firstName,
+      'Updated',
+      'Contact firstName was not updated'
+    );
 
-    const deleted: boolean = await app.electron.ipcRenderer.invoke('contact:delete', created.id);
+    const deleted: boolean = await app.electron.ipcRenderer.invoke(
+      'contact:delete',
+      created.id
+    );
     assert.strictEqual(deleted, true, 'contact:delete did not return true');
 
-    const postDelete: any[] = await app.electron.ipcRenderer.invoke('contact:getAll');
-    assert.ok(!postDelete.find(c => c.id === created.id), 'Deleted contact still returned by getAll');
+    const postDelete: any[] = await app.electron.ipcRenderer.invoke(
+      'contact:getAll'
+    );
+    assert.ok(
+      !postDelete.find((c) => c.id === created.id),
+      'Deleted contact still returned by getAll'
+    );
   });
-}); 
+});

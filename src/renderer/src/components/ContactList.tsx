@@ -4,12 +4,12 @@ import { FaSearch, FaPlus, FaTrash, FaEdit } from 'react-icons/fa';
 import '../styles/ContactList.css';
 import { Contact, ContactListProps } from '../types';
 
-const ContactList: React.FC<ContactListProps> = ({ 
-  contacts = [], 
+const ContactList: React.FC<ContactListProps> = ({
+  contacts = [],
   showActions = true,
   onContactClick,
   onCreateContact,
-  onDeleteContact
+  onDeleteContact,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -23,9 +23,9 @@ const ContactList: React.FC<ContactListProps> = ({
 
   return (
     <div className="contact-list">
-      {contacts.map(contact => (
-        <div 
-          key={contact.id} 
+      {contacts.map((contact) => (
+        <div
+          key={contact.id}
           className="contact-card"
           onClick={() => onContactClick && onContactClick(contact)}
         >
@@ -35,14 +35,12 @@ const ContactList: React.FC<ContactListProps> = ({
                 {contact.first_name} {contact.last_name}
               </Link>
             </h3>
-            {contact.company && (
-              <p className="company">{contact.company}</p>
-            )}
+            {contact.company && <p className="company">{contact.company}</p>}
             {contact.job_title && (
               <p className="job-title">{contact.job_title}</p>
             )}
           </div>
-          
+
           <div className="contact-details">
             {contact.email && (
               <p className="email">
@@ -69,11 +67,15 @@ const ContactList: React.FC<ContactListProps> = ({
                 Notes
               </Link>
               {onDeleteContact && (
-                <button 
+                <button
                   className="delete-btn"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (window.confirm('Are you sure you want to delete this contact?')) {
+                    if (
+                      window.confirm(
+                        'Are you sure you want to delete this contact?'
+                      )
+                    ) {
                       onDeleteContact(contact.id);
                     }
                   }}
@@ -90,4 +92,4 @@ const ContactList: React.FC<ContactListProps> = ({
   );
 };
 
-export default ContactList; 
+export default ContactList;

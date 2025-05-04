@@ -27,7 +27,7 @@ export default class PaymentService {
   private priceId: string | null;
   private planDetails: any | null;
   private subscriptionDataPath: string;
-  
+
   /**
    * Initialize the payment service
    * @param settingsService - The settings service instance
@@ -41,9 +41,12 @@ export default class PaymentService {
     this.productId = null;
     this.priceId = null;
     this.planDetails = null;
-    
+
     // Path for storing subscription data
-    this.subscriptionDataPath = path.join(app.getPath('userData'), 'subscription.json');
+    this.subscriptionDataPath = path.join(
+      app.getPath('userData'),
+      'subscription.json'
+    );
   }
 
   /**
@@ -57,13 +60,15 @@ export default class PaymentService {
     try {
       const settings = await this.settingsService.getAll();
       if (!settings.stripeSecretKey) {
-        logger.warn('Stripe API key not configured. Payment service will not be fully functional.');
+        logger.warn(
+          'Stripe API key not configured. Payment service will not be fully functional.'
+        );
         this._initialized = false;
         return;
       }
 
       this.stripe = new Stripe(settings.stripeSecretKey, {
-        apiVersion: '2023-10-16'
+        apiVersion: '2023-10-16',
       });
 
       this._initialized = true;
@@ -92,54 +97,66 @@ export default class PaymentService {
     try {
       // Load subscription data from file
       const subscriptionData = await this.loadSubscriptionData();
-      
+
       // If we have a customer ID and Stripe is initialized, check subscription on Stripe
       if (subscriptionData.customerId && this.stripe) {
         try {
-          const customer = await this.stripe.customers.retrieve(subscriptionData.customerId, {
-            expand: ['subscriptions']
-          });
-          
+          const customer = await this.stripe.customers.retrieve(
+            subscriptionData.customerId,
+            {
+              expand: ['subscriptions'],
+            }
+          );
+
           if ('deleted' in customer && customer.deleted) {
             return {
               active: false,
               plan: 'free',
-              message: 'Customer account deleted'
+              message: 'Customer account deleted',
             };
           }
-          
+
           // Check if customer has an active subscription
-          if ('subscriptions' in customer && customer.subscriptions && customer.subscriptions.data && customer.subscriptions.data.length > 0) {
+          if (
+            'subscriptions' in customer &&
+            customer.subscriptions &&
+            customer.subscriptions.data &&
+            customer.subscriptions.data.length > 0
+          ) {
             const latestSubscription = customer.subscriptions.data[0];
-            
+
             return {
               active: latestSubscription.status === 'active',
               plan: 'premium',
               subscriptionId: latestSubscription.id,
-              currentPeriodEnd: new Date(latestSubscription.current_period_end * 1000),
+              currentPeriodEnd: new Date(
+                latestSubscription.current_period_end * 1000
+              ),
               cancelAtPeriodEnd: latestSubscription.cancel_at_period_end,
               customerId: customer.id,
-              priceId: latestSubscription.items.data[0].price.id
+              priceId: latestSubscription.items.data[0].price.id,
             };
           }
         } catch (stripeError) {
           logger.error('Error fetching subscription from Stripe:', stripeError);
         }
       }
-      
+
       // Return local subscription data if can't check with Stripe
       return {
         active: subscriptionData.active || false,
         plan: subscriptionData.active ? 'premium' : 'free',
         currentPeriodEnd: subscriptionData.currentPeriodEnd || undefined,
-        message: this.stripe ? 'No active subscription found' : 'Running in offline mode'
+        message: this.stripe
+          ? 'No active subscription found'
+          : 'Running in offline mode',
       };
     } catch (error) {
       logger.error('Error getting subscription status:', error);
       return {
         active: false,
         plan: 'free',
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }
@@ -152,15 +169,15 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       // Load existing subscription data
       const subscriptionData = await this.loadSubscriptionData();
-      
+
       // Set success and cancel URLs
       const successUrl = 'personalflow://payment/success';
       const cancelUrl = 'personalflow://payment/cancel';
-      
+
       // Create the session
       const session = await this.stripe.checkout.sessions.create({
         payment_method_types: ['card'],
@@ -175,7 +192,7 @@ export default class PaymentService {
         success_url: successUrl,
         cancel_url: cancelUrl,
       });
-      
+
       return session.url || '';
     } catch (error) {
       logger.error('Error creating checkout session:', error);
@@ -191,24 +208,24 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       const subscriptionData = await this.loadSubscriptionData();
-      
+
       if (!subscriptionData.customerId) {
         throw new Error('No customer ID found');
       }
-      
+
       // Create a portal session
       const returnUrl = 'personalflow://settings';
       const session = await this.stripe.billingPortal.sessions.create({
         customer: subscriptionData.customerId,
         return_url: returnUrl,
       });
-      
+
       // Open the portal URL in the default browser
       shell.openExternal(session.url);
-      
+
       return session.url;
     } catch (error) {
       logger.error('Error opening customer portal:', error);
@@ -224,36 +241,45 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       // Retrieve the session from Stripe
       const session = await this.stripe.checkout.sessions.retrieve(sessionId, {
-        expand: ['subscription', 'customer']
+        expand: ['subscription', 'customer'],
       });
-      
+
       if (!session) {
         throw new Error('Invalid session ID');
       }
-      
+
       // Update local subscription data
       const subscriptionData: SubscriptionData = {
         active: true,
-        customerId: typeof session.customer === 'string' ? session.customer : session.customer?.id,
-        subscriptionId: typeof session.subscription === 'string' ? session.subscription : session.subscription?.id,
+        customerId:
+          typeof session.customer === 'string'
+            ? session.customer
+            : session.customer?.id,
+        subscriptionId:
+          typeof session.subscription === 'string'
+            ? session.subscription
+            : session.subscription?.id,
         currentPeriodEnd: new Date(),
         cancelAtPeriodEnd: false,
-        lastUpdated: new Date()
+        lastUpdated: new Date(),
       };
-      
+
       // If subscription is an object, get more data
       if (session.subscription && typeof session.subscription !== 'string') {
-        subscriptionData.currentPeriodEnd = new Date(session.subscription.current_period_end * 1000);
-        subscriptionData.cancelAtPeriodEnd = session.subscription.cancel_at_period_end;
+        subscriptionData.currentPeriodEnd = new Date(
+          session.subscription.current_period_end * 1000
+        );
+        subscriptionData.cancelAtPeriodEnd =
+          session.subscription.cancel_at_period_end;
       }
-      
+
       // Save subscription data
       await this.saveSubscriptionData(subscriptionData);
-      
+
       return subscriptionData;
     } catch (error) {
       logger.error('Error handling subscription success:', error);
@@ -269,14 +295,14 @@ export default class PaymentService {
   async isFeatureAvailable(featureName: string): Promise<boolean> {
     try {
       const subscriptionStatus = await this.getSubscriptionStatus();
-      
+
       // Define feature availability for different plans
       const freeFeatures = [
         'basic_contacts',
         'local_storage',
-        'basic_reminders'
+        'basic_reminders',
       ];
-      
+
       const premiumFeatures = [
         ...freeFeatures,
         'unlimited_contacts',
@@ -284,9 +310,9 @@ export default class PaymentService {
         'linkedin_enrichment',
         'ai_templates',
         'advanced_reporting',
-        'data_export'
+        'data_export',
       ];
-      
+
       // Check if the feature is available for the current plan
       if (subscriptionStatus.plan === 'premium' && subscriptionStatus.active) {
         return premiumFeatures.includes(featureName);
@@ -296,7 +322,9 @@ export default class PaymentService {
     } catch (error) {
       logger.error('Error checking feature availability:', error);
       // Default to basic features on error
-      return ['basic_contacts', 'local_storage', 'basic_reminders'].includes(featureName);
+      return ['basic_contacts', 'local_storage', 'basic_reminders'].includes(
+        featureName
+      );
     }
   }
 
@@ -319,8 +347,8 @@ export default class PaymentService {
               'Up to 100 contacts',
               'Basic notes',
               'Simple reminders',
-              'Local storage only'
-            ]
+              'Local storage only',
+            ],
           },
           {
             id: 'premium',
@@ -334,30 +362,32 @@ export default class PaymentService {
               'LinkedIn enrichment',
               'AI-generated templates',
               'Advanced reporting',
-              'Data export'
-            ]
-          }
+              'Data export',
+            ],
+          },
         ];
       }
-      
+
       // If Stripe is initialized, fetch real products and prices
       const products = await this.stripe.products.list({
         active: true,
-        expand: ['data.default_price']
+        expand: ['data.default_price'],
       });
-      
+
       // Format products into plans
-      return products.data.map(product => {
+      return products.data.map((product) => {
         const price = product.default_price as Stripe.Price;
         return {
           id: product.id,
           name: product.name,
           description: product.description,
           price: price.unit_amount ? price.unit_amount / 100 : 0,
-          interval: price.type === 'recurring' ? price.recurring?.interval : null,
-          intervalCount: price.type === 'recurring' ? price.recurring?.interval_count : null,
+          interval:
+            price.type === 'recurring' ? price.recurring?.interval : null,
+          intervalCount:
+            price.type === 'recurring' ? price.recurring?.interval_count : null,
           currency: price.currency,
-          features: product.features ? product.features.map(f => f.name) : []
+          features: product.features ? product.features.map((f) => f.name) : [],
         };
       });
     } catch (error) {
@@ -374,8 +404,8 @@ export default class PaymentService {
             'Up to 100 contacts',
             'Basic notes',
             'Simple reminders',
-            'Local storage only'
-          ]
+            'Local storage only',
+          ],
         },
         {
           id: 'premium',
@@ -389,9 +419,9 @@ export default class PaymentService {
             'LinkedIn enrichment',
             'AI-generated templates',
             'Advanced reporting',
-            'Data export'
-          ]
-        }
+            'Data export',
+          ],
+        },
       ];
     }
   }
@@ -403,20 +433,25 @@ export default class PaymentService {
   async loadSubscriptionData(): Promise<SubscriptionData> {
     try {
       if (fs.existsSync(this.subscriptionDataPath)) {
-        const data = JSON.parse(fs.readFileSync(this.subscriptionDataPath, 'utf8'));
-        
+        const data = JSON.parse(
+          fs.readFileSync(this.subscriptionDataPath, 'utf8')
+        );
+
         // Convert string dates to Date objects
-        if (data.currentPeriodEnd && typeof data.currentPeriodEnd === 'string') {
+        if (
+          data.currentPeriodEnd &&
+          typeof data.currentPeriodEnd === 'string'
+        ) {
           data.currentPeriodEnd = new Date(data.currentPeriodEnd);
         }
-        
+
         if (data.lastUpdated && typeof data.lastUpdated === 'string') {
           data.lastUpdated = new Date(data.lastUpdated);
         }
-        
+
         return data;
       }
-      
+
       return { active: false };
     } catch (error) {
       logger.error('Error loading subscription data:', error);
@@ -430,7 +465,11 @@ export default class PaymentService {
    */
   async saveSubscriptionData(data: SubscriptionData): Promise<void> {
     try {
-      fs.writeFileSync(this.subscriptionDataPath, JSON.stringify(data, null, 2), 'utf8');
+      fs.writeFileSync(
+        this.subscriptionDataPath,
+        JSON.stringify(data, null, 2),
+        'utf8'
+      );
     } catch (error) {
       logger.error('Error saving subscription data:', error);
       throw error;
@@ -447,15 +486,15 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       const subscription = await this.stripe.subscriptions.create({
         customer: customerId,
         items: [{ price: priceId }],
         payment_behavior: 'default_incomplete',
-        expand: ['latest_invoice.payment_intent']
+        expand: ['latest_invoice.payment_intent'],
       });
-      
+
       return subscription;
     } catch (error) {
       logger.error('Error creating subscription:', error);
@@ -472,16 +511,18 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
-      const subscription = await this.stripe.subscriptions.cancel(subscriptionId);
-      
+      const subscription = await this.stripe.subscriptions.cancel(
+        subscriptionId
+      );
+
       // Update local subscription data
       const subscriptionData = await this.loadSubscriptionData();
       subscriptionData.active = false;
       subscriptionData.lastUpdated = new Date();
       await this.saveSubscriptionData(subscriptionData);
-      
+
       return subscription;
     } catch (error) {
       logger.error('Error canceling subscription:', error);
@@ -499,13 +540,13 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       const customer = await this.stripe.customers.create({
         email,
-        name
+        name,
       });
-      
+
       return customer;
     } catch (error) {
       logger.error('Error creating customer:', error);
@@ -519,24 +560,27 @@ export default class PaymentService {
    * @param paymentMethodId - The Stripe payment method ID
    * @returns The updated customer
    */
-  async updatePaymentMethod(customerId: string, paymentMethodId: string): Promise<any> {
+  async updatePaymentMethod(
+    customerId: string,
+    paymentMethodId: string
+  ): Promise<any> {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       // Attach the payment method to the customer
       await this.stripe.paymentMethods.attach(paymentMethodId, {
-        customer: customerId
+        customer: customerId,
       });
-      
+
       // Set it as the default payment method
       const customer = await this.stripe.customers.update(customerId, {
         invoice_settings: {
-          default_payment_method: paymentMethodId
-        }
+          default_payment_method: paymentMethodId,
+        },
       });
-      
+
       return customer;
     } catch (error) {
       logger.error('Error updating payment method:', error);
@@ -553,17 +597,17 @@ export default class PaymentService {
     if (!this.stripe) {
       throw new Error('Stripe is not initialized');
     }
-    
+
     try {
       const invoices = await this.stripe.invoices.list({
         customer: customerId,
-        limit: 10
+        limit: 10,
       });
-      
+
       return invoices.data;
     } catch (error) {
       logger.error('Error listing invoices:', error);
       throw error;
     }
   }
-} 
+}

@@ -42,53 +42,57 @@ export function registerLoggerHandlers(
   _services: Services
 ): string[] {
   const registeredEvents: string[] = [];
-  
+
   // Default options
   const options: LoggerOptions = {
     storeFrontendLogs: true,
     frontendLogPath: path.join(app.getPath('userData'), 'logs', 'frontend'),
     maxLogFileSize: 10 * 1024 * 1024, // 10MB
-    maxLogFiles: 10
+    maxLogFiles: 10,
   };
 
   // Create log directories if they don't exist
   ensureLogDirectories(options.frontendLogPath);
-  
+
   // Handle frontend logs
   ipcMain.handle('frontend-logs', async (_event, logs: FrontendLogEntry[]) => {
     try {
       if (!logs || !Array.isArray(logs) || logs.length === 0) {
         return { success: true, message: 'No logs to process' };
       }
-      
+
       logger.debug(`Received ${logs.length} frontend logs`);
-      
+
       // Process each log
       for (const log of logs) {
         // Log to backend logger
         const { level, message, data } = log;
-        logger[level](
-          `[Frontend] ${message}`,
-          { ...data, userId: log.userId, sessionId: log.sessionId }
-        );
+        logger[level](`[Frontend] ${message}`, {
+          ...data,
+          userId: log.userId,
+          sessionId: log.sessionId,
+        });
       }
-      
+
       // Store frontend logs to separate file if enabled
       if (options.storeFrontendLogs) {
         await storeFrontendLogs(logs, options);
       }
-      
-      return { success: true, message: `Processed ${logs.length} frontend logs` };
+
+      return {
+        success: true,
+        message: `Processed ${logs.length} frontend logs`,
+      };
     } catch (error) {
       logger.error('Error processing frontend logs:', error);
-      return { 
-        success: false, 
-        message: error instanceof Error ? error.message : String(error)
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : String(error),
       };
     }
   });
   registeredEvents.push('frontend-logs');
-  
+
   logger.info('Logger handlers registered successfully');
   return registeredEvents;
 }
@@ -110,28 +114,39 @@ async function ensureLogDirectories(logDir: string): Promise<void> {
 /**
  * Store frontend logs to file
  */
-async function storeFrontendLogs(logs: FrontendLogEntry[], options: LoggerOptions): Promise<void> {
+async function storeFrontendLogs(
+  logs: FrontendLogEntry[],
+  options: LoggerOptions
+): Promise<void> {
   try {
     const date = new Date();
     const logFile = path.join(
       options.frontendLogPath,
-      `frontend-${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}.log`
+      `frontend-${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(date.getDate()).padStart(2, '0')}.log`
     );
-    
+
     // Format logs for storage
-    const logEntries = logs.map(log => {
-      const timestamp = log.timestamp || new Date().toISOString();
-      const level = log.level.toUpperCase();
-      const message = log.message;
-      const data = log.data ? JSON.stringify(log.data) : '';
-      const sessionInfo = log.sessionId ? `[${log.sessionId}]` : '';
-      const userInfo = log.userId ? `[User: ${log.userId}]` : '';
-      
-      return `${timestamp} ${level}${sessionInfo}${userInfo}: ${message}${data ? ' ' + data : ''}`;
-    }).join('\n') + '\n';
-    
+    const logEntries =
+      logs
+        .map((log) => {
+          const timestamp = log.timestamp || new Date().toISOString();
+          const level = log.level.toUpperCase();
+          const message = log.message;
+          const data = log.data ? JSON.stringify(log.data) : '';
+          const sessionInfo = log.sessionId ? `[${log.sessionId}]` : '';
+          const userInfo = log.userId ? `[User: ${log.userId}]` : '';
+
+          return `${timestamp} ${level}${sessionInfo}${userInfo}: ${message}${
+            data ? ' ' + data : ''
+          }`;
+        })
+        .join('\n') + '\n';
+
     await appendFileAsync(logFile, logEntries);
-    
+
     // Check file size and rotate if needed
     await checkAndRotateLogFiles(options);
   } catch (error) {
@@ -144,13 +159,14 @@ async function storeFrontendLogs(logs: FrontendLogEntry[], options: LoggerOption
  */
 async function checkAndRotateLogFiles(options: LoggerOptions): Promise<void> {
   if (!options.maxLogFileSize) return;
-  
+
   try {
     const logDir = options.frontendLogPath;
-    const files = fs.readdirSync(logDir)
-      .filter(file => file.startsWith('frontend-') && file.endsWith('.log'))
-      .map(file => path.join(logDir, file));
-    
+    const files = fs
+      .readdirSync(logDir)
+      .filter((file) => file.startsWith('frontend-') && file.endsWith('.log'))
+      .map((file) => path.join(logDir, file));
+
     // Check each file size
     for (const file of files) {
       const stats = fs.statSync(file);
@@ -161,16 +177,16 @@ async function checkAndRotateLogFiles(options: LoggerOptions): Promise<void> {
         logger.info(`Rotated log file: ${file} -> ${rotatedFile}`);
       }
     }
-    
+
     // Clean up old files if we have too many
     if (options.maxLogFiles && files.length > options.maxLogFiles) {
       // Get files sorted by modification time (oldest first)
       const oldFiles = files
-        .map(file => ({ file, mtime: fs.statSync(file).mtime.getTime() }))
+        .map((file) => ({ file, mtime: fs.statSync(file).mtime.getTime() }))
         .sort((a, b) => a.mtime - b.mtime)
-        .map(entry => entry.file)
+        .map((entry) => entry.file)
         .slice(0, files.length - options.maxLogFiles);
-      
+
       // Delete oldest files
       for (const file of oldFiles) {
         fs.unlinkSync(file);
@@ -180,4 +196,4 @@ async function checkAndRotateLogFiles(options: LoggerOptions): Promise<void> {
   } catch (error) {
     logger.error('Error rotating log files:', error);
   }
-} 
+}

@@ -1,6 +1,6 @@
 /**
  * Command-line tool for managing database migrations.
- * 
+ *
  * Usage:
  *   npm run migration:create <migration-name>
  *   npm run migration:up
@@ -13,7 +13,8 @@ import Database from 'better-sqlite3';
 import { createMigrator, createMigrationFile } from './migrationConfig';
 import { logger } from '../utils/logger';
 
-const DB_PATH = process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
+const DB_PATH =
+  process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
 
 /**
  * Main CLI entry point
@@ -21,19 +22,19 @@ const DB_PATH = process.env.DB_PATH || join(process.cwd(), 'userData', 'database
 async function main() {
   const command = process.argv[2];
   const args = process.argv.slice(3);
-  
+
   if (!command) {
     console.error('No command specified');
     printUsage();
     process.exit(1);
   }
-  
+
   try {
     // Connect to the database directly, without encryption for CLI purposes
     // In production environment, you'd want to use the DatabaseService properly
     const db = new Database(DB_PATH);
     const migrator = createMigrator(db);
-    
+
     switch (command) {
       case 'create':
         if (args.length === 0) {
@@ -45,7 +46,7 @@ async function main() {
         const migrationPath = createMigrationFile(name);
         console.log(`Created migration: ${migrationPath}`);
         break;
-        
+
       case 'up':
         console.log('Running pending migrations...');
         const results = await migrator.up();
@@ -53,10 +54,10 @@ async function main() {
           console.log('No migrations to run');
         } else {
           console.log(`Ran ${results.length} migrations:`);
-          results.forEach(migration => console.log(`- ${migration.name}`));
+          results.forEach((migration) => console.log(`- ${migration.name}`));
         }
         break;
-        
+
       case 'down':
         console.log('Reverting last migration...');
         const downResult = await migrator.down();
@@ -66,36 +67,35 @@ async function main() {
           console.log(`Reverted: ${downResult[0].name}`);
         }
         break;
-        
+
       case 'pending':
         console.log('Pending migrations:');
         const pending = await migrator.pending();
         if (pending.length === 0) {
           console.log('No pending migrations');
         } else {
-          pending.forEach(migration => console.log(`- ${migration.name}`));
+          pending.forEach((migration) => console.log(`- ${migration.name}`));
         }
         break;
-        
+
       case 'executed':
         console.log('Executed migrations:');
         const executed = await migrator.executed();
         if (executed.length === 0) {
           console.log('No executed migrations');
         } else {
-          executed.forEach(name => console.log(`- ${name}`));
+          executed.forEach((name) => console.log(`- ${name}`));
         }
         break;
-        
+
       default:
         console.error(`Unknown command: ${command}`);
         printUsage();
         process.exit(1);
     }
-    
+
     // Close the database connection
     db.close();
-    
   } catch (error) {
     console.error('Error:', error);
     process.exit(1);
@@ -117,7 +117,7 @@ function printUsage() {
 }
 
 // Run the CLI
-main().catch(error => {
+main().catch((error) => {
   console.error('Unhandled error:', error);
   process.exit(1);
-}); 
+});

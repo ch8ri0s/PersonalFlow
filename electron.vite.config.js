@@ -1,13 +1,13 @@
-import { defineConfig } from 'electron-vite'
-import react from '@vitejs/plugin-react'
-import { resolve } from 'path'
+import { defineConfig } from 'electron-vite';
+import react from '@vitejs/plugin-react';
+import { resolve } from 'path';
 
 export default defineConfig({
   main: {
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/main.ts')
+          index: resolve(__dirname, 'src/main.ts'),
         },
         output: {
           format: 'cjs',
@@ -43,25 +43,30 @@ export default defineConfig({
           'perf_hooks',
           'querystring',
           'buffer',
-          /node:/,  // Any Node.js internal modules
-          /^electron(\/.+)?$/,  // Electron and its modules
-          /\.(node|dll)$/i,  // Native modules
+          /node:/, // Any Node.js internal modules
+          /^electron(\/.+)?$/, // Electron and its modules
+          /\.(node|dll)$/i, // Native modules
         ],
       },
       outDir: 'dist-electron/main',
       sourcemap: process.env.NODE_ENV !== 'production',
       minify: process.env.NODE_ENV === 'production',
-    }
+    },
   },
   preload: {
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, process.env.ELECTRON_PRELOAD_TS === '1' ? 'src/preload.ts' : 'src/preload.js')
+          index: resolve(
+            __dirname,
+            process.env.ELECTRON_PRELOAD_TS === '1'
+              ? 'src/preload.ts'
+              : 'src/preload.js'
+          ),
         },
         output: {
           format: 'cjs',
-          entryFileNames: 'preload.cjs'
+          entryFileNames: 'preload.cjs',
         },
         // IMPORTANT: This list must be manually maintained.
         // When adding new native modules or Node.js built-in modules to the project,
@@ -90,43 +95,43 @@ export default defineConfig({
           'perf_hooks',
           'querystring',
           'buffer',
-          /node:/,  // Any Node.js internal modules
-          /^electron(\/.+)?$/,  // Electron and its modules
-          /\.(node|dll)$/i,  // Native modules
+          /node:/, // Any Node.js internal modules
+          /^electron(\/.+)?$/, // Electron and its modules
+          /\.(node|dll)$/i, // Native modules
         ],
       },
       outDir: 'dist-electron/preload',
       sourcemap: false,
       minify: process.env.NODE_ENV === 'production',
-    }
+    },
   },
   renderer: {
     root: 'src/renderer',
     plugins: [
       react({
-        include: /\.(tsx|jsx|ts|js)$/
-      })
+        include: /\.(tsx|jsx|ts|js)$/,
+      }),
     ],
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
       sourcemap: process.env.NODE_ENV !== 'production',
-      base: './'
+      base: './',
     },
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
       },
-      extensions: ['.js', '.jsx', '.ts', '.tsx', '.json']
+      extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
     },
     server: {
       port: 3002,
       // Allow fallback to an available port if the default port is occupied
       strictPort: false,
-      host: true
+      host: true,
     },
     optimizeDeps: {
-      exclude: ['electron', 'better-sqlite3']
-    }
-  }
-}); 
+      exclude: ['electron', 'better-sqlite3'],
+    },
+  },
+});

@@ -1,16 +1,20 @@
 module.exports = {
   presets: [
-    ['@babel/preset-env', {
-      targets: {
-        node: 'current'
+    [
+      '@babel/preset-env',
+      {
+        targets: {
+          node: 'current',
+        },
+        modules: 'commonjs',
       },
-      modules: 'commonjs'
-    }],
-    ['@babel/preset-react', {
-      runtime: 'automatic'
-    }]
+    ],
+    [
+      '@babel/preset-react',
+      {
+        runtime: 'automatic',
+      },
+    ],
   ],
-  plugins: [
-    '@babel/plugin-transform-modules-commonjs'
-  ]
-}; 
+  plugins: ['@babel/plugin-transform-modules-commonjs'],
+};

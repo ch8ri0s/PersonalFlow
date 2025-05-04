@@ -18,10 +18,10 @@ const CreateContact = () => {
         </Link>
         <h2>Create New Contact</h2>
       </div>
-      
+
       <ContactForm onCancel={handleCancel} />
     </div>
   );
 };
 
-export default CreateContact; 
+export default CreateContact;

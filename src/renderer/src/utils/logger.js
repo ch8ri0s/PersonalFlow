@@ -7,7 +7,9 @@ import { frontendLogger } from '../../services/FrontendLogger';
 // LogLevel types: 'debug' | 'info' | 'warn' | 'error'
 
 // Determine if we're in development mode
-const isDevelopment = process.env.NODE_ENV === 'development' || window.location.hostname === 'localhost';
+const isDevelopment =
+  process.env.NODE_ENV === 'development' ||
+  window.location.hostname === 'localhost';
 
 /**
  * Logger wrapper that provides compatibility with the simpler logger API
@@ -19,7 +21,7 @@ class RendererLogger {
     frontendLogger.setOptions({
       level: isDevelopment ? 'debug' : 'info',
       consoleOutput: true,
-      forwardToBackend: true
+      forwardToBackend: true,
     });
   }
 
@@ -28,8 +30,11 @@ class RendererLogger {
    */
   formatLogMessage(level, message, data) {
     const timestamp = `[${new Date().toISOString()}] `;
-    const dataStr = data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
-    return `${timestamp}${level.toUpperCase()}: ${message}${dataStr ? ' ' + dataStr : ''}`;
+    const dataStr =
+      data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
+    return `${timestamp}${level.toUpperCase()}: ${message}${
+      dataStr ? ' ' + dataStr : ''
+    }`;
   }
 
   /**
@@ -68,9 +73,9 @@ class RendererLogger {
     const mappedOptions = {
       level: options.level,
       consoleOutput: options.console,
-      forwardToBackend: options.sendToMain
+      forwardToBackend: options.sendToMain,
     };
-    
+
     frontendLogger.setOptions(mappedOptions);
   }
 
@@ -83,7 +88,7 @@ class RendererLogger {
       level: frontendLogger.options?.level || 'info',
       timestamp: true,
       console: frontendLogger.options?.consoleOutput || true,
-      sendToMain: frontendLogger.options?.forwardToBackend || true
+      sendToMain: frontendLogger.options?.forwardToBackend || true,
     };
   }
 }
@@ -92,4 +97,4 @@ class RendererLogger {
 export const logger = new RendererLogger();
 
 // Also export as default for ESM compatibility
-export default logger; 
+export default logger;

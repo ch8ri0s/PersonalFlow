@@ -6,7 +6,9 @@ const ContactService = require('../src/services/ContactService');
 const SchemaValidator = require('../src/utils/schemaValidator');
 
 // Create temp directory for tests
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'personalflow-schema-test-'));
+const tmpDir = fs.mkdtempSync(
+  path.join(os.tmpdir(), 'personalflow-schema-test-')
+);
 const dbPath = path.join(tmpDir, 'test-schema.db');
 const encryptionKeyPath = path.join(tmpDir, 'test-key');
 
@@ -18,11 +20,11 @@ beforeAll(async () => {
   // Initialize database service with test paths
   dbService = new DatabaseService(dbPath, encryptionKeyPath);
   await dbService.initialize();
-  
+
   // Initialize contact service
   contactService = new ContactService(dbService);
   await contactService.initialize();
-  
+
   // Initialize schema validator
   schemaValidator = new SchemaValidator(dbService);
 });
@@ -30,7 +32,7 @@ beforeAll(async () => {
 afterAll(async () => {
   // Close the database connection
   await dbService.close();
-  
+
   // Clean up the temp directory
   if (fs.existsSync(dbPath)) {
     fs.unlinkSync(dbPath);
@@ -50,7 +52,7 @@ describe('Schema Validator', () => {
     // The schema should be valid because we just initialized the database
     await expect(schemaValidator.validate()).resolves.toBe(true);
   });
-  
+
   test('Contact service should create and retrieve a contact', async () => {
     // Create a test contact
     const contactData = {
@@ -63,12 +65,12 @@ describe('Schema Validator', () => {
       notes: 'Test notes',
       linkedin: 'https://linkedin.com/in/testuser',
       twitter: 'https://twitter.com/testuser',
-      website: 'https://example.com'
+      website: 'https://example.com',
     };
-    
+
     // Create the contact
     const newContact = await contactService.createContact(contactData);
-    
+
     // Verify the contact was created
     expect(newContact).toBeTruthy();
     expect(newContact.firstName).toBe(contactData.firstName);
@@ -76,10 +78,10 @@ describe('Schema Validator', () => {
     expect(newContact.email).toBe(contactData.email);
     expect(newContact.company).toBe(contactData.company);
     expect(newContact.notes).toBe(contactData.notes);
-    
+
     // Retrieve the contact
     const retrievedContact = await contactService.getContactById(newContact.id);
-    
+
     // Verify the retrieved contact
     expect(retrievedContact).toBeTruthy();
     expect(retrievedContact.first_name).toBe(contactData.firstName);
@@ -87,14 +89,14 @@ describe('Schema Validator', () => {
     expect(retrievedContact.company).toBe(contactData.company);
     expect(retrievedContact.notes).toBe(contactData.notes);
   });
-  
+
   test('Contact search should work with all fields', async () => {
     // Search for contacts by company
     const companyContacts = await contactService.searchContacts('Test Company');
     expect(companyContacts.length).toBeGreaterThan(0);
-    
+
     // Search for contacts by notes
     const noteContacts = await contactService.searchContacts('Test notes');
     expect(noteContacts.length).toBeGreaterThan(0);
   });
-}); 
+});

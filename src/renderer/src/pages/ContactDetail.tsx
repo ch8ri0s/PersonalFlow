@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { FaArrowLeft, FaEdit, FaTrash, FaPlus, FaSyncAlt } from 'react-icons/fa';
+import {
+  FaArrowLeft,
+  FaEdit,
+  FaTrash,
+  FaPlus,
+  FaSyncAlt,
+} from 'react-icons/fa';
 import '../styles/ContactDetail.css';
 import { Contact, Note, Reminder } from '../types';
 
@@ -18,7 +24,9 @@ const ContactDetail: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'notes' | 'reminders' | 'details'>('notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'reminders' | 'details'>(
+    'notes'
+  );
 
   useEffect(() => {
     const loadContactDetails = async () => {
@@ -26,7 +34,7 @@ const ContactDetail: React.FC = () => {
       try {
         // Load contact
         const contactResult = await window.api.getContactById(id!);
-        
+
         // Check if the response is already a contact object or has a success/data structure
         if (contactResult) {
           if (contactResult.success === true && contactResult.data) {
@@ -52,7 +60,10 @@ const ContactDetail: React.FC = () => {
             // Direct array response
             setNotes(notesResult);
           } else {
-            console.error('Failed to load notes:', notesResult ? notesResult.message : 'Unexpected response format');
+            console.error(
+              'Failed to load notes:',
+              notesResult ? notesResult.message : 'Unexpected response format'
+            );
             setNotes([]);
           }
         } catch (error) {
@@ -69,7 +80,12 @@ const ContactDetail: React.FC = () => {
             // Direct array response
             setReminders(remindersResult);
           } else {
-            console.error('Failed to load reminders:', remindersResult ? remindersResult.message : 'Unexpected response format');
+            console.error(
+              'Failed to load reminders:',
+              remindersResult
+                ? remindersResult.message
+                : 'Unexpected response format'
+            );
             setReminders([]);
           }
         } catch (error) {
@@ -90,7 +106,7 @@ const ContactDetail: React.FC = () => {
 
   const handleDelete = async () => {
     if (!id) return;
-    
+
     if (window.confirm('Are you sure you want to delete this contact?')) {
       try {
         const result = await window.api.deleteContact(id);
@@ -101,7 +117,10 @@ const ContactDetail: React.FC = () => {
         }
       } catch (error) {
         console.error('Error deleting contact:', error);
-        alert('Error deleting contact: ' + (error instanceof Error ? error.message : 'Unknown error'));
+        alert(
+          'Error deleting contact: ' +
+            (error instanceof Error ? error.message : 'Unknown error')
+        );
       }
     }
   };
@@ -146,39 +165,49 @@ const ContactDetail: React.FC = () => {
 
       <div className="contact-profile">
         <div className="contact-avatar large">
-          {`${contact.first_name || ''} ${contact.last_name || ''}`.trim().substring(0, 2).toUpperCase() || '??'}
+          {`${contact.first_name || ''} ${contact.last_name || ''}`
+            .trim()
+            .substring(0, 2)
+            .toUpperCase() || '??'}
         </div>
         <div className="contact-info">
-          <h1>{`${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'}</h1>
-          {contact.job_title && <p className="job-title">{contact.job_title}</p>}
+          <h1>
+            {`${contact.first_name || ''} ${contact.last_name || ''}`.trim() ||
+              'Unknown Contact'}
+          </h1>
+          {contact.job_title && (
+            <p className="job-title">{contact.job_title}</p>
+          )}
           {contact.company && <p className="company">{contact.company}</p>}
           {contact.email && (
             <p className="contact-email">
-              <strong>Email:</strong> <a href={`mailto:${contact.email}`}>{contact.email}</a>
+              <strong>Email:</strong>{' '}
+              <a href={`mailto:${contact.email}`}>{contact.email}</a>
             </p>
           )}
           {contact.phone && (
             <p className="contact-phone">
-              <strong>Phone:</strong> <a href={`tel:${contact.phone}`}>{contact.phone}</a>
+              <strong>Phone:</strong>{' '}
+              <a href={`tel:${contact.phone}`}>{contact.phone}</a>
             </p>
           )}
         </div>
       </div>
 
       <div className="contact-tabs">
-        <button 
+        <button
           className={`tab-button ${activeTab === 'notes' ? 'active' : ''}`}
           onClick={() => setActiveTab('notes')}
         >
           Notes
         </button>
-        <button 
+        <button
           className={`tab-button ${activeTab === 'reminders' ? 'active' : ''}`}
           onClick={() => setActiveTab('reminders')}
         >
           Reminders
         </button>
-        <button 
+        <button
           className={`tab-button ${activeTab === 'details' ? 'active' : ''}`}
           onClick={() => setActiveTab('details')}
         >
@@ -191,20 +220,26 @@ const ContactDetail: React.FC = () => {
           <div className="notes-tab">
             <div className="section-header">
               <h3>Notes</h3>
-              <Link to={`/contacts/${id}/notes/new`} className="btn btn-primary">
+              <Link
+                to={`/contacts/${id}/notes/new`}
+                className="btn btn-primary"
+              >
                 <FaPlus /> Add Note
               </Link>
             </div>
             {notes.length > 0 ? (
               <div className="notes-list">
-                {notes.map(note => (
+                {notes.map((note) => (
                   <div className="note-card" key={note.id}>
                     <div className="note-header">
                       <span className="note-date">
                         {new Date(note.created_at).toLocaleDateString()}
                       </span>
                       <div className="note-actions">
-                        <Link to={`/contacts/${id}/notes/${note.id}/edit`} className="btn-icon">
+                        <Link
+                          to={`/contacts/${id}/notes/${note.id}/edit`}
+                          className="btn-icon"
+                        >
                           <FaEdit />
                         </Link>
                       </div>
@@ -215,8 +250,14 @@ const ContactDetail: React.FC = () => {
               </div>
             ) : (
               <div className="empty-state">
-                <p>No notes yet. Add your first note to keep track of your interactions.</p>
-                <Link to={`/contacts/${id}/notes/new`} className="btn btn-primary">
+                <p>
+                  No notes yet. Add your first note to keep track of your
+                  interactions.
+                </p>
+                <Link
+                  to={`/contacts/${id}/notes/new`}
+                  className="btn btn-primary"
+                >
                   <FaPlus /> Add Note
                 </Link>
               </div>
@@ -228,39 +269,54 @@ const ContactDetail: React.FC = () => {
           <div className="reminders-tab">
             <div className="section-header">
               <h3>Reminders</h3>
-              <Link to={`/contacts/${id}/reminders/new`} className="btn btn-primary">
+              <Link
+                to={`/contacts/${id}/reminders/new`}
+                className="btn btn-primary"
+              >
                 <FaPlus /> Add Reminder
               </Link>
             </div>
             {reminders.length > 0 ? (
               <div className="reminders-list">
-                {reminders.map(reminder => (
-                  <div 
-                    className={`reminder-card ${new Date(reminder.due_date) < new Date() ? 'overdue' : ''}`} 
+                {reminders.map((reminder) => (
+                  <div
+                    className={`reminder-card ${
+                      new Date(reminder.due_date) < new Date() ? 'overdue' : ''
+                    }`}
                     key={reminder.id}
                   >
                     <div className="reminder-header">
                       <span className="reminder-date">
                         {new Date(reminder.due_date).toLocaleDateString()}
-                        {new Date(reminder.due_date) < new Date() && 
+                        {new Date(reminder.due_date) < new Date() && (
                           <span className="overdue-badge">Overdue</span>
-                        }
+                        )}
                       </span>
                       <div className="reminder-actions">
-                        <Link to={`/contacts/${id}/reminders/${reminder.id}/edit`} className="btn-icon">
+                        <Link
+                          to={`/contacts/${id}/reminders/${reminder.id}/edit`}
+                          className="btn-icon"
+                        >
                           <FaEdit />
                         </Link>
                       </div>
                     </div>
                     <div className="reminder-title">{reminder.title}</div>
-                    <div className="reminder-description">{reminder.description}</div>
+                    <div className="reminder-description">
+                      {reminder.description}
+                    </div>
                   </div>
                 ))}
               </div>
             ) : (
               <div className="empty-state">
-                <p>No reminders set. Add a reminder to never miss a follow-up.</p>
-                <Link to={`/contacts/${id}/reminders/new`} className="btn btn-primary">
+                <p>
+                  No reminders set. Add a reminder to never miss a follow-up.
+                </p>
+                <Link
+                  to={`/contacts/${id}/reminders/new`}
+                  className="btn btn-primary"
+                >
                   <FaPlus /> Add Reminder
                 </Link>
               </div>
@@ -281,7 +337,11 @@ const ContactDetail: React.FC = () => {
               {contact.website && (
                 <div className="detail-item">
                   <span className="detail-label">Website</span>
-                  <a href={contact.website} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={contact.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {contact.website}
                   </a>
                 </div>
@@ -289,7 +349,11 @@ const ContactDetail: React.FC = () => {
               {contact.linkedin && (
                 <div className="detail-item">
                   <span className="detail-label">LinkedIn</span>
-                  <a href={contact.linkedin} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={contact.linkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {contact.linkedin}
                   </a>
                 </div>
@@ -297,7 +361,11 @@ const ContactDetail: React.FC = () => {
               {contact.twitter && (
                 <div className="detail-item">
                   <span className="detail-label">Twitter</span>
-                  <a href={`https://twitter.com/${contact.twitter}`} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={`https://twitter.com/${contact.twitter}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     @{contact.twitter}
                   </a>
                 </div>
@@ -328,4 +396,4 @@ const ContactDetail: React.FC = () => {
   );
 };
 
-export default ContactDetail; 
+export default ContactDetail;

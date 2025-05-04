@@ -24,14 +24,17 @@ export interface Logger {
   warn(message: string, data?: Record<string, any>): void;
   error(message: string | Error, data?: Record<string, any>): void;
   debug(message: string, data?: Record<string, any>): void;
-  
+
   // Asynchronous methods
   infoAsync(message: string, data?: Record<string, any>): Promise<void>;
   warnAsync(message: string, data?: Record<string, any>): Promise<void>;
-  errorAsync(message: string | Error, data?: Record<string, any>): Promise<void>;
+  errorAsync(
+    message: string | Error,
+    data?: Record<string, any>
+  ): Promise<void>;
   debugAsync(message: string, data?: Record<string, any>): Promise<void>;
-  
+
   // Configuration
   setOptions(options: LogOptions): void;
   getOptions(): LogOptions;
-} 
+}

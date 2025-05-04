@@ -35,9 +35,21 @@ class ContactService {
   #db;
 
   #fields = [
-    'id', 'user_id', 'org_id', 'first_name', 'last_name', 'email',
-    'phone', 'company', 'job_title', 'notes', 'linkedin',
-    'twitter', 'website', 'created_at', 'updated_at'
+    'id',
+    'user_id',
+    'org_id',
+    'first_name',
+    'last_name',
+    'email',
+    'phone',
+    'company',
+    'job_title',
+    'notes',
+    'linkedin',
+    'twitter',
+    'website',
+    'created_at',
+    'updated_at',
   ];
 
   constructor(db) {
@@ -50,17 +62,19 @@ class ContactService {
   async initialize() {
     try {
       logger.info('Initializing ContactService');
-      
+
       // Verify the people table exists
       const tableExists = await this.#db.dbGet(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='people'"
       );
-      
+
       if (!tableExists) {
-        logger.error('ContactService initialization failed: people table does not exist');
+        logger.error(
+          'ContactService initialization failed: people table does not exist'
+        );
         throw new Error('People table does not exist in the database');
       }
-      
+
       // Verify entity_tags table exists or create it
       await this.#db.dbRun(`
         CREATE TABLE IF NOT EXISTS entity_tags (
@@ -72,7 +86,7 @@ class ContactService {
           FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE
         )
       `);
-      
+
       // Verify tags table exists or create it
       await this.#db.dbRun(`
         CREATE TABLE IF NOT EXISTS tags (
@@ -82,7 +96,7 @@ class ContactService {
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `);
-      
+
       logger.info('ContactService initialized successfully');
       return true;
     } catch (error: any) {
@@ -109,11 +123,21 @@ class ContactService {
 
       // Filter out fields that don't exist in the people table
       const validFields = [
-        'id', 'first_name', 'last_name', 'email', 'phone', 
-        'job_title', 'linkedin', 'twitter', 'website', 
-        'notes', 'avatar_url', 'created_at', 'updated_at'
+        'id',
+        'first_name',
+        'last_name',
+        'email',
+        'phone',
+        'job_title',
+        'linkedin',
+        'twitter',
+        'website',
+        'notes',
+        'avatar_url',
+        'created_at',
+        'updated_at',
       ];
-      
+
       const contact: ContactData = {
         id,
         first_name: data.first_name || '',
@@ -126,7 +150,7 @@ class ContactService {
         twitter: data.twitter || null,
         website: data.website || null,
         created_at: now,
-        updated_at: now
+        updated_at: now,
       };
 
       // Filter contact to only include valid fields
@@ -138,22 +162,24 @@ class ContactService {
       const placeholders = keys.map(() => '?').join(', ');
       const values = Object.values(filteredContact);
 
-      const sql = `INSERT INTO people (${keys.join(', ')}) VALUES (${placeholders})`;
+      const sql = `INSERT INTO people (${keys.join(
+        ', '
+      )}) VALUES (${placeholders})`;
       await this.#db.dbRun(sql, values);
 
       logger.info(`Created contact: ${id}`);
       const createdContact = await this.getById(id);
-      
+
       return {
         success: true,
-        data: createdContact as Contact
+        data: createdContact as Contact,
       };
     } catch (error: any) {
       logger.error('Error creating contact:', { error });
       return {
         success: false,
         error: error.message,
-        code: 500
+        code: 500,
       };
     }
   }
@@ -163,7 +189,9 @@ class ContactService {
    */
   async getById(id: string): Promise<Contact | null> {
     try {
-      const row = await this.#db.dbGet(`SELECT * FROM people WHERE id = ?`, [id]);
+      const row = await this.#db.dbGet(`SELECT * FROM people WHERE id = ?`, [
+        id,
+      ]);
       return row ? this.#formatContact(row) : null;
     } catch (error: any) {
       logger.error(`Error getting contact by ID ${id}:`, { error });
@@ -174,7 +202,10 @@ class ContactService {
   /**
    * Get all contacts with optional filters
    */
-  async getAll(filters: Record<string, any> = {}, limit = 100): Promise<Contact[]> {
+  async getAll(
+    filters: Record<string, any> = {},
+    limit = 100
+  ): Promise<Contact[]> {
     try {
       let sql = `SELECT * FROM people WHERE 1=1`;
       const params: any[] = [];
@@ -214,7 +245,9 @@ class ContactService {
     try {
       return this.getAll({ org_id: orgId });
     } catch (error: any) {
-      logger.error(`Error getting contacts for organization ${orgId}:`, { error });
+      logger.error(`Error getting contacts for organization ${orgId}:`, {
+        error,
+      });
       throw error;
     }
   }
@@ -236,11 +269,17 @@ class ContactService {
         LIMIT 100
       `;
       const rows = await this.#db.dbAll(sql, [
-        searchQuery, searchQuery, searchQuery, searchQuery, searchQuery
+        searchQuery,
+        searchQuery,
+        searchQuery,
+        searchQuery,
+        searchQuery,
       ]);
       return rows.map(this.#formatContact);
     } catch (error: any) {
-      logger.error(`Error searching contacts with query "${query}":`, { error });
+      logger.error(`Error searching contacts with query "${query}":`, {
+        error,
+      });
       throw error;
     }
   }
@@ -248,23 +287,40 @@ class ContactService {
   /**
    * Update an existing contact
    */
-  async update(id: string, updates: ContactData): Promise<ServiceResult<Contact>> {
+  async update(
+    id: string,
+    updates: ContactData
+  ): Promise<ServiceResult<Contact>> {
     try {
       // Filter out fields that don't exist in the people table
       const validFields = [
-        'id', 'first_name', 'last_name', 'email', 'phone', 
-        'job_title', 'linkedin', 'twitter', 'website', 
-        'notes', 'avatar_url', 'created_at', 'updated_at'
+        'id',
+        'first_name',
+        'last_name',
+        'email',
+        'phone',
+        'job_title',
+        'linkedin',
+        'twitter',
+        'website',
+        'notes',
+        'avatar_url',
+        'created_at',
+        'updated_at',
       ];
-      
+
       // Filter updates to only include valid fields
       const filteredUpdates = Object.fromEntries(
         Object.entries(updates).filter(([key]) => validFields.includes(key))
       );
 
       const fields = Object.keys(filteredUpdates);
-      const setClause = fields.map(f => `${f} = ?`).join(', ');
-      const values = [...Object.values(filteredUpdates), new Date().toISOString(), id];
+      const setClause = fields.map((f) => `${f} = ?`).join(', ');
+      const values = [
+        ...Object.values(filteredUpdates),
+        new Date().toISOString(),
+        id,
+      ];
 
       const sql = `UPDATE people SET ${setClause}, updated_at = ? WHERE id = ?`;
       await this.#db.dbRun(sql, values);
@@ -274,14 +330,14 @@ class ContactService {
 
       return {
         success: true,
-        data: updatedContact as Contact
+        data: updatedContact as Contact,
       };
     } catch (error: any) {
       logger.error('Error updating contact:', { error });
       return {
         success: false,
         error: error.message,
-        code: 500
+        code: 500,
       };
     }
   }
@@ -291,20 +347,22 @@ class ContactService {
    */
   async delete(id: string): Promise<ServiceResult<boolean>> {
     try {
-      const result = await this.#db.dbRun(`DELETE FROM people WHERE id = ?`, [id]);
+      const result = await this.#db.dbRun(`DELETE FROM people WHERE id = ?`, [
+        id,
+      ]);
       const success = result.changes > 0;
       logger.info(`Deleted contact: ${id}, success: ${success}`);
-      
+
       return {
         success: true,
-        data: success
+        data: success,
       };
     } catch (error: any) {
       logger.error(`Error deleting contact ${id}:`, { error });
       return {
         success: false,
         error: error.message,
-        code: 500
+        code: 500,
       };
     }
   }
@@ -312,7 +370,10 @@ class ContactService {
   /**
    * Add a tag to a contact
    */
-  async addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
+  async addTag(
+    contactId: string,
+    tagName: string
+  ): Promise<ServiceResult<boolean>> {
     try {
       // Check if the contact exists
       const contact = await this.getById(contactId);
@@ -320,7 +381,7 @@ class ContactService {
         return {
           success: false,
           error: `Contact with ID ${contactId} not found`,
-          code: 404
+          code: 404,
         };
       }
 
@@ -333,14 +394,14 @@ class ContactService {
       // Check if the tag is already assigned to the contact
       const tagExists = await this.#db.dbGet(
         `SELECT id FROM entity_tags 
-         WHERE entity_id = ? AND entity_type = 'contact' AND tag_id = ?`, 
+         WHERE entity_id = ? AND entity_type = 'contact' AND tag_id = ?`,
         [contactId, tagId]
       );
 
       if (tagExists) {
         return {
           success: true,
-          data: true
+          data: true,
         };
       }
 
@@ -354,14 +415,16 @@ class ContactService {
 
       return {
         success: true,
-        data: true
+        data: true,
       };
     } catch (error: any) {
-      logger.error(`Error adding tag ${tagName} to contact ${contactId}:`, { error });
+      logger.error(`Error adding tag ${tagName} to contact ${contactId}:`, {
+        error,
+      });
       return {
         success: false,
         error: error.message,
-        code: 500
+        code: 500,
       };
     }
   }
@@ -369,7 +432,10 @@ class ContactService {
   /**
    * Remove a tag from a contact
    */
-  async removeTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
+  async removeTag(
+    contactId: string,
+    tagName: string
+  ): Promise<ServiceResult<boolean>> {
     try {
       // Check if the tag exists
       const tagId = await this.#getTagIdByName(tagName);
@@ -377,7 +443,7 @@ class ContactService {
         return {
           success: false,
           error: `Tag ${tagName} not found`,
-          code: 404
+          code: 404,
         };
       }
 
@@ -390,14 +456,16 @@ class ContactService {
 
       return {
         success: true,
-        data: result.changes > 0
+        data: result.changes > 0,
       };
     } catch (error: any) {
-      logger.error(`Error removing tag ${tagName} from contact ${contactId}:`, { error });
+      logger.error(`Error removing tag ${tagName} from contact ${contactId}:`, {
+        error,
+      });
       return {
         success: false,
         error: error.message,
-        code: 500
+        code: 500,
       };
     }
   }
@@ -415,7 +483,7 @@ class ContactService {
         [contactId]
       );
 
-      return rows.map(row => row.name);
+      return rows.map((row) => row.name);
     } catch (error: any) {
       logger.error(`Error getting tags for contact ${contactId}:`, { error });
       throw error;
@@ -425,7 +493,10 @@ class ContactService {
   /**
    * Update the last contacted date for a contact
    */
-  async updateLastContacted(contactId: string, date?: string): Promise<ServiceResult<boolean>> {
+  async updateLastContacted(
+    contactId: string,
+    date?: string
+  ): Promise<ServiceResult<boolean>> {
     try {
       // Check if the contact exists
       const contact = await this.getById(contactId);
@@ -433,7 +504,7 @@ class ContactService {
         return {
           success: false,
           error: `Contact with ID ${contactId} not found`,
-          code: 404
+          code: 404,
         };
       }
 
@@ -448,14 +519,17 @@ class ContactService {
 
       return {
         success: true,
-        data: true
+        data: true,
       };
     } catch (error: any) {
-      logger.error(`Error updating last contacted date for contact ${contactId}:`, { error });
+      logger.error(
+        `Error updating last contacted date for contact ${contactId}:`,
+        { error }
+      );
       return {
         success: false,
         error: error.message,
-        code: 500
+        code: 500,
       };
     }
   }
@@ -542,7 +616,7 @@ class ContactService {
       website: row.website,
       last_contacted: row.last_contacted,
       created_at: row.created_at,
-      updated_at: row.updated_at
+      updated_at: row.updated_at,
     } as Contact;
   }
 
@@ -550,10 +624,9 @@ class ContactService {
    * Get a tag ID by its name
    */
   async #getTagIdByName(tagName: string): Promise<string | null> {
-    const tag = await this.#db.dbGet(
-      `SELECT id FROM tags WHERE name = ?`,
-      [tagName]
-    );
+    const tag = await this.#db.dbGet(`SELECT id FROM tags WHERE name = ?`, [
+      tagName,
+    ]);
     return tag ? tag.id : null;
   }
 

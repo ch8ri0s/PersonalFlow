@@ -7,4 +7,4 @@ export const preloadConfig = electronViteConfig.preload;
 export const rendererConfig = electronViteConfig.renderer;
 
 // Export the default config (needed for Vite CLI)
-export default electronViteConfig.renderer; 
+export default electronViteConfig.renderer;

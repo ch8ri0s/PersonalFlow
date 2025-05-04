@@ -115,7 +115,9 @@
   color: var(--text-color);
 }
 
-.job-title, .company, .email {
+.job-title,
+.company,
+.email {
   margin: 0.25rem 0;
   font-size: 0.85rem;
   color: var(--text-muted);
@@ -150,18 +152,18 @@
   .contacts-grid {
     grid-template-columns: 1fr;
   }
-  
+
   .section-header {
     flex-direction: column;
     align-items: flex-start;
   }
-  
+
   .header-actions {
     margin-top: 1rem;
     width: 100%;
   }
-  
+
   .search-container {
     width: 100%;
   }
-} 
+}

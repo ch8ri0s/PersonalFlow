@@ -1,5 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { FaSearch, FaSort, FaSortUp, FaSortDown, FaEdit, FaTrash } from 'react-icons/fa';
+import {
+  FaSearch,
+  FaSort,
+  FaSortUp,
+  FaSortDown,
+  FaEdit,
+  FaTrash,
+} from 'react-icons/fa';
 import './OrganizationList.css';
 import { Organization, OrganizationListProps } from '../types';
 
@@ -8,28 +15,31 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
   onSelect,
   onEdit,
   onDelete,
-  isLoading = false
+  isLoading = false,
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [sortBy, setSortBy] = useState<string>('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [filteredOrgs, setFilteredOrgs] = useState<Organization[]>(organizations);
+  const [filteredOrgs, setFilteredOrgs] =
+    useState<Organization[]>(organizations);
 
   useEffect(() => {
-    const filtered = organizations.filter(org => {
+    const filtered = organizations.filter((org) => {
       const searchLower = searchTerm.toLowerCase();
       return (
         org.name.toLowerCase().includes(searchLower) ||
         (org.industry?.toLowerCase() || '').includes(searchLower) ||
         (org.location?.toLowerCase() || '').includes(searchLower) ||
-        org.tags?.some(tag => tag.toLowerCase().includes(searchLower))
+        org.tags?.some((tag) => tag.toLowerCase().includes(searchLower))
       );
     });
 
     const sorted = [...filtered].sort((a, b) => {
-      let aValue: string | number = a[sortBy as keyof Organization] as string || '';
-      let bValue: string | number = b[sortBy as keyof Organization] as string || '';
-      
+      let aValue: string | number =
+        (a[sortBy as keyof Organization] as string) || '';
+      let bValue: string | number =
+        (b[sortBy as keyof Organization] as string) || '';
+
       if (sortBy === 'size') {
         // Convert size ranges to numbers for sorting
         const sizeToNumber = (size: string): number => {
@@ -39,7 +49,7 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
             '51-200': 3,
             '201-500': 4,
             '501-1000': 5,
-            '1001+': 6
+            '1001+': 6,
           };
           return ranges[size] || 0;
         };
@@ -115,11 +125,13 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
 
       {filteredOrgs.length === 0 ? (
         <div className="no-results">
-          {searchTerm ? 'No organizations match your search' : 'No organizations found'}
+          {searchTerm
+            ? 'No organizations match your search'
+            : 'No organizations found'}
         </div>
       ) : (
         <div className="organizations-grid">
-          {filteredOrgs.map(org => (
+          {filteredOrgs.map((org) => (
             <div
               key={org.id}
               className="organization-card"
@@ -141,7 +153,11 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
                     className="delete-button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm('Are you sure you want to delete this organization?')) {
+                      if (
+                        window.confirm(
+                          'Are you sure you want to delete this organization?'
+                        )
+                      ) {
                         onDelete(org.id);
                       }
                     }}
@@ -150,7 +166,7 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
                   </button>
                 </div>
               </div>
-              
+
               <div className="org-details">
                 {org.industry && (
                   <div className="detail-item">
@@ -174,8 +190,10 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
 
               {org.tags && org.tags.length > 0 && (
                 <div className="org-tags">
-                  {org.tags.map(tag => (
-                    <span key={tag} className="tag">{tag}</span>
+                  {org.tags.map((tag) => (
+                    <span key={tag} className="tag">
+                      {tag}
+                    </span>
                   ))}
                 </div>
               )}
@@ -187,4 +205,4 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
   );
 };
 
-export default OrganizationList; 
+export default OrganizationList;

@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FaEdit, FaTrash, FaLinkedin, FaGlobe, FaEnvelope } from 'react-icons/fa';
+import {
+  FaEdit,
+  FaTrash,
+  FaLinkedin,
+  FaGlobe,
+  FaEnvelope,
+} from 'react-icons/fa';
 import '../styles/OrganizationDetail.css';
 import { Organization, Contact, OrganizationDetailProps } from '../types';
 
@@ -11,7 +17,7 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
   onDelete,
   onEnrichFromLinkedIn,
   isLoading = false,
-  isEnriching = false
+  isEnriching = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'details' | 'contacts'>('details');
 
@@ -71,7 +77,11 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
           {organization.website && (
             <div className="detail-item">
               <span className="label">Website</span>
-              <a href={organization.website} target="_blank" rel="noopener noreferrer">
+              <a
+                href={organization.website}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {organization.website}
               </a>
             </div>
@@ -79,7 +89,11 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
           {organization.linkedinUrl && (
             <div className="detail-item">
               <span className="label">LinkedIn</span>
-              <a href={organization.linkedinUrl} target="_blank" rel="noopener noreferrer">
+              <a
+                href={organization.linkedinUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Company Page
               </a>
             </div>
@@ -92,7 +106,9 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
           <h3>Tags</h3>
           <div className="tags-list">
             {organization.tags.map((tag: string) => (
-              <span key={tag} className="tag">{tag}</span>
+              <span key={tag} className="tag">
+                {tag}
+              </span>
             ))}
           </div>
         </div>
@@ -104,23 +120,35 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
     <div className="contacts-tab">
       <h3>Associated Contacts</h3>
       {contacts.length === 0 ? (
-        <p className="no-contacts">No contacts associated with this organization</p>
+        <p className="no-contacts">
+          No contacts associated with this organization
+        </p>
       ) : (
         <div className="contacts-list">
           {contacts.map((contact: Contact) => (
             <div key={contact.id} className="contact-card">
               <div className="contact-info">
-                <h4>{`${contact.first_name || ''} ${contact.last_name || ''}`}</h4>
-                {contact.job_title && <p className="title">{contact.job_title}</p>}
+                <h4>{`${contact.first_name || ''} ${
+                  contact.last_name || ''
+                }`}</h4>
+                {contact.job_title && (
+                  <p className="title">{contact.job_title}</p>
+                )}
               </div>
               <div className="contact-details">
                 {contact.email && (
-                  <a href={`mailto:${contact.email}`} className="contact-link email">
+                  <a
+                    href={`mailto:${contact.email}`}
+                    className="contact-link email"
+                  >
                     {contact.email}
                   </a>
                 )}
                 {contact.phone && (
-                  <a href={`tel:${contact.phone}`} className="contact-link phone">
+                  <a
+                    href={`tel:${contact.phone}`}
+                    className="contact-link phone"
+                  >
                     {contact.phone}
                   </a>
                 )}
@@ -140,7 +168,9 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
           <button
             className="enrich-button"
             onClick={handleEnrichClick}
-            disabled={isEnriching || !organization.linkedinUrl || !onEnrichFromLinkedIn}
+            disabled={
+              isEnriching || !organization.linkedinUrl || !onEnrichFromLinkedIn
+            }
           >
             {isEnriching ? 'Enriching...' : 'Enrich from LinkedIn'}
           </button>
@@ -156,7 +186,11 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
             <button
               className="delete-button"
               onClick={() => {
-                if (window.confirm('Are you sure you want to delete this organization?')) {
+                if (
+                  window.confirm(
+                    'Are you sure you want to delete this organization?'
+                  )
+                ) {
                   onDelete(organization.id);
                 }
               }}
@@ -189,4 +223,4 @@ const OrganizationDetail: React.FC<OrganizationDetailProps> = ({
   );
 };
 
-export default OrganizationDetail; 
+export default OrganizationDetail;

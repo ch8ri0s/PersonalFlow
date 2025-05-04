@@ -118,7 +118,7 @@ export const TABLES: TableDefinitions = {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `,
-  
+
   // People-Companies (Employment)
   people_companies: `
     CREATE TABLE IF NOT EXISTS people_companies (
@@ -209,7 +209,7 @@ export const TABLES: TableDefinitions = {
       device_id TEXT NOT NULL,
       timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
     )
-  `
+  `,
 };
 
 // Indexes for performance
@@ -232,7 +232,7 @@ export const INDEXES: string[] = [
   // For fast LinkedIn-based lookups/enrichments
   'CREATE INDEX IF NOT EXISTS idx_companies_linkedin ON companies(linkedin)',
 
-  'CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)'
+  'CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)',
 ];
 
 // Views for common queries
@@ -290,7 +290,7 @@ export const VIEWS: ViewDefinitions = {
     WHERE d.status = 'active'
     GROUP BY d.id
   `,
-  
+
   company_contacts: `
     CREATE VIEW IF NOT EXISTS company_contacts AS
     SELECT c.*,
@@ -302,7 +302,7 @@ export const VIEWS: ViewDefinitions = {
     LEFT JOIN tags t ON et.tag_id = t.id
     GROUP BY c.id
   `,
-  
+
   person_timeline: `
     CREATE VIEW IF NOT EXISTS person_timeline AS
     SELECT p.id as person_id,
@@ -334,5 +334,5 @@ export const VIEWS: ViewDefinitions = {
     JOIN people_companies pc ON c.id = pc.company_id
     JOIN people p ON pc.person_id = p.id
     ORDER BY p.last_name, p.first_name
-  `
-}; 
+  `,
+};

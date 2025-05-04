@@ -25,19 +25,33 @@ interface ApplicationPaths {
  */
 export const paths: ApplicationPaths = {
   userDataPath: app.getPath('userData'),
-  get dbPath() { return join(this.userDataPath, 'database.db'); },
-  get encryptionKeyPath() { return join(this.userDataPath, 'encryption.key'); },
-  get modelsCachePath() { return join(this.userDataPath, 'models'); },
-  get exportsPath() { return join(this.userDataPath, 'exports'); },
-  get backupsPath() { return join(this.userDataPath, 'backups'); },
-  get logsPath() { return join(this.userDataPath, 'logs'); }
+  get dbPath() {
+    return join(this.userDataPath, 'database.db');
+  },
+  get encryptionKeyPath() {
+    return join(this.userDataPath, 'encryption.key');
+  },
+  get modelsCachePath() {
+    return join(this.userDataPath, 'models');
+  },
+  get exportsPath() {
+    return join(this.userDataPath, 'exports');
+  },
+  get backupsPath() {
+    return join(this.userDataPath, 'backups');
+  },
+  get logsPath() {
+    return join(this.userDataPath, 'logs');
+  },
 };
 
 /**
  * Setup development environment if needed
  */
 export async function setupDevelopmentEnvironment(): Promise<void> {
-  const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+  const isDev =
+    process.env.NODE_ENV !== 'production' ||
+    process.env.ELECTRON_DEV === 'true';
   if (!isDev) return;
 
   logger.info('Setting up development environment...');
@@ -45,13 +59,14 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
     // Use dynamic import for electron-reload
     const electronReload = await import('electron-reload');
     // Use the current directory for CommonJS compatibility
-    const __dirname = process.env.NODE_ENV === 'development' 
-      ? process.cwd()
-      : path.resolve(path.dirname(''));
-      
+    const __dirname =
+      process.env.NODE_ENV === 'development'
+        ? process.cwd()
+        : path.resolve(path.dirname(''));
+
     electronReload.default(__dirname, {
       electron: join(__dirname, '..', '..', 'node_modules', '.bin', 'electron'),
-      hardResetMethod: 'exit'
+      hardResetMethod: 'exit',
     });
     logger.info('Development hot reload enabled');
   } catch (err: any) {
@@ -71,7 +86,7 @@ export function ensureDirectories(): boolean {
       paths.modelsCachePath,
       paths.exportsPath,
       paths.backupsPath,
-      paths.logsPath
+      paths.logsPath,
     ];
 
     // Create directories if they don't exist
@@ -85,7 +100,10 @@ export function ensureDirectories(): boolean {
     // Check sensitive file permissions
     const sensitiveFiles = [
       { path: paths.dbPath, exists: fs.existsSync(paths.dbPath) },
-      { path: paths.encryptionKeyPath, exists: fs.existsSync(paths.encryptionKeyPath) }
+      {
+        path: paths.encryptionKeyPath,
+        exists: fs.existsSync(paths.encryptionKeyPath),
+      },
     ];
 
     for (const file of sensitiveFiles) {
@@ -94,12 +112,16 @@ export function ensureDirectories(): boolean {
           // Check permissions
           fs.accessSync(file.path, fs.constants.R_OK | fs.constants.W_OK);
         } catch (error) {
-          logger.warn(`File ${file.path} has incorrect permissions, attempting to fix`);
+          logger.warn(
+            `File ${file.path} has incorrect permissions, attempting to fix`
+          );
           try {
             fs.chmodSync(file.path, 0o600); // Secure permissions - user read/write only
             logger.info(`Successfully fixed permissions for ${file.path}`);
           } catch (chmodError: any) {
-            logger.error(`Failed to fix permissions for ${file.path}: ${chmodError.message}`);
+            logger.error(
+              `Failed to fix permissions for ${file.path}: ${chmodError.message}`
+            );
             return false;
           }
         }
@@ -120,11 +142,17 @@ export function ensureDirectories(): boolean {
  * @param {number} percent - The progress percentage (0-100)
  * @param {string} message - The progress message
  */
-export function sendProgressUpdate(channel: string, percent: number, message: string): void {
-  const mainWindow = BrowserWindow.getAllWindows().find(w => !w.isDestroyed());
-  
+export function sendProgressUpdate(
+  channel: string,
+  percent: number,
+  message: string
+): void {
+  const mainWindow = BrowserWindow.getAllWindows().find(
+    (w) => !w.isDestroyed()
+  );
+
   if (mainWindow && mainWindow.webContents) {
     mainWindow.webContents.send(channel, percent, message);
     logger.debug(`Progress update sent: [${channel}] ${percent}% - ${message}`);
   }
-} 
+}

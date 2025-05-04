@@ -4,20 +4,36 @@
  */
 import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
 import path from 'path';
-import { createWindow, ensureWindow, showErrorDialog, getMainWindow, closeAllWindows, loadMainWindowContent } from './electron/windowManager';
-import { setupDevelopmentEnvironment, ensureDirectories, sendProgressUpdate } from './electron/appSetup';
-import { initializeServices, shutdownServices, getServices } from './electron/serviceManager';
+import {
+  createWindow,
+  ensureWindow,
+  showErrorDialog,
+  getMainWindow,
+  closeAllWindows,
+  loadMainWindowContent,
+} from './electron/windowManager';
+import {
+  setupDevelopmentEnvironment,
+  ensureDirectories,
+  sendProgressUpdate,
+} from './electron/appSetup';
+import {
+  initializeServices,
+  shutdownServices,
+  getServices,
+} from './electron/serviceManager';
 import { registerAllHandlers } from './electron/handlers/indexHandlers';
 import { logger } from './utils/logger';
 import { Services } from './types/serviceManager';
 
-const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+const isDev =
+  process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
 
 // Export necessary functions for testing
 export const testExports = {
   getServices,
   initializeServices,
-  shutdownServices
+  shutdownServices,
 };
 
 // Set up error handlers for better debugging and stability
@@ -45,7 +61,7 @@ app.whenReady().then(async () => {
       await setupDevelopmentEnvironment();
       logger.info('Development environment setup complete');
     }
-    
+
     // Ensure required directories exist and have correct permissions
     const directoriesReady = await ensureDirectories();
     if (!directoriesReady) {
@@ -64,24 +80,29 @@ app.whenReady().then(async () => {
         logger.info('initializeServices call completed successfully.');
       }
     } catch (serviceError: any) {
-      logger.error('*** IMMEDIATE ERROR DURING initializeServices ***:', serviceError);
+      logger.error(
+        '*** IMMEDIATE ERROR DURING initializeServices ***:',
+        serviceError
+      );
       // Re-throw the error to be caught by the outer handler, or handle directly
       throw new Error(`Service initialization failed: ${serviceError.message}`);
     }
-    
+
     if (!servicesInitialized) {
       throw new Error('Failed to initialize services');
     }
-    
+
     // Get initialized services
     const services = getServices();
-    const availableServices = Object.keys(services).filter(key => services[key as keyof Services]);
+    const availableServices = Object.keys(services).filter(
+      (key) => services[key as keyof Services]
+    );
     logger.info('Available services: ' + availableServices.join(', '));
-        
+
     if (availableServices.length === 0) {
       throw new Error('No services available after initialization');
     }
-    
+
     // Create the main application window AFTER services are ready
     mainWindow = createWindow();
     if (!mainWindow) {
@@ -91,15 +112,19 @@ app.whenReady().then(async () => {
 
     // Set up IPC handlers AFTER the window exists
     logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(ipcMain, services as any, mainWindow); 
+    const handlersRegistered = await registerAllHandlers(
+      ipcMain,
+      services as any,
+      mainWindow
+    );
     if (!handlersRegistered) {
       throw new Error('Failed to register IPC handlers');
     }
-    
+
     // Log registered handlers for debugging
     const registeredHandlers = ipcMain.eventNames();
-    logger.info('Registered IPC handlers: ' + registeredHandlers.join(', ')); 
-    
+    logger.info('Registered IPC handlers: ' + registeredHandlers.join(', '));
+
     // Only load content in dev mode here, as production loading is handled in createWindow()
     if (isDev) {
       // Load the content AFTER handlers are registered
@@ -107,20 +132,23 @@ app.whenReady().then(async () => {
       await loadMainWindowContent(mainWindow);
       logger.info('Main window content loaded.');
     }
-    
+
     logger.info('Application initialization completed successfully');
   } catch (error: any) {
     logger.error('Critical error during app initialization:', error);
     showErrorDialog(
-      'Critical Error', 
+      'Critical Error',
       `A critical error occurred during application startup: ${error.message}\n\nThe application may not function correctly.`
     );
-    
+
     // Try to clean up any partially initialized services
     try {
       await shutdownServices();
     } catch (shutdownError: any) {
-      logger.error('Error during service shutdown after initialization failure:', shutdownError);
+      logger.error(
+        'Error during service shutdown after initialization failure:',
+        shutdownError
+      );
     }
   }
 });
@@ -151,4 +179,4 @@ app.on('window-all-closed', () => {
 app.on('before-quit', async (event) => {
   logger.info('Application shutting down...');
   await shutdownServices();
-}); 
+});

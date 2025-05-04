@@ -8,11 +8,18 @@ import { logger } from '../utils/logger';
 import { app } from 'electron';
 import { DatabaseService as DatabaseServiceInterface } from '../types/services';
 import sqlite3 from 'better-sqlite3';
-import { createMigrator, createMigrationFile } from '../database/migrationConfig';
+import {
+  createMigrator,
+  createMigrationFile,
+} from '../database/migrationConfig';
 import { Umzug } from 'umzug';
 
 const ENCRYPTION_KEY_LENGTH = 32;
-type DatabaseConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
+type DatabaseConnectionState =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'error';
 
 /**
  * Helper to determine directory from current module
@@ -115,7 +122,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
       this._loadEncryptionKey();
       this._connect();
       this._initializeSchema();
-      
+
       if (this.db) {
         this.migrator = createMigrator(this.db);
         logger.info('Migration system initialized');
@@ -127,7 +134,9 @@ export default class DatabaseService implements DatabaseServiceInterface {
       return true;
     } catch (error: any) {
       this.connectionState = 'error';
-      logger.error('DatabaseService failed to initialize.', { error: error.message });
+      logger.error('DatabaseService failed to initialize.', {
+        error: error.message,
+      });
       throw error;
     } finally {
       this.initializing = false;
@@ -150,7 +159,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
         appInstance = app;
       } catch {
         appInstance = {
-          getPath: () => join(dbServiceDirPath, '..', '..', 'data')
+          getPath: () => join(dbServiceDirPath, '..', '..', 'data'),
         } as unknown as Electron.App;
       }
     }
@@ -188,7 +197,8 @@ export default class DatabaseService implements DatabaseServiceInterface {
     const keyFile = this.keyPath!;
     if (fs.existsSync(keyFile)) {
       const key = fs.readFileSync(keyFile);
-      if (key.length !== ENCRYPTION_KEY_LENGTH) throw new Error('Invalid encryption key');
+      if (key.length !== ENCRYPTION_KEY_LENGTH)
+        throw new Error('Invalid encryption key');
       this.encryptionKey = key;
     } else {
       const key = crypto.randomBytes(ENCRYPTION_KEY_LENGTH);
@@ -205,7 +215,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
 
     const options: sqlite3.Options = {
       verbose: process.env.NODE_ENV === 'development' ? console.log : undefined,
-      timeout: 10000
+      timeout: 10000,
     };
 
     this.db = new Database(this.dbPath, options);
@@ -220,14 +230,20 @@ export default class DatabaseService implements DatabaseServiceInterface {
     if (!this.db) throw new Error('DB not open');
 
     const tx = this.db.transaction(() => {
-      this.db!.exec(`CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT)`);
+      this.db!.exec(
+        `CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT)`
+      );
 
-      const currentVersion = this.db!.prepare(`SELECT value FROM schema_meta WHERE key = 'schema_version'`).get()?.value;
+      const currentVersion = this.db!.prepare(
+        `SELECT value FROM schema_meta WHERE key = 'schema_version'`
+      ).get()?.value;
       if (currentVersion !== SCHEMA_VERSION) {
-        Object.values(TABLES).forEach(sql => this.db!.exec(sql));
-        Object.values(INDEXES).forEach(sql => this.db!.exec(sql));
-        Object.values(VIEWS).forEach(sql => this.db!.exec(sql));
-        this.db!.prepare(`INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`).run('schema_version', SCHEMA_VERSION);
+        Object.values(TABLES).forEach((sql) => this.db!.exec(sql));
+        Object.values(INDEXES).forEach((sql) => this.db!.exec(sql));
+        Object.values(VIEWS).forEach((sql) => this.db!.exec(sql));
+        this.db!.prepare(
+          `INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`
+        ).run('schema_version', SCHEMA_VERSION);
       }
     });
 
@@ -304,13 +320,17 @@ export default class DatabaseService implements DatabaseServiceInterface {
   insert(table: string, data: Record<string, any>): string {
     const keys = Object.keys(data);
     const placeholders = keys.map(() => '?').join(', ');
-    const sql = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`;
+    const sql = `INSERT INTO ${table} (${keys.join(
+      ', '
+    )}) VALUES (${placeholders})`;
     const result = this.dbRun(sql, Object.values(data));
     return result.lastInsertRowid?.toString() || '';
   }
 
   update(table: string, id: string, data: Record<string, any>): boolean {
-    const setClause = Object.keys(data).map(k => `${k} = ?`).join(', ');
+    const setClause = Object.keys(data)
+      .map((k) => `${k} = ?`)
+      .join(', ');
     const values = [...Object.values(data), id];
     const sql = `UPDATE ${table} SET ${setClause} WHERE id = ?`;
     return this.dbRun(sql, values).changes > 0;
@@ -361,16 +381,16 @@ export default class DatabaseService implements DatabaseServiceInterface {
     if (!this.migrator) {
       throw new Error('Migrator not initialized');
     }
-    
+
     try {
       logger.info('Running pending migrations...');
       const migrations = await this.migrator.up();
-      
+
       if (migrations.length === 0) {
         logger.info('No pending migrations to run');
       } else {
         logger.info(`Successfully ran ${migrations.length} migrations`);
-        migrations.forEach(migration => {
+        migrations.forEach((migration) => {
           logger.info(`Ran migration: ${migration.name}`);
         });
       }
@@ -387,7 +407,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
     if (!this.migrator) {
       throw new Error('Migrator not initialized');
     }
-    
+
     try {
       logger.info('Reverting last migration...');
       const result = await this.migrator.down();
@@ -404,7 +424,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
 
   /**
    * Creates a new migration file
-   * 
+   *
    * @param name The descriptive name of the migration
    * @returns The path to the created migration file
    */
@@ -419,10 +439,10 @@ export default class DatabaseService implements DatabaseServiceInterface {
     if (!this.migrator) {
       throw new Error('Migrator not initialized');
     }
-    
+
     try {
       const pending = await this.migrator.pending();
-      return pending.map(migration => migration.name);
+      return pending.map((migration) => migration.name);
     } catch (error) {
       logger.error('Failed to get pending migrations', error);
       throw error;
@@ -436,7 +456,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
     if (!this.migrator) {
       throw new Error('Migrator not initialized');
     }
-    
+
     try {
       return await this.migrator.executed();
     } catch (error) {

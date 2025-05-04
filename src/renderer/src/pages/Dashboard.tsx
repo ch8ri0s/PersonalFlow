@@ -22,7 +22,7 @@ const Dashboard: React.FC = () => {
   const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalContacts: 0,
     totalOrganizations: 0,
-    pendingReminders: 0
+    pendingReminders: 0,
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -33,47 +33,59 @@ const Dashboard: React.FC = () => {
         // Load recent contacts - Fetch all and slice
         const contactsResponse = await window.api.getContacts();
         let contacts = [];
-        
+
         // Handle both response formats: {success, data} and direct array
         if (Array.isArray(contactsResponse)) {
           // Direct array returned
           contacts = contactsResponse;
-        } else if (contactsResponse?.data && Array.isArray(contactsResponse.data)) {
+        } else if (
+          contactsResponse?.data &&
+          Array.isArray(contactsResponse.data)
+        ) {
           // {success, data} format
           contacts = contactsResponse.data;
         } else {
-          console.error('Failed to load contacts: Unexpected response format', contactsResponse);
+          console.error(
+            'Failed to load contacts: Unexpected response format',
+            contactsResponse
+          );
         }
-        
+
         // Set recent contacts (top 5)
         setRecentContacts(contacts.slice(0, 5));
-        
+
         // Get metrics - total contacts count
         const totalContacts = contacts.length;
-        
+
         // Load upcoming reminders
         const remindersResponse = await window.api.getUpcomingReminders();
         let reminders = [];
-        
+
         // Handle both response formats: {success, data} and direct array
         if (Array.isArray(remindersResponse)) {
           // Direct array returned
           reminders = remindersResponse;
-        } else if (remindersResponse?.success && Array.isArray(remindersResponse.data)) {
+        } else if (
+          remindersResponse?.success &&
+          Array.isArray(remindersResponse.data)
+        ) {
           // {success, data} format
           reminders = remindersResponse.data;
         } else {
-          console.error('Failed to load reminders: Unexpected response format', remindersResponse);
+          console.error(
+            'Failed to load reminders: Unexpected response format',
+            remindersResponse
+          );
         }
-        
+
         // Set upcoming reminders
         setUpcomingReminders(reminders);
-        
+
         // Fetch organizations
         const orgsResponse = await window.api.getOrganizations();
         let organizations = [];
         let totalOrganizations = 0;
-        
+
         // Handle both response formats: {success, data} and direct array
         if (Array.isArray(orgsResponse)) {
           // Direct array returned
@@ -84,14 +96,17 @@ const Dashboard: React.FC = () => {
           organizations = orgsResponse.data;
           totalOrganizations = orgsResponse.data.length;
         } else {
-          console.error('Failed to load organizations: Unexpected response format', orgsResponse);
+          console.error(
+            'Failed to load organizations: Unexpected response format',
+            orgsResponse
+          );
         }
-        
+
         // Set all metrics
         setMetrics({
           totalContacts,
           totalOrganizations,
-          pendingReminders: reminders.length
+          pendingReminders: reminders.length,
         });
       } catch (error) {
         console.error('Error loading dashboard data:', error);
@@ -100,13 +115,13 @@ const Dashboard: React.FC = () => {
         setMetrics({
           totalContacts: 0,
           totalOrganizations: 0,
-          pendingReminders: 0
+          pendingReminders: 0,
         });
       } finally {
         setIsLoading(false);
       }
     };
-    
+
     loadDashboardData();
   }, []);
 
@@ -115,7 +130,7 @@ const Dashboard: React.FC = () => {
       <div className="section-header">
         <h2>Dashboard</h2>
       </div>
-      
+
       {isLoading ? (
         <div className="loading-indicator">
           <p>Loading dashboard data...</p>
@@ -132,7 +147,7 @@ const Dashboard: React.FC = () => {
                 <p>Total Contacts</p>
               </div>
             </div>
-            
+
             <div className="metric-card">
               <div className="metric-icon">
                 <FaBuilding />
@@ -142,7 +157,7 @@ const Dashboard: React.FC = () => {
                 <p>Organizations</p>
               </div>
             </div>
-            
+
             <div className="metric-card">
               <div className="metric-icon">
                 <FaBell />
@@ -153,23 +168,27 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
           </div>
-          
+
           <div className="dashboard-sections">
             <div className="dashboard-section">
               <div className="card">
                 <div className="card-header">
                   <h3>Recent Contacts</h3>
-                  <Link to="/contacts" className="btn btn-outline">View All</Link>
+                  <Link to="/contacts" className="btn btn-outline">
+                    View All
+                  </Link>
                 </div>
-                
+
                 <div className="contacts-list">
                   {recentContacts.length > 0 ? (
-                    recentContacts.map(contact => {
-                      const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+                    recentContacts.map((contact) => {
+                      const fullName = `${contact.first_name || ''} ${
+                        contact.last_name || ''
+                      }`.trim();
                       return (
-                        <Link 
-                          to={`/contacts/${contact.id}`} 
-                          className="contact-item" 
+                        <Link
+                          to={`/contacts/${contact.id}`}
+                          className="contact-item"
                           key={contact.id}
                         >
                           <div className="contact-avatar">
@@ -188,24 +207,28 @@ const Dashboard: React.FC = () => {
                 </div>
               </div>
             </div>
-            
+
             <div className="dashboard-section">
               <div className="card">
                 <div className="card-header">
                   <h3>Upcoming Reminders</h3>
-                  <Link to="/reminders" className="btn btn-outline">View All</Link>
+                  <Link to="/reminders" className="btn btn-outline">
+                    View All
+                  </Link>
                 </div>
-                
+
                 <div className="reminders-list">
                   {upcomingReminders.length > 0 ? (
-                    upcomingReminders.map(reminder => (
+                    upcomingReminders.map((reminder) => (
                       <div className="reminder-item" key={reminder.id}>
                         <div className="reminder-icon">
                           <FaEnvelope />
                         </div>
                         <div className="reminder-info">
                           <h4>{reminder.title}</h4>
-                          <p>{new Date(reminder.due_date).toLocaleDateString()}</p>
+                          <p>
+                            {new Date(reminder.due_date).toLocaleDateString()}
+                          </p>
                         </div>
                       </div>
                     ))
@@ -222,4 +245,4 @@ const Dashboard: React.FC = () => {
   );
 };
 
-export default Dashboard; 
+export default Dashboard;

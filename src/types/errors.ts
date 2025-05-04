@@ -45,4 +45,4 @@ export interface AuthenticationErrorDetails extends ErrorDetails {
   userId?: string;
   operation?: string;
   requiredPermissions?: string[];
-} 
+}

@@ -1,12 +1,12 @@
 import React, { FC } from 'react';
 import { Link } from 'react-router-dom';
-import { 
-  FaTachometerAlt, 
-  FaAddressBook, 
-  FaBuilding, 
-  FaBell, 
+import {
+  FaTachometerAlt,
+  FaAddressBook,
+  FaBuilding,
+  FaBell,
   FaCog,
-  FaChartBar
+  FaChartBar,
 } from 'react-icons/fa';
 import '../styles/Sidebar.css';
 import { SidebarProps } from '../types';
@@ -18,18 +18,20 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath }) => {
     { path: '/organizations', label: 'Organizations', icon: <FaBuilding /> },
     { path: '/reminders', label: 'Reminders', icon: <FaBell /> },
     { path: '/reports', label: 'Reports', icon: <FaChartBar /> },
-    { path: '/settings', label: 'Settings', icon: <FaCog /> }
+    { path: '/settings', label: 'Settings', icon: <FaCog /> },
   ];
-  
+
   return (
     <div className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       <nav className="sidebar-nav">
         <ul>
-          {navItems.map(item => (
+          {navItems.map((item) => (
             <li key={item.path}>
               <Link
                 to={item.path}
-                className={`nav-link ${currentPath.startsWith(item.path) ? 'active' : ''}`}
+                className={`nav-link ${
+                  currentPath.startsWith(item.path) ? 'active' : ''
+                }`}
                 title={collapsed ? item.label : ''}
               >
                 <span className="nav-icon">{item.icon}</span>
@@ -43,4 +45,4 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath }) => {
   );
 };
 
-export default Sidebar; 
+export default Sidebar;

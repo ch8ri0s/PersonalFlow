@@ -21,7 +21,7 @@ jest.mock('electron', () => ({
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: jest.fn().mockImplementation(query => ({
+  value: jest.fn().mockImplementation((query) => ({
     matches: false,
     media: query,
     onchange: null,
@@ -53,21 +53,21 @@ global.mockIpcRenderer = {
   on: jest.fn(),
   send: jest.fn(),
   invoke: jest.fn(),
-  removeListener: jest.fn()
+  removeListener: jest.fn(),
 };
 
 global.mockIpcMain = {
   on: jest.fn(),
   handle: jest.fn(),
-  removeHandler: jest.fn()
+  removeHandler: jest.fn(),
 };
 
 jest.mock('electron', () => ({
   ipcRenderer: global.mockIpcRenderer,
-  ipcMain: global.mockIpcMain
+  ipcMain: global.mockIpcMain,
 }));
 
 // Reset all mocks before each test
 beforeEach(() => {
   jest.clearAllMocks();
-}); 
+});

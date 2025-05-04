@@ -46,8 +46,8 @@ MetricsPanel.propTypes = {
   metrics: PropTypes.shape({
     totalContacts: PropTypes.number.isRequired,
     totalOrganizations: PropTypes.number.isRequired,
-    pendingReminders: PropTypes.number.isRequired
-  }).isRequired
+    pendingReminders: PropTypes.number.isRequired,
+  }).isRequired,
 };
 
-export default MetricsPanel; 
+export default MetricsPanel;

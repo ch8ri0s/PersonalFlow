@@ -1,11 +1,11 @@
-import { 
-  DatabaseService, 
-  SettingsService, 
-  ContactService, 
-  AIService, 
-  SyncService, 
-  UserService, 
-  OrganizationService 
+import {
+  DatabaseService,
+  SettingsService,
+  ContactService,
+  AIService,
+  SyncService,
+  UserService,
+  OrganizationService,
 } from './services';
 
 /**
@@ -42,4 +42,4 @@ export interface ServiceInitResult {
   success: boolean;
   message: string;
   service?: string;
-} 
+}

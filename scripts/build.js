@@ -13,13 +13,13 @@ if (!fs.existsSync(scriptsDir)) {
   try {
     // Ensure we're in production mode
     process.env.NODE_ENV = 'production';
-    
+
     console.log('Building main process...');
     await viteBuild({
       // Pass the main config directly
-      ...mainConfig, 
+      ...mainConfig,
       // Ensure mode is set correctly if not already in config
-      mode: process.env.NODE_ENV || 'production' 
+      mode: process.env.NODE_ENV || 'production',
     });
 
     // List directory contents after build
@@ -37,7 +37,7 @@ if (!fs.existsSync(scriptsDir)) {
     await viteBuild({
       // Pass the preload config directly
       ...preloadConfig,
-      mode: process.env.NODE_ENV || 'production'
+      mode: process.env.NODE_ENV || 'production',
     });
 
     // List updated directory contents after preload build
@@ -51,9 +51,8 @@ if (!fs.existsSync(scriptsDir)) {
     }
 
     console.log('Main and preload builds completed.');
-
   } catch (e) {
     console.error('Error during build:', e);
     process.exit(1);
   }
-})(); 
+})();

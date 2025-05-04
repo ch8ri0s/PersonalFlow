@@ -1,5 +1,5 @@
 /**
- * Simple dev script that only launches Electron without trying to build anything 
+ * Simple dev script that only launches Electron without trying to build anything
  */
 import electron from 'electron';
 import { spawn } from 'child_process';
@@ -13,7 +13,7 @@ const mainPath = path.join(process.cwd(), 'dist-electron', 'main', 'index.cjs');
 if (!fs.existsSync(mainPath)) {
   console.error(`ERROR: Main process file not found at ${mainPath}`);
   console.error('You may need to run npm run build first');
-  
+
   // List what's in the directory
   if (fs.existsSync(path.dirname(mainPath))) {
     console.log('Files in directory:');
@@ -21,7 +21,7 @@ if (!fs.existsSync(mainPath)) {
   } else {
     console.log(`Directory ${path.dirname(mainPath)} does not exist`);
   }
-  
+
   process.exit(1);
 }
 
@@ -38,7 +38,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(3002, () => {
   console.log('Started simple HTTP server on port 3002');
-  
+
   // Launch Electron with the main file
   console.log('Launching Electron...');
   const electronProcess = spawn(electron, [mainPath], {
@@ -46,13 +46,13 @@ server.listen(3002, () => {
     env: {
       ...process.env,
       VITE_DEV_SERVER_URL: 'http://localhost:3002',
-      ELECTRON_DEV: 'true'
-    }
+      ELECTRON_DEV: 'true',
+    },
   });
-  
+
   electronProcess.on('close', (code) => {
     console.log(`Electron exited with code ${code}`);
     server.close();
     process.exit(code);
   });
-}); 
+});

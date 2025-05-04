@@ -45,13 +45,17 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
     notes: '',
     linkedin: '',
     twitter: '',
-    website: ''
+    website: '',
   });
-  
+
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
-  const [formStatus, setFormStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [formStatus, setFormStatus] = useState<
+    'idle' | 'saving' | 'success' | 'error'
+  >('idle');
 
   // If contact is provided, populate the form with contact data
   useEffect(() => {
@@ -67,84 +71,88 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
         notes: contact.notes ? contact.notes.join('\n') : '',
         linkedin: contact.linkedin || '',
         twitter: contact.twitter || '',
-        website: contact.website || ''
+        website: contact.website || '',
       });
     }
   }, [contact]);
 
   const validateForm = () => {
     const newErrors: FormErrors = {};
-    
+
     if (!formData.firstName.trim()) {
       newErrors.firstName = 'First name is required';
     }
-    
+
     if (!formData.lastName.trim()) {
       newErrors.lastName = 'Last name is required';
     }
-    
+
     if (formData.email && !/\S+@\S+\.\S+/.test(formData.email)) {
       newErrors.email = 'Email is invalid';
     }
-    
+
     if (formData.phone && !/^[\d\s+()-]+$/.test(formData.phone)) {
       newErrors.phone = 'Phone number is invalid';
     }
-    
+
     if (formData.linkedin && !formData.linkedin.includes('linkedin.com')) {
       newErrors.linkedin = 'Please enter a valid LinkedIn URL';
     }
-    
+
     if (formData.twitter && !formData.twitter.includes('twitter.com')) {
       newErrors.twitter = 'Please enter a valid Twitter URL';
     }
-    
+
     if (formData.website && !/^https?:\/\/.*/.test(formData.website)) {
       newErrors.website = 'Please enter a valid website URL';
     }
-    
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
-    
+
     // Clear error when user starts typing
     if (errors[name]) {
-      setErrors(prev => ({
+      setErrors((prev) => ({
         ...prev,
-        [name]: undefined
+        [name]: undefined,
       }));
     }
   };
 
-  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleBlur = (
+    e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => {
     const { name } = e.target;
-    setTouchedFields(prev => ({
+    setTouchedFields((prev) => ({
       ...prev,
-      [name]: true
+      [name]: true,
     }));
     validateForm();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!validateForm()) {
       return;
     }
-    
+
     setIsSubmitting(true);
     setFormStatus('saving');
-    
+
     try {
       let result;
-      
+
       // Map form fields to the expected backend structure without user_id and org_id
       const contactData = {
         first_name: formData.firstName,
@@ -160,20 +168,20 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
       };
 
       console.log('Sending contact data:', contactData);
-      
+
       if (contact && contact.id) {
         // Update existing contact
         result = await (window.api as any).updateContact({
           id: contact.id,
-          ...contactData
+          ...contactData,
         });
       } else {
         // Create new contact
         result = await (window.api as any).createContact(contactData);
       }
-      
+
       console.log('API response:', result);
-      
+
       // Handle different response formats - check if result is directly the data or has a success property
       if (result) {
         if (result.success === true) {
@@ -212,7 +220,10 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
         throw new Error('No response received');
       }
     } catch (error) {
-      console.error(`Error ${contact ? 'updating' : 'creating'} contact:`, error);
+      console.error(
+        `Error ${contact ? 'updating' : 'creating'} contact:`,
+        error
+      );
       setFormStatus('error');
     } finally {
       setIsSubmitting(false);
@@ -224,9 +235,15 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
       case 'saving':
         return <div className="form-status saving">Saving contact...</div>;
       case 'success':
-        return <div className="form-status success">Contact saved successfully!</div>;
+        return (
+          <div className="form-status success">Contact saved successfully!</div>
+        );
       case 'error':
-        return <div className="form-status error">Error saving contact. Please try again.</div>;
+        return (
+          <div className="form-status error">
+            Error saving contact. Please try again.
+          </div>
+        );
       default:
         return null;
     }
@@ -236,7 +253,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
     <div className="contact-form-container">
       <form className="contact-form" onSubmit={handleSubmit}>
         {renderFormStatus()}
-        
+
         <div className="form-section">
           <h3>Basic Information</h3>
           <div className="form-grid">
@@ -251,7 +268,9 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 value={formData.firstName}
                 onChange={handleChange}
                 onBlur={handleBlur}
-                className={errors.firstName && touchedFields.firstName ? 'error' : ''}
+                className={
+                  errors.firstName && touchedFields.firstName ? 'error' : ''
+                }
                 disabled={isSubmitting}
                 required
                 autoFocus
@@ -260,7 +279,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 <div className="error-message">{errors.firstName}</div>
               )}
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="lastName">
                 Last Name <span className="required">*</span>
@@ -272,7 +291,9 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 value={formData.lastName}
                 onChange={handleChange}
                 onBlur={handleBlur}
-                className={errors.lastName && touchedFields.lastName ? 'error' : ''}
+                className={
+                  errors.lastName && touchedFields.lastName ? 'error' : ''
+                }
                 disabled={isSubmitting}
                 required
               />
@@ -282,7 +303,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
             </div>
           </div>
         </div>
-        
+
         <div className="form-section">
           <h3>Contact Details</h3>
           <div className="form-grid">
@@ -303,7 +324,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 <div className="error-message">{errors.email}</div>
               )}
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="phone">Phone</label>
               <input
@@ -323,7 +344,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
             </div>
           </div>
         </div>
-        
+
         <div className="form-section">
           <h3>Professional Information</h3>
           <div className="form-grid">
@@ -339,7 +360,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 placeholder="Company name"
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="jobTitle">Job Title</label>
               <input
@@ -354,7 +375,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
             </div>
           </div>
         </div>
-        
+
         <div className="form-section">
           <h3>Social & Web</h3>
           <div className="form-grid">
@@ -369,7 +390,9 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                   value={formData.linkedin}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  className={errors.linkedin && touchedFields.linkedin ? 'error' : ''}
+                  className={
+                    errors.linkedin && touchedFields.linkedin ? 'error' : ''
+                  }
                   disabled={isSubmitting}
                   placeholder="https://linkedin.com/in/username"
                 />
@@ -378,7 +401,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 <div className="error-message">{errors.linkedin}</div>
               )}
             </div>
-            
+
             <div className="form-group full-width">
               <label htmlFor="twitter">Twitter Profile</label>
               <div className="input-with-icon">
@@ -390,7 +413,9 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                   value={formData.twitter}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  className={errors.twitter && touchedFields.twitter ? 'error' : ''}
+                  className={
+                    errors.twitter && touchedFields.twitter ? 'error' : ''
+                  }
                   disabled={isSubmitting}
                   placeholder="https://twitter.com/username"
                 />
@@ -399,7 +424,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 <div className="error-message">{errors.twitter}</div>
               )}
             </div>
-            
+
             <div className="form-group full-width">
               <label htmlFor="website">Website</label>
               <div className="input-with-icon">
@@ -411,7 +436,9 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                   value={formData.website}
                   onChange={handleChange}
                   onBlur={handleBlur}
-                  className={errors.website && touchedFields.website ? 'error' : ''}
+                  className={
+                    errors.website && touchedFields.website ? 'error' : ''
+                  }
                   disabled={isSubmitting}
                   placeholder="https://example.com"
                 />
@@ -422,7 +449,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
             </div>
           </div>
         </div>
-        
+
         <div className="form-section">
           <h3>Additional Information</h3>
           <div className="form-group full-width">
@@ -438,7 +465,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
             />
           </div>
         </div>
-        
+
         <div className="form-actions">
           <button
             type="button"
@@ -458,8 +485,10 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
                 <span className="spinner"></span>
                 {contact ? 'Updating...' : 'Creating...'}
               </>
+            ) : contact ? (
+              'Update Contact'
             ) : (
-              contact ? 'Update Contact' : 'Create Contact'
+              'Create Contact'
             )}
           </button>
         </div>
@@ -468,4 +497,4 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
   );
 };
 
-export default ContactForm; 
+export default ContactForm;

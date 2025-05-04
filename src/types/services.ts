@@ -27,9 +27,9 @@ export interface DatabaseService extends BaseService {
   connect(options?: any): Promise<boolean>;
   disconnect(): Promise<void>;
   executeQuery(query: string, params?: any[]): any;
-  dbAll(query: string, params?: any[]): Promise<any[]>;
-  dbGet(query: string, params?: any[]): Promise<any>;
-  dbRun(query: string, params?: any[]): Promise<any>;
+  dbRun<T = any>(query: string, params?: any[]): Promise<{ changes: number; lastInsertRowid?: number }>;
+  dbGet<T = any>(query: string, params?: any[]): Promise<T | undefined>;
+  dbAll<T = any>(query: string, params?: any[]): Promise<T[]>;
   getAll(table: string, conditions?: Record<string, any>): any[];
   getById(table: string, id: string): any;
   insert(table: string, data: Record<string, any>): string;
@@ -55,6 +55,7 @@ export interface ContactService extends BaseService {
   getAll(): Promise<Contact[]>;
   getById(id: string): Promise<Contact | null>;
   getByUser(userId: string): Promise<Contact[]>;
+  getByOrg(orgId: string): Promise<Contact[]>;
   create(contactData: Partial<Contact>): Promise<ServiceResult<Contact>>;
   update(id: string, contactData: Partial<Contact>): Promise<ServiceResult<Contact>>;
   delete(id: string): Promise<ServiceResult<boolean>>;

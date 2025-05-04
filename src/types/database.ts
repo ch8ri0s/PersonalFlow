@@ -29,8 +29,11 @@ export interface Contact {
   email?: string;
   phone?: string;
   company?: string;
-  title?: string;
+  job_title?: string;
   notes?: string;
+  linkedin?: string;
+  twitter?: string;
+  website?: string;
   user_id: string;
   org_id?: string;
   created_at: string;

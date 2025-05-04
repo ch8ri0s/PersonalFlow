@@ -118,8 +118,6 @@ export const TABLES: TableDefinitions = {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `,
-
-  // Relationships
   
   // People-Companies (Employment)
   people_companies: `
@@ -186,6 +184,21 @@ export const TABLES: TableDefinitions = {
     )
   `,
 
+  // Users (App Account/Profile)
+  users: `
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT,
+      language TEXT DEFAULT 'en',
+      avatar_url TEXT,
+      encrypted_master_key TEXT NOT NULL, -- For AES-256 local encryption
+      biometric_enabled BOOLEAN DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `,
+
   // Sync Log
   sync_log: `
     CREATE TABLE IF NOT EXISTS sync_log (
@@ -213,7 +226,13 @@ export const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_partnership_entities_partnership ON partnership_entities(partnership_id)',
   'CREATE INDEX IF NOT EXISTS idx_partnership_entities_entity ON partnership_entities(entity_type, entity_id)',
   'CREATE INDEX IF NOT EXISTS idx_entity_tags_entity ON entity_tags(entity_type, entity_id)',
-  'CREATE INDEX IF NOT EXISTS idx_entity_tags_tag ON entity_tags(tag_id)'
+  'CREATE INDEX IF NOT EXISTS idx_entity_tags_tag ON entity_tags(tag_id)',
+  // Ensure one primary company per person
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_people_primary_company ON people_companies(person_id) WHERE is_primary = 1',
+  // For fast LinkedIn-based lookups/enrichments
+  'CREATE INDEX IF NOT EXISTS idx_companies_linkedin ON companies(linkedin)',
+
+  'CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)'
 ];
 
 // Views for common queries
@@ -296,5 +315,24 @@ export const VIEWS: ViewDefinitions = {
     FROM people p
     LEFT JOIN activities a ON p.id = a.entity_id AND a.entity_type = 'person'
     ORDER BY a.created_at DESC
+  `,
+
+  company_people: `
+    CREATE VIEW IF NOT EXISTS company_people AS
+    SELECT 
+      c.id AS company_id,
+      c.name AS company_name,
+      p.id AS person_id,
+      p.first_name,
+      p.last_name,
+      p.email,
+      pc.role,
+      pc.start_date,
+      pc.end_date,
+      pc.is_primary
+    FROM companies c
+    JOIN people_companies pc ON c.id = pc.company_id
+    JOIN people p ON pc.person_id = p.id
+    ORDER BY p.last_name, p.first_name
   `
 }; 

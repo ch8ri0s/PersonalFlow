@@ -23,6 +23,10 @@ export enum IPCEvents {
   CONTACT_UPDATE = 'contact:update',
   CONTACT_DELETE = 'contact:delete',
   CONTACT_SEARCH = 'contact:search',
+  CONTACT_ADD_TAG = 'contact:addTag',
+  CONTACT_REMOVE_TAG = 'contact:removeTag',
+  CONTACT_GET_TAGS = 'contact:getTags',
+  CONTACT_UPDATE_LAST_CONTACTED = 'contact:updateLastContacted',
   
   // Organization events
   ORG_GET_ALL = 'organization:getAll',

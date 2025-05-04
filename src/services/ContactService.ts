@@ -1,1039 +1,552 @@
-import * as fs from 'fs/promises';
-import * as fsSync from 'fs';
-import * as path from 'path';
-import * as crypto from 'crypto';
+// src/services/ContactService.mjs
+
+import path from 'path';
+import crypto from 'crypto';
 import { app } from 'electron';
-import { Contact } from '../types/database';
-import { SyncService } from '../types/services';
-import { sqlEscape, serializeForStorage, deserializeFromStorage } from '../utils/dbHelpers';
 import { logger } from '../utils/logger';
+import { Contact } from '../types/database';
 import type { ServiceResult } from '../types/services';
 
-/**
- * Interface representing a database service
- */
-interface DatabaseService {
-  dbRun(query: string, params?: any[]): Promise<any>;
-  dbGet(query: string, params?: any[]): Promise<any>;
-  dbAll(query: string, params?: any[]): Promise<any[]>;
+// Define an interface for contact data to avoid TypeScript errors
+interface ContactData {
+  id?: string;
+  user_id?: string;
+  org_id?: string;
+  first_name?: string;
+  last_name?: string;
+  email?: string | null;
+  phone?: string | null;
+  company?: string | null;
+  job_title?: string | null;
+  notes?: string | null;
+  linkedin?: string | null;
+  twitter?: string | null;
+  website?: string | null;
+  last_contacted?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: any; // Allow for any additional properties
 }
 
 /**
- * ContactService handles all contact-related operations
+ * ContactService – focused solely on contacts CRUD logic
  */
 class ContactService {
-  private db: DatabaseService;
-  private syncService?: any;
-  private attachmentsDir: string;
-  private initialized: boolean;
-  private userService?: any;
-  private organizationService?: any;
+  #db;
 
-  constructor(db: DatabaseService, syncService?: any) {
-    this.db = db;
-    this.syncService = syncService;
-    this.attachmentsDir = path.join(app.getPath('userData'), 'attachments');
-    this.initialized = false;
+  #fields = [
+    'id', 'user_id', 'org_id', 'first_name', 'last_name', 'email',
+    'phone', 'company', 'job_title', 'notes', 'linkedin',
+    'twitter', 'website', 'created_at', 'updated_at'
+  ];
+
+  constructor(db) {
+    this.#db = db;
   }
 
   /**
    * Initialize the contact service
    */
-  async initialize(): Promise<boolean> {
+  async initialize() {
     try {
-      await this.initializeTable();
-      await this.migrateSchema();
-      this.initialized = true;
-      logger.info('Contact service initialized');
-      return true;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error initializing ContactService:', { message: errorMessage });
-      this.initialized = false;
-      throw error;
-    }
-  }
-
-  async initializeTable(): Promise<boolean> {
-    try {
-      // Create contacts table if it doesn't exist (include user_id and org_id)
-      await this.db.dbRun(`
-        CREATE TABLE IF NOT EXISTS contacts (
+      logger.info('Initializing ContactService');
+      
+      // Verify the people table exists
+      const tableExists = await this.#db.dbGet(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='people'"
+      );
+      
+      if (!tableExists) {
+        logger.error('ContactService initialization failed: people table does not exist');
+        throw new Error('People table does not exist in the database');
+      }
+      
+      // Verify entity_tags table exists or create it
+      await this.#db.dbRun(`
+        CREATE TABLE IF NOT EXISTS entity_tags (
           id TEXT PRIMARY KEY,
-          user_id TEXT,
-          org_id TEXT,
-          first_name TEXT,
-          last_name TEXT,
-          email TEXT,
-          phone TEXT,
-          company TEXT,
-          job_title TEXT,
-          notes TEXT,
-          linkedin TEXT,
-          twitter TEXT,
-          website TEXT,
-          created_at TEXT,
-          updated_at TEXT
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          tag_id TEXT NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE
         )
       `);
       
-      // Create reminders table if it doesn't exist
-      await this.db.dbRun(`
-        CREATE TABLE IF NOT EXISTS reminders (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          contact_id INTEGER,
-          title TEXT,
-          description TEXT,
-          reminder_date TEXT,
-          completed INTEGER DEFAULT 0,
-          created_at TEXT,
-          updated_at TEXT,
-          FOREIGN KEY (contact_id) REFERENCES contacts(id)
+      // Verify tags table exists or create it
+      await this.#db.dbRun(`
+        CREATE TABLE IF NOT EXISTS tags (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          color TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
       `);
       
-      // Create notes table if it doesn't exist
-      await this.db.dbRun(`
-        CREATE TABLE IF NOT EXISTS notes (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          contact_id INTEGER,
-          content TEXT,
-          created_at TEXT,
-          updated_at TEXT,
-          FOREIGN KEY (contact_id) REFERENCES contacts(id)
-        )
-      `);
-      
-      // Create attachments table if it doesn't exist
-      await this.db.dbRun(`
-        CREATE TABLE IF NOT EXISTS attachments (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          contact_id INTEGER,
-          filename TEXT,
-          original_filename TEXT,
-          mime_type TEXT,
-          size INTEGER,
-          created_at TEXT,
-          FOREIGN KEY (contact_id) REFERENCES contacts(id)
-        )
-      `);
-      
+      logger.info('ContactService initialized successfully');
       return true;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error initializing contacts table:', { message: errorMessage });
+    } catch (error: any) {
+      logger.error('ContactService initialization failed:', { error });
       throw error;
     }
   }
 
   /**
-   * Migrate database schema to add missing columns
+   * Shutdown the contact service
    */
-  async migrateSchema(): Promise<boolean> {
-    try {
-      // Check what columns exist
-      const tableInfo = await this.db.dbAll("PRAGMA table_info(contacts)");
-      const columns = tableInfo.map(col => col.name);
-      
-      // Add missing columns if they don't exist (including user/org ownership)
-      const requiredColumns: Record<string, string> = {
-        'user_id': 'TEXT',
-        'org_id': 'TEXT',
-        'company': 'TEXT',
-        'notes': 'TEXT',
-        'linkedin': 'TEXT',
-        'twitter': 'TEXT',
-        'website': 'TEXT',
-        'job_title': 'TEXT'
-      };
-      
-      for (const [column, type] of Object.entries(requiredColumns)) {
-        if (!columns.includes(column)) {
-          logger.info(`Adding missing ${column} column to contacts table`);
-          await this.db.dbRun(`ALTER TABLE contacts ADD COLUMN ${column} ${type}`);
-        }
-      }
-      
-      return true;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error migrating schema:', { message: errorMessage });
-      throw error;
-    }
+  async shutdown() {
+    logger.info('ContactService shutdown');
+    return Promise.resolve();
   }
 
   /**
-   * Ensure attachments directory exists
+   * Create a new contact
    */
-  async ensureAttachmentsDirectory(): Promise<void> {
+  async create(data: ContactData = {}): Promise<ServiceResult<Contact>> {
     try {
-      // Check if directory exists using fsSync.existsSync to avoid try/catch
-      if (!fsSync.existsSync(this.attachmentsDir)) {
-        await fs.mkdir(this.attachmentsDir, { recursive: true });
-        await logger.infoAsync('Created attachments directory', { dir: this.attachmentsDir });
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      await logger.errorAsync('Error creating attachments directory:', { message: errorMessage, dir: this.attachmentsDir });
-      // We don't throw the error here as this is not a critical failure
-      // Just log it and let the app continue
-    }
-  }
-
-  /**
-   * Create or update a contact
-   * @param contactData - Contact data
-   * @returns Saved contact
-   */
-  async saveContact(contactData: any): Promise<any> {
-    try {
-      // Validate required fields - either first_name or last_name is required
-      if (!contactData || (!contactData.first_name && !contactData.last_name)) {
-        throw new Error('At least first name or last name is required');
-      }
-      
-      // Generate ID if not provided (new contact)
-      const isNewContact = !contactData.id;
-      const contactId = contactData.id || crypto.randomUUID();
       const now = new Date().toISOString();
+      const id = data.id || crypto.randomUUID();
+
+      const contact: ContactData = {
+        id,
+        user_id: data.user_id,
+        org_id: data.org_id,
+        first_name: data.first_name || '',
+        last_name: data.last_name || '',
+        email: data.email || null,
+        phone: data.phone || null,
+        company: data.company || null,
+        job_title: data.job_title || null,
+        notes: data.notes || null,
+        linkedin: data.linkedin || null,
+        twitter: data.twitter || null,
+        website: data.website || null,
+        created_at: now,
+        updated_at: now
+      };
+
+      const keys = Object.keys(contact);
+      const placeholders = keys.map(() => '?').join(', ');
+      const values = Object.values(contact);
+
+      const sql = `INSERT INTO people (${keys.join(', ')}) VALUES (${placeholders})`;
+      await this.#db.dbRun(sql, values);
+
+      logger.info(`Created contact: ${id}`);
+      const createdContact = await this.getById(id);
       
-      // Get first and last name, defaulting to empty strings if not provided
-      const firstName = contactData.first_name || '';
-      const lastName = contactData.last_name || '';
-      
-      // Insert or update the contact
-      if (isNewContact) {
-        // Insert new contact
-        const result = await this.db.dbRun(`
-          INSERT INTO contacts (
-            id, first_name, last_name, email, phone, company, job_title,
-            notes, linkedin, twitter, website, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, [
-          contactId,
-          firstName,
-          lastName,
-          contactData.email || null,
-          contactData.phone || null,
-          contactData.company || null,
-          contactData.job_title || null,
-          contactData.notes || null,
-          contactData.linkedin || null,
-          contactData.twitter || null,
-          contactData.website || null,
-          now,
-          now
-        ]);
-      } else {
-        // Update existing contact
-        await this.db.dbRun(`
-          UPDATE contacts SET
-            first_name = ?,
-            last_name = ?,
-            email = ?,
-            phone = ?,
-            company = ?,
-            job_title = ?,
-            notes = ?,
-            linkedin = ?,
-            twitter = ?,
-            website = ?,
-            updated_at = ?
-          WHERE id = ?
-        `, [
-          firstName,
-          lastName,
-          contactData.email || null,
-          contactData.phone || null,
-          contactData.company || null,
-          contactData.job_title || null,
-          contactData.notes || null,
-          contactData.linkedin || null,
-          contactData.twitter || null,
-          contactData.website || null,
-          now,
-          contactId
-        ]);
-      }
-      
-      // If sync service is available, trigger sync
-      if (this.syncService) {
-        this.syncService.sync().catch((error: Error) => {
-          logger.error('Error during sync after contact save:', error);
-        });
-      }
-      
-      return this.getContact(contactId);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error saving contact:', { message: errorMessage });
+      return {
+        success: true,
+        data: createdContact as Contact
+      };
+    } catch (error: any) {
+      logger.error('Error creating contact:', { error });
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Get a single contact by ID
+   */
+  async getById(id: string): Promise<Contact | null> {
+    try {
+      const row = await this.#db.dbGet(`SELECT * FROM people WHERE id = ?`, [id]);
+      return row ? this.#formatContact(row) : null;
+    } catch (error: any) {
+      logger.error(`Error getting contact by ID ${id}:`, { error });
       throw error;
     }
   }
 
   /**
-   * Get all contacts
-   * @param filters - Optional filters
-   * @returns List of contacts
+   * Get all contacts with optional filters
    */
-  async getContacts(filters: Record<string, any> = {}): Promise<{ contacts: any[] }> {
+  async getAll(filters: Record<string, any> = {}, limit = 100): Promise<Contact[]> {
     try {
-      const {
-        user_id,
-        org_id,
-        search,
-        sort = 'updated_at',
-        order = 'DESC',
-        limit = 50,
-        offset = 0
-      } = filters;
+      let sql = `SELECT * FROM people WHERE 1=1`;
+      const params: any[] = [];
 
-      let userId = user_id;
-      let orgId = org_id;
-
-      // If user_id or org_id not provided, try to get current user/org
-      if (!userId || !orgId) {
-        try {
-          if (!userId && this.userService) {
-            const currentUser = await this.userService.getCurrentUser();
-            if (currentUser?.id) {
-              userId = currentUser.id;
-              logger.info('Using current user ID for contacts query:', userId);
-            } else {
-              logger.warn('No current user found and no user_id provided');
-            }
-          }
-          
-          if (!orgId && this.organizationService) {
-            const currentOrg = await this.organizationService.getCurrentOrganization();
-            if (currentOrg?.id) {
-              orgId = currentOrg.id;
-              logger.info('Using current organization ID for contacts query:', orgId);
-            } else {
-              // Fallback to user's default org if available
-              const currentUser = userId ? await this.userService?.getUserById(userId) : null;
-              if (currentUser?.default_org_id) {
-                orgId = currentUser.default_org_id;
-                logger.info('Using default organization ID from user for contacts query:', orgId);
-              } else {
-                logger.warn('No current organization found and no org_id provided');
-              }
-            }
-          }
-        } catch (error) {
-          logger.warn('Error getting current user/organization:', { error });
-        }
+      for (const [key, value] of Object.entries(filters)) {
+        sql += ` AND ${key} = ?`;
+        params.push(value);
       }
 
-      // If we still don't have both user_id and org_id, return empty array to avoid errors
-      if (!userId || !orgId) {
-        logger.warn('Returning empty contacts array due to missing user_id or org_id');
-        return { contacts: [] };
-      }
+      sql += ` ORDER BY updated_at DESC LIMIT ?`;
+      params.push(limit);
 
-      let query = `
-        SELECT * FROM contacts 
-        WHERE user_id = ? AND org_id = ?
-      `;
-      let params: any[] = [userId, orgId];
-
-      if (search) {
-        query += ` AND (
-          first_name LIKE ? OR 
-          last_name LIKE ? OR 
-          email LIKE ? OR 
-          company LIKE ?
-        )`;
-        const searchParam = `%${search}%`;
-        params = [...params, searchParam, searchParam, searchParam, searchParam];
-      }
-
-      // Add sorting
-      const validSortColumns = ['first_name', 'last_name', 'email', 'company', 'updated_at'];
-      const validOrders = ['ASC', 'DESC'];
-      
-      const sortColumn = validSortColumns.includes(sort) ? sort : 'updated_at';
-      const sortOrder = validOrders.includes(order.toUpperCase()) ? order.toUpperCase() : 'DESC';
-      
-      query += ` ORDER BY ${sortColumn} ${sortOrder}`;
-
-      // Add pagination
-      query += ` LIMIT ? OFFSET ?`;
-      params = [...params, limit, offset];
-
-      const contacts = await this.db.dbAll(query, params);
-      logger.info(`Retrieved ${contacts.length} contacts`);
-      
-      return { contacts };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error getting contacts:', { message: errorMessage });
+      const rows = await this.#db.dbAll(sql, params);
+      return rows.map(this.#formatContact);
+    } catch (error: any) {
+      logger.error('Error fetching contacts:', { error });
       throw error;
     }
   }
 
   /**
-   * Get a contact by ID
-   * @param contactId - Contact ID
-   * @returns Contact object
+   * Get contacts by user ID
    */
-  async getContactById(contactId: string): Promise<any> {
-    return this.getContact(contactId);
-  }
-
-  /**
-   * Get a contact by ID (internal implementation)
-   * @param contactId - Contact ID
-   * @returns Contact object
-   */
-  async getContact(contactId: string): Promise<any> {
+  async getByUser(userId: string): Promise<Contact[]> {
     try {
-      const contact = await this.db.dbGet('SELECT * FROM contacts WHERE id = ?', [contactId]);
-      return this._formatContact(contact);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`Error getting contact with ID ${contactId}:`, { message: errorMessage });
-      return null;
+      return this.getAll({ user_id: userId });
+    } catch (error: any) {
+      logger.error(`Error getting contacts for user ${userId}:`, { error });
+      throw error;
     }
   }
 
   /**
-   * Delete a contact
-   * @param contactId - Contact ID
-   * @returns Success flag
+   * Get contacts by organization ID
    */
-  async deleteContact(contactId: string): Promise<boolean> {
+  async getByOrg(orgId: string): Promise<Contact[]> {
     try {
-      logger.info(`Attempting to delete contact with ID: ${contactId}`);
-      
-      // Delete the contact record - notes and reminders will be deleted through CASCADE
-      const result = await this.db.dbRun('DELETE FROM contacts WHERE id = ?', [contactId]);
-      
-      // Check if any rows were affected
-      if (result && result.changes > 0) {
-        logger.info(`Contact with ID ${contactId} successfully deleted (${result.changes} rows affected)`);
-        return true;
-      } else {
-        logger.warn(`No contact found with ID ${contactId} to delete`);
-        throw new Error(`Contact with ID ${contactId} not found`);
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`Error deleting contact with ID ${contactId}:`, { message: errorMessage });
-      throw error; // Re-throw the error so the IPC handler can catch it
+      return this.getAll({ org_id: orgId });
+    } catch (error: any) {
+      logger.error(`Error getting contacts for organization ${orgId}:`, { error });
+      throw error;
     }
   }
 
   /**
-   * Search contacts based on a query string
-   * @param query - Search query
-   * @returns List of matching contacts
+   * Search contacts by query string
    */
-  async searchContacts(query: string): Promise<any[]> {
+  async search(query: string): Promise<Contact[]> {
     try {
-      if (!query || query.trim() === '') {
-        const contacts = await this.getContacts();
-        return contacts.contacts;
-      }
-      
-      const searchTerm = `%${query.trim()}%`;
-      
-      // Search across multiple fields
-      return await this.db.dbAll(`
-        SELECT * FROM contacts 
+      const searchQuery = `%${query}%`;
+      const sql = `
+        SELECT * FROM people 
         WHERE first_name LIKE ? 
         OR last_name LIKE ? 
         OR email LIKE ? 
-        OR phone LIKE ? 
-        OR job_title LIKE ?
         OR company LIKE ?
-        ORDER BY first_name, last_name
-      `, [searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm]);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error searching contacts:', { message: errorMessage });
-      return [];
-    }
-  }
-
-  /**
-   * Get recent contacts
-   * @param limit - Maximum number of contacts to return
-   * @returns List of recent contacts
-   */
-  async getRecentContacts(limit: number = 5): Promise<any[]> {
-    try {
-      // Get all contacts and sort by updated_at in descending order
-      const contacts = await this.db.dbAll(`
-        SELECT * FROM contacts 
-        ORDER BY updated_at DESC 
-        LIMIT ?
-      `, [limit]);
-      
-      return contacts || [];
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error getting recent contacts:', { message: errorMessage });
-      return [];
-    }
-  }
-
-  /**
-   * Add a note to a contact
-   * @param contactId - Contact ID
-   * @param noteData - Note data
-   * @returns Created note
-   */
-  async addNote(contactId: string, noteData: any): Promise<any> {
-    try {
-      // Validate contact exists
-      const contact = await this.getContact(contactId);
-      if (!contact) {
-        throw new Error(`Contact with ID ${contactId} not found`);
-      }
-      
-      // Validate note content
-      if (!noteData || !noteData.content) {
-        throw new Error('Note content is required');
-      }
-      
-      // Generate ID and timestamp
-      const noteId = noteData.id || crypto.randomUUID();
-      const now = new Date().toISOString();
-      
-      // Create the note
-      await this.db.dbRun(`
-        INSERT INTO notes (
-          id, 
-          contact_id, 
-          content, 
-          created_at, 
-          updated_at
-        ) 
-        VALUES (?, ?, ?, ?, ?)
-      `, [
-        noteId,
-        contactId,
-        noteData.content,
-        now,
-        now
-      ]);
-      
-      // Update contact timestamp
-      await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?', 
-        [now, contactId]
-      );
-      
-      return this.getNote(noteId);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error adding note:', { message: errorMessage });
-      throw error;
-    }
-  }
-  
-  /**
-   * Get a note by ID
-   * @param noteId - Note ID
-   * @returns Note object
-   */
-  async getNote(noteId: string): Promise<any> {
-    try {
-      return await this.db.dbGet('SELECT * FROM notes WHERE id = ?', [noteId]);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error(`Error getting note with ID ${noteId}:`, { message: errorMessage });
-      return null;
-    }
-  }
-
-  /**
-   * Update a note
-   * @param noteId - Note ID
-   * @param noteData - Note data
-   * @returns Updated note
-   */
-  async updateNote(noteId: string, noteData: any): Promise<any> {
-    try {
-      // Get existing note
-      const existingNote = await this.getNote(noteId);
-      if (!existingNote) {
-        throw new Error(`Note with ID ${noteId} not found`);
-      }
-      
-      // Validate note content
-      if (!noteData || !noteData.content) {
-        throw new Error('Note content is required');
-      }
-      
-      // Update timestamp
-      const now = new Date().toISOString();
-      
-      // Update the note
-      await this.db.dbRun(`
-        UPDATE notes 
-        SET content = ?, updated_at = ? 
-        WHERE id = ?
-      `, [
-        noteData.content,
-        now,
-        noteId
-      ]);
-      
-      // Update contact timestamp
-      await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?', 
-        [now, existingNote.contact_id]
-      );
-      
-      return this.getNote(noteId);
-    } catch (error) {
-      logger.error('Error updating note:', { error });
-      throw error;
-    }
-  }
-  
-  /**
-   * Delete a note
-   * @param noteId - Note ID
-   * @returns Success flag
-   */
-  async deleteNote(noteId: string): Promise<boolean> {
-    try {
-      // Get existing note to get contact_id
-      const existingNote = await this.getNote(noteId);
-      if (!existingNote) {
-        throw new Error(`Note with ID ${noteId} not found`);
-      }
-      
-      // Delete the note
-      await this.db.dbRun('DELETE FROM notes WHERE id = ?', [noteId]);
-      
-      // Update contact timestamp
-      const now = new Date().toISOString();
-      await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?', 
-        [now, existingNote.contact_id]
-      );
-      
-      return true;
-    } catch (error) {
-      logger.error(`Error deleting note with ID ${noteId}:`, { error });
-      return false;
-    }
-  }
-  
-  /**
-   * Get all notes for a contact
-   * @param contactId - Contact ID
-   * @returns List of notes
-   */
-  async getContactNotes(contactId: string): Promise<any[]> {
-    try {
-      return await this.db.dbAll(`
-        SELECT * FROM notes 
-        WHERE contact_id = ? 
+        OR job_title LIKE ?
         ORDER BY updated_at DESC
-      `, [contactId]);
-    } catch (error) {
-      logger.error(`Error getting notes for contact ${contactId}:`, { error });
-      return [];
+        LIMIT 100
+      `;
+      const rows = await this.#db.dbAll(sql, [
+        searchQuery, searchQuery, searchQuery, searchQuery, searchQuery
+      ]);
+      return rows.map(this.#formatContact);
+    } catch (error: any) {
+      logger.error(`Error searching contacts with query "${query}":`, { error });
+      throw error;
     }
   }
-  
+
   /**
-   * Add a reminder for a contact
-   * @param contactId - Contact ID
-   * @param reminderData - Reminder data
-   * @returns Created reminder
+   * Update an existing contact
    */
-  async addReminder(contactId: string, reminderData: any): Promise<any> {
+  async update(id: string, updates: ContactData): Promise<ServiceResult<Contact>> {
     try {
-      // Validate contact exists
-      const contact = await this.getContact(contactId);
+      const fields = Object.keys(updates);
+      const setClause = fields.map(f => `${f} = ?`).join(', ');
+      const values = [...Object.values(updates), new Date().toISOString(), id];
+
+      const sql = `UPDATE people SET ${setClause}, updated_at = ? WHERE id = ?`;
+      await this.#db.dbRun(sql, values);
+
+      logger.info(`Updated contact: ${id}`);
+      const updatedContact = await this.getById(id);
+      
+      return {
+        success: true,
+        data: updatedContact as Contact
+      };
+    } catch (error: any) {
+      logger.error(`Error updating contact ${id}:`, { error });
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Delete a contact by ID
+   */
+  async delete(id: string): Promise<ServiceResult<boolean>> {
+    try {
+      const result = await this.#db.dbRun(`DELETE FROM people WHERE id = ?`, [id]);
+      const success = result.changes > 0;
+      logger.info(`Deleted contact: ${id}, success: ${success}`);
+      
+      return {
+        success: true,
+        data: success
+      };
+    } catch (error: any) {
+      logger.error(`Error deleting contact ${id}:`, { error });
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Add a tag to a contact
+   */
+  async addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
+    try {
+      // Check if the contact exists
+      const contact = await this.getById(contactId);
       if (!contact) {
-        throw new Error(`Contact with ID ${contactId} not found`);
-      }
-      
-      // Validate reminder data
-      if (!reminderData || !reminderData.title) {
-        throw new Error('Reminder title is required');
-      }
-      
-      if (!reminderData.reminder_date) {
-        throw new Error('Reminder date is required');
-      }
-      
-      // Generate ID and timestamp
-      const reminderId = reminderData.id || crypto.randomUUID();
-      const now = new Date().toISOString();
-      
-      // Create the reminder
-      await this.db.dbRun(`
-        INSERT INTO reminders (
-          id, 
-          contact_id, 
-          title, 
-          description, 
-          reminder_date, 
-          completed, 
-          created_at, 
-          updated_at
-        ) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `, [
-        reminderId,
-        contactId,
-        reminderData.title,
-        reminderData.description || null,
-        reminderData.reminder_date,
-        reminderData.completed || 0,
-        now,
-        now
-      ]);
-      
-      // Update contact timestamp
-      await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?', 
-        [now, contactId]
-      );
-      
-      return this.getReminder(reminderId);
-    } catch (error) {
-      logger.error('Error adding reminder:', { error });
-      throw error;
-    }
-  }
-  
-  /**
-   * Get a reminder by ID
-   * @param reminderId - Reminder ID
-   * @returns Reminder object
-   */
-  async getReminder(reminderId: string): Promise<any> {
-    try {
-      return await this.db.dbGet('SELECT * FROM reminders WHERE id = ?', [reminderId]);
-    } catch (error) {
-      logger.error(`Error getting reminder with ID ${reminderId}:`, { error });
-      return null;
-    }
-  }
-  
-  /**
-   * Update a reminder
-   * @param reminderId - Reminder ID
-   * @param reminderData - Reminder data
-   * @returns Updated reminder
-   */
-  async updateReminder(reminderId: string, reminderData: any): Promise<any> {
-    try {
-      // Get existing reminder
-      const existingReminder = await this.getReminder(reminderId);
-      if (!existingReminder) {
-        throw new Error(`Reminder with ID ${reminderId} not found`);
-      }
-      
-      // Validate reminder data
-      if (!reminderData || !reminderData.title) {
-        throw new Error('Reminder title is required');
-      }
-      
-      if (!reminderData.reminder_date) {
-        throw new Error('Reminder date is required');
-      }
-      
-      // Update timestamp
-      const now = new Date().toISOString();
-      
-      // Update the reminder
-      await this.db.dbRun(`
-        UPDATE reminders 
-        SET 
-          title = ?, 
-          description = ?, 
-          reminder_date = ?, 
-          completed = ?, 
-          updated_at = ? 
-        WHERE id = ?
-      `, [
-        reminderData.title,
-        reminderData.description || null,
-        reminderData.reminder_date,
-        reminderData.completed || 0,
-        now,
-        reminderId
-      ]);
-      
-      // Update contact timestamp
-      await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?', 
-        [now, existingReminder.contact_id]
-      );
-      
-      return this.getReminder(reminderId);
-    } catch (error) {
-      logger.error('Error updating reminder:', { error });
-      throw error;
-    }
-  }
-  
-  /**
-   * Delete a reminder
-   * @param reminderId - Reminder ID
-   * @returns Success flag
-   */
-  async deleteReminder(reminderId: string): Promise<boolean> {
-    try {
-      // Get existing reminder to get contact_id
-      const existingReminder = await this.getReminder(reminderId);
-      if (!existingReminder) {
-        throw new Error(`Reminder with ID ${reminderId} not found`);
-      }
-      
-      // Delete the reminder
-      await this.db.dbRun('DELETE FROM reminders WHERE id = ?', [reminderId]);
-      
-      // Update contact timestamp
-      const now = new Date().toISOString();
-      await this.db.dbRun(
-        'UPDATE contacts SET updated_at = ? WHERE id = ?', 
-        [now, existingReminder.contact_id]
-      );
-      
-      return true;
-    } catch (error) {
-      logger.error(`Error deleting reminder with ID ${reminderId}:`, { error });
-      return false;
-    }
-  }
-  
-  /**
-   * Get all reminders for a contact
-   * @param contactId - Contact ID
-   * @returns List of reminders
-   */
-  async getContactReminders(contactId: string): Promise<any[]> {
-    try {
-      return await this.db.dbAll(`
-        SELECT * FROM reminders 
-        WHERE contact_id = ? 
-        ORDER BY reminder_date ASC
-      `, [contactId]);
-    } catch (error) {
-      logger.error(`Error getting reminders for contact ${contactId}:`, { error });
-      return [];
-    }
-  }
-  
-  /**
-   * Get upcoming reminders
-   * @param limit - Maximum number of reminders to return
-   * @returns List of reminders
-   */
-  async getUpcomingReminders(limit: number = 10): Promise<any[]> {
-    try {
-      // Get reminders with contact information
-      return await this.db.dbAll(`
-        SELECT 
-          r.*,
-          c.first_name,
-          c.last_name,
-          c.email,
-          c.phone
-        FROM reminders r
-        JOIN contacts c ON r.contact_id = c.id
-        WHERE r.completed = 0
-        ORDER BY r.reminder_date ASC
-        LIMIT ?
-      `, [limit]);
-    } catch (error) {
-      logger.error('Error getting upcoming reminders:', { error });
-      return [];
-    }
-  }
-
-  /**
-   * Get all notes for a contact
-   * @param contactId - Contact ID
-   * @returns List of notes
-   */
-  async getNotesByContactId(contactId: string): Promise<any[]> {
-    return this.getContactNotes(contactId);
-  }
-
-  async createContact(contactData: {
-    user_id: string;
-    org_id: string;
-    firstName?: string;
-    lastName?: string;
-    email?: string;
-    phone?: string;
-    company?: string;
-    jobTitle?: string;
-    notes?: string;
-    linkedin?: string;
-    twitter?: string;
-    website?: string;
-  }): Promise<any> {
-    try {
-      // Check if at least first name or last name is provided
-      if (!contactData.firstName && !contactData.lastName) {
-        throw new Error('At least first name or last name is required');
+        return {
+          success: false,
+          error: `Contact with ID ${contactId} not found`,
+          code: 404
+        };
       }
 
-      // Generate a unique ID for the contact
+      // Check if the tag exists, if not create it
+      let tagId = await this.#getTagIdByName(tagName);
+      if (!tagId) {
+        tagId = await this.#createTag(tagName);
+      }
+
+      // Check if the tag is already assigned to the contact
+      const tagExists = await this.#db.dbGet(
+        `SELECT id FROM entity_tags 
+         WHERE entity_id = ? AND entity_type = 'contact' AND tag_id = ?`, 
+        [contactId, tagId]
+      );
+
+      if (tagExists) {
+        return {
+          success: true,
+          data: true
+        };
+      }
+
+      // Add the tag to the contact
       const id = crypto.randomUUID();
-      const now = new Date().toISOString();
-      
-      const result = await this.db.dbRun(
-        `INSERT INTO contacts (
-          id, user_id, org_id, first_name, last_name, email, phone, company, job_title, notes, linkedin, twitter, website, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id,
-          contactData.user_id,
-          contactData.org_id,
-          contactData.firstName || '',
-          contactData.lastName || '',
-          contactData.email || null,
-          contactData.phone || null,
-          contactData.company || null,
-          contactData.jobTitle || null,
-          contactData.notes || null,
-          contactData.linkedin || null,
-          contactData.twitter || null,
-          contactData.website || null,
-          now,
-          now
-        ]
+      await this.#db.dbRun(
+        `INSERT INTO entity_tags (id, entity_id, entity_type, tag_id, created_at) 
+         VALUES (?, ?, ?, ?, ?)`,
+        [id, contactId, 'contact', tagId, new Date().toISOString()]
       );
-      
-      logger.info(`Contact created with ID: ${id}`);
-      return this.getContactById(id);
-    } catch (error) {
-      logger.error('Error creating contact:', { error });
-      throw error;
+
+      return {
+        success: true,
+        data: true
+      };
+    } catch (error: any) {
+      logger.error(`Error adding tag ${tagName} to contact ${contactId}:`, { error });
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
     }
   }
 
-  async updateContact(contactData: {
-    id: string;
-    firstName?: string;
-    lastName?: string;
-    email?: string;
-    phone?: string;
-    company?: string;
-    jobTitle?: string;
-    notes?: string;
-    linkedin?: string;
-    twitter?: string;
-    website?: string;
-  }): Promise<any> {
-    const { id, firstName, lastName, email, phone, company, jobTitle, notes, linkedin, twitter, website } = contactData;
-    const now = new Date().toISOString();
-    
+  /**
+   * Remove a tag from a contact
+   */
+  async removeTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
     try {
-      await this.db.dbRun(
-        `UPDATE contacts SET 
-          first_name = ?, 
-          last_name = ?, 
-          email = ?, 
-          phone = ?, 
-          company = ?, 
-          job_title = ?, 
-          notes = ?, 
-          linkedin = ?, 
-          twitter = ?, 
-          website = ?, 
-          updated_at = ? 
-        WHERE id = ?`,
-        [firstName, lastName, email, phone, company, jobTitle, notes, linkedin, twitter, website, now, id]
+      // Check if the tag exists
+      const tagId = await this.#getTagIdByName(tagName);
+      if (!tagId) {
+        return {
+          success: false,
+          error: `Tag ${tagName} not found`,
+          code: 404
+        };
+      }
+
+      // Remove the tag from the contact
+      const result = await this.#db.dbRun(
+        `DELETE FROM entity_tags 
+         WHERE entity_id = ? AND entity_type = 'contact' AND tag_id = ?`,
+        [contactId, tagId]
       );
-      
-      return this.getContactById(id);
-    } catch (error) {
-      logger.error('Error updating contact:', { error });
+
+      return {
+        success: true,
+        data: result.changes > 0
+      };
+    } catch (error: any) {
+      logger.error(`Error removing tag ${tagName} from contact ${contactId}:`, { error });
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Get all tags for a contact
+   */
+  async getContactTags(contactId: string): Promise<string[]> {
+    try {
+      const rows = await this.#db.dbAll(
+        `SELECT t.name 
+         FROM tags t 
+         JOIN entity_tags et ON t.id = et.tag_id 
+         WHERE et.entity_id = ? AND et.entity_type = 'contact'`,
+        [contactId]
+      );
+
+      return rows.map(row => row.name);
+    } catch (error: any) {
+      logger.error(`Error getting tags for contact ${contactId}:`, { error });
       throw error;
     }
   }
 
-  // Format the contact data to match the frontend requirements
-  private _formatContact(row: any): any {
-    if (!row) return null;
-    
+  /**
+   * Update the last contacted date for a contact
+   */
+  async updateLastContacted(contactId: string, date?: string): Promise<ServiceResult<boolean>> {
+    try {
+      // Check if the contact exists
+      const contact = await this.getById(contactId);
+      if (!contact) {
+        return {
+          success: false,
+          error: `Contact with ID ${contactId} not found`,
+          code: 404
+        };
+      }
+
+      // Use provided date or current date
+      const lastContactedDate = date || new Date().toISOString();
+
+      // Update the contact
+      await this.#db.dbRun(
+        `UPDATE people SET last_contacted = ?, updated_at = ? WHERE id = ?`,
+        [lastContactedDate, new Date().toISOString(), contactId]
+      );
+
+      return {
+        success: true,
+        data: true
+      };
+    } catch (error: any) {
+      logger.error(`Error updating last contacted date for contact ${contactId}:`, { error });
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
+    }
+  }
+
+  // Compatibility methods to match the older API
+
+  /**
+   * Compatibility method: Create a contact (matches older API)
+   */
+  async createContact(data: ContactData = {}) {
+    const result = await this.create(data);
+    return result.data;
+  }
+
+  /**
+   * Compatibility method: Get contact by ID (matches older API)
+   */
+  async getContactById(id: string) {
+    return this.getById(id);
+  }
+
+  /**
+   * Compatibility method: Get contacts (matches older API)
+   */
+  async getContacts(filters: Record<string, any> = {}) {
+    const contacts = await this.getAll(filters);
+    return { success: true, contacts };
+  }
+
+  /**
+   * Compatibility method: Get contacts by user (matches older API)
+   */
+  async getContactsByUser(userId: string) {
+    return this.getByUser(userId);
+  }
+
+  /**
+   * Compatibility method: Get contacts by organization (matches older API)
+   */
+  async getContactsByOrg(orgId: string) {
+    return this.getByOrg(orgId);
+  }
+
+  /**
+   * Compatibility method: Update contact (matches older API)
+   */
+  async updateContact(id: string, data: ContactData) {
+    const result = await this.update(id, data);
+    return result.data;
+  }
+
+  /**
+   * Compatibility method: Delete contact (matches older API)
+   */
+  async deleteContact(id: string) {
+    const result = await this.delete(id);
+    return result.data;
+  }
+
+  /**
+   * Compatibility method: Search contacts (matches older API)
+   */
+  async searchContacts(query: string) {
+    return this.search(query);
+  }
+
+  /**
+   * Convert DB row into API-friendly format
+   */
+  #formatContact(row: any): Contact {
     return {
       id: row.id,
-      firstName: row.first_name,
-      lastName: row.last_name,
-      full_name: `${row.first_name || ''} ${row.last_name || ''}`.trim(),
+      user_id: row.user_id,
+      org_id: row.org_id,
+      first_name: row.first_name,
+      last_name: row.last_name,
       email: row.email,
       phone: row.phone,
       company: row.company,
-      jobTitle: row.job_title,
+      job_title: row.job_title,
       notes: row.notes,
       linkedin: row.linkedin,
       twitter: row.twitter,
       website: row.website,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at
-    };
+      last_contacted: row.last_contacted,
+      created_at: row.created_at,
+      updated_at: row.updated_at
+    } as Contact;
   }
 
-  // Expose CRUD interface methods for IPC handlers
-  async getAll(): Promise<any[]> {
-    const { contacts } = await this.getContacts();
-    return contacts;
+  /**
+   * Get a tag ID by its name
+   */
+  async #getTagIdByName(tagName: string): Promise<string | null> {
+    const tag = await this.#db.dbGet(
+      `SELECT id FROM tags WHERE name = ?`,
+      [tagName]
+    );
+    return tag ? tag.id : null;
   }
 
-  async getById(id: string): Promise<any> {
-    return this.getContactById(id);
-  }
-
-  async getByUser(userId: string): Promise<any[]> {
-    const rows = await this.db.dbAll(`
-      SELECT * FROM contacts WHERE user_id = ? ORDER BY created_at DESC
-    `, [userId]);
-    return rows.map(r => this._formatContact(r));
-  }
-
-  async getByOrg(orgId: string): Promise<any[]> {
-    const rows = await this.db.dbAll(`
-      SELECT * FROM contacts WHERE org_id = ? ORDER BY created_at DESC
-    `, [orgId]);
-    return rows.map(r => this._formatContact(r));
-  }
-
-  async search(query: string): Promise<any[]> {
-    return this.searchContacts(query);
-  }
-
-  async create(contactData: any): Promise<ServiceResult<any>> {
-    try {
-      const data = await this.createContact(contactData);
-      return { success: true, data };
-    } catch (error: any) {
-      return { success: false, error: error.message };
-    }
-  }
-
-  async update(id: string, contactData: any): Promise<ServiceResult<any>> {
-    try {
-      const data = await this.updateContact({ id, ...contactData });
-      return { success: true, data };
-    } catch (error: any) {
-      return { success: false, error: error.message };
-    }
-  }
-
-  async delete(id: string): Promise<ServiceResult<boolean>> {
-    try {
-      const success = await this.deleteContact(id);
-      return { success: true, data: success };
-    } catch (error: any) {
-      return { success: false, error: error.message };
-    }
+  /**
+   * Create a new tag
+   */
+  async #createTag(tagName: string): Promise<string> {
+    const id = crypto.randomUUID();
+    await this.#db.dbRun(
+      `INSERT INTO tags (id, name, created_at) VALUES (?, ?, ?)`,
+      [id, tagName, new Date().toISOString()]
+    );
+    return id;
   }
 }
 
-export default ContactService; 
+export default ContactService;

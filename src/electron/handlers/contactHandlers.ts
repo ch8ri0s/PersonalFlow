@@ -126,8 +126,12 @@ export function registerContactHandlers(ipcMain: IpcMain, contactService: Contac
     ipcMain.handle(CONTACT_EVENTS.GET_ALL, async (event, params?: ContactFilter) => {
       try {
         logger.info('Fetching all contacts with params:', params || {});
-        // Get all contacts, service will handle missing user_id/org_id
-        const contacts = await contactService.getAll();
+        
+        // Default to empty filter object if params is undefined
+        const filters = params || {};
+        
+        // Get all contacts
+        const contacts = await contactService.getAll(filters);
         return contacts;
       } catch (error) {
         logger.error('Error fetching contacts:', error);
@@ -178,7 +182,7 @@ export function registerContactHandlers(ipcMain: IpcMain, contactService: Contac
         }
         
         logger.info('Fetching contacts for organization:', orgId);
-        const contacts = await contactService.getByUser(orgId);
+        const contacts = await contactService.getByOrg(orgId);
         return contacts;
       } catch (error) {
         logger.error('Error fetching contacts by organization:', error);

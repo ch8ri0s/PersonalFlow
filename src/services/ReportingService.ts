@@ -82,7 +82,7 @@ export default class ReportingService {
       
       // Query database for contacts created in the given timeframe
       let query: string;
-      let params = [startDate.toISOString(), endDate.toISOString()];
+      const params = [startDate.toISOString(), endDate.toISOString()];
       
       switch (timeframe) {
         case 'daily':

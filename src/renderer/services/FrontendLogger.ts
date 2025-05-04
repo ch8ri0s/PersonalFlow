@@ -22,6 +22,11 @@ interface LogEntry {
   sessionId?: string;
 }
 
+// Logger API interface
+interface LoggerAPI {
+  log: (level: string, message: string, data?: Record<string, any>) => Promise<any>;
+}
+
 export class FrontendLogger {
   private static instance: FrontendLogger;
   private options: FrontendLogOptions;
@@ -151,7 +156,7 @@ export class FrontendLogger {
       // Use window.api.log for individual logs to ensure compatibility
       // with the existing IPC handler in systemHandlers
       for (const log of logs) {
-        if (window.api && window.api.log) {
+        if (window.api && 'log' in window.api) {
           await window.api.log(log.level, log.message, {
             ...log.data,
             sessionId: log.sessionId,
@@ -242,14 +247,4 @@ export class FrontendLogger {
 }
 
 // Export singleton instance
-export const frontendLogger = FrontendLogger.getInstance();
-
-// Declare global window interface with api property
-declare global {
-  interface Window {
-    api?: {
-      log: (level: string, message: string, data?: Record<string, any>) => Promise<any>;
-      // Include other API methods as needed
-    };
-  }
-} 
+export const frontendLogger = FrontendLogger.getInstance(); 

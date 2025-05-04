@@ -1,3 +1,4 @@
+/* eslint-disable no-control-regex, no-useless-escape */
 /**
  * Database utility functions for use across the application
  */

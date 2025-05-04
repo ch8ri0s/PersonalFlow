@@ -36,8 +36,6 @@ class ContactService {
 
   #fields = [
     'id',
-    'user_id',
-    'org_id',
     'first_name',
     'last_name',
     'email',
@@ -129,6 +127,7 @@ class ContactService {
         'email',
         'phone',
         'job_title',
+        'company',
         'linkedin',
         'twitter',
         'website',
@@ -145,6 +144,7 @@ class ContactService {
         email: data.email || null,
         phone: data.phone || null,
         job_title: data.job_title || null,
+        company: data.company || null,
         notes: data.notes || null,
         linkedin: data.linkedin || null,
         twitter: data.twitter || null,
@@ -165,6 +165,8 @@ class ContactService {
       const sql = `INSERT INTO people (${keys.join(
         ', '
       )}) VALUES (${placeholders})`;
+
+      logger.info(`Creating new contact:`, filteredContact);
       await this.#db.dbRun(sql, values);
 
       logger.info(`Created contact: ${id}`);

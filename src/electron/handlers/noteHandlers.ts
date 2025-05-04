@@ -52,7 +52,7 @@ export function registerNoteHandlers(
           logger.info(`Fetching notes for contact: ${contactId}`);
 
           // For now, return an empty successful response
-          // In a real implementation, this would call contactService.getNotesByContactId(contactId)
+          // This would call contactService.getNotesByContactId(contactId) if implemented
           return {
             success: true,
             data: [],
@@ -86,7 +86,7 @@ export function registerNoteHandlers(
           logger.info(`${isUpdate ? 'Updating' : 'Creating'} note:`, noteData);
 
           // For now, return a successful response with dummy data
-          // In a real implementation, this would call contactService.saveNote(noteData)
+          // This would call contactService.saveNote(noteData) if implemented
           return {
             success: true,
             data: {

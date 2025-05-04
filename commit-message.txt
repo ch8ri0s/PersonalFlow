@@ -1,19 +1,11 @@
-Fix Electron initialization issues and database compatibility
+Add Umzug for database migrations
 
-1. Fix module compatibility issue:
-   - Downgrade node-fetch to v2.6.7 to resolve ESM import error in CommonJS
+This commit implements a structured database migration system using Umzug:
 
-2. Fix DuckDB compatibility issues:
-   - Remove CASCADE actions from foreign key constraints (unsupported in DuckDB)
-   - Update SQL syntax for timestamps to use current_timestamp instead of datetime('now')
-   - Fix ID generation in UserService using ORDER BY DESC instead of MAX function
-   - Add initialize method to ContactService for consistency
-
-3. Fix application startup:
-   - Update HTML file path to correctly load from public directory
-   - Improve error handling in UserService with fallback profile creation
-   - Use string interpolation for SQL queries instead of parameterized queries
-
-4. Setup repository:
-   - Initialize git repository
-   - Add comprehensive .gitignore file 
+- Add migration config with BetterSqliteStorage adapter for SQLite integration
+- Create migration CLI and scripts in package.json
+- Add migration methods to DatabaseService
+- Implement IPC handlers for migration operations
+- Create UI component for migration management
+- Add sample migration for reminders table
+- Update README with migration documentation 

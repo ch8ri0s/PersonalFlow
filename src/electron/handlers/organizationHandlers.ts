@@ -53,8 +53,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Creating new organization:', { user_id });
         const result = await orgService.create(orgData);
         return result.data;
-      } catch (error) {
-        logger.error('Error creating organization:', error);
+      } catch (error: any) {
+        logger.error('Error creating organization:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -78,8 +78,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Updating organization:', { id, user_id });
         const result = await orgService.update(id, orgData);
         return result.data;
-      } catch (error) {
-        logger.error('Error updating organization:', error);
+      } catch (error: any) {
+        logger.error('Error updating organization:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -95,8 +95,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Deleting organization:', { id });
         const result = await orgService.delete(id);
         return result.success;
-      } catch (error) {
-        logger.error('Error deleting organization:', error);
+      } catch (error: any) {
+        logger.error('Error deleting organization:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -108,8 +108,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Fetching all organizations');
         const orgs = await orgService.getAll();
         return orgs;
-      } catch (error) {
-        logger.error('Error fetching all organizations:', error);
+      } catch (error: any) {
+        logger.error('Error fetching all organizations:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -125,8 +125,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Fetching organization by ID:', { id });
         const org = await orgService.getById(id);
         return org;
-      } catch (error) {
-        logger.error('Error fetching organization by ID:', error);
+      } catch (error: any) {
+        logger.error('Error fetching organization by ID:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -142,8 +142,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Fetching organizations for user:', { userId });
         const orgs = await orgService.getByUser(userId);
         return orgs;
-      } catch (error) {
-        logger.error('Error fetching organizations by user:', error);
+      } catch (error: any) {
+        logger.error('Error fetching organizations by user:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -159,8 +159,8 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
         logger.info('Searching organizations:', { query });
         const orgs = await orgService.search(query);
         return orgs;
-      } catch (error) {
-        logger.error('Error searching organizations:', error);
+      } catch (error: any) {
+        logger.error('Error searching organizations:', { error: error.message || String(error) });
         throw error;
       }
     });
@@ -169,16 +169,16 @@ export function registerOrganizationHandlers(ipcMain: IpcMain, orgService: Organ
     logger.info('Organization handlers registered successfully');
     return registeredEvents;
     
-  } catch (error) {
-    logger.error('Error registering organization handlers:', error);
+  } catch (error: any) {
+    logger.error('Error registering organization handlers:', { error: error.message || String(error) });
     
     // Clean up any registered handlers
     registeredEvents.forEach(eventName => {
       try {
         ipcMain.removeHandler(eventName);
         logger.info(`Removed handler for event: ${eventName}`);
-      } catch (cleanupError) {
-        logger.error(`Error removing handler for ${eventName}:`, cleanupError);
+      } catch (cleanupError: any) {
+        logger.error(`Error removing handler for ${eventName}:`, { error: cleanupError.message || String(cleanupError) });
       }
     });
     

@@ -31,39 +31,67 @@ const Dashboard: React.FC = () => {
       setIsLoading(true);
       try {
         // Load recent contacts - Fetch all and slice
-        // const allContactsResult = await window.api.invoke('contact:getAll');
-        const contactsResponse = await window.api.getContacts() as { success: boolean, data: Contact[] };
-        // setRecentContacts((allContactsResult || []).slice(0, 5)); 
-        if (contactsResponse?.data) { // Check if response is valid
-          setRecentContacts((contactsResponse.data || []).slice(0, 5)); // Slice for recent
+        const contactsResponse = await window.api.getContacts();
+        let contacts = [];
+        
+        // Handle both response formats: {success, data} and direct array
+        if (Array.isArray(contactsResponse)) {
+          // Direct array returned
+          contacts = contactsResponse;
+        } else if (contactsResponse?.data && Array.isArray(contactsResponse.data)) {
+          // {success, data} format
+          contacts = contactsResponse.data;
         } else {
-          console.error('Failed to load contacts: No response received');
-          setRecentContacts([]);
+          console.error('Failed to load contacts: Unexpected response format', contactsResponse);
         }
+        
+        // Set recent contacts (top 5)
+        setRecentContacts(contacts.slice(0, 5));
+        
+        // Get metrics - total contacts count
+        const totalContacts = contacts.length;
         
         // Load upcoming reminders
-        // Assuming getUpcomingReminders still uses the old success/data format until verified
-        const remindersResponse = await window.api.getUpcomingReminders() as ReminderApiResponse;
-        if (remindersResponse?.success) {
-          setUpcomingReminders(remindersResponse.data || []);
+        const remindersResponse = await window.api.getUpcomingReminders();
+        let reminders = [];
+        
+        // Handle both response formats: {success, data} and direct array
+        if (Array.isArray(remindersResponse)) {
+          // Direct array returned
+          reminders = remindersResponse;
+        } else if (remindersResponse?.success && Array.isArray(remindersResponse.data)) {
+          // {success, data} format
+          reminders = remindersResponse.data;
         } else {
-          console.error('Failed to load upcoming reminders:', remindersResponse?.message);
-          setUpcomingReminders([]);
+          console.error('Failed to load reminders: Unexpected response format', remindersResponse);
         }
         
-        // Get metrics
-        // const allContactsResponse = await window.api.getContacts(); 
-        const allContacts = contactsResponse?.data || []; // Reuse the contacts fetched earlier
-        const totalContacts = allContacts.length;
-
-        // Fetch organizations
-        const orgsResponse = await window.api.getOrganizations() as { success: boolean, data: Organization[] };
-        const totalOrganizations = orgsResponse?.data ? orgsResponse.data.length : 0;
+        // Set upcoming reminders
+        setUpcomingReminders(reminders);
         
+        // Fetch organizations
+        const orgsResponse = await window.api.getOrganizations();
+        let organizations = [];
+        let totalOrganizations = 0;
+        
+        // Handle both response formats: {success, data} and direct array
+        if (Array.isArray(orgsResponse)) {
+          // Direct array returned
+          organizations = orgsResponse;
+          totalOrganizations = orgsResponse.length;
+        } else if (orgsResponse?.data && Array.isArray(orgsResponse.data)) {
+          // {success, data} format
+          organizations = orgsResponse.data;
+          totalOrganizations = orgsResponse.data.length;
+        } else {
+          console.error('Failed to load organizations: Unexpected response format', orgsResponse);
+        }
+        
+        // Set all metrics
         setMetrics({
           totalContacts,
-          totalOrganizations, 
-          pendingReminders: (remindersResponse?.data || []).length // Safely access data
+          totalOrganizations,
+          pendingReminders: reminders.length
         });
       } catch (error) {
         console.error('Error loading dashboard data:', error);

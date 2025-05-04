@@ -107,15 +107,19 @@ class ContactService {
       const now = new Date().toISOString();
       const id = data.id || crypto.randomUUID();
 
+      // Filter out fields that don't exist in the people table
+      const validFields = [
+        'id', 'first_name', 'last_name', 'email', 'phone', 
+        'job_title', 'linkedin', 'twitter', 'website', 
+        'notes', 'avatar_url', 'created_at', 'updated_at'
+      ];
+      
       const contact: ContactData = {
         id,
-        user_id: data.user_id,
-        org_id: data.org_id,
         first_name: data.first_name || '',
         last_name: data.last_name || '',
         email: data.email || null,
         phone: data.phone || null,
-        company: data.company || null,
         job_title: data.job_title || null,
         notes: data.notes || null,
         linkedin: data.linkedin || null,
@@ -125,9 +129,14 @@ class ContactService {
         updated_at: now
       };
 
-      const keys = Object.keys(contact);
+      // Filter contact to only include valid fields
+      const filteredContact = Object.fromEntries(
+        Object.entries(contact).filter(([key]) => validFields.includes(key))
+      );
+
+      const keys = Object.keys(filteredContact);
       const placeholders = keys.map(() => '?').join(', ');
-      const values = Object.values(contact);
+      const values = Object.values(filteredContact);
 
       const sql = `INSERT INTO people (${keys.join(', ')}) VALUES (${placeholders})`;
       await this.#db.dbRun(sql, values);
@@ -241,22 +250,34 @@ class ContactService {
    */
   async update(id: string, updates: ContactData): Promise<ServiceResult<Contact>> {
     try {
-      const fields = Object.keys(updates);
+      // Filter out fields that don't exist in the people table
+      const validFields = [
+        'id', 'first_name', 'last_name', 'email', 'phone', 
+        'job_title', 'linkedin', 'twitter', 'website', 
+        'notes', 'avatar_url', 'created_at', 'updated_at'
+      ];
+      
+      // Filter updates to only include valid fields
+      const filteredUpdates = Object.fromEntries(
+        Object.entries(updates).filter(([key]) => validFields.includes(key))
+      );
+
+      const fields = Object.keys(filteredUpdates);
       const setClause = fields.map(f => `${f} = ?`).join(', ');
-      const values = [...Object.values(updates), new Date().toISOString(), id];
+      const values = [...Object.values(filteredUpdates), new Date().toISOString(), id];
 
       const sql = `UPDATE people SET ${setClause}, updated_at = ? WHERE id = ?`;
       await this.#db.dbRun(sql, values);
 
       logger.info(`Updated contact: ${id}`);
       const updatedContact = await this.getById(id);
-      
+
       return {
         success: true,
         data: updatedContact as Contact
       };
     } catch (error: any) {
-      logger.error(`Error updating contact ${id}:`, { error });
+      logger.error('Error updating contact:', { error });
       return {
         success: false,
         error: error.message,

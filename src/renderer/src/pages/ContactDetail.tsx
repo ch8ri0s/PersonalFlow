@@ -26,18 +26,38 @@ const ContactDetail: React.FC = () => {
       try {
         // Load contact
         const contactResult = await window.api.getContactById(id!);
-        if (contactResult.success) {
-          setContact(contactResult.data);
+        
+        // Check if the response is already a contact object or has a success/data structure
+        if (contactResult) {
+          if (contactResult.success === true && contactResult.data) {
+            // Success/data structure
+            setContact(contactResult.data);
+          } else if (contactResult.success === false) {
+            // Error response with success=false
+            console.error('Failed to load contact:', contactResult.message);
+          } else {
+            // Direct contact object (no success/data wrapper)
+            setContact(contactResult);
+          }
         } else {
-          console.error('Failed to load contact:', contactResult.message);
+          console.error('Failed to load contact: undefined');
         }
 
         // Load notes
-        const notesResult = await window.api.getNotesByContactId(id!);
-        if (notesResult.success) {
-          setNotes(notesResult.data || []);
-        } else {
-          console.error('Failed to load notes:', notesResult.message);
+        try {
+          const notesResult = await window.api.getNotesByContactId(id!);
+          if (notesResult && notesResult.success) {
+            setNotes(notesResult.data || []);
+          } else if (Array.isArray(notesResult)) {
+            // Direct array response
+            setNotes(notesResult);
+          } else {
+            console.error('Failed to load notes:', notesResult ? notesResult.message : 'Unexpected response format');
+            setNotes([]);
+          }
+        } catch (error) {
+          console.error('Error loading notes:', error);
+          setNotes([]);
         }
 
         // Load reminders
@@ -45,8 +65,11 @@ const ContactDetail: React.FC = () => {
           const remindersResult = await window.api.getRemindersByContactId(id!);
           if (remindersResult && remindersResult.success) {
             setReminders(remindersResult.data || []);
+          } else if (Array.isArray(remindersResult)) {
+            // Direct array response
+            setReminders(remindersResult);
           } else {
-            console.error('Failed to load reminders:', remindersResult ? remindersResult.message : 'No result returned');
+            console.error('Failed to load reminders:', remindersResult ? remindersResult.message : 'Unexpected response format');
             setReminders([]);
           }
         } catch (error) {

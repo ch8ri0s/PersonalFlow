@@ -12,6 +12,7 @@ import { registerExportHandlers } from './exportHandlers';
 import { registerSyncHandlers } from './syncHandlers';
 import { registerReportingHandlers } from './reportingHandlers';
 import { registerReminderHandlers } from './reminderHandlers';
+import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
 import { Services } from '../../types/serviceManager';
 
@@ -76,6 +77,11 @@ export async function registerAllHandlers(
       {
         name: 'reminder',
         register: () => registerReminderHandlers(ipcMain, services.contactService),
+        requires: ['contactService']
+      },
+      {
+        name: 'note',
+        register: () => registerNoteHandlers(ipcMain, services.contactService),
         requires: ['contactService']
       },
       {

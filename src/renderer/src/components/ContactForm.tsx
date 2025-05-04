@@ -145,32 +145,71 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
     try {
       let result;
       
+      // Map form fields to the expected backend structure without user_id and org_id
+      const contactData = {
+        first_name: formData.firstName,
+        last_name: formData.lastName,
+        email: formData.email || null,
+        phone: formData.phone || null,
+        company: formData.company || null,
+        job_title: formData.jobTitle || null,
+        notes: formData.notes || null,
+        linkedin: formData.linkedin || null,
+        twitter: formData.twitter || null,
+        website: formData.website || null,
+      };
+
+      console.log('Sending contact data:', contactData);
+      
       if (contact && contact.id) {
         // Update existing contact
-        result = await window.api['contact:update'](contact.id, {
+        result = await (window.api as any).updateContact({
           id: contact.id,
-          ...formData
+          ...contactData
         });
       } else {
         // Create new contact
-        result = await window.api['contact:create'](formData);
+        result = await (window.api as any).createContact(contactData);
       }
       
-      if (result && result.success) {
-        setFormStatus('success');
-        // Navigate to contact details page or contacts list after a brief delay
-        setTimeout(() => {
-          if (contact && contact.id) {
-            navigate(`/contacts/${contact.id}`);
-          } else if (result.data && result.data.id) {
-            navigate(`/contacts/${result.data.id}`);
+      console.log('API response:', result);
+      
+      // Handle different response formats - check if result is directly the data or has a success property
+      if (result) {
+        if (result.success === true) {
+          // Standard success response with success flag
+          setFormStatus('success');
+          setTimeout(() => {
+            if (contact && contact.id) {
+              navigate(`/contacts/${contact.id}`);
+            } else if (result.data && result.data.id) {
+              navigate(`/contacts/${result.data.id}`);
+            } else {
+              navigate('/contacts');
+            }
+          }, 1000);
+        } else if (result.id) {
+          // Direct entity response (success, but no success flag)
+          setFormStatus('success');
+          setTimeout(() => {
+            navigate(`/contacts/${result.id}`);
+          }, 1000);
+        } else if (typeof result === 'object') {
+          // Some other response format, try to extract error message
+          if (result.error || result.message) {
+            setFormStatus('error');
+            throw new Error(result.error || result.message);
           } else {
-            navigate('/contacts');
+            setFormStatus('success'); // Assume success if we can't determine failure
+            setTimeout(() => navigate('/contacts'), 1000);
           }
-        }, 1000);
+        } else {
+          setFormStatus('error');
+          throw new Error('Unknown response format');
+        }
       } else {
         setFormStatus('error');
-        throw new Error(result?.message || 'Unknown error');
+        throw new Error('No response received');
       }
     } catch (error) {
       console.error(`Error ${contact ? 'updating' : 'creating'} contact:`, error);

@@ -29,7 +29,9 @@
     "migration:down": "node --loader ts-node/esm src/database/migrationCli.ts down",
     "migration:pending": "node --loader ts-node/esm src/database/migrationCli.ts pending",
     "migration:executed": "node --loader ts-node/esm src/database/migrationCli.ts executed",
-    "migration:test": "node --loader ts-node/esm src/database/migrationsTest.ts"
+    "migration:test": "node --loader ts-node/esm src/database/migrationsTest.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "keywords": [
     "crm",
@@ -87,7 +89,8 @@
     "spectron": "^19.0.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.2.2",
-    "vite": "^6.2.2"
+    "vite": "^6.2.2",
+    "prettier": "^2.8.8"
   },
   "build": {
     "appId": "com.personalflow.crm",

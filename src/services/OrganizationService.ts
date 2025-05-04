@@ -187,6 +187,14 @@ class OrganizationService {
   }
 
   /**
+   * Get all organizations (to match interface definition)
+   * @returns Array of organizations
+   */
+  async getAll(): Promise<Organization[]> {
+    return this.getAllOrganizations();
+  }
+
+  /**
    * Get all organizations
    * @returns Array of organizations
    */

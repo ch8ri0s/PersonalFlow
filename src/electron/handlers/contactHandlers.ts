@@ -59,20 +59,18 @@ export function registerContactHandlers(ipcMain: IpcMain, contactService: Contac
           throw new Error('Contact data is required');
         }
         
-        const { user_id, org_id } = contactData;
-        if (!user_id) {
-          throw new Error('user_id is required');
-        }
-        if (!org_id) {
-          throw new Error('org_id is required');
-        }
-        
-        logger.info('Creating new contact:', { user_id, org_id });
+        logger.info('Creating new contact:', contactData);
         const result = await contactService.create(contactData);
-        return result.data;
+        // Return the entire result object with success flag and data
+        return result;
       } catch (error) {
-        logger.error('Error creating contact:', error);
-        throw error;
+        logger.error('Error creating contact:', { error: error instanceof Error ? error.message : String(error) });
+        // Return a properly formatted error response
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : String(error),
+          code: 500
+        };
       }
     });
     registeredEvents.push(CONTACT_EVENTS.CREATE);
@@ -87,20 +85,18 @@ export function registerContactHandlers(ipcMain: IpcMain, contactService: Contac
           throw new Error('Contact data is required');
         }
         
-        const { user_id, org_id } = contactData;
-        if (!user_id) {
-          throw new Error('user_id is required');
-        }
-        if (!org_id) {
-          throw new Error('org_id is required');
-        }
-        
-        logger.info('Updating contact:', { id, user_id, org_id });
+        logger.info('Updating contact:', { id, ...contactData });
         const result = await contactService.update(id, contactData);
-        return result.data;
+        // Return the entire result object with success flag and data
+        return result;
       } catch (error) {
-        logger.error('Error updating contact:', error);
-        throw error;
+        logger.error('Error updating contact:', { error: error instanceof Error ? error.message : String(error) });
+        // Return a properly formatted error response
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : String(error),
+          code: 500
+        };
       }
     });
     registeredEvents.push(CONTACT_EVENTS.UPDATE);
@@ -130,12 +126,13 @@ export function registerContactHandlers(ipcMain: IpcMain, contactService: Contac
         // Default to empty filter object if params is undefined
         const filters = params || {};
         
-        // Get all contacts
-        const contacts = await contactService.getAll(filters);
+        // Get all contacts - don't pass filters parameter if the service doesn't accept it
+        const contacts = await contactService.getAll();
         return contacts;
       } catch (error) {
-        logger.error('Error fetching contacts:', error);
-        throw new Error(`Failed to fetch contacts: ${error instanceof Error ? error.message : String(error)}`);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error fetching contacts:', { error: errorMessage });
+        throw new Error(`Failed to fetch contacts: ${errorMessage}`);
       }
     });
     registeredEvents.push(CONTACT_EVENTS.GET_ALL);

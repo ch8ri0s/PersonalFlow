@@ -6,6 +6,7 @@ import { Contact } from '../types';
 interface ContactFormProps {
   contact?: Contact;
   onCancel: () => void;
+  onSubmit?: (data: any) => void;
 }
 
 interface FormData {
@@ -33,7 +34,7 @@ interface FormErrors {
   [key: string]: string | undefined;
 }
 
-const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
+const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel, onSubmit }) => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState<FormData>({
     firstName: '',
@@ -60,7 +61,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
   // If contact is provided, populate the form with contact data
   useEffect(() => {
     if (contact) {
-      console.log('Contact data received:', contact);
+      window.api.log('debug', 'Contact data received for editing');
       setFormData({
         firstName: contact.first_name || '',
         lastName: contact.last_name || '',
@@ -142,18 +143,11 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!validateForm()) {
-      return;
-    }
-
     setIsSubmitting(true);
-    setFormStatus('saving');
 
     try {
-      let result;
+      window.api.log('debug', 'Submitting contact form data');
 
-      // Map form fields to the expected backend structure without user_id and org_id
       const contactData = {
         first_name: formData.firstName,
         last_name: formData.lastName,
@@ -167,63 +161,37 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel }) => {
         website: formData.website || null,
       };
 
-      console.log('Sending contact data:', contactData);
-
+      let result;
       if (contact && contact.id) {
         // Update existing contact
-        result = await (window.api as any).updateContact({
+        result = await window.api.updateContact({
           id: contact.id,
-          ...contactData,
+          ...contactData
         });
       } else {
         // Create new contact
-        result = await (window.api as any).createContact(contactData);
+        result = await window.api.createContact(contactData);
       }
 
-      console.log('API response:', result);
+      window.api.log('debug', 'Contact API response received');
 
-      // Handle different response formats - check if result is directly the data or has a success property
-      if (result) {
-        if (result.success === true) {
-          // Standard success response with success flag
-          setFormStatus('success');
-          setTimeout(() => {
-            if (contact && contact.id) {
-              navigate(`/contacts/${contact.id}`);
-            } else if (result.data && result.data.id) {
-              navigate(`/contacts/${result.data.id}`);
-            } else {
-              navigate('/contacts');
-            }
-          }, 1000);
-        } else if (result.id) {
-          // Direct entity response (success, but no success flag)
-          setFormStatus('success');
-          setTimeout(() => {
-            navigate(`/contacts/${result.id}`);
-          }, 1000);
-        } else if (typeof result === 'object') {
-          // Some other response format, try to extract error message
-          if (result.error || result.message) {
-            setFormStatus('error');
-            throw new Error(result.error || result.message);
+      // Handle response
+      if (result && result.success) {
+        setFormStatus('success');
+        setTimeout(() => {
+          if (onSubmit) {
+            onSubmit(result.data || result);
           } else {
-            setFormStatus('success'); // Assume success if we can't determine failure
-            setTimeout(() => navigate('/contacts'), 1000);
+            navigate('/contacts');
           }
-        } else {
-          setFormStatus('error');
-          throw new Error('Unknown response format');
-        }
+        }, 1000);
       } else {
+        // Handle API error
         setFormStatus('error');
-        throw new Error('No response received');
+        throw new Error(result?.message || 'Error saving contact');
       }
     } catch (error) {
-      console.error(
-        `Error ${contact ? 'updating' : 'creating'} contact:`,
-        error
-      );
+      window.api.log('error', `Error submitting contact form: ${error instanceof Error ? error.message : String(error)}`);
       setFormStatus('error');
     } finally {
       setIsSubmitting(false);

@@ -75,8 +75,8 @@ export function createWindow(): BrowserWindow {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      // Remove enableRemoteModule as it's deprecated
-      sandbox: false,
+      // Enable sandbox for improved security
+      sandbox: true,
     },
     show: false, // Don't show until content is loaded
     backgroundColor: '#ffffff',
@@ -109,7 +109,7 @@ export function createWindow(): BrowserWindow {
     if (mainWindow) {
       mainWindow.webContents
         .executeJavaScript(
-          'console.log("API object:", window.api); if (window.api) { console.log("API methods:", Object.keys(window.api)); }'
+          'if (window.api) { console.log("API methods available:", Object.keys(window.api)); }'
         )
         .catch((err) => logger.error('Error executing JS:', err));
     }
@@ -257,8 +257,7 @@ export function closeAllWindows(): void {
 
 // Set up enhanced error handling
 process.on('uncaughtException', (error: Error) => {
-  console.error('Uncaught Exception:', error);
-  console.error('Stack:', error.stack);
+  logger.error('Uncaught Exception:', { error, stack: error.stack });
   showErrorDialog(
     'Uncaught Exception',
     `${error.message}\n\nStack: ${error.stack}`

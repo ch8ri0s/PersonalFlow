@@ -42,58 +42,83 @@ const ContactDetail: React.FC = () => {
             setContact(contactResult.data);
           } else if (contactResult.success === false) {
             // Error response with success=false
-            console.error('Failed to load contact:', contactResult.message);
+            window.api.log('error', `Failed to load contact: ${contactResult.message}`);
           } else {
             // Direct contact object (no success/data wrapper)
             setContact(contactResult);
           }
         } else {
-          console.error('Failed to load contact: undefined');
+          window.api.log('error', 'Failed to load contact: undefined');
         }
 
         // Load notes
         try {
           const notesResult = await window.api.getNotesByContactId(id!);
-          if (notesResult && notesResult.success) {
-            setNotes(notesResult.data || []);
-          } else if (Array.isArray(notesResult)) {
-            // Direct array response
-            setNotes(notesResult);
+          window.api.log('debug', 'Notes fetch result received');
+
+          // Handle both response formats
+          if (notesResult) {
+            if (
+              notesResult.success === true &&
+              Array.isArray(notesResult.data)
+            ) {
+              // Success/data structure with array
+              setNotes(notesResult.data);
+            } else if (notesResult.success === false) {
+              // Error response
+              window.api.log('error', `Failed to load notes: ${notesResult.message}`);
+              setNotes([]);
+            } else if (Array.isArray(notesResult)) {
+              // Direct array response
+              setNotes(notesResult);
+            } else {
+              // Unknown format
+              window.api.log('error', 'Unexpected notes response format');
+              setNotes([]);
+            }
           } else {
-            console.error(
-              'Failed to load notes:',
-              notesResult ? notesResult.message : 'Unexpected response format'
-            );
+            window.api.log('error', 'Failed to load notes: undefined response');
             setNotes([]);
           }
         } catch (error) {
-          console.error('Error loading notes:', error);
+          window.api.log('error', `Error loading notes: ${error instanceof Error ? error.message : String(error)}`);
           setNotes([]);
         }
 
         // Load reminders
         try {
           const remindersResult = await window.api.getRemindersByContactId(id!);
-          if (remindersResult && remindersResult.success) {
-            setReminders(remindersResult.data || []);
-          } else if (Array.isArray(remindersResult)) {
-            // Direct array response
-            setReminders(remindersResult);
+
+          // Handle both response formats
+          if (remindersResult) {
+            if (
+              remindersResult.success === true &&
+              Array.isArray(remindersResult.data)
+            ) {
+              // Success/data structure with array
+              setReminders(remindersResult.data);
+            } else if (remindersResult.success === false) {
+              // Error response
+              window.api.log('error', `Failed to load reminders: ${remindersResult.message}`);
+              setReminders([]);
+            } else if (Array.isArray(remindersResult)) {
+              // Direct array response
+              setReminders(remindersResult);
+            } else {
+              // Unknown format
+              window.api.log('error', 'Unexpected reminders response format');
+              setReminders([]);
+            }
           } else {
-            console.error(
-              'Failed to load reminders:',
-              remindersResult
-                ? remindersResult.message
-                : 'Unexpected response format'
-            );
+            window.api.log('error', 'Failed to load reminders: undefined response');
             setReminders([]);
           }
         } catch (error) {
-          console.error('Error loading reminders:', error);
+          window.api.log('error', `Error loading reminders: ${error instanceof Error ? error.message : String(error)}`);
           setReminders([]);
         }
       } catch (error) {
-        console.error('Error loading contact details:', error);
+        window.api.log('error', `Error loading contact details: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
         setIsLoading(false);
       }
@@ -116,7 +141,7 @@ const ContactDetail: React.FC = () => {
           alert('Failed to delete contact: ' + result.message);
         }
       } catch (error) {
-        console.error('Error deleting contact:', error);
+        window.api.log('error', `Error deleting contact: ${error instanceof Error ? error.message : String(error)}`);
         alert(
           'Error deleting contact: ' +
             (error instanceof Error ? error.message : 'Unknown error')

@@ -34,21 +34,26 @@ const Dashboard: React.FC = () => {
         const contactsResponse = await window.api.getContacts();
         let contacts = [];
 
-        // Handle both response formats: {success, data} and direct array
-        if (Array.isArray(contactsResponse)) {
-          // Direct array returned
-          contacts = contactsResponse;
-        } else if (
-          contactsResponse?.data &&
-          Array.isArray(contactsResponse.data)
-        ) {
-          // {success, data} format
-          contacts = contactsResponse.data;
+        // Handle different response formats
+        if (contactsResponse) {
+          if (contactsResponse.success === false) {
+            // Error response
+            window.api.log('error', `Failed to load contacts: ${contactsResponse.message}`);
+            setRecentContacts([]);
+          } else if (Array.isArray(contactsResponse.data)) {
+            // Success response with data array
+            contacts = contactsResponse.data;
+          } else if (Array.isArray(contactsResponse)) {
+            // Direct array response
+            contacts = contactsResponse;
+          } else {
+            // Unknown format
+            window.api.log('error', 'Unexpected contacts response format');
+            setRecentContacts([]);
+          }
         } else {
-          console.error(
-            'Failed to load contacts: Unexpected response format',
-            contactsResponse
-          );
+          window.api.log('error', 'Failed to load contacts: undefined response');
+          setRecentContacts([]);
         }
 
         // Set recent contacts (top 5)
@@ -109,7 +114,7 @@ const Dashboard: React.FC = () => {
           pendingReminders: reminders.length,
         });
       } catch (error) {
-        console.error('Error loading dashboard data:', error);
+        window.api.log('error', `Error loading dashboard data: ${error instanceof Error ? error.message : String(error)}`);
         setRecentContacts([]);
         setUpcomingReminders([]);
         setMetrics({

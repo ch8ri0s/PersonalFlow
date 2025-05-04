@@ -10,6 +10,7 @@ import ContactService from '../ContactService.js';
 import vCardParser from 'vcard-parser';
 import { logger } from '../../utils/logger.js';
 import DatabaseService from '../DatabaseService.js';
+import { v4 as uuidv4 } from 'uuid';
 
 class ContactImportAgent {
   /**
@@ -195,7 +196,7 @@ class ContactImportAgent {
             );
           }
         } catch (err) {
-          console.error(`Error parsing vCard #${i + 1}:`, err);
+          logger.error(`Error parsing vCard #${i + 1}:`, { error: err.message });
         }
       }
 
@@ -261,7 +262,7 @@ Return only valid JSON without any additional text.
 
       return normalizedContact;
     } catch (error) {
-      console.error('Error using LLM for field normalization:', error);
+      logger.error('Error using LLM for field normalization:', { error: error.message });
       // Fall back to rule-based approach on error
       return this._normalizeFieldNamesRuleBased(rawContact);
     }
@@ -442,7 +443,7 @@ Return only valid JSON without any additional text.
 
         results.imported++;
       } catch (error) {
-        console.error(`Error processing contact ${i + 1}:`, error);
+        logger.error(`Error processing contact ${i + 1}:`, { error: error.message });
         results.failed++;
       }
 
@@ -454,6 +455,98 @@ Return only valid JSON without any additional text.
       );
     }
 
+    return results;
+  }
+
+  /**
+   * Parse vCard file contents
+   * @param {string} content - vCard file contents
+   * @returns {Promise<Array>} Parsed contacts
+   */
+  async parseVCardFile(content) {
+    const contacts = [];
+    
+    // Split on BEGIN:VCARD/END:VCARD pairs
+    const vcards = content.split('END:VCARD')
+      .map(card => card.trim() + (card.trim() ? '\nEND:VCARD' : ''))
+      .filter(card => card.includes('BEGIN:VCARD'));
+    
+    for (let i = 0; i < vcards.length; i++) {
+      try {
+        const card = vcards[i];
+        // Parse vCard
+        const parsed = vCardParser.parse(card);
+        
+        // Map vCard fields to our contact schema
+        const contact = this.mapVCardToContact(parsed);
+        contacts.push(contact);
+      } catch (err) {
+        logger.error(`Error parsing vCard`, { index: i + 1, error: err.message });
+        // Continue with the next vCard
+      }
+    }
+    
+    return contacts;
+  }
+
+  /**
+   * Use the AI agent to normalize field values and extract missing information
+   * @param {Object} contact - Raw contact data 
+   * @returns {Promise<Object>} Enhanced contact
+   */
+  async useAIForFieldNormalization(contact) {
+    try {
+      // If transformersService not available or contact is empty, return the original
+      if (!this.transformersService || !contact || Object.keys(contact).length === 0) {
+        return contact;
+      }
+      
+      // Implementation will use the local LLM to improve data quality
+      // For now, placeholder that just returns the original contact
+      return contact;
+    } catch (error) {
+      logger.error('Error using LLM for field normalization', { error: error.message });
+      // Fall back to original contact data if AI enhancement fails
+      return contact;
+    }
+  }
+
+  /**
+   * Process contacts from imported file
+   * @param {Array} contacts - Array of contact data objects
+   * @returns {Promise<Array>} Processed contacts with IDs
+   */
+  async processContacts(contacts) {
+    const results = [];
+    
+    for (let i = 0; i < contacts.length; i++) {
+      try {
+        const contact = contacts[i];
+        
+        // Skip completely empty contacts
+        if (!contact || Object.keys(contact).filter(k => contact[k]).length === 0) {
+          continue;
+        }
+        
+        // Generate a unique ID if not present
+        if (!contact.id) {
+          contact.id = uuidv4();
+        }
+        
+        // Set timestamps
+        const now = new Date().toISOString();
+        contact.created_at = now;
+        contact.updated_at = now;
+        
+        // Add the contact
+        const savedContact = await this.contactService.create(contact);
+        results.push(savedContact);
+      } catch (error) {
+        logger.error(`Error processing contact`, { index: i + 1, error: error.message });
+        // Continue with the next contact
+      }
+    }
+    
     return results;
   }
 }

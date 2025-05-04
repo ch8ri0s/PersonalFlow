@@ -85,6 +85,11 @@ interface MigrationAPI {
   getExecutedMigrations: () => Promise<string[]>;
 }
 
+// Add logging interface
+interface LogAPI {
+  log: (level: string, message: string, data?: Record<string, any>) => void;
+}
+
 // Combine all API interfaces
 interface ElectronAPI
   extends ContactAPI,
@@ -98,7 +103,8 @@ interface ElectronAPI
     UtilityAPI,
     EventAPI,
     AppInfoAPI,
-    MigrationAPI {}
+    MigrationAPI,
+    LogAPI {}
 
 // Declare the API in the window object for TypeScript
 declare global {
@@ -214,4 +220,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('migration:create', name),
   getPendingMigrations: () => ipcRenderer.invoke('migration:pending'),
   getExecutedMigrations: () => ipcRenderer.invoke('migration:executed'),
+
+  // Logger
+  log: (level: string, message: string, data?: Record<string, any>) => 
+    ipcRenderer.invoke('log', level, message, data),
 });

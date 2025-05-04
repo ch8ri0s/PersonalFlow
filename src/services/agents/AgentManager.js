@@ -3,6 +3,8 @@
  * Service to initialize and manage AI agent instances
  */
 
+import path from 'path';
+import { logger } from '../../utils/logger';
 import ContactImportAgent from './ContactImportAgent.js';
 import LinkedInEnrichmentAgent from './LinkedInEnrichmentAgent.js';
 import OrganizationAgent from './OrganizationAgent.js';
@@ -26,7 +28,7 @@ class AgentManager {
     if (this.initialized) return true;
 
     try {
-      console.log('Initializing AI Agents...');
+      logger.info('Initializing AI Agents...');
 
       // Initialize ContactImportAgent with the correct DatabaseService instance
       if (!this.services.db) {
@@ -51,10 +53,11 @@ class AgentManager {
       );
 
       this.initialized = true;
-      console.log('AI Agents initialized successfully');
+      logger.info('AI Agents initialized successfully');
       return true;
     } catch (error) {
-      console.error('Error initializing AI Agents:', error);
+      logger.error('Error initializing AI Agents', { error: error.message });
+      this.initialized = false;
       return false;
     }
   }

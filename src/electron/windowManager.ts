@@ -10,8 +10,11 @@ import fs from 'fs';
 import path from 'path';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const VITE_DEV_SERVER_URL =
-  process.env.VITE_DEV_SERVER_URL || 'http://localhost:3002';
+// Determine development server URL; electron-vite injects ELECTRON_RENDERER_URL with the actual port
+const DEV_SERVER_URL =
+  process.env.ELECTRON_RENDERER_URL ||
+  process.env.VITE_DEV_SERVER_URL ||
+  `http://localhost:${process.env.VITE_DEV_SERVER_PORT || '3003'}`;
 const MAX_RETRIES = 5;
 const RETRY_DELAY = 1000;
 
@@ -85,7 +88,7 @@ export function createWindow(): BrowserWindow {
   // Load the app
   if (isDev) {
     // In development, load from Vite dev server
-    logger.info(`Loading app from Vite dev server at ${VITE_DEV_SERVER_URL}`);
+    logger.info(`Loading app from Vite dev server at ${DEV_SERVER_URL}`);
     loadMainWindowContent(mainWindow);
     mainWindow.webContents.openDevTools();
   } else {
@@ -153,8 +156,8 @@ export async function loadMainWindowContent(
 ): Promise<void> {
   // Choose dev server in development, or load static files in production
   const urlToLoad = isDev
-    ? VITE_DEV_SERVER_URL
-    : `file://${join(app.getAppPath(), 'dist/renderer/index.html')}`;
+    ? DEV_SERVER_URL
+    : `file://${join(app.getAppPath(), 'dist/index.html')}`;
   logger.info(`Attempting to load URL: ${urlToLoad}`);
   try {
     await loadWithRetry(window, urlToLoad);
@@ -162,11 +165,20 @@ export async function loadMainWindowContent(
     logger.error(
       `Failed to load main window content after multiple retries: ${error.message}`
     );
-    showErrorDialog(
-      'Application Load Error',
-      `Could not load the application content from ${urlToLoad}. Please check your network connection and build configuration.`
-    );
-    app.quit(); // Quit if we can't load the main content
+    
+    // Try loading from the built files as a fallback
+    logger.info("Attempting to load from built files as fallback...");
+    try {
+      await window.loadFile(join(app.getAppPath(), 'dist/index.html'));
+      logger.info("Successfully loaded content from built files");
+    } catch (fallbackError: any) {
+      logger.error(`Failed to load from built files: ${fallbackError.message}`);
+      showErrorDialog(
+        'Application Load Error',
+        `Could not load the application content. Please check your build configuration.`
+      );
+      app.quit(); // Quit if we can't load the main content
+    }
   }
 }
 

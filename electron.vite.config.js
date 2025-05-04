@@ -125,13 +125,23 @@ export default defineConfig({
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
     },
     server: {
-      port: 3002,
+      port: 3003,
       // Allow fallback to an available port if the default port is occupied
       strictPort: false,
       host: true,
+      // Add CORS settings to allow Electron to connect
+      cors: true,
+      // Make sure the server is open to Electron
+      origin: 'http://localhost:3003',
+      // Force the server to respond to all requests
+      middlewareMode: false,
     },
     optimizeDeps: {
       exclude: ['electron', 'better-sqlite3'],
+      include: ['@radix-ui/react-avatar', '@radix-ui/react-slot', 'clsx', 'tailwind-merge'],
+    },
+    css: {
+      postcss: './postcss.config.cjs',
     },
   },
 });

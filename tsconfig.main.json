@@ -23,6 +23,7 @@
     "src/types/**/*",
     "src/utils/**/*",
     "src/services/**/*",
+    "src/database/**/*",
     "*.ts"
   ],
   "exclude": [

@@ -67,6 +67,15 @@ interface AppInfoAPI {
   isDev: boolean;
 }
 
+// Add migration API interface
+interface MigrationAPI {
+  runMigrations: () => Promise<boolean>;
+  revertLastMigration: () => Promise<boolean>;
+  createMigration: (name: string) => Promise<string>;
+  getPendingMigrations: () => Promise<string[]>;
+  getExecutedMigrations: () => Promise<string[]>;
+}
+
 // Combine all API interfaces
 interface ElectronAPI extends 
   ContactAPI, 
@@ -79,7 +88,8 @@ interface ElectronAPI extends
   UserAPI,
   UtilityAPI,
   EventAPI,
-  AppInfoAPI {}
+  AppInfoAPI,
+  MigrationAPI {}
 
 // Declare the API in the window object for TypeScript
 declare global {
@@ -168,5 +178,12 @@ contextBridge.exposeInMainWorld('api', {
   
   // App information
   appVersion: process.env.npm_package_version || '0.1.0',
-  isDev: process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true'
+  isDev: process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true',
+  
+  // Migration methods
+  runMigrations: () => ipcRenderer.invoke('migration:up'),
+  revertLastMigration: () => ipcRenderer.invoke('migration:down'),
+  createMigration: (name: string) => ipcRenderer.invoke('migration:create', name),
+  getPendingMigrations: () => ipcRenderer.invoke('migration:pending'),
+  getExecutedMigrations: () => ipcRenderer.invoke('migration:executed'),
 }); 

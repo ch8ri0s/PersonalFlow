@@ -68,4 +68,78 @@ PersonalFlow CRM prioritizes your data privacy:
 
 ## License
 
-[MIT License](LICENSE) 
+[MIT License](LICENSE)
+
+## Database Migrations
+
+PersonalFlow CRM uses [Umzug](https://github.com/sequelize/umzug) for database migrations, providing a structured way to version and evolve the database schema over time.
+
+### Using Migrations
+
+The following migration commands are available in this project:
+
+```bash
+# Create a new migration file
+npm run migration:create <migration-name>
+
+# Run all pending migrations
+npm run migration:up
+
+# Revert the most recent migration
+npm run migration:down
+
+# List pending migrations
+npm run migration:pending
+
+# List executed migrations
+npm run migration:executed
+
+# Test the migration system (for development)
+npm run migration:test
+```
+
+### Creating Migrations
+
+To create a new migration, run:
+
+```bash
+npm run migration:create add-my-feature
+```
+
+This will create a timestamped file in `src/database/migrations/` with the following structure:
+
+```typescript
+import { Database } from 'better-sqlite3';
+
+export async function up(db: Database): Promise<void> {
+  // Implement schema changes for migration up
+  db.exec(`
+    -- Add your SQL statements here
+  `);
+}
+
+export async function down(db: Database): Promise<void> {
+  // Implement schema changes for migration down (reverting the up changes)
+  db.exec(`
+    -- Add your SQL statements here to revert the changes
+  `);
+}
+```
+
+### Migration Best Practices
+
+- Always include both `up` and `down` functions
+- Ensure `down` properly reverses everything done in `up`
+- Use explicit transaction handling for complex migrations
+- Test migrations on a development database before production
+- Keep migrations small and focused on specific schema changes
+- Use SQL comments to document complex changes
+
+### UI Migration Management
+
+A migration management UI is available at `/settings/migrations` in the application, allowing administrators to:
+
+- View pending and executed migrations
+- Run migrations
+- Revert the last migration
+- Create new migrations 

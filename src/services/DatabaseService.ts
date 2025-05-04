@@ -8,6 +8,8 @@ import { logger } from '../utils/logger';
 import { app } from 'electron';
 import { DatabaseService as DatabaseServiceInterface } from '../types/services';
 import sqlite3 from 'better-sqlite3';
+import { createMigrator, createMigrationFile } from '../database/migrationConfig';
+import { Umzug } from 'umzug';
 
 const ENCRYPTION_KEY_LENGTH = 32;
 type DatabaseConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
@@ -53,6 +55,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
   private initialized = false;
   private initializing = false;
   private schemaInitialized = false;
+  private migrator: Umzug | null = null;
 
   /**
    * Constructor accepts test overrides for paths
@@ -112,6 +115,11 @@ export default class DatabaseService implements DatabaseServiceInterface {
       this._loadEncryptionKey();
       this._connect();
       this._initializeSchema();
+      
+      if (this.db) {
+        this.migrator = createMigrator(this.db);
+        logger.info('Migration system initialized');
+      }
 
       this.initialized = true;
       this.connectionState = 'connected';
@@ -337,5 +345,103 @@ export default class DatabaseService implements DatabaseServiceInterface {
    */
   async shutdown(): Promise<void> {
     this.close();
+  }
+
+  /**
+   * Returns the current migrator instance
+   */
+  getMigrator(): Umzug | null {
+    return this.migrator;
+  }
+
+  /**
+   * Runs all pending migrations
+   */
+  async runMigrations(): Promise<void> {
+    if (!this.migrator) {
+      throw new Error('Migrator not initialized');
+    }
+    
+    try {
+      logger.info('Running pending migrations...');
+      const migrations = await this.migrator.up();
+      
+      if (migrations.length === 0) {
+        logger.info('No pending migrations to run');
+      } else {
+        logger.info(`Successfully ran ${migrations.length} migrations`);
+        migrations.forEach(migration => {
+          logger.info(`Ran migration: ${migration.name}`);
+        });
+      }
+    } catch (error) {
+      logger.error('Failed to run migrations', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Reverts the most recent migration
+   */
+  async revertLastMigration(): Promise<void> {
+    if (!this.migrator) {
+      throw new Error('Migrator not initialized');
+    }
+    
+    try {
+      logger.info('Reverting last migration...');
+      const result = await this.migrator.down();
+      if (result.length > 0) {
+        logger.info(`Reverted migration: ${result[0].name}`);
+      } else {
+        logger.info('No migrations to revert');
+      }
+    } catch (error) {
+      logger.error('Failed to revert migration', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Creates a new migration file
+   * 
+   * @param name The descriptive name of the migration
+   * @returns The path to the created migration file
+   */
+  createMigration(name: string): string {
+    return createMigrationFile(name);
+  }
+
+  /**
+   * Gets a list of pending migrations
+   */
+  async getPendingMigrations(): Promise<string[]> {
+    if (!this.migrator) {
+      throw new Error('Migrator not initialized');
+    }
+    
+    try {
+      const pending = await this.migrator.pending();
+      return pending.map(migration => migration.name);
+    } catch (error) {
+      logger.error('Failed to get pending migrations', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Gets a list of executed migrations
+   */
+  async getExecutedMigrations(): Promise<string[]> {
+    if (!this.migrator) {
+      throw new Error('Migrator not initialized');
+    }
+    
+    try {
+      return await this.migrator.executed();
+    } catch (error) {
+      logger.error('Failed to get executed migrations', error);
+      throw error;
+    }
   }
 }

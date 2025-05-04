@@ -23,7 +23,13 @@
     "db:check": "node --loader ts-node/esm src/utils/dbCheckAndFix.ts",
     "db:fix": "node --loader ts-node/esm src/utils/dbCheckAndFix.ts --fix",
     "db:simple-fix": "node --loader ts-node/esm src/utils/db-fix.ts",
-    "rebuild": "electron-rebuild -f -w better-sqlite3 --verbose"
+    "rebuild": "electron-rebuild -f -w better-sqlite3 --verbose",
+    "migration:create": "node --loader ts-node/esm src/database/migrationCli.ts create",
+    "migration:up": "node --loader ts-node/esm src/database/migrationCli.ts up",
+    "migration:down": "node --loader ts-node/esm src/database/migrationCli.ts down",
+    "migration:pending": "node --loader ts-node/esm src/database/migrationCli.ts pending",
+    "migration:executed": "node --loader ts-node/esm src/database/migrationCli.ts executed",
+    "migration:test": "node --loader ts-node/esm src/database/migrationsTest.ts"
   },
   "keywords": [
     "crm",
@@ -52,6 +58,7 @@
     "react-icons": "^5.5.0",
     "react-router-dom": "^6.30.0",
     "stripe": "^14.5.0",
+    "umzug": "^3.8.2",
     "uuid": "^11.1.0",
     "vcard-parser": "^1.0.0"
   },
@@ -62,8 +69,8 @@
     "@types/react": "^18.2.37",
     "@types/react-dom": "^18.2.15",
     "@types/react-router-dom": "^5.3.3",
-    "@typescript-eslint/parser": "^8.31.1",
     "@typescript-eslint/eslint-plugin": "^8.31.1",
+    "@typescript-eslint/parser": "^8.31.1",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",

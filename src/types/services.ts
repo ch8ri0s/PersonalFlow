@@ -39,6 +39,12 @@ export interface DatabaseService extends BaseService {
   commitTransaction(): void;
   rollbackTransaction(): void;
   validateSchema(): Promise<any>;
+  // Migration-related methods
+  runMigrations(): Promise<void>;
+  revertLastMigration(): Promise<void>;
+  createMigration(name: string): string;
+  getPendingMigrations(): Promise<string[]>;
+  getExecutedMigrations(): Promise<string[]>;
 }
 
 // User service types

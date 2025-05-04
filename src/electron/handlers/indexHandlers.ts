@@ -12,6 +12,7 @@ import { registerExportHandlers } from './exportHandlers';
 import { registerSyncHandlers } from './syncHandlers';
 import { registerReportingHandlers } from './reportingHandlers';
 import { registerReminderHandlers } from './reminderHandlers';
+import { registerMigrationHandlers } from './migrationHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -91,6 +92,11 @@ export async function registerAllHandlers(
         name: 'reporting',
         register: () => registerReportingHandlers(ipcMain, services.reportingService),
         requires: ['reportingService']
+      },
+      {
+        name: 'migration',
+        register: () => registerMigrationHandlers(ipcMain, services),
+        requires: ['db']
       }
     ];
     

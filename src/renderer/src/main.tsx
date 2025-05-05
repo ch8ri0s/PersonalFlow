@@ -1,61 +1,52 @@
-import React, { ErrorInfo, ReactNode } from 'react';
+import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
-import './index.css';
-
-// Error boundary component props and state types
-interface ErrorBoundaryProps {
-  children: ReactNode;
-}
-
-interface ErrorBoundaryState {
-  hasError: boolean;
-  error: Error | null;
-  errorInfo: ErrorInfo | null;
-}
+import './styles/tailwind.css';
+// You might need to uncomment this if you're using index.css for global styles
+// import './index.css';
 
 // Error boundary component
 class ErrorBoundary extends React.Component<
-  ErrorBoundaryProps,
-  ErrorBoundaryState
+  { children: React.ReactNode },
+  { hasError: boolean; error: Error | null; errorInfo: React.ErrorInfo | null }
 > {
-  constructor(props: ErrorBoundaryProps) {
+  constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { hasError: false, error: null, errorInfo: null };
   }
 
-  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+  static getDerivedStateFromError(error: Error) {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // Log the error to our logging system
-    window.api.log('error', 'React Error Boundary caught an error', {
-      error: error.message,
-      stack: error.stack,
-      componentStack: errorInfo.componentStack
-    });
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('React Error Boundary caught an error:', error, errorInfo);
     this.setState({ errorInfo });
   }
 
-  render(): ReactNode {
+  render() {
     if (this.state.hasError) {
       return (
-        <div className="error-container">
-          <h1>Something went wrong.</h1>
-          <p>
+        <div className="p-4 border border-red-500 rounded bg-red-50 text-red-900">
+          <h1 className="text-xl font-bold mb-2">Something went wrong.</h1>
+          <p className="mb-4">
             The application encountered an error. Please try refreshing the
             page.
           </p>
-          <details>
-            <summary>Error Details</summary>
-            <p>{this.state.error && this.state.error.toString()}</p>
-            <pre>
+          <details className="mb-4">
+            <summary className="cursor-pointer">Error Details</summary>
+            <p className="mt-2">{this.state.error && this.state.error.toString()}</p>
+            <pre className="mt-2 p-2 bg-gray-100 overflow-auto text-sm">
               {this.state.errorInfo && this.state.errorInfo.componentStack}
             </pre>
           </details>
-          <button onClick={() => window.location.reload()}>Refresh Page</button>
+          <button 
+            className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded" 
+            onClick={() => window.location.reload()}
+          >
+            Refresh Page
+          </button>
         </div>
       );
     }
@@ -64,11 +55,10 @@ class ErrorBoundary extends React.Component<
   }
 }
 
-// Initialize the app with error boundary
-const rootElement = document.getElementById('root');
-if (!rootElement) throw new Error('Failed to find the root element');
+// Create the root and render the app
+const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 
-ReactDOM.createRoot(rootElement).render(
+root.render(
   <React.StrictMode>
     <ErrorBoundary>
       <BrowserRouter>

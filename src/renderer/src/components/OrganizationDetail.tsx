@@ -7,7 +7,7 @@ import {
   FaGlobe,
   FaEnvelope,
 } from 'react-icons/fa';
-import '../styles/OrganizationDetail.css';
+import './OrganizationDetail.css';
 import { Organization, Contact, OrganizationDetailProps } from '../types';
 
 const OrganizationDetail: React.FC<OrganizationDetailProps> = ({

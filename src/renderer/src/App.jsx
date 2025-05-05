@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import Header from './components/Header';
-import Sidebar from './components/Sidebar';
+import { Header, Sidebar } from './components';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import ContactDetail from './pages/ContactDetail';
@@ -29,12 +28,16 @@ function App() {
     if (savedTheme === 'dark' || (savedTheme === 'system' && prefersDark)) {
       setDarkMode(true);
       document.documentElement.classList.add('dark-mode');
+      document.documentElement.classList.add('dark');
+      document.documentElement.setAttribute('data-theme', 'dark');
     } else if (
       savedTheme === 'light' ||
       (savedTheme === 'system' && !prefersDark)
     ) {
       setDarkMode(false);
       document.documentElement.classList.remove('dark-mode');
+      document.documentElement.classList.remove('dark');
+      document.documentElement.setAttribute('data-theme', 'light');
     }
 
     // Listen for system theme changes
@@ -43,6 +46,8 @@ function App() {
       if (localStorage.getItem('theme') === 'system') {
         setDarkMode(e.matches);
         document.documentElement.classList.toggle('dark-mode', e.matches);
+        document.documentElement.classList.toggle('dark', e.matches);
+        document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
       }
     };
 
@@ -55,9 +60,13 @@ function App() {
     setDarkMode(!darkMode);
     if (!darkMode) {
       document.documentElement.classList.add('dark-mode');
+      document.documentElement.classList.add('dark');
+      document.documentElement.setAttribute('data-theme', 'dark');
       localStorage.setItem('theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark-mode');
+      document.documentElement.classList.remove('dark');
+      document.documentElement.setAttribute('data-theme', 'light');
       localStorage.setItem('theme', 'light');
     }
   };

@@ -44,6 +44,12 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
   useEffect(() => {
     const loadModels = async () => {
       try {
+        // Check if the method exists before calling it
+        if (typeof window.api.getAvailableLocalModels !== 'function') {
+          console.warn('getAvailableLocalModels API is not available');
+          return;
+        }
+        
         const result = await window.api.getAvailableLocalModels();
         if (result.success) {
           setLocalModels(result.models as unknown as AIModel[]);
@@ -479,19 +485,49 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
       <div className="settings-group">
         <label>Theme</label>
         <div className="theme-options">
-          <button
-            className={`theme-option ${!darkMode ? 'active' : ''}`}
-            onClick={() => setDarkMode(false)}
-          >
-            Light
-          </button>
-          <button
-            className={`theme-option ${darkMode ? 'active' : ''}`}
-            onClick={() => setDarkMode(true)}
-          >
-            Dark
-          </button>
+          <div className="theme-switch-container">
+            <div className="theme-icons">
+              <span className="theme-icon light">🌞</span>
+              <span className="theme-icon dark">🌙</span>
+            </div>
+            <label className="theme-switch">
+              <input
+                type="checkbox"
+                checked={darkMode}
+                onChange={() => setDarkMode(!darkMode)}
+              />
+              <span className="slider round"></span>
+            </label>
+            <span className="theme-label">{darkMode ? 'Dark Mode' : 'Light Mode'}</span>
+          </div>
         </div>
+      </div>
+
+      <div className="settings-group">
+        <label>Color Scheme</label>
+        <select
+          name="colorScheme"
+          value={settings.colorScheme || 'default'}
+          onChange={handleChange}
+          className="color-scheme-select"
+        >
+          <option value="default">Default (Indigo)</option>
+          <option value="blue">Blue</option>
+          <option value="green">Green</option>
+          <option value="purple">Purple</option>
+        </select>
+      </div>
+
+      <div className="settings-group checkbox">
+        <label>
+          <input
+            type="checkbox"
+            name="useSystemTheme"
+            checked={settings.useSystemTheme || false}
+            onChange={handleChange}
+          />
+          Use system theme preference when available
+        </label>
       </div>
     </div>
   );

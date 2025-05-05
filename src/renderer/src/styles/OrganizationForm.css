@@ -184,29 +184,43 @@
 }
 
 /* Dark mode support */
-:root.dark-mode .organization-form {
+.dark .organization-form,
+[data-theme="dark"] .organization-form,
+html[data-theme="dark"] .organization-form {
   background-color: var(--dark-background-color);
 }
 
-:root.dark-mode .organization-form .form-section {
+.dark .organization-form .form-section,
+[data-theme="dark"] .organization-form .form-section,
+html[data-theme="dark"] .organization-form .form-section {
   background-color: var(--dark-background-color-secondary);
   border-color: var(--dark-border-color);
 }
 
-:root.dark-mode .organization-form input,
-:root.dark-mode .organization-form textarea,
-:root.dark-mode .organization-form select {
+.dark .organization-form input,
+.dark .organization-form textarea,
+.dark .organization-form select,
+[data-theme="dark"] .organization-form input,
+[data-theme="dark"] .organization-form textarea,
+[data-theme="dark"] .organization-form select,
+html[data-theme="dark"] .organization-form input,
+html[data-theme="dark"] .organization-form textarea,
+html[data-theme="dark"] .organization-form select {
   background-color: var(--dark-input-background);
   border-color: var(--dark-border-color);
   color: var(--dark-text-color);
 }
 
-:root.dark-mode .organization-form .tags-input-container {
+.dark .organization-form .tags-input-container,
+[data-theme="dark"] .organization-form .tags-input-container,
+html[data-theme="dark"] .organization-form .tags-input-container {
   background-color: var(--dark-input-background);
   border-color: var(--dark-border-color);
 }
 
-:root.dark-mode .organization-form .tag {
+.dark .organization-form .tag,
+[data-theme="dark"] .organization-form .tag,
+html[data-theme="dark"] .organization-form .tag {
   background-color: var(--dark-tag-background);
   color: var(--dark-tag-text-color);
 } 

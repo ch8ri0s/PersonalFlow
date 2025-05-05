@@ -345,38 +345,62 @@
   text-overflow: ellipsis;
 }
 
-/* Dark mode overrides */
-:root.dark-mode .ai-agents-container h2 {
-  color: #e1e1e1;
-  border-bottom-color: #333;
+/* Dark Mode */
+.dark .ai-agents-container h2,
+[data-theme="dark"] .ai-agents-container h2,
+html[data-theme="dark"] .ai-agents-container h2 {
+  color: #f1f1f1;
+  border-bottom-color: #444;
 }
 
-:root.dark-mode .agent-status,
-:root.dark-mode .status-item,
-:root.dark-mode .tab-content,
-:root.dark-mode .stat-item,
-:root.dark-mode .org-details {
+.dark .agent-status,
+.dark .tab-content,
+.dark .stat-item,
+.dark .org-details,
+[data-theme="dark"] .agent-status,
+[data-theme="dark"] .tab-content,
+[data-theme="dark"] .stat-item,
+[data-theme="dark"] .org-details,
+html[data-theme="dark"] .agent-status,
+html[data-theme="dark"] .tab-content,
+html[data-theme="dark"] .stat-item,
+html[data-theme="dark"] .org-details {
   background-color: #2a2a2a;
-  border-color: #333;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-:root.dark-mode .status-item {
+.dark .status-item,
+[data-theme="dark"] .status-item,
+html[data-theme="dark"] .status-item {
   background-color: #333;
+  border-color: #555;
 }
 
-:root.dark-mode .status-label,
-:root.dark-mode .file-name,
-:root.dark-mode .tab-button,
-:root.dark-mode .stat-label {
+.dark .status-label,
+.dark .file-name,
+.dark .tab-button,
+.dark .stat-label,
+[data-theme="dark"] .status-label,
+[data-theme="dark"] .file-name,
+[data-theme="dark"] .tab-button,
+[data-theme="dark"] .stat-label,
+html[data-theme="dark"] .status-label,
+html[data-theme="dark"] .file-name,
+html[data-theme="dark"] .tab-button,
+html[data-theme="dark"] .stat-label {
   color: #aaa;
 }
 
-:root.dark-mode .tab-button.active {
-  color: #4dabf7;
+.dark .tab-button.active,
+[data-theme="dark"] .tab-button.active,
+html[data-theme="dark"] .tab-button.active {
+  color: #4da3ff;
 }
 
-:root.dark-mode .tab-button.active:after {
-  background-color: #4dabf7;
+.dark .tab-button.active:after,
+[data-theme="dark"] .tab-button.active:after,
+html[data-theme="dark"] .tab-button.active:after {
+  background-color: #4da3ff;
 }
 
 @media screen and (max-width: 768px) {

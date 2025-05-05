@@ -134,16 +134,22 @@
 }
 
 /* Dark mode overrides */
-:root.dark-mode .contact-card {
+.dark .contact-card,
+[data-theme="dark"] .contact-card,
+html[data-theme="dark"] .contact-card {
   background-color: var(--bg-secondary, #1e293b);
   border-color: var(--border-color, #334155);
 }
 
-:root.dark-mode .contact-info h3 a {
+.dark .contact-info h3 a,
+[data-theme="dark"] .contact-info h3 a,
+html[data-theme="dark"] .contact-info h3 a {
   color: var(--text-primary, #f8fafc);
 }
 
-:root.dark-mode .contact-actions .delete-btn:hover {
+.dark .contact-actions .delete-btn:hover,
+[data-theme="dark"] .contact-actions .delete-btn:hover,
+html[data-theme="dark"] .contact-actions .delete-btn:hover {
   background-color: #7f1d1d;
   color: #fecaca;
-} 
+}

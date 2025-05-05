@@ -195,32 +195,44 @@
 }
 
 /* Dark mode support */
-:root.dark-mode .organization-card {
+.dark .organization-card,
+[data-theme="dark"] .organization-card,
+html[data-theme="dark"] .organization-card {
   background-color: var(--dark-background-color);
   border-color: var(--dark-border-color);
 }
 
-:root.dark-mode .organization-card:hover {
+.dark .organization-card:hover,
+[data-theme="dark"] .organization-card:hover,
+html[data-theme="dark"] .organization-card:hover {
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
 }
 
-:root.dark-mode .sort-button {
+.dark .sort-button,
+[data-theme="dark"] .sort-button,
+html[data-theme="dark"] .sort-button {
   background-color: var(--dark-background-color);
   border-color: var(--dark-border-color);
   color: var(--dark-text-color);
 }
 
-:root.dark-mode .sort-button:hover {
+.dark .sort-button:hover,
+[data-theme="dark"] .sort-button:hover,
+html[data-theme="dark"] .sort-button:hover {
   background-color: var(--dark-background-color-hover);
 }
 
-:root.dark-mode .search-bar input {
+.dark .search-bar input,
+[data-theme="dark"] .search-bar input,
+html[data-theme="dark"] .search-bar input {
   background-color: var(--dark-input-background);
   border-color: var(--dark-border-color);
   color: var(--dark-text-color);
 }
 
-:root.dark-mode .tag {
+.dark .tag,
+[data-theme="dark"] .tag,
+html[data-theme="dark"] .tag {
   background-color: var(--dark-tag-background);
   color: var(--dark-tag-text-color);
 }

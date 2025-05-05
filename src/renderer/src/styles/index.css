@@ -39,7 +39,9 @@
 }
 
 /* Dark Mode Variables */
-:root.dark-mode {
+.dark,
+[data-theme="dark"],
+html[data-theme="dark"] {
   --primary-color: #3b82f6;
   --primary-hover: #2563eb;
 

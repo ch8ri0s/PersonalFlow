@@ -1,6 +1,7 @@
 import React, { FC } from 'react';
 import PropTypes from 'prop-types';
-import './MetricsPanel.css';
+import { FaUsers, FaBuilding, FaCalendarCheck } from 'react-icons/fa';
+import '../styles/MetricsPanel.css';
 
 interface MetricsPanelProps {
   metrics: any;

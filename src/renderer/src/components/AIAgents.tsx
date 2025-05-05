@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import './AIAgents.css';
+import '../styles/AIAgents.css';
 
 interface AgentCapabilities {
   contactImport?: boolean;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import './ReminderList.css';
+import '../styles/ReminderList.css';
 import { Reminder } from '../types';
 
 export interface ReminderListProps {

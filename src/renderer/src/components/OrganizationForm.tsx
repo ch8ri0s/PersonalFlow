@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FaTimes } from 'react-icons/fa';
-import './OrganizationForm.css';
+import '../styles/OrganizationForm.css';
 import { Organization, OrganizationFormProps } from '../types';
 
 interface FormData {

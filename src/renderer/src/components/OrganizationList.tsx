@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import {
   FaSearch,
   FaSort,
@@ -7,7 +8,7 @@ import {
   FaEdit,
   FaTrash,
 } from 'react-icons/fa';
-import './OrganizationList.css';
+import '../styles/OrganizationList.css';
 import { Organization, OrganizationListProps } from '../types';
 
 const OrganizationList: React.FC<OrganizationListProps> = ({

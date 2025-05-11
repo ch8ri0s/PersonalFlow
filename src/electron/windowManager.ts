@@ -14,7 +14,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 const DEV_SERVER_URL =
   process.env.ELECTRON_RENDERER_URL ||
   process.env.VITE_DEV_SERVER_URL ||
-  `http://localhost:${process.env.VITE_DEV_SERVER_PORT || '3003'}`;
+  `http://localhost:${process.env.VITE_DEV_SERVER_PORT || '3004'}`;
 const MAX_RETRIES = 5;
 const RETRY_DELAY = 1000;
 

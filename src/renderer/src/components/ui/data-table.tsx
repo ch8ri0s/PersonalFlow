@@ -22,7 +22,7 @@ import {
 } from './table';
 import { Button } from './button';
 import { Input } from './input';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search } from 'lucide-react';
 import { DataTableToolbar } from './data-table-toolbar';
 
 interface DataTableProps<TData, TValue> {
@@ -32,6 +32,7 @@ interface DataTableProps<TData, TValue> {
   searchPlaceholder?: string;
   pagination?: boolean;
   pageSize?: number;
+  emptyMessage?: string;
 }
 
 export function DataTable<TData, TValue>({
@@ -41,6 +42,7 @@ export function DataTable<TData, TValue>({
   searchPlaceholder = 'Search...',
   pagination = true,
   pageSize = 10,
+  emptyMessage = 'No results found.',
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -68,6 +70,10 @@ export function DataTable<TData, TValue>({
       ...(pagination ? { pagination: { pageIndex: 0, pageSize } } : {}),
     },
   });
+
+  // Check if there's a search filter applied
+  const hasSearchFilter = searchColumn && 
+    columnFilters.some(filter => filter.id === searchColumn && filter.value);
 
   return (
     <div className="space-y-4">
@@ -139,7 +145,25 @@ export function DataTable<TData, TValue>({
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No results.
+                  {hasSearchFilter ? (
+                    <div className="flex flex-col items-center justify-center py-4 space-y-2">
+                      <Search className="h-6 w-6 text-muted-foreground opacity-50" />
+                      <p>No results match your search.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (searchColumn) {
+                            table.getColumn(searchColumn)?.setFilterValue("");
+                          }
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    </div>
+                  ) : (
+                    emptyMessage
+                  )}
                 </TableCell>
               </TableRow>
             )}
@@ -147,11 +171,19 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
       
-      {pagination && (
+      {pagination && table.getPageCount() > 0 && (
         <div className="flex items-center justify-between space-x-2 py-4">
           <div className="flex-1 text-sm text-muted-foreground">
-            {table.getFilteredSelectedRowModel().rows.length} of{' '}
-            {table.getFilteredRowModel().rows.length} row(s) selected.
+            {table.getFilteredSelectedRowModel().rows.length > 0 ? (
+              <span>
+                {table.getFilteredSelectedRowModel().rows.length} of{' '}
+                {table.getFilteredRowModel().rows.length} row(s) selected.
+              </span>
+            ) : (
+              <span>
+                {table.getFilteredRowModel().rows.length} result{table.getFilteredRowModel().rows.length === 1 ? '' : 's'}
+              </span>
+            )}
           </div>
           <div className="flex items-center space-x-2">
             <Button
@@ -159,6 +191,7 @@ export function DataTable<TData, TValue>({
               size="sm"
               onClick={() => table.setPageIndex(0)}
               disabled={!table.getCanPreviousPage()}
+              className="hidden sm:flex"
             >
               <ChevronsLeft className="h-4 w-4" />
             </Button>
@@ -190,6 +223,7 @@ export function DataTable<TData, TValue>({
               size="sm"
               onClick={() => table.setPageIndex(table.getPageCount() - 1)}
               disabled={!table.getCanNextPage()}
+              className="hidden sm:flex"
             >
               <ChevronsRight className="h-4 w-4" />
             </Button>

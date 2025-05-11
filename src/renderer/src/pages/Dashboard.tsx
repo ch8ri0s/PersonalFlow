@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
-import '../styles/Dashboard.css';
 import { Contact, Organization, Reminder } from '../types';
 
 interface ReminderApiResponse {
@@ -131,60 +130,60 @@ const Dashboard: React.FC = () => {
   }, []);
 
   return (
-    <div className="dashboard-container">
-      <div className="section-header">
-        <h2>Dashboard</h2>
+    <div className="container mx-auto px-4 pb-8">
+      <div className="mb-6">
+        <h2 className="text-2xl font-bold tracking-tight">Dashboard</h2>
       </div>
 
       {isLoading ? (
-        <div className="loading-indicator">
-          <p>Loading dashboard data...</p>
+        <div className="flex h-48 items-center justify-center">
+          <p className="text-muted-foreground">Loading dashboard data...</p>
         </div>
       ) : (
         <>
-          <div className="metrics-grid">
-            <div className="metric-card">
-              <div className="metric-icon">
-                <FaUser />
+          <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div className="flex items-center rounded-lg border bg-card p-6 shadow-sm">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <FaUser className="h-6 w-6" />
               </div>
-              <div className="metric-data">
-                <h3>{metrics.totalContacts}</h3>
-                <p>Total Contacts</p>
-              </div>
-            </div>
-
-            <div className="metric-card">
-              <div className="metric-icon">
-                <FaBuilding />
-              </div>
-              <div className="metric-data">
-                <h3>{metrics.totalOrganizations}</h3>
-                <p>Organizations</p>
+              <div className="ml-4">
+                <h3 className="text-2xl font-semibold">{metrics.totalContacts}</h3>
+                <p className="text-sm text-muted-foreground">Total Contacts</p>
               </div>
             </div>
 
-            <div className="metric-card">
-              <div className="metric-icon">
-                <FaBell />
+            <div className="flex items-center rounded-lg border bg-card p-6 shadow-sm">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <FaBuilding className="h-6 w-6" />
               </div>
-              <div className="metric-data">
-                <h3>{metrics.pendingReminders}</h3>
-                <p>Pending Reminders</p>
+              <div className="ml-4">
+                <h3 className="text-2xl font-semibold">{metrics.totalOrganizations}</h3>
+                <p className="text-sm text-muted-foreground">Organizations</p>
+              </div>
+            </div>
+
+            <div className="flex items-center rounded-lg border bg-card p-6 shadow-sm">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <FaBell className="h-6 w-6" />
+              </div>
+              <div className="ml-4">
+                <h3 className="text-2xl font-semibold">{metrics.pendingReminders}</h3>
+                <p className="text-sm text-muted-foreground">Pending Reminders</p>
               </div>
             </div>
           </div>
 
-          <div className="dashboard-sections">
-            <div className="dashboard-section">
-              <div className="card">
-                <div className="card-header">
-                  <h3>Recent Contacts</h3>
-                  <Link to="/contacts" className="btn btn-outline">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div>
+              <div className="rounded-lg border bg-card shadow-sm">
+                <div className="flex items-center justify-between border-b p-4">
+                  <h3 className="text-lg font-medium">Recent Contacts</h3>
+                  <Link to="/contacts" className="text-sm text-primary hover:underline">
                     View All
                   </Link>
                 </div>
 
-                <div className="contacts-list">
+                <div>
                   {recentContacts.length > 0 ? (
                     recentContacts.map((contact) => {
                       const fullName = `${contact.first_name || ''} ${
@@ -193,52 +192,52 @@ const Dashboard: React.FC = () => {
                       return (
                         <Link
                           to={`/contacts/${contact.id}`}
-                          className="contact-item"
+                          className="flex items-center border-b p-3 transition-colors hover:bg-muted/50"
                           key={contact.id}
                         >
-                          <div className="contact-avatar">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-white">
                             {fullName.substring(0, 2).toUpperCase() || '??'}
                           </div>
-                          <div className="contact-info">
-                            <h4>{fullName || 'Unnamed Contact'}</h4>
-                            <p>{contact.company || ''}</p>
+                          <div className="ml-3">
+                            <h4 className="text-sm font-medium">{fullName || 'Unnamed Contact'}</h4>
+                            <p className="text-xs text-muted-foreground">{contact.company || ''}</p>
                           </div>
                         </Link>
                       );
                     })
                   ) : (
-                    <p className="empty-state">No contacts found</p>
+                    <p className="py-6 text-center text-sm text-muted-foreground">No contacts found</p>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="dashboard-section">
-              <div className="card">
-                <div className="card-header">
-                  <h3>Upcoming Reminders</h3>
-                  <Link to="/reminders" className="btn btn-outline">
+            <div>
+              <div className="rounded-lg border bg-card shadow-sm">
+                <div className="flex items-center justify-between border-b p-4">
+                  <h3 className="text-lg font-medium">Upcoming Reminders</h3>
+                  <Link to="/reminders" className="text-sm text-primary hover:underline">
                     View All
                   </Link>
                 </div>
 
-                <div className="reminders-list">
+                <div>
                   {upcomingReminders.length > 0 ? (
                     upcomingReminders.map((reminder) => (
-                      <div className="reminder-item" key={reminder.id}>
-                        <div className="reminder-icon">
-                          <FaEnvelope />
+                      <div className="flex items-center border-b p-3" key={reminder.id}>
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                          <FaEnvelope className="h-4 w-4" />
                         </div>
-                        <div className="reminder-info">
-                          <h4>{reminder.title}</h4>
-                          <p>
+                        <div className="ml-3">
+                          <h4 className="text-sm font-medium">{reminder.title}</h4>
+                          <p className="text-xs text-muted-foreground">
                             {new Date(reminder.due_date).toLocaleDateString()}
                           </p>
                         </div>
                       </div>
                     ))
                   ) : (
-                    <p className="empty-state">No upcoming reminders</p>
+                    <p className="py-6 text-center text-sm text-muted-foreground">No upcoming reminders</p>
                   )}
                 </div>
               </div>

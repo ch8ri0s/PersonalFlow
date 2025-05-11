@@ -7,7 +7,7 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/main.ts'),
+          index: resolve(__dirname, 'src/main/index.ts'),
         },
         output: {
           format: 'cjs',
@@ -60,8 +60,8 @@ export default defineConfig({
           index: resolve(
             __dirname,
             process.env.ELECTRON_PRELOAD_TS === '1'
-              ? 'src/preload.ts'
-              : 'src/preload.js'
+              ? 'src/main/preload.ts'
+              : 'src/main/preload.js'
           ),
         },
         output: {
@@ -125,14 +125,14 @@ export default defineConfig({
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
     },
     server: {
-      port: 3003,
+      port: 3004,
       // Allow fallback to an available port if the default port is occupied
       strictPort: false,
       host: true,
       // Add CORS settings to allow Electron to connect
       cors: true,
       // Make sure the server is open to Electron
-      origin: 'http://localhost:3003',
+      origin: 'http://localhost:3004',
       // Force the server to respond to all requests
       middlewareMode: false,
     },

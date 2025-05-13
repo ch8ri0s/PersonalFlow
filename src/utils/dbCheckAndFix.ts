@@ -62,7 +62,7 @@ async function checkAndFixDatabase(): Promise<boolean> {
   try {
     // Get database paths
     const userDataPath = app.getPath('userData');
-    const dbPath = path.join(userDataPath, 'database.db');
+    const dbPath = path.join(userDataPath, 'database.sqlite');
     const encryptionKeyPath = path.join(userDataPath, 'encryption.key');
 
     logger.info(`Database path: ${dbPath}`);

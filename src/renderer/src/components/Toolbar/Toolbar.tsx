@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Menu, 
   Search, 
@@ -8,11 +8,16 @@ import {
   UserPlus,
   Building,
   Bell,
-  FileText
+  FileText,
+  Info,
+  HelpCircle,
+  User,
+  LogOut
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { cn } from '../../utils/cn';
+import { AvatarMenu } from '../molecules/AvatarMenu';
 
 export interface ToolbarProps {
   darkMode: boolean;
@@ -20,6 +25,13 @@ export interface ToolbarProps {
   onToggleSidebar: () => void;
   username?: string;
   avatar?: string;
+  title: string;
+  infoTooltip?: string;
+  onHelpClick?: () => void;
+  onProfileClick?: () => void;
+  onLogoutClick?: () => void;
+  showSidebarOpenIcon?: boolean;
+  onSidebarOpen?: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -28,86 +40,63 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onToggleSidebar,
   username = 'User',
   avatar,
+  title,
+  infoTooltip,
+  onHelpClick,
+  onProfileClick,
+  onLogoutClick,
+  showSidebarOpenIcon = false,
+  onSidebarOpen,
 }) => {
   const [showCreateMenu, setShowCreateMenu] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const avatarRef = useRef<HTMLDivElement>(null);
   
   const toggleCreateMenu = () => setShowCreateMenu(!showCreateMenu);
   
+  // Close dropdown if clicked outside
+  React.useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (avatarRef.current && !avatarRef.current.contains(event.target as Node)) {
+        setAvatarOpen(false);
+      }
+    }
+    if (avatarOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    } else {
+      document.removeEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [avatarOpen]);
+
   return (
-    <div className="flex h-14 w-full items-center justify-between border-b bg-background px-4">
-      <div className="flex items-center">
-        <button
-          onClick={onToggleSidebar}
-          className="mr-4 rounded-md p-2 text-muted-foreground hover:bg-muted"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-        
-        <div className="relative flex items-center rounded-md bg-muted px-3 text-muted-foreground">
-          <Search className="mr-2 h-4 w-4 flex-shrink-0" />
-          <input 
-            type="text" 
-            placeholder="Search..."
-            className="h-9 bg-transparent py-2 text-sm focus:outline-none" 
-          />
-        </div>
-      </div>
-      
-      <div className="flex items-center space-x-2">
-        <button
-          className="flex items-center rounded-md bg-muted p-2 text-muted-foreground hover:bg-muted/80"
-          onClick={onToggleDarkMode}
-        >
-          {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-        </button>
-        
-        <div className="relative">
+    <div className="self-stretch h-12 p-2.5 border-b border-gray-100 flex items-center gap-2.5 overflow-hidden">
+      <div className="flex items-center gap-1">
+        {showSidebarOpenIcon && (
           <button
-            className="flex items-center rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            onClick={toggleCreateMenu}
+            className="mr-2 p-1 rounded hover:bg-gray-200"
+            onClick={onSidebarOpen}
+            title="Open sidebar"
+            type="button"
           >
-            <Plus className="mr-1 h-4 w-4" />
-            Create
+            <Menu className="w-5 h-5 text-gray-400" />
           </button>
-          
-          {showCreateMenu && (
-            <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-md border bg-card p-1 shadow-md">
-              <Link
-                to="/contacts/new"
-                className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                onClick={() => setShowCreateMenu(false)}
-              >
-                <UserPlus className="mr-2 h-4 w-4" />
-                New Contact
-              </Link>
-              <Link
-                to="/organizations/new"
-                className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                onClick={() => setShowCreateMenu(false)}
-              >
-                <Building className="mr-2 h-4 w-4" />
-                New Company
-              </Link>
-              <Link
-                to="/reminders/new"
-                className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                onClick={() => setShowCreateMenu(false)}
-              >
-                <Bell className="mr-2 h-4 w-4" />
-                New Reminder
-              </Link>
-              <Link
-                to="/notes/new"
-                className="flex w-full items-center rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                onClick={() => setShowCreateMenu(false)}
-              >
-                <FileText className="mr-2 h-4 w-4" />
-                New Note
-              </Link>
-            </div>
-          )}
-        </div>
+        )}
+        <div className="justify-center text-black text-xs font-bold font-sans leading-snug">{title}</div>
+        <span title={infoTooltip || ''}>
+          <Info className="w-4 h-4 text-gray-400 cursor-pointer" />
+        </span>
       </div>
+      <div className="flex-1 self-stretch" />
+      <AvatarMenu username={username} avatar={avatar} inToolbar />
+      <button
+        className="size-4 flex items-center justify-center text-gray-400 hover:text-gray-600 ml-2"
+        onClick={onHelpClick}
+        title="Help"
+        type="button"
+      >
+        <HelpCircle className="w-4 h-4" />
+      </button>
     </div>
   );
 }; 

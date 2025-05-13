@@ -119,55 +119,56 @@ class ContactService {
       const now = new Date().toISOString();
       const id = data.id || crypto.randomUUID();
 
-      // Filter out fields that don't exist in the people table
-      const validFields = [
-        'id',
-        'first_name',
-        'last_name',
-        'email',
-        'phone',
-        'job_title',
-        'company',
-        'linkedin',
-        'twitter',
-        'website',
-        'notes',
-        'avatar_url',
-        'created_at',
-        'updated_at',
-      ];
+      // Get actual columns from the people table to avoid SQL errors
+      const tableInfo = await this.#db.dbAll("PRAGMA table_info(people)");
+      const validColumns = tableInfo.map(col => col.name);
+      
+      logger.info(`Valid columns for people table: ${validColumns.join(', ')}`);
 
+      // Base contact object with required fields
       const contact: ContactData = {
         id,
         first_name: data.first_name || '',
         last_name: data.last_name || '',
-        email: data.email || null,
-        phone: data.phone || null,
-        job_title: data.job_title || null,
-        company: data.company || null,
-        notes: data.notes || null,
-        linkedin: data.linkedin || null,
-        twitter: data.twitter || null,
-        website: data.website || null,
         created_at: now,
-        updated_at: now,
+        updated_at: now
       };
+      
+      // Add optional fields only if they exist in the schema
+      const optionalFields = [
+        'email', 'phone', 'job_title', 'company', 'notes', 
+        'linkedin', 'twitter', 'website', 'avatar_url'
+      ];
+      
+      for (const field of optionalFields) {
+        if (validColumns.includes(field) && field in data) {
+          contact[field] = data[field] || null;
+        }
+      }
 
-      // Filter contact to only include valid fields
+      // Filter contact to only include valid fields that exist in the table
       const filteredContact = Object.fromEntries(
-        Object.entries(contact).filter(([key]) => validFields.includes(key))
+        Object.entries(contact).filter(([key]) => validColumns.includes(key))
       );
 
       const keys = Object.keys(filteredContact);
       const placeholders = keys.map(() => '?').join(', ');
       const values = Object.values(filteredContact);
 
-      const sql = `INSERT INTO people (${keys.join(
-        ', '
-      )}) VALUES (${placeholders})`;
+      const sql = `INSERT INTO people (${keys.join(', ')}) VALUES (${placeholders})`;
 
       logger.info(`Creating new contact:`, filteredContact);
-      await this.#db.dbRun(sql, values);
+      
+      try {
+        await this.#db.dbRun(sql, values);
+      } catch (dbError: any) {
+        logger.error(`Database error during contact creation: ${dbError.message || dbError.code || String(dbError)}`);
+        return {
+          success: false,
+          error: `Database error: ${dbError.message || dbError.code || 'Unknown error'}`,
+          code: 500,
+        };
+      }
 
       logger.info(`Created contact: ${id}`);
       const createdContact = await this.getById(id);

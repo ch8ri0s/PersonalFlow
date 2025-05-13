@@ -86,24 +86,52 @@ const AppLayout: React.FC<{
     };
   }, []);
   
+  // Determine page title and infoTooltip based on route
+  let title = '';
+  let infoTooltip = '';
+  if (location.pathname.startsWith('/dashboard')) {
+    title = 'Dashboard';
+    infoTooltip = 'Your high-level overview and quick stats';
+  } else if (location.pathname.startsWith('/contacts')) {
+    title = 'Contacts';
+    infoTooltip = 'Every person record in your workspace in one place';
+  } else if (location.pathname.startsWith('/organizations')) {
+    title = 'Companies';
+    infoTooltip = 'All organizations and companies you track';
+  } else if (location.pathname.startsWith('/tasks')) {
+    title = 'Tasks';
+    infoTooltip = 'Your to-dos and follow-ups';
+  } else if (location.pathname.startsWith('/timeline')) {
+    title = 'Timeline';
+    infoTooltip = 'Chronological view of all interactions';
+  } else if (location.pathname.startsWith('/reminders')) {
+    title = 'Reminders';
+    infoTooltip = 'Scheduled follow-ups and reminders';
+  } else if (location.pathname.startsWith('/settings')) {
+    title = 'Settings';
+    infoTooltip = 'Manage your preferences and integrations';
+  }
+  
   return (
-    <div className={`flex h-screen w-screen bg-background ${darkMode ? 'dark' : ''}`}>
+    <div className={`flex h-screen w-screen bg-white ${darkMode ? 'dark' : ''}`}>
       <Sidebar
         collapsed={sidebarCollapsed}
         currentPath={location.pathname}
-        username="John Doe"
-        darkMode={darkMode}
-        onToggleDarkMode={toggleDarkMode}
+        onCollapse={toggleSidebar}
       />
       
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden bg-white">
         <Toolbar
           darkMode={darkMode}
           onToggleDarkMode={toggleDarkMode}
           onToggleSidebar={toggleSidebar}
+          title={title}
+          infoTooltip={infoTooltip}
+          showSidebarOpenIcon={sidebarCollapsed}
+          onSidebarOpen={toggleSidebar}
         />
         
-        <main className="flex-1 overflow-auto p-4">
+        <main className="flex-1 overflow-auto p-4 bg-white">
           {children}
         </main>
       </div>

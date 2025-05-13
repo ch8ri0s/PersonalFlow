@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { sendProgressUpdate } from './appSetup';
 import { showErrorDialog } from './windowManager';
 import { Services } from '../types/serviceManager';
+import { ensureDatabaseConsistency } from '../utils/ensureDatabaseConsistency';
 
 // Statically import all core service classes
 import DatabaseService from '../services/DatabaseService';
@@ -43,15 +44,33 @@ const progress = (percent: number, message: string) =>
  */
 export async function initializeServices(): Promise<boolean> {
   try {
+    // 0) Ensure database consistency (.db to .sqlite migration if needed)
+    progress(5, 'Checking database consistency');
+    const dbConsistent = await ensureDatabaseConsistency();
+    if (!dbConsistent) {
+      logger.warn('Database consistency check failed, proceeding with caution');
+    }
+
     // 1) Database
     progress(10, 'Initializing database');
     db = DatabaseService.getInstance();
     const userDataPath = app.getPath('userData');
+    
+    // Always use database.sqlite going forward
     db.setDatabasePaths(
       join(userDataPath, 'database.sqlite'),
       join(userDataPath, '.key')
     );
-    await db.initialize();
+    
+    // This block may throw an error if DB is corrupted or encryption fails
+    try {
+      await db.initialize();
+    } catch (dbError: any) {
+      logger.error('Database initialization failed:', { 
+        message: dbError.message || String(dbError)
+      });
+      throw new Error(`Database initialization failed: ${dbError.message || String(dbError)}`);
+    }
 
     // 2) Settings
     progress(20, 'Initializing settings service');

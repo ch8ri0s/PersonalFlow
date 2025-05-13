@@ -30,7 +30,7 @@ const Header: React.FC<HeaderProps> = ({
         <button className="btn btn-icon sidebar-toggle" onClick={toggleSidebar}>
           <FaBars />
         </button>
-        <div className="logo-container">
+        <div className="logo-container bg-emerald-500 text-white rounded px-2 py-1">
           <h1>PersonalFlow</h1>
         </div>
       </div>

@@ -26,7 +26,7 @@ interface ApplicationPaths {
 export const paths: ApplicationPaths = {
   userDataPath: app.getPath('userData'),
   get dbPath() {
-    return join(this.userDataPath, 'database.db');
+    return join(this.userDataPath, 'database.sqlite');
   },
   get encryptionKeyPath() {
     return join(this.userDataPath, 'encryption.key');

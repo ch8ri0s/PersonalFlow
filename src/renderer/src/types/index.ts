@@ -144,6 +144,7 @@ export interface HeaderProps {
 export interface SidebarProps {
   collapsed: boolean;
   currentPath: string;
+  onCollapse: () => void;
 }
 
 export interface ContactListProps {

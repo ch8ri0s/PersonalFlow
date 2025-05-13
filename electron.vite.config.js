@@ -125,14 +125,14 @@ export default defineConfig({
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
     },
     server: {
-      port: 3004,
+      port: 3003,
       // Allow fallback to an available port if the default port is occupied
       strictPort: false,
       host: true,
       // Add CORS settings to allow Electron to connect
       cors: true,
       // Make sure the server is open to Electron
-      origin: 'http://localhost:3004',
+      origin: 'http://localhost:3003',
       // Force the server to respond to all requests
       middlewareMode: false,
     },

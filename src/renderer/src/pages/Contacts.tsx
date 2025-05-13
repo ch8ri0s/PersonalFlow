@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Contact } from '../types';
 import ContactTable from '../components/ContactTable';
+import { AddContactModal } from '../components/AddContactModal';
 
 interface ContactsApiResponse {
   success: boolean;
@@ -14,6 +15,8 @@ const Contacts: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     loadContacts();
@@ -92,8 +95,73 @@ const Contacts: React.FC = () => {
     }
   };
 
+  const handleAddContact = async (form: any) => {
+    setSubmitting(true);
+    try {
+      window.api.log('info', 'Creating new contact with data: ' + JSON.stringify({
+        first_name: form.first_name,
+        last_name: form.last_name,
+        email: form.emails[0] || null,
+        company: form.company || null,
+      }));
+      
+      // Check if API is available in a type-safe way
+      const api = window.api as any;
+      if (!api || typeof api.createContact !== 'function') {
+        throw new Error('Contact API not available - application may still be initializing');
+      }
+      
+      const newContact = {
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        email: form.emails[0] || null,
+        emails: form.emails,
+        description: form.description || null,
+        company: form.company || null,
+        phone: form.phones[0] || null,
+        phones: form.phones,
+        linkedin: form.linkedin_link || null,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      };
+      
+      // Use the API to create the contact
+      const result = await api.createContact(newContact);
+      
+      if (!result) {
+        throw new Error('No response from contact creation API');
+      }
+      
+      if (result.error || !result.success) {
+        throw new Error(result.error?.message || result.message || 'Failed to create contact');
+      }
+      
+      // Log success
+      window.api.log('info', `Person created successfully: ${result.data?.id || 'unknown ID'}`);
+      
+      // Close modal and reload contacts
+      setShowAddModal(false);
+      await loadContacts();
+    } catch (error: any) {
+      console.error('Error creating contact:', error);
+      window.api.log('error', 'Error creating contact: ' + (error.message || String(error)));
+      setError(`Failed to create contact: ${error.message || 'Unknown error'}`);
+      // Keep the modal open so the user can try again
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="container mx-auto py-6">
+      <div className="w-full flex justify-end mb-4">
+        <button
+          className="h-8 px-4 text-xs font-bold bg-primary text-white rounded-lg hover:bg-primary/90 w-full sm:w-auto"
+          onClick={() => setShowAddModal(true)}
+        >
+          + Add Contact
+        </button>
+      </div>
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight">Contacts</h1>
         <p className="text-muted-foreground">
@@ -105,9 +173,14 @@ const Contacts: React.FC = () => {
         contacts={contacts}
         isLoading={isLoading}
         error={error}
-        onCreateContact={handleCreateContact}
         onUpdateContact={handleUpdateContact}
         onRetry={loadContacts}
+      />
+      <AddContactModal
+        open={showAddModal}
+        onOpenChange={setShowAddModal}
+        onSubmit={handleAddContact}
+        loading={submitting}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { PlusCircle, MoreHorizontal, User, Loader2, AlertCircle } from 'lucide-react';
+import { PlusCircle, MoreHorizontal, User, Loader2, AlertCircle, Plus, X } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
 
 import { Contact } from '../types';
@@ -15,7 +15,6 @@ interface ContactTableProps {
   contacts: Contact[];
   isLoading: boolean;
   error?: string | null;
-  onCreateContact?: () => void;
   onUpdateContact?: (id: string, data: Partial<Contact>) => void;
   onRetry?: () => void;
 }
@@ -90,22 +89,62 @@ const EditableCell: React.FC<EditableCellProps> = ({
           className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 cursor-text"
           onDoubleClick={() => setIsEditing(true)}
         >
-          <span className="truncate">{value || '-'}</span>
+          <span className="truncate text-xs">{value || '-'}</span>
         </div>
       )}
     </div>
   );
 };
 
+function validateEmail(email: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+function validatePhone(phone: string) {
+  return /^\+?[0-9\-\s()]{7,}$/.test(phone);
+}
+
+const initialForm = {
+  first_name: '',
+  last_name: '',
+  emails: [] as string[],
+  description: '',
+  company: '',
+  phones: [] as string[],
+};
+
 const ContactTable: React.FC<ContactTableProps> = ({
   contacts,
   isLoading,
   error,
-  onCreateContact,
   onUpdateContact,
   onRetry,
 }) => {
   const columnHelper = createColumnHelper<Contact>();
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleAddContact = async (form: typeof initialForm) => {
+    setSubmitting(true);
+    try {
+      const newContact = {
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        email: form.emails[0],
+        emails: form.emails,
+        description: form.description,
+        company: form.company,
+        phone: form.phones[0],
+        phones: form.phones,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      };
+      await window.api.invoke('contact:create', newContact);
+      // TODO: Replace with toast notification when available
+      window.api.log('info', 'Person created.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
     try {
@@ -277,34 +316,115 @@ const ContactTable: React.FC<ContactTableProps> = ({
         <div className="flex flex-col items-center justify-center py-12 space-y-4">
           <User className="h-10 w-10 text-muted-foreground" />
           <p className="text-muted-foreground text-lg">No contacts found</p>
-          {onCreateContact && (
-            <Button onClick={onCreateContact} variant="outline">
-              <PlusCircle className="mr-2 h-4 w-4" />
-              Add Your First Contact
-            </Button>
-          )}
         </div>
       );
     }
 
+    // --- TABLE LAYOUT WITH ORIGINAL COLUMNS + Last/First Name ---
     return (
-      <DataTable
-        columns={columns}
-        data={contacts}
-        searchColumn="name.full"
-        searchPlaceholder="Search contacts..."
-      />
+      <div className="self-stretch bg-white border-b border-gray-100 flex flex-col justify-start items-center overflow-hidden font-sans">
+        {/* Table Header */}
+        <div className="self-stretch h-9 border-b border-gray-100 flex justify-center items-center overflow-hidden">
+          <div className="w-60 self-stretch px-3.5 border-r border-gray-100 flex justify-start items-center gap-2.5 overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">Name</span>
+          </div>
+          <div className="w-32 self-stretch px-[5px] border-r border-gray-100 flex justify-start items-center gap-[5px] overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">Last name</span>
+          </div>
+          <div className="w-32 self-stretch px-[5px] border-r border-gray-100 flex justify-start items-center gap-[5px] overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">First name</span>
+          </div>
+          <div className="w-72 self-stretch px-[5px] border-r border-gray-100 flex justify-start items-center gap-[5px] overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">Email</span>
+          </div>
+          <div className="w-40 self-stretch px-[5px] border-r border-gray-100 flex justify-start items-center gap-[5px] overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">Phone</span>
+          </div>
+          <div className="w-44 self-stretch px-[5px] border-r border-gray-100 flex justify-start items-center gap-[5px] overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">Company</span>
+          </div>
+          <div className="w-24 self-stretch px-[5px] border-r border-gray-100 flex justify-center items-center gap-[5px] overflow-hidden">
+            <span className="flex-1 justify-center text-black text-xs font-medium font-sans leading-snug">Actions</span>
+          </div>
+        </div>
+        {/* Table Rows */}
+        {contacts.map((contact, idx) => (
+          <div key={contact.id} className="self-stretch h-9 bg-slate-50 border-b border-gray-100 flex justify-center items-center overflow-hidden">
+            {/* Name (avatar + full name, not editable) */}
+            <div className="w-60 self-stretch px-3.5 bg-white border-r border-gray-100 flex items-center gap-2.5 overflow-hidden">
+              <Avatar className="h-7 w-7 mr-2">
+                <AvatarFallback className="bg-primary/10 text-primary">
+                  {(contact.first_name || contact.last_name || '?')[0].toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col">
+                <Link to={`/contacts/${contact.id}`} className="font-medium hover:underline text-xs text-black">
+                  {contact.first_name} {contact.last_name}
+                </Link>
+              </div>
+            </div>
+            {/* Last name (editable) */}
+            <div className="w-32 self-stretch px-[5px] border-r border-gray-100 flex items-center gap-[5px] overflow-hidden">
+              <EditableCell 
+                value={contact.last_name || ''}
+                row={{ index: idx, original: contact }}
+                column={{ id: 'last_name' }}
+                updateData={handleUpdateData}
+              />
+            </div>
+            {/* First name (editable) */}
+            <div className="w-32 self-stretch px-[5px] border-r border-gray-100 flex items-center gap-[5px] overflow-hidden">
+              <EditableCell 
+                value={contact.first_name || ''}
+                row={{ index: idx, original: contact }}
+                column={{ id: 'first_name' }}
+                updateData={handleUpdateData}
+              />
+            </div>
+            {/* Email (editable) */}
+            <div className="w-72 self-stretch px-[5px] border-r border-gray-100 flex items-center gap-[5px] overflow-hidden">
+              <EditableCell 
+                value={contact.email || ''}
+                row={{ index: idx, original: contact }}
+                column={{ id: 'email' }}
+                updateData={handleUpdateData}
+              />
+            </div>
+            {/* Phone (editable) */}
+            <div className="w-40 self-stretch px-[5px] border-r border-gray-100 flex items-center gap-[5px] overflow-hidden">
+              <EditableCell 
+                value={contact.phone || ''}
+                row={{ index: idx, original: contact }}
+                column={{ id: 'phone' }}
+                updateData={handleUpdateData}
+              />
+            </div>
+            {/* Company (editable) */}
+            <div className="w-44 self-stretch px-[5px] border-r border-gray-100 flex items-center gap-[5px] overflow-hidden">
+              <EditableCell 
+                value={contact.company || ''}
+                row={{ index: idx, original: contact }}
+                column={{ id: 'company' }}
+                updateData={handleUpdateData}
+              />
+            </div>
+            {/* Actions */}
+            <div className="w-24 self-stretch px-[5px] border-r border-gray-100 flex justify-center items-center gap-[5px] overflow-hidden">
+              <Button variant="ghost" size="icon" asChild>
+                <Link to={`/contacts/${contact.id}`}>
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="sr-only">View {contact.first_name}</span>
+                </Link>
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
     );
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between">
-        <div className="flex gap-2">
-          {/* Export & Filter buttons would go here */}
-        </div>
-      </div>
-      
       {renderTableContent()}
     </div>
   );

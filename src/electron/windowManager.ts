@@ -14,7 +14,7 @@ const isDev = process.env.NODE_ENV !== 'production';
 const DEV_SERVER_URL =
   process.env.ELECTRON_RENDERER_URL ||
   process.env.VITE_DEV_SERVER_URL ||
-  `http://localhost:${process.env.VITE_DEV_SERVER_PORT || '3004'}`;
+  `http://localhost:${process.env.VITE_DEV_SERVER_PORT || '3006'}`;
 const MAX_RETRIES = 5;
 const RETRY_DELAY = 1000;
 
@@ -146,75 +146,69 @@ export function createWindow(): BrowserWindow {
 }
 
 /**
- * Loads the content for the main window with retry logic.
- * @param {BrowserWindow} window - The main window instance.
- * @description This function should ONLY be called in development mode.
- * In production, window loading is handled directly in createWindow() via loadFile().
+ * Load content into the main window
  */
-export async function loadMainWindowContent(
-  window: BrowserWindow
-): Promise<void> {
-  // Choose dev server in development, or load static files in production
-  const urlToLoad = isDev
-    ? DEV_SERVER_URL
-    : `file://${join(app.getAppPath(), 'dist/index.html')}`;
-  logger.info(`Attempting to load URL: ${urlToLoad}`);
-  try {
-    await loadWithRetry(window, urlToLoad);
-  } catch (error: any) {
-    logger.error(
-      `Failed to load main window content after multiple retries: ${error.message}`
-    );
-    
-    // Try loading from the built files as a fallback
-    logger.info("Attempting to load from built files as fallback...");
+export async function loadMainWindowContent(window: BrowserWindow): Promise<void> {
+  const isDev = process.env.NODE_ENV !== 'production';
+  
+  if (isDev) {
     try {
-      await window.loadFile(join(app.getAppPath(), 'dist/index.html'));
-      logger.info("Successfully loaded content from built files");
-    } catch (fallbackError: any) {
-      logger.error(`Failed to load from built files: ${fallbackError.message}`);
-      showErrorDialog(
-        'Application Load Error',
-        `Could not load the application content. Please check your build configuration.`
-      );
-      app.quit(); // Quit if we can't load the main content
-    }
-  }
-}
-
-/**
- * Load URL with retry logic
- * @param {BrowserWindow} window - The window to load the URL in
- * @param {string} url - The URL to load
- * @param {number} retryCount - Current retry attempt
- */
-async function loadWithRetry(
-  window: BrowserWindow,
-  url: string,
-  retryCount = 0
-): Promise<void> {
-  try {
-    await window.loadURL(url);
-  } catch (error: any) {
-    logger.error(
-      `Failed to load URL (attempt ${retryCount + 1}/${MAX_RETRIES}):`,
-      error
-    );
-
-    if (retryCount < MAX_RETRIES) {
-      logger.info(`Retrying in ${RETRY_DELAY}ms...`);
-      // Use setTimeout with await for proper async delay
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
-      if (!window.isDestroyed()) {
-        await loadWithRetry(window, url, retryCount + 1);
-      } else {
-        logger.warn('Window was destroyed during retry attempt.');
+      // Get port from environment variable or try common development ports
+      const envPort = process.env.VITE_DEV_SERVER_PORT || '3003';
+      const potentialPorts = [envPort, '3006', '3007', '3004', '3005', '3008'];
+      
+      logger.info(`Attempting to load from dev server. Checking ports: ${potentialPorts.join(', ')}`);
+      
+      // Update max retries and delay for better handling
+      const maxRetries = 5;
+      const retryDelay = 1000; // 1 second
+      let success = false;
+      
+      // Try each potential port
+      for (const port of potentialPorts) {
+        let retryCount = 0;
+        
+        while (retryCount < maxRetries && !success) {
+          try {
+            const url = `http://localhost:${port}/`;
+            logger.info(`Attempting to load URL: ${url} (attempt ${retryCount + 1})`);
+            await window.loadURL(url);
+            logger.info(`Successfully loaded development URL on port ${port}`);
+            success = true;
+            break;
+          } catch (error: any) {
+            retryCount++;
+            logger.error(`Failed to load port ${port} (attempt ${retryCount}/${maxRetries}):`, error);
+            
+            if (retryCount >= maxRetries) {
+              logger.info(`Max retries reached for port ${port}, trying next port...`);
+              break;
+            }
+            
+            logger.info(`Retrying in ${retryDelay}ms...`);
+            await new Promise(resolve => setTimeout(resolve, retryDelay));
+          }
+        }
+        
+        if (success) {
+          return;
+        }
       }
-    } else {
-      logger.error('Max retries reached, throwing error');
-      // Re-throw the error to be caught by loadMainWindowContent
-      throw error;
+      
+      // If we got here, we couldn't connect to any port
+      throw new Error(`Could not connect to development server on any port: ${potentialPorts.join(', ')}`);
+    } catch (error) {
+      logger.error(`Failed to load main window content after multiple retries: ${error}`);
+      logger.info('Attempting to load from built files as fallback...');
+      
+      // Fallback to loading from built files
+      await window.loadFile('dist/index.html');
+      logger.info('Successfully loaded content from built files');
     }
+  } else {
+    // Production mode - load from built files
+    await window.loadFile('dist/index.html');
+    logger.info('Successfully loaded production content');
   }
 }
 

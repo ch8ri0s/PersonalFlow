@@ -76,43 +76,57 @@ export function DataTable<TData, TValue>({
     columnFilters.some(filter => filter.id === searchColumn && filter.value);
 
   return (
-    <div className="space-y-4">
+    <div className="table-container">
       <DataTableToolbar 
         table={table}
         searchColumn={searchColumn}
         searchPlaceholder={searchPlaceholder}
       />
       
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
+      <div className="overflow-hidden">
+        <Table className="border-collapse w-full">
+          <TableHeader className="bg-gray-50">
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
+              <TableRow key={headerGroup.id} className="border-b border-gray-200">
                 {headerGroup.headers.map((header) => {
                   return (
                     <TableHead 
                       key={header.id}
-                      className={header.column.getCanSort() ? 'cursor-pointer select-none' : ''}
+                      className={`table-header-cell ${header.column.getCanSort() ? 'cursor-pointer select-none' : ''}`}
                       onClick={header.column.getToggleSortingHandler()}
                       style={{ 
                         width: header.getSize() !== 150 ? header.getSize() : undefined,
                         position: 'relative',
                       }}
                     >
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
+                      <div className="flex items-center gap-1">
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(
+                              header.column.columnDef.header,
+                              header.getContext()
+                            )}
+                        
+                        {header.column.getIsSorted() === 'asc' && (
+                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-brand-600 ml-1">
+                            <path d="m5 15 7-7 7 7"/>
+                          </svg>
+                        )}
+                        
+                        {header.column.getIsSorted() === 'desc' && (
+                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-brand-600 ml-1">
+                            <path d="m19 9-7 7-7-7"/>
+                          </svg>
+                        )}
+                      </div>
                       
                       {/* Add resizer */}
                       {header.column.getCanResize() && (
                         <div
                           onMouseDown={header.getResizeHandler()}
                           onTouchStart={header.getResizeHandler()}
-                          className={`absolute right-0 top-0 h-full w-2 cursor-col-resize select-none touch-none ${
-                            header.column.getIsResizing() ? 'bg-primary/50' : ''
+                          className={`absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none ${
+                            header.column.getIsResizing() ? 'bg-brand-600' : 'bg-gray-200'
                           }`}
                         />
                       )}
@@ -124,13 +138,18 @@ export function DataTable<TData, TValue>({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
+              table.getRowModel().rows.map((row, rowIndex) => (
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && 'selected'}
+                  className={`
+                    table-row
+                    ${row.getIsSelected() ? 'bg-brand-50' : rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-50'}
+                    ${row.getIsSelected() ? 'hover:bg-brand-100' : 'hover:bg-gray-100'}
+                  `}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} className="table-cell">
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext()
@@ -143,12 +162,12 @@ export function DataTable<TData, TValue>({
               <TableRow>
                 <TableCell
                   colSpan={columns.length}
-                  className="h-24 text-center"
+                  className="h-24 text-center py-8"
                 >
                   {hasSearchFilter ? (
-                    <div className="flex flex-col items-center justify-center py-4 space-y-2">
-                      <Search className="h-6 w-6 text-muted-foreground opacity-50" />
-                      <p>No results match your search.</p>
+                    <div className="flex flex-col items-center justify-center py-6 space-y-2">
+                      <Search className="h-6 w-6 text-gray-400" />
+                      <p className="text-sm text-gray-500">No results match your search.</p>
                       <Button
                         variant="outline"
                         size="sm"
@@ -157,12 +176,15 @@ export function DataTable<TData, TValue>({
                             table.getColumn(searchColumn)?.setFilterValue("");
                           }
                         }}
+                        className="mt-2"
                       >
                         Clear search
                       </Button>
                     </div>
                   ) : (
-                    emptyMessage
+                    <div className="flex flex-col items-center justify-center py-6">
+                      <p className="text-sm text-gray-500">{emptyMessage}</p>
+                    </div>
                   )}
                 </TableCell>
               </TableRow>
@@ -172,12 +194,12 @@ export function DataTable<TData, TValue>({
       </div>
       
       {pagination && table.getPageCount() > 0 && (
-        <div className="flex items-center justify-between space-x-2 py-4">
-          <div className="flex-1 text-sm text-muted-foreground">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 bg-gray-50">
+          <div className="flex-1 text-xs text-gray-500">
             {table.getFilteredSelectedRowModel().rows.length > 0 ? (
               <span>
                 {table.getFilteredSelectedRowModel().rows.length} of{' '}
-                {table.getFilteredRowModel().rows.length} row(s) selected.
+                {table.getFilteredRowModel().rows.length} row(s) selected
               </span>
             ) : (
               <span>
@@ -191,7 +213,7 @@ export function DataTable<TData, TValue>({
               size="sm"
               onClick={() => table.setPageIndex(0)}
               disabled={!table.getCanPreviousPage()}
-              className="hidden sm:flex"
+              className="hidden sm:flex h-8 w-8 p-0 border-gray-200"
             >
               <ChevronsLeft className="h-4 w-4" />
             </Button>
@@ -200,13 +222,13 @@ export function DataTable<TData, TValue>({
               size="sm"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
+              className="h-8 w-8 p-0 border-gray-200"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <div className="flex items-center gap-1">
-              <p className="text-sm font-medium">Page</p>
-              <span className="text-sm font-medium">
-                {table.getState().pagination.pageIndex + 1} of{' '}
+              <span className="text-xs font-medium text-gray-700">
+                Page {table.getState().pagination.pageIndex + 1} of{' '}
                 {table.getPageCount()}
               </span>
             </div>
@@ -215,6 +237,7 @@ export function DataTable<TData, TValue>({
               size="sm"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
+              className="h-8 w-8 p-0 border-gray-200"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -223,7 +246,7 @@ export function DataTable<TData, TValue>({
               size="sm"
               onClick={() => table.setPageIndex(table.getPageCount() - 1)}
               disabled={!table.getCanNextPage()}
-              className="hidden sm:flex"
+              className="hidden sm:flex h-8 w-8 p-0 border-gray-200"
             >
               <ChevronsRight className="h-4 w-4" />
             </Button>
@@ -232,4 +255,4 @@ export function DataTable<TData, TValue>({
       )}
     </div>
   );
-} 
+}

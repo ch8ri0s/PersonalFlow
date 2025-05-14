@@ -16,7 +16,7 @@ import Settings from './pages/Settings';
 
 // Components
 import Sidebar from './components/Sidebar';
-import { Toolbar } from './components/Toolbar';
+import { Toolbar } from './components/Toolbar/Toolbar';
 import { ContextualDrawer } from './components/Drawer';
 
 // Styles and utilities

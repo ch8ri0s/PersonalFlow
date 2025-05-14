@@ -7,64 +7,226 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
+    /* Base design tokens */
     --radius: 0.5rem;
+    
+    /* Mapping brand colors to shadcn variables */
+    --background: 0 0% 100%;
+    --foreground: 217 33% 17%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    
+    /* Map brand-600 to primary */
+    --primary: 199 93% 45%;
+    --primary-foreground: 0 0% 100%;
+    
+    /* Map gray-100 to secondary */
+    --secondary: 210 20% 96%;
+    --secondary-foreground: 215 25% 27%;
+    
+    /* Map gray-100 to muted */
+    --muted: 210 20% 96%;
+    --muted-foreground: 215 16% 47%;
+    
+    /* Map gray-100 to accent */
+    --accent: 210 20% 96%;
+    --accent-foreground: 222 47% 11%;
+    
+    /* Map error-600 to destructive */
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 20% 98%;
+    
+    /* Map gray-200 to border, input, and ring offset */
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 199 93% 45%;
+    
+    /* Map brand-200 to ring */
+    --ring-offset: 199 84% 86%;
+    
+    /* Popover */
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    
+    /* Text color variables */
+    --text-primary: 217 33% 17%;  /* gray-700 */
+    --text-secondary: 215 25% 27%; /* gray-600 */
+    --text-muted: 217 19% 36%; /* gray-500 */
+    --text-bright: 222 47% 11%; /* gray-900 */
+    
+    /* Custom sidebar-related variables */
+    --sidebar-width-expanded: 16rem; /* 256px - w-64 */
+    --sidebar-width-collapsed: 3.5rem; /* 56px - w-14 */
+    --toolbar-height: 3.5rem; /* 56px - h-14 */
   }
  
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
+    --background: 222 47% 11%;
+    --foreground: 210 20% 98%;
+    --card: 222 47% 11%;
+    --card-foreground: 210 20% 98%;
+    --popover: 222 47% 11%;
+    --popover-foreground: 210 20% 98%;
+    --primary: 199 89% 48%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217 33% 17%;
+    --secondary-foreground: 210 20% 98%;
+    --muted: 217 33% 17%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 217 33% 17%;
+    --accent-foreground: 210 20% 98%;
+    --destructive: 0 63% 31%;
+    --destructive-foreground: 210 20% 98%;
+    --border: 217 33% 17%;
+    --input: 217 33% 17%;
+    --ring: 224 76% 48%;
+    
+    /* Text color variables */
+    --text-primary: 210 20% 98%; /* light text */
+    --text-secondary: 215 20% 80%; /* slightly dimmed */
+    --text-muted: 215 20% 65%; /* more dimmed */
+    --text-bright: 0 0% 100%; /* brightest text */
   }
 }
 
 @layer base {
+  /* Base font size adjustments */
+  html {
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  
   * {
     @apply border-[hsl(var(--border))];
   }
+  
   body {
     @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings: "rlig" 1, "calt" 1, "cv01", "cv02", "cv03", "ss01";
+  }
+  
+  /* Focus ring styling */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-[hsl(var(--ring))] ring-offset-2 ring-offset-[hsl(var(--ring-offset))];
   }
 }
 
-/* Custom sidebar-related variables */
-:root {
-  --sidebar-width-expanded: 16rem; /* 256px - w-64 */
-  --sidebar-width-collapsed: 3.5rem; /* 56px - w-14 */
-  --toolbar-height: 3.5rem; /* 56px - h-14 */
-} 
+/* Typography classes */
+@layer components {
+  .text-heading {
+    @apply text-lg font-semibold text-gray-900 tracking-tight;
+  }
+
+  .text-subheading {
+    @apply text-sm font-medium text-gray-700;
+  }
+
+  .text-caption {
+    @apply text-xs font-medium text-gray-500;
+  }
+
+  .text-body {
+    @apply text-sm text-gray-700;
+  }
+
+  .text-small {
+    @apply text-xs text-gray-600;
+  }
+  
+  /* Form-related components */
+  .form-label {
+    @apply block text-xs font-medium text-gray-700 mb-1.5;
+  }
+  
+  .form-field {
+    @apply mb-4;
+  }
+  
+  .form-error {
+    @apply mt-1 text-xs text-error-700;
+  }
+  
+  /* Layout components */
+  .page-container {
+    @apply px-6 py-5 max-w-7xl mx-auto;
+  }
+  
+  .page-header {
+    @apply mb-6;
+  }
+  
+  .page-title {
+    @apply text-2xl font-semibold text-gray-900 tracking-tight;
+  }
+  
+  .page-description {
+    @apply text-sm text-gray-500 mt-1;
+  }
+  
+  .card {
+    @apply bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden;
+  }
+  
+  .card-header {
+    @apply p-4 border-b border-gray-200;
+  }
+  
+  .card-body {
+    @apply p-4;
+  }
+  
+  .card-footer {
+    @apply p-4 bg-gray-50 border-t border-gray-200;
+  }
+  
+  /* Data display */
+  .table-container {
+    @apply rounded-lg border border-gray-200 overflow-hidden bg-white;
+  }
+  
+  .table-header {
+    @apply border-b border-gray-200;
+  }
+  
+  .table-header-cell {
+    @apply py-3 px-4 text-xs font-medium text-gray-700;
+  }
+  
+  .table-row {
+    @apply border-b border-gray-100 transition-colors hover:bg-gray-50;
+  }
+  
+  .table-cell {
+    @apply py-3 px-4;
+  }
+  
+  /* UI Embellishments */
+  .badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+  
+  .badge-primary {
+    @apply bg-brand-100 text-brand-800;
+  }
+  
+  .badge-secondary {
+    @apply bg-gray-100 text-gray-800;
+  }
+  
+  .badge-success {
+    @apply bg-success-100 text-success-800;
+  }
+  
+  .badge-error {
+    @apply bg-error-100 text-error-800;
+  }
+  
+  .badge-warning {
+    @apply bg-warning-100 text-warning-800;
+  }
+  
+  .badge-info {
+    @apply bg-info-100 text-info-800;
+  }
+}

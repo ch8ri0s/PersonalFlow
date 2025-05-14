@@ -1,12 +1,23 @@
 import * as React from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { X, PlusCircle, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
+import { Checkbox } from './ui/checkbox';
+import { Badge } from './ui/badge';
+import { Label } from './ui/label';
+import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription
+} from './ui/dialog';
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
+
 function validatePhone(phone: string) {
   return /^\+?[0-9\-\s()]{7,}$/.test(phone);
 }
@@ -61,21 +72,26 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
     setTouched((t) => ({ ...t, [field]: true }));
   };
 
-  const handleAddEmail = () => {
+  const handleAddEmail = (e: React.FormEvent) => {
+    e.preventDefault();
     if (emailInput && validateEmail(emailInput) && !form.emails.includes(emailInput)) {
       setForm((f) => ({ ...f, emails: [...f.emails, emailInput] }));
       setEmailInput('');
     }
   };
+  
   const handleRemoveEmail = (email: string) => {
     setForm((f) => ({ ...f, emails: f.emails.filter((e) => e !== email) }));
   };
-  const handleAddPhone = () => {
+  
+  const handleAddPhone = (e: React.FormEvent) => {
+    e.preventDefault();
     if (phoneInput && validatePhone(phoneInput) && !form.phones.includes(phoneInput)) {
       setForm((f) => ({ ...f, phones: [...f.phones, phoneInput] }));
       setPhoneInput('');
     }
   };
+  
   const handleRemovePhone = (phone: string) => {
     setForm((f) => ({ ...f, phones: f.phones.filter((p) => p !== phone) }));
   };
@@ -104,156 +120,197 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/30" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg bg-white p-6 shadow-lg focus:outline-none">
-          <button
-            className="absolute top-2 right-2 p-1 rounded hover:bg-gray-100"
-            onClick={() => onOpenChange(false)}
-            aria-label="Close"
-            type="button"
-          >
-            <X className="w-5 h-5 text-gray-400" />
-          </button>
-          <Dialog.Title className="text-lg font-bold mb-4">Add Person</Dialog.Title>
-          <form onSubmit={handleSubmit} className="space-y-4">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add Contact</DialogTitle>
+          <DialogDescription>
+            Create a new contact in your personal CRM.
+          </DialogDescription>
+        </DialogHeader>
+        
+        <form onSubmit={handleSubmit} className="space-y-4 py-2">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="first_name">First Name *</Label>
+              <Input
+                id="first_name"
+                value={form.first_name}
+                onChange={(e) => handleChange('first_name', e.target.value)}
+                required
+                className="h-9"
+              />
+              {touched.first_name && !form.first_name.trim() && (
+                <p className="text-xs text-error-700 mt-1">Required</p>
+              )}
+            </div>
+            
+            <div className="space-y-1.5">
+              <Label htmlFor="last_name">Last Name *</Label>
+              <Input
+                id="last_name"
+                value={form.last_name}
+                onChange={(e) => handleChange('last_name', e.target.value)}
+                required
+                className="h-9"
+              />
+              {touched.last_name && !form.last_name.trim() && (
+                <p className="text-xs text-error-700 mt-1">Required</p>
+              )}
+            </div>
+          </div>
+          
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email Addresses</Label>
             <div className="flex gap-2">
-              <div className="flex-1">
-                <label className="block text-xs font-medium mb-1">First Name *</label>
-                <Input
-                  value={form.first_name}
-                  onChange={(e) => handleChange('first_name', e.target.value)}
-                  required
-                  className="text-xs"
-                />
-                {touched.first_name && !form.first_name.trim() && (
-                  <div className="text-red-500 text-xs mt-1">Required</div>
-                )}
-              </div>
-              <div className="flex-1">
-                <label className="block text-xs font-medium mb-1">Last Name *</label>
-                <Input
-                  value={form.last_name}
-                  onChange={(e) => handleChange('last_name', e.target.value)}
-                  required
-                  className="text-xs"
-                />
-                {touched.last_name && !form.last_name.trim() && (
-                  <div className="text-red-500 text-xs mt-1">Required</div>
-                )}
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Email Addresses</label>
-              <div className="flex gap-2 mb-1">
-                <Input
-                  value={emailInput}
-                  onChange={(e) => setEmailInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddEmail())}
-                  placeholder="Add email and press Enter"
-                  className="text-xs"
-                />
-                <Button
-                  type="button"
-                  className="px-2 py-1 text-xs"
-                  onClick={handleAddEmail}
-                  disabled={!validateEmail(emailInput) || form.emails.includes(emailInput)}
-                >Add</Button>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {form.emails.map((email) => (
-                  <span key={email} className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-xs flex items-center gap-1">
-                    {email}
-                    <button type="button" onClick={() => handleRemoveEmail(email)} className="ml-1 text-red-500">×</button>
-                  </span>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Phone Numbers</label>
-              <div className="flex gap-2 mb-1">
-                <Input
-                  value={phoneInput}
-                  onChange={(e) => setPhoneInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddPhone())}
-                  placeholder="Add phone and press Enter"
-                  className="text-xs"
-                />
-                <Button
-                  type="button"
-                  className="px-2 py-1 text-xs"
-                  onClick={handleAddPhone}
-                  disabled={!validatePhone(phoneInput) || form.phones.includes(phoneInput)}
-                >Add</Button>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {form.phones.map((phone) => (
-                  <span key={phone} className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-xs flex items-center gap-1">
-                    {phone}
-                    <button type="button" onClick={() => handleRemovePhone(phone)} className="ml-1 text-red-500">×</button>
-                  </span>
-                ))}
-              </div>
-              {form.phones.length > 0 && !form.phones.every(validatePhone) && (
-                <div className="text-red-500 text-xs mt-1">Enter valid phone numbers</div>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">LinkedIn Link</label>
               <Input
-                value={form.linkedin_link}
-                onChange={(e) => handleChange('linkedin_link', e.target.value)}
-                placeholder="https://www.linkedin.com/in/username"
-                className="text-xs"
+                id="email"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddEmail(e)}
+                placeholder="Add an email address"
+                className="h-9 flex-1"
               />
-              {form.linkedin_link && !linkedInValid && (
-                <div className="text-red-500 text-xs mt-1">Enter a valid LinkedIn profile URL (e.g., https://www.linkedin.com/in/username)</div>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Company Name</label>
-              <Input
-                value={form.company}
-                onChange={(e) => handleChange('company', e.target.value)}
-                className="text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Description</label>
-              <textarea
-                className="w-full border rounded px-2 py-1 text-xs"
-                value={form.description}
-                onChange={(e) => handleChange('description', e.target.value)}
-                rows={2}
-              />
-            </div>
-            <div className="flex items-center gap-2 mt-2">
-              <input
-                type="checkbox"
-                id="create-more"
-                checked={createMore}
-                onChange={() => setCreateMore((v) => !v)}
-              />
-              <label htmlFor="create-more" className="text-xs">Create more</label>
-            </div>
-            <div className="flex justify-end gap-2 mt-4">
               <Button
                 type="button"
+                size="sm"
                 variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={submitting || loading}
-                className="text-xs"
-              >Cancel</Button>
-              <Button
-                type="submit"
-                className="text-xs font-bold"
-                disabled={!isValid || submitting || loading}
-              >{submitting || loading ? 'Creating...' : 'Create'}</Button>
+                onClick={handleAddEmail}
+                disabled={!validateEmail(emailInput) || form.emails.includes(emailInput)}
+                className="h-9 border-gray-300 text-gray-700"
+              >
+                Add
+              </Button>
             </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            
+            {form.emails.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-2">
+                {form.emails.map((email) => (
+                  <Badge key={email} variant="primary" className="px-2 py-1 flex items-center gap-1 text-xs">
+                    {email}
+                    <button 
+                      type="button" 
+                      onClick={() => handleRemoveEmail(email)} 
+                      className="ml-1 p-0.5 rounded-full hover:bg-brand-200 transition-colors"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+          
+          <div className="space-y-1.5">
+            <Label htmlFor="phone">Phone Numbers</Label>
+            <div className="flex gap-2">
+              <Input
+                id="phone"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddPhone(e)}
+                placeholder="Add a phone number"
+                className="h-9 flex-1"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleAddPhone}
+                disabled={!validatePhone(phoneInput) || form.phones.includes(phoneInput)}
+                className="h-9 border-gray-300 text-gray-700"
+              >
+                Add
+              </Button>
+            </div>
+            
+            {form.phones.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-2">
+                {form.phones.map((phone) => (
+                  <Badge key={phone} variant="secondary" className="px-2 py-1 flex items-center gap-1 text-xs">
+                    {phone}
+                    <button 
+                      type="button" 
+                      onClick={() => handleRemovePhone(phone)} 
+                      className="ml-1 p-0.5 rounded-full hover:bg-gray-200 transition-colors"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+          
+          <div className="space-y-1.5">
+            <Label htmlFor="company">Company</Label>
+            <Input
+              id="company"
+              value={form.company}
+              onChange={(e) => handleChange('company', e.target.value)}
+              placeholder="Where they work"
+              className="h-9"
+            />
+          </div>
+          
+          <div className="space-y-1.5">
+            <Label htmlFor="linkedin">LinkedIn Profile</Label>
+            <Input
+              id="linkedin"
+              value={form.linkedin_link}
+              onChange={(e) => handleChange('linkedin_link', e.target.value)}
+              placeholder="https://www.linkedin.com/in/username"
+              className="h-9"
+            />
+            {form.linkedin_link && !linkedInValid && (
+              <p className="text-xs text-error-700 mt-1">
+                Enter a valid LinkedIn profile URL (e.g., https://www.linkedin.com/in/username)
+              </p>
+            )}
+          </div>
+          
+          <div className="space-y-1.5">
+            <Label htmlFor="description">Notes</Label>
+            <textarea
+              id="description"
+              className="w-full min-h-[80px] rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:ring-opacity-50"
+              value={form.description}
+              onChange={(e) => handleChange('description', e.target.value)}
+              placeholder="Additional notes about this contact"
+            />
+          </div>
+          
+          <div className="flex items-center gap-2 mt-4">
+            <Checkbox 
+              id="create-more" 
+              checked={createMore} 
+              onCheckedChange={() => setCreateMore(!createMore)} 
+            />
+            <Label htmlFor="create-more" className="text-sm text-gray-700 cursor-pointer">
+              Create another contact after this one
+            </Label>
+          </div>
+          
+          <DialogFooter className="pt-4 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={submitting || loading}
+              className="h-9 border-gray-300"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              className="h-9 bg-brand-600 hover:bg-brand-700"
+              disabled={!isValid || submitting || loading}
+            >
+              {submitting || loading ? 'Creating...' : 'Create Contact'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
-}; 
+};

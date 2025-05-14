@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Contact } from '../types';
 import ContactTable from '../components/ContactTable';
 import { AddContactModal } from '../components/AddContactModal';
+import { Button } from '../components/ui/button';
+import { PlusIcon, UsersIcon } from 'lucide-react';
 
 interface ContactsApiResponse {
   success: boolean;
@@ -54,9 +56,8 @@ const Contacts: React.FC = () => {
 
   const handleUpdateContact = async (id: string, data: Partial<Contact>) => {
     try {
-      // This is a workaround for the API issue
-      // First, store the current state so we can revert if needed
-      const originalContacts = [...contacts];
+      console.log('Updating contact in Contacts.tsx:', id, data);
+      window.api.log('debug', `Contacts: Updating contact ${id} with data: ${JSON.stringify(data)}`);
       
       // Optimistically update the UI
       setContacts(prevContacts => 
@@ -65,33 +66,48 @@ const Contacts: React.FC = () => {
         )
       );
       
-      // Try to update using the available API
       try {
-        // Use bracket notation with type casting to handle both cases
-        const api = window.api as any;
-        let updateSuccess = false;
-        
-        if (api['contact:update']) {
-          await api['contact:update'](id, data);
-          updateSuccess = true;
-        } else if (api.updateContact) {
-          await api.updateContact({ id, ...data });
-          updateSuccess = true;
+        // Find the full contact data from state
+        const existingContact = contacts.find(c => c.id === id);
+        if (!existingContact) {
+          console.error(`Contact with ID ${id} not found in local state`);
+          // Still continue with partial data
         }
         
-        if (!updateSuccess) {
-          window.api.log('debug', 'Update API not available, using optimistic update only');
+        // Create a complete contact object with existing data + updates
+        const contactToUpdate = existingContact 
+          ? { ...existingContact, ...data, updated_at: Date.now() }
+          : { id, ...data, updated_at: Date.now() };
+        
+        console.log('Making API call with data:', contactToUpdate);
+        
+        // Call the updateContact API - using direct object with ID
+        const result = await window.api.updateContact(contactToUpdate);
+        console.log('API updateContact result:', result);
+        
+        if (result && result.success) {
+          window.api.log('info', `Contact updated successfully: ${id}`);
+          console.log('Contact updated successfully');
         } else {
-          window.api.log('info', `Contact updated: ${id}`);
+          console.error('API returned error:', result);
+          window.api.log('error', `API error: ${result?.error || 'Unknown error'}`);
+          
+          // Keep optimistic update anyway
+          console.log('Keeping optimistic update despite API errors');
         }
       } catch (updateError) {
-        // If the update fails, revert to original state and log error
-        setContacts(originalContacts);
-        throw updateError;
+        console.error('Update error:', updateError);
+        window.api.log('error', `Contact update API error: ${updateError instanceof Error ? updateError.message : String(updateError)}`);
+        
+        // Keep optimistic update for better UX
+        console.log('Error occurred but keeping optimistic update');
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error('Overall error:', error);
       window.api.log('error', `Error updating contact: ${errorMessage}`);
+      
+      // Keep optimistic update for better UX
     }
   };
 
@@ -153,29 +169,33 @@ const Contacts: React.FC = () => {
   };
 
   return (
-    <div className="container mx-auto py-6">
-      <div className="w-full flex justify-end mb-4">
-        <button
-          className="h-8 px-4 text-xs font-bold bg-primary text-white rounded-lg hover:bg-primary/90 w-full sm:w-auto"
+    <div className="px-6 py-5 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">Contacts</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Manage your contacts and keep track of your relationships.
+          </p>
+        </div>
+        <Button
           onClick={() => setShowAddModal(true)}
+          className="h-9 px-3 bg-brand-600 hover:bg-brand-700 text-white"
         >
-          + Add Contact
-        </button>
-      </div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight">Contacts</h1>
-        <p className="text-muted-foreground">
-          Manage your contacts and keep track of your relationships.
-        </p>
+          <PlusIcon className="h-4 w-4 mr-1.5" />
+          Add Contact
+        </Button>
       </div>
 
-      <ContactTable
-        contacts={contacts}
-        isLoading={isLoading}
-        error={error}
-        onUpdateContact={handleUpdateContact}
-        onRetry={loadContacts}
-      />
+      <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+        <ContactTable
+          contacts={contacts}
+          isLoading={isLoading}
+          error={error}
+          onUpdateContact={handleUpdateContact}
+          onRetry={loadContacts}
+        />
+      </div>
+      
       <AddContactModal
         open={showAddModal}
         onOpenChange={setShowAddModal}

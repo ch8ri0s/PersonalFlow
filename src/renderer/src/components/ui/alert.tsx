@@ -8,15 +8,15 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-background text-foreground",
+        default: "bg-white border-gray-200 text-gray-800",
         destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive",
+          "bg-error-50 border-error-200 text-error-800 [&>svg]:text-error-500",
         success: 
-          "border-success/50 text-success dark:border-success [&>svg]:text-success",
+          "bg-success-50 border-success-200 text-success-800 [&>svg]:text-success-500",
         warning:
-          "border-warning/50 text-warning dark:border-warning [&>svg]:text-warning",
+          "bg-warning-50 border-warning-200 text-warning-800 [&>svg]:text-warning-500",
         info:
-          "border-info/50 text-info dark:border-info [&>svg]:text-info",
+          "bg-info-50 border-info-200 text-info-800 [&>svg]:text-info-500",
       },
     },
     defaultVariants: {
@@ -44,7 +44,7 @@ const AlertTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h5
     ref={ref}
-    className={cn("mb-1 font-medium leading-none tracking-tight", className)}
+    className={cn("mb-1 font-medium text-sm leading-none tracking-tight", className)}
     {...props}
   />
 ));
@@ -56,10 +56,10 @@ const AlertDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-sm [&_p]:leading-relaxed", className)}
+    className={cn("text-xs [&_p]:leading-relaxed", className)}
     {...props}
   />
 ));
 AlertDescription.displayName = "AlertDescription";
 
-export { Alert, AlertTitle, AlertDescription }; 
+export { Alert, AlertTitle, AlertDescription };

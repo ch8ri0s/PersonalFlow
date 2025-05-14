@@ -276,7 +276,7 @@ const ContactDetail: React.FC = () => {
       // Call the API to update the contact
       try {
         // Use the simplified direct format
-        const result = await window.api.updateContact(contactData);
+        const result = await window.api.updateContact(contact.id, contactData);
         console.log('Update result:', result);
         
         if (result && result.success) {

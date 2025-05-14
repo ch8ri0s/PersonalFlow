@@ -164,10 +164,7 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel, onSubmit }
       let result;
       if (contact && contact.id) {
         // Update existing contact
-        result = await window.api.updateContact({
-          id: contact.id,
-          ...contactData
-        });
+        result = await window.api.updateContact(contact.id, contactData);
       } else {
         // Create new contact
         result = await window.api.createContact(contactData);

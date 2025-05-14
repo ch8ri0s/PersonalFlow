@@ -82,7 +82,7 @@ const Contacts: React.FC = () => {
         console.log('Making API call with data:', contactToUpdate);
         
         // Call the updateContact API - using direct object with ID
-        const result = await window.api.updateContact(contactToUpdate);
+        const result = await window.api.updateContact(id, contactToUpdate);
         console.log('API updateContact result:', result);
         
         if (result && result.success) {

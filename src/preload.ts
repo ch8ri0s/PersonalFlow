@@ -5,7 +5,7 @@ interface ContactAPI {
   getContacts: () => Promise<any[]>;
   getContactById: (id: string) => Promise<any>;
   createContact: (contactData: any) => Promise<any>;
-  updateContact: (contactData: any) => Promise<any>;
+  updateContact: (id: string, contactData: any) => Promise<any>;
   deleteContact: (id: string) => Promise<boolean>;
 }
 
@@ -120,8 +120,8 @@ contextBridge.exposeInMainWorld('api', {
   getContactById: (id: string) => ipcRenderer.invoke('contact:getById', id),
   createContact: (contactData: any) =>
     ipcRenderer.invoke('contact:create', contactData),
-  updateContact: (contactData: any) =>
-    ipcRenderer.invoke('contact:update', contactData),
+  updateContact: (id: string, contactData: any) =>
+    ipcRenderer.invoke('contact:update', id, contactData),
   deleteContact: (id: string) => ipcRenderer.invoke('contact:delete', id),
 
   // Notes

@@ -117,7 +117,7 @@ export interface RendererAPI {
   getContacts(): Promise<Contact[]>;
   getContactById(id: string): Promise<Contact | null>;
   createContact(data: Partial<Contact>): Promise<ContactResponse>;
-  updateContact(id: string, data: Partial<Contact>): Promise<ContactResponse>;
+  updateContact(id: string, contactData: any): Promise<any>;
   deleteContact(id: string): Promise<ContactResponse>;
   searchContacts(query: string): Promise<Contact[]>;
 

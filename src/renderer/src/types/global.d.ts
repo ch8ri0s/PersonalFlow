@@ -2,6 +2,9 @@
  * Global type definitions for the application
  */
 
+import { Contact } from '../../../types/database';
+import { ServiceResult } from '../../../types/services';
+
 interface Window {
   api: {
     // System & Settings
@@ -22,26 +25,26 @@ interface Window {
     getOrganizations: () => Promise<any>;
 
     // Contacts
-    'contact:create': (data: any) => Promise<any>;
-    'contact:update': (id: string, data: any) => Promise<any>;
-    'contact:delete': (id: string) => Promise<any>;
-    'contact:getAll': (params?: any) => Promise<any>;
-    'contact:getById': (id: string) => Promise<any>;
-    'contact:getByUser': (userId: string) => Promise<any>;
-    'contact:getByOrg': (orgId: string) => Promise<any>;
-    'contact:search': (query: string) => Promise<any>;
-    'contact:addTag': (contactId: string, tagId: string) => Promise<any>;
-    'contact:removeTag': (contactId: string, tagId: string) => Promise<any>;
-    'contact:getTags': (contactId: string) => Promise<any>;
+    'contact:create': (data: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+    'contact:update': (id: string, data: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+    'contact:delete': (id: string) => Promise<ServiceResult<boolean>>;
+    'contact:getAll': (params?: any) => Promise<Contact[]>;
+    'contact:getById': (id: string) => Promise<Contact>;
+    'contact:getByUser': (userId: string) => Promise<Contact[]>;
+    'contact:getByOrg': (orgId: string) => Promise<Contact[]>;
+    'contact:search': (query: string) => Promise<Contact[]>;
+    'contact:addTag': (contactId: string, tagId: string) => Promise<ServiceResult<boolean>>;
+    'contact:removeTag': (contactId: string, tagId: string) => Promise<ServiceResult<boolean>>;
+    'contact:getTags': (contactId: string) => Promise<string[]>;
     'contact:updateLastContacted': (
       contactId: string,
       timestamp: number
-    ) => Promise<any>;
-    getContacts: () => Promise<any>;
-    getContactById: (id: string) => Promise<any>;
+    ) => Promise<ServiceResult<boolean>>;
+    getContacts: () => Promise<Contact[]>;
+    getContactById: (id: string) => Promise<Contact>;
     getNotesByContactId: (contactId: string) => Promise<any>;
     getRemindersByContactId: (contactId: string) => Promise<any>;
-    deleteContact: (id: string) => Promise<any>;
+    deleteContact: (id: string) => Promise<ServiceResult<boolean>>;
 
     // Reminders
     completeReminder: (id: string) => Promise<any>;

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { MoreHorizontal, User, Loader2, AlertCircle, ChevronDown, Search } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
 
-import { Contact } from '../types';
+import { Contact, ContactUpdateResponse } from '../types/contacts';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -14,7 +14,7 @@ interface ContactTableProps {
   contacts: Contact[];
   isLoading: boolean;
   error?: string | null;
-  onUpdateContact?: (id: string, data: Partial<Contact>) => void;
+  onUpdateContact?: (id: string, data: Partial<Contact>) => Promise<ContactUpdateResponse>;
   onRetry?: () => void;
 }
 
@@ -56,38 +56,30 @@ const EditableCell: React.FC<EditableCellProps> = ({
   };
 
   const handleUpdate = async () => {
+    if (value.trim() === '') {
+      setSaveError('Value cannot be empty');
+      return;
+    }
+
     setIsSubmitting(true);
     setSaveError(null);
     
     try {
-      console.log(`Updating ${id} for contact ${original.id} from "${initialValue}" to "${value}"`);
       window.api.log('debug', `Updating ${id} for contact ${original.id} to "${value}"`);
       
-      // Call the update method, but don't wait for it to complete before exiting editing mode
-      // This provides a better user experience with optimistic updates
-      updateData(original.id, id, value)
-        .then(() => {
-          console.log(`Successfully updated ${id}`);
-        })
-        .catch(err => {
-          console.error(`Error during async update: ${err}`);
-          window.api.log('error', `Async update error: ${err}`);
-          // We don't show error UI or revert - just log for debugging
-        });
-    } catch (error) {
-      // This catch block only handles synchronous errors in the updateData call itself
-      console.error(`Error initiating update: ${error}`);
-      window.api.log('error', `Error initiating update: ${error instanceof Error ? error.message : String(error)}`);
-      
-      // Don't set error state in UI - keep the optimistic update
-      // setSaveError(error instanceof Error ? error.message : 'Failed to save');
-      
-      // Don't revert to editing mode
-      // setIsEditing(true);
-    } finally {
-      // Always exit edit mode for better UX, even if there was an error
-      setIsSubmitting(false);
+      await updateData(original.id, id, value);
       setIsEditing(false);
+      window.api.log('debug', `Successfully updated ${id}`);
+    } catch (error) {
+      console.error(`Error updating ${id}:`, error);
+      window.api.log('error', `Error updating ${id}: ${error instanceof Error ? error.message : String(error)}`);
+      
+      // Show error and revert to original value
+      setSaveError(error instanceof Error ? error.message : 'Failed to save');
+      setValue(initialValue || '');
+      setIsEditing(true);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -119,7 +111,9 @@ const EditableCell: React.FC<EditableCellProps> = ({
             disabled={isSubmitting}
           />
           {saveError && (
-            <p className="text-xs text-red-500 mt-1">{saveError}</p>
+            <div className="absolute left-0 -bottom-6 z-10 bg-red-50 text-red-600 text-xs p-1 rounded shadow-sm border border-red-200">
+              {saveError}
+            </div>
           )}
           {isSubmitting && (
             <div className="absolute right-2 top-1">
@@ -149,54 +143,33 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [searchValue, setSearchValue] = useState('');
   
   const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
-    window.api.log('debug', `ContactTable: Updating ${columnId} for contact ${contactId}`);
-    console.log(`Updating ${columnId} for contact ${contactId} to value: ${value}`);
-    
     try {
-      if (!onUpdateContact) {
-        window.api.log('error', `Cannot update contact - onUpdateContact handler is not defined`);
-        throw new Error('Update handler not available');
-      }
-      
-      const data: Partial<Contact> = {
+      console.log(`Updating ${columnId} for contact ${contactId} to "${value}"`);
+      window.api.log('debug', `Updating ${columnId} for contact ${contactId} to "${value}"`, { source: 'renderer' });
+
+      // Create the update data object with the correct field name
+      const updateData: Partial<Contact> = {
+        [columnId]: value,
         updated_at: Date.now()
       };
+
+      window.api.log('debug', `ContactTable: Updating ${columnId} for contact ${contactId}`, { source: 'renderer' });
       
-      // Set the specific field being updated
-      switch (columnId) {
-        case 'first_name':
-        case 'last_name':
-        case 'email':
-        case 'phone':
-        case 'company':
-        case 'description':
-          data[columnId] = value;
-          break;
-        case 'job_title':
-          data.job_title = value;
-          break;
-        default:
-          window.api.log('warning', `Attempting to update unknown field: ${columnId}`);
-          data[columnId] = value;
+      if (!onUpdateContact) {
+        throw new Error('Update handler not available');
       }
-      
-      console.log('Using data for update:', data);
-      
-      // Call the update handler (wrapped in try/catch for better error reporting)
-      try {
-        await onUpdateContact(contactId, data);
-        window.api.log('debug', `Successfully updated ${columnId} for contact ${contactId}`);
-        console.log(`Successfully updated ${columnId} for contact ${contactId}`);
-      } catch (innerError) {
-        console.error('Error in onUpdateContact:', innerError);
-        window.api.log('error', `Error in onUpdateContact handler: ${innerError instanceof Error ? innerError.message : String(innerError)}`);
-        throw innerError;
+
+      const result = await onUpdateContact(contactId, updateData);
+      if (!result.success) {
+        throw new Error(result.error || 'Update failed - invalid response from server');
       }
+
+      return result;
     } catch (error) {
-      console.error('Error updating contact:', error);
-      window.api.log('error', `Error updating contact ${contactId}: ${error instanceof Error ? error.message : String(error)}`);
-      // Re-throw the error so the EditableCell component can handle it
-      throw error;
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      window.api.log('error', `Error updating ${columnId}: ${errorMessage}`, { source: 'renderer' });
+      console.error(`Error updating ${columnId}:`, error);
+      throw error; // Re-throw to allow parent components to handle the error
     }
   };
 

@@ -1,20 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Contact } from '../types';
+import { Contact, ContactUpdateResponse } from '../types';
 import ContactTable from '../components/ContactTable';
 import { AddContactModal } from '../components/AddContactModal';
 import { Button } from '../components/ui/button';
-import { PlusIcon, UsersIcon } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import '../styles/Contacts.css';
 
 interface ContactsApiResponse {
   success: boolean;
-  data: Contact[];
+  data?: Contact[];
   message?: string;
+  error?: string;
 }
 
 const Contacts: React.FC = () => {
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const [showAddModal, setShowAddModal] = useState(false);
@@ -25,7 +27,7 @@ const Contacts: React.FC = () => {
   }, []);
 
   const loadContacts = async () => {
-    setIsLoading(true);
+    setLoading(true);
     setError(null);
     try {
       const result = await window.api.getContacts();
@@ -46,7 +48,7 @@ const Contacts: React.FC = () => {
       setError(`Failed to load contacts: ${errorMessage}`);
       window.api.log('error', `Error loading contacts: ${errorMessage}`);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
@@ -54,60 +56,29 @@ const Contacts: React.FC = () => {
     navigate('/contacts/new');
   };
 
-  const handleUpdateContact = async (id: string, data: Partial<Contact>) => {
+  const handleUpdateContact = async (contactId: string, data: Partial<Contact>): Promise<ContactUpdateResponse> => {
     try {
-      console.log('Updating contact in Contacts.tsx:', id, data);
-      window.api.log('debug', `Contacts: Updating contact ${id} with data: ${JSON.stringify(data)}`);
+      window.api.log('debug', `Contacts: Updating contact ${contactId}`, { source: 'renderer' });
       
-      // Optimistically update the UI
-      setContacts(prevContacts => 
-        prevContacts.map(contact => 
-          contact.id === id ? { ...contact, ...data, updated_at: Date.now() } : contact
-        )
-      );
-      
-      try {
-        // Find the full contact data from state
-        const existingContact = contacts.find(c => c.id === id);
-        if (!existingContact) {
-          console.error(`Contact with ID ${id} not found in local state`);
-          // Still continue with partial data
-        }
-        
-        // Create a complete contact object with existing data + updates
-        const contactToUpdate = existingContact 
-          ? { ...existingContact, ...data, updated_at: Date.now() }
-          : { id, ...data, updated_at: Date.now() };
-        
-        console.log('Making API call with data:', contactToUpdate);
-        
-        // Call the updateContact API - using direct object with ID
-        const result = await window.api.updateContact(id, contactToUpdate);
-        console.log('API updateContact result:', result);
-        
-        if (result && result.success) {
-          window.api.log('info', `Contact updated successfully: ${id}`);
-          console.log('Contact updated successfully');
-        } else {
-          console.error('API returned error:', result);
-          window.api.log('error', `API error: ${result?.error || 'Unknown error'}`);
-          
-          // Keep optimistic update anyway
-          console.log('Keeping optimistic update despite API errors');
-        }
-      } catch (updateError) {
-        console.error('Update error:', updateError);
-        window.api.log('error', `Contact update API error: ${updateError instanceof Error ? updateError.message : String(updateError)}`);
-        
-        // Keep optimistic update for better UX
-        console.log('Error occurred but keeping optimistic update');
+      const response = await window.api.updateContact(contactId, data);
+      if (!response || !response.success) {
+        const errorMsg = response?.error || 'Update failed';
+        window.api.log('error', `Failed to update contact ${contactId} - ${errorMsg}`, { source: 'renderer' });
+        throw new Error(errorMsg);
       }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error('Overall error:', error);
-      window.api.log('error', `Error updating contact: ${errorMessage}`);
+
+      // Refresh the contacts list to show the updated data
+      await loadContacts();
       
-      // Keep optimistic update for better UX
+      return response;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      window.api.log('error', `Error updating contact ${contactId}: ${errorMessage}`, { source: 'renderer' });
+      return {
+        success: false,
+        error: errorMessage,
+        data: null
+      };
     }
   };
 
@@ -181,7 +152,7 @@ const Contacts: React.FC = () => {
           onClick={() => setShowAddModal(true)}
           className="h-9 px-3 bg-brand-600 hover:bg-brand-700 text-white"
         >
-          <PlusIcon className="h-4 w-4 mr-1.5" />
+          <Plus className="h-4 w-4 mr-1.5" />
           Add Contact
         </Button>
       </div>
@@ -189,7 +160,7 @@ const Contacts: React.FC = () => {
       <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
         <ContactTable
           contacts={contacts}
-          isLoading={isLoading}
+          isLoading={loading}
           error={error}
           onUpdateContact={handleUpdateContact}
           onRetry={loadContacts}

@@ -200,3 +200,20 @@ export interface SettingsProps {
   darkMode: boolean;
   setDarkMode: React.Dispatch<React.SetStateAction<boolean>>;
 }
+
+// Export contact-related types
+export type { Contact, ContactUpdateResponse, ContactCreateResponse } from './contacts';
+
+// Export electron-specific types
+export type {
+  ElectronHandler,
+  IpcRendererHandler,
+  IpcMainHandler
+} from './electron';
+
+// Export global types
+export type {
+  Theme,
+  Language,
+  UserPreferences
+} from './global';

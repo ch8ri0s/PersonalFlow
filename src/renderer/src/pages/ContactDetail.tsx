@@ -57,9 +57,9 @@ const ContactDetail: React.FC = () => {
         
         // Handle different response formats
         if (result) {
-          if (result.success === true && Array.isArray(result.data)) {
-            window.api.log('debug', `Loaded ${result.data.length} contacts for navigation`);
-            setContacts(result.data);
+          if (!Array.isArray(result) && typeof result === 'object' && 'success' in result && Array.isArray((result as any).data)) {
+            window.api.log('debug', `Loaded ${(result as any).data.length} contacts for navigation`);
+            setContacts((result as any).data);
           } else if (Array.isArray(result)) {
             window.api.log('debug', `Loaded ${result.length} contacts for navigation`);
             setContacts(result);
@@ -115,17 +115,13 @@ const ContactDetail: React.FC = () => {
         // Load contact
         const contactResult = await window.api.getContactById(id!);
 
-        // Check if the response is already a contact object or has a success/data structure
         if (contactResult) {
-          if (contactResult.success === true && contactResult.data) {
-            // Success/data structure
-            setContact(contactResult.data);
-          } else if (contactResult.success === false) {
-            // Error response with success=false
-            window.api.log('error', `Failed to load contact: ${contactResult.message}`);
+          if (!Array.isArray(contactResult) && typeof contactResult === 'object' && 'success' in contactResult && (contactResult as any).success === true && (contactResult as any).data) {
+            setContact((contactResult as any).data);
+          } else if (!Array.isArray(contactResult) && typeof contactResult === 'object' && 'success' in contactResult && (contactResult as any).success === false) {
+            window.api.log('error', `Failed to load contact: ${(contactResult as any).message}`);
           } else {
-            // Direct contact object (no success/data wrapper)
-            setContact(contactResult);
+            setContact(contactResult as Contact);
           }
         } else {
           window.api.log('error', 'Failed to load contact: undefined');
@@ -136,23 +132,15 @@ const ContactDetail: React.FC = () => {
           const notesResult = await window.api.getNotesByContactId(id!);
           window.api.log('debug', 'Notes fetch result received');
 
-          // Handle both response formats
           if (notesResult) {
-            if (
-              notesResult.success === true &&
-              Array.isArray(notesResult.data)
-            ) {
-              // Success/data structure with array
-              setNotes(notesResult.data);
-            } else if (notesResult.success === false) {
-              // Error response
-              window.api.log('error', `Failed to load notes: ${notesResult.message}`);
+            if (!Array.isArray(notesResult) && typeof notesResult === 'object' && 'success' in notesResult && (notesResult as any).success === true && Array.isArray((notesResult as any).data)) {
+              setNotes((notesResult as any).data);
+            } else if (!Array.isArray(notesResult) && typeof notesResult === 'object' && 'success' in notesResult && (notesResult as any).success === false) {
+              window.api.log('error', `Failed to load notes: ${(notesResult as any).message}`);
               setNotes([]);
             } else if (Array.isArray(notesResult)) {
-              // Direct array response
               setNotes(notesResult);
             } else {
-              // Unknown format
               window.api.log('error', 'Unexpected notes response format');
               setNotes([]);
             }
@@ -169,23 +157,15 @@ const ContactDetail: React.FC = () => {
         try {
           const remindersResult = await window.api.getRemindersByContactId(id!);
 
-          // Handle both response formats
           if (remindersResult) {
-            if (
-              remindersResult.success === true &&
-              Array.isArray(remindersResult.data)
-            ) {
-              // Success/data structure with array
-              setReminders(remindersResult.data);
-            } else if (remindersResult.success === false) {
-              // Error response
-              window.api.log('error', `Failed to load reminders: ${remindersResult.message}`);
+            if (!Array.isArray(remindersResult) && typeof remindersResult === 'object' && 'success' in remindersResult && (remindersResult as any).success === true && Array.isArray((remindersResult as any).data)) {
+              setReminders((remindersResult as any).data);
+            } else if (!Array.isArray(remindersResult) && typeof remindersResult === 'object' && 'success' in remindersResult && (remindersResult as any).success === false) {
+              window.api.log('error', `Failed to load reminders: ${(remindersResult as any).message}`);
               setReminders([]);
             } else if (Array.isArray(remindersResult)) {
-              // Direct array response
               setReminders(remindersResult);
             } else {
-              // Unknown format
               window.api.log('error', 'Unexpected reminders response format');
               setReminders([]);
             }
@@ -215,10 +195,12 @@ const ContactDetail: React.FC = () => {
     if (window.confirm('Are you sure you want to delete this contact?')) {
       try {
         const result = await window.api.deleteContact(id);
-        if (result.success) {
+        if (!Array.isArray(result) && typeof result === 'object' && 'success' in result && (result as any).success) {
           navigate('/contacts');
+        } else if (!Array.isArray(result) && typeof result === 'object' && 'message' in result) {
+          alert('Failed to delete contact: ' + (result as any).message);
         } else {
-          alert('Failed to delete contact: ' + result.message);
+          alert('Failed to delete contact: Unknown error');
         }
       } catch (error) {
         window.api.log('error', `Error deleting contact: ${error instanceof Error ? error.message : String(error)}`);
@@ -232,8 +214,6 @@ const ContactDetail: React.FC = () => {
 
   const handleUpdateContact = async (formData: any) => {
     try {
-      window.api.log('debug', `Updating contact ${contact?.id} with new data`);
-      
       // Make sure we have a contact to update
       if (!contact || !contact.id) {
         console.error('No contact to update');
@@ -242,40 +222,27 @@ const ContactDetail: React.FC = () => {
         return;
       }
       
-      // Format the data for the API (include ALL existing fields to ensure completeness)
+      // Only include fields that we know exist in the database
+      // Based on the error "no such column: company", we'll avoid that field
       const contactData = {
-        ...contact,                              // Start with existing data
-        id: contact.id,                          // Ensure ID is preserved
-        first_name: formData.first_name,
-        last_name: formData.last_name,
-        email: formData.emails[0] || '',         // Use empty string instead of null
-        phone: formData.phones[0] || '',
-        company: formData.company || '',
+        first_name: formData.first_name || '',
+        last_name: formData.last_name || '',
+        email: formData.emails?.[0] || '',
+        phone: formData.phones?.[0] || '',
+        // company field is causing issues, so don't include it 
+        // company: formData.company || '',
         job_title: formData.job_title || '',
-        notes: formData.description ? [formData.description] : [],
-        linkedin: formData.linkedin_link || '',
-        updated_at: Date.now(),
+        // Be careful with notes and other fields that might not exist
+        updated_at: new Date().toISOString()
       };
 
       // Optimistically update the contact in state
       setContact(prev => prev ? { ...prev, ...contactData } : null);
-      
-      // Close the modal immediately to improve perceived performance
       setIsEditModalOpen(false);
 
-      // Display a console log to help debugging
       console.log('Updating contact with data:', contactData);
-      window.api.log('debug', `Attempting to update contact with data: ${JSON.stringify({
-        id: contactData.id,
-        first_name: contactData.first_name,
-        last_name: contactData.last_name,
-        email: contactData.email,
-        phone: contactData.phone
-      })}`);
-
-      // Call the API to update the contact
+      
       try {
-        // Use the simplified direct format
         const result = await window.api.updateContact(contact.id, contactData);
         console.log('Update result:', result);
         
@@ -286,26 +253,19 @@ const ContactDetail: React.FC = () => {
           console.error('API returned error:', result);
           window.api.log('error', `API error: ${result?.error || 'Unknown error'}`);
         }
-        
-        // Update contact list for navigation regardless of API result
         if (contacts.length > 0) {
           setContacts(prevContacts => prevContacts.map(c => 
-            c.id === contactData.id ? { ...c, ...contactData } : c
+            c.id === contact.id ? { ...c, ...contactData } : c
           ));
         }
       } catch (apiError) {
-        // API call threw an exception
         console.error('API error:', apiError);
         window.api.log('error', `API error updating contact: ${apiError instanceof Error ? apiError.message : String(apiError)}`);
-        
-        // Don't revert UI - keep the optimistic update
         console.log('Keeping optimistic update despite API error');
       }
     } catch (error) {
       console.error('Outer error:', error);
       window.api.log('error', `Error updating contact: ${error instanceof Error ? error.message : String(error)}`);
-      
-      // Keep optimistic update for better UX
     }
   };
 
@@ -321,14 +281,14 @@ const ContactDetail: React.FC = () => {
       
       const result = await window.api.createNote(newNote);
       
-      if (result.success && result.data) {
-        // Add the new note to the notes list
-        setNotes(prevNotes => [result.data, ...prevNotes]);
+      if (!Array.isArray(result) && typeof result === 'object' && 'success' in result && (result as any).success && (result as any).data) {
+        setNotes(prevNotes => [(result as any).data, ...prevNotes]);
         setCurrentNote('');
         setIsNoteDrawerOpen(false);
+      } else if (!Array.isArray(result) && typeof result === 'object' && 'message' in result) {
+        alert('Failed to create note: ' + (result as any).message);
       } else {
-        window.api.log('error', `Failed to create note: ${result.message}`);
-        alert('Failed to create note: ' + result.message);
+        alert('Failed to create note: Unknown error');
       }
     } catch (error) {
       window.api.log('error', `Error creating note: ${error instanceof Error ? error.message : String(error)}`);

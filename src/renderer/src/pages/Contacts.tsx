@@ -4,7 +4,18 @@ import { Contact, ContactUpdateResponse } from '../types';
 import ContactTable from '../components/ContactTable';
 import { AddContactModal } from '../components/AddContactModal';
 import { Button } from '../components/ui/button';
-import { Plus } from 'lucide-react';
+import { 
+  Plus, 
+  Download, 
+  Upload,
+  ChevronDown 
+} from 'lucide-react';
+import { 
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '../components/ui/dropdown-menu';
 import '../styles/Contacts.css';
 
 interface ContactsApiResponse {
@@ -148,13 +159,44 @@ const Contacts: React.FC = () => {
             Manage your contacts and keep track of your relationships.
           </p>
         </div>
-        <Button
-          onClick={() => setShowAddModal(true)}
-          className="h-9 px-3 bg-brand-600 hover:bg-brand-700 text-white"
-        >
-          <Plus className="h-4 w-4 mr-1.5" />
-          Add Contact
-        </Button>
+        <div className="flex items-center space-x-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                className="h-9 px-3 border-gray-300"
+              >
+                <Download className="h-4 w-4 mr-1.5" />
+                Import / Export
+                <ChevronDown className="h-4 w-4 ml-1.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                onClick={() => window.api.log('info', 'Import contacts clicked')}
+                className="cursor-pointer"
+              >
+                <Upload className="h-4 w-4 mr-2" />
+                Import Contacts
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => window.api.log('info', 'Export contacts clicked')}
+                className="cursor-pointer"
+              >
+                <Download className="h-4 w-4 mr-2" />
+                Export Contacts
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          
+          <Button
+            onClick={() => setShowAddModal(true)}
+            className="h-9 px-3 bg-brand-600 hover:bg-brand-700 text-white"
+          >
+            <Plus className="h-4 w-4 mr-1.5" />
+            Add Contact
+          </Button>
+        </div>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">

@@ -1,14 +1,35 @@
 import React, { FC, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  FaSave,
-  FaCog,
-  FaCloudUploadAlt,
-  FaRobot,
-  FaBell,
-  FaPalette,
-} from 'react-icons/fa';
-import '../styles/Settings.css';
+  Save,
+  Settings as SettingsIcon,
+  Cloud,
+  Bot,
+  Bell,
+  Palette,
+  Check,
+  Laptop,
+  Sun,
+  Moon,
+  Info,
+  AlertCircle,
+  Loader2
+} from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Switch } from '../components/ui/switch'; // Note: You may need to create this component if it doesn't exist
+import { Input } from '../components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { Checkbox } from '../components/ui/checkbox';
+import { Label } from '../components/ui/label';
+import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
+import { Badge } from '../components/ui/badge';
+import { cn } from '../utils/cn';
 import { SettingsProps, AppSettings, AIModel } from '../types';
 
 interface Message {
@@ -173,371 +194,548 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
 
   // Render tabs
   const renderTabs = () => (
-    <div className="settings-tabs">
-      <button
-        className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`}
-        onClick={() => setActiveTab('general')}
-      >
-        <FaCog /> General
-      </button>
-      <button
-        className={`settings-tab ${activeTab === 'sync' ? 'active' : ''}`}
-        onClick={() => setActiveTab('sync')}
-      >
-        <FaCloudUploadAlt /> Sync
-      </button>
-      <button
-        className={`settings-tab ${activeTab === 'ai' ? 'active' : ''}`}
-        onClick={() => setActiveTab('ai')}
-      >
-        <FaRobot /> AI & Assistants
-      </button>
-      <button
-        className={`settings-tab ${activeTab === 'reminders' ? 'active' : ''}`}
-        onClick={() => setActiveTab('reminders')}
-      >
-        <FaBell /> Reminders
-      </button>
-      <button
-        className={`settings-tab ${activeTab === 'appearance' ? 'active' : ''}`}
-        onClick={() => setActiveTab('appearance')}
-      >
-        <FaPalette /> Appearance
-      </button>
+    <div className="border-b border-gray-200 dark:border-gray-700 mb-6">
+      <nav className="flex space-x-4 py-1">
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'general'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => setActiveTab('general')}
+        >
+          <SettingsIcon className="h-4 w-4" />
+          <span>General</span>
+        </button>
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'sync'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => setActiveTab('sync')}
+        >
+          <Cloud className="h-4 w-4" />
+          <span>Sync</span>
+        </button>
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'ai'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => setActiveTab('ai')}
+        >
+          <Bot className="h-4 w-4" />
+          <span>AI & Assistants</span>
+        </button>
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'reminders'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => setActiveTab('reminders')}
+        >
+          <Bell className="h-4 w-4" />
+          <span>Reminders</span>
+        </button>
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'appearance'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => setActiveTab('appearance')}
+        >
+          <Palette className="h-4 w-4" />
+          <span>Appearance</span>
+        </button>
+      </nav>
     </div>
   );
 
   // Render general settings tab
   const renderGeneralSettings = () => (
-    <div className="settings-section">
-      <h2>General Settings</h2>
-
-      <div className="settings-group">
-        <label>Language</label>
-        <select
-          name="language"
-          value={settings.language || 'en'}
-          onChange={handleChange}
-        >
-          <option value="en">English</option>
-          <option value="fr">French</option>
-        </select>
-      </div>
-
-      <div className="settings-group">
-        <label>Contacts Per Page</label>
-        <input
-          type="number"
-          name="contactsPerPage"
-          value={settings.contactsPerPage || 20}
-          onChange={handleChange}
-          min="5"
-          max="100"
-        />
-      </div>
-
-      <div className="settings-group checkbox">
-        <label>
-          <input
-            type="checkbox"
-            name="showCompanyInContacts"
-            checked={settings.showCompanyInContacts || false}
-            onChange={handleChange}
-          />
-          Show Company in Contact List
-        </label>
-      </div>
-
-      <div className="settings-group checkbox">
-        <label>
-          <input
-            type="checkbox"
-            name="showTitleInContacts"
-            checked={settings.showTitleInContacts || false}
-            onChange={handleChange}
-          />
-          Show Title in Contact List
-        </label>
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">General Settings</h2>
+      
+        <div className="grid gap-6">
+          <div className="space-y-2">
+            <Label htmlFor="language" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              Language
+            </Label>
+            <Select
+              value={settings.language || 'en'}
+              onValueChange={(value) => 
+                setSettings((prev) => ({ ...prev, language: value }))
+              }
+            >
+              <SelectTrigger className="w-full" id="language">
+                <SelectValue placeholder="Select a language" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="en">English</SelectItem>
+                <SelectItem value="fr">French</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="contactsPerPage" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              Contacts Per Page
+            </Label>
+            <Input
+              id="contactsPerPage"
+              type="number"
+              name="contactsPerPage"
+              value={settings.contactsPerPage || 20}
+              onChange={handleChange}
+              min="5"
+              max="100"
+              className="w-full"
+            />
+          </div>
+          
+          <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Show Company in Contact List
+              </Label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Display the company name in the contacts table
+              </p>
+            </div>
+            <Switch
+              checked={settings.showCompanyInContacts || false}
+              onCheckedChange={(checked) => 
+                setSettings((prev) => ({ ...prev, showCompanyInContacts: checked }))
+              }
+            />
+          </div>
+          
+          <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Show Title in Contact List
+              </Label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Display the job title in the contacts table
+              </p>
+            </div>
+            <Switch
+              checked={settings.showTitleInContacts || false}
+              onCheckedChange={(checked) => 
+                setSettings((prev) => ({ ...prev, showTitleInContacts: checked }))
+              }
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
 
   // Render sync settings tab
   const renderSyncSettings = () => (
-    <div className="settings-section">
-      <h2>Synchronization Settings</h2>
-
-      <div className="settings-group checkbox">
-        <label>
-          <input
-            type="checkbox"
-            name="syncEnabled"
-            checked={settings.syncEnabled || false}
-            onChange={handleChange}
-          />
-          Enable Cloud Synchronization
-        </label>
-      </div>
-
-      <div className="settings-group">
-        <label>Sync Frequency (minutes)</label>
-        <input
-          type="number"
-          name="syncFrequency"
-          value={settings.syncFrequency || 60}
-          onChange={handleChange}
-          min="15"
-          max="1440"
-          disabled={!settings.syncEnabled}
-        />
-      </div>
-
-      <div className="sync-status">
-        <p>
-          Last synced:{' '}
-          {settings.syncLastRun
-            ? new Date(settings.syncLastRun).toLocaleString()
-            : 'Never'}
-        </p>
-
-        <button
-          className="button"
-          disabled={!settings.syncEnabled}
-          onClick={() => window.api.startSync()}
-        >
-          Sync Now
-        </button>
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">Synchronization Settings</h2>
+      
+        <div className="grid gap-6">
+          <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Enable Cloud Synchronization
+              </Label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Sync your data across devices using cloud storage
+              </p>
+            </div>
+            <Switch
+              checked={settings.syncEnabled || false}
+              onCheckedChange={(checked) => 
+                setSettings((prev) => ({ ...prev, syncEnabled: checked }))
+              }
+            />
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="syncFrequency" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              Sync Frequency (minutes)
+            </Label>
+            <Input
+              id="syncFrequency"
+              type="number"
+              name="syncFrequency"
+              value={settings.syncFrequency || 60}
+              onChange={handleChange}
+              min="15"
+              max="1440"
+              disabled={!settings.syncEnabled}
+              className="w-full"
+            />
+          </div>
+          
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 space-y-3 mt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Last synced:</span>{' '}
+                <span className="text-sm text-gray-600 dark:text-gray-400">
+                  {settings.syncLastRun
+                    ? new Date(settings.syncLastRun).toLocaleString()
+                    : 'Never'}
+                </span>
+              </div>
+              
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!settings.syncEnabled}
+                onClick={() => window.api.startSync()}
+                className="h-8 px-3 py-1"
+              >
+                <Cloud className="h-4 w-4 mr-2" /> Sync Now
+              </Button>
+            </div>
+            
+            {!settings.syncLastRun && (
+              <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center">
+                <Info className="h-3.5 w-3.5 mr-1" /> This device has never been synced.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 
   // Render AI settings tab
   const renderAISettings = () => (
-    <div className="settings-section">
-      <h2>AI & Assistant Settings</h2>
-
-      <div className="settings-group checkbox">
-        <label>
-          <input
-            type="checkbox"
-            name="aiEnabled"
-            checked={settings.aiEnabled || false}
-            onChange={handleChange}
-          />
-          Enable AI Features
-        </label>
-      </div>
-
-      <div className="settings-group">
-        <label>AI Provider</label>
-        <select
-          name="aiModel"
-          value={settings.aiModel || 'local'}
-          onChange={handleChange}
-          disabled={!settings.aiEnabled}
-        >
-          <option value="local">Local (Mistral)</option>
-          <option value="openai">OpenAI</option>
-          <option value="anthropic">Anthropic Claude</option>
-          <option value="mistral">Mistral AI</option>
-        </select>
-      </div>
-
-      {settings.aiModel === 'local' && (
-        <div className="local-model-settings">
-          <h3>Local Model Settings</h3>
-
-          <div className="settings-group checkbox">
-            <label>
-              <input
-                type="checkbox"
-                name="localAiEnabled"
-                checked={settings.localAiEnabled || false}
-                onChange={handleChange}
-              />
-              Use Local Model
-            </label>
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">AI & Assistant Settings</h2>
+      
+        <div className="grid gap-6">
+          <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Enable AI Features
+              </Label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Use AI to improve your workflow and automate tasks
+              </p>
+            </div>
+            <Switch
+              checked={settings.aiEnabled || false}
+              onCheckedChange={(checked) => 
+                setSettings((prev) => ({ ...prev, aiEnabled: checked }))
+              }
+            />
           </div>
-
-          <h4>Available Models</h4>
-          <div className="model-list">
-            {localModels.map((model: AIModel) => (
-              <div
-                key={model.id}
-                className={`model-card ${
-                  settings.preferredLocalModel === model.id ? 'selected' : ''
-                }`}
-                onClick={() => handleChangeModel(model.id)}
-              >
-                <h4>{model.name}</h4>
-                <div className="model-tags">
-                  <span
-                    className={`model-tag ${
-                      model.size === 'large' ? 'large' : 'small'
-                    }`}
+          
+          <div className="space-y-2">
+            <Label htmlFor="aiModel" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              AI Provider
+            </Label>
+            <Select
+              disabled={!settings.aiEnabled}
+              value={settings.aiModel || 'local'}
+              onValueChange={(value) => 
+                setSettings((prev) => ({ ...prev, aiModel: value }))
+              }
+            >
+              <SelectTrigger className="w-full" id="aiModel">
+                <SelectValue placeholder="Select an AI provider" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="local">Local (Mistral)</SelectItem>
+                <SelectItem value="openai">OpenAI</SelectItem>
+                <SelectItem value="anthropic">Anthropic Claude</SelectItem>
+                <SelectItem value="mistral">Mistral AI</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          
+          {settings.aiModel === 'local' && settings.aiEnabled && (
+            <>
+              <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
+                <div className="space-y-0.5">
+                  <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Use Local Model
+                  </Label>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Run AI directly on your device with no data sharing
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.localAiEnabled || false}
+                  onCheckedChange={(checked) => 
+                    setSettings((prev) => ({ ...prev, localAiEnabled: checked }))
+                  }
+                />
+              </div>
+              
+              <div className="space-y-4 pt-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Available Models</h3>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearModelCache}
+                    className="text-xs h-7"
                   >
-                    {model.size === 'large' ? 'Large' : 'Small'}
-                  </span>
-                  {model.quantized && (
-                    <span className="model-tag quantized">Quantized</span>
-                  )}
+                    Clear Model Cache
+                  </Button>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {localModels.map((model: AIModel) => (
+                    <div
+                      key={model.id}
+                      className={cn(
+                        "p-4 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 cursor-pointer transition-all",
+                        settings.preferredLocalModel === model.id && 
+                          "border-brand-500 dark:border-brand-600 bg-brand-50 dark:bg-brand-900/20 ring-1 ring-brand-500 dark:ring-brand-600"
+                      )}
+                      onClick={() => handleChangeModel(model.id)}
+                    >
+                      <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-2">{model.name}</h4>
+                      <div className="flex gap-2">
+                        <Badge 
+                          variant="outline" 
+                          className={cn(
+                            "font-normal text-xs",
+                            model.size === 'large' 
+                              ? "bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800"
+                              : "bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 border-green-200 dark:border-green-800"
+                          )}
+                        >
+                          {model.size === 'large' ? 'Large' : 'Small'}
+                        </Badge>
+                        
+                        {model.quantized && (
+                          <Badge 
+                            variant="outline" 
+                            className="bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800 font-normal text-xs"
+                          >
+                            Quantized
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
-
-          <button className="button secondary" onClick={handleClearModelCache}>
-            Clear Model Cache
-          </button>
+            </>
+          )}
+          
+          {settings.aiModel === 'openai' && settings.aiEnabled && (
+            <div className="space-y-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">OpenAI API Settings</h3>
+              <div className="space-y-2">
+                <Label htmlFor="openaiApiKey" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  API Key
+                </Label>
+                <Input
+                  id="openaiApiKey"
+                  type="password"
+                  name="openaiApiKey"
+                  value={settings.openaiApiKey || ''}
+                  onChange={handleChange}
+                  placeholder="sk-..."
+                  className="w-full"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Your API key is stored locally and never shared.
+                </p>
+              </div>
+            </div>
+          )}
+          
+          {settings.aiModel === 'anthropic' && settings.aiEnabled && (
+            <div className="space-y-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Anthropic API Settings</h3>
+              <div className="space-y-2">
+                <Label htmlFor="anthropicApiKey" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  API Key
+                </Label>
+                <Input
+                  id="anthropicApiKey"
+                  type="password"
+                  name="anthropicApiKey"
+                  value={settings.anthropicApiKey || ''}
+                  onChange={handleChange}
+                  placeholder="sk-ant-..."
+                  className="w-full"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Your API key is stored locally and never shared.
+                </p>
+              </div>
+            </div>
+          )}
+          
+          {settings.aiModel === 'mistral' && settings.aiEnabled && (
+            <div className="space-y-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Mistral API Settings</h3>
+              <div className="space-y-2">
+                <Label htmlFor="mistralApiKey" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  API Key
+                </Label>
+                <Input
+                  id="mistralApiKey"
+                  type="password"
+                  name="mistralApiKey"
+                  value={settings.mistralApiKey || ''}
+                  onChange={handleChange}
+                  placeholder="..."
+                  className="w-full"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Your API key is stored locally and never shared.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
-      )}
-
-      {settings.aiModel === 'openai' && (
-        <div className="api-settings">
-          <h3>OpenAI API Settings</h3>
-          <div className="settings-group">
-            <label>API Key</label>
-            <input
-              type="password"
-              name="openaiApiKey"
-              value={settings.openaiApiKey || ''}
-              onChange={handleChange}
-              placeholder="sk-..."
-              disabled={!settings.aiEnabled}
-            />
-          </div>
-        </div>
-      )}
-
-      {settings.aiModel === 'anthropic' && (
-        <div className="api-settings">
-          <h3>Anthropic API Settings</h3>
-          <div className="settings-group">
-            <label>API Key</label>
-            <input
-              type="password"
-              name="anthropicApiKey"
-              value={settings.anthropicApiKey || ''}
-              onChange={handleChange}
-              placeholder="sk-ant-..."
-              disabled={!settings.aiEnabled}
-            />
-          </div>
-        </div>
-      )}
-
-      {settings.aiModel === 'mistral' && (
-        <div className="api-settings">
-          <h3>Mistral API Settings</h3>
-          <div className="settings-group">
-            <label>API Key</label>
-            <input
-              type="password"
-              name="mistralApiKey"
-              value={settings.mistralApiKey || ''}
-              onChange={handleChange}
-              placeholder="..."
-              disabled={!settings.aiEnabled}
-            />
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 
   // Render reminders tab
   const renderRemindersSettings = () => (
-    <div className="settings-section">
-      <h2>Reminder Settings</h2>
-
-      <div className="settings-group checkbox">
-        <label>
-          <input
-            type="checkbox"
-            name="remindersEnabled"
-            checked={settings.remindersEnabled || false}
-            onChange={handleChange}
-          />
-          Enable Automatic Reminders
-        </label>
-      </div>
-
-      <div className="settings-group">
-        <label>Default Reminder Notice (hours)</label>
-        <input
-          type="number"
-          name="reminderAdvanceNotice"
-          value={settings.reminderAdvanceNotice || 24}
-          onChange={handleChange}
-          min="1"
-          max="72"
-          disabled={!settings.remindersEnabled}
-        />
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">Reminder Settings</h2>
+        
+        <div className="grid gap-6">
+          <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Enable Automatic Reminders
+              </Label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Get notified about upcoming meetings and tasks
+              </p>
+            </div>
+            <Switch
+              checked={settings.remindersEnabled || false}
+              onCheckedChange={(checked) => 
+                setSettings((prev) => ({ ...prev, remindersEnabled: checked }))
+              }
+            />
+          </div>
+          
+          <div className="space-y-2">
+            <Label htmlFor="reminderAdvanceNotice" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              Default Reminder Notice (hours)
+            </Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="reminderAdvanceNotice"
+                type="number"
+                name="reminderAdvanceNotice"
+                value={settings.reminderAdvanceNotice || 24}
+                onChange={handleChange}
+                min="1"
+                max="72"
+                disabled={!settings.remindersEnabled}
+                className="w-24"
+              />
+              <span className="text-sm text-gray-600 dark:text-gray-400">hours before due date</span>
+            </div>
+            {settings.remindersEnabled && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                Reminders will be sent {settings.reminderAdvanceNotice || 24} hours before each task's due date.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 
   // Render appearance tab
   const renderAppearanceSettings = () => (
-    <div className="settings-section">
-      <h2>Appearance Settings</h2>
-
-      <div className="settings-group">
-        <label>Theme</label>
-        <div className="theme-options">
-          <div className="radio-group">
-            <label className="radio-label">
-              <input
-                type="radio"
-                name="themeMode"
-                value="light"
-                checked={themeMode === 'light'}
-                onChange={() => setThemeMode('light')}
-              />
-              <span className="theme-icon light">🌞</span>
-              <span>Light Mode</span>
-            </label>
-            
-            <label className="radio-label">
-              <input
-                type="radio"
-                name="themeMode"
-                value="dark"
-                checked={themeMode === 'dark'}
-                onChange={() => setThemeMode('dark')}
-              />
-              <span className="theme-icon dark">🌙</span>
-              <span>Dark Mode</span>
-            </label>
-            
-            <label className="radio-label">
-              <input
-                type="radio"
-                name="themeMode"
-                value="system"
-                checked={themeMode === 'system'}
-                onChange={() => setThemeMode('system')}
-              />
-              <span className="theme-icon system">💻</span>
-              <span>System Preference</span>
-            </label>
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">Appearance Settings</h2>
+        
+        <div className="space-y-6">
+          <div className="space-y-4">
+            <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              Theme
+            </Label>
+            <div className="grid grid-cols-3 gap-4">
+              <button
+                onClick={() => setThemeMode('light')}
+                className={cn(
+                  "flex flex-col items-center space-y-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-all",
+                  themeMode === 'light' && "border-brand-500 dark:border-brand-600 bg-brand-50 dark:bg-brand-900/20 ring-1 ring-brand-500 dark:ring-brand-600"
+                )}
+              >
+                <div className="h-10 w-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+                  <Sun className="h-6 w-6 text-amber-500" />
+                </div>
+                <span className="text-sm font-medium text-gray-900 dark:text-white">Light</span>
+              </button>
+              
+              <button
+                onClick={() => setThemeMode('dark')}
+                className={cn(
+                  "flex flex-col items-center space-y-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-all",
+                  themeMode === 'dark' && "border-brand-500 dark:border-brand-600 bg-brand-50 dark:bg-brand-900/20 ring-1 ring-brand-500 dark:ring-brand-600"
+                )}
+              >
+                <div className="h-10 w-10 rounded-full bg-gray-900 flex items-center justify-center">
+                  <Moon className="h-6 w-6 text-indigo-300" />
+                </div>
+                <span className="text-sm font-medium text-gray-900 dark:text-white">Dark</span>
+              </button>
+              
+              <button
+                onClick={() => setThemeMode('system')}
+                className={cn(
+                  "flex flex-col items-center space-y-2 p-4 rounded-lg border border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600 transition-all",
+                  themeMode === 'system' && "border-brand-500 dark:border-brand-600 bg-brand-50 dark:bg-brand-900/20 ring-1 ring-brand-500 dark:ring-brand-600"
+                )}
+              >
+                <div className="h-10 w-10 rounded-full bg-gradient-to-br from-gray-100 to-gray-900 flex items-center justify-center">
+                  <Laptop className="h-6 w-6 text-gray-100" />
+                </div>
+                <span className="text-sm font-medium text-gray-900 dark:text-white">System</span>
+              </button>
+            </div>
+          </div>
+          
+          <div className="space-y-2 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <Label htmlFor="colorScheme" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+              Color Scheme
+            </Label>
+            <Select
+              value={settings.colorScheme || 'default'}
+              onValueChange={(value) => 
+                setSettings((prev) => ({ ...prev, colorScheme: value }))
+              }
+            >
+              <SelectTrigger className="w-full" id="colorScheme">
+                <SelectValue placeholder="Select a color scheme" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">Default (Indigo)</SelectItem>
+                <SelectItem value="blue">Blue</SelectItem>
+                <SelectItem value="green">Green</SelectItem>
+                <SelectItem value="purple">Purple</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
-      </div>
-
-      <div className="settings-group">
-        <label>Color Scheme</label>
-        <select
-          name="colorScheme"
-          value={settings.colorScheme || 'default'}
-          onChange={handleChange}
-          className="color-scheme-select"
-        >
-          <option value="default">Default (Indigo)</option>
-          <option value="blue">Blue</option>
-          <option value="green">Green</option>
-          <option value="purple">Purple</option>
-        </select>
       </div>
     </div>
   );
@@ -561,28 +759,59 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   };
 
   if (isLoading) {
-    return <div className="settings-loading">Loading settings...</div>;
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-white dark:bg-gray-900">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-brand-600 dark:text-brand-400 mx-auto mb-4" />
+          <p className="text-gray-600 dark:text-gray-400">Loading settings...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="settings-page">
-      <div className="settings-header">
-        <h1>Settings</h1>
-        <button
-          className="save-button"
+    <div className="px-6 py-5 max-w-5xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Settings</h1>
+        
+        <Button
           onClick={handleSave}
           disabled={isSaving}
+          className="h-9 flex items-center gap-2"
         >
-          <FaSave /> {isSaving ? 'Saving...' : 'Save Settings'}
-        </button>
+          <Save className="h-4 w-4" />
+          {isSaving ? 'Saving...' : 'Save Settings'}
+        </Button>
       </div>
 
       {saveMessage && (
-        <div className={`message ${saveMessage.type}`}>{saveMessage.text}</div>
+        <Alert 
+          className={cn(
+            "mb-6",
+            saveMessage.type === 'success' && "bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 border-green-200 dark:border-green-900",
+            saveMessage.type === 'error' && "bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 border-red-200 dark:border-red-900"
+          )}
+        >
+          {saveMessage.type === 'success' && <Check className="h-4 w-4" />}
+          {saveMessage.type === 'error' && <AlertCircle className="h-4 w-4" />}
+          <AlertTitle>
+            {saveMessage.type === 'success' ? 'Success' : 'Error'}
+          </AlertTitle>
+          <AlertDescription>
+            {saveMessage.text}
+          </AlertDescription>
+        </Alert>
       )}
 
-      {renderTabs()}
-      {renderActiveTabContent()}
+      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+        <div className="px-6 pt-6">
+          {renderTabs()}
+        </div>
+        
+        <div className="px-6 pb-6">
+          {renderActiveTabContent()}
+        </div>
+      </div>
     </div>
   );
 };

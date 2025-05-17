@@ -6,6 +6,7 @@ import { app } from 'electron';
 import { logger } from '../utils/logger';
 import { Contact } from '../types/database';
 import type { ServiceResult } from '../types/services';
+import DatabaseService from '../services/DatabaseService';
 
 // Use Partial<Contact> instead of redefining ContactData
 type ContactData = Partial<Contact>;
@@ -13,8 +14,9 @@ type ContactData = Partial<Contact>;
 /**
  * ContactService – focused solely on contacts CRUD logic
  */
-class ContactService {
-  #db;
+export default class ContactService {
+  #db: DatabaseService;
+  private initialized = false;
 
   #fields = [
     'id',
@@ -32,56 +34,72 @@ class ContactService {
     'updated_at',
   ];
 
-  constructor(db) {
+  constructor(db: DatabaseService) {
+    if (!db) {
+      throw new Error('Database service is required');
+    }
     this.#db = db;
   }
 
   /**
    * Initialize the contact service
    */
-  async initialize() {
+  async initialize(): Promise<void> {
+    if (this.initialized) {
+      return;
+    }
+
     try {
-      logger.info('Initializing ContactService');
-
-      // Verify the people table exists
-      const tableExists = await this.#db.dbGet(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='people'"
-      );
-
-      if (!tableExists) {
-        logger.error(
-          'ContactService initialization failed: people table does not exist'
-        );
-        throw new Error('People table does not exist in the database');
+      // Verify database service exists
+      if (!this.#db) {
+        throw new Error('Database service not initialized');
       }
 
-      // Verify entity_tags table exists or create it
-      await this.#db.dbRun(`
-        CREATE TABLE IF NOT EXISTS entity_tags (
-          id TEXT PRIMARY KEY,
-          entity_type TEXT NOT NULL,
-          entity_id TEXT NOT NULL,
-          tag_id TEXT NOT NULL,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE
-        )
-      `);
+      // Initialize database if needed and ensure connection
+      if (!this.#db.isConnected()) {
+        await this.#db.initialize();
+        
+        // Double check connection after initialization
+        if (!this.#db.isConnected()) {
+          throw new Error('Database failed to connect after initialization');
+        }
+      }
 
-      // Verify tags table exists or create it
-      await this.#db.dbRun(`
-        CREATE TABLE IF NOT EXISTS tags (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL UNIQUE,
-          color TEXT,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
+      // Verify we can query the database with retries
+      let retries = 3;
+      while (retries > 0) {
+        try {
+          await this.#db.dbGet('SELECT 1');
+          break;
+        } catch (err) {
+          const error = err as Error;
+          retries--;
+          if (retries === 0) throw error;
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+        
+      this.initialized = true;
       logger.info('ContactService initialized successfully');
-      return true;
-    } catch (error: any) {
-      logger.error('ContactService initialization failed:', { error });
+    } catch (err) {
+      const error = err as Error;
+      this.initialized = false;
+      logger.error('Failed to initialize contact service:', { error: error.message });
       throw error;
+    }
+  }
+
+  /**
+   * Ensure service is initialized
+   */
+  private async ensureInitialized(): Promise<void> {
+    if (!this.initialized) {
+      await this.initialize();
+    }
+
+    // Double check initialization and connection
+    if (!this.initialized || !this.#db.isConnected()) {
+      throw new Error('ContactService not properly initialized');
     }
   }
 
@@ -277,101 +295,98 @@ class ContactService {
     updates: ContactData
   ): Promise<ServiceResult<Contact>> {
     try {
-      // Verify the contact exists
-      const existingContact = await this.getById(id);
-      if (!existingContact) {
+      // Validate input
+      if (!id || !updates) {
         return {
           success: false,
-          error: `Contact with ID ${id} not found`,
-          code: 404,
+          error: 'Invalid input: id and updates are required'
         };
       }
 
-      // Log the incoming update data
-      logger.debug('ContactService.update - raw updates:', { id, updates });
-
-      // Ensure updates is a plain object
-      const updateData = typeof updates === 'string' 
-        ? JSON.parse(updates) 
-        : { ...updates };
-
-      // Filter out fields that don't exist in the people table
-      const validFields = [
-        'first_name',
-        'last_name',
-        'email',
-        'phone',
-        'job_title',
-        'company',
-        'notes',
-        'linkedin',
-        'twitter',
-        'website',
-        'description',
-        'avatar_url',
-        'updated_at'
-      ] as const;
-
-      type ValidField = typeof validFields[number];
-      type FilteredData = Partial<Record<ValidField, any>>;
-
-      // Filter and validate the update data
-      const filteredData = Object.entries(updateData)
-        .filter(([key, value]) => validFields.includes(key as ValidField) && value !== undefined)
-        .reduce<FilteredData>((acc, [key, value]) => ({ ...acc, [key]: value }), {});
-
-      logger.debug('ContactService.update - filtered data:', filteredData);
-
-      if (Object.keys(filteredData).length === 0) {
+      // Ensure initialization with proper error handling
+      try {
+        await this.ensureInitialized();
+      } catch (err) {
+        const error = err as Error;
+        logger.error('Failed to initialize during update:', { error: error.message });
         return {
           success: false,
-          error: 'No valid fields to update',
-          code: 400,
+          error: 'Service initialization failed'
         };
       }
 
-      // Ensure updated_at is present and in the correct format
-      if (!filteredData.updated_at) {
-        filteredData.updated_at = new Date().toISOString();
-      } else if (typeof filteredData.updated_at === 'number') {
-        filteredData.updated_at = new Date(filteredData.updated_at).toISOString();
-      }
+      // Add updated_at if not provided
+      const data = {
+        ...updates,
+        updated_at: updates.updated_at || new Date().toISOString()
+      };
 
-      // Construct the SQL update query
-      const updateFields = Object.keys(filteredData)
-        .map(field => `${field} = @${field}`)
+      // Build update query
+      const fields = Object.keys(data)
+        .filter(key => data[key] !== undefined)
+        .map(key => `${key} = ?`)
         .join(', ');
+      
+      const values = Object.keys(data)
+        .filter(key => data[key] !== undefined)
+        .map(key => data[key]);
 
-      const query = `
-        UPDATE people 
-        SET ${updateFields}
-        WHERE id = @id
-        RETURNING *
-      `;
+      const sql = `UPDATE people SET ${fields} WHERE id = ?`;
+      values.push(id);
 
-      // Execute the update
-      logger.debug('ContactService.update - executing query:', { query, id, filteredData });
-      const result = this.#db.prepare(query).get({
-        id,
-        ...filteredData,
-      });
-
-      if (!result) {
-        throw new Error('Update failed - no rows returned');
+      // Execute update with retry
+      let retries = 3;
+      let result;
+      let lastError: Error | null = null;
+      
+      while (retries > 0) {
+        try {
+          // Verify connection before each attempt
+          if (!this.#db.isConnected()) {
+            throw new Error('Database connection lost');
+          }
+          
+          result = await this.#db.dbRun(sql, values);
+          break;
+        } catch (err) {
+          const error = err as Error;
+          lastError = error;
+          retries--;
+          if (retries === 0) {
+            logger.error('All update retries failed:', { error: error.message, sql, values });
+            throw error;
+          }
+          await new Promise(resolve => setTimeout(resolve, 100 * (3 - retries))); // Increasing delay
+        }
       }
 
-      logger.info('Contact updated successfully:', { id, fields: Object.keys(filteredData) });
+      if (!result?.changes) {
+        return {
+          success: false,
+          error: 'Contact not found or no changes made'
+        };
+      }
+
+      // Get updated contact
+      const contact = await this.getById(id);
+      if (!contact) {
+        return {
+          success: false,
+          error: 'Failed to retrieve updated contact'
+        };
+      }
+
       return {
         success: true,
-        data: result as Contact,
+        data: contact
       };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error updating contact:', { error: errorMessage, id, updates });
+
+    } catch (err) {
+      const error = err as Error;
+      logger.error('Error updating contact:', { id, updates, error: error.message });
       return {
         success: false,
-        error: errorMessage,
-        code: 500,
+        error: error.message || 'Failed to update contact'
       };
     }
   }
@@ -676,5 +691,3 @@ class ContactService {
     return id;
   }
 }
-
-export default ContactService;

@@ -16,7 +16,7 @@ interface Message {
   text: string;
 }
 
-const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
+const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [activeTab, setActiveTab] = useState('general');
   const [settings, setSettings] = useState<AppSettings>({});
   const [localModels, setLocalModels] = useState<AIModel[]>([]);
@@ -485,20 +485,42 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
       <div className="settings-group">
         <label>Theme</label>
         <div className="theme-options">
-          <div className="theme-switch-container">
-            <div className="theme-icons">
-              <span className="theme-icon light">🌞</span>
-              <span className="theme-icon dark">🌙</span>
-            </div>
-            <label className="theme-switch">
+          <div className="radio-group">
+            <label className="radio-label">
               <input
-                type="checkbox"
-                checked={darkMode}
-                onChange={() => setDarkMode(!darkMode)}
+                type="radio"
+                name="themeMode"
+                value="light"
+                checked={themeMode === 'light'}
+                onChange={() => setThemeMode('light')}
               />
-              <span className="slider round"></span>
+              <span className="theme-icon light">🌞</span>
+              <span>Light Mode</span>
             </label>
-            <span className="theme-label">{darkMode ? 'Dark Mode' : 'Light Mode'}</span>
+            
+            <label className="radio-label">
+              <input
+                type="radio"
+                name="themeMode"
+                value="dark"
+                checked={themeMode === 'dark'}
+                onChange={() => setThemeMode('dark')}
+              />
+              <span className="theme-icon dark">🌙</span>
+              <span>Dark Mode</span>
+            </label>
+            
+            <label className="radio-label">
+              <input
+                type="radio"
+                name="themeMode"
+                value="system"
+                checked={themeMode === 'system'}
+                onChange={() => setThemeMode('system')}
+              />
+              <span className="theme-icon system">💻</span>
+              <span>System Preference</span>
+            </label>
           </div>
         </div>
       </div>
@@ -516,18 +538,6 @@ const Settings: React.FC<SettingsProps> = ({ darkMode, setDarkMode }) => {
           <option value="green">Green</option>
           <option value="purple">Purple</option>
         </select>
-      </div>
-
-      <div className="settings-group checkbox">
-        <label>
-          <input
-            type="checkbox"
-            name="useSystemTheme"
-            checked={settings.useSystemTheme || false}
-            onChange={handleChange}
-          />
-          Use system theme preference when available
-        </label>
       </div>
     </div>
   );

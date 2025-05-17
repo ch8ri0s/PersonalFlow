@@ -197,8 +197,8 @@ export interface ReminderListProps {
 }
 
 export interface SettingsProps {
-  darkMode: boolean;
-  setDarkMode: React.Dispatch<React.SetStateAction<boolean>>;
+  themeMode: 'light' | 'dark' | 'system';
+  setThemeMode: React.Dispatch<React.SetStateAction<'light' | 'dark' | 'system'>>;
 }
 
 // Export contact-related types

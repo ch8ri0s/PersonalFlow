@@ -27,27 +27,37 @@ import './styles/tailwind.css';
  */
 const AppLayout: React.FC<{ 
   children: React.ReactNode;
-  darkMode?: boolean;
-  setDarkMode?: React.Dispatch<React.SetStateAction<boolean>>;
+  themeMode?: 'light' | 'dark' | 'system';
+  setThemeMode?: React.Dispatch<React.SetStateAction<'light' | 'dark' | 'system'>>;
 }> = ({ 
   children,
-  darkMode: propDarkMode,
-  setDarkMode: propSetDarkMode
+  themeMode: propThemeMode,
+  setThemeMode: propSetThemeMode
 }) => {
-  const [localDarkMode, setLocalDarkMode] = useState(false);
+  const [localThemeMode, setLocalThemeMode] = useState<'light' | 'dark' | 'system'>('system');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const location = useLocation();
   
-  // Use either prop darkMode or local state
-  const darkMode = propDarkMode !== undefined ? propDarkMode : localDarkMode;
-  const setDarkMode = propSetDarkMode || setLocalDarkMode;
+  // Use either prop themeMode or local state
+  const themeMode = propThemeMode !== undefined ? propThemeMode : localThemeMode;
+  const setThemeMode = propSetThemeMode || setLocalThemeMode;
+
+  // Compute actual dark mode based on theme setting
+  const [isDarkMode, setIsDarkMode] = useState(false);
   
-  // Toggle dark mode
-  const toggleDarkMode = () => {
-    setDarkMode(!darkMode);
-    document.documentElement.classList.toggle('dark', !darkMode);
+  // Apply theme changes
+  const applyTheme = () => {
+    if (themeMode === 'system') {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.classList.toggle('dark', prefersDark);
+      setIsDarkMode(prefersDark);
+    } else {
+      const isDark = themeMode === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      setIsDarkMode(isDark);
+    }
   };
   
   // Toggle sidebar collapse state
@@ -65,11 +75,20 @@ const AppLayout: React.FC<{
     }
   };
   
-  // Check system preference for dark mode on load
+  // Handle theme changes and system preference changes
   useEffect(() => {
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    setDarkMode(prefersDark);
-    document.documentElement.classList.toggle('dark', prefersDark);
+    // Apply the theme
+    applyTheme();
+    
+    // Set up listener for system preference changes
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = () => {
+      if (themeMode === 'system') {
+        applyTheme();
+      }
+    };
+    
+    mediaQuery.addEventListener('change', handleChange);
     
     // Automatically collapse sidebar on small screens
     const handleResize = () => {
@@ -82,9 +101,11 @@ const AppLayout: React.FC<{
     window.addEventListener('resize', handleResize);
     
     return () => {
+      mediaQuery.removeEventListener('change', handleChange);
       window.removeEventListener('resize', handleResize);
     };
-  }, []);
+  }, [themeMode]);
+  
   
   // Determine page title and infoTooltip based on route
   let title = '';
@@ -113,17 +134,19 @@ const AppLayout: React.FC<{
   }
   
   return (
-    <div className={`flex h-screen w-screen bg-white ${darkMode ? 'dark' : ''}`}>
+    <div className={`flex h-screen w-screen bg-white ${isDarkMode ? 'dark' : ''}`}>
       <Sidebar
         collapsed={sidebarCollapsed}
         currentPath={location.pathname}
         onCollapse={toggleSidebar}
+        darkMode={isDarkMode}
       />
       
-      <div className="flex flex-1 flex-col overflow-hidden bg-white">
+      <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900">
         <Toolbar
-          darkMode={darkMode}
-          onToggleDarkMode={toggleDarkMode}
+          darkMode={isDarkMode}
+          themeMode={themeMode}
+          setThemeMode={setThemeMode}
           onToggleSidebar={toggleSidebar}
           title={title}
           infoTooltip={infoTooltip}
@@ -131,7 +154,7 @@ const AppLayout: React.FC<{
           onSidebarOpen={toggleSidebar}
         />
         
-        <main className="flex-1 overflow-auto p-4 bg-white">
+        <main className="flex-1 overflow-auto p-4 bg-white dark:bg-gray-900 dark:text-white">
           {children}
         </main>
       </div>
@@ -151,13 +174,25 @@ const AppLayout: React.FC<{
  * Main application component
  */
 const App: React.FC = () => {
-  const [darkMode, setDarkMode] = useState(false);
+  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
   
-  // Initialize dark mode from system preference
+  // Initialize theme from localStorage or system preference
   useEffect(() => {
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    setDarkMode(prefersDark);
+    // Try to get saved preference from localStorage
+    const savedTheme = localStorage.getItem('themeMode') as 'light' | 'dark' | 'system';
+    
+    if (savedTheme) {
+      setThemeMode(savedTheme);
+    } else {
+      // If no saved preference, default to system
+      setThemeMode('system');
+    }
   }, []);
+  
+  // Save theme preference to localStorage whenever it changes
+  useEffect(() => {
+    localStorage.setItem('themeMode', themeMode);
+  }, [themeMode]);
   
   return (
     <Routes>
@@ -167,7 +202,7 @@ const App: React.FC = () => {
       <Route 
         path="/dashboard" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <Dashboard />
           </AppLayout>
         } 
@@ -175,7 +210,7 @@ const App: React.FC = () => {
       <Route 
         path="/contacts" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <Contacts />
           </AppLayout>
         } 
@@ -183,7 +218,7 @@ const App: React.FC = () => {
       <Route 
         path="/contacts/new" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <CreateContact />
           </AppLayout>
         } 
@@ -191,7 +226,7 @@ const App: React.FC = () => {
       <Route 
         path="/contacts/:id" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <ContactDetail />
           </AppLayout>
         } 
@@ -199,7 +234,7 @@ const App: React.FC = () => {
       <Route 
         path="/contacts/:id/edit" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <EditContact />
           </AppLayout>
         } 
@@ -207,7 +242,7 @@ const App: React.FC = () => {
       <Route 
         path="/tasks" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <Tasks />
           </AppLayout>
         } 
@@ -215,7 +250,7 @@ const App: React.FC = () => {
       <Route 
         path="/timeline" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <Timeline />
           </AppLayout>
         } 
@@ -223,7 +258,7 @@ const App: React.FC = () => {
       <Route 
         path="/organizations" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <Organizations />
           </AppLayout>
         } 
@@ -231,7 +266,7 @@ const App: React.FC = () => {
       <Route 
         path="/reminders" 
         element={
-          <AppLayout darkMode={darkMode} setDarkMode={setDarkMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
             <Reminders />
           </AppLayout>
         } 
@@ -239,8 +274,8 @@ const App: React.FC = () => {
       <Route 
         path="/settings" 
         element={
-          <AppLayout>
-            <Settings darkMode={darkMode} setDarkMode={setDarkMode} />
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
           </AppLayout>
         } 
       />

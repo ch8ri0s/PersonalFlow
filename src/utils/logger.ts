@@ -16,7 +16,7 @@ const defaultOptions: LogOptions = {
   level: 'info',
   console: true,
   file: {
-    enabled: false,
+    enabled: true,
     rotationInterval: 'daily',
     maxSize: 10, // 10MB
   },
@@ -31,15 +31,8 @@ class AppLogger implements Logger {
   constructor() {
     this.options = { ...defaultOptions };
 
-    try {
-      // Set log directory to app's user data path if in Electron environment
-      this.logDir = app?.getPath
-        ? path.join(app.getPath('userData'), 'logs')
-        : path.join(process.cwd(), 'logs');
-    } catch (e) {
-      // Fallback if not in Electron environment
-      this.logDir = path.join(process.cwd(), 'logs');
-    }
+    // Always use .logs in the project root for log output
+    this.logDir = path.join(process.cwd(), '.logs');
   }
 
   // Helper to format timestamp
@@ -250,6 +243,7 @@ class AppLogger implements Logger {
       file: {
         ...this.options.file,
         ...options.file,
+        enabled: options.file && typeof options.file.enabled === 'boolean' ? options.file.enabled : true,
       },
     };
   }

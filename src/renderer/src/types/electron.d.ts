@@ -1,0 +1,114 @@
+import { Contact } from './contacts';
+import type { ContactUpdateResponse, ContactCreateResponse } from './contacts';
+
+interface ContactAPI {
+  getContacts: () => Promise<Contact[]>;
+  getContactById: (id: string) => Promise<Contact>;
+  createContact: (contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact }>;
+  updateContact: (id: string, contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact; error?: string }>;
+  deleteContact: (id: string) => Promise<boolean>;
+}
+
+interface NotesAPI {
+  getNotesByContactId: (contactId: string) => Promise<any[]>;
+  saveNote: (note: any) => Promise<any>;
+}
+
+interface RemindersAPI {
+  getUpcomingReminders: () => Promise<any[]>;
+  getReminderById: (id: string) => Promise<any>;
+  getRemindersByContactId: (contactId: string) => Promise<any[]>;
+  saveReminder: (reminder: any) => Promise<any>;
+}
+
+interface OrganizationAPI {
+  getOrganizations: () => Promise<any[]>;
+  getOrganizationById: (id: string) => Promise<any>;
+  createOrganization: (orgData: any) => Promise<any>;
+  updateOrganization: (id: string, orgData: any) => Promise<any>;
+  deleteOrganization: (id: string) => Promise<boolean>;
+}
+
+interface AIAPI {
+  generateOutreachTemplate: (contactId: string, purpose: string) => Promise<string>;
+  summarizeNotes: (contactId: string) => Promise<string>;
+  getAvailableLocalModels: () => Promise<any[]>;
+  changeLocalModel: (modelId: string) => Promise<boolean>;
+  clearModelCache: () => Promise<boolean>;
+}
+
+interface SettingsAPI {
+  getSettings: () => Promise<Record<string, any>>;
+  saveSettings: (settings: Record<string, any>) => Promise<void>;
+}
+
+interface SyncAPI {
+  startSync: () => Promise<void>;
+  getSyncStatus: () => Promise<any>;
+}
+
+interface UserAPI {
+  getCurrentUser: () => Promise<any>;
+  updateUserProfile: (profileData: any) => Promise<boolean>;
+  getOnboardingStatus: () => Promise<any>;
+  updateOnboardingStatus: (step: string, completed: boolean) => Promise<boolean>;
+}
+
+interface UtilityAPI {
+  resetDatabase: () => Promise<void>;
+}
+
+interface EventAPI {
+  on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
+}
+
+interface AppInfoAPI {
+  appVersion: string;
+  isDev: boolean;
+}
+
+interface MigrationAPI {
+  runMigrations: () => Promise<boolean>;
+  revertLastMigration: () => Promise<boolean>;
+  createMigration: (name: string) => Promise<string>;
+  getPendingMigrations: () => Promise<string[]>;
+  getExecutedMigrations: () => Promise<string[]>;
+}
+
+interface LogAPI {
+  log: (level: string, message: string, meta?: any) => void;
+}
+
+interface ElectronAPI extends ContactAPI,
+  NotesAPI,
+  RemindersAPI,
+  OrganizationAPI,
+  AIAPI,
+  SettingsAPI,
+  SyncAPI,
+  UserAPI,
+  UtilityAPI,
+  EventAPI,
+  AppInfoAPI,
+  MigrationAPI,
+  LogAPI {}
+
+declare global {
+  interface Window {
+    api: {
+      // Contact management
+      getContacts: () => Promise<Contact[]>;
+      getContactById: (id: string) => Promise<Contact>;
+      createContact: (contact: Partial<Contact>) => Promise<ContactCreateResponse>;
+      updateContact: (id: string, contact: Partial<Contact>) => Promise<ContactUpdateResponse>;
+      deleteContact: (id: string) => Promise<boolean>;
+      
+      // Logging
+      log: (level: string, message: string, meta?: any) => void;
+      
+      // ... existing code ...
+    }
+  }
+}
+
+export type { ElectronAPI, ContactAPI, NotesAPI, RemindersAPI, OrganizationAPI, AIAPI, SettingsAPI, SyncAPI, UserAPI, UtilityAPI, EventAPI, AppInfoAPI, MigrationAPI, LogAPI }; 

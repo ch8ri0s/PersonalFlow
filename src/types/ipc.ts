@@ -5,6 +5,74 @@ import { IpcMainEvent, IpcRendererEvent } from 'electron';
 import { ServiceResult } from './services';
 import { Contact, Organization, User } from './database';
 
+// API exposed to renderer through contextBridge
+export interface ElectronAPI {
+  // Contact management
+  getContacts: () => Promise<Contact[]>;
+  getContactById: (id: string) => Promise<Contact>;
+  createContact: (contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact }>;
+  updateContact: (id: string, contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact; error?: string }>;
+  deleteContact: (id: string) => Promise<boolean>;
+  
+  // Notes
+  getNotesByContactId: (contactId: string) => Promise<any[]>;
+  saveNote: (note: any) => Promise<any>;
+  
+  // Reminders
+  getUpcomingReminders: () => Promise<any[]>;
+  getReminderById: (id: string) => Promise<any>;
+  getRemindersByContactId: (contactId: string) => Promise<any[]>;
+  saveReminder: (reminder: any) => Promise<any>;
+  
+  // Organizations
+  getOrganizations: () => Promise<Organization[]>;
+  getOrganizationById: (id: string) => Promise<Organization>;
+  createOrganization: (orgData: any) => Promise<any>;
+  updateOrganization: (id: string, orgData: any) => Promise<any>;
+  deleteOrganization: (id: string) => Promise<boolean>;
+  
+  // AI features
+  generateOutreachTemplate: (contactId: string, purpose: string) => Promise<any>;
+  summarizeNotes: (contactId: string) => Promise<string>;
+  getAvailableLocalModels: () => Promise<any[]>;
+  changeLocalModel: (modelId: string) => Promise<boolean>;
+  clearModelCache: () => Promise<boolean>;
+  
+  // User profile
+  getCurrentUser: () => Promise<User>;
+  updateUserProfile: (profileData: any) => Promise<boolean>;
+  getOnboardingStatus: () => Promise<any>;
+  updateOnboardingStatus: (step: string, completed: boolean) => Promise<boolean>;
+  
+  // Migrations
+  runMigrations: () => Promise<boolean>;
+  revertLastMigration: () => Promise<boolean>;
+  createMigration: (name: string) => Promise<string>;
+  getPendingMigrations: () => Promise<string[]>;
+  getExecutedMigrations: () => Promise<string[]>;
+  
+  // Logging
+  log: (level: string, message: string) => void;
+  
+  // Settings
+  getSettings: () => Promise<Record<string, any>>;
+  saveSettings: (settings: Record<string, any>) => Promise<void>;
+  
+  // Database
+  resetDatabase: () => Promise<void>;
+  
+  // Sync
+  startSync: () => Promise<void>;
+  getSyncStatus: () => Promise<any>;
+  
+  // Event handling
+  on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
+  
+  // App info
+  appVersion: string;
+  isDev: boolean;
+}
+
 // Handler function type for IPC operations
 export type IPCHandlerFunction = (
   event: IpcMainEvent,

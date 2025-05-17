@@ -5,7 +5,7 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Contact } from '../../types/database';
-import { ContactService } from '../../types/services';
+import { ContactService, ServiceResult } from '../../types/services';
 import { IPCEvents, IPCHandler } from '../../types/ipc';
 
 export const CONTACT_EVENTS = {
@@ -35,6 +35,105 @@ interface ContactFilter {
   offset?: number;
 }
 
+interface ContactUpdateData {
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  job_title?: string;
+  notes?: string[];
+  linkedin?: string;
+  twitter?: string;
+  website?: string;
+  description?: string;
+  tags?: string[];
+  updated_at?: string | number;
+  [key: string]: any;
+}
+
+interface ContactUpdateResponse {
+  success: boolean;
+  data: Contact | null;
+  error?: string;
+}
+
+// Extended ContactService interface to include missing methods
+interface ExtendedContactService extends ContactService {
+  addTag: (id: string, tag: string) => Promise<any>;
+  removeTag: (id: string, tag: string) => Promise<any>;
+  getContactTags: (id: string) => Promise<string[]>;
+  updateLastContacted: (id: string, date?: string) => Promise<any>;
+  update: (id: string, data: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+}
+
+// Validate and transform contact data
+function validateAndTransformContactData(data: unknown): Partial<Contact> | null {
+  // First, just log the raw input
+  logger.debug('Raw input to validateAndTransformContactData:', {
+    data: JSON.stringify(data),
+    type: typeof data,
+    isNull: data === null,
+    isArray: Array.isArray(data)
+  });
+
+  // Handle basic validation
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    logger.debug('Data is not a valid object');
+    return null;
+  }
+
+  // Try to safely access properties
+  try {
+    const record = data as Record<string, any>;
+    const keys = Object.keys(record);
+    logger.debug('Data keys:', keys);
+
+    // Accept any data as long as it has at least one field and is an object
+    // Don't filter by allowed fields - this may be causing issues
+    if (keys.length === 0) {
+      logger.debug('Data has no keys');
+      return null;
+    }
+
+    // Convert to a simple record with only primitive values
+    const result: Partial<Contact> = {};
+    
+    // Whitelist of valid fields
+    const validFields = [
+      'first_name', 'last_name', 'email', 'phone', 'company', 
+      'job_title', 'notes', 'description', 'linkedin', 
+      'twitter', 'website', 'updated_at'
+    ];
+    
+    for (const key of validFields) {
+      if (key in record && (
+        typeof record[key] === 'string' || 
+        typeof record[key] === 'number' || 
+        record[key] === null ||
+        record[key] === undefined
+      )) {
+        result[key as keyof Contact] = record[key];
+      }
+    }
+    
+    logger.debug('Filtered data:', {
+      keysFound: Object.keys(result),
+      result: JSON.stringify(result)
+    });
+    
+    return Object.keys(result).length > 0 ? result : null;
+  } catch (err) {
+    logger.error('Error in validateAndTransformContactData:', err);
+    return null;
+  }
+}
+
+/*
+ * Contact management IPC handlers
+ *
+ * Pattern: All IPC handlers for contacts are registered here. This function should be called ONCE from the main process entry (e.g., main.ts) after services are initialized. Do not register handlers for this domain anywhere else.
+ */
 /**
  * Register all contact-related IPC handlers
  * @param ipcMain - The Electron IPC main instance
@@ -43,7 +142,7 @@ interface ContactFilter {
  */
 export function registerContactHandlers(
   ipcMain: IpcMain,
-  contactService: ContactService
+  contactService: ExtendedContactService
 ): string[] {
   if (!ipcMain) {
     throw new Error('ipcMain is required');
@@ -64,16 +163,13 @@ export function registerContactHandlers(
 
         logger.info('Creating new contact:', contactData);
         const result = await contactService.create(contactData);
-        // Return the entire result object with success flag and data
         return result;
       } catch (error) {
-        logger.error('Error creating contact:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        // Return a properly formatted error response
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error creating contact:', { error: errorMessage });
         return {
           success: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage,
           code: 500,
         };
       }
@@ -81,29 +177,62 @@ export function registerContactHandlers(
     registeredEvents.push(CONTACT_EVENTS.CREATE);
 
     // Update contact
-    ipcMain.handle(CONTACT_EVENTS.UPDATE, async (event, id, contactData) => {
+    ipcMain.handle(CONTACT_EVENTS.UPDATE, async (event, id: string, contactData: unknown) => {
+      logger.debug('Contact update requested:', { id });
+      
       try {
-        if (!id) {
-          throw new Error('Contact ID is required');
+        // Basic validation
+        if (!id || typeof id !== 'string') {
+          logger.error('Invalid contact ID:', { id });
+          return { success: false, error: 'Contact ID is required and must be a string', data: null };
         }
-        if (!contactData) {
-          throw new Error('Contact data is required');
+        
+        if (!contactData || typeof contactData !== 'object' || Array.isArray(contactData)) {
+          logger.error('Invalid contact data:', { type: typeof contactData });
+          return { success: false, error: 'Contact data must be an object', data: null };
         }
-
-        logger.info('Updating contact:', { id, ...contactData });
-        const result = await contactService.update(id, contactData);
-        // Return the entire result object with success flag and data
+        
+        // Check the database schema to get actual columns
+        const tableInfo = await contactService['#db'].dbAll("PRAGMA table_info(people)");
+        const validColumns = tableInfo.map(col => col.name);
+        logger.debug('Available columns in people table:', validColumns);
+        
+        // Only include fields that exist in the database
+        const filteredData: Record<string, any> = {};
+        const inputData = contactData as Record<string, any>;
+        
+        for (const [key, value] of Object.entries(inputData)) {
+          if (validColumns.includes(key)) {
+            filteredData[key] = value;
+          } else {
+            logger.debug(`Skipping non-existent column: ${key}`);
+          }
+        }
+        
+        if (Object.keys(filteredData).length === 0) {
+          return { success: false, error: 'No valid fields to update', data: null };
+        }
+        
+        // Always include updated_at
+        if (!filteredData.updated_at) {
+          filteredData.updated_at = new Date().toISOString();
+        }
+        
+        const result = await contactService.update(id, filteredData);
         return result;
       } catch (error) {
-        logger.error('Error updating contact:', {
-          error: error instanceof Error ? error.message : String(error),
-        });
-        // Return a properly formatted error response
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error in contact update handler:', { error: errorMessage });
+        return { success: false, error: errorMessage, data: null };
+      }
+    });
+      } catch (error) {
+        logger.error('Error updating contact:', { id, error });
         return {
           success: false,
-          error: error instanceof Error ? error.message : String(error),
-          code: 500,
-        };
+          error: error instanceof Error ? error.message : 'Unknown error',
+          data: null
+        } as ContactUpdateResponse;
       }
     });
     registeredEvents.push(CONTACT_EVENTS.UPDATE);
@@ -119,7 +248,8 @@ export function registerContactHandlers(
         const result = await contactService.delete(id);
         return result.success;
       } catch (error) {
-        logger.error('Error deleting contact:', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error deleting contact:', { error: errorMessage });
         throw error;
       }
     });
@@ -131,16 +261,10 @@ export function registerContactHandlers(
       async (event, params?: ContactFilter) => {
         try {
           logger.info('Fetching all contacts with params:', params || {});
-
-          // Default to empty filter object if params is undefined
-          const filters = params || {};
-
-          // Get all contacts - don't pass filters parameter if the service doesn't accept it
           const contacts = await contactService.getAll();
           return contacts;
         } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : String(error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
           logger.error('Error fetching contacts:', { error: errorMessage });
           throw new Error(`Failed to fetch contacts: ${errorMessage}`);
         }
@@ -159,7 +283,8 @@ export function registerContactHandlers(
         const contact = await contactService.getById(id);
         return contact;
       } catch (error) {
-        logger.error('Error fetching contact by ID:', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error fetching contact by ID:', { error: errorMessage });
         throw error;
       }
     });
@@ -320,7 +445,8 @@ export function registerContactHandlers(
     logger.info('Contact handlers registered successfully');
     return registeredEvents;
   } catch (error) {
-    logger.error('Error registering contact handlers:', error);
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Error registering contact handlers:', { error: errorMessage });
 
     // Clean up any registered handlers
     registeredEvents.forEach((eventName) => {
@@ -328,7 +454,8 @@ export function registerContactHandlers(
         ipcMain.removeHandler(eventName);
         logger.info(`Removed handler for event: ${eventName}`);
       } catch (cleanupError) {
-        logger.error(`Error removing handler for ${eventName}:`, cleanupError);
+        const cleanupErrorMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+        logger.error(`Error removing handler for ${eventName}:`, { error: cleanupErrorMessage });
       }
     });
 

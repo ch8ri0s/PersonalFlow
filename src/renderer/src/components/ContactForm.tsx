@@ -6,7 +6,7 @@ import { Contact } from '../types';
 interface ContactFormProps {
   contact?: Contact;
   onCancel: () => void;
-  onSubmit?: (data: any) => void;
+  onSubmit?: (data: Contact) => void;
 }
 
 interface FormData {
@@ -155,40 +155,56 @@ const ContactForm: React.FC<ContactFormProps> = ({ contact, onCancel, onSubmit }
         phone: formData.phone || null,
         company: formData.company || null,
         job_title: formData.jobTitle || null,
-        notes: formData.notes || null,
+        notes: formData.notes ? [formData.notes] : null,
         linkedin: formData.linkedin || null,
         twitter: formData.twitter || null,
         website: formData.website || null,
+        updated_at: Date.now()
       };
 
+      console.log('About to save contact:', contact?.id, contactData);
       let result;
-      if (contact && contact.id) {
+      
+      if (contact?.id) {
         // Update existing contact
-        result = await window.api.updateContact(contact.id, contactData);
+        // Remove id from contactData to avoid passing it twice
+        const { id, ...dataToUpdate } = contactData;
+        
+        console.log('Updating contact with data:', { contactId: contact.id, dataToUpdate });
+        window.api.log('debug', `Sending contact update: ${contact.id}, ${JSON.stringify(dataToUpdate)}`);
+        
+        result = await window.api.updateContact(contact.id, dataToUpdate);
+        window.api.log('debug', `Updated contact ${contact.id}`);
       } else {
         // Create new contact
-        result = await window.api.createContact(contactData);
+        result = await window.api.createContact({
+          ...contactData,
+          created_at: Date.now()
+        });
+        window.api.log('debug', 'Created new contact');
       }
 
-      window.api.log('debug', 'Contact API response received');
-
-      // Handle response
-      if (result && result.success) {
-        setFormStatus('success');
-        setTimeout(() => {
-          if (onSubmit) {
-            onSubmit(result.data || result);
-          } else {
-            navigate('/contacts');
-          }
-        }, 1000);
-      } else {
-        // Handle API error
-        setFormStatus('error');
-        throw new Error(result?.message || 'Error saving contact');
+      if (!result) {
+        throw new Error('No response received from API');
       }
+
+      const savedContact = result.data || result;
+      if (!savedContact || !savedContact.id) {
+        throw new Error('Invalid response format');
+      }
+
+      setFormStatus('success');
+      setTimeout(() => {
+        if (onSubmit) {
+          onSubmit(savedContact);
+        } else {
+          navigate('/contacts');
+        }
+      }, 1000);
+
     } catch (error) {
-      window.api.log('error', `Error submitting contact form: ${error instanceof Error ? error.message : String(error)}`);
+      console.error('Error saving contact:', error);
+      window.api.log('error', `Error saving contact: ${error instanceof Error ? error.message : String(error)}`);
       setFormStatus('error');
     } finally {
       setIsSubmitting(false);

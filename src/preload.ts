@@ -1,227 +1,137 @@
-import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
+import type { Contact } from './types/database';
+import type { ServiceResult } from './types/services';
 
-// Define types for our API methods
-interface ContactAPI {
-  getContacts: () => Promise<any[]>;
-  getContactById: (id: string) => Promise<any>;
-  createContact: (contactData: any) => Promise<any>;
-  updateContact: (id: string, contactData: any) => Promise<any>;
-  deleteContact: (id: string) => Promise<boolean>;
+// --- Patch console methods to forward logs to main process ---
+const _console = { ...console };
+let ipcReady = false;
+
+// Wait for ipcRenderer to be ready
+ipcRenderer.on('ipc-ready', () => {
+  ipcReady = true;
+  console.log('[PRELOAD] IPC Ready, logging enabled');
+});
+
+// Queue to store logs until IPC is ready
+const logQueue: Array<{level: string, args: any[]}> = [];
+
+['log', 'warn', 'error', 'debug'].forEach((level) => {
+  const orig = (console as any)[level];
+  (console as any)[level] = function (...args: any[]) {
+    try {
+      if (ipcReady) {
+        // Forward to main process
+        ipcRenderer.send('preload-log', { level, args });
+        // Process any queued logs
+        while (logQueue.length > 0) {
+          const queuedLog = logQueue.shift();
+          if (queuedLog) {
+            ipcRenderer.send('preload-log', queuedLog);
+          }
+        }
+      } else {
+        // Queue the log until IPC is ready
+        logQueue.push({ level, args });
+      }
+    } catch (e) {
+      // Ignore if ipcRenderer is not available
+    }
+    // Call original
+    orig.apply(console, args);
+  };
+});
+
+// --- Preload script loaded check ---
+// Logger path for debug: src/utils/logger.ts
+let logger: any = null;
+try {
+  // Dynamically require logger if possible (works in Electron context)
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  logger = require('./utils/logger');
+  if (logger && logger.default) logger = logger.default;
+  logger?.info?.('[PRELOAD] Preload script loaded!');
+} catch (e) {
+  // Fallback to console if logger is not available
+  // (e.g., in renderer build or if require fails)
+  // eslint-disable-next-line no-console
+  console.log('[PRELOAD] Preload script loaded! (no logger available)');
 }
 
-interface NotesAPI {
-  getNotesByContactId: (contactId: string) => Promise<any[]>;
-  saveNote: (note: any) => Promise<any>;
+interface ElectronAPI {
+  // System & Settings
+  saveSettings: (settings: Record<string, any>) => Promise<void>;
+  getSettings: () => Promise<Record<string, any>>;
+  resetDatabase: () => Promise<void>;
+  getAppVersion: () => Promise<string>;
+  log: (level: string, message: string, meta?: any) => Promise<void>;
+
+  // Contact management
+  getContacts: () => Promise<Contact[]>;
+  getContactById: (id: string) => Promise<Contact>;
+  createContact: (contactData: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+  updateContact: (id: string, contactData: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+  deleteContact: (id: string) => Promise<ServiceResult<boolean>>;
+
+  // Notes
+  createNote: (noteData: any) => Promise<any>;
+
+  // AI Model
+  clearModelCache: () => Promise<void>;
+
+  // Sync
+  startSync: () => Promise<void>;
+  stopSync: () => Promise<void>;
+  getSyncStatus: () => Promise<boolean>;
 }
 
-interface RemindersAPI {
-  getUpcomingReminders: () => Promise<any[]>;
-  getReminderById: (id: string) => Promise<any>;
-  getRemindersByContactId: (contactId: string) => Promise<any[]>;
-  saveReminder: (reminder: any) => Promise<any>;
-}
+// Create the exposed API object
+const api: ElectronAPI = {
+  // System & Settings
+  saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  resetDatabase: () => ipcRenderer.invoke('database:reset'),
+  getAppVersion: () => ipcRenderer.invoke('app:version'),
+  log: (level, message, meta) => ipcRenderer.invoke('log', level, message, meta),
 
-interface OrganizationAPI {
-  getOrganizations: () => Promise<any[]>;
-  getOrganizationById: (id: string) => Promise<any>;
-  createOrganization: (orgData: any) => Promise<any>;
-  updateOrganization: (id: string, orgData: any) => Promise<any>;
-  deleteOrganization: (id: string) => Promise<boolean>;
-}
-
-interface AIAPI {
-  generateOutreachTemplate: (
-    contactId: string,
-    purpose: string
-  ) => Promise<string>;
-  summarizeNotes: (contactId: string) => Promise<string>;
-  getAvailableLocalModels: () => Promise<any[]>;
-  changeLocalModel: (modelId: string) => Promise<boolean>;
-  clearModelCache: () => Promise<boolean>;
-}
-
-interface SettingsAPI {
-  getSettings: () => Promise<any>;
-  saveSettings: (settings: any) => Promise<boolean>;
-}
-
-interface SyncAPI {
-  startSync: () => Promise<boolean>;
-  getSyncStatus: () => Promise<any>;
-}
-
-interface UserAPI {
-  getCurrentUser: () => Promise<any>;
-  updateUserProfile: (profileData: any) => Promise<boolean>;
-  getOnboardingStatus: () => Promise<any>;
-  updateOnboardingStatus: (
-    step: string,
-    completed: boolean
-  ) => Promise<boolean>;
-}
-
-interface UtilityAPI {
-  resetDatabase: (options: any) => Promise<boolean>;
-}
-
-interface EventAPI {
-  on: (
-    channel: string,
-    callback: (...args: any[]) => void
-  ) => (() => void) | null;
-}
-
-interface AppInfoAPI {
-  appVersion: string;
-  isDev: boolean;
-}
-
-// Add migration API interface
-interface MigrationAPI {
-  runMigrations: () => Promise<boolean>;
-  revertLastMigration: () => Promise<boolean>;
-  createMigration: (name: string) => Promise<string>;
-  getPendingMigrations: () => Promise<string[]>;
-  getExecutedMigrations: () => Promise<string[]>;
-}
-
-// Add logging interface
-interface LogAPI {
-  log: (level: string, message: string, data?: Record<string, any>) => void;
-}
-
-// Combine all API interfaces
-interface ElectronAPI
-  extends ContactAPI,
-    NotesAPI,
-    RemindersAPI,
-    OrganizationAPI,
-    AIAPI,
-    SettingsAPI,
-    SyncAPI,
-    UserAPI,
-    UtilityAPI,
-    EventAPI,
-    AppInfoAPI,
-    MigrationAPI,
-    LogAPI {}
-
-// Declare the API in the window object for TypeScript
-declare global {
-  interface Window {
-    api: ElectronAPI;
-  }
-}
-
-// Expose IPC functions to the renderer process
-contextBridge.exposeInMainWorld('api', {
   // Contact management
   getContacts: () => ipcRenderer.invoke('contact:getAll'),
   getContactById: (id: string) => ipcRenderer.invoke('contact:getById', id),
-  createContact: (contactData: any) =>
-    ipcRenderer.invoke('contact:create', contactData),
-  updateContact: (id: string, contactData: any) =>
-    ipcRenderer.invoke('contact:update', id, contactData),
+  createContact: (contactData: Partial<Contact>) => ipcRenderer.invoke('contact:create', contactData),
+  updateContact: (id: string, contactData: Partial<Contact>) => {
+    // Basic validation
+    if (!id || typeof id !== 'string') {
+      console.error('[preload] Invalid contact ID:', id);
+      return Promise.reject(new Error('Invalid contact ID'));
+    }
+    
+    // Make sure data is an object
+    if (!contactData || typeof contactData !== 'object' || Array.isArray(contactData)) {
+      console.error('[preload] Invalid contact data:', contactData);
+      return Promise.reject(new Error('Invalid contact data'));
+    }
+    
+    // Make sure updated_at is a string if it's present
+    const data = { ...contactData };
+    if (data.updated_at && typeof data.updated_at === 'number') {
+      data.updated_at = new Date(data.updated_at).toISOString();
+    }
+    
+    // Call the IPC handler
+    return ipcRenderer.invoke('contact:update', id, data);
+  },
   deleteContact: (id: string) => ipcRenderer.invoke('contact:delete', id),
 
   // Notes
-  getNotesByContactId: (contactId: string) =>
-    ipcRenderer.invoke('get-notes-by-contact-id', contactId),
-  saveNote: (note: any) => ipcRenderer.invoke('save-note', note),
+  createNote: (noteData: any) => ipcRenderer.invoke('save-note', noteData),
 
-  // Reminders
-  getUpcomingReminders: () => ipcRenderer.invoke('get-upcoming-reminders'),
-  getReminderById: (id: string) => ipcRenderer.invoke('get-reminder-by-id', id),
-  getRemindersByContactId: (contactId: string) =>
-    ipcRenderer.invoke('get-reminders-by-contact-id', contactId),
-  saveReminder: (reminder: any) =>
-    ipcRenderer.invoke('save-reminder', reminder),
-
-  // Organization Management
-  getOrganizations: () => ipcRenderer.invoke('organization:getAll'),
-  getOrganizationById: (id: string) =>
-    ipcRenderer.invoke('organization:getById', id),
-  createOrganization: (orgData: any) =>
-    ipcRenderer.invoke('organization:create', orgData),
-  updateOrganization: (id: string, orgData: any) =>
-    ipcRenderer.invoke('organization:update', id, orgData),
-  deleteOrganization: (id: string) =>
-    ipcRenderer.invoke('organization:delete', id),
-
-  // AI features
-  generateOutreachTemplate: (contactId: string, purpose: string) =>
-    ipcRenderer.invoke('generate-outreach-template', contactId, purpose),
-  summarizeNotes: (contactId: string) =>
-    ipcRenderer.invoke('summarize-notes', contactId),
-
-  // Local AI models
-  getAvailableLocalModels: () =>
-    ipcRenderer.invoke('get-available-local-models'),
-  changeLocalModel: (modelId: string) =>
-    ipcRenderer.invoke('change-local-model', modelId),
+  // AI Model
   clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
-
-  // Settings
-  getSettings: () => ipcRenderer.invoke('get-settings'),
-  saveSettings: (settings: any) =>
-    ipcRenderer.invoke('save-settings', settings),
 
   // Sync
   startSync: () => ipcRenderer.invoke('start-sync'),
+  stopSync: () => ipcRenderer.invoke('stop-sync'),
   getSyncStatus: () => ipcRenderer.invoke('get-sync-status'),
+};
 
-  // User profile
-  getCurrentUser: () => ipcRenderer.invoke('get-current-user'),
-  updateUserProfile: (profileData: any) =>
-    ipcRenderer.invoke('update-user-profile', profileData),
-  getOnboardingStatus: () => ipcRenderer.invoke('get-onboarding-status'),
-  updateOnboardingStatus: (step: string, completed: boolean) =>
-    ipcRenderer.invoke('update-onboarding-status', step, completed),
-
-  // Event listeners
-  on: (channel: string, callback: (...args: any[]) => void) => {
-    const validChannels = [
-      'sync-status-change',
-      'reminder-notification',
-      'export-complete',
-      'import-progress',
-      'enrich-progress',
-      'org-progress',
-      'services-init-failed',
-    ];
-
-    if (validChannels.includes(channel)) {
-      // Deliberately strip event as it includes `sender`
-      const subscription = (_event: IpcRendererEvent, ...args: any[]) =>
-        callback(...args);
-      ipcRenderer.on(channel, subscription);
-      return () => {
-        ipcRenderer.removeListener(channel, subscription);
-      };
-    }
-
-    return null;
-  },
-
-  // Utilities
-  resetDatabase: (options: any) =>
-    ipcRenderer.invoke('reset-database', options),
-
-  // App information
-  appVersion: process.env.npm_package_version || '0.1.0',
-  isDev:
-    process.env.NODE_ENV !== 'production' ||
-    process.env.ELECTRON_DEV === 'true',
-
-  // Migration methods
-  runMigrations: () => ipcRenderer.invoke('migration:up'),
-  revertLastMigration: () => ipcRenderer.invoke('migration:down'),
-  createMigration: (name: string) =>
-    ipcRenderer.invoke('migration:create', name),
-  getPendingMigrations: () => ipcRenderer.invoke('migration:pending'),
-  getExecutedMigrations: () => ipcRenderer.invoke('migration:executed'),
-
-  // Logger
-  log: (level: string, message: string, data?: Record<string, any>) => 
-    ipcRenderer.invoke('log', level, message, data),
-});
+// Expose the API to the renderer process
+contextBridge.exposeInMainWorld('api', api);

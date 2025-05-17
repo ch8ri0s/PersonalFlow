@@ -7,26 +7,8 @@ import { logger } from '../utils/logger';
 import { Contact } from '../types/database';
 import type { ServiceResult } from '../types/services';
 
-// Define an interface for contact data to avoid TypeScript errors
-interface ContactData {
-  id?: string;
-  user_id?: string;
-  org_id?: string;
-  first_name?: string;
-  last_name?: string;
-  email?: string | null;
-  phone?: string | null;
-  company?: string | null;
-  job_title?: string | null;
-  notes?: string | null;
-  linkedin?: string | null;
-  twitter?: string | null;
-  website?: string | null;
-  last_contacted?: string | null;
-  created_at?: string;
-  updated_at?: string;
-  [key: string]: any; // Allow for any additional properties
-}
+// Use Partial<Contact> instead of redefining ContactData
+type ContactData = Partial<Contact>;
 
 /**
  * ContactService – focused solely on contacts CRUD logic
@@ -295,51 +277,100 @@ class ContactService {
     updates: ContactData
   ): Promise<ServiceResult<Contact>> {
     try {
+      // Verify the contact exists
+      const existingContact = await this.getById(id);
+      if (!existingContact) {
+        return {
+          success: false,
+          error: `Contact with ID ${id} not found`,
+          code: 404,
+        };
+      }
+
+      // Log the incoming update data
+      logger.debug('ContactService.update - raw updates:', { id, updates });
+
+      // Ensure updates is a plain object
+      const updateData = typeof updates === 'string' 
+        ? JSON.parse(updates) 
+        : { ...updates };
+
       // Filter out fields that don't exist in the people table
       const validFields = [
-        'id',
         'first_name',
         'last_name',
         'email',
         'phone',
         'job_title',
+        'company',
+        'notes',
         'linkedin',
         'twitter',
         'website',
-        'notes',
+        'description',
         'avatar_url',
-        'created_at',
-        'updated_at',
-      ];
+        'updated_at'
+      ] as const;
 
-      // Filter updates to only include valid fields
-      const filteredUpdates = Object.fromEntries(
-        Object.entries(updates).filter(([key]) => validFields.includes(key))
-      );
+      type ValidField = typeof validFields[number];
+      type FilteredData = Partial<Record<ValidField, any>>;
 
-      const fields = Object.keys(filteredUpdates);
-      const setClause = fields.map((f) => `${f} = ?`).join(', ');
-      const values = [
-        ...Object.values(filteredUpdates),
-        new Date().toISOString(),
+      // Filter and validate the update data
+      const filteredData = Object.entries(updateData)
+        .filter(([key, value]) => validFields.includes(key as ValidField) && value !== undefined)
+        .reduce<FilteredData>((acc, [key, value]) => ({ ...acc, [key]: value }), {});
+
+      logger.debug('ContactService.update - filtered data:', filteredData);
+
+      if (Object.keys(filteredData).length === 0) {
+        return {
+          success: false,
+          error: 'No valid fields to update',
+          code: 400,
+        };
+      }
+
+      // Ensure updated_at is present and in the correct format
+      if (!filteredData.updated_at) {
+        filteredData.updated_at = new Date().toISOString();
+      } else if (typeof filteredData.updated_at === 'number') {
+        filteredData.updated_at = new Date(filteredData.updated_at).toISOString();
+      }
+
+      // Construct the SQL update query
+      const updateFields = Object.keys(filteredData)
+        .map(field => `${field} = @${field}`)
+        .join(', ');
+
+      const query = `
+        UPDATE people 
+        SET ${updateFields}
+        WHERE id = @id
+        RETURNING *
+      `;
+
+      // Execute the update
+      logger.debug('ContactService.update - executing query:', { query, id, filteredData });
+      const result = this.#db.prepare(query).get({
         id,
-      ];
+        ...filteredData,
+      });
 
-      const sql = `UPDATE people SET ${setClause}, updated_at = ? WHERE id = ?`;
-      await this.#db.dbRun(sql, values);
+      if (!result) {
+        throw new Error('Update failed - no rows returned');
+      }
 
-      logger.info(`Updated contact: ${id}`);
-      const updatedContact = await this.getById(id);
-
+      logger.info('Contact updated successfully:', { id, fields: Object.keys(filteredData) });
       return {
         success: true,
-        data: updatedContact as Contact,
+        data: result as Contact,
       };
-    } catch (error: any) {
-      logger.error('Error updating contact:', { error });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error updating contact:', { error: errorMessage, id, updates });
       return {
         success: false,
-        error: error.message,
+        error: errorMessage,
         code: 500,
       };
     }

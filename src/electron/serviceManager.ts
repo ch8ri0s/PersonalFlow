@@ -21,18 +21,18 @@ import TransformersService from '../services/TransformersService';
 import AgentManager from '../services/agents/AgentManager';
 
 // Global references to service instances
-let db: any = null;
-let settingsService: any = null;
-let contactService: any = null;
-let aiService: any = null;
-let syncService: any = null;
-let linkedInService: any = null;
-let paymentService: any = null;
-let reportingService: any = null;
-let userService: any = null;
-let organizationService: any = null;
-let transformersService: any = null;
-let agentManager: any = null;
+let db: DatabaseService | null = null;
+let settingsService: SettingsService | null = null;
+let contactService: ContactService | null = null;
+let aiService: AIService | null = null;
+let syncService: SyncService | null = null;
+let linkedInService: LinkedInService | null = null;
+let paymentService: PaymentService | null = null;
+let reportingService: ReportingService | null = null;
+let userService: UserService | null = null;
+let organizationService: OrganizationService | null = null;
+let transformersService: TransformersService | null = null;
+let agentManager: AgentManager | null = null;
 
 // Progress helper for initialization
 const progress = (percent: number, message: string) =>
@@ -40,7 +40,6 @@ const progress = (percent: number, message: string) =>
 
 /**
  * Initialize all services required by the application
- * @returns {Promise<boolean>} True if all services initialized successfully
  */
 export async function initializeServices(): Promise<boolean> {
   try {
@@ -51,19 +50,18 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('Database consistency check failed, proceeding with caution');
     }
 
-    // 1) Database
+    // 1) Database - now using async getInstance
     progress(10, 'Initializing database');
-    db = DatabaseService.getInstance();
-    const userDataPath = app.getPath('userData');
-    
-    // Always use database.sqlite going forward
-    db.setDatabasePaths(
-      join(userDataPath, 'database.sqlite'),
-      join(userDataPath, '.key')
-    );
-    
-    // This block may throw an error if DB is corrupted or encryption fails
     try {
+      db = await DatabaseService.getInstance();
+      const userDataPath = app.getPath('userData');
+      
+      // Always use database.sqlite going forward
+      db.setDatabasePaths(
+        join(userDataPath, 'database.sqlite'),
+        join(userDataPath, '.key')
+      );
+      
       await db.initialize();
     } catch (dbError: any) {
       logger.error('Database initialization failed:', { 
@@ -72,25 +70,50 @@ export async function initializeServices(): Promise<boolean> {
       throw new Error(`Database initialization failed: ${dbError.message || String(dbError)}`);
     }
 
+    // Verify database connection before proceeding
+    if (!db.isConnected()) {
+      throw new Error('Database failed to connect after initialization');
+    }
+
     // 2) Settings
     progress(20, 'Initializing settings service');
-    settingsService = new SettingsService(db);
-    await settingsService.initialize();
+    try {
+      settingsService = new SettingsService(db);
+      await settingsService.initialize();
+    } catch (error) {
+      logger.error('Settings service initialization failed:', error);
+      throw error;
+    }
 
     // 3) User
     progress(30, 'Initializing user service');
-    userService = new UserService(db, settingsService);
-    await userService.initialize();
+    try {
+      userService = new UserService(db, settingsService);
+      await userService.initialize();
+    } catch (error) {
+      logger.error('User service initialization failed:', error);
+      throw error;
+    }
 
     // 4) Organization
     progress(40, 'Initializing organization service');
-    organizationService = new OrganizationService(db);
-    await organizationService.initialize();
+    try {
+      organizationService = new OrganizationService(db);
+      await organizationService.initialize();
+    } catch (error) {
+      logger.error('Organization service initialization failed:', error);
+      throw error;
+    }
 
     // 5) Contact
     progress(50, 'Initializing contact service');
-    contactService = new ContactService(db);
-    await contactService.initialize();
+    try {
+      contactService = new ContactService(db);
+      await contactService.initialize();
+    } catch (error) {
+      logger.error('Contact service initialization failed:', error);
+      throw error;
+    }
 
     // 6) AI
     progress(60, 'Initializing AI service');
@@ -139,8 +162,10 @@ export async function initializeServices(): Promise<boolean> {
     progress(100, 'All services initialized');
     logger.info('All services initialized successfully');
     return true;
-  } catch (error: any) {
+  } catch (error) {
     logger.error('Service initialization failed:', error);
+    showErrorDialog('Service Initialization Error', 
+      'Failed to initialize application services. Please restart the application.');
     return false;
   }
 }
@@ -187,15 +212,9 @@ export async function shutdownServices(): Promise<boolean> {
  * @returns {Services} Object containing all service instances
  */
 export function getServices(): Services {
-  logger.info('Getting services...');
-
-  // Log service availability
-  logger.info(`Services availability check:
-    - Database: ${db ? 'Available' : 'Not available'}
-    - Settings: ${settingsService ? 'Available' : 'Not available'}
-    - Contact: ${contactService ? 'Available' : 'Not available'}
-    - User: ${userService ? 'Available' : 'Not available'}
-  `);
+  if (!db || !db.isConnected()) {
+    throw new Error('Services not properly initialized');
+  }
 
   return {
     db,
@@ -209,6 +228,6 @@ export function getServices(): Services {
     userService,
     organizationService,
     transformersService,
-    agentManager,
+    agentManager
   };
 }

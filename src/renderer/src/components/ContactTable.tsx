@@ -145,31 +145,37 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
     try {
       console.log(`Updating ${columnId} for contact ${contactId} to "${value}"`);
-      window.api.log('debug', `Updating ${columnId} for contact ${contactId} to "${value}"`, { source: 'renderer' });
-
-      // Create the update data object with the correct field name
-      const updateData: Partial<Contact> = {
-        [columnId]: value,
-        updated_at: Date.now()
-      };
-
-      window.api.log('debug', `ContactTable: Updating ${columnId} for contact ${contactId}`, { source: 'renderer' });
       
+      // Only update if we have an update handler
       if (!onUpdateContact) {
         throw new Error('Update handler not available');
       }
-
-      const result = await onUpdateContact(contactId, updateData);
+      
+      // Create update data object with the field being changed
+      const data: Partial<Contact> = {
+        [columnId]: value,
+        updated_at: Date.now()
+      };
+      
+      console.log('Sending update data:', data);
+      
+      // Attempt the update
+      const result = await onUpdateContact(contactId, data);
+      
       if (!result.success) {
-        throw new Error(result.error || 'Update failed - invalid response from server');
+        throw new Error(result.error || 'Update failed');
       }
-
-      return result;
+      
+      console.log(`Successfully updated ${columnId} for contact ${contactId}`);
+      
+      // Update local state if needed
+      // This may be handled by parent component re-fetching data
+      
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      window.api.log('error', `Error updating ${columnId}: ${errorMessage}`, { source: 'renderer' });
-      console.error(`Error updating ${columnId}:`, error);
-      throw error; // Re-throw to allow parent components to handle the error
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error(`Error updating ${columnId}:`, errorMessage);
+      window.api.log('error', `Error updating contact: ${errorMessage}`);
+      throw error; // Re-throw to let EditableCell handle the error state
     }
   };
 

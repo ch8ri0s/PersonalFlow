@@ -26,7 +26,7 @@ type DatabaseConnectionState =
  */
 const getDir = () => {
   try {
-    return dirname(fileURLToPath(import.meta.url));
+    return dirname(__filename);
   } catch {
     return __dirname;
   }
@@ -53,6 +53,7 @@ interface DbRunResult {
  */
 export default class DatabaseService implements DatabaseServiceInterface {
   static _instance: DatabaseService | null = null;
+  private static _initializing: boolean = false;
 
   private db: sqlite3.Database | null = null;
   private encryptionKey: Buffer | null = null;
@@ -60,32 +61,35 @@ export default class DatabaseService implements DatabaseServiceInterface {
   private dbPath: string | null = null;
   private keyPath: string | null = null;
   private initialized = false;
-  private initializing = false;
   private schemaInitialized = false;
   private migrator: Umzug | null = null;
+  private lastError: Error | null = null;
 
   /**
    * Constructor accepts test overrides for paths
    */
-  constructor(testOverrides?: { dbPath?: string; keyPath?: string }) {
-    if (DatabaseService._instance) {
-      return DatabaseService._instance;
-    }
-
+  private constructor(testOverrides?: { dbPath?: string; keyPath?: string }) {
     if (testOverrides) {
       this.dbPath = testOverrides.dbPath || null;
       this.keyPath = testOverrides.keyPath || null;
     }
-
-    DatabaseService._instance = this;
   }
 
   /**
    * Singleton accessor
    */
-  static getInstance(): DatabaseService {
+  static async getInstance(): Promise<DatabaseService> {
     if (!DatabaseService._instance) {
-      DatabaseService._instance = new DatabaseService();
+      if (DatabaseService._initializing) {
+        throw new Error('Database service is currently initializing');
+      }
+      DatabaseService._initializing = true;
+      try {
+        DatabaseService._instance = new DatabaseService();
+        await DatabaseService._instance.initialize();
+      } finally {
+        DatabaseService._initializing = false;
+      }
     }
     return DatabaseService._instance;
   }
@@ -95,6 +99,20 @@ export default class DatabaseService implements DatabaseServiceInterface {
    */
   static resetSingletonForTest(): void {
     DatabaseService._instance = null;
+  }
+
+  /**
+   * Get last error if any
+   */
+  getLastError(): Error | null {
+    return this.lastError;
+  }
+
+  /**
+   * Clear last error
+   */
+  clearLastError(): void {
+    this.lastError = null;
   }
 
   /**
@@ -109,9 +127,15 @@ export default class DatabaseService implements DatabaseServiceInterface {
    * Initialization entry point
    */
   async initialize(): Promise<boolean> {
-    if (this.initialized || this.initializing) return false;
+    if (this.initialized) {
+      return true;
+    }
 
-    this.initializing = true;
+    if (this.connectionState !== 'disconnected') {
+      logger.warn('DatabaseService is already connected');
+      return false;
+    }
+
     this.connectionState = 'connecting';
     logger.info('Initializing DatabaseService...');
 
@@ -120,8 +144,8 @@ export default class DatabaseService implements DatabaseServiceInterface {
       this._resolvePaths();
       this._ensureDatabaseDirectory();
       this._loadEncryptionKey();
-      this._connect();
-      this._initializeSchema();
+      await this._connect();
+      await this._initializeSchema();
 
       if (this.db) {
         this.migrator = createMigrator(this.db);
@@ -130,16 +154,16 @@ export default class DatabaseService implements DatabaseServiceInterface {
 
       this.initialized = true;
       this.connectionState = 'connected';
+      this.schemaInitialized = true;
       logger.info('DatabaseService initialized successfully.');
       return true;
     } catch (error: any) {
       this.connectionState = 'error';
+      this.lastError = error;
       logger.error('DatabaseService failed to initialize.', {
         error: error.message,
       });
       throw error;
-    } finally {
-      this.initializing = false;
     }
   }
 
@@ -147,7 +171,10 @@ export default class DatabaseService implements DatabaseServiceInterface {
    * Checks if DB connection is ready
    */
   isConnected(): boolean {
-    return this.connectionState === 'connected';
+    return this.connectionState === 'connected' && 
+           this.db !== null && 
+           this.initialized &&
+           this.schemaInitialized;
   }
 
   /**
@@ -210,45 +237,69 @@ export default class DatabaseService implements DatabaseServiceInterface {
   /**
    * Connects to SQLite using better-sqlite3
    */
-  private _connect() {
-    if (!this.dbPath) throw new Error('Missing dbPath');
+  private async _connect() {
+    if (!this.dbPath) {
+      throw new Error('Missing dbPath');
+    }
 
-    const options: sqlite3.Options = {
-      verbose: process.env.NODE_ENV === 'development' ? console.log : undefined,
-      timeout: 10000,
-    };
+    try {
+      const options: sqlite3.Options = {
+        verbose: process.env.NODE_ENV === 'development' ? console.log : undefined,
+        timeout: 10000,
+      };
 
-    this.db = new Database(this.dbPath, options);
-    this.db.exec('PRAGMA journal_mode = WAL;');
-    this.connectionState = 'connected';
+      this.db = new Database(this.dbPath, options);
+      this.db.exec('PRAGMA journal_mode = WAL;');
+      this.connectionState = 'connected';
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error connecting to database:', { 
+        error: error instanceof Error ? error.message : String(error),
+        dbPath: this.dbPath 
+      });
+      throw error;
+    }
   }
 
   /**
    * Sets up schema: tables, indexes, views
    */
-  private _initializeSchema() {
-    if (!this.db) throw new Error('DB not open');
+  private async _initializeSchema() {
+    if (!this.db) {
+      throw new Error('DB not open');
+    }
 
-    const tx = this.db.transaction(() => {
-      this.db!.exec(
-        `CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT)`
-      );
+    try {
+      const tx = this.db.transaction(() => {
+        this.db!.exec(
+          `CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT)`
+        );
 
-      const currentVersion = this.db!.prepare(
-        `SELECT value FROM schema_meta WHERE key = 'schema_version'`
-      ).get()?.value;
-      if (currentVersion !== SCHEMA_VERSION) {
-        Object.values(TABLES).forEach((sql) => this.db!.exec(sql));
-        Object.values(INDEXES).forEach((sql) => this.db!.exec(sql));
-        Object.values(VIEWS).forEach((sql) => this.db!.exec(sql));
-        this.db!.prepare(
-          `INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`
-        ).run('schema_version', SCHEMA_VERSION);
-      }
-    });
+        const versionRow = this.db!.prepare(
+          `SELECT value FROM schema_meta WHERE key = 'schema_version'`
+        ).get() as { value: string } | undefined;
+        
+        const currentVersion = versionRow?.value;
+        
+        if (currentVersion !== SCHEMA_VERSION) {
+          Object.values(TABLES).forEach((sql) => this.db!.exec(sql));
+          Object.values(INDEXES).forEach((sql) => this.db!.exec(sql));
+          Object.values(VIEWS).forEach((sql) => this.db!.exec(sql));
+          this.db!.prepare(
+            `INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`
+          ).run('schema_version', SCHEMA_VERSION);
+        }
+      });
 
-    tx();
-    this.schemaInitialized = true;
+      tx();
+      this.schemaInitialized = true;
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error initializing schema:', {
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
   }
 
   /**
@@ -278,24 +329,94 @@ export default class DatabaseService implements DatabaseServiceInterface {
   // Low-level SQL Utilities
   // ──────────────────────
 
-  dbRun(sql: string, params: any[] = []): DbRunResult {
-    if (!this.db) throw new Error('Database not connected');
-    return this.db.prepare(sql).run(...params) as DbRunResult;
+  /**
+   * Checks if DB connection is ready and throws if not
+   */
+  private _ensureConnected() {
+    if (!this.isConnected()) {
+      const error = new Error('Database not connected or not fully initialized. Call initialize() first.');
+      this.lastError = error;
+      throw error;
+    }
+
+    if (this.lastError) {
+      this.clearLastError();
+    }
   }
 
-  dbAll(sql: string, params: any[] = []): any[] {
-    if (!this.db) throw new Error('Database not connected');
-    return this.db.prepare(sql).all(...params);
+  /**
+   * Execute a SQL statement that modifies data
+   */
+  async dbRun<T = any>(sql: string, params: any[] = []): Promise<{ changes: number; lastInsertRowid?: number }> {
+    this._ensureConnected();
+    try {
+      const stmt = this.db!.prepare(sql);
+      const result = stmt.run(...params);
+      return {
+        changes: result.changes,
+        lastInsertRowid: Number(result.lastInsertRowid)
+      };
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error executing SQL query:', { 
+        sql, 
+        params, 
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
   }
 
-  dbGet(sql: string, params: any[] = []): any {
-    if (!this.db) throw new Error('Database not connected');
-    return this.db.prepare(sql).get(...params);
+  /**
+   * Execute a SQL query that returns multiple rows
+   */
+  async dbAll<T = any>(sql: string, params: any[] = []): Promise<T[]> {
+    this._ensureConnected();
+    try {
+      const stmt = this.db!.prepare(sql);
+      return stmt.all(...params) as T[];
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error executing SQL query:', { 
+        sql, 
+        params, 
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
   }
 
-  prepare<T = any>(sql: string): sqlite3.Statement<T> {
-    if (!this.db) throw new Error('Database not connected');
-    return this.db.prepare<T>(sql);
+  /**
+   * Execute a SQL query that returns a single row
+   */
+  async dbGet<T = any>(sql: string, params: any[] = []): Promise<T | undefined> {
+    this._ensureConnected();
+    try {
+      const stmt = this.db!.prepare(sql);
+      const result = stmt.get(...params);
+      return result as T | undefined;
+    } catch (error: any) {
+      this.lastError = error;
+      logger.error('Error executing SQL query:', { sql, params, error });
+      throw error;
+    }
+  }
+
+  /**
+   * Prepare a SQL statement
+   */
+  prepare<T extends Record<string, any>>(sql: string): sqlite3.Statement<T> {
+    this._ensureConnected();
+    try {
+      return this.db!.prepare(sql);
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error preparing SQL statement:', { 
+        sql, 
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
   }
 
   beginTransaction(): void {
@@ -317,47 +438,43 @@ export default class DatabaseService implements DatabaseServiceInterface {
   // CRUD Helpers
   // ──────────────────────
 
-  insert(table: string, data: Record<string, any>): string {
+  async insert(table: string, data: Record<string, any>): Promise<string> {
     const keys = Object.keys(data);
     const placeholders = keys.map(() => '?').join(', ');
-    const sql = `INSERT INTO ${table} (${keys.join(
-      ', '
-    )}) VALUES (${placeholders})`;
-    const result = this.dbRun(sql, Object.values(data));
+    const sql = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`;
+    const result = await this.dbRun(sql, Object.values(data));
     return result.lastInsertRowid?.toString() || '';
   }
 
-  update(table: string, id: string, data: Record<string, any>): boolean {
+  async update(table: string, id: string, data: Record<string, any>): Promise<boolean> {
     const setClause = Object.keys(data)
-      .map((k) => `${k} = ?`)
+      .map((key) => `${key} = ?`)
       .join(', ');
     const values = [...Object.values(data), id];
     const sql = `UPDATE ${table} SET ${setClause} WHERE id = ?`;
-    return this.dbRun(sql, values).changes > 0;
-  }
-
-  delete(table: string, id: string): boolean {
-    const result = this.dbRun(`DELETE FROM ${table} WHERE id = ?`, [id]);
+    const result = await this.dbRun(sql, values);
     return result.changes > 0;
   }
 
-  getById(table: string, id: string): any {
-    return this.dbGet(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+  async delete(table: string, id: string): Promise<boolean> {
+    const result = await this.dbRun(`DELETE FROM ${table} WHERE id = ?`, [id]);
+    return result.changes > 0;
   }
 
-  getAll(table: string, conditions?: Record<string, any>): any[] {
-    let sql = `SELECT * FROM ${table}`;
-    const params: any[] = [];
+  async getById(table: string, id: string): Promise<any> {
+    const result = await this.dbGet(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+    return result;
+  }
 
-    if (conditions) {
-      const clauses = Object.entries(conditions).map(([k, v]) => {
-        params.push(v);
-        return `${k} = ?`;
-      });
-      sql += ` WHERE ${clauses.join(' AND ')}`;
-    }
-
-    return this.dbAll(sql, params);
+  async getAll(table: string, conditions: Record<string, any> = {}): Promise<any[]> {
+    const whereClause = Object.keys(conditions)
+      .map((key) => `${key} = ?`)
+      .join(' AND ');
+    const sql = `SELECT * FROM ${table}${
+      whereClause ? ` WHERE ${whereClause}` : ''
+    }`;
+    const params = Object.values(conditions);
+    return await this.dbAll(sql, params);
   }
 
   /**
@@ -383,19 +500,12 @@ export default class DatabaseService implements DatabaseServiceInterface {
     }
 
     try {
-      logger.info('Running pending migrations...');
-      const migrations = await this.migrator.up();
-
-      if (migrations.length === 0) {
-        logger.info('No pending migrations to run');
-      } else {
-        logger.info(`Successfully ran ${migrations.length} migrations`);
-        migrations.forEach((migration) => {
-          logger.info(`Ran migration: ${migration.name}`);
-        });
-      }
+      await this.migrator.up();
+      logger.info('Migrations completed successfully');
     } catch (error) {
-      logger.error('Failed to run migrations', error);
+      logger.error('Failed to run migrations', {
+        error: error instanceof Error ? error.message : String(error)
+      });
       throw error;
     }
   }
@@ -409,15 +519,12 @@ export default class DatabaseService implements DatabaseServiceInterface {
     }
 
     try {
-      logger.info('Reverting last migration...');
-      const result = await this.migrator.down();
-      if (result.length > 0) {
-        logger.info(`Reverted migration: ${result[0].name}`);
-      } else {
-        logger.info('No migrations to revert');
-      }
+      await this.migrator.down();
+      logger.info('Last migration reverted successfully');
     } catch (error) {
-      logger.error('Failed to revert migration', error);
+      logger.error('Failed to revert migration', {
+        error: error instanceof Error ? error.message : String(error)
+      });
       throw error;
     }
   }
@@ -444,7 +551,9 @@ export default class DatabaseService implements DatabaseServiceInterface {
       const pending = await this.migrator.pending();
       return pending.map((migration) => migration.name);
     } catch (error) {
-      logger.error('Failed to get pending migrations', error);
+      logger.error('Failed to get pending migrations', {
+        error: error instanceof Error ? error.message : String(error)
+      });
       throw error;
     }
   }
@@ -458,9 +567,12 @@ export default class DatabaseService implements DatabaseServiceInterface {
     }
 
     try {
-      return await this.migrator.executed();
+      const executed = await this.migrator.executed();
+      return executed.map(migration => migration.name);
     } catch (error) {
-      logger.error('Failed to get executed migrations', error);
+      logger.error('Failed to get executed migrations', {
+        error: error instanceof Error ? error.message : String(error)
+      });
       throw error;
     }
   }

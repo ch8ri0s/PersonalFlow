@@ -14,40 +14,37 @@ export interface ServiceResult<T> {
 
 // Base service interface
 export interface BaseService {
-  initialize(): Promise<boolean>;
+  initialize(): Promise<boolean | void>;
   shutdown(): Promise<void>;
 }
 
 // Database service types
 export interface DatabaseService extends BaseService {
-  db: SqliteDatabase | null;
-  encryptionKey: string | null;
-  isEncrypted: boolean;
   isConnected(): boolean;
-  connect(options?: any): Promise<boolean>;
-  disconnect(): Promise<void>;
-  executeQuery(query: string, params?: any[]): any;
-  dbRun<T = any>(
-    query: string,
-    params?: any[]
-  ): Promise<{ changes: number; lastInsertRowid?: number }>;
-  dbGet<T = any>(query: string, params?: any[]): Promise<T | undefined>;
-  dbAll<T = any>(query: string, params?: any[]): Promise<T[]>;
-  getAll(table: string, conditions?: Record<string, any>): any[];
-  getById(table: string, id: string): any;
-  insert(table: string, data: Record<string, any>): string;
-  update(table: string, id: string, data: Record<string, any>): boolean;
-  delete(table: string, id: string): boolean;
+  initialize(): Promise<boolean>;
+  clearLastError(): void;
+  getLastError(): Error | null;
+  setDatabasePaths(dbPath: string, keyPath: string): void;
+  close(): void;
+  resetDatabase(): Promise<void>;
+  dbRun<T = any>(sql: string, params?: any[]): Promise<{ changes: number; lastInsertRowid?: number }>;
+  dbGet<T = any>(sql: string, params?: any[]): Promise<T | undefined>;
+  dbAll<T = any>(sql: string, params?: any[]): Promise<T[]>;
+  prepare<T = any>(sql: string): any; // Using any for sqlite3.Statement type
   beginTransaction(): void;
   commitTransaction(): void;
   rollbackTransaction(): void;
-  validateSchema(): Promise<any>;
-  // Migration-related methods
+  insert(table: string, data: Record<string, any>): Promise<string>;
+  update(table: string, id: string, data: Record<string, any>): Promise<boolean>;
+  delete(table: string, id: string): Promise<boolean>;
+  getById(table: string, id: string): Promise<any>;
+  getAll(table: string, conditions?: Record<string, any>): Promise<any[]>;
   runMigrations(): Promise<void>;
   revertLastMigration(): Promise<void>;
   createMigration(name: string): string;
   getPendingMigrations(): Promise<string[]>;
   getExecutedMigrations(): Promise<string[]>;
+  getMigrator(): any; // Using any for Umzug type
 }
 
 // User service types
@@ -61,17 +58,29 @@ export interface UserService extends BaseService {
 
 // Contact service types
 export interface ContactService extends BaseService {
-  getAll(): Promise<Contact[]>;
+  initialize(): Promise<void>;
+  shutdown(): Promise<void>;
+  create(data?: Partial<Contact>): Promise<ServiceResult<Contact>>;
   getById(id: string): Promise<Contact | null>;
+  getAll(filters?: Record<string, any>, limit?: number): Promise<Contact[]>;
   getByUser(userId: string): Promise<Contact[]>;
   getByOrg(orgId: string): Promise<Contact[]>;
-  create(contactData: Partial<Contact>): Promise<ServiceResult<Contact>>;
-  update(
-    id: string,
-    contactData: Partial<Contact>
-  ): Promise<ServiceResult<Contact>>;
-  delete(id: string): Promise<ServiceResult<boolean>>;
   search(query: string): Promise<Contact[]>;
+  update(id: string, updates: Partial<Contact>): Promise<ServiceResult<Contact>>;
+  delete(id: string): Promise<ServiceResult<boolean>>;
+  addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>>;
+  removeTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>>;
+  getContactTags(contactId: string): Promise<string[]>;
+  updateLastContacted(contactId: string, date?: string): Promise<ServiceResult<boolean>>;
+  // Compatibility methods
+  createContact(data?: Partial<Contact>): Promise<Contact | null>;
+  getContactById(id: string): Promise<Contact | null>;
+  getContacts(filters?: Record<string, any>): Promise<{ success: boolean; contacts: Contact[] }>;
+  getContactsByUser(userId: string): Promise<Contact[]>;
+  getContactsByOrg(orgId: string): Promise<Contact[]>;
+  updateContact(id: string, data: Partial<Contact>): Promise<Contact | null>;
+  deleteContact(id: string): Promise<boolean>;
+  searchContacts(query: string): Promise<Contact[]>;
 }
 
 // Organization service types

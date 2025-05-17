@@ -21,11 +21,54 @@ describe('ContactService', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'personalflow-test-'));
   const dbPath = path.join(tmpDir, 'test.db');
   const encryptionKeyPath = path.join(tmpDir, 'encryption.key');
+  const TEST_USER_ID = crypto.randomUUID();
 
   beforeAll(async () => {
     // Initialize services with test paths
-    dbService = new DatabaseService(dbPath, encryptionKeyPath);
+    dbService = new DatabaseService({ dbPath, keyPath: encryptionKeyPath });
     await dbService.initialize();
+
+    // Create required tables
+    await dbService.dbRun(`
+      CREATE TABLE IF NOT EXISTS people (
+        id TEXT PRIMARY KEY,
+        first_name TEXT NOT NULL,
+        last_name TEXT,
+        email TEXT,
+        phone TEXT,
+        company TEXT,
+        job_title TEXT,
+        notes TEXT,
+        linkedin TEXT,
+        twitter TEXT,
+        website TEXT,
+        description TEXT,
+        user_id TEXT NOT NULL,
+        org_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+
+    await dbService.dbRun(`
+      CREATE TABLE IF NOT EXISTS tags (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        color TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    await dbService.dbRun(`
+      CREATE TABLE IF NOT EXISTS entity_tags (
+        id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        tag_id TEXT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (tag_id) REFERENCES tags (id) ON DELETE CASCADE
+      )
+    `);
 
     contactService = new ContactService(dbService);
     await contactService.initialize();
@@ -59,7 +102,8 @@ describe('ContactService', () => {
         company: 'Test Co',
         job_title: 'Tester',
         linkedin: 'https://linkedin.com/in/johntest',
-        notes: 'Test notes',
+        notes: ['Test notes'],
+        user_id: TEST_USER_ID
       };
 
       const result = await contactService.create(contactData);
@@ -72,6 +116,7 @@ describe('ContactService', () => {
       expect(savedContact.first_name).toBe(contactData.first_name);
       expect(savedContact.email).toBe(contactData.email);
       expect(savedContact.phone).toBe(contactData.phone);
+      expect(savedContact.user_id).toBe(TEST_USER_ID);
     });
 
     test('should retrieve a specific contact by ID', async () => {
@@ -80,6 +125,7 @@ describe('ContactService', () => {
       expect(contact).toBeDefined();
       expect(contact?.id).toBe(testContactId);
       expect(contact?.first_name).toBe('John');
+      expect(contact?.user_id).toBe(TEST_USER_ID);
     });
 
     test('should update an existing contact successfully', async () => {
@@ -97,6 +143,7 @@ describe('ContactService', () => {
       expect(updatedContact.id).toBe(testContactId);
       expect(updatedContact.first_name).toBe(updates.first_name);
       expect(updatedContact.email).toBe(updates.email);
+      expect(updatedContact.user_id).toBe(TEST_USER_ID);
     });
 
     test('should delete a contact successfully', async () => {
@@ -114,7 +161,8 @@ describe('ContactService', () => {
     beforeEach(async () => {
       const result = await contactService.create({
         first_name: 'Tag Test',
-        email: 'tag@test.com'
+        email: 'tag@test.com',
+        user_id: TEST_USER_ID
       });
       testContactId = (result.data as Contact).id;
     });
@@ -153,13 +201,15 @@ describe('ContactService', () => {
         first_name: 'John',
         last_name: 'Developer',
         email: 'john@dev.com',
-        company: 'Tech Corp'
+        company: 'Tech Corp',
+        user_id: TEST_USER_ID
       });
       await contactService.create({
         first_name: 'Jane',
         last_name: 'Designer',
         email: 'jane@design.com',
-        company: 'Design Studio'
+        company: 'Design Studio',
+        user_id: TEST_USER_ID
       });
     });
 
@@ -167,18 +217,21 @@ describe('ContactService', () => {
       const results = await contactService.search('Developer');
       expect(results.length).toBeGreaterThan(0);
       expect(results[0].last_name).toBe('Developer');
+      expect(results[0].user_id).toBe(TEST_USER_ID);
     });
 
     test('should search contacts by email', async () => {
       const results = await contactService.search('design.com');
       expect(results.length).toBeGreaterThan(0);
       expect(results[0].email).toContain('design.com');
+      expect(results[0].user_id).toBe(TEST_USER_ID);
     });
 
     test('should search contacts by company', async () => {
       const results = await contactService.search('Tech Corp');
       expect(results.length).toBeGreaterThan(0);
       expect(results[0].company).toBe('Tech Corp');
+      expect(results[0].user_id).toBe(TEST_USER_ID);
     });
 
     test('should return empty array for no matches', async () => {
@@ -193,27 +246,25 @@ describe('ContactService', () => {
     beforeEach(async () => {
       const result = await contactService.create({
         first_name: 'Contact Time Test',
-        email: 'time@test.com'
+        email: 'time@test.com',
+        user_id: TEST_USER_ID
       });
       testContactId = (result.data as Contact).id;
     });
 
-    test('should update last contacted time', async () => {
+    test('should update last contacted timestamp', async () => {
       const now = new Date().toISOString();
       const result = await contactService.updateLastContacted(testContactId, now);
-      
       expect(result.success).toBe(true);
-      
+
       const contact = await contactService.getById(testContactId);
       expect(contact?.last_contacted).toBe(now);
     });
 
-    test('should use current time when no date provided', async () => {
-      const result = await contactService.updateLastContacted(testContactId);
-      expect(result.success).toBe(true);
-      
-      const contact = await contactService.getById(testContactId);
-      expect(contact?.last_contacted).toBeDefined();
+    test('should handle invalid contact ID gracefully', async () => {
+      const result = await contactService.updateLastContacted('invalid-id');
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
     });
   });
 
@@ -232,12 +283,14 @@ describe('ContactService', () => {
       await contactService.create({
         first_name: 'Org Member 1',
         email: 'member1@org.com',
-        organization_id: orgId
+        organization_id: orgId,
+        user_id: TEST_USER_ID
       });
       await contactService.create({
         first_name: 'Org Member 2',
         email: 'member2@org.com',
-        organization_id: orgId
+        organization_id: orgId,
+        user_id: TEST_USER_ID
       });
     });
 
@@ -246,6 +299,8 @@ describe('ContactService', () => {
       expect(contacts.length).toBe(2);
       expect(contacts[0].organization_id).toBe(orgId);
       expect(contacts[1].organization_id).toBe(orgId);
+      expect(contacts[0].user_id).toBe(TEST_USER_ID);
+      expect(contacts[1].user_id).toBe(TEST_USER_ID);
     });
 
     test('should handle non-existent organization', async () => {
@@ -279,7 +334,8 @@ describe('ContactService', () => {
       // Create initial contact
       await contactService.create({
         id: contactId,
-        first_name: 'Concurrent Test'
+        first_name: 'Concurrent Test',
+        user_id: TEST_USER_ID
       });
 
       // Simulate concurrent updates
@@ -292,6 +348,7 @@ describe('ContactService', () => {
       const contact = await contactService.getById(contactId);
       expect(contact).toBeDefined();
       expect(contact?.email).toBeDefined();
+      expect(contact?.user_id).toBe(TEST_USER_ID);
     });
   });
 }); 

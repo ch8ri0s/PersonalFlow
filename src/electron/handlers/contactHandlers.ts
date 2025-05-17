@@ -178,61 +178,40 @@ export function registerContactHandlers(
 
     // Update contact
     ipcMain.handle(CONTACT_EVENTS.UPDATE, async (event, id: string, contactData: unknown) => {
-      logger.debug('Contact update requested:', { id });
-      
       try {
         // Basic validation
         if (!id || typeof id !== 'string') {
-          logger.error('Invalid contact ID:', { id });
-          return { success: false, error: 'Contact ID is required and must be a string', data: null };
+          return { success: false, error: 'Contact ID is required', data: null };
         }
         
         if (!contactData || typeof contactData !== 'object' || Array.isArray(contactData)) {
-          logger.error('Invalid contact data:', { type: typeof contactData });
           return { success: false, error: 'Contact data must be an object', data: null };
         }
         
-        // Check the database schema to get actual columns
-        const tableInfo = await contactService['#db'].dbAll("PRAGMA table_info(people)");
-        const validColumns = tableInfo.map(col => col.name);
-        logger.debug('Available columns in people table:', validColumns);
+        // Since we can't access db directly, use the simpler approach:
+        // Just pass through the data to the service layer
+        const updateData = contactData as Partial<Contact>;
         
-        // Only include fields that exist in the database
-        const filteredData: Record<string, any> = {};
-        const inputData = contactData as Record<string, any>;
-        
-        for (const [key, value] of Object.entries(inputData)) {
-          if (validColumns.includes(key)) {
-            filteredData[key] = value;
-          } else {
-            logger.debug(`Skipping non-existent column: ${key}`);
-          }
+        // Ensure updated_at is properly formatted
+        if (!updateData.updated_at) {
+          updateData.updated_at = new Date().toISOString();
+        } else if (typeof updateData.updated_at === 'number') {
+          updateData.updated_at = new Date(updateData.updated_at).toISOString();
         }
         
-        if (Object.keys(filteredData).length === 0) {
-          return { success: false, error: 'No valid fields to update', data: null };
-        }
+        logger.debug('Updating contact with data:', {
+          id,
+          fields: Object.keys(updateData)
+        });
         
-        // Always include updated_at
-        if (!filteredData.updated_at) {
-          filteredData.updated_at = new Date().toISOString();
-        }
-        
-        const result = await contactService.update(id, filteredData);
+        // Call the service to handle the update
+        const result = await contactService.update(id, updateData);
         return result;
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Error in contact update handler:', { error: errorMessage });
-        return { success: false, error: errorMessage, data: null };
-      }
-    });
-      } catch (error) {
-        logger.error('Error updating contact:', { id, error });
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-          data: null
-        } as ContactUpdateResponse;
+        // Catch any other errors
+        const errorMsg = error instanceof Error ? error.message : String(error);
+        logger.error('Error in update handler:', errorMsg);
+        return { success: false, error: errorMsg, data: null };
       }
     });
     registeredEvents.push(CONTACT_EVENTS.UPDATE);

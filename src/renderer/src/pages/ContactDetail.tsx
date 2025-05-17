@@ -217,22 +217,16 @@ const ContactDetail: React.FC = () => {
       // Make sure we have a contact to update
       if (!contact || !contact.id) {
         console.error('No contact to update');
-        window.api.log('error', 'Cannot update - no contact or contact ID');
         alert('Cannot update - contact data is missing');
         return;
       }
       
-      // Only include fields that we know exist in the database
-      // Based on the error "no such column: company", we'll avoid that field
+      // Ultra safe: only include the most basic fields that are almost certainly in the database
       const contactData = {
         first_name: formData.first_name || '',
         last_name: formData.last_name || '',
         email: formData.emails?.[0] || '',
         phone: formData.phones?.[0] || '',
-        // company field is causing issues, so don't include it 
-        // company: formData.company || '',
-        job_title: formData.job_title || '',
-        // Be careful with notes and other fields that might not exist
         updated_at: new Date().toISOString()
       };
 

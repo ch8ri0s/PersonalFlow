@@ -185,6 +185,111 @@ describe('Contact Handlers', () => {
         message: 'Contact not found',
       });
     });
+
+    it('should validate required fields', async () => {
+      // Test with missing ID
+      const resultNoId = await ipcMain.emit('update-contact', createMockEvent(), {
+        ...mockUpdate,
+      });
+
+      expect(resultNoId).toEqual({
+        success: false,
+        message: 'Contact ID is required',
+      });
+
+      // Test with empty update data
+      const resultNoData = await ipcMain.emit('update-contact', createMockEvent(), {
+        id: mockContactId,
+      });
+
+      expect(resultNoData).toEqual({
+        success: false,
+        message: 'No update data provided',
+      });
+    });
+
+    it('should handle invalid field types', async () => {
+      const invalidUpdate = {
+        id: mockContactId,
+        firstName: 123, // Should be string
+        email: 'not-an-email',
+      };
+
+      const result = await ipcMain.emit('update-contact', createMockEvent(), invalidUpdate);
+
+      expect(result).toEqual({
+        success: false,
+        message: expect.stringContaining('Invalid field type'),
+      });
+    });
+
+    it('should handle database errors gracefully', async () => {
+      // Setup mock for database error
+      services.contactService.updateContact.mockRejectedValue(
+        new Error('Database connection failed')
+      );
+
+      const result = await ipcMain.emit('update-contact', createMockEvent(), {
+        id: mockContactId,
+        ...mockUpdate,
+      });
+
+      expect(result).toEqual({
+        success: false,
+        message: 'Database error: Database connection failed',
+      });
+    });
+
+    it('should sanitize and validate email addresses', async () => {
+      const updateWithInvalidEmail = {
+        id: mockContactId,
+        email: 'not@valid@email.com',
+      };
+
+      const result = await ipcMain.emit('update-contact', createMockEvent(), updateWithInvalidEmail);
+
+      expect(result).toEqual({
+        success: false,
+        message: 'Invalid email format',
+      });
+    });
+
+    it('should handle concurrent updates correctly', async () => {
+      // Setup mock for first update
+      const firstUpdate = {
+        id: mockContactId,
+        firstName: 'John',
+        updated_at: Date.now(),
+      };
+
+      // Setup mock for concurrent update with newer timestamp
+      const secondUpdate = {
+        id: mockContactId,
+        firstName: 'Johnny',
+        updated_at: Date.now() + 1000,
+      };
+
+      // First update succeeds
+      services.contactService.updateContact.mockResolvedValueOnce({
+        ...firstUpdate,
+        success: true,
+      });
+
+      // Second update fails due to conflict
+      services.contactService.updateContact.mockRejectedValueOnce(
+        new Error('Concurrent update detected')
+      );
+
+      // Perform both updates
+      const result1 = await ipcMain.emit('update-contact', createMockEvent(), firstUpdate);
+      const result2 = await ipcMain.emit('update-contact', createMockEvent(), secondUpdate);
+
+      expect(result1.success).toBe(true);
+      expect(result2).toEqual({
+        success: false,
+        message: 'Concurrent update detected',
+      });
+    });
   });
 
   describe('delete-contact handler', () => {

@@ -177,6 +177,335 @@ describe('ContactService', () => {
       expect(escaped).toBe("Robert O''Malley; DROP TABLE contacts; --");
     });
   });
+
+  describe('Contact Update Operations', () => {
+    let testContactId;
+
+    beforeEach(async () => {
+      // Create a test contact for update operations
+      const contact = await contactService.saveContact({
+        full_name: 'Update Test',
+        email: 'update@test.com',
+      });
+      testContactId = contact.id;
+    });
+
+    test('should update contact with valid data', async () => {
+      const updates = {
+        full_name: 'Updated Name',
+        email: 'updated@test.com',
+        phone: '555-0123',
+      };
+
+      const result = await contactService.update(testContactId, updates);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject(updates);
+    });
+
+    test('should handle non-existent contact', async () => {
+      const result = await contactService.update('non-existent-id', {
+        full_name: 'Test',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not found');
+      expect(result.code).toBe(404);
+    });
+
+    test('should validate email format', async () => {
+      const result = await contactService.update(testContactId, {
+        email: 'invalid-email',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Invalid email format');
+    });
+
+    test('should handle empty update data', async () => {
+      const result = await contactService.update(testContactId, {});
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No valid fields to update');
+    });
+
+    test('should filter out invalid fields', async () => {
+      const updates = {
+        full_name: 'Valid Name',
+        nonexistentField: 'Should be filtered',
+      };
+
+      const result = await contactService.update(testContactId, updates);
+
+      expect(result.success).toBe(true);
+      expect(result.data.full_name).toBe('Valid Name');
+      expect(result.data.nonexistentField).toBeUndefined();
+    });
+
+    test('should handle concurrent updates', async () => {
+      // First update
+      const firstUpdate = await contactService.update(testContactId, {
+        full_name: 'First Update',
+        updated_at: Date.now(),
+      });
+
+      // Second update with older timestamp
+      const secondUpdate = await contactService.update(testContactId, {
+        full_name: 'Second Update',
+        updated_at: firstUpdate.data.updated_at - 1000, // Older timestamp
+      });
+
+      expect(secondUpdate.success).toBe(false);
+      expect(secondUpdate.error).toContain('Concurrent update detected');
+    });
+
+    test('should sanitize input data', async () => {
+      const updates = {
+        full_name: "Robert'); DROP TABLE contacts; --",
+        email: 'valid@email.com',
+      };
+
+      const result = await contactService.update(testContactId, updates);
+
+      expect(result.success).toBe(true);
+      expect(result.data.full_name).toBe("Robert'); DROP TABLE contacts; --");
+      // Verify the table still exists and no SQL injection occurred
+      const contact = await contactService.getById(testContactId);
+      expect(contact).toBeDefined();
+    });
+
+    test('should handle large text fields', async () => {
+      const longNote = 'A'.repeat(10000); // 10KB of text
+      const result = await contactService.update(testContactId, {
+        notes: [longNote],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.notes[0]).toBe(longNote);
+    });
+
+    test('should validate phone number format', async () => {
+      const result = await contactService.update(testContactId, {
+        phone: 'not-a-phone-number',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Invalid phone format');
+    });
+
+    test('should handle update with null values', async () => {
+      // First set some values
+      await contactService.update(testContactId, {
+        phone: '555-0123',
+        email: 'test@example.com',
+      });
+
+      // Then update with null values to clear them
+      const result = await contactService.update(testContactId, {
+        phone: null,
+        email: null,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.phone).toBeNull();
+      expect(result.data.email).toBeNull();
+    });
+
+    test('should validate URL fields', async () => {
+      const result = await contactService.update(testContactId, {
+        website: 'not-a-url',
+        linkedin: 'not-a-linkedin-url',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Invalid URL format');
+    });
+  });
+
+  describe('Tag Operations', () => {
+    let testContactId;
+
+    beforeEach(async () => {
+      const contact = await contactService.saveContact({
+        full_name: 'Tag Test Contact',
+        email: 'tag@test.com'
+      });
+      testContactId = contact.id;
+    });
+
+    test('should add a tag to a contact', async () => {
+      const result = await contactService.addTag(testContactId, 'important');
+      expect(result.success).toBe(true);
+
+      const tags = await contactService.getContactTags(testContactId);
+      expect(tags).toContain('important');
+    });
+
+    test('should remove a tag from a contact', async () => {
+      // First add the tag
+      await contactService.addTag(testContactId, 'temporary');
+      
+      // Then remove it
+      const result = await contactService.removeTag(testContactId, 'temporary');
+      expect(result.success).toBe(true);
+
+      const tags = await contactService.getContactTags(testContactId);
+      expect(tags).not.toContain('temporary');
+    });
+
+    test('should handle non-existent tag removal gracefully', async () => {
+      const result = await contactService.removeTag(testContactId, 'nonexistent');
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+  });
+
+  describe('Search Operations', () => {
+    beforeEach(async () => {
+      // Create test contacts for search
+      await contactService.saveContact({
+        full_name: 'John Developer',
+        email: 'john@dev.com',
+        company: 'Tech Corp'
+      });
+      await contactService.saveContact({
+        full_name: 'Jane Designer',
+        email: 'jane@design.com',
+        company: 'Design Studio'
+      });
+    });
+
+    test('should search contacts by name', async () => {
+      const results = await contactService.search('Developer');
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].full_name).toContain('Developer');
+    });
+
+    test('should search contacts by email', async () => {
+      const results = await contactService.search('design.com');
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].email).toContain('design.com');
+    });
+
+    test('should search contacts by company', async () => {
+      const results = await contactService.search('Tech Corp');
+      expect(results.length).toBeGreaterThan(0);
+      expect(results[0].company).toBe('Tech Corp');
+    });
+
+    test('should return empty array for no matches', async () => {
+      const results = await contactService.search('nonexistent');
+      expect(results).toEqual([]);
+    });
+  });
+
+  describe('Last Contacted Updates', () => {
+    let testContactId;
+
+    beforeEach(async () => {
+      const contact = await contactService.saveContact({
+        full_name: 'Contact Time Test',
+        email: 'time@test.com'
+      });
+      testContactId = contact.id;
+    });
+
+    test('should update last contacted time', async () => {
+      const now = new Date().toISOString();
+      const result = await contactService.updateLastContacted(testContactId, now);
+      
+      expect(result.success).toBe(true);
+      
+      const contact = await contactService.getContact(testContactId);
+      expect(contact.last_contacted).toBe(now);
+    });
+
+    test('should use current time when no date provided', async () => {
+      const result = await contactService.updateLastContacted(testContactId);
+      expect(result.success).toBe(true);
+      
+      const contact = await contactService.getContact(testContactId);
+      expect(contact.last_contacted).toBeDefined();
+    });
+  });
+
+  describe('Organization-Related Operations', () => {
+    let orgId;
+    
+    beforeEach(async () => {
+      // Create a test organization
+      const org = await dbService.dbRun(
+        'INSERT INTO organizations (id, name) VALUES (?, ?)',
+        [crypto.randomUUID(), 'Test Org']
+      );
+      orgId = org.id;
+
+      // Create some contacts in the organization
+      await contactService.saveContact({
+        full_name: 'Org Member 1',
+        email: 'member1@org.com',
+        organization_id: orgId
+      });
+      await contactService.saveContact({
+        full_name: 'Org Member 2',
+        email: 'member2@org.com',
+        organization_id: orgId
+      });
+    });
+
+    test('should get all contacts in an organization', async () => {
+      const contacts = await contactService.getByOrg(orgId);
+      expect(contacts.length).toBe(2);
+      expect(contacts[0].organization_id).toBe(orgId);
+      expect(contacts[1].organization_id).toBe(orgId);
+    });
+
+    test('should handle non-existent organization', async () => {
+      const contacts = await contactService.getByOrg('nonexistent-org');
+      expect(contacts).toEqual([]);
+    });
+  });
+
+  describe('Error Handling', () => {
+    test('should handle database connection errors', async () => {
+      // Simulate database connection error
+      jest.spyOn(dbService, 'dbGet').mockRejectedValueOnce(new Error('Database connection failed'));
+      
+      await expect(contactService.getById('any-id')).rejects.toThrow('Database connection failed');
+    });
+
+    test('should handle invalid contact data', async () => {
+      const invalidData = {
+        email: 'not-an-email',
+        phone: 'not-a-phone'
+      };
+
+      const result = await contactService.create(invalidData);
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    test('should handle concurrent updates gracefully', async () => {
+      const contactId = 'concurrent-test';
+      
+      // Create initial contact
+      await contactService.create({
+        id: contactId,
+        full_name: 'Concurrent Test'
+      });
+
+      // Simulate concurrent updates
+      const update1 = contactService.update(contactId, { email: 'test1@example.com' });
+      const update2 = contactService.update(contactId, { email: 'test2@example.com' });
+
+      await Promise.all([update1, update2]);
+
+      // Verify the contact was updated without errors
+      const contact = await contactService.getById(contactId);
+      expect(contact).toBeDefined();
+      expect(contact.email).toBeDefined();
+    });
+  });
 });
 
 describe('ContactService', () => {

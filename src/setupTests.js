@@ -72,3 +72,5 @@ jest.mock('electron', () => ({
 beforeEach(() => {
   jest.clearAllMocks();
 });
+
+// Add any other test setup configuration here

@@ -26,6 +26,31 @@ import { registerAllHandlers } from './electron/handlers/indexHandlers';
 import { logger } from './utils/logger';
 import { Services } from './types/serviceManager';
 
+// --- Handle logs from preload script ---
+ipcMain.on('preload-log', (event, payload) => {
+  if (!payload || typeof payload !== 'object') return;
+  const { level, args } = payload;
+  const msg = Array.isArray(args) ? args.map(String).join(' ') : String(args);
+  try {
+    switch (level) {
+      case 'error':
+        logger.error('[PRELOAD]', { msg });
+        break;
+      case 'warn':
+        logger.warn('[PRELOAD]', { msg });
+        break;
+      case 'debug':
+        logger.debug('[PRELOAD]', { msg });
+        break;
+      default:
+        logger.info('[PRELOAD]', { msg });
+    }
+  } catch (e) {
+    // Fallback to console if logger fails
+    console.error('Failed to log preload message:', e, payload);
+  }
+});
+
 const isDev =
   process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
 
@@ -111,6 +136,7 @@ app.whenReady().then(async () => {
     logger.info('Main window created successfully');
 
     // Set up IPC handlers AFTER the window exists
+    // Handler registration pattern: All IPC handlers are registered via modular functions in src/electron/handlers/. Only this call should be used for registration. Do not register handlers elsewhere.
     logger.info('Registering IPC handlers...');
     const handlersRegistered = await registerAllHandlers(
       ipcMain,
@@ -124,6 +150,9 @@ app.whenReady().then(async () => {
     // Log registered handlers for debugging
     const registeredHandlers = ipcMain.eventNames();
     logger.info('Registered IPC handlers: ' + registeredHandlers.join(', '));
+
+    // Signal to preload script that IPC is ready
+    mainWindow.webContents.send('ipc-ready');
 
     // Only load content in dev mode here, as production loading is handled in createWindow()
     if (isDev) {

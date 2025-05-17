@@ -13,10 +13,19 @@ import {
   X,
   Moon,
   Sun,
+  User,
+  LogOut
 } from 'lucide-react';
 import { Tooltip } from 'react-tooltip';
 import { cn } from '../../utils/cn';
-import { AvatarMenu } from '../AvatarMenu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+import { Avatar, AvatarFallback } from '../ui/avatar';
 
 export interface SidebarProps {
   collapsed?: boolean;
@@ -90,6 +99,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setLocalCollapsed(!localCollapsed);
   };
 
+  // Handle profile settings click
+  const handleProfileClick = () => {
+    window.location.href = '/settings';
+  };
+
+  // Handle logout click
+  const handleLogout = () => {
+    // Log the action - in a real app, this would handle the logout process
+    window.api.log('info', 'User logged out');
+    console.log('Logging out...');
+    
+    // For demo purposes, just redirect to dashboard
+    window.location.href = '/dashboard';
+  };
+  
+  // Get initials from username
+  const initials = username
+    .split(' ')
+    .map(n => n[0])
+    .join('')
+    .toUpperCase();
+
   const sidebarVariants = {
     expanded: {
       width: '16rem',
@@ -124,22 +155,52 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
     >
       <div className="flex h-14 items-center justify-between border-b px-3">
-        <AvatarMenu 
-          username={username} 
-          avatar={avatar} 
-          collapsed={collapsed} 
-          inToolbar={false} 
-        />
-        
-        <button 
-          onClick={toggleSidebar}
-          className="p-2 rounded-md hover:bg-muted text-muted-foreground transition-colors"
-        >
-          {collapsed ? <Menu className="h-5 w-5" /> : <X className="h-5 w-5" />}
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button className="flex items-center w-full text-left cursor-pointer hover:bg-muted rounded-md px-2 py-1.5 transition-colors">
+              <Avatar className="h-8 w-8">
+                <AvatarFallback className="bg-brand-100 text-brand-700">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              {!collapsed && (
+                <span className="ml-3 text-sm font-medium">User</span>
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="right" className="w-56">
+            <div className="flex items-center justify-start p-2">
+              <Avatar className="h-8 w-8 mr-3">
+                <AvatarFallback className="bg-brand-100 text-brand-700">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col space-y-1">
+                <p className="text-sm font-medium">{username}</p>
+                <p className="text-xs text-gray-500">olivier@example.com</p>
+              </div>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={handleProfileClick}>
+              <User size={16} className="mr-2" />
+              <span>Profile Settings</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={handleLogout}>
+              <LogOut size={16} className="mr-2" />
+              <span>Log out</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        <button 
+          onClick={toggleSidebar}
+          className="flex w-full items-center justify-center rounded-md p-2 mb-2 hover:bg-muted text-muted-foreground transition-colors"
+        >
+          {collapsed ? <Menu className="h-5 w-5" /> : <X className="h-5 w-5" />}
+        </button>
+        
         {navItems.map((item) => (
           <NavItem
             key={item.to}

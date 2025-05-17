@@ -151,35 +151,6 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           >
             <HelpCircle size={20} />
           </Button>
-          
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="rounded-full">
-                <Avatar className="h-8 w-8">
-                  <AvatarFallback className="bg-brand-100 text-brand-700">
-                    {username?.substring(0, 2).toUpperCase() || 'U'}
-                  </AvatarFallback>
-                </Avatar>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <div className="flex items-center justify-start p-2">
-                <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium">{username}</p>
-                  <p className="text-xs text-gray-500">olivier@example.com</p>
-                </div>
-              </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onProfileClick}>
-                <User size={16} className="mr-2" />
-                <span>Profile Settings</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onLogoutClick}>
-                <LogOut size={16} className="mr-2" />
-                <span>Log out</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </div>
     </TooltipProvider>

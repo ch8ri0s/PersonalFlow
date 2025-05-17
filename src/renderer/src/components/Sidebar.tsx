@@ -8,10 +8,18 @@ import {
   BarChart4, 
   Settings,
   ChevronLeft,
-  LogOut
+  LogOut,
+  User
 } from 'lucide-react';
 import { SidebarProps } from '../types';
 import { Avatar, AvatarFallback } from './ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse }) => {
   const navItems = [
@@ -49,9 +57,35 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
         </nav>
         
         <div className="border-t border-gray-200 p-4 flex justify-center">
-          <Avatar className="h-8 w-8">
-            <AvatarFallback className="bg-gray-200 text-gray-700 text-xs">OU</AvatarFallback>
-          </Avatar>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="cursor-pointer">
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback className="bg-brand-100 text-brand-700">US</AvatarFallback>
+                </Avatar>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <div className="flex items-center justify-start p-2">
+                <Avatar className="h-8 w-8 mr-3">
+                  <AvatarFallback className="bg-brand-100 text-brand-700">US</AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col space-y-1">
+                  <p className="text-sm font-medium">User</p>
+                  <p className="text-xs text-gray-500">olivier@example.com</p>
+                </div>
+              </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => window.location.href = '/settings'}>
+                <User size={16} className="mr-2" />
+                <span>Profile Settings</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => window.location.href = '/dashboard'}>
+                <LogOut size={16} className="mr-2" />
+                <span>Log out</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     );
@@ -101,18 +135,39 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
       </nav>
       
       <div className="border-t border-gray-200 p-4">
-        <div className="flex items-center gap-2">
-          <Avatar className="h-8 w-8">
-            <AvatarFallback className="bg-gray-200 text-gray-700">OU</AvatarFallback>
-          </Avatar>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-gray-900 truncate">Olivier U</p>
-            <p className="text-xs text-gray-500 truncate">olivier@example.com</p>
-          </div>
-          <button className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100">
-            <LogOut size={16} />
-          </button>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <div className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 p-1 rounded-md">
+              <Avatar className="h-8 w-8">
+                <AvatarFallback className="bg-brand-100 text-brand-700">US</AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-900 truncate">User</p>
+                <p className="text-xs text-gray-500 truncate">olivier@example.com</p>
+              </div>
+            </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <div className="flex items-center justify-start p-2">
+              <Avatar className="h-8 w-8 mr-3">
+                <AvatarFallback className="bg-brand-100 text-brand-700">US</AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col space-y-1">
+                <p className="text-sm font-medium">User</p>
+                <p className="text-xs text-gray-500">olivier@example.com</p>
+              </div>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => window.location.href = '/settings'}>
+              <User size={16} className="mr-2" />
+              <span>Profile Settings</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => window.location.href = '/dashboard'}>
+              <LogOut size={16} className="mr-2" />
+              <span>Log out</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

@@ -154,8 +154,8 @@ const Contacts: React.FC = () => {
     <div className="px-6 py-5 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">Contacts</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">Contacts</h1>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
             Manage your contacts and keep track of your relationships.
           </p>
         </div>
@@ -164,24 +164,24 @@ const Contacts: React.FC = () => {
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
-                className="h-9 px-3 border-gray-300"
+                className="h-9 px-3 border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
               >
                 <Download className="h-4 w-4 mr-1.5" />
                 Import / Export
                 <ChevronDown className="h-4 w-4 ml-1.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
               <DropdownMenuItem
                 onClick={() => window.api.log('info', 'Import contacts clicked')}
-                className="cursor-pointer"
+                className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Upload className="h-4 w-4 mr-2" />
                 Import Contacts
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => window.api.log('info', 'Export contacts clicked')}
-                className="cursor-pointer"
+                className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Download className="h-4 w-4 mr-2" />
                 Export Contacts
@@ -191,7 +191,7 @@ const Contacts: React.FC = () => {
           
           <Button
             onClick={() => setShowAddModal(true)}
-            className="h-9 px-3 bg-brand-600 hover:bg-brand-700 text-white"
+            className="h-9 px-3 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-600 text-white"
           >
             <Plus className="h-4 w-4 mr-1.5" />
             Add Contact
@@ -199,7 +199,7 @@ const Contacts: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm dark:shadow-gray-900/20 overflow-hidden">
         <ContactTable
           contacts={contacts}
           isLoading={loading}

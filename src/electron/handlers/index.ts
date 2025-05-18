@@ -1,0 +1,31 @@
+import { IpcMain } from 'electron';
+import { Services } from '../../types/serviceManager';
+import { registerSystemHandlers } from './systemHandlers';
+import { registerContactHandlers } from './contactHandlers';
+import { registerOrganizationHandlers } from './organizationHandlers';
+import { registerAIHandlers } from './aiHandlers';
+import { registerContactEnhancementHandlers } from './contactEnhancementHandlers';
+import { logger } from '../../utils/logger';
+
+/**
+ * Register all IPC handlers
+ */
+export function registerHandlers(ipcMain: IpcMain, services: Services): string[] {
+  const registeredEvents: string[] = [];
+
+  try {
+    // Register each handler group and collect their registered events
+    registeredEvents.push(...registerSystemHandlers(ipcMain, services));
+    registeredEvents.push(...registerContactHandlers(ipcMain, services));
+    registeredEvents.push(...registerOrganizationHandlers(ipcMain, services));
+    registeredEvents.push(...registerAIHandlers(ipcMain, services));
+    registeredEvents.push(...registerContactEnhancementHandlers(ipcMain, services));
+
+    logger.info('All handlers registered successfully:', { events: registeredEvents });
+    return registeredEvents;
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Failed to register handlers:', { error: errorMessage });
+    throw error;
+  }
+} 

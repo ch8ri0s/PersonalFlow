@@ -151,6 +151,43 @@ export function registerAIHandlers(
     );
   }
 
+  // Handle contact enhancement
+  ipcMain.handle('enhance-contact', async (event, contactId: string) => {
+    try {
+      if (!contactId) {
+        throw new Error('Contact ID is required');
+      }
+
+      logger.info('Enhancing contact:', contactId);
+      
+      // Get the contact first
+      const contact = await services.contactService?.getById(contactId);
+      if (!contact) {
+        throw new Error('Contact not found');
+      }
+
+      // Call the AI service to enhance the contact
+      const enhancementResult = await services.aiService?.enhanceContact(contact);
+      
+      if (!enhancementResult) {
+        throw new Error('Enhancement failed - no result returned');
+      }
+
+      return {
+        success: true,
+        data: enhancementResult
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error enhancing contact:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+  registeredEvents.push('enhance-contact');
+
   logger.info('AI handlers registered successfully');
   return registeredEvents;
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ipcRenderer } from 'electron';
+import { Toaster } from 'react-hot-toast';
 
 // Pages
 import Dashboard from './pages/Dashboard';
@@ -195,91 +196,94 @@ const App: React.FC = () => {
   }, [themeMode]);
   
   return (
-    <Routes>
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      
-      {/* Wrap all routes with AppLayout */}
-      <Route 
-        path="/dashboard" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Dashboard />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/contacts" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Contacts />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/contacts/new" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <CreateContact />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/contacts/:id" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <ContactDetail />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/contacts/:id/edit" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <EditContact />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/tasks" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Tasks />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/timeline" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Timeline />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/organizations" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Organizations />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/reminders" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Reminders />
-          </AppLayout>
-        } 
-      />
-      <Route 
-        path="/settings" 
-        element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
-          </AppLayout>
-        } 
-      />
-    </Routes>
+    <>
+      <Toaster position="top-right" />
+      <Routes>
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        
+        {/* Wrap all routes with AppLayout */}
+        <Route 
+          path="/dashboard" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Dashboard />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/contacts" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Contacts />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/contacts/new" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <CreateContact />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/contacts/:id" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <ContactDetail />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/contacts/:id/edit" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <EditContact />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/tasks" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Tasks />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/timeline" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Timeline />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/organizations" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Organizations />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/reminders" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Reminders />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/settings" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
+            </AppLayout>
+          } 
+        />
+      </Routes>
+    </>
   );
 };
 

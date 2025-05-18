@@ -6,17 +6,18 @@
   "main": "dist-electron/main/index.cjs",
   "scripts": {
     "start": "electron .",
-    "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 electron-vite dev",
-    "dev:electron": "cross-env VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 electron-vite dev",
+    "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 npm run copy-native-deps && electron-vite dev",
+    "dev:electron": "cross-env VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
     "dev:debug": "cross-env VITE_DEV_SERVER_PORT=3003 concurrently \"npm run dev:vite\" \"npm run dev:electron-only\"",
     "dev:vite": "vite serve src/renderer --port 3003 --host",
     "dev:electron-only": "cross-env VITE_DEV_SERVER_PORT=3003 npx wait-on http://localhost:3003 && electron .",
-    "dev:build-run": "cross-env ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 electron-vite build && electron .",
-    "dev:tailwind": "cross-env FORCE_COLOR=1 NODE_ENV=development VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 electron-vite dev",
-    "dev:simple": "cross-env NODE_ENV=development DEBUG=vite:* VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 electron-vite dev",
+    "dev:build-run": "cross-env ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite build && electron .",
+    "dev:tailwind": "cross-env FORCE_COLOR=1 NODE_ENV=development VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
+    "dev:simple": "cross-env NODE_ENV=development DEBUG=vite:* VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 npm run copy-native-deps && electron-vite dev",
     "run-electron": "electron dist-electron/main/index.cjs",
-    "build": "electron-vite build && electron-builder",
-    "build:electron": "electron-vite build",
+    "build": "npm run copy-native-deps && electron-vite build && electron-builder",
+    "build:electron": "npm run copy-native-deps && electron-vite build",
+    "copy-native-deps": "node scripts/copy-native-deps.js",
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --project tsconfig.renderer.json --noEmit",
     "typecheck": "npm run typecheck:main && npm run typecheck:renderer",
@@ -50,6 +51,8 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@llama-node/core": "^0.1.6",
+    "@llama-node/llama-cpp": "^0.1.6",
     "@mistralai/mistralai": "^1.0.0",
     "@radix-ui/react-avatar": "^1.1.7",
     "@radix-ui/react-checkbox": "^1.2.3",
@@ -73,11 +76,14 @@
     "electron-store": "^8.1.0",
     "framer-motion": "^12.9.7",
     "jose": "^5.1.0",
+    "js-yaml": "^4.1.0",
     "langchain": "^0.3.19",
     "lucide-react": "^0.507.0",
     "node-fetch": "^2.6.7",
+    "onnxruntime-node": "^1.14.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-hot-toast": "^2.5.2",
     "react-icons": "^5.5.0",
     "react-router-dom": "^6.30.0",
     "react-tooltip": "^5.28.1",
@@ -135,16 +141,35 @@
     "appId": "com.personalflow.crm",
     "productName": "PersonalFlow CRM",
     "mac": {
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "asarUnpack": [
+        "**/*.node",
+        "**/node_modules/onnxruntime-node/**/*",
+        "**/node_modules/@xenova/transformers/**/*"
+      ]
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "asarUnpack": [
+        "**/*.node",
+        "**/node_modules/onnxruntime-node/**/*",
+        "**/node_modules/@xenova/transformers/**/*"
+      ]
     },
     "linux": {
       "target": [
         "AppImage"
       ],
-      "artifactName": "${productName}-Linux-${version}.${ext}"
+      "artifactName": "${productName}-Linux-${version}.${ext}",
+      "asarUnpack": [
+        "**/*.node",
+        "**/node_modules/onnxruntime-node/**/*",
+        "**/node_modules/@xenova/transformers/**/*"
+      ]
     },
     "files": [
       "dist-electron/main/**/*",
@@ -156,6 +181,11 @@
     "directories": {
       "buildResources": "assets",
       "output": "release/${version}"
-    }
+    },
+    "asarUnpack": [
+      "**/*.node",
+      "**/node_modules/onnxruntime-node/**/*",
+      "**/node_modules/@xenova/transformers/**/*"
+    ]
   }
 }

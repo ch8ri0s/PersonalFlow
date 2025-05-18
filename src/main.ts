@@ -100,32 +100,29 @@ app.whenReady().then(async () => {
       logger.info('Attempting to initialize services...');
       servicesInitialized = await initializeServices();
       if (!servicesInitialized) {
-        logger.warn('initializeServices returned false.');
-      } else {
-        logger.info('initializeServices call completed successfully.');
+        throw new Error('Service initialization returned false');
       }
+      logger.info('Services initialized successfully');
     } catch (serviceError: any) {
-      logger.error(
-        '*** IMMEDIATE ERROR DURING initializeServices ***:',
-        serviceError
-      );
-      // Re-throw the error to be caught by the outer handler, or handle directly
+      logger.error('Service initialization failed:', serviceError);
       throw new Error(`Service initialization failed: ${serviceError.message}`);
     }
 
-    if (!servicesInitialized) {
-      throw new Error('Failed to initialize services');
-    }
-
-    // Get initialized services
-    const services = getServices();
-    const availableServices = Object.keys(services).filter(
-      (key) => services[key as keyof Services]
-    );
-    logger.info('Available services: ' + availableServices.join(', '));
-
-    if (availableServices.length === 0) {
-      throw new Error('No services available after initialization');
+    // Get initialized services and verify they are available
+    let services: Services;
+    try {
+      services = getServices();
+      const requiredServices = ['db', 'contactService', 'organizationService'];
+      const missingServices = requiredServices.filter(svc => !services[svc as keyof Services]);
+      
+      if (missingServices.length > 0) {
+        throw new Error(`Required services not available: ${missingServices.join(', ')}`);
+      }
+      
+      logger.info('Services verified and ready');
+    } catch (error: any) {
+      logger.error('Failed to get or verify services:', error);
+      throw error;
     }
 
     // Create the main application window AFTER services are ready
@@ -135,50 +132,68 @@ app.whenReady().then(async () => {
     }
     logger.info('Main window created successfully');
 
-    // Set up IPC handlers AFTER the window exists
-    // Handler registration pattern: All IPC handlers are registered via modular functions in src/electron/handlers/. Only this call should be used for registration. Do not register handlers elsewhere.
-    logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(
-      ipcMain,
-      services as any,
-      mainWindow
-    );
-    if (!handlersRegistered) {
-      throw new Error('Failed to register IPC handlers');
+    // Set up IPC handlers AFTER services are verified
+    try {
+      logger.info('Registering IPC handlers...');
+      const handlersRegistered = await registerAllHandlers(ipcMain, services, mainWindow);
+      
+      if (!handlersRegistered) {
+        throw new Error('Handler registration returned false');
+      }
+      
+      // Verify that critical handlers are registered
+      const registeredHandlers = ipcMain.eventNames();
+      const requiredHandlers = [
+        'contact:getAll',
+        'contact:getById',
+        'contact:create',
+        'contact:update'
+      ];
+      
+      const missingHandlers = requiredHandlers.filter(
+        handler => !registeredHandlers.includes(handler)
+      );
+      
+      if (missingHandlers.length > 0) {
+        throw new Error(`Critical handlers not registered: ${missingHandlers.join(', ')}`);
+      }
+      
+      logger.info('IPC handlers registered successfully:', registeredHandlers);
+    } catch (error: any) {
+      logger.error('Failed to register handlers:', error);
+      throw error;
     }
-
-    // Log registered handlers for debugging
-    const registeredHandlers = ipcMain.eventNames();
-    logger.info('Registered IPC handlers: ' + registeredHandlers.join(', '));
 
     // Signal to preload script that IPC is ready
     mainWindow.webContents.send('ipc-ready');
 
-    // Only load content in dev mode here, as production loading is handled in createWindow()
+    // Only load content in dev mode here
     if (isDev) {
-      // Load the content AFTER handlers are registered
       logger.info('Loading main window content...');
       await loadMainWindowContent(mainWindow);
-      logger.info('Main window content loaded.');
+      logger.info('Main window content loaded successfully');
     }
 
     logger.info('Application initialization completed successfully');
   } catch (error: any) {
     logger.error('Critical error during app initialization:', error);
+    
+    // Show a more detailed error dialog
+    const errorDetails = error.stack || error.message || String(error);
     showErrorDialog(
       'Critical Error',
-      `A critical error occurred during application startup: ${error.message}\n\nThe application may not function correctly.`
+      `A critical error occurred during application startup:\n\n${errorDetails}\n\nThe application will now close.`
     );
 
-    // Try to clean up any partially initialized services
+    // Clean up any partially initialized services
     try {
       await shutdownServices();
     } catch (shutdownError: any) {
-      logger.error(
-        'Error during service shutdown after initialization failure:',
-        shutdownError
-      );
+      logger.error('Error during service shutdown after initialization failure:', shutdownError);
     }
+
+    // Force quit the app after error
+    app.quit();
   }
 });
 

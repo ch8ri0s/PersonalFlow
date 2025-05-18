@@ -23,10 +23,37 @@ import {
   FaCopy,
 } from 'react-icons/fa';
 import '../styles/ContactDetail.css';
-import { Contact, Note, Reminder } from '../types';
+import '../styles/EnhancementFix.css'; // Import the enhancement fix styles
+import '../styles/SidebarOverrides.css'; // Import the sidebar override styles
+import { Contact, Note, Reminder, EnhancementResult, Relationship } from '../../../types/database';
 import { EditContactModal } from '../components/EditContactModal';
+import { EnhancementSidebar } from '../components/ContactEnhancement';
+import { Button } from '../components/ui/button';
+import { toast } from 'react-hot-toast';
+import { enhanceContact } from '../utils/contactEnhancement';
 
-// API response interfaces
+interface ContactDetailProps {
+  contact: Contact;
+  onClose: () => void;
+}
+
+interface EnhancementResponse {
+  success: boolean;
+  data?: {
+    contact: Contact;
+    changes: EnhancementResult[];
+    relationships: Relationship[];
+    rawOutput: string;
+  };
+  message?: string;
+}
+
+interface ContactUpdateResponse {
+  success: boolean;
+  data?: Contact;
+  message?: string;
+}
+
 interface ApiResponse<T> {
   success: boolean;
   message?: string;
@@ -47,6 +74,15 @@ const ContactDetail: React.FC = () => {
   const [searchNotes, setSearchNotes] = useState<string>('');
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [currentContactIndex, setCurrentContactIndex] = useState<number>(-1);
+  const [showEnhancementSidebar, setShowEnhancementSidebar] = useState(false);
+  const [loadingEnhancement, setLoadingEnhancement] = useState(false);
+  const [enhancementStep, setEnhancementStep] = useState<string>('initialize');
+  const [enhancementProgress, setEnhancementProgress] = useState(0);
+  const [enhancementResults, setEnhancementResults] = useState<EnhancementResult[]>([]);
+  const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>({});
+  const [rejectedFields, setRejectedFields] = useState<Record<string, boolean>>({});
+  const [rawAIOutput, setRawAIOutput] = useState<string>('');
 
   // Get all contacts for navigation
   useEffect(() => {
@@ -295,6 +331,125 @@ const ContactDetail: React.FC = () => {
     note.content.toLowerCase().includes(searchNotes.toLowerCase())
   );
 
+  const handleOpenEnhancement = async () => {
+    if (!contact) return;
+    
+    setLoadingEnhancement(true);
+    setShowEnhancementSidebar(true);
+    setEnhancementStep('initialize');
+    setEnhancementProgress(0);
+    
+    try {
+      // Step 1: Initialize enhancement
+      setEnhancementStep('analyzing');
+      setEnhancementProgress(25);
+      
+      // Step 2: Call enhancement service with fallback
+      console.log('Using enhanced contact enhancement with fallback');
+      const result = await enhanceContact(contact.id, contact);
+      
+      // Log the result for debugging
+      console.log('Enhancement result:', result);
+      
+      if (!result || !result.success) {
+        throw new Error(result?.message || 'Enhancement failed');
+      }
+      
+      // Step 3: Process results
+      setEnhancementStep('reviewing');
+      setEnhancementProgress(75);
+      
+      // Update state with enhancement results
+      setEnhancementResults(result.data?.changes || []);
+      setRelationships(result.data?.relationships || []);
+      setRawAIOutput(result.data?.rawOutput || '');
+      
+      // Reset accepted/rejected fields
+      setAcceptedFields({});
+      setRejectedFields({});
+      
+      // Step 4: Complete
+      setEnhancementStep('complete');
+      setEnhancementProgress(100);
+    } catch (error) {
+      console.error('Error enhancing contact:', error);
+      setEnhancementStep('error');
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLoadingEnhancement(false);
+    }
+  };
+
+  const handleAcceptChange = async (field: string) => {
+    if (!contact || !enhancementResults) return;
+    
+    const change = enhancementResults.find(c => c.field === field);
+    if (!change || !change.newValue) return;
+    
+    try {
+      const updated = await window.api.updateContact(contact.id, {
+        [field]: change.newValue
+      });
+      
+      if (updated.success && updated.data) {
+        setContact(updated.data);
+        setAcceptedFields(prev => ({ ...prev, [field]: true }));
+        setRejectedFields(prev => {
+          const copy = { ...prev };
+          delete copy[field];
+          return copy;
+        });
+        toast.success(`Updated ${field}`);
+      } else {
+        throw new Error(updated.message || 'Failed to update contact');
+      }
+    } catch (error) {
+      console.error('Error updating contact:', error);
+      toast.error(`Error updating ${field}`);
+    }
+  };
+
+  const handleRejectChange = (field: string) => {
+    setRejectedFields(prev => ({ ...prev, [field]: true }));
+    setAcceptedFields(prev => {
+      const copy = { ...prev };
+      delete copy[field];
+      return copy;
+    });
+  };
+
+  const handleAcceptAllChanges = async () => {
+    if (!contact || !enhancementResults) return;
+    
+    try {
+      const updates = enhancementResults.reduce((acc, change) => {
+        if (change.newValue && !rejectedFields[change.field]) {
+          acc[change.field] = change.newValue;
+        }
+        return acc;
+      }, {} as Record<string, string>);
+      
+      const updated = await window.api.updateContact(contact.id, updates);
+      
+      if (updated.success && updated.data) {
+        setContact(updated.data);
+        const accepted = enhancementResults.reduce((acc, change) => {
+          if (!rejectedFields[change.field]) {
+            acc[change.field] = true;
+          }
+          return acc;
+        }, {} as Record<string, boolean>);
+        setAcceptedFields(accepted);
+        toast.success('Applied all changes');
+      } else {
+        throw new Error(updated.message || 'Failed to update contact');
+      }
+    } catch (error) {
+      console.error('Error updating contact:', error);
+      toast.error('Error applying changes');
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="loading-container">
@@ -322,8 +477,10 @@ const ContactDetail: React.FC = () => {
     .toUpperCase();
 
   return (
-    <div className="contact-detail-container">
-      {/* Navigation controls */}
+    <div 
+      className={`contact-detail-container`}
+      style={{ position: 'relative', zIndex: 0 }}
+    >{/* Navigation controls */}
       <div className="contact-navigation">
         <Link to="/contacts" className="btn-nav">
           <FaArrowLeft className="btn-icon-left-sm" /> Back to Contacts
@@ -376,10 +533,13 @@ const ContactDetail: React.FC = () => {
           <button className="btn-icon">
             <FaShare />
           </button>
-          <button className="btn-primary">
-            <FaComment className="btn-icon-left" />
-            Message
-          </button>
+          <Button
+            onClick={handleOpenEnhancement}
+            disabled={loadingEnhancement}
+            variant="default"
+          >
+            {loadingEnhancement ? 'Enhancing...' : 'Enhance Contact'}
+          </Button>
         </div>
       </div>
 
@@ -794,6 +954,27 @@ const ContactDetail: React.FC = () => {
         onSubmit={handleUpdateContact}
         contact={contact}
         loading={false}
+      />
+
+      {/* Enhancement Sidebar - The portal handles all positioning */}
+      <EnhancementSidebar
+        open={showEnhancementSidebar}
+        onClose={() => setShowEnhancementSidebar(false)}
+        contact={contact}
+        enrichedContact={contact}
+        enhancementResults={enhancementResults}
+        relationships={relationships}
+        rawAIOutput={rawAIOutput}
+        loading={loadingEnhancement}
+        currentStep={enhancementStep}
+        progress={enhancementProgress}
+        onAccept={handleAcceptAllChanges}
+        onReject={() => setShowEnhancementSidebar(false)}
+        onFieldAccept={handleAcceptChange}
+        onFieldReject={handleRejectChange}
+        onViewGraph={() => {/* TODO: Implement graph view */}}
+        onSaveRelationship={(relationshipId) => {/* TODO: Implement save relationship */}}
+        onIgnoreRelationship={(relationshipId) => {/* TODO: Implement ignore relationship */}}
       />
     </div>
   );

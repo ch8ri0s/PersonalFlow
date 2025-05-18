@@ -125,12 +125,129 @@ app.whenReady().then(async () => {
     const registeredHandlers = ipcMain.eventNames();
     logger.info('Registered IPC handlers: ' + registeredHandlers.join(', '));
 
+    // Add emergency fallback handlers
+    ipcMain.on('register-fallbacks', () => {
+      logger.info('Registering emergency fallback handlers');
+      
+      // Contact fallbacks
+      if (!ipcMain.eventNames().includes('contact:getAll') && 
+          getServices().contactService) {
+        
+        logger.info('Adding emergency contact:getAll handler');
+        
+        ipcMain.handle('contact:getAll', async (event, filters) => {
+          try {
+            const contactService = getServices().contactService;
+            if (!contactService) {
+              throw new Error('Contact service not available');
+            }
+            
+            logger.info('Emergency handler called: contact:getAll');
+            const validatedFilters = {};
+            
+            if (filters && typeof filters === 'object' && !Array.isArray(filters)) {
+              const rawFilters = filters;
+              
+              if (typeof rawFilters.user_id === 'string') validatedFilters.user_id = rawFilters.user_id;
+              if (typeof rawFilters.org_id === 'string') validatedFilters.org_id = rawFilters.org_id;
+              if (typeof rawFilters.search === 'string') validatedFilters.search = rawFilters.search;
+              if (typeof rawFilters.sort === 'string') validatedFilters.sort = rawFilters.sort;
+              if (rawFilters.order === 'ASC' || rawFilters.order === 'DESC') validatedFilters.order = rawFilters.order;
+              if (typeof rawFilters.limit === 'number') validatedFilters.limit = rawFilters.limit;
+              if (typeof rawFilters.offset === 'number') validatedFilters.offset = rawFilters.offset;
+            }
+
+            const contacts = await contactService.getAll(validatedFilters);
+            return {
+              success: true,
+              data: contacts,
+            };
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            logger.error('Error in emergency contact:getAll handler:', { error: errorMessage });
+            return {
+              success: false,
+              error: errorMessage,
+              data: [],
+            };
+          }
+        });
+      }
+      
+      // Add enhance-contact fallback handler
+      if (!ipcMain.eventNames().includes('enhance-contact')) {
+        logger.info('Adding emergency enhance-contact handler');
+        
+        ipcMain.handle('enhance-contact', async (event, contactId) => {
+          try {
+            const services = getServices();
+            const contactService = services.contactService;
+            const contactEnhancementService = services.contactEnhancementService;
+            const aiService = services.aiService;
+            
+            if (!contactId) {
+              throw new Error('Contact ID is required');
+            }
+            
+            logger.info('Emergency enhance-contact handler called with ID:', contactId);
+            
+            // Get the contact first
+            const contact = await contactService?.getById(contactId);
+            if (!contact) {
+              throw new Error('Contact not found');
+            }
+            
+            // Try to enhance using contactEnhancementService if available
+            if (contactEnhancementService) {
+              logger.info('Using contactEnhancementService for enhancement');
+              const result = await contactEnhancementService.enhanceContact(contactId);
+              return result;
+            }
+            
+            // Fallback to aiService if contactEnhancementService is not available
+            if (aiService) {
+              logger.info('Using aiService for enhancement (fallback)');
+              const enhancementResult = await aiService.enhanceContact(contact);
+              
+              if (!enhancementResult) {
+                throw new Error('Enhancement failed - no result returned');
+              }
+              
+              return {
+                success: true,
+                data: enhancementResult
+              };
+            }
+            
+            throw new Error('No enhancement service available');
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            logger.error('Error in emergency enhance-contact handler:', { error: errorMessage });
+            return {
+              success: false,
+              message: errorMessage
+            };
+          }
+        });
+        
+        registeredEvents.push('enhance-contact');
+      }
+    });
+    
     // Only load content in dev mode here, as production loading is handled in createWindow()
     if (isDev) {
       // Load the content AFTER handlers are registered
       logger.info('Loading main window content...');
       await loadMainWindowContent(mainWindow);
       logger.info('Main window content loaded.');
+    }
+    
+    // Notify renderer that main process is ready
+    if (mainWindow && mainWindow.webContents) {
+      mainWindow.webContents.on('did-finish-load', () => {
+        mainWindow.webContents.send('app-ready');
+        mainWindow.webContents.send('ipc-ready');
+      });
     }
 
     logger.info('Application initialization completed successfully');

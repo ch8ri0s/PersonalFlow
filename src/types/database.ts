@@ -56,6 +56,7 @@ export interface Organization {
   linkedin?: string;
   twitter?: string;
   facebook?: string;
+  user_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -94,4 +95,42 @@ export interface Settings {
   encrypted: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface EnhancementResult {
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+  confidence: number;
+}
+
+export interface Relationship {
+  id: string;
+  type: 'colleague' | 'former_colleague' | 'manager' | 'report' | 'partner' | string;
+  person: {
+    id?: string;
+    name: string;
+    job_title?: string;
+    company?: string;
+  };
+  confidence: number;
+}
+
+export interface Note {
+  id: string;
+  contact_id: string;
+  content: string;
+  created_at: string | number;
+  updated_at?: string | number;
+}
+
+export interface Reminder {
+  id: string;
+  contact_id: string;
+  title: string;
+  description?: string;
+  due_date: string;
+  completed: boolean;
+  created_at: string | number;
+  updated_at?: string | number;
 }

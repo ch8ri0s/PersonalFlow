@@ -24,6 +24,7 @@ export interface Services {
   organizationService: OrganizationService | null;
   transformersService: any | null;
   agentManager: any | null;
+  contactEnhancementService: any | null;
 }
 
 /**

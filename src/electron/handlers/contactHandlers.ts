@@ -5,35 +5,9 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Contact } from '../../types/database';
-import { ContactService, ServiceResult } from '../../types/services';
+import { ContactService, ServiceResult, ContactFilter } from '../../types/services';
 import { IPCEvents, IPCHandler } from '../../types/ipc';
-
-export const CONTACT_EVENTS = {
-  CREATE: 'contact:create',
-  UPDATE: 'contact:update',
-  DELETE: 'contact:delete',
-  GET_ALL: 'contact:getAll',
-  GET_BY_ID: 'contact:getById',
-  GET_BY_USER: 'contact:getByUser',
-  GET_BY_ORG: 'contact:getByOrg',
-  SEARCH: 'contact:search',
-  ADD_TAG: IPCEvents.CONTACT_ADD_TAG,
-  REMOVE_TAG: IPCEvents.CONTACT_REMOVE_TAG,
-  GET_TAGS: IPCEvents.CONTACT_GET_TAGS,
-  UPDATE_LAST_CONTACTED: IPCEvents.CONTACT_UPDATE_LAST_CONTACTED,
-  IMPORT: 'contact:import',
-  EXPORT: 'contact:export',
-};
-
-interface ContactFilter {
-  user_id?: string;
-  org_id?: string;
-  search?: string;
-  sort?: string;
-  order?: 'ASC' | 'DESC';
-  limit?: number;
-  offset?: number;
-}
+import { Services } from '../../types/serviceManager';
 
 interface ContactUpdateData {
   first_name?: string;
@@ -124,38 +98,51 @@ function validateAndTransformContactData(data: unknown): Partial<Contact> | null
     
     return Object.keys(result).length > 0 ? result : null;
   } catch (err) {
-    logger.error('Error in validateAndTransformContactData:', err);
+    const error = err as Error;
+    logger.error('Error in validateAndTransformContactData:', { message: error.message, stack: error.stack });
     return null;
   }
 }
 
-/*
- * Contact management IPC handlers
- *
- * Pattern: All IPC handlers for contacts are registered here. This function should be called ONCE from the main process entry (e.g., main.ts) after services are initialized. Do not register handlers for this domain anywhere else.
- */
-/**
- * Register all contact-related IPC handlers
- * @param ipcMain - The Electron IPC main instance
- * @param contactService - The contact service instance
- * @returns Array of registered event names
- */
-export function registerContactHandlers(
-  ipcMain: IpcMain,
-  contactService: ExtendedContactService
-): string[] {
-  if (!ipcMain) {
-    throw new Error('ipcMain is required');
-  }
-  if (!contactService) {
-    throw new Error('contactService is required');
-  }
+interface ContactResponse<T> {
+  success: boolean;
+  error?: string;
+  data: T;
+  total?: number;
+}
 
+export const CONTACT_EVENTS = {
+  CREATE: 'contact:create',
+  UPDATE: 'contact:update',
+  DELETE: 'contact:delete',
+  GET_ALL: 'contact:getAll',
+  GET_BY_ID: 'contact:getById',
+  GET_BY_USER: 'contact:getByUser',
+  GET_BY_ORG: 'contact:getByOrg',
+  SEARCH: 'contact:search',
+  ADD_TAG: IPCEvents.CONTACT_ADD_TAG,
+  REMOVE_TAG: IPCEvents.CONTACT_REMOVE_TAG,
+  GET_TAGS: IPCEvents.CONTACT_GET_TAGS,
+  UPDATE_TAGS: IPCEvents.CONTACT_UPDATE_TAGS,
+  UPDATE_LAST_CONTACTED: IPCEvents.CONTACT_UPDATE_LAST_CONTACTED,
+  IMPORT: 'contact:import',
+  EXPORT: 'contact:export',
+};
+
+/**
+ * Register contact-related IPC handlers
+ */
+export function registerContactHandlers(ipcMain: IpcMain, services: Services): string[] {
   const registeredEvents: string[] = [];
+  const { contactService } = services;
+
+  if (!contactService) {
+    throw new Error('Contact service is required');
+  }
 
   try {
     // Create contact
-    ipcMain.handle(CONTACT_EVENTS.CREATE, async (event, contactData) => {
+    ipcMain.handle(CONTACT_EVENTS.CREATE, async (event, contactData: Partial<Contact>) => {
       try {
         if (!contactData) {
           throw new Error('Contact data is required');
@@ -210,7 +197,7 @@ export function registerContactHandlers(
       } catch (error) {
         // Catch any other errors
         const errorMsg = error instanceof Error ? error.message : String(error);
-        logger.error('Error in update handler:', errorMsg);
+        logger.error('Error in update handler:', { message: errorMsg });
         return { success: false, error: errorMsg, data: null };
       }
     });
@@ -235,30 +222,49 @@ export function registerContactHandlers(
     registeredEvents.push(CONTACT_EVENTS.DELETE);
 
     // Get all contacts
-    ipcMain.handle(
-      CONTACT_EVENTS.GET_ALL,
-      async (event, params?: ContactFilter) => {
-        try {
-          logger.info('Fetching all contacts with params:', params || {});
-          const contacts = await contactService.getAll();
-          return contacts;
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          logger.error('Error fetching contacts:', { error: errorMessage });
-          throw new Error(`Failed to fetch contacts: ${errorMessage}`);
+    ipcMain.handle(CONTACT_EVENTS.GET_ALL, async (event, filters: unknown) => {
+      try {
+        // Validate and transform filters
+        const validatedFilters: ContactFilter = {};
+        
+        if (filters && typeof filters === 'object' && !Array.isArray(filters)) {
+          const rawFilters = filters as Record<string, unknown>;
+          
+          // Only copy known filter properties with correct types
+          if (typeof rawFilters.user_id === 'string') validatedFilters.user_id = rawFilters.user_id;
+          if (typeof rawFilters.org_id === 'string') validatedFilters.org_id = rawFilters.org_id;
+          if (typeof rawFilters.search === 'string') validatedFilters.search = rawFilters.search;
+          if (typeof rawFilters.sort === 'string') validatedFilters.sort = rawFilters.sort;
+          if (rawFilters.order === 'ASC' || rawFilters.order === 'DESC') validatedFilters.order = rawFilters.order;
+          if (typeof rawFilters.limit === 'number') validatedFilters.limit = rawFilters.limit;
+          if (typeof rawFilters.offset === 'number') validatedFilters.offset = rawFilters.offset;
         }
+
+        const contacts = await contactService.getAll(validatedFilters);
+        return {
+          success: true,
+          data: contacts,
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error getting contacts:', { error: errorMessage });
+        return {
+          success: false,
+          error: errorMessage,
+          data: [],
+        };
       }
-    );
+    });
     registeredEvents.push(CONTACT_EVENTS.GET_ALL);
 
     // Get contact by ID
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_ID, async (event, id) => {
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_ID, async (event, id: string) => {
       try {
         if (!id) {
           throw new Error('Contact ID is required');
         }
 
-        logger.info('Fetching contact by ID:', id);
+        logger.info('Fetching contact by ID:', { id });
         const contact = await contactService.getById(id);
         return contact;
       } catch (error) {
@@ -269,52 +275,67 @@ export function registerContactHandlers(
     });
     registeredEvents.push(CONTACT_EVENTS.GET_BY_ID);
 
-    // Get contacts by user ID
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_USER, async (event, userId) => {
+    // Get contacts by user
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_USER, async (event, userId: unknown) => {
       try {
-        if (!userId) {
-          throw new Error('User ID is required');
+        if (typeof userId !== 'string') {
+          throw new Error('User ID must be a string');
         }
 
-        logger.info('Fetching contacts for user:', userId);
         const contacts = await contactService.getByUser(userId);
-        return contacts;
+        return {
+          success: true,
+          data: contacts,
+        };
       } catch (error) {
-        logger.error('Error fetching contacts by user:', error);
-        throw error;
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error getting contacts by user:', { error: errorMessage });
+        return {
+          success: false,
+          error: errorMessage,
+          data: [],
+        };
       }
     });
     registeredEvents.push(CONTACT_EVENTS.GET_BY_USER);
 
-    // Get contacts by organization ID
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_ORG, async (event, orgId) => {
+    // Get contacts by organization
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_ORG, async (event, orgId: unknown) => {
       try {
-        if (!orgId) {
-          throw new Error('Organization ID is required');
+        if (typeof orgId !== 'string') {
+          throw new Error('Organization ID must be a string');
         }
 
-        logger.info('Fetching contacts for organization:', orgId);
         const contacts = await contactService.getByOrg(orgId);
-        return contacts;
+        return {
+          success: true,
+          data: contacts,
+        };
       } catch (error) {
-        logger.error('Error fetching contacts by organization:', error);
-        throw error;
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error getting contacts by organization:', { error: errorMessage });
+        return {
+          success: false,
+          error: errorMessage,
+          data: [],
+        };
       }
     });
     registeredEvents.push(CONTACT_EVENTS.GET_BY_ORG);
 
     // Search contacts
-    ipcMain.handle(CONTACT_EVENTS.SEARCH, async (event, query) => {
+    ipcMain.handle(CONTACT_EVENTS.SEARCH, async (event, query: string) => {
       try {
         if (!query) {
           throw new Error('Search query is required');
         }
 
-        logger.info('Searching contacts:', query);
+        logger.info('Searching contacts:', { query });
         const contacts = await contactService.search(query);
         return contacts;
       } catch (error) {
-        logger.error('Error searching contacts:', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error searching contacts:', { error: errorMessage });
         throw error;
       }
     });

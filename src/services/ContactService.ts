@@ -5,8 +5,9 @@ import crypto from 'crypto';
 import { app } from 'electron';
 import { logger } from '../utils/logger';
 import { Contact } from '../types/database';
-import type { ServiceResult } from '../types/services';
+import type { ServiceResult, ContactFilter, ContactService as ContactServiceType } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
+import { DatabaseService as DatabaseServiceType } from '../types/services';
 
 // Use Partial<Contact> instead of redefining ContactData
 type ContactData = Partial<Contact>;
@@ -14,8 +15,8 @@ type ContactData = Partial<Contact>;
 /**
  * ContactService – focused solely on contacts CRUD logic
  */
-export default class ContactService {
-  #db: DatabaseService;
+export default class ContactService implements ContactServiceType {
+  #db: DatabaseServiceType;
   private initialized = false;
 
   #fields = [
@@ -34,7 +35,7 @@ export default class ContactService {
     'updated_at',
   ];
 
-  constructor(db: DatabaseService) {
+  constructor(db: DatabaseServiceType) {
     if (!db) {
       throw new Error('Database service is required');
     }
@@ -205,27 +206,76 @@ export default class ContactService {
   /**
    * Get all contacts with optional filters
    */
-  async getAll(
-    filters: Record<string, any> = {},
-    limit = 100
-  ): Promise<Contact[]> {
+  async getAll(filters: ContactFilter = {}): Promise<Contact[]> {
     try {
-      let sql = `SELECT * FROM people WHERE 1=1`;
+      await this.ensureInitialized();
+
+      // Build the query
+      let sql = 'SELECT * FROM people WHERE 1=1';
       const params: any[] = [];
 
-      for (const [key, value] of Object.entries(filters)) {
-        sql += ` AND ${key} = ?`;
-        params.push(value);
+      // Add filters
+      const validColumns = await this.#getValidColumns();
+      
+      // Handle known filter fields
+      if (filters.user_id) {
+        sql += ' AND user_id = ?';
+        params.push(filters.user_id);
+      }
+      
+      if (filters.org_id) {
+        sql += ' AND org_id = ?';
+        params.push(filters.org_id);
+      }
+      
+      if (filters.search) {
+        sql += ' AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ?)';
+        const searchTerm = `%${filters.search}%`;
+        params.push(searchTerm, searchTerm, searchTerm);
       }
 
-      sql += ` ORDER BY updated_at DESC LIMIT ?`;
-      params.push(limit);
+      // Add sorting
+      if (filters.sort && validColumns.includes(filters.sort)) {
+        sql += ` ORDER BY ${filters.sort} ${filters.order || 'ASC'}`;
+      } else {
+        sql += ' ORDER BY created_at DESC';
+      }
 
-      const rows = await this.#db.dbAll(sql, params);
-      return rows.map(this.#formatContact);
-    } catch (error: any) {
-      logger.error('Error fetching contacts:', { error });
+      // Add pagination
+      if (typeof filters.limit === 'number') {
+        sql += ' LIMIT ?';
+        params.push(filters.limit);
+      } else {
+        sql += ' LIMIT 100'; // Default limit
+      }
+
+      if (typeof filters.offset === 'number') {
+        sql += ' OFFSET ?';
+        params.push(filters.offset);
+      }
+
+      // Execute query
+      const results = await this.#db.dbAll(sql, params);
+      return results as Contact[];
+
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Error in getAll:', { message: err.message, stack: err.stack });
       throw error;
+    }
+  }
+
+  /**
+   * Get valid columns for the people table
+   */
+  async #getValidColumns(): Promise<string[]> {
+    try {
+      const tableInfo = await this.#db.dbAll("PRAGMA table_info(people)");
+      return tableInfo.map(col => col.name);
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Error getting table columns:', { message: err.message, stack: err.stack });
+      return this.#fields; // Fallback to predefined fields
     }
   }
 
@@ -233,26 +283,14 @@ export default class ContactService {
    * Get contacts by user ID
    */
   async getByUser(userId: string): Promise<Contact[]> {
-    try {
-      return this.getAll({ user_id: userId });
-    } catch (error: any) {
-      logger.error(`Error getting contacts for user ${userId}:`, { error });
-      throw error;
-    }
+    return this.getAll({ user_id: userId });
   }
 
   /**
    * Get contacts by organization ID
    */
   async getByOrg(orgId: string): Promise<Contact[]> {
-    try {
-      return this.getAll({ org_id: orgId });
-    } catch (error: any) {
-      logger.error(`Error getting contacts for organization ${orgId}:`, {
-        error,
-      });
-      throw error;
-    }
+    return this.getAll({ org_id: orgId });
   }
 
   /**
@@ -583,65 +621,48 @@ export default class ContactService {
     }
   }
 
-  // Compatibility methods to match the older API
-
   /**
-   * Compatibility method: Create a contact (matches older API)
+   * Legacy compatibility methods
    */
-  async createContact(data: ContactData = {}) {
+  async createContact(data: ContactData = {}): Promise<Contact | null> {
     const result = await this.create(data);
-    return result.data;
+    return result.success ? result.data || null : null;
   }
 
-  /**
-   * Compatibility method: Get contact by ID (matches older API)
-   */
-  async getContactById(id: string) {
+  async getContactById(id: string): Promise<Contact | null> {
     return this.getById(id);
   }
 
-  /**
-   * Compatibility method: Get contacts (matches older API)
-   */
-  async getContacts(filters: Record<string, any> = {}) {
-    const contacts = await this.getAll(filters);
-    return { success: true, contacts };
+  async getContacts(filters: ContactFilter = {}): Promise<{ success: boolean; contacts: Contact[] }> {
+    try {
+      const contacts = await this.getAll(filters);
+      return { success: true, contacts };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Error in getContacts:', { message: err.message, stack: err.stack });
+      return { success: false, contacts: [] };
+    }
   }
 
-  /**
-   * Compatibility method: Get contacts by user (matches older API)
-   */
-  async getContactsByUser(userId: string) {
+  async getContactsByUser(userId: string): Promise<Contact[]> {
     return this.getByUser(userId);
   }
 
-  /**
-   * Compatibility method: Get contacts by organization (matches older API)
-   */
-  async getContactsByOrg(orgId: string) {
+  async getContactsByOrg(orgId: string): Promise<Contact[]> {
     return this.getByOrg(orgId);
   }
 
-  /**
-   * Compatibility method: Update contact (matches older API)
-   */
-  async updateContact(id: string, data: ContactData) {
+  async updateContact(id: string, data: ContactData): Promise<Contact | null> {
     const result = await this.update(id, data);
-    return result.data;
+    return result.success ? result.data || null : null;
   }
 
-  /**
-   * Compatibility method: Delete contact (matches older API)
-   */
-  async deleteContact(id: string) {
+  async deleteContact(id: string): Promise<boolean> {
     const result = await this.delete(id);
-    return result.data;
+    return result.success;
   }
 
-  /**
-   * Compatibility method: Search contacts (matches older API)
-   */
-  async searchContacts(query: string) {
+  async searchContacts(query: string): Promise<Contact[]> {
     return this.search(query);
   }
 
@@ -689,5 +710,197 @@ export default class ContactService {
       [id, tagName, new Date().toISOString()]
     );
     return id;
+  }
+
+  /**
+   * Get all tags for a contact
+   */
+  async getTags(contactId: string): Promise<string[]> {
+    return this.getContactTags(contactId);
+  }
+
+  /**
+   * Update tags for a contact
+   */
+  async updateTags(contactId: string, tags: string[]): Promise<ServiceResult<boolean>> {
+    try {
+      await this.ensureInitialized();
+
+      // Start a transaction
+      await this.#db.beginTransaction();
+
+      try {
+        // Delete existing tags
+        await this.#db.dbRun(
+          'DELETE FROM contact_tags WHERE contact_id = ?',
+          [contactId]
+        );
+
+        // Insert new tags
+        for (const tag of tags) {
+          // First ensure the tag exists in the tags table
+          await this.#db.dbRun(
+            'INSERT OR IGNORE INTO tags (name) VALUES (?)',
+            [tag]
+          );
+
+          // Get the tag ID
+          const tagRow = await this.#db.dbGet(
+            'SELECT id FROM tags WHERE name = ?',
+            [tag]
+          );
+
+          if (tagRow) {
+            // Link the tag to the contact
+            await this.#db.dbRun(
+              'INSERT INTO contact_tags (contact_id, tag_id) VALUES (?, ?)',
+              [contactId, tagRow.id]
+            );
+          }
+        }
+
+        // Commit the transaction
+        await this.#db.commitTransaction();
+
+        return {
+          success: true,
+          data: true
+        };
+      } catch (error) {
+        // Rollback on error
+        await this.#db.rollbackTransaction();
+        throw error;
+      }
+    } catch (error: any) {
+      logger.error('Error updating contact tags:', error);
+      return {
+        success: false,
+        error: error.message,
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Export contacts to a file
+   */
+  async exportContacts(filePath: string, format: string): Promise<void> {
+    try {
+      await this.ensureInitialized();
+
+      const contacts = await this.getAll();
+      
+      switch (format.toLowerCase()) {
+        case 'csv':
+          await this.exportToCSV(filePath, contacts);
+          break;
+        case 'json':
+          await this.exportToJSON(filePath, contacts);
+          break;
+        case 'vcard':
+          await this.exportToVCard(filePath, contacts);
+          break;
+        default:
+          throw new Error(`Unsupported export format: ${format}`);
+      }
+    } catch (error: any) {
+      logger.error('Error exporting contacts:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Export a single contact's details
+   */
+  async exportContactDetails(contactId: string, filePath: string, format: string): Promise<void> {
+    try {
+      await this.ensureInitialized();
+
+      const contact = await this.getById(contactId);
+      if (!contact) {
+        throw new Error(`Contact not found: ${contactId}`);
+      }
+
+      switch (format.toLowerCase()) {
+        case 'csv':
+          await this.exportToCSV(filePath, [contact]);
+          break;
+        case 'json':
+          await this.exportToJSON(filePath, [contact]);
+          break;
+        case 'vcard':
+          await this.exportToVCard(filePath, [contact]);
+          break;
+        default:
+          throw new Error(`Unsupported export format: ${format}`);
+      }
+    } catch (error: any) {
+      logger.error('Error exporting contact details:', error);
+      throw error;
+    }
+  }
+
+  // Private helper methods for export
+  private async exportToCSV(filePath: string, contacts: Contact[]): Promise<void> {
+    const fs = require('fs').promises;
+    const { stringify } = require('csv-stringify/sync');
+
+    const headers = [
+      'First Name',
+      'Last Name',
+      'Email',
+      'Phone',
+      'Company',
+      'Job Title',
+      'LinkedIn',
+      'Twitter',
+      'Website',
+      'Notes',
+      'Created At',
+      'Updated At'
+    ];
+
+    const rows = contacts.map(contact => [
+      contact.first_name,
+      contact.last_name,
+      contact.email,
+      contact.phone,
+      contact.company,
+      contact.job_title,
+      contact.linkedin,
+      contact.twitter,
+      contact.website,
+      contact.notes?.join('\n'),
+      contact.created_at,
+      contact.updated_at
+    ]);
+
+    const csvContent = stringify([headers, ...rows]);
+    await fs.writeFile(filePath, csvContent);
+  }
+
+  private async exportToJSON(filePath: string, contacts: Contact[]): Promise<void> {
+    const fs = require('fs').promises;
+    await fs.writeFile(filePath, JSON.stringify(contacts, null, 2));
+  }
+
+  private async exportToVCard(filePath: string, contacts: Contact[]): Promise<void> {
+    const fs = require('fs').promises;
+    const vCards = contacts.map(contact => {
+      return [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `FN:${contact.first_name} ${contact.last_name}`,
+        `N:${contact.last_name};${contact.first_name};;;`,
+        contact.email ? `EMAIL;TYPE=INTERNET:${contact.email}` : '',
+        contact.phone ? `TEL;TYPE=CELL:${contact.phone}` : '',
+        contact.company ? `ORG:${contact.company}` : '',
+        contact.job_title ? `TITLE:${contact.job_title}` : '',
+        contact.website ? `URL:${contact.website}` : '',
+        'END:VCARD'
+      ].filter(Boolean).join('\r\n');
+    }).join('\r\n');
+
+    await fs.writeFile(filePath, vCards);
   }
 }

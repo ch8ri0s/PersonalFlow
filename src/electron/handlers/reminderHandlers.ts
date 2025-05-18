@@ -4,7 +4,7 @@
  */
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
-import { ContactService } from '../../types/services';
+import { Services } from '../../types/serviceManager';
 
 export const REMINDER_EVENTS = {
   GET_UPCOMING: 'get-upcoming-reminders',
@@ -16,26 +16,27 @@ export const REMINDER_EVENTS = {
 interface ReminderResponse<T> {
   success: boolean;
   message?: string;
-  data?: T;
+  data: T;
 }
 
 /**
  * Register all reminder-related IPC handlers
  * @param ipcMain - The Electron IPC main instance
- * @param contactService - The contact service instance that manages reminders
+ * @param services - The services container
  * @returns Array of registered event names
  */
 export function registerReminderHandlers(
   ipcMain: IpcMain,
-  contactService: ContactService
+  services: Services
 ): string[] {
   if (!ipcMain) {
     throw new Error('ipcMain is required');
   }
-  if (!contactService) {
+  if (!services.contactService) {
     throw new Error('contactService is required');
   }
 
+  const contactService = services.contactService;
   const registeredEvents: string[] = [];
 
   try {
@@ -57,7 +58,7 @@ export function registerReminderHandlers(
           };
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error fetching upcoming reminders:', error);
+          logger.error('Error fetching upcoming reminders:', { error: error.message });
           return {
             success: false,
             message: `Failed to fetch upcoming reminders: ${error.message}`,
@@ -91,7 +92,7 @@ export function registerReminderHandlers(
           };
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error fetching reminder by ID:', error);
+          logger.error('Error fetching reminder by ID:', { error: error.message });
           return {
             success: false,
             message: `Failed to fetch reminder: ${error.message}`,
@@ -124,7 +125,7 @@ export function registerReminderHandlers(
           };
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error fetching reminders by contact ID:', error);
+          logger.error('Error fetching reminders by contact ID:', { error: error.message });
           return {
             success: false,
             message: `Failed to fetch reminders: ${error.message}`,
@@ -176,24 +177,9 @@ export function registerReminderHandlers(
     registeredEvents.push(REMINDER_EVENTS.SAVE);
 
     return registeredEvents;
-  } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    logger.error('Error setting up reminder handlers:', error);
-
-    // Clean up any registered handlers
-    for (const eventName of registeredEvents) {
-      try {
-        ipcMain.removeHandler(eventName);
-        logger.info(`Removed handler for event: ${eventName}`);
-      } catch (cleanupErr) {
-        const cleanupError =
-          cleanupErr instanceof Error
-            ? cleanupErr
-            : new Error(String(cleanupErr));
-        logger.error(`Error removing handler for ${eventName}:`, cleanupError);
-      }
-    }
-
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Error registering reminder handlers:', { error: errorMessage });
     throw error;
   }
 }

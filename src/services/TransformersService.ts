@@ -9,8 +9,32 @@ import { TransformersOptions } from '../types/serviceManager';
 import { logger } from '../utils/logger';
 
 // Define module types - these will be assigned during dynamic import
-let pipeline: any = null;
-let env: any = null;
+interface PretrainedOptions {
+  quantized?: boolean;
+  progress_callback?: (progress: any) => void;
+  config?: any;
+  cache_dir?: string;
+  local_files_only?: boolean;
+  revision?: string;
+  model_file_name?: string;
+}
+
+type PipelineType = 'text-generation' | 'feature-extraction' | 'text-classification';
+type AllTasks = {
+  'text-generation': any;
+  'feature-extraction': any;
+  'text-classification': any;
+};
+
+interface TransformersModule {
+  pipeline: (task: string, ...args: any[]) => Promise<any>;
+  env: {
+    cacheDir: string;
+    [key: string]: any;
+  };
+}
+
+let transformers: TransformersModule | null = null;
 
 // Define generation options type
 interface GenerationOptions {
@@ -27,48 +51,28 @@ interface Model {
   description: string;
 }
 
-class TransformersService implements TransformersServiceInterface {
+export class TransformersService implements TransformersServiceInterface {
   public initialized: boolean;
   public modelId: string;
-  public pipeline: any;
-  public availableModels: Model[];
   private cacheDir: string;
   private useLocalModels: boolean;
+  private model: any = null;
 
   constructor(options?: TransformersOptions) {
     this.initialized = false;
     this.modelId = options?.modelName || 'Xenova/distilgpt2'; // Use provided model or default
-    this.pipeline = null;
     this.cacheDir = options?.cacheDir || './ai-models-cache';
     this.useLocalModels = options?.useLocalModels || false;
-
-    this.availableModels = [
-      {
-        id: 'Xenova/distilgpt2',
-        name: 'DistilGPT2 (Small)',
-        description: 'Lightweight text generation model',
-      },
-      {
-        id: 'Xenova/all-MiniLM-L6-v2',
-        name: 'MiniLM (Embeddings)',
-        description: 'Optimized for text embeddings and similarity',
-      },
-      {
-        id: 'Xenova/bert-base-uncased',
-        name: 'BERT Base',
-        description: 'General purpose language understanding',
-      },
-    ];
   }
 
   /**
    * Initialize the transformers module and model
    */
-  public async initialize(): Promise<boolean> {
+  public async initialize(): Promise<void> {
     try {
       if (!this.useLocalModels) {
         logger.info('Local models disabled, skipping initialization');
-        return false;
+        return;
       }
 
       await this.initializeModule();
@@ -76,28 +80,30 @@ class TransformersService implements TransformersServiceInterface {
         `TransformersService initialized with model: ${this.modelId}`
       );
       this.initialized = true;
-      return true;
     } catch (error) {
       logger.error('Failed to initialize TransformersService:', { error });
-      return false;
+      throw error;
     }
   }
 
   /**
    * Dynamically import the transformers module
    */
-  public async initializeModule(): Promise<boolean> {
+  private async initializeModule(): Promise<void> {
     try {
+      // Use dynamic import to handle ESM module
       const module = await import('@xenova/transformers');
-      pipeline = module.pipeline;
-      env = module.env;
+      transformers = {
+        pipeline: module.pipeline,
+        env: module.env,
+      };
 
       // Configure cache directory from options
-      env.cacheDir = this.cacheDir;
+      transformers.env.cacheDir = this.cacheDir;
+      logger.info('Transformers module initialized with cache directory:', this.cacheDir);
 
       // Load the default model
       await this.loadModel(this.modelId);
-      return true;
     } catch (error) {
       logger.error('Error importing @xenova/transformers:', { error });
       throw error;
@@ -107,18 +113,20 @@ class TransformersService implements TransformersServiceInterface {
   /**
    * Load a specific model
    * @param modelId - The model identifier
-   * @returns Success status
    */
-  public async loadModel(modelId: string): Promise<boolean> {
+  private async loadModel(modelId: string): Promise<void> {
     try {
-      if (!pipeline) {
+      if (!transformers) {
         throw new Error('Transformers module not initialized');
       }
 
-      this.pipeline = await pipeline('text-generation', modelId);
+      const options: PretrainedOptions = {
+        cache_dir: this.cacheDir,
+      };
+
+      this.model = await transformers.pipeline('text-generation', modelId, options);
       this.modelId = modelId;
       logger.info(`Model ${modelId} loaded successfully`);
-      return true;
     } catch (error) {
       logger.error(`Error loading model ${modelId}:`, { error });
       throw error;
@@ -131,14 +139,12 @@ class TransformersService implements TransformersServiceInterface {
    * @param options - Generation options
    * @returns Generated text
    */
-  public async generate(
+  public async generateText(
     prompt: string,
     options: GenerationOptions = {}
   ): Promise<string> {
     try {
-      if (!this.pipeline) {
-        throw new Error('Model not loaded');
-      }
+      await this.ensureModelLoaded();
 
       const defaultOptions: GenerationOptions = {
         max_new_tokens: 50,
@@ -147,7 +153,7 @@ class TransformersService implements TransformersServiceInterface {
       };
 
       const mergedOptions = { ...defaultOptions, ...options };
-      const result = await this.pipeline(prompt, mergedOptions);
+      const result = await this.model(prompt, mergedOptions);
 
       return result[0].generated_text;
     } catch (error) {
@@ -157,44 +163,47 @@ class TransformersService implements TransformersServiceInterface {
   }
 
   /**
-   * Get list of available models
-   * @returns List of available models
-   */
-  public getAvailableModels(): Model[] {
-    return this.availableModels;
-  }
-
-  /**
-   * Change the current model
-   * @param modelId - The model identifier
-   * @returns Success status
-   */
-  public async changeModel(modelId: string): Promise<boolean> {
-    try {
-      await this.loadModel(modelId);
-      return true;
-    } catch (error) {
-      logger.error(`Failed to change model to ${modelId}:`, { error });
-      return false;
-    }
-  }
-
-  /**
    * Clear the model cache
    * @returns Success status
    */
-  public async clearModelCache(): Promise<boolean> {
+  public async clearCache(): Promise<boolean> {
     try {
-      if (!env) {
+      if (!transformers) {
         throw new Error('Transformers module not initialized');
       }
 
       // Implementation depends on the library's cache handling
       logger.info('Model cache cleared');
+      this.model = null;
       return true;
     } catch (error) {
       logger.error('Error clearing model cache:', { error });
       return false;
+    }
+  }
+
+  /**
+   * Ensure the model is loaded before use
+   */
+  public async ensureModelLoaded(): Promise<void> {
+    if (!this.model) {
+      try {
+        logger.info('Loading AI model...');
+        if (!transformers) {
+          await this.initializeModule();
+          if (!transformers) {
+            throw new Error('Failed to initialize transformers module');
+          }
+        }
+        const options: PretrainedOptions = {
+          cache_dir: this.cacheDir,
+        };
+        this.model = await transformers.pipeline('text-generation', this.modelId, options);
+        logger.info('AI model loaded successfully');
+      } catch (error) {
+        logger.error('Error loading AI model:', { error });
+        throw new Error('Failed to load AI model');
+      }
     }
   }
 }

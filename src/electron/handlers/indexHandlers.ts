@@ -14,6 +14,7 @@ import { registerReportingHandlers } from './reportingHandlers';
 import { registerReminderHandlers } from './reminderHandlers';
 import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
+import { registerAIHandlers } from './aiHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -64,53 +65,71 @@ export async function registerAllHandlers(
       },
       {
         name: 'user',
-        register: () => registerUserHandlers(ipcMain, services.userService),
+        register: () => services.userService && registerUserHandlers(ipcMain, services),
         requires: ['userService'],
       },
       {
         name: 'organization',
-        register: () =>
-          registerOrganizationHandlers(ipcMain, services.organizationService),
+        register: () => services.organizationService && 
+          registerOrganizationHandlers(ipcMain, services),
         requires: ['organizationService'],
       },
       {
         name: 'contact',
-        register: () =>
-          registerContactHandlers(ipcMain, services.contactService),
+        register: () => {
+          if (!services.contactService) {
+            logger.error('Contact service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering contact handlers with service', { 
+            contactServiceAvailable: !!services.contactService 
+          });
+          const handlers = registerContactHandlers(ipcMain, services);
+          logger.info('Contact handlers registered', { handlers });
+          return handlers;
+        },
         requires: ['contactService', 'userService', 'organizationService'],
       },
       {
         name: 'reminder',
-        register: () =>
-          registerReminderHandlers(ipcMain, services.contactService),
+        register: () => services.contactService &&
+          registerReminderHandlers(ipcMain, services),
         requires: ['contactService'],
       },
       {
         name: 'note',
-        register: () => registerNoteHandlers(ipcMain, services.contactService),
+        register: () => services.contactService && 
+          registerNoteHandlers(ipcMain, services),
         requires: ['contactService'],
       },
       {
         name: 'export',
-        register: () =>
-          registerExportHandlers(ipcMain, services.contactService, mainWindow),
+        register: () => services.contactService &&
+          registerExportHandlers(ipcMain, services, mainWindow),
         requires: ['contactService'],
       },
       {
         name: 'sync',
-        register: () => registerSyncHandlers(ipcMain, services.syncService),
+        register: () => services.syncService && 
+          registerSyncHandlers(ipcMain, services),
         requires: ['syncService'],
       },
       {
         name: 'reporting',
-        register: () =>
-          registerReportingHandlers(ipcMain, services.reportingService),
+        register: () => services.reportingService &&
+          registerReportingHandlers(ipcMain, services),
         requires: ['reportingService'],
       },
       {
         name: 'migration',
         register: () => registerMigrationHandlers(ipcMain, services),
         requires: ['db'],
+      },
+      {
+        name: 'ai',
+        register: () => services.aiService && services.transformersService &&
+          registerAIHandlers(ipcMain, services),
+        requires: ['aiService', 'transformersService'],
       },
     ];
 

@@ -4,7 +4,7 @@
  */
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
-import { ContactService } from '../../types/services';
+import { Services } from '../../types/serviceManager';
 
 export const NOTE_EVENTS = {
   GET_BY_CONTACT_ID: 'get-notes-by-contact-id',
@@ -14,26 +14,27 @@ export const NOTE_EVENTS = {
 interface NoteResponse<T> {
   success: boolean;
   message?: string;
-  data?: T;
+  data: T;
 }
 
 /**
  * Register all note-related IPC handlers
  * @param ipcMain - The Electron IPC main instance
- * @param contactService - The contact service instance that manages notes
+ * @param services - The services container
  * @returns Array of registered event names
  */
 export function registerNoteHandlers(
   ipcMain: IpcMain,
-  contactService: ContactService
+  services: Services
 ): string[] {
   if (!ipcMain) {
     throw new Error('ipcMain is required');
   }
-  if (!contactService) {
+  if (!services.contactService) {
     throw new Error('contactService is required');
   }
 
+  const contactService = services.contactService;
   const registeredEvents: string[] = [];
 
   try {
@@ -59,7 +60,7 @@ export function registerNoteHandlers(
           };
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error fetching notes by contact ID:', error);
+          logger.error('Error fetching notes by contact ID:', { error: error.message });
           return {
             success: false,
             message: `Failed to fetch notes: ${error.message}`,
@@ -70,37 +71,33 @@ export function registerNoteHandlers(
     );
     registeredEvents.push(NOTE_EVENTS.GET_BY_CONTACT_ID);
 
-    // Save note (create or update)
+    // Save note
     ipcMain.handle(
       NOTE_EVENTS.SAVE,
       async (
         event: IpcMainInvokeEvent,
-        noteData: Record<string, any>
+        noteData: any
       ): Promise<NoteResponse<any>> => {
         try {
           if (!noteData) {
             throw new Error('Note data is required');
           }
 
-          const isUpdate = !!noteData.id;
-          logger.info(`${isUpdate ? 'Updating' : 'Creating'} note:`, noteData);
+          logger.info('Saving note:', { noteId: noteData.id });
 
-          // For now, return a successful response with dummy data
+          // For now, return a success response
           // This would call contactService.saveNote(noteData) if implemented
           return {
             success: true,
-            data: {
-              id: noteData.id || 'new-note-id',
-              ...noteData,
-              updated_at: new Date().toISOString(),
-            },
+            data: noteData,
           };
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error saving note:', error);
+          logger.error('Error saving note:', { error: error.message });
           return {
             success: false,
             message: `Failed to save note: ${error.message}`,
+            data: null,
           };
         }
       }
@@ -108,24 +105,9 @@ export function registerNoteHandlers(
     registeredEvents.push(NOTE_EVENTS.SAVE);
 
     return registeredEvents;
-  } catch (err) {
-    const error = err instanceof Error ? err : new Error(String(err));
-    logger.error('Error setting up note handlers:', error);
-
-    // Clean up any registered handlers
-    for (const eventName of registeredEvents) {
-      try {
-        ipcMain.removeHandler(eventName);
-        logger.info(`Removed handler for event: ${eventName}`);
-      } catch (cleanupErr) {
-        const cleanupError =
-          cleanupErr instanceof Error
-            ? cleanupErr
-            : new Error(String(cleanupErr));
-        logger.error(`Error removing handler for ${eventName}:`, cleanupError);
-      }
-    }
-
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Error registering note handlers:', { error: errorMessage });
     throw error;
   }
 }

@@ -126,14 +126,14 @@ export default class DatabaseService implements DatabaseServiceInterface {
   /**
    * Initialization entry point
    */
-  async initialize(): Promise<boolean> {
+  async initialize(): Promise<void> {
     if (this.initialized) {
-      return true;
+      return;
     }
 
     if (this.connectionState !== 'disconnected') {
       logger.warn('DatabaseService is already connected');
-      return false;
+      return;
     }
 
     this.connectionState = 'connecting';
@@ -156,7 +156,6 @@ export default class DatabaseService implements DatabaseServiceInterface {
       this.connectionState = 'connected';
       this.schemaInitialized = true;
       logger.info('DatabaseService initialized successfully.');
-      return true;
     } catch (error: any) {
       this.connectionState = 'error';
       this.lastError = error;
@@ -347,14 +346,14 @@ export default class DatabaseService implements DatabaseServiceInterface {
   /**
    * Execute a SQL statement that modifies data
    */
-  async dbRun<T = any>(sql: string, params: any[] = []): Promise<{ changes: number; lastInsertRowid?: number }> {
+  async dbRun(sql: string, params: any[] = []): Promise<{ changes: number; lastID: number }> {
     this._ensureConnected();
     try {
       const stmt = this.db!.prepare(sql);
       const result = stmt.run(...params);
       return {
         changes: result.changes,
-        lastInsertRowid: Number(result.lastInsertRowid)
+        lastID: Number(result.lastInsertRowid)
       };
     } catch (error) {
       this.lastError = error as Error;
@@ -370,11 +369,11 @@ export default class DatabaseService implements DatabaseServiceInterface {
   /**
    * Execute a SQL query that returns multiple rows
    */
-  async dbAll<T = any>(sql: string, params: any[] = []): Promise<T[]> {
+  async dbAll(sql: string, params: any[] = []): Promise<any[]> {
     this._ensureConnected();
     try {
       const stmt = this.db!.prepare(sql);
-      return stmt.all(...params) as T[];
+      return stmt.all(...params);
     } catch (error) {
       this.lastError = error as Error;
       logger.error('Error executing SQL query:', { 
@@ -389,29 +388,32 @@ export default class DatabaseService implements DatabaseServiceInterface {
   /**
    * Execute a SQL query that returns a single row
    */
-  async dbGet<T = any>(sql: string, params: any[] = []): Promise<T | undefined> {
+  async dbGet(sql: string, params: any[] = []): Promise<any> {
     this._ensureConnected();
     try {
       const stmt = this.db!.prepare(sql);
-      const result = stmt.get(...params);
-      return result as T | undefined;
+      return stmt.get(...params);
     } catch (error: any) {
       this.lastError = error;
-      logger.error('Error executing SQL query:', { sql, params, error });
+      logger.error('Error executing SQL query:', { 
+        sql, 
+        params, 
+        error: error instanceof Error ? error.message : String(error)
+      });
       throw error;
     }
   }
 
   /**
-   * Prepare a SQL statement
+   * Execute a SQL statement directly
    */
-  prepare<T extends Record<string, any>>(sql: string): sqlite3.Statement<T> {
+  async dbExec(sql: string): Promise<void> {
     this._ensureConnected();
     try {
-      return this.db!.prepare(sql);
+      this.db!.exec(sql);
     } catch (error) {
       this.lastError = error as Error;
-      logger.error('Error preparing SQL statement:', { 
+      logger.error('Error executing SQL statement:', { 
         sql, 
         error: error instanceof Error ? error.message : String(error)
       });
@@ -419,19 +421,152 @@ export default class DatabaseService implements DatabaseServiceInterface {
     }
   }
 
-  beginTransaction(): void {
-    if (!this.db) throw new Error('Database not connected');
-    this.db.exec('BEGIN TRANSACTION');
+  /**
+   * Start a transaction
+   */
+  async beginTransaction(): Promise<void> {
+    this._ensureConnected();
+    await this.dbExec('BEGIN TRANSACTION');
   }
 
-  commitTransaction(): void {
-    if (!this.db) throw new Error('Database not connected');
-    this.db.exec('COMMIT');
+  /**
+   * Commit a transaction
+   */
+  async commitTransaction(): Promise<void> {
+    this._ensureConnected();
+    await this.dbExec('COMMIT');
   }
 
-  rollbackTransaction(): void {
-    if (!this.db) throw new Error('Database not connected');
-    this.db.exec('ROLLBACK');
+  /**
+   * Rollback a transaction
+   */
+  async rollbackTransaction(): Promise<void> {
+    this._ensureConnected();
+    await this.dbExec('ROLLBACK');
+  }
+
+  /**
+   * Backup the database to a file
+   */
+  async backup(targetPath: string): Promise<void> {
+    this._ensureConnected();
+    try {
+      await this.db!.backup(targetPath);
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error backing up database:', { 
+        targetPath, 
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Restore the database from a file
+   */
+  async restore(sourcePath: string): Promise<void> {
+    if (!this.db) {
+      throw new Error('Database not connected');
+    }
+
+    try {
+      // Close current connection
+      this.db.close();
+      
+      // Copy backup file to current database file
+      fs.copyFileSync(sourcePath, this.dbPath!);
+      
+      // Reconnect
+      await this._connect();
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error restoring database:', { 
+        sourcePath, 
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Vacuum the database
+   */
+  async vacuum(): Promise<void> {
+    this._ensureConnected();
+    await this.dbExec('VACUUM');
+  }
+
+  /**
+   * Get information about a table
+   */
+  async getTableInfo(tableName: string): Promise<any[]> {
+    return this.dbAll('PRAGMA table_info(?)', [tableName]);
+  }
+
+  /**
+   * Get all table names
+   */
+  async getTableNames(): Promise<string[]> {
+    const result = await this.dbAll(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    );
+    return result.map(row => row.name);
+  }
+
+  /**
+   * Get all indexes for a table
+   */
+  async getIndexes(tableName: string): Promise<any[]> {
+    return this.dbAll('PRAGMA index_list(?)', [tableName]);
+  }
+
+  /**
+   * Create an index
+   */
+  async createIndex(tableName: string, columnName: string, unique = false): Promise<void> {
+    const indexName = `idx_${tableName}_${columnName}`;
+    const sql = `CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS ${indexName} ON ${tableName}(${columnName})`;
+    await this.dbExec(sql);
+  }
+
+  /**
+   * Drop an index
+   */
+  async dropIndex(indexName: string): Promise<void> {
+    await this.dbExec(`DROP INDEX IF EXISTS ${indexName}`);
+  }
+
+  /**
+   * Get database version
+   */
+  async getVersion(): Promise<string> {
+    const result = await this.dbGet('PRAGMA user_version');
+    return result.user_version.toString();
+  }
+
+  /**
+   * Run migrations
+   */
+  async migrate(targetVersion?: string): Promise<void> {
+    if (!this.migrator) {
+      throw new Error('Migrator not initialized');
+    }
+
+    try {
+      if (targetVersion) {
+        await this.migrator.up({ to: targetVersion });
+      } else {
+        await this.migrator.up();
+      }
+    } catch (error) {
+      this.lastError = error as Error;
+      logger.error('Error running migrations:', { 
+        targetVersion,
+        error: error instanceof Error ? error.message : String(error)
+      });
+      throw error;
+    }
   }
 
   // ──────────────────────
@@ -443,7 +578,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
     const placeholders = keys.map(() => '?').join(', ');
     const sql = `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`;
     const result = await this.dbRun(sql, Object.values(data));
-    return result.lastInsertRowid?.toString() || '';
+    return result.lastID?.toString() || '';
   }
 
   async update(table: string, id: string, data: Record<string, any>): Promise<boolean> {

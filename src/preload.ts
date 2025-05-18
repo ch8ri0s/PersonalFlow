@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Contact } from './types/database';
 import type { ServiceResult } from './types/services';
+import type { EnhancementResult, Relationship } from './types/database';
 
 // --- Patch console methods to forward logs to main process ---
 const _console = { ...console };
@@ -41,8 +42,14 @@ const logQueue: Array<{level: string, args: any[]}> = [];
   };
 });
 
-// --- Preload script loaded check ---
-// Logger path for debug: src/utils/logger.ts
+// --- Register additional emergency handlers for critical functions ---
+ipcRenderer.on('app-ready', () => {
+  console.log('[PRELOAD] App ready event received');
+  ipcReady = true;
+  
+  // Register a direct fallback handler for contacts
+  ipcRenderer.send('register-fallbacks');
+});
 let logger: any = null;
 try {
   // Dynamically require logger if possible (works in Electron context)
@@ -74,9 +81,23 @@ interface ElectronAPI {
 
   // Notes
   createNote: (noteData: any) => Promise<any>;
+  getNotesByContactId: (contactId: string) => Promise<any[]>;
 
-  // AI Model
+  // Reminders
+  getRemindersByContactId: (contactId: string) => Promise<any[]>;
+
+  // AI Model & Enhancement
   clearModelCache: () => Promise<void>;
+  enhanceContact: (contactId: string) => Promise<{
+    success: boolean;
+    data?: {
+      contact: Contact;
+      changes: EnhancementResult[];
+      relationships: Relationship[];
+      rawOutput: string;
+    };
+    message?: string;
+  }>;
 
   // Sync
   startSync: () => Promise<void>;
@@ -94,7 +115,23 @@ const api: ElectronAPI = {
   log: (level, message, meta) => ipcRenderer.invoke('log', level, message, meta),
 
   // Contact management
-  getContacts: () => ipcRenderer.invoke('contact:getAll'),
+  getContacts: () => {
+    try {
+      console.log('[PRELOAD] Invoking contact:getAll');
+      return ipcRenderer.invoke('contact:getAll')
+        .catch(err => {
+          console.error('[PRELOAD] Error invoking contact:getAll:', err);
+          // Try using the alternative API if available
+          if (ipcRenderer.invoke('contacts:getAll')) {
+            return ipcRenderer.invoke('contacts:getAll');
+          }
+          throw err;
+        });
+    } catch (err) {
+      console.error('[PRELOAD] Critical error in getContacts:', err);
+      throw err;
+    }
+  },
   getContactById: (id: string) => ipcRenderer.invoke('contact:getById', id),
   createContact: (contactData: Partial<Contact>) => ipcRenderer.invoke('contact:create', contactData),
   updateContact: (id: string, contactData: Partial<Contact>) => {
@@ -123,9 +160,27 @@ const api: ElectronAPI = {
 
   // Notes
   createNote: (noteData: any) => ipcRenderer.invoke('save-note', noteData),
+  getNotesByContactId: (contactId: string) => ipcRenderer.invoke('get-notes-by-contact', contactId),
 
-  // AI Model
+  // Reminders
+  getRemindersByContactId: (contactId: string) => ipcRenderer.invoke('get-reminders-by-contact', contactId),
+
+  // AI Model & Enhancement
   clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
+  enhanceContact: (contactId: string) => {
+    try {
+      console.log('[PRELOAD] Invoking enhance-contact with ID:', contactId);
+      return ipcRenderer.invoke('enhance-contact', contactId)
+        .catch(err => {
+          console.error('[PRELOAD] Error invoking enhance-contact:', err);
+          console.error('[PRELOAD] Stack trace:', err.stack);
+          throw err;
+        });
+    } catch (err) {
+      console.error('[PRELOAD] Critical error in enhanceContact:', err);
+      throw err;
+    }
+  },
 
   // Sync
   startSync: () => ipcRenderer.invoke('start-sync'),

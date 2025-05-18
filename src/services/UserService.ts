@@ -17,6 +17,8 @@ interface SettingsService {
 interface DatabaseService {
   dbRun(query: string, params?: any[]): Promise<any>;
   dbAll(query: string, params?: any[]): Promise<any[]>;
+  dbGet(query: string, params?: any[]): Promise<any | null>;
+  dbExec(query: string): Promise<void>;
 }
 
 interface UserProfile {
@@ -34,7 +36,7 @@ interface UserProfile {
 /**
  * Service for user profile management and onboarding
  */
-class UserService {
+export default class UserService {
   private db: DatabaseService;
   private settingsService: SettingsService;
   private userProfilePath: string;
@@ -72,26 +74,15 @@ class UserService {
    * Initialize the user service
    */
   async initialize(): Promise<void> {
+    if (this.initialized) return;
+    
     try {
-      // Create the table if it doesn't exist
-      await this.initializeTable();
-      logger.info('User service table initialized');
-
-      // Load settings to determine if we should write to file
-      const settings = await this.settingsService.getAll();
-      this.shouldWriteToFile = settings.legacy_compatibility === true;
-      logger.info('User service get settings');
-
-      // Load the user profile
-      await this.loadUserProfile();
-
+      await this.ensureUserTable();
       this.initialized = true;
       logger.info('User service initialized successfully');
-    } catch (error: any) {
-      logger.error('Failed to initialize user service:', {
-        message: error.message,
-        stack: error.stack,
-      });
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to initialize user service:', { message: err.message });
       throw error;
     }
   }
@@ -544,18 +535,30 @@ class UserService {
    * @returns Shutdown success status
    */
   async shutdown(): Promise<void> {
-    try {
-      // Release any resources
-      this.userProfileCache = null;
-      this.userProfileCacheExpiry = null;
-      this.currentUser = null;
-      this.initialized = false;
+    this.initialized = false;
+    logger.info('User service shut down');
+  }
 
-      logger.info('UserService shut down successfully');
-    } catch (error) {
-      logger.error('Error during UserService shutdown:', { error });
-    }
+  private async ensureUserTable(): Promise<void> {
+    const sql = `CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE,
+      first_name TEXT,
+      last_name TEXT,
+      profile_picture TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`;
+
+    await this.db.dbExec(sql);
+
+    const onboardingSql = `CREATE TABLE IF NOT EXISTS onboarding (
+      user_id TEXT PRIMARY KEY,
+      step INTEGER NOT NULL DEFAULT 0,
+      completed INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )`;
+
+    await this.db.dbExec(onboardingSql);
   }
 }
-
-export default UserService;

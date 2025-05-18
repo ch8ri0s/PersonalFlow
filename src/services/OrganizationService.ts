@@ -1,323 +1,200 @@
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
-import { DatabaseService } from '../types/services';
+import { DatabaseService, OrganizationService as OrganizationServiceType, ServiceResult } from '../types/services';
+import { Organization } from '../types/database';
 
-interface Organization {
-  id: string;
-  name: string;
-  domain: string | null;
-  description: string;
-  industry: string;
-  size: string;
-  location: string;
-  logo: string;
-  website: string;
-  linkedin: string;
-  twitter: string;
-  facebook: string;
-  created_at: string;
-  updated_at: string;
-}
-
-interface OrganizationData {
-  id?: string;
-  name?: string;
-  domain?: string | null;
-  description?: string;
-  industry?: string;
-  size?: string;
-  location?: string;
-  logo?: string;
-  website?: string;
-  linkedin?: string;
-  twitter?: string;
-  facebook?: string;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-class OrganizationService {
+export default class OrganizationService implements OrganizationServiceType {
   private db: DatabaseService;
-  private initialized: boolean;
-  private tableName: string;
+  private initialized = false;
 
-  /**
-   * Create a new OrganizationService instance
-   * @param databaseService - The database service
-   */
-  constructor(databaseService: DatabaseService) {
-    this.db = databaseService;
-    this.initialized = false;
-    this.tableName = 'organizations';
+  constructor(db: DatabaseService) {
+    this.db = db;
   }
 
-  /**
-   * Initialize the organization service
-   * @returns Initialization success status
-   */
-  async initialize(): Promise<boolean> {
-    if (this.initialized) return true;
-
+  async initialize(): Promise<void> {
+    if (this.initialized) return;
+    
     try {
-      // Create organizations table if it doesn't exist
-      await this.db.dbRun(`
-        CREATE TABLE IF NOT EXISTS ${this.tableName} (
-          id TEXT PRIMARY KEY,
-          name TEXT NOT NULL,
-          domain TEXT UNIQUE,
-          description TEXT,
-          industry TEXT,
-          size TEXT,
-          location TEXT,
-          logo TEXT,
-          website TEXT,
-          linkedin TEXT,
-          twitter TEXT,
-          facebook TEXT,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )
-      `);
-
+      await this.ensureOrganizationTable();
       this.initialized = true;
-      logger.info('OrganizationService initialized successfully');
-      return true;
+      logger.info('Organization service initialized successfully');
     } catch (error) {
-      logger.error('Error initializing OrganizationService:', { error });
-      return false;
+      const err = error as Error;
+      logger.error('Failed to initialize organization service:', { message: err.message });
+      throw error;
     }
   }
 
-  /**
-   * Shutdown the organization service
-   * @returns Shutdown success status
-   */
-  async shutdown(): Promise<boolean> {
-    try {
-      // Release any resources held by the service
-      this.initialized = false;
-
-      // Log the successful shutdown
-      logger.info('OrganizationService shut down successfully');
-      return true;
-    } catch (error) {
-      logger.error('Error shutting down OrganizationService:', { error });
-      return false;
-    }
+  async shutdown(): Promise<void> {
+    this.initialized = false;
+    logger.info('Organization service shut down');
   }
 
-  /**
-   * Create a new organization
-   * @param organizationData - Organization data to create
-   * @returns Created organization
-   */
-  async createOrganization(
-    organizationData: OrganizationData
-  ): Promise<Organization> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const organization: Organization = {
-      id: organizationData.id || uuidv4(),
-      name: organizationData.name || '',
-      domain: organizationData.domain || null,
-      description: organizationData.description || '',
-      industry: organizationData.industry || '',
-      size: organizationData.size || '',
-      location: organizationData.location || '',
-      logo: organizationData.logo || '',
-      website: organizationData.website || '',
-      linkedin: organizationData.linkedin || '',
-      twitter: organizationData.twitter || '',
-      facebook: organizationData.facebook || '',
-      created_at: organizationData.createdAt || new Date().toISOString(),
-      updated_at: organizationData.updatedAt || new Date().toISOString(),
-    };
-
-    const keys = Object.keys(organization);
-    const placeholders = keys.map(() => '?').join(', ');
-    const values = keys.map((key) => organization[key as keyof Organization]);
-
-    const sql = `INSERT INTO ${this.tableName} (${keys.join(
-      ', '
-    )}) VALUES (${placeholders})`;
-
-    await this.db.dbRun(sql, values);
-
-    return organization;
-  }
-
-  /**
-   * Get an organization by ID
-   * @param id - Organization ID
-   * @returns Organization data or null if not found
-   */
-  async getOrganization(id: string): Promise<Organization | null> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const sql = `SELECT * FROM ${this.tableName} WHERE id = ?`;
-
-    try {
-      const organization = await this.db.dbGet(sql, [id]);
-      return organization || null;
-    } catch (error) {
-      logger.error(`Error getting organization ${id}:`, { error });
-      return null;
-    }
-  }
-
-  /**
-   * Get an organization by domain
-   * @param domain - Organization domain
-   * @returns Organization data or null if not found
-   */
-  async getOrganizationByDomain(domain: string): Promise<Organization | null> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const sql = `SELECT * FROM ${this.tableName} WHERE domain = ?`;
-
-    try {
-      const organization = await this.db.dbGet(sql, [domain]);
-      return organization || null;
-    } catch (error) {
-      logger.error(`Error getting organization by domain ${domain}:`, {
-        error,
-      });
-      return null;
-    }
-  }
-
-  /**
-   * Get all organizations (to match interface definition)
-   * @returns Array of organizations
-   */
   async getAll(): Promise<Organization[]> {
-    return this.getAllOrganizations();
-  }
-
-  /**
-   * Get all organizations
-   * @returns Array of organizations
-   */
-  async getAllOrganizations(): Promise<Organization[]> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const sql = `SELECT * FROM ${this.tableName} ORDER BY name ASC`;
-
     try {
-      const organizations = await this.db.dbAll(sql);
-      return organizations || [];
+      const sql = 'SELECT * FROM organizations ORDER BY name';
+      return await this.db.dbAll(sql);
     } catch (error) {
-      logger.error('Error getting all organizations:', { error });
-      return [];
+      const err = error as Error;
+      logger.error('Failed to get all organizations:', { message: err.message });
+      throw error;
     }
   }
 
-  /**
-   * Update an organization
-   * @param id - Organization ID
-   * @param organizationData - Updated organization data
-   * @returns Updated organization or null if failed
-   */
-  async updateOrganization(
-    id: string,
-    organizationData: OrganizationData
-  ): Promise<Organization | null> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
+  async getById(id: string): Promise<Organization | null> {
     try {
-      // Get current organization
-      const currentOrganization = await this.getOrganization(id);
+      const sql = 'SELECT * FROM organizations WHERE id = ?';
+      const org = await this.db.dbGet(sql, [id]);
+      return org || null;
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get organization by ID:', { message: err.message });
+      throw error;
+    }
+  }
 
-      if (!currentOrganization) {
-        throw new Error(`Organization with ID ${id} not found`);
-      }
+  async getByUser(userId: string): Promise<Organization[]> {
+    try {
+      const sql = `
+        SELECT o.* FROM organizations o
+        INNER JOIN user_organizations uo ON o.id = uo.organization_id
+        WHERE uo.user_id = ?
+        ORDER BY o.name
+      `;
+      return await this.db.dbAll(sql, [userId]);
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get organizations by user:', { message: err.message });
+      throw error;
+    }
+  }
 
-      // Merge with updates
-      const organization = {
-        ...currentOrganization,
-        ...organizationData,
-        id, // Ensure ID doesn't change
-        updated_at: new Date().toISOString(),
+  async create(orgData: Partial<Organization>): Promise<ServiceResult<Organization>> {
+    try {
+      const id = orgData.id || uuidv4();
+      const now = new Date().toISOString();
+      
+      const org: Organization = {
+        id,
+        name: orgData.name || '',
+        domain: orgData.domain || null,
+        description: orgData.description || '',
+        industry: orgData.industry || '',
+        size: orgData.size || '',
+        location: orgData.location || '',
+        logo: orgData.logo || '',
+        website: orgData.website || '',
+        linkedin: orgData.linkedin || '',
+        twitter: orgData.twitter || '',
+        facebook: orgData.facebook || '',
+        created_at: now,
+        updated_at: now
       };
 
-      // Prepare SQL
-      const keys = Object.keys(organization).filter((key) => key !== 'id');
-      const setClause = keys.map((key) => `${key} = ?`).join(', ');
-      const values = keys.map((key) => organization[key as keyof Organization]);
-      values.push(id); // Add ID for WHERE clause
+      const sql = `INSERT INTO organizations (
+        id, name, domain, description, industry, size, location, logo,
+        website, linkedin, twitter, facebook, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-      const sql = `UPDATE ${this.tableName} SET ${setClause} WHERE id = ?`;
-
-      await this.db.dbRun(sql, values);
-
-      return organization;
-    } catch (error) {
-      logger.error(`Error updating organization ${id}:`, { error });
-      return null;
-    }
-  }
-
-  /**
-   * Delete an organization
-   * @param id - Organization ID
-   * @returns Success status
-   */
-  async deleteOrganization(id: string): Promise<boolean> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    try {
-      const sql = `DELETE FROM ${this.tableName} WHERE id = ?`;
-      await this.db.dbRun(sql, [id]);
-      return true;
-    } catch (error) {
-      logger.error(`Error deleting organization ${id}:`, { error });
-      return false;
-    }
-  }
-
-  /**
-   * Search organizations by name or domain
-   * @param query - Search query
-   * @returns Array of matching organizations
-   */
-  async searchOrganizations(query: string): Promise<Organization[]> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const searchTerm = `%${query}%`;
-
-    const sql = `
-      SELECT * FROM ${this.tableName} 
-      WHERE name LIKE ? OR domain LIKE ? OR industry LIKE ? OR location LIKE ?
-      ORDER BY name ASC
-    `;
-
-    try {
-      const organizations = await this.db.dbAll(sql, [
-        searchTerm,
-        searchTerm,
-        searchTerm,
-        searchTerm,
+      await this.db.dbRun(sql, [
+        org.id, org.name, org.domain, org.description, org.industry,
+        org.size, org.location, org.logo, org.website, org.linkedin,
+        org.twitter, org.facebook, org.created_at, org.updated_at
       ]);
-      return organizations || [];
+
+      return { success: true, data: org };
     } catch (error) {
-      logger.error(`Error searching organizations for "${query}":`, { error });
-      return [];
+      const err = error as Error;
+      logger.error('Failed to create organization:', { message: err.message });
+      return { success: false, error: err.message };
     }
+  }
+
+  async update(id: string, orgData: Partial<Organization>): Promise<ServiceResult<Organization>> {
+    try {
+      const org = await this.getById(id);
+      if (!org) {
+        return { success: false, error: 'Organization not found' };
+      }
+
+      const updates = {
+        ...orgData,
+        updated_at: new Date().toISOString()
+      };
+
+      const fields = Object.keys(updates);
+      const values = Object.values(updates);
+
+      const sql = `UPDATE organizations SET ${fields.map(f => `${f} = ?`).join(', ')} WHERE id = ?`;
+      await this.db.dbRun(sql, [...values, id]);
+
+      const updatedOrg = await this.getById(id);
+      return { success: true, data: updatedOrg! };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to update organization:', { message: err.message });
+      return { success: false, error: err.message };
+    }
+  }
+
+  async delete(id: string): Promise<ServiceResult<boolean>> {
+    try {
+      const sql = 'DELETE FROM organizations WHERE id = ?';
+      const result = await this.db.dbRun(sql, [id]);
+      return { success: true, data: result.changes > 0 };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to delete organization:', { message: err.message });
+      return { success: false, error: err.message };
+    }
+  }
+
+  async search(query: string): Promise<Organization[]> {
+    try {
+      const sql = `
+        SELECT * FROM organizations 
+        WHERE name LIKE ? OR description LIKE ? OR industry LIKE ?
+        ORDER BY name
+      `;
+      const searchTerm = `%${query}%`;
+      return await this.db.dbAll(sql, [searchTerm, searchTerm, searchTerm]);
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to search organizations:', { message: err.message });
+      throw error;
+    }
+  }
+
+  private async ensureOrganizationTable(): Promise<void> {
+    const sql = `CREATE TABLE IF NOT EXISTS organizations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      domain TEXT UNIQUE,
+      description TEXT,
+      industry TEXT,
+      size TEXT,
+      location TEXT,
+      logo TEXT,
+      website TEXT,
+      linkedin TEXT,
+      twitter TEXT,
+      facebook TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`;
+
+    await this.db.dbExec(sql);
+
+    const userOrgSql = `CREATE TABLE IF NOT EXISTS user_organizations (
+      user_id TEXT NOT NULL,
+      organization_id TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, organization_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
+    )`;
+
+    await this.db.dbExec(userOrgSql);
   }
 }
-
-export default OrganizationService;

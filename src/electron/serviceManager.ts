@@ -19,6 +19,7 @@ import PaymentService from '../services/PaymentService';
 import ReportingService from '../services/ReportingService';
 import TransformersService from '../services/TransformersService';
 import AgentManager from '../services/agents/AgentManager';
+import { ContactEnhancementService } from '../services/ContactEnhancementService';
 
 // Global references to service instances
 let db: DatabaseService | null = null;
@@ -33,6 +34,7 @@ let userService: UserService | null = null;
 let organizationService: OrganizationService | null = null;
 let transformersService: TransformersService | null = null;
 let agentManager: AgentManager | null = null;
+let contactEnhancementService: ContactEnhancementService | null = null;
 
 // Progress helper for initialization
 const progress = (percent: number, message: string) =>
@@ -42,19 +44,23 @@ const progress = (percent: number, message: string) =>
  * Initialize all services required by the application
  */
 export async function initializeServices(): Promise<boolean> {
+  const userDataPath = app.getPath('userData');
+  
   try {
     // 0) Ensure database consistency (.db to .sqlite migration if needed)
     progress(5, 'Checking database consistency');
     const dbConsistent = await ensureDatabaseConsistency();
     if (!dbConsistent) {
-      logger.warn('Database consistency check failed, proceeding with caution');
+      throw new Error('Database consistency check failed');
     }
 
     // 1) Database - now using async getInstance
     progress(10, 'Initializing database');
     try {
       db = await DatabaseService.getInstance();
-      const userDataPath = app.getPath('userData');
+      if (!db) {
+        throw new Error('Failed to get database instance');
+      }
       
       // Always use database.sqlite going forward
       db.setDatabasePaths(
@@ -63,33 +69,45 @@ export async function initializeServices(): Promise<boolean> {
       );
       
       await db.initialize();
-    } catch (dbError: any) {
-      logger.error('Database initialization failed:', { 
-        message: dbError.message || String(dbError)
-      });
-      throw new Error(`Database initialization failed: ${dbError.message || String(dbError)}`);
-    }
-
-    // Verify database connection before proceeding
-    if (!db.isConnected()) {
-      throw new Error('Database failed to connect after initialization');
+      
+      // Verify database connection
+      if (!db.isConnected()) {
+        throw new Error('Database failed to connect after initialization');
+      }
+      
+      logger.info('Database initialized and connected successfully');
+    } catch (dbError) {
+      const errorMessage = dbError instanceof Error ? dbError.message : String(dbError);
+      logger.error('Database initialization failed:', { error: errorMessage });
+      throw new Error(`Database initialization failed: ${errorMessage}`);
     }
 
     // 2) Settings
     progress(20, 'Initializing settings service');
     try {
+      if (!db) throw new Error('Database not initialized');
       settingsService = new SettingsService(db);
       await settingsService.initialize();
+      if (!settingsService) {
+        throw new Error('Settings service failed to initialize');
+      }
+      logger.info('Settings service initialized');
     } catch (error) {
-      logger.error('Settings service initialization failed:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Settings service initialization failed:', { error: errorMessage });
       throw error;
     }
 
     // 3) User
     progress(30, 'Initializing user service');
     try {
+      if (!db || !settingsService) throw new Error('Required services not initialized');
       userService = new UserService(db, settingsService);
       await userService.initialize();
+      if (!userService) {
+        throw new Error('User service failed to initialize');
+      }
+      logger.info('User service initialized');
     } catch (error) {
       logger.error('User service initialization failed:', error);
       throw error;
@@ -98,8 +116,13 @@ export async function initializeServices(): Promise<boolean> {
     // 4) Organization
     progress(40, 'Initializing organization service');
     try {
+      if (!db) throw new Error('Database not initialized');
       organizationService = new OrganizationService(db);
       await organizationService.initialize();
+      if (!organizationService) {
+        throw new Error('Organization service failed to initialize');
+      }
+      logger.info('Organization service initialized');
     } catch (error) {
       logger.error('Organization service initialization failed:', error);
       throw error;
@@ -108,65 +131,157 @@ export async function initializeServices(): Promise<boolean> {
     // 5) Contact
     progress(50, 'Initializing contact service');
     try {
+      if (!db) throw new Error('Database not initialized');
       contactService = new ContactService(db);
       await contactService.initialize();
+      if (!contactService) {
+        throw new Error('Contact service failed to initialize');
+      }
+      logger.info('Contact service initialized');
     } catch (error) {
       logger.error('Contact service initialization failed:', error);
       throw error;
     }
 
-    // 6) AI
-    progress(60, 'Initializing AI service');
-    aiService = new AIService(settingsService);
-    await aiService.initialize();
+    // Verify core services are ready before continuing
+    const coreServices = {
+      db,
+      settingsService,
+      userService,
+      organizationService,
+      contactService
+    };
 
-    // 7) Transformers (optional)
-    const useLocal = (await settingsService.get('ai.useLocalModels')) || false;
-    if (useLocal) {
-      progress(65, 'Initializing transformers service');
-      transformersService = new TransformersService({
-        cacheDir: join(userDataPath, 'models'),
-        useLocalModels: useLocal,
-        modelName:
-          (await settingsService.get('ai.localModelName')) ||
-          'Xenova/all-MiniLM-L6-v2',
-      });
-      await transformersService.initialize();
+    const missingCoreServices = Object.entries(coreServices)
+      .filter(([_, service]) => !service)
+      .map(([name]) => name);
+
+    if (missingCoreServices.length > 0) {
+      throw new Error(`Core services not initialized: ${missingCoreServices.join(', ')}`);
     }
 
-    // 8) Sync
-    progress(75, 'Initializing sync service');
-    syncService = new SyncService(db, settingsService);
-    await syncService.initialize();
+    // Continue with optional services...
+    // 6) AI
+    progress(60, 'Initializing AI service');
+    try {
+      if (!settingsService || !transformersService) throw new Error('Required services not initialized');
+      aiService = new AIService(settingsService, transformersService);
+      await aiService.initialize();
+      logger.info('AI service initialized');
+    } catch (error) {
+      const err = error as Error;
+      logger.warn('AI service initialization failed, continuing without AI:', { message: err.message, stack: err.stack });
+    }
 
-    // 9) LinkedIn
-    progress(85, 'Initializing LinkedIn service');
-    linkedInService = new LinkedInService(settingsService, contactService);
-    await linkedInService.initialize();
+    // 7) Transformers (optional)
+    const useLocal = settingsService && (await settingsService.get('ai.useLocalModels')) || false;
+    if (useLocal) {
+      progress(65, 'Initializing transformers service');
+      try {
+        transformersService = new TransformersService({
+          cacheDir: join(userDataPath, 'models'),
+          useLocalModels: useLocal,
+          modelName:
+            (settingsService && await settingsService.get('ai.localModelName')) ||
+            'Xenova/distilgpt2',
+        });
+        await transformersService.initialize();
+        logger.info('Transformers service initialized');
+      } catch (error) {
+        const err = error as Error;
+        logger.warn('Transformers service initialization failed, continuing without local models:', { message: err.message, stack: err.stack });
+      }
+    }
 
-    // 10) Payment
-    progress(90, 'Initializing payment service');
-    paymentService = new PaymentService(settingsService);
-    await paymentService.initialize();
+    // Initialize remaining services...
+    const remainingServices = [
+      {
+        name: 'Sync',
+        progress: 75,
+        init: async () => {
+          if (!db || !settingsService) throw new Error('Required services not initialized');
+          syncService = new SyncService(db, settingsService);
+          await syncService.initialize();
+        }
+      },
+      {
+        name: 'LinkedIn',
+        progress: 85,
+        init: async () => {
+          if (!settingsService || !contactService) throw new Error('Required services not initialized');
+          linkedInService = new LinkedInService(settingsService, contactService);
+          await linkedInService.initialize();
+        }
+      },
+      {
+        name: 'Payment',
+        progress: 90,
+        init: async () => {
+          if (!settingsService) throw new Error('Settings service not initialized');
+          paymentService = new PaymentService(settingsService);
+          await paymentService.initialize();
+        }
+      },
+      {
+        name: 'Reporting',
+        progress: 95,
+        init: async () => {
+          if (!db || !contactService) throw new Error('Required services not initialized');
+          reportingService = new ReportingService(db as DatabaseServiceType, contactService);
+          await reportingService.initialize();
+        }
+      }
+    ];
 
-    // 11) Reporting
-    progress(95, 'Initializing reporting service');
-    reportingService = new ReportingService(db, contactService);
-    await reportingService.initialize();
+    for (const service of remainingServices) {
+      progress(service.progress, `Initializing ${service.name} service`);
+      try {
+        await service.init();
+        logger.info(`${service.name} service initialized`);
+      } catch (error) {
+        const err = error as Error;
+        logger.warn(`${service.name} service initialization failed, continuing:`, { message: err.message, stack: err.stack });
+      }
+    }
 
-    // 12) Agent Manager
+    // Initialize agent manager last since it depends on other services
     progress(98, 'Initializing agent manager');
-    agentManager = new AgentManager(getServices());
-    await agentManager.initialize();
+    try {
+      const services = getServices();
+      agentManager = new AgentManager(services);
+      await agentManager.initialize();
+      logger.info('Agent manager initialized');
+    } catch (error) {
+      const err = error as Error;
+      logger.warn('Agent manager initialization failed, continuing:', { message: err.message, stack: err.stack });
+    }
+
+    // Initialize contact enhancement service if dependencies are available
+    if (aiService && linkedInService && contactService) {
+      try {
+        contactEnhancementService = new ContactEnhancementService(
+          aiService as AIService,
+          linkedInService,
+          contactService
+        );
+        await contactEnhancementService.initialize();
+        progress(99, 'Contact enhancement service initialized');
+        logger.info('Contact enhancement service initialized successfully');
+      } catch (error) {
+        const err = error as Error;
+        logger.warn('Contact enhancement service initialization failed, continuing:', { message: err.message, stack: err.stack });
+      }
+    } else {
+      logger.warn('Skipping contact enhancement service due to missing dependencies');
+    }
 
     progress(100, 'All services initialized');
     logger.info('All services initialized successfully');
     return true;
   } catch (error) {
-    logger.error('Service initialization failed:', error);
-    showErrorDialog('Service Initialization Error', 
-      'Failed to initialize application services. Please restart the application.');
-    return false;
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Service initialization failed:', { error: errorMessage });
+    throw error; // Let the main process handle the error
   }
 }
 
@@ -228,6 +343,41 @@ export function getServices(): Services {
     userService,
     organizationService,
     transformersService,
-    agentManager
+    agentManager,
+    contactEnhancementService
   };
+}
+
+export class ServiceManager {
+  private services: Services = {};
+
+  async initialize() {
+    try {
+      // Initialize TransformersService first
+      const transformersService = new TransformersService({
+        modelName: 'Xenova/distilgpt2',
+        cacheDir: './ai-models-cache',
+        useLocalModels: true
+      });
+      await transformersService.initialize();
+      this.services.transformersService = transformersService;
+
+      // Initialize other services
+      this.services.settingsService = new SettingsService();
+      this.services.databaseService = new DatabaseService();
+      this.services.userService = new UserService(this.services.databaseService);
+      this.services.contactService = new ContactService(this.services.databaseService);
+      this.services.organizationService = new OrganizationService(this.services.databaseService);
+      this.services.aiService = new AIService(this.services.settingsService, transformersService);
+      
+      // ... rest of service initialization ...
+
+      return this.services;
+    } catch (error) {
+      logger.error('Error initializing services:', error);
+      throw error;
+    }
+  }
+
+  // ... rest of the class ...
 }

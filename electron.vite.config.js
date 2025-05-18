@@ -15,13 +15,12 @@ export default defineConfig({
           chunkFileNames: '[name]-[hash].cjs',
           inlineDynamicImports: false,
         },
-        // IMPORTANT: This list must be manually maintained.
-        // When adding new native modules or Node.js built-in modules to the project,
-        // make sure to add them to this list of externals to prevent bundling issues.
         external: [
           'electron',
           'better-sqlite3', // Native module
           'fsevents',
+          'onnxruntime-node', // ONNX Runtime native module
+          '@xenova/transformers', // Transformers.js and its dependencies
           // Node.js built-in modules
           'path',
           'url',
@@ -46,11 +45,23 @@ export default defineConfig({
           /node:/, // Any Node.js internal modules
           /^electron(\/.+)?$/, // Electron and its modules
           /\.(node|dll)$/i, // Native modules
+          /onnxruntime_binding\.node$/, // ONNX Runtime native bindings
         ],
+        plugins: [
+          {
+            name: 'configure-onnx-runtime',
+            resolveId(source) {
+              if (source.includes('onnxruntime_binding.node')) {
+                return { id: source, external: true };
+              }
+              return null;
+            }
+          }
+        ]
       },
       outDir: 'dist-electron/main',
-      sourcemap: process.env.NODE_ENV !== 'production',
-      minify: process.env.NODE_ENV === 'production',
+      sourcemap: true,
+      minify: false,
     },
   },
   preload: {
@@ -68,12 +79,10 @@ export default defineConfig({
           format: 'cjs',
           entryFileNames: 'preload.cjs',
         },
-        // IMPORTANT: This list must be manually maintained.
-        // When adding new native modules or Node.js built-in modules to the project,
-        // make sure to add them to this list of externals to prevent bundling issues.
-        // This should be kept in sync with the main process externals list above.
         external: [
           'electron',
+          'onnxruntime-node', // ONNX Runtime native module
+          '@xenova/transformers', // Transformers.js and its dependencies
           // Node.js built-in modules
           'path',
           'url',
@@ -98,11 +107,23 @@ export default defineConfig({
           /node:/, // Any Node.js internal modules
           /^electron(\/.+)?$/, // Electron and its modules
           /\.(node|dll)$/i, // Native modules
+          /onnxruntime_binding\.node$/, // ONNX Runtime native bindings
         ],
+        plugins: [
+          {
+            name: 'configure-onnx-runtime',
+            resolveId(source) {
+              if (source.includes('onnxruntime_binding.node')) {
+                return { id: source, external: true };
+              }
+              return null;
+            }
+          }
+        ]
       },
       outDir: 'dist-electron/preload',
-      sourcemap: false,
-      minify: process.env.NODE_ENV === 'production',
+      sourcemap: true,
+      minify: false,
     },
   },
   renderer: {
@@ -115,7 +136,7 @@ export default defineConfig({
     build: {
       outDir: resolve(__dirname, 'dist'),
       emptyOutDir: true,
-      sourcemap: process.env.NODE_ENV !== 'production',
+      sourcemap: true,
       base: './',
     },
     resolve: {
@@ -126,18 +147,19 @@ export default defineConfig({
     },
     server: {
       port: 3003,
-      // Allow fallback to an available port if the default port is occupied
       strictPort: false,
       host: true,
-      // Add CORS settings to allow Electron to connect
       cors: true,
-      // Make sure the server is open to Electron
       origin: 'http://localhost:3003',
-      // Force the server to respond to all requests
       middlewareMode: false,
     },
     optimizeDeps: {
-      exclude: ['electron', 'better-sqlite3'],
+      exclude: [
+        'electron',
+        'better-sqlite3',
+        'onnxruntime-node',
+        '@xenova/transformers'
+      ],
       include: ['@radix-ui/react-avatar', '@radix-ui/react-slot', 'clsx', 'tailwind-merge'],
     },
     css: {

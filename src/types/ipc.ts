@@ -86,49 +86,94 @@ export interface IPCHandler {
 }
 
 // IPC Events
-export enum IPCEvents {
+export const IPCEvents = {
   // Contact events
-  CONTACT_GET_ALL = 'contact:getAll',
-  CONTACT_GET_BY_ID = 'contact:getById',
-  CONTACT_CREATE = 'contact:create',
-  CONTACT_UPDATE = 'contact:update',
-  CONTACT_DELETE = 'contact:delete',
-  CONTACT_SEARCH = 'contact:search',
-  CONTACT_ADD_TAG = 'contact:addTag',
-  CONTACT_REMOVE_TAG = 'contact:removeTag',
-  CONTACT_GET_TAGS = 'contact:getTags',
-  CONTACT_UPDATE_LAST_CONTACTED = 'contact:updateLastContacted',
+  CONTACT_ADD_TAG: 'contact:addTag',
+  CONTACT_REMOVE_TAG: 'contact:removeTag',
+  CONTACT_GET_TAGS: 'contact:getTags',
+  CONTACT_UPDATE_TAGS: 'contact:updateTags',
+  CONTACT_UPDATE_LAST_CONTACTED: 'contact:updateLastContacted',
+  CONTACT_UPDATE: 'contact:update',
+  CONTACT_CREATE: 'contact:create',
+  CONTACT_DELETE: 'contact:delete',
+  CONTACT_GET_ALL: 'contact:getAll',
+  CONTACT_GET_BY_ID: 'contact:getById',
+  CONTACT_GET_BY_USER: 'contact:getByUser',
+  CONTACT_GET_BY_ORG: 'contact:getByOrg',
+  CONTACT_SEARCH: 'contact:search',
+  CONTACT_IMPORT: 'contact:import',
 
   // Organization events
-  ORG_GET_ALL = 'organization:getAll',
-  ORG_GET_BY_ID = 'organization:getById',
-  ORG_CREATE = 'organization:create',
-  ORG_UPDATE = 'organization:update',
-  ORG_DELETE = 'organization:delete',
-  ORG_SEARCH = 'organization:search',
+  ORG_CREATE: 'organization:create',
+  ORG_UPDATE: 'organization:update',
+  ORG_DELETE: 'organization:delete',
+  ORG_GET_ALL: 'organization:getAll',
+  ORG_GET_BY_ID: 'organization:getById',
+  ORG_GET_BY_USER: 'organization:getByUser',
+  ORG_SEARCH: 'organization:search',
 
   // User events
-  USER_GET_CURRENT = 'user:getCurrent',
-  USER_UPDATE = 'user:update',
-
-  // Settings events
-  SETTINGS_GET_ALL = 'settings:getAll',
-  SETTINGS_GET = 'settings:get',
-  SETTINGS_SET = 'settings:set',
-  SETTINGS_DELETE = 'settings:delete',
-
-  // Sync events
-  SYNC_START = 'sync:start',
-  SYNC_STATUS = 'sync:status',
-
-  // AI events
-  AI_GENERATE_OUTREACH = 'ai:generateOutreach',
-  AI_SUMMARIZE_NOTES = 'ai:summarizeNotes',
+  USER_LOGIN: 'user:login',
+  USER_LOGOUT: 'user:logout',
+  USER_REGISTER: 'user:register',
+  USER_UPDATE: 'user:update',
+  USER_DELETE: 'user:delete',
+  USER_GET_CURRENT: 'user:getCurrent',
+  USER_GET_BY_ID: 'user:getById',
 
   // System events
-  SYSTEM_NOTIFICATION = 'system:notification',
-  ERROR = 'error',
-}
+  SYSTEM_READY: 'system:ready',
+  SYSTEM_ERROR: 'system:error',
+  SYSTEM_SHUTDOWN: 'system:shutdown',
+  SYSTEM_UPDATE: 'system:update',
+  SYSTEM_BACKUP: 'system:backup',
+  SYSTEM_RESTORE: 'system:restore',
+
+  // Settings events
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SET: 'settings:set',
+  SETTINGS_RESET: 'settings:reset',
+
+  // Sync events
+  SYNC_START: 'sync:start',
+  SYNC_STOP: 'sync:stop',
+  SYNC_STATUS: 'sync:status',
+  SYNC_ERROR: 'sync:error',
+
+  // Export events
+  EXPORT_CONTACTS: 'export:contacts',
+  EXPORT_ORGANIZATIONS: 'export:organizations',
+  EXPORT_ALL: 'export:all',
+
+  // Import events
+  IMPORT_CONTACTS: 'import:contacts',
+  IMPORT_ORGANIZATIONS: 'import:organizations',
+  IMPORT_ALL: 'import:all',
+
+  // Reminder events
+  REMINDER_CREATE: 'reminder:create',
+  REMINDER_UPDATE: 'reminder:update',
+  REMINDER_DELETE: 'reminder:delete',
+  REMINDER_GET_ALL: 'reminder:getAll',
+  REMINDER_GET_BY_ID: 'reminder:getById',
+  REMINDER_GET_BY_CONTACT: 'reminder:getByContact',
+
+  // Note events
+  NOTE_CREATE: 'note:create',
+  NOTE_UPDATE: 'note:update',
+  NOTE_DELETE: 'note:delete',
+  NOTE_GET_ALL: 'note:getAll',
+  NOTE_GET_BY_ID: 'note:getById',
+  NOTE_GET_BY_CONTACT: 'note:getByContact',
+
+  // Migration events
+  MIGRATION_START: 'migration:start',
+  MIGRATION_COMPLETE: 'migration:complete',
+  MIGRATION_ERROR: 'migration:error',
+  MIGRATION_STATUS: 'migration:status',
+} as const;
+
+export type IPCEventType = typeof IPCEvents[keyof typeof IPCEvents];
 
 // IPC Request types
 export interface ContactRequest {

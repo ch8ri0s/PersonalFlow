@@ -1,6 +1,11 @@
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/database';
 import type { SettingsService } from '../types/services';
+import fs from 'fs';
+import yaml from 'js-yaml';
+import type { ContactEnrichmentConfig, CompanyTrackingConfig } from '../types/yaml-config';
+import { TransformersService } from './TransformersService';
+import { EnhancementResult, Relationship } from '../types/database';
 
 // Define the response types to avoid any
 interface MistralResponse {
@@ -86,8 +91,12 @@ export default class AIService {
     openai: string;
     anthropic: string;
   };
+  private contactEnrichmentConfig: ContactEnrichmentConfig | null = null;
+  private companyTrackingConfig: CompanyTrackingConfig | null = null;
+  private transformersService: TransformersService;
+  private initialized = false;
 
-  constructor(settingsService: SettingsService) {
+  constructor(settingsService: SettingsService, transformersService: TransformersService) {
     this.settingsService = settingsService;
     this.mistralClient = null;
     this.apiKeys = {
@@ -102,6 +111,8 @@ export default class AIService {
       anthropic: 'claude-3-haiku-20240307',
     };
 
+    this.transformersService = transformersService;
+
     // Initialize the service
     this.initialize();
   }
@@ -110,34 +121,32 @@ export default class AIService {
    * Initialize the AI service
    */
   async initialize(): Promise<void> {
+    if (this.initialized) return;
+    
     try {
-      // Load settings (flattened)
-      const settings = await this.settingsService.getAll();
-
-      // Check if AI is enabled
-      if (!settings.aiEnabled) {
-        logger.info('AI features are disabled');
-        return;
-      }
-
-      // Get AI model
-      const aiModel = settings.aiModel || 'local';
-
-      // Load API keys
-      if (aiModel === 'mistral' && settings.mistralApiKey) {
-        this.apiKeys.mistral = settings.mistralApiKey;
-        if (this.apiKeys.mistral) {
-          this.mistralClient = new MistralClient(this.apiKeys.mistral);
-        }
-      } else if (aiModel === 'openai' && settings.openaiApiKey) {
-        this.apiKeys.openai = settings.openaiApiKey;
-      } else if (aiModel === 'anthropic' && settings.anthropicApiKey) {
-        this.apiKeys.anthropic = settings.anthropicApiKey;
-      }
-
-      logger.info('AI Service initialized with model:', { model: aiModel });
+      await this.transformersService.initialize();
+      this.initialized = true;
+      logger.info('AI service initialized successfully');
     } catch (error) {
-      logger.error('Error initializing AI service:', { error });
+      const err = error as Error;
+      logger.error('Failed to initialize AI service:', { message: err.message });
+      throw error;
+    }
+  }
+
+  async shutdown(): Promise<void> {
+    this.initialized = false;
+    logger.info('AI service shut down');
+  }
+
+  async clearModelCache(): Promise<void> {
+    try {
+      await this.transformersService.clearCache();
+      logger.info('AI model cache cleared');
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to clear model cache:', { message: err.message });
+      throw error;
     }
   }
 
@@ -549,5 +558,149 @@ Best regards,
 
     logger.info('Using fallback summary for contact:', { contactName });
     return summary;
+  }
+
+  /**
+   * Load YAML config for contact enrichment
+   */
+  private loadContactEnrichmentConfig(): ContactEnrichmentConfig | null {
+    try {
+      const configPath = 'agent_configs/contact_enrichment.yaml';
+      if (fs.existsSync(configPath)) {
+        const file = fs.readFileSync(configPath, 'utf8');
+        return yaml.load(file) as ContactEnrichmentConfig;
+      }
+    } catch (error) {
+      logger.error('Failed to load contact enrichment YAML config', { error });
+    }
+    return null;
+  }
+
+  /**
+   * Load YAML config for company tracking
+   */
+  private loadCompanyTrackingConfig(): CompanyTrackingConfig | null {
+    try {
+      const configPath = 'agent_configs/company_tracking.yaml';
+      if (fs.existsSync(configPath)) {
+        const file = fs.readFileSync(configPath, 'utf8');
+        return yaml.load(file) as CompanyTrackingConfig;
+      }
+    } catch (error) {
+      logger.error('Failed to load company tracking YAML config', { error });
+    }
+    return null;
+  }
+
+  /**
+   * Enrich contact using agent and YAML config
+   */
+  async enrichContactWithAgent(contact: Contact): Promise<any> {
+    try {
+      if (!this.contactEnrichmentConfig) {
+        this.contactEnrichmentConfig = this.loadContactEnrichmentConfig();
+      }
+      const config = this.contactEnrichmentConfig;
+      if (!config) throw new Error('Contact enrichment config not loaded');
+
+      // Build prompt from YAML template (placeholder logic)
+      const prompt = config.prompt_template.replace('{contact_info}', JSON.stringify(contact));
+
+      // Call LLM (placeholder: use Mistral if available)
+      const result = await this.generateWithMistral(prompt);
+      // TODO: Parse and return structured enrichment result
+      return { raw: result };
+    } catch (error) {
+      logger.error('Error in enrichContactWithAgent', { error });
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /**
+   * Track company by domain using agent and YAML config
+   */
+  async trackCompanyByDomain(email: string): Promise<any> {
+    try {
+      if (!this.companyTrackingConfig) {
+        this.companyTrackingConfig = this.loadCompanyTrackingConfig();
+      }
+      const config = this.companyTrackingConfig;
+      if (!config) throw new Error('Company tracking config not loaded');
+
+      // Extract domain from email (simple placeholder)
+      const domain = email.split('@')[1] || email;
+      const prompt = config.prompt_template.replace('{domain}', domain);
+
+      // Call LLM (placeholder: use Mistral if available)
+      const result = await this.generateWithMistral(prompt);
+      // TODO: Parse and return structured company tracking result
+      return { raw: result };
+    } catch (error) {
+      logger.error('Error in trackCompanyByDomain', { error });
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  async enhanceContact(contact: Contact): Promise<{
+    contact: Contact;
+    changes: EnhancementResult[];
+    relationships: Relationship[];
+    rawOutput: string;
+  }> {
+    try {
+      if (!this.initialized) {
+        throw new Error('AI service not initialized');
+      }
+
+      // Prepare the prompt
+      const prompt = this.buildEnhancementPrompt(contact);
+      
+      // Generate enhancement suggestions
+      const rawOutput = await this.transformersService.generateText(prompt);
+      
+      // Parse the output
+      const { enhancedContact, changes, relationships } = this.parseEnhancementOutput(rawOutput, contact);
+      
+      return {
+        contact: enhancedContact,
+        changes,
+        relationships,
+        rawOutput
+      };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to enhance contact:', { message: err.message });
+      throw error;
+    }
+  }
+
+  private buildEnhancementPrompt(contact: Contact): string {
+    // Build a prompt for the AI model to enhance the contact
+    return `Analyze and enhance the following contact information:
+Name: ${contact.first_name} ${contact.last_name}
+Email: ${contact.email || 'N/A'}
+Company: ${contact.company || 'N/A'}
+Job Title: ${contact.job_title || 'N/A'}
+Notes: ${contact.notes?.join('\n') || 'N/A'}
+
+Please suggest:
+1. Additional professional details
+2. Potential relationships or connections
+3. Follow-up opportunities
+4. Missing information to collect`;
+  }
+
+  private parseEnhancementOutput(output: string, originalContact: Contact): {
+    enhancedContact: Contact;
+    changes: EnhancementResult[];
+    relationships: Relationship[];
+  } {
+    // Parse the AI output and extract structured information
+    // This is a placeholder implementation
+    return {
+      enhancedContact: originalContact,
+      changes: [],
+      relationships: []
+    };
   }
 }

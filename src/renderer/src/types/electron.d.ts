@@ -103,6 +103,10 @@ declare global {
       updateContact: (id: string, contact: Partial<Contact>) => Promise<ContactUpdateResponse>;
       deleteContact: (id: string) => Promise<boolean>;
       
+      // Settings management
+      getSettings: () => Promise<Record<string, any>>;
+      saveSettings: (settings: Record<string, any>) => Promise<void>;
+      
       // Logging
       log: (level: string, message: string, meta?: any) => void;
       

@@ -170,6 +170,49 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
   const [columnCalculations, setColumnCalculations] = useState<Record<string, string>>({});
   
+  // Load saved preferences on mount
+  useEffect(() => {
+    const loadPreferences = async () => {
+      try {
+        const settings = await window.api.getSettings();
+        if (settings) {
+          // Load sorting preferences
+          if (settings.contactTableSort) {
+            setSortField(settings.contactTableSort.field || 'last_name');
+            setSortDirection(settings.contactTableSort.direction || 'asc');
+          }
+          // Load column calculations
+          if (settings.contactTableCalculations) {
+            setColumnCalculations(settings.contactTableCalculations);
+          }
+        }
+      } catch (error) {
+        console.error('Error loading table preferences:', error);
+      }
+    };
+    loadPreferences();
+  }, []);
+
+  // Save preferences when they change
+  useEffect(() => {
+    const savePreferences = async () => {
+      try {
+        const settings = await window.api.getSettings();
+        await window.api.saveSettings({
+          ...settings,
+          contactTableSort: {
+            field: sortField,
+            direction: sortDirection
+          },
+          contactTableCalculations: columnCalculations
+        });
+      } catch (error) {
+        console.error('Error saving table preferences:', error);
+      }
+    };
+    savePreferences();
+  }, [sortField, sortDirection, columnCalculations]);
+
   // Get unique tags and companies for filters
   const uniqueTags = useMemo(() => {
     const tags = new Set<string>();

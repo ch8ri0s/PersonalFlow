@@ -111,8 +111,8 @@ interface ElectronAPI {
 // Create the exposed API object
 const api: ElectronAPI = {
   // System & Settings
-  saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
-  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
   resetDatabase: () => ipcRenderer.invoke('database:reset'),
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   log: (level, message, meta) => ipcRenderer.invoke('log', level, message, meta),

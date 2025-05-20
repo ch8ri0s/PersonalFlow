@@ -169,6 +169,8 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
   const [columnCalculations, setColumnCalculations] = useState<Record<string, string>>({});
+  const [currentPage, setCurrentPage] = useState(1);
+  const [contactsPerPage, setContactsPerPage] = useState(20); // Default value
   
   // Load saved preferences on mount
   useEffect(() => {
@@ -184,6 +186,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
           // Load column calculations
           if (settings.contactTableCalculations) {
             setColumnCalculations(settings.contactTableCalculations);
+          }
+          // Load contacts per page setting
+          if (settings.contactsPerPage) {
+            setContactsPerPage(settings.contactsPerPage);
           }
         }
       } catch (error) {
@@ -204,14 +210,20 @@ const ContactTable: React.FC<ContactTableProps> = ({
             field: sortField,
             direction: sortDirection
           },
-          contactTableCalculations: columnCalculations
+          contactTableCalculations: columnCalculations,
+          contactsPerPage
         });
       } catch (error) {
         console.error('Error saving table preferences:', error);
       }
     };
     savePreferences();
-  }, [sortField, sortDirection, columnCalculations]);
+  }, [sortField, sortDirection, columnCalculations, contactsPerPage]);
+
+  // Reset to first page when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchValue, selectedTags, selectedCompanies, contactsPerPage]);
 
   // Get unique tags and companies for filters
   const uniqueTags = useMemo(() => {
@@ -386,6 +398,19 @@ const ContactTable: React.FC<ContactTableProps> = ({
     }));
   };
 
+  // Get paginated contacts
+  const paginatedContacts = useMemo(() => {
+    const startIndex = (currentPage - 1) * contactsPerPage;
+    const endIndex = startIndex + contactsPerPage;
+    return sortedContacts.slice(startIndex, endIndex);
+  }, [sortedContacts, currentPage, contactsPerPage]);
+
+  const totalPages = Math.ceil(sortedContacts.length / contactsPerPage);
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(Math.min(Math.max(1, page), totalPages));
+  };
+
   // Render loading, error or empty states
   const renderTableContent = () => {
     if (isLoading) {
@@ -541,7 +566,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
             </tr>
           </thead>
           <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-            {sortedContacts.map((contact, idx) => (
+            {paginatedContacts.map((contact, idx) => (
               <tr 
                 key={contact.id} 
                 className={`hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors ${selectedContactIds.includes(contact.id) ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`}
@@ -860,6 +885,85 @@ const ContactTable: React.FC<ContactTableProps> = ({
     );
   };
 
+  // Add pagination controls after the table
+  const renderPagination = () => {
+    if (sortedContacts.length <= contactsPerPage) return null;
+
+    return (
+      <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-gray-700 dark:text-gray-300">
+            Showing {((currentPage - 1) * contactsPerPage) + 1} to {Math.min(currentPage * contactsPerPage, sortedContacts.length)} of {sortedContacts.length}
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="text-xs">
+                {contactsPerPage} per page
+                <ChevronDown className="ml-1 h-3 w-3" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {[10, 20, 50, 100].map(size => (
+                <DropdownMenuItem
+                  key={size}
+                  onClick={() => setContactsPerPage(size)}
+                  className="text-xs"
+                >
+                  {size} contacts
+                  {contactsPerPage === size && <Check className="h-3 w-3 ml-2" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handlePageChange(currentPage - 1)}
+            disabled={currentPage === 1}
+            className="text-xs"
+          >
+            Previous
+          </Button>
+          <div className="flex items-center gap-1">
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(page => {
+                // Show first page, last page, current page, and pages around current
+                return page === 1 || 
+                       page === totalPages || 
+                       Math.abs(page - currentPage) <= 1;
+              })
+              .map((page, index, array) => (
+                <React.Fragment key={page}>
+                  {index > 0 && array[index - 1] !== page - 1 && (
+                    <span className="text-gray-400 dark:text-gray-600">...</span>
+                  )}
+                  <Button
+                    variant={currentPage === page ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handlePageChange(page)}
+                    className="text-xs w-8 h-8 p-0"
+                  >
+                    {page}
+                  </Button>
+                </React.Fragment>
+              ))}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handlePageChange(currentPage + 1)}
+            disabled={currentPage === totalPages}
+            className="text-xs"
+          >
+            Next
+          </Button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div>
       <div className="bg-white dark:bg-gray-900 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
@@ -1006,6 +1110,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
       {/* Table content */}
       {renderTableContent()}
+      
+      {/* Pagination */}
+      {renderPagination()}
       
       {/* Selection modal */}
       {selectedContactIds.length > 0 && (

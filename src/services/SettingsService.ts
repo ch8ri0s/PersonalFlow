@@ -62,6 +62,22 @@ interface SettingsData {
   emailPassword?: string;
   databasePassword?: string;
   linkedinApiKey?: string;
+  contactTableSort: {
+    field: string;
+    direction: string;
+  };
+  contactTableCalculations: Record<string, any>;
+  aiSettings: {
+    model: string;
+    useLocalModels: boolean;
+  };
+  syncSettings: {
+    autoSync: boolean;
+    syncInterval: number;
+  };
+  linkedInSettings: {
+    useProxy: boolean;
+  };
   [key: string]: any;
 }
 
@@ -75,6 +91,26 @@ class SettingsService implements ISettingsService {
   private settingsPath: string;
   private initialized: boolean;
   private initializing: boolean;
+  private defaultSettings = {
+    theme: 'system',
+    contactTableSort: {
+      field: 'last_name',
+      direction: 'asc'
+    },
+    contactTableCalculations: {},
+    contactsPerPage: 20,
+    aiSettings: {
+      model: 'Xenova/distilgpt2',
+      useLocalModels: true
+    },
+    syncSettings: {
+      autoSync: true,
+      syncInterval: 300 // 5 minutes
+    },
+    linkedInSettings: {
+      useProxy: false
+    }
+  };
 
   constructor(db: DatabaseService | null) {
     this.db = db;
@@ -436,7 +472,7 @@ class SettingsService implements ISettingsService {
       aiModel: 'local',
       notificationsEnabled: true,
       reminderNotifications: true,
-      contactsPerPage: 50,
+      contactsPerPage: 20,
       defaultView: 'list',
       startMinimized: false,
       minimizeToTray: true,
@@ -448,7 +484,23 @@ class SettingsService implements ISettingsService {
         anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
         mistralApiKey: process.env.MISTRAL_API_KEY || '',
         linkedinApiKey: process.env.LINKEDIN_API_KEY || ''
-      })
+      }),
+      contactTableSort: {
+        field: 'last_name',
+        direction: 'asc'
+      },
+      contactTableCalculations: {},
+      aiSettings: {
+        model: 'Xenova/distilgpt2',
+        useLocalModels: true
+      },
+      syncSettings: {
+        autoSync: true,
+        syncInterval: 300 // 5 minutes
+      },
+      linkedInSettings: {
+        useProxy: false
+      }
     };
   }
 

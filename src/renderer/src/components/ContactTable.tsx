@@ -161,19 +161,24 @@ const ContactTable: React.FC<ContactTableProps> = ({
   error,
   onUpdateContact,
   onRetry,
-}) => {
+}): JSX.Element => {
   const [searchValue, setSearchValue] = useState('');
   const [sortField, setSortField] = useState<string>('last_name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [columnCalculations, setColumnCalculations] = useState<Record<string, string>>({});
   
   // Get unique tags and companies for filters
   const uniqueTags = useMemo(() => {
     const tags = new Set<string>();
     contacts.forEach(contact => {
-      contact.tags?.forEach(tag => tags.add(tag));
+      if (contact.tags) {
+        contact.tags.forEach(tag => {
+          if (tag) tags.add(tag);
+        });
+      }
     });
     return Array.from(tags).sort();
   }, [contacts]);
@@ -206,9 +211,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
         company.includes(normalizedSearch) ||
         phone.includes(normalizedSearch);
 
-      // Tag filter
+      // Tag filter - now we know tags is always an array
       const matchesTags = selectedTags.length === 0 || 
-        (contact.tags && selectedTags.every(tag => contact.tags.includes(tag)));
+        selectedTags.every(tag => contact.tags.includes(tag));
 
       // Company filter
       const matchesCompany = selectedCompanies.length === 0 ||
@@ -314,6 +319,28 @@ const ContactTable: React.FC<ContactTableProps> = ({
       window.api.log('error', `Error updating contact: ${errorMessage}`);
       throw error; // Re-throw to let EditableCell handle the error state
     }
+  };
+
+  const getCalculationValue = (columnId: string): string => {
+    const calculation = columnCalculations[columnId];
+    if (!calculation) return '';
+
+    switch (calculation) {
+      case 'countEmpty':
+        return `${sortedContacts.filter(contact => !contact[columnId as keyof Contact]).length} empty`;
+      case 'countFilled':
+        return `${sortedContacts.filter(contact => !!contact[columnId as keyof Contact]).length} filled`;
+      case 'none':
+      default:
+        return '';
+    }
+  };
+
+  const handleCalculationChange = (columnId: string, calculationType: string) => {
+    setColumnCalculations(prev => ({
+      ...prev,
+      [columnId]: calculationType
+    }));
   };
 
   // Render loading, error or empty states
@@ -562,6 +589,229 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </tr>
             ))}
           </tbody>
+          <tfoot className="bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
+            <tr>
+              <td className="py-3 px-4"></td>
+              <td className="py-3 px-4">
+                <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{sortedContacts.length} total</span>
+              </td>
+              <td className="py-3 px-4">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
+                    >
+                      {getCalculationValue('last_name') ? (
+                        <span>{getCalculationValue('last_name')}</span>
+                      ) : (
+                        <>
+                          <Plus className="h-3 w-3 mr-1" />
+                          <span>Add calculation</span>
+                        </>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('last_name', 'none')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['last_name'] === 'none' && <Check className="h-3 w-3 mr-1" />}
+                      None
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('last_name', 'countEmpty')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['last_name'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
+                      Count empty
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('last_name', 'countFilled')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['last_name'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
+                      Count filled
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+              <td className="py-3 px-4">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
+                    >
+                      {getCalculationValue('first_name') ? (
+                        <span>{getCalculationValue('first_name')}</span>
+                      ) : (
+                        <>
+                          <Plus className="h-3 w-3 mr-1" />
+                          <span>Add calculation</span>
+                        </>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('first_name', 'none')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['first_name'] === 'none' && <Check className="h-3 w-3 mr-1" />}
+                      None
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('first_name', 'countEmpty')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['first_name'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
+                      Count empty
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('first_name', 'countFilled')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['first_name'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
+                      Count filled
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+              <td className="py-3 px-4">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
+                    >
+                      {getCalculationValue('email') ? (
+                        <span>{getCalculationValue('email')}</span>
+                      ) : (
+                        <>
+                          <Plus className="h-3 w-3 mr-1" />
+                          <span>Add calculation</span>
+                        </>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('email', 'none')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['email'] === 'none' && <Check className="h-3 w-3 mr-1" />}
+                      None
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('email', 'countEmpty')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['email'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
+                      Count empty
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('email', 'countFilled')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['email'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
+                      Count filled
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+              <td className="py-3 px-4">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
+                    >
+                      {getCalculationValue('phone') ? (
+                        <span>{getCalculationValue('phone')}</span>
+                      ) : (
+                        <>
+                          <Plus className="h-3 w-3 mr-1" />
+                          <span>Add calculation</span>
+                        </>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('phone', 'none')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['phone'] === 'none' && <Check className="h-3 w-3 mr-1" />}
+                      None
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('phone', 'countEmpty')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['phone'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
+                      Count empty
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('phone', 'countFilled')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['phone'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
+                      Count filled
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+              <td className="py-3 px-4">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
+                    >
+                      {getCalculationValue('company') ? (
+                        <span>{getCalculationValue('company')}</span>
+                      ) : (
+                        <>
+                          <Plus className="h-3 w-3 mr-1" />
+                          <span>Add calculation</span>
+                        </>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40">
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('company', 'none')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['company'] === 'none' && <Check className="h-3 w-3 mr-1" />}
+                      None
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('company', 'countEmpty')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['company'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
+                      Count empty
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => handleCalculationChange('company', 'countFilled')}
+                      className="text-xs"
+                    >
+                      {columnCalculations['company'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
+                      Count filled
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     );

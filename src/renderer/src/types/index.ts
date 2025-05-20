@@ -17,7 +17,7 @@ export interface Contact {
   linkedin?: string;
   twitter?: string;
   birthday?: string | number;
-  tags?: string[];
+  tags: string[];
   notes?: string[];
   created_at: number;
   updated_at: number;

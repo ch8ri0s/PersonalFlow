@@ -39,7 +39,7 @@ export interface Contact {
   org_id?: string;
   created_at: string;
   updated_at: string;
-  tags?: string[];
+  tags: string[];
   [key: string]: any; // Allow for additional fields
 }
 

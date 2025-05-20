@@ -126,13 +126,15 @@ export default class ContactService implements ContactServiceType {
       
       logger.info(`Valid columns for people table: ${validColumns.join(', ')}`);
 
-      // Base contact object with required fields
-      const contact: ContactData = {
+      // Ensure tags is initialized as an empty array if not provided
+      const contactData = {
         id,
         first_name: data.first_name || '',
         last_name: data.last_name || '',
         created_at: now,
-        updated_at: now
+        updated_at: now,
+        tags: [],
+        ...data
       };
       
       // Add optional fields only if they exist in the schema
@@ -143,13 +145,13 @@ export default class ContactService implements ContactServiceType {
       
       for (const field of optionalFields) {
         if (validColumns.includes(field) && field in data) {
-          contact[field] = data[field] || null;
+          contactData[field] = data[field] || null;
         }
       }
 
       // Filter contact to only include valid fields that exist in the table
       const filteredContact = Object.fromEntries(
-        Object.entries(contact).filter(([key]) => validColumns.includes(key))
+        Object.entries(contactData).filter(([key]) => validColumns.includes(key))
       );
 
       const keys = Object.keys(filteredContact);
@@ -196,7 +198,7 @@ export default class ContactService implements ContactServiceType {
       const row = await this.#db.dbGet(`SELECT * FROM people WHERE id = ?`, [
         id,
       ]);
-      return row ? this.#formatContact(row) : null;
+      return row ? this.#mapRowToContact(row) : null;
     } catch (error: any) {
       logger.error(`Error getting contact by ID ${id}:`, { error });
       throw error;
@@ -206,57 +208,42 @@ export default class ContactService implements ContactServiceType {
   /**
    * Get all contacts with optional filters
    */
-  async getAll(filters: ContactFilter = {}): Promise<Contact[]> {
+  async getAll(filters?: ContactFilter): Promise<Contact[]> {
     try {
       await this.ensureInitialized();
 
-      // Build the query
       let sql = 'SELECT * FROM people WHERE 1=1';
       const params: any[] = [];
-
-      // Add filters
-      const validColumns = await this.#getValidColumns();
       
       // Handle known filter fields
-      if (filters.user_id) {
+      if (filters?.user_id) {
         sql += ' AND user_id = ?';
         params.push(filters.user_id);
       }
       
-      if (filters.org_id) {
+      if (filters?.org_id) {
         sql += ' AND org_id = ?';
         params.push(filters.org_id);
       }
       
-      if (filters.search) {
+      if (filters?.search) {
         sql += ' AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ?)';
         const searchTerm = `%${filters.search}%`;
         params.push(searchTerm, searchTerm, searchTerm);
       }
 
       // Add sorting
-      if (filters.sort && validColumns.includes(filters.sort)) {
-        sql += ` ORDER BY ${filters.sort} ${filters.order || 'ASC'}`;
+      const validColumns = await this.#getValidColumns();
+      if (filters?.sort && validColumns.includes(filters.sort)) {
+        const order = filters.order || 'ASC';
+        sql += ` ORDER BY ${filters.sort} ${order}`;
       } else {
-        sql += ' ORDER BY created_at DESC';
-      }
-
-      // Add pagination
-      if (typeof filters.limit === 'number') {
-        sql += ' LIMIT ?';
-        params.push(filters.limit);
-      } else {
-        sql += ' LIMIT 100'; // Default limit
-      }
-
-      if (typeof filters.offset === 'number') {
-        sql += ' OFFSET ?';
-        params.push(filters.offset);
+        sql += ' ORDER BY updated_at DESC';
       }
 
       // Execute query
       const results = await this.#db.dbAll(sql, params);
-      return results as Contact[];
+      return Promise.all(results.map(row => this.#mapRowToContact(row)));
 
     } catch (error) {
       const err = error as Error;
@@ -299,24 +286,12 @@ export default class ContactService implements ContactServiceType {
   async search(query: string): Promise<Contact[]> {
     try {
       const searchQuery = `%${query}%`;
-      const sql = `
-        SELECT * FROM people 
-        WHERE first_name LIKE ? 
-        OR last_name LIKE ? 
-        OR email LIKE ? 
-        OR company LIKE ?
-        OR job_title LIKE ?
-        ORDER BY updated_at DESC
-        LIMIT 100
-      `;
-      const rows = await this.#db.dbAll(sql, [
-        searchQuery,
-        searchQuery,
-        searchQuery,
-        searchQuery,
-        searchQuery,
-      ]);
-      return rows.map(this.#formatContact);
+      const rows = await this.#db.dbAll(
+        `SELECT * FROM people 
+         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?`,
+        [searchQuery, searchQuery, searchQuery, searchQuery]
+      );
+      return Promise.all(rows.map(row => this.#mapRowToContact(row)));
     } catch (error: any) {
       logger.error(`Error searching contacts with query "${query}":`, {
         error,
@@ -353,21 +328,32 @@ export default class ContactService implements ContactServiceType {
         };
       }
 
-      // Add updated_at if not provided
-      const data = {
+      // Get existing contact
+      const contact = await this.getById(id);
+      if (!contact) {
+        return {
+          success: false,
+          error: `Contact with ID ${id} not found`,
+          code: 404
+        };
+      }
+
+      // Ensure tags remains an array
+      const updatedData = {
         ...updates,
-        updated_at: updates.updated_at || new Date().toISOString()
+        tags: updates.tags || contact.tags || [],
+        updated_at: new Date().toISOString()
       };
 
       // Build update query
-      const fields = Object.keys(data)
-        .filter(key => data[key] !== undefined)
+      const fields = Object.keys(updatedData)
+        .filter(key => updatedData[key] !== undefined)
         .map(key => `${key} = ?`)
         .join(', ');
       
-      const values = Object.keys(data)
-        .filter(key => data[key] !== undefined)
-        .map(key => data[key]);
+      const values = Object.keys(updatedData)
+        .filter(key => updatedData[key] !== undefined)
+        .map(key => updatedData[key]);
 
       const sql = `UPDATE people SET ${fields} WHERE id = ?`;
       values.push(id);
@@ -406,8 +392,8 @@ export default class ContactService implements ContactServiceType {
       }
 
       // Get updated contact
-      const contact = await this.getById(id);
-      if (!contact) {
+      const updatedContact = await this.getById(id);
+      if (!updatedContact) {
         return {
           success: false,
           error: 'Failed to retrieve updated contact'
@@ -416,7 +402,7 @@ export default class ContactService implements ContactServiceType {
 
       return {
         success: true,
-        data: contact
+        data: updatedContact
       };
 
     } catch (err) {
@@ -669,7 +655,7 @@ export default class ContactService implements ContactServiceType {
   /**
    * Convert DB row into API-friendly format
    */
-  #formatContact(row: any): Contact {
+  async #mapRowToContact(row: any): Promise<Contact> {
     return {
       id: row.id,
       user_id: row.user_id,
@@ -687,7 +673,8 @@ export default class ContactService implements ContactServiceType {
       last_contacted: row.last_contacted,
       created_at: row.created_at,
       updated_at: row.updated_at,
-    } as Contact;
+      tags: await this.getContactTags(row.id) // Get tags for the contact
+    };
   }
 
   /**

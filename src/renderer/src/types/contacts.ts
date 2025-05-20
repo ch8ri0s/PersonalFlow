@@ -9,7 +9,7 @@ export interface Contact {
   description?: string;
   created_at: number;
   updated_at: number;
-  tags?: string[];
+  tags: string[];
 }
 
 export interface ContactUpdateResponse {

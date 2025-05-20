@@ -5,14 +5,59 @@
 import { app, IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { initializeServices } from '../serviceManager';
-import { DatabaseService, SettingsService } from '../../types/services';
+import { DatabaseService, SettingsService, ServiceResult } from '../../types/services';
 import { Services } from '../../types/serviceManager';
 import { LogLevel } from '../../types/logger';
 
+// Define our own SystemResponse type to avoid conflicts
 interface SystemResponse<T = any> {
   success: boolean;
-  data?: T;
   message?: string;
+  data?: T;
+}
+
+// Define settings data interface
+interface SettingsData {
+  theme?: string;
+  language?: string;
+  syncEnabled?: boolean;
+  syncFrequency?: string;
+  syncLastRun?: string | null;
+  aiEnabled?: boolean;
+  aiModel?: 'local' | 'openai' | 'anthropic' | 'mistral';
+  notificationsEnabled?: boolean;
+  reminderNotifications?: boolean;
+  contactsPerPage?: number;
+  defaultView?: string;
+  startMinimized?: boolean;
+  minimizeToTray?: boolean;
+  devMode?: boolean;
+  verboseLogging?: boolean;
+  openaiApiKey?: string;
+  anthropicApiKey?: string;
+  mistralApiKey?: string;
+  syncCredentials?: Record<string, any>;
+  syncPassword?: string;
+  emailPassword?: string;
+  databasePassword?: string;
+  linkedinApiKey?: string;
+  contactTableSort?: {
+    field: string;
+    direction: string;
+  };
+  contactTableCalculations?: Record<string, any>;
+  aiSettings?: {
+    model: string;
+    useLocalModels: boolean;
+  };
+  syncSettings?: {
+    autoSync: boolean;
+    syncInterval: number;
+  };
+  linkedInSettings?: {
+    useProxy: boolean;
+  };
+  [key: string]: any;
 }
 
 interface DatabaseResetOptions {
@@ -21,8 +66,8 @@ interface DatabaseResetOptions {
 }
 
 interface ExtendedSettingsService extends SettingsService {
-  saveSettings(settings: Record<string, any>): Promise<boolean>;
-  getSettings(): Promise<Record<string, any>>;
+  saveSettings(settings: Partial<SettingsData>): Promise<ServiceResult<boolean>>;
+  getAll(): Promise<Partial<SettingsData>>;
 }
 
 interface ExtendedDatabaseService extends DatabaseService {
@@ -48,9 +93,13 @@ export function registerSystemHandlers(
 
     ipcMain.handle(
       'save-settings',
-      async (_event, settingsData: Record<string, any>) => {
+      async (_event, settingsData: unknown) => {
         try {
-          await settings.saveSettings(settingsData);
+          const typedSettings = settingsData as Partial<SettingsData>;
+          const result = await settings.saveSettings(typedSettings);
+          if (!result.success) {
+            throw new Error(result.error || 'Failed to save settings');
+          }
           return { success: true } as SystemResponse;
         } catch (error) {
           logger.error('Error saving settings:', error);
@@ -65,10 +114,20 @@ export function registerSystemHandlers(
 
     ipcMain.handle('get-settings', async (_event) => {
       try {
-        const settingsData = await settings.getSettings();
-        return { success: true, data: settingsData } as SystemResponse<
-          Record<string, any>
-        >;
+        const settingsData = await settings.getAll();
+        // Ensure we return default values if no settings exist
+        const defaultSettings: Partial<SettingsData> = {
+          contactsPerPage: 20,
+          contactTableSort: {
+            field: 'last_name',
+            direction: 'asc'
+          },
+          contactTableCalculations: {}
+        };
+        return {
+          success: true,
+          data: { ...defaultSettings, ...settingsData }
+        } as SystemResponse<SettingsData>;
       } catch (error) {
         logger.error('Error getting settings:', error);
         return {

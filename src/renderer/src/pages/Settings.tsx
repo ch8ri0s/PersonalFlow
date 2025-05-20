@@ -294,16 +294,23 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
             <Label htmlFor="contactsPerPage" className="text-sm font-medium text-gray-700 dark:text-gray-300">
               Contacts Per Page
             </Label>
-            <Input
-              id="contactsPerPage"
-              type="number"
-              name="contactsPerPage"
-              value={settings.contactsPerPage || 20}
-              onChange={handleChange}
-              min="5"
-              max="100"
-              className="w-full"
-            />
+            <Select
+              value={settings.contactsPerPage?.toString() || "20"}
+              onValueChange={(value) => 
+                setSettings((prev) => ({ ...prev, contactsPerPage: parseInt(value) }))
+              }
+            >
+              <SelectTrigger className="w-full" id="contactsPerPage">
+                <SelectValue placeholder="Select page size" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="5">5 contacts</SelectItem>
+                <SelectItem value="10">10 contacts</SelectItem>
+                <SelectItem value="20">20 contacts</SelectItem>
+                <SelectItem value="50">50 contacts</SelectItem>
+                <SelectItem value="100">100 contacts</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           
           <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">

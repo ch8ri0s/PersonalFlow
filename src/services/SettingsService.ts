@@ -326,41 +326,6 @@ class SettingsService implements ISettingsService {
   }
 
   /**
-   * Save settings to database and file
-   * @param {Partial<SettingsData>} newSettings - New settings to save
-   * @returns {Promise<ServiceResult<boolean>>} - Result with success flag
-   */
-  private async saveSettings(
-    newSettings: Partial<SettingsData> = {}
-  ): Promise<ServiceResult<boolean>> {
-    try {
-      const existingSettings = this.settings || this.getDefaultSettings();
-      // Merge with existing settings
-      this.settings = { ...existingSettings, ...newSettings };
-
-      // Save to database if available
-      if (this.db && this.db.isConnected()) {
-        try {
-          await this.saveSettingsToDb();
-          logger.info('Settings saved to database');
-        } catch (dbError) {
-          logger.error('Error saving settings to database:', {
-            error: dbError,
-          });
-        }
-      }
-
-      // Also save to file as backup
-      this.saveSettingsToFile();
-
-      return { success: true, data: true };
-    } catch (error: any) {
-      logger.error('Error saving settings:', { error });
-      return { success: false, error: error.message };
-    }
-  }
-
-  /**
    * Save settings to database
    */
   private async saveSettingsToDb(): Promise<boolean> {
@@ -623,6 +588,57 @@ class SettingsService implements ISettingsService {
       logger.info('SettingsService shut down successfully');
     } catch (error) {
       logger.error('Error during SettingsService shutdown:', { error });
+    }
+  }
+
+  /**
+   * Get all settings - alias for getAll to match interface
+   * @returns {Promise<Record<string, any>>} - Settings object
+   */
+  async getSettings(): Promise<Record<string, any>> {
+    return this.getAll();
+  }
+
+  /**
+   * Save settings - public interface method
+   * @param {Partial<SettingsData>} newSettings - New settings to save
+   * @returns {Promise<ServiceResult<boolean>>} - Operation success
+   */
+  async saveSettings(newSettings: Partial<SettingsData>): Promise<ServiceResult<boolean>> {
+    try {
+      const existingSettings = this.settings || this.getDefaultSettings();
+      // Merge with existing settings
+      this.settings = { ...existingSettings, ...newSettings };
+
+      // Save to database if available
+      if (this.db && this.db.isConnected()) {
+        try {
+          await this.saveSettingsToDb();
+          logger.info('Settings saved to database');
+        } catch (dbError) {
+          logger.error('Error saving settings to database:', {
+            error: dbError,
+          });
+          // If database save fails, we should not proceed with file save
+          throw dbError;
+        }
+      }
+
+      // Save to file as backup, but only non-sensitive data
+      try {
+        this.saveSettingsToFile();
+        logger.info('Settings saved to file');
+      } catch (fileError) {
+        logger.error('Error saving settings to file:', {
+          error: fileError,
+        });
+        // File save error shouldn't fail the operation if DB save succeeded
+      }
+
+      return { success: true, data: true };
+    } catch (error: any) {
+      logger.error('Error saving settings:', { error });
+      return { success: false, error: error.message };
     }
   }
 }

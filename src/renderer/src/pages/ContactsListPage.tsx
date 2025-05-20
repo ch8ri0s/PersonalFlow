@@ -10,11 +10,14 @@ import {
   FaTrash,
   FaStar
 } from 'react-icons/fa';
-import type { Contact as DBContact } from '../../types/database';
+import type { Contact as DBContact } from '../../../types/database';
 import type { Contact as UIContact } from '../types/contacts';
+import type { Settings } from '../types/settings';
+import type { SystemResponse } from '../types/system';
 import SearchAndFilter from '../components/SearchAndFilter';
 import { Button } from '../components/ui/button';
 import { toast } from 'react-hot-toast';
+import ContactTable from '../components/ContactTable';
 
 // CSS imports
 import '../styles/ContactsList.css';
@@ -25,9 +28,17 @@ const dbToUiContact = (dbContact: DBContact): UIContact => {
   const {
     user_id,
     org_id,
-    ...uiContact
+    created_at,
+    updated_at,
+    ...rest
   } = dbContact;
-  return uiContact as UIContact;
+  
+  return {
+    ...rest,
+    created_at: new Date(created_at).getTime(),
+    updated_at: new Date(updated_at).getTime(),
+    tags: dbContact.tags || []
+  };
 };
 
 interface FilterOptions {
@@ -48,6 +59,72 @@ const ContactsListPage: React.FC = () => {
     company: []
   });
   const [selectedContact, setSelectedContact] = useState<string | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+
+  // Load settings
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const response = await window.api.getSettings() as SystemResponse<Settings>;
+        if (response.success && response.data) {
+          // Ensure we have default values for contact table settings
+          const defaultSettings = {
+            contactsPerPage: 20,
+            contactTableSort: {
+              field: 'last_name',
+              direction: 'asc'
+            },
+            contactTableCalculations: {}
+          };
+          setSettings({
+            ...defaultSettings,
+            ...response.data
+          });
+        } else {
+          console.error('Failed to load settings:', response.message);
+          // Set default settings on error
+          setSettings({
+            contactsPerPage: 20,
+            contactTableSort: {
+              field: 'last_name',
+              direction: 'asc'
+            },
+            contactTableCalculations: {}
+          });
+          toast.error('Failed to load settings');
+        }
+      } catch (error) {
+        console.error('Error loading settings:', error);
+        // Set default settings on error
+        setSettings({
+          contactsPerPage: 20,
+          contactTableSort: {
+            field: 'last_name',
+            direction: 'asc'
+          },
+          contactTableCalculations: {}
+        });
+        toast.error('Failed to load settings');
+      }
+    };
+    loadSettings();
+  }, []);
+
+  // Save settings when they change
+  const handleSettingsChange = async (newSettings: Settings) => {
+    try {
+      const response = await window.api.saveSettings(newSettings) as SystemResponse<void>;
+      if (response.success) {
+        setSettings(newSettings);
+      } else {
+        console.error('Failed to save settings:', response.message);
+        toast.error('Failed to save settings');
+      }
+    } catch (error) {
+      console.error('Error saving settings:', error);
+      toast.error('Failed to save settings');
+    }
+  };
 
   // Fetch all contacts
   useEffect(() => {
@@ -55,24 +132,14 @@ const ContactsListPage: React.FC = () => {
       try {
         window.api.log('debug', 'Fetching all contacts');
         setIsLoading(true);
-        const result = await window.api.getContacts();
+        const result = await window.api.getContacts() as SystemResponse<DBContact[]>;
         
-        if (result) {
-          if ('success' in result && result.success && Array.isArray(result.data)) {
-            const contacts = result.data.map(dbToUiContact);
-            setContacts(contacts);
-            setFilteredContacts(contacts);
-          } else if (Array.isArray(result)) {
-            const contacts = result.map(dbToUiContact);
-            setContacts(contacts);
-            setFilteredContacts(contacts);
-          } else {
-            window.api.log('error', 'Unexpected contacts response format');
-            setContacts([]);
-            setFilteredContacts([]);
-          }
+        if (result.success && Array.isArray(result.data)) {
+          const contacts = result.data.map(dbToUiContact);
+          setContacts(contacts);
+          setFilteredContacts(contacts);
         } else {
-          window.api.log('error', 'Failed to load contacts: undefined response');
+          window.api.log('error', 'Failed to load contacts: ' + (result.message || 'Unknown error'));
           setContacts([]);
           setFilteredContacts([]);
         }
@@ -109,13 +176,6 @@ const ContactsListPage: React.FC = () => {
         const contactTags = contact.tags || [];
         return activeFilters.tags.some(tag => contactTags.includes(tag));
       });
-    }
-    
-    // Apply status filters
-    if (activeFilters.status.length > 0) {
-      filtered = filtered.filter(contact => 
-        activeFilters.status.includes(contact.status || 'Active')
-      );
     }
     
     // Apply company filters
@@ -198,151 +258,24 @@ const ContactsListPage: React.FC = () => {
     <div className="contacts-list-page">
       <div className="contacts-header">
         <h1 className="contacts-title">Contacts</h1>
-        <Button 
-          className="new-contact-button"
-          onClick={() => navigate('/contacts/new')}
-        >
-          <FaPlus size={12} className="new-contact-icon" />
-          New Contact
+        <Button onClick={() => navigate('/contacts/new')} className="new-contact-button">
+          <FaPlus className="new-contact-icon" />
+          Add Contact
         </Button>
       </div>
-      
-      {/* Search and filter component */}
-      <SearchAndFilter 
-        onSearch={handleSearch} 
+
+      <SearchAndFilter
+        onSearch={handleSearch}
         onFilter={handleFilter}
-        totalContacts={filteredContacts.length}
+        contacts={contacts}
       />
-      
-      {/* Main contacts list */}
-      <div className="contacts-table-container">
-        {isLoading ? (
-          <div className="loading-container">
-            <p>Loading contacts...</p>
-          </div>
-        ) : filteredContacts.length === 0 ? (
-          <div className="empty-state">
-            <p>No contacts found</p>
-            {searchQuery || activeFilters.tags.length > 0 || activeFilters.status.length > 0 || activeFilters.company.length > 0 ? (
-              <p className="empty-state-help">Try adjusting your search or filters</p>
-            ) : (
-              <Button 
-                className="empty-state-button"
-                onClick={() => navigate('/contacts/new')}
-              >
-                <FaPlus size={12} />
-                Add your first contact
-              </Button>
-            )}
-          </div>
-        ) : (
-          <table className="contacts-table">
-            <thead>
-              <tr>
-                <th className="contact-name-col">Name</th>
-                <th className="contact-company-col">Company</th>
-                <th className="contact-email-col">Email</th>
-                <th className="contact-phone-col">Phone</th>
-                <th className="contact-actions-col"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredContacts.map(contact => (
-                <tr
-                  key={contact.id}
-                  className="contact-row"
-                  onClick={() => handleContactClick(contact.id)}
-                >
-                  <td className="contact-name-cell">
-                    <div className="contact-name-container">
-                      <div className="contact-avatar">
-                        {getContactInitials(contact)}
-                      </div>
-                      <div className="contact-name">
-                        {`${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unnamed Contact'}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="contact-company-cell">
-                    <div className="contact-company">
-                      {contact.company ? (
-                        <>
-                          <FaBuilding className="contact-icon" size={12} />
-                          <span>{contact.company}</span>
-                        </>
-                      ) : (
-                        <span className="no-data">No company</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="contact-email-cell">
-                    {contact.email ? (
-                      <div className="contact-email">
-                        <FaEnvelope className="contact-icon" size={12} />
-                        <span>{contact.email}</span>
-                      </div>
-                    ) : (
-                      <span className="no-data">No email</span>
-                    )}
-                  </td>
-                  <td className="contact-phone-cell">
-                    {contact.phone ? (
-                      <div className="contact-phone">
-                        <FaPhone className="contact-icon" size={12} />
-                        <span>{contact.phone}</span>
-                      </div>
-                    ) : (
-                      <span className="no-data">No phone</span>
-                    )}
-                  </td>
-                  <td className="contact-actions-cell">
-                    <div className="contact-actions">
-                      <button 
-                        className="favorite-button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          // Toggle favorite status
-                          // TODO: Implement this
-                        }}
-                      >
-                        <FaStar className={`star-icon ${contact.favorite ? 'favorited' : ''}`} size={14} />
-                      </button>
-                      
-                      <div className="contact-menu-container">
-                        <button
-                          className="contact-menu-button"
-                          onClick={(e) => handleContactMenuToggle(contact.id, e)}
-                        >
-                          <FaEllipsisH size={14} />
-                        </button>
-                        
-                        {selectedContact === contact.id && (
-                          <div className="contact-menu">
-                            <button
-                              className="contact-menu-item"
-                              onClick={(e) => handleContactEdit(contact.id, e)}
-                            >
-                              <FaEdit className="menu-icon" size={12} />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              className="contact-menu-item delete"
-                              onClick={(e) => handleContactDelete(contact.id, e)}
-                            >
-                              <FaTrash className="menu-icon" size={12} />
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+
+      <ContactTable
+        contacts={filteredContacts}
+        isLoading={isLoading}
+        settings={settings}
+        onSettingsChange={handleSettingsChange}
+      />
     </div>
   );
 };

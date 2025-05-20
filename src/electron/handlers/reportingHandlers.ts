@@ -26,8 +26,9 @@ interface ServiceResponse<T> {
 export const registerReportingHandlers = (
   ipcMain: IpcMain,
   services: { reportingService?: ReportingService }
-): void => {
+): string[] => {
   const { reportingService } = services;
+  const registeredEvents: string[] = [];
 
   if (reportingService) {
     ipcMain.handle(
@@ -51,6 +52,7 @@ export const registerReportingHandlers = (
         }
       }
     );
+    registeredEvents.push(IPCEvents.REPORTING_GET_CONTACT_ACTIVITY);
 
     ipcMain.handle(
       IPCEvents.REPORTING_GET_NOTES_ACTIVITY,
@@ -73,6 +75,7 @@ export const registerReportingHandlers = (
         }
       }
     );
+    registeredEvents.push(IPCEvents.REPORTING_GET_NOTES_ACTIVITY);
 
     ipcMain.handle(
       IPCEvents.REPORTING_GET_REMINDERS_ACTIVITY,
@@ -95,6 +98,7 @@ export const registerReportingHandlers = (
         }
       }
     );
+    registeredEvents.push(IPCEvents.REPORTING_GET_REMINDERS_ACTIVITY);
 
     ipcMain.handle(IPCEvents.REPORTING_GET_DASHBOARD_METRICS, async (event) => {
       try {
@@ -111,6 +115,7 @@ export const registerReportingHandlers = (
         } as ServiceResponse<unknown>;
       }
     });
+    registeredEvents.push(IPCEvents.REPORTING_GET_DASHBOARD_METRICS);
 
     logger.info('Reporting handlers registered successfully');
   } else {
@@ -118,4 +123,6 @@ export const registerReportingHandlers = (
       'Reporting service not available, skipping reporting handlers registration'
     );
   }
+
+  return registeredEvents;
 };

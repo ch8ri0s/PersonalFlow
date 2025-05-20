@@ -99,6 +99,9 @@ interface ElectronAPI {
     message?: string;
   }>;
 
+  // LinkedIn Integration
+  invoke: (channel: string, ...args: any[]) => Promise<any>;
+
   // Sync
   startSync: () => Promise<void>;
   stopSync: () => Promise<void>;
@@ -121,11 +124,13 @@ const api: ElectronAPI = {
       return ipcRenderer.invoke('contact:getAll')
         .catch(err => {
           console.error('[PRELOAD] Error invoking contact:getAll:', err);
-          // Try using the alternative API if available
-          if (ipcRenderer.invoke('contacts:getAll')) {
-            return ipcRenderer.invoke('contacts:getAll');
-          }
-          throw err;
+          // Try using the alternative API
+          console.log('[PRELOAD] Attempting alternative API contacts:getAll');
+          return ipcRenderer.invoke('contacts:getAll')
+            .catch(altErr => {
+              console.error('[PRELOAD] Alternative API also failed:', altErr);
+              throw err; // Throw original error if both attempts fail
+            });
         });
     } catch (err) {
       console.error('[PRELOAD] Critical error in getContacts:', err);
@@ -159,11 +164,11 @@ const api: ElectronAPI = {
   deleteContact: (id: string) => ipcRenderer.invoke('contact:delete', id),
 
   // Notes
-  createNote: (noteData: any) => ipcRenderer.invoke('save-note', noteData),
-  getNotesByContactId: (contactId: string) => ipcRenderer.invoke('get-notes-by-contact', contactId),
+  createNote: (noteData: any) => ipcRenderer.invoke('note:create', noteData),
+  getNotesByContactId: (contactId: string) => ipcRenderer.invoke('note:getByContact', contactId),
 
   // Reminders
-  getRemindersByContactId: (contactId: string) => ipcRenderer.invoke('get-reminders-by-contact', contactId),
+  getRemindersByContactId: (contactId: string) => ipcRenderer.invoke('reminder:getByContact', contactId),
 
   // AI Model & Enhancement
   clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
@@ -186,6 +191,9 @@ const api: ElectronAPI = {
   startSync: () => ipcRenderer.invoke('start-sync'),
   stopSync: () => ipcRenderer.invoke('stop-sync'),
   getSyncStatus: () => ipcRenderer.invoke('get-sync-status'),
+
+  // Generic invoke function for direct channel access (used by LinkedIn integration)
+  invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
 };
 
 // Expose the API to the renderer process

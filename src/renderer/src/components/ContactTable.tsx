@@ -8,9 +8,14 @@ import {
   ChevronDown, 
   Search,
   Check,
-  Plus
+  Plus,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  X
 } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
+import { cn } from '../utils/cn';
 
 import { Contact, ContactUpdateResponse } from '../types/contacts';
 import { Avatar, AvatarFallback } from './ui/avatar';
@@ -23,6 +28,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel
 } from './ui/dropdown-menu';
 
 interface ContactTableProps {
@@ -159,61 +166,31 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [sortField, setSortField] = useState<string>('last_name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
   
-  // State for column calculations
-  const [columnCalculations, setColumnCalculations] = useState<{
-    [key: string]: 'none' | 'countEmpty' | 'countFilled'
-  }>({
-    last_name: 'none',
-    first_name: 'none',
-    email: 'countEmpty', // Default to show "empty" count for email
-    phone: 'none',
-    company: 'none'
-  });
-  
-  const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
-    try {
-      console.log(`Updating ${columnId} for contact ${contactId} to "${value}"`);
-      
-      // Only update if we have an update handler
-      if (!onUpdateContact) {
-        throw new Error('Update handler not available');
-      }
-      
-      // Create update data object with the field being changed
-      const data: Partial<Contact> = {
-        [columnId]: value,
-        updated_at: Date.now()
-      };
-      
-      console.log('Sending update data:', data);
-      
-      // Attempt the update
-      const result = await onUpdateContact(contactId, data);
-      
-      if (!result.success) {
-        throw new Error(result.error || 'Update failed');
-      }
-      
-      console.log(`Successfully updated ${columnId} for contact ${contactId}`);
-      
-      // Update local state if needed
-      // This may be handled by parent component re-fetching data
-      
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error(`Error updating ${columnId}:`, errorMessage);
-      window.api.log('error', `Error updating contact: ${errorMessage}`);
-      throw error; // Re-throw to let EditableCell handle the error state
-    }
-  };
+  // Get unique tags and companies for filters
+  const uniqueTags = useMemo(() => {
+    const tags = new Set<string>();
+    contacts.forEach(contact => {
+      contact.tags?.forEach(tag => tags.add(tag));
+    });
+    return Array.from(tags).sort();
+  }, [contacts]);
 
-  // Filter contacts based on search query
+  const uniqueCompanies = useMemo(() => {
+    const companies = new Set<string>();
+    contacts.forEach(contact => {
+      if (contact.company) companies.add(contact.company);
+    });
+    return Array.from(companies).sort();
+  }, [contacts]);
+
+  // Filter contacts based on search query and filters
   const filteredContacts = useMemo(() => {
-    if (!searchValue.trim()) return contacts;
-    
-    const normalizedSearch = searchValue.toLowerCase().trim();
     return contacts.filter(contact => {
+      // Text search
+      const normalizedSearch = searchValue.toLowerCase().trim();
       const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.toLowerCase();
       const firstName = (contact.first_name || '').toLowerCase();
       const lastName = (contact.last_name || '').toLowerCase();
@@ -221,16 +198,27 @@ const ContactTable: React.FC<ContactTableProps> = ({
       const company = (contact.company || '').toLowerCase();
       const phone = (contact.phone || '').toLowerCase();
       
-      return fullName.includes(normalizedSearch) || 
-             firstName.includes(normalizedSearch) ||
-             lastName.includes(normalizedSearch) ||
-             email.includes(normalizedSearch) || 
-             company.includes(normalizedSearch) ||
-             phone.includes(normalizedSearch);
-    });
-  }, [contacts, searchValue]);
+      const matchesSearch = !normalizedSearch || 
+        fullName.includes(normalizedSearch) || 
+        firstName.includes(normalizedSearch) ||
+        lastName.includes(normalizedSearch) ||
+        email.includes(normalizedSearch) || 
+        company.includes(normalizedSearch) ||
+        phone.includes(normalizedSearch);
 
-  // Sort contacts based on sort field and direction
+      // Tag filter
+      const matchesTags = selectedTags.length === 0 || 
+        (contact.tags && selectedTags.every(tag => contact.tags.includes(tag)));
+
+      // Company filter
+      const matchesCompany = selectedCompanies.length === 0 ||
+        (contact.company && selectedCompanies.includes(contact.company));
+
+      return matchesSearch && matchesTags && matchesCompany;
+    });
+  }, [contacts, searchValue, selectedTags, selectedCompanies]);
+
+  // Sort contacts
   const sortedContacts = useMemo(() => {
     if (!filteredContacts.length) return filteredContacts;
     
@@ -243,19 +231,15 @@ const ContactTable: React.FC<ContactTableProps> = ({
           ? aValue.localeCompare(bValue) 
           : bValue.localeCompare(aValue);
       }
-      
-      // Fallback for non-string values (shouldn't happen for last_name/first_name)
       return 0;
     });
   }, [filteredContacts, sortField, sortDirection]);
-  
-  // Handle header click for sorting
-  const handleSort = (field: string) => {
+
+  // Handle sort toggle
+  const toggleSort = (field: string) => {
     if (sortField === field) {
-      // Toggle direction if same field
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
-      // New field, default to ascending
       setSortField(field);
       setSortDirection('asc');
     }
@@ -293,34 +277,43 @@ const ContactTable: React.FC<ContactTableProps> = ({
     // Clear selection after action
     setSelectedContactIds([]);
   };
-  
-  // Handle calculation type change
-  const handleCalculationChange = (column: string, type: 'none' | 'countEmpty' | 'countFilled') => {
-    setColumnCalculations(prev => ({
-      ...prev,
-      [column]: type
-    }));
-  };
-  
-  // Calculate values based on column and calculation type
-  const getCalculationValue = (column: string): string | null => {
-    const calculationType = columnCalculations[column];
-    
-    if (calculationType === 'none') {
-      return null;
+
+  // Handle update data
+  const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
+    try {
+      console.log(`Updating ${columnId} for contact ${contactId} to "${value}"`);
+      
+      // Only update if we have an update handler
+      if (!onUpdateContact) {
+        throw new Error('Update handler not available');
+      }
+      
+      // Create update data object with the field being changed
+      const data: Partial<Contact> = {
+        [columnId]: value,
+        updated_at: Date.now()
+      };
+      
+      console.log('Sending update data:', data);
+      
+      // Attempt the update
+      const result = await onUpdateContact(contactId, data);
+      
+      if (!result.success) {
+        throw new Error(result.error || 'Update failed');
+      }
+      
+      console.log(`Successfully updated ${columnId} for contact ${contactId}`);
+      
+      // Update local state if needed
+      // This may be handled by parent component re-fetching data
+      
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.error(`Error updating ${columnId}:`, errorMessage);
+      window.api.log('error', `Error updating contact: ${errorMessage}`);
+      throw error; // Re-throw to let EditableCell handle the error state
     }
-    
-    if (calculationType === 'countEmpty') {
-      const count = contacts.filter(contact => !contact[column as keyof Contact]).length;
-      return `${count} empty`;
-    }
-    
-    if (calculationType === 'countFilled') {
-      const count = contacts.filter(contact => Boolean(contact[column as keyof Contact])).length;
-      return `${count} filled`;
-    }
-    
-    return null;
   };
 
   // Render loading, error or empty states
@@ -409,7 +402,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </th>
               <th 
                 className="py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => handleSort('last_name')}
+                onClick={() => toggleSort('last_name')}
               >
                 <div className="flex items-center">
                   <span>Name › Last</span>
@@ -422,7 +415,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </th>
               <th 
                 className="py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => handleSort('first_name')}
+                onClick={() => toggleSort('first_name')}
               >
                 <div className="flex items-center">
                   <span>Name › First</span>
@@ -435,7 +428,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </th>
               <th 
                 className="py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => handleSort('email')}
+                onClick={() => toggleSort('email')}
               >
                 <div className="flex items-center">
                   <span>Email</span>
@@ -448,7 +441,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </th>
               <th 
                 className="py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => handleSort('phone')}
+                onClick={() => toggleSort('phone')}
               >
                 <div className="flex items-center">
                   <span>Phone</span>
@@ -461,7 +454,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </th>
               <th 
                 className="py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => handleSort('company')}
+                onClick={() => toggleSort('company')}
               >
                 <div className="flex items-center">
                   <span>Company</span>
@@ -507,12 +500,15 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       >
                         {contact.first_name} {contact.last_name}
                       </Link>
-                      <EditableCell 
-                        value={contact.description || ''}
-                        row={{ index: idx, original: contact }}
-                        column={{ id: 'description' }}
-                        updateData={handleUpdateData}
-                      />
+                      {contact.tags && contact.tags.length > 0 && (
+                        <div className="flex gap-1 mt-1">
+                          {contact.tags?.map(tag => (
+                            <Badge key={tag} variant="outline" className="text-xs">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -549,18 +545,12 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   />
                 </td>
                 <td className="py-3 px-4">
-                  {contact.company ? (
-                    <Badge variant="outline" className="font-normal border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
-                      {contact.company}
-                    </Badge>
-                  ) : (
-                    <EditableCell 
-                      value={''}
-                      row={{ index: idx, original: contact }}
-                      column={{ id: 'company' }}
-                      updateData={handleUpdateData}
-                    />
-                  )}
+                  <EditableCell 
+                    value={contact.company || ''}
+                    row={{ index: idx, original: contact }}
+                    column={{ id: 'company' }}
+                    updateData={handleUpdateData}
+                  />
                 </td>
                 <td className="py-3 px-4 text-right">
                   <Button variant="ghost" size="sm" asChild className="text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300">
@@ -572,230 +562,6 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </tr>
             ))}
           </tbody>
-          <tfoot className="bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
-            <tr>
-              <td className="py-3 px-4"></td>
-              <td className="py-3 px-4">
-                <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{contacts.length} count</span>
-              </td>
-              <td className="py-3 px-4">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
-                    >
-                      {getCalculationValue('last_name') ? (
-                        <span>{getCalculationValue('last_name')}</span>
-                      ) : (
-                        <>
-                          <Plus className="h-3 w-3 mr-1" />
-                          <span>Add calculation</span>
-                        </>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40 dark:bg-gray-800 dark:border-gray-700">
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('last_name', 'none')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['last_name'] === 'none' && <Check className="h-3 w-3 mr-1" />}
-                      None
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('last_name', 'countEmpty')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['last_name'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
-                      Count empty
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('last_name', 'countFilled')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['last_name'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
-                      Count filled
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </td>
-              <td className="py-3 px-4">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
-                    >
-                      {getCalculationValue('first_name') ? (
-                        <span>{getCalculationValue('first_name')}</span>
-                      ) : (
-                        <>
-                          <Plus className="h-3 w-3 mr-1" />
-                          <span>Add calculation</span>
-                        </>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40 dark:bg-gray-800 dark:border-gray-700">
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('first_name', 'none')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['first_name'] === 'none' && <Check className="h-3 w-3 mr-1" />}
-                      None
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('first_name', 'countEmpty')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['first_name'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
-                      Count empty
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('first_name', 'countFilled')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['first_name'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
-                      Count filled
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </td>
-              <td className="py-3 px-4">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
-                    >
-                      {getCalculationValue('email') ? (
-                        <span>{getCalculationValue('email')}</span>
-                      ) : (
-                        <>
-                          <Plus className="h-3 w-3 mr-1" />
-                          <span>Add calculation</span>
-                        </>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40 dark:bg-gray-800 dark:border-gray-700">
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('email', 'none')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['email'] === 'none' && <Check className="h-3 w-3 mr-1" />}
-                      None
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('email', 'countEmpty')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['email'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
-                      Count empty
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('email', 'countFilled')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['email'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
-                      Count filled
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </td>
-              <td className="py-3 px-4">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
-                    >
-                      {getCalculationValue('phone') ? (
-                        <span>{getCalculationValue('phone')}</span>
-                      ) : (
-                        <>
-                          <Plus className="h-3 w-3 mr-1" />
-                          <span>Add calculation</span>
-                        </>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40 dark:bg-gray-800 dark:border-gray-700">
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('phone', 'none')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['phone'] === 'none' && <Check className="h-3 w-3 mr-1" />}
-                      None
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('phone', 'countEmpty')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['phone'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
-                      Count empty
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('phone', 'countFilled')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['phone'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
-                      Count filled
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </td>
-              <td className="py-3 px-4">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/20 p-1 w-full justify-start"
-                    >
-                      {getCalculationValue('company') ? (
-                        <span>{getCalculationValue('company')}</span>
-                      ) : (
-                        <>
-                          <Plus className="h-3 w-3 mr-1" />
-                          <span>Add calculation</span>
-                        </>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40 dark:bg-gray-800 dark:border-gray-700">
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('company', 'none')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['company'] === 'none' && <Check className="h-3 w-3 mr-1" />}
-                      None
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('company', 'countEmpty')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['company'] === 'countEmpty' && <Check className="h-3 w-3 mr-1" />}
-                      Count empty
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={() => handleCalculationChange('company', 'countFilled')}
-                      className="text-xs dark:text-gray-300 dark:hover:bg-gray-700"
-                    >
-                      {columnCalculations['company'] === 'countFilled' && <Check className="h-3 w-3 mr-1" />}
-                      Count filled
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </td>
-              <td className="py-3 px-4"></td>
-            </tr>
-          </tfoot>
         </table>
       </div>
     );
@@ -804,7 +570,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   return (
     <div>
       <div className="bg-white dark:bg-gray-900 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-        <div className="flex items-center">
+        <div className="flex items-center justify-between">
           <div className="relative flex-grow max-w-md">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Search className="h-4 w-4 text-gray-400 dark:text-gray-500" />
@@ -818,27 +584,137 @@ const ContactTable: React.FC<ContactTableProps> = ({
             />
           </div>
           <div className="ml-4 flex items-center gap-2">
-            <Button variant="outline" size="sm" className="text-xs border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 dark:bg-gray-800">
-              Filter
-              <ChevronDown className="ml-1 h-3 w-3" />
-            </Button>
-            <Button variant="outline" size="sm" className="text-xs border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 dark:bg-gray-800">
-              Sort
-              <ChevronDown className="ml-1 h-3 w-3" />
-            </Button>
+            {/* Tags Filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className={cn(
+                  "text-xs border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 dark:bg-gray-800",
+                  selectedTags.length > 0 && "bg-brand-50 text-brand-600 border-brand-200 dark:bg-brand-900/20 dark:border-brand-800"
+                )}>
+                  Tags {selectedTags.length > 0 && `(${selectedTags.length})`}
+                  <ChevronDown className="ml-1 h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 dark:bg-gray-800 dark:border-gray-700">
+                <DropdownMenuLabel className="text-xs text-gray-500 dark:text-gray-400">
+                  Filter by tags
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {uniqueTags.map(tag => (
+                  <DropdownMenuItem
+                    key={tag}
+                    onClick={() => setSelectedTags(prev => 
+                      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                    )}
+                    className="text-xs flex items-center justify-between dark:text-gray-300 dark:hover:bg-gray-700"
+                  >
+                    {tag}
+                    {selectedTags.includes(tag) && <Check className="h-3 w-3" />}
+                  </DropdownMenuItem>
+                ))}
+                {selectedTags.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setSelectedTags([])}
+                      className="text-xs text-red-600 dark:text-red-400"
+                    >
+                      Clear tags filter
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* Companies Filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className={cn(
+                  "text-xs border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 dark:bg-gray-800",
+                  selectedCompanies.length > 0 && "bg-brand-50 text-brand-600 border-brand-200 dark:bg-brand-900/20 dark:border-brand-800"
+                )}>
+                  Companies {selectedCompanies.length > 0 && `(${selectedCompanies.length})`}
+                  <ChevronDown className="ml-1 h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 dark:bg-gray-800 dark:border-gray-700">
+                <DropdownMenuLabel className="text-xs text-gray-500 dark:text-gray-400">
+                  Filter by company
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {uniqueCompanies.map(company => (
+                  <DropdownMenuItem
+                    key={company}
+                    onClick={() => setSelectedCompanies(prev => 
+                      prev.includes(company) ? prev.filter(c => c !== company) : [...prev, company]
+                    )}
+                    className="text-xs flex items-center justify-between dark:text-gray-300 dark:hover:bg-gray-700"
+                  >
+                    {company}
+                    {selectedCompanies.includes(company) && <Check className="h-3 w-3" />}
+                  </DropdownMenuItem>
+                ))}
+                {selectedCompanies.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setSelectedCompanies([])}
+                      className="text-xs text-red-600 dark:text-red-400"
+                    >
+                      Clear company filter
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
         <div className="mt-2 flex items-center justify-between">
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {sortedContacts.length} {sortedContacts.length === 1 ? 'contact' : 'contacts'}
-            {searchValue && sortedContacts.length !== contacts.length && 
-              ` matching "${searchValue}"`}
+            {(searchValue || selectedTags.length > 0 || selectedCompanies.length > 0) && 
+              ` matching filters`}
           </p>
+          {(selectedTags.length > 0 || selectedCompanies.length > 0) && (
+            <div className="flex items-center gap-2">
+              {selectedTags.map(tag => (
+                <Badge key={tag} variant="outline" className="text-xs gap-1">
+                  {tag}
+                  <X 
+                    className="h-3 w-3 cursor-pointer" 
+                    onClick={() => setSelectedTags(prev => prev.filter(t => t !== tag))}
+                  />
+                </Badge>
+              ))}
+              {selectedCompanies.map(company => (
+                <Badge key={company} variant="outline" className="text-xs gap-1">
+                  {company}
+                  <X 
+                    className="h-3 w-3 cursor-pointer" 
+                    onClick={() => setSelectedCompanies(prev => prev.filter(c => c !== company))}
+                  />
+                </Badge>
+              ))}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSelectedTags([]);
+                  setSelectedCompanies([]);
+                }}
+                className="text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              >
+                Clear all filters
+              </Button>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Table content */}
       {renderTableContent()}
       
-      {/* Selection modal that appears at the bottom */}
+      {/* Selection modal */}
       {selectedContactIds.length > 0 && (
         <div 
           className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50 p-3 flex items-center justify-between"

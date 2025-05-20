@@ -93,10 +93,10 @@ export default class AIService {
   };
   private contactEnrichmentConfig: ContactEnrichmentConfig | null = null;
   private companyTrackingConfig: CompanyTrackingConfig | null = null;
-  private transformersService: TransformersService;
+  private transformersService: TransformersService | null;
   private initialized = false;
 
-  constructor(settingsService: SettingsService, transformersService: TransformersService) {
+  constructor(settingsService: SettingsService, transformersService: TransformersService | null) {
     this.settingsService = settingsService;
     this.mistralClient = null;
     this.apiKeys = {
@@ -111,10 +111,7 @@ export default class AIService {
       anthropic: 'claude-3-haiku-20240307',
     };
 
-    this.transformersService = transformersService;
-
-    // Initialize the service
-    this.initialize();
+    this.transformersService = transformersService || null;
   }
 
   /**
@@ -124,7 +121,23 @@ export default class AIService {
     if (this.initialized) return;
     
     try {
-      await this.transformersService.initialize();
+      // Load API keys from settings
+      const settings = await this.settingsService.getAll();
+      this.apiKeys = {
+        mistral: settings.mistralApiKey || null,
+        openai: settings.openaiApiKey || null,
+        anthropic: settings.anthropicApiKey || null,
+      };
+
+      // Initialize Mistral client if API key is available
+      if (this.apiKeys.mistral) {
+        this.mistralClient = new MistralClient(this.apiKeys.mistral);
+      }
+
+      // Load YAML configs
+      this.contactEnrichmentConfig = this.loadContactEnrichmentConfig();
+      this.companyTrackingConfig = this.loadCompanyTrackingConfig();
+
       this.initialized = true;
       logger.info('AI service initialized successfully');
     } catch (error) {
@@ -141,7 +154,7 @@ export default class AIService {
 
   async clearModelCache(): Promise<void> {
     try {
-      await this.transformersService.clearCache();
+      await this.transformersService?.clearCache();
       logger.info('AI model cache cleared');
     } catch (error) {
       const err = error as Error;
@@ -656,7 +669,7 @@ Best regards,
       const prompt = this.buildEnhancementPrompt(contact);
       
       // Generate enhancement suggestions
-      const rawOutput = await this.transformersService.generateText(prompt);
+      const rawOutput = await this.transformersService?.generateText(prompt) || '';
       
       // Parse the output
       const { enhancedContact, changes, relationships } = this.parseEnhancementOutput(rawOutput, contact);

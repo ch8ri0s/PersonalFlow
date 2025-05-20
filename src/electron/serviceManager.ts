@@ -181,27 +181,24 @@ export async function initializeServices(): Promise<boolean> {
     // Continue with optional services...
     // 6) Transformers (optional)
     progress(60, 'Initializing transformers service');
-    const useLocal = settingsService && (await settingsService.get('ai.useLocalModels')) || false;
-    if (useLocal) {
-      try {
-        transformersService = new TransformersService({
-          cacheDir: join(userDataPath, 'models'),
-          useLocalModels: useLocal,
-          modelName: (settingsService && await settingsService.get('ai.localModelName')) || 'Xenova/distilgpt2'
-        });
-        await transformersService.initialize();
-        logger.info('Transformers service initialized');
-      } catch (error) {
-        const err = error as Error;
-        logger.warn('Transformers service initialization failed, continuing without transformers:', { message: err.message, stack: err.stack });
-      }
+    try {
+      transformersService = new TransformersService({
+        cacheDir: join(userDataPath, 'models'),
+        useLocalModels: true,
+        modelName: 'Xenova/distilgpt2'
+      });
+      await transformersService.initialize();
+      logger.info('Transformers service initialized');
+    } catch (error) {
+      const err = error as Error;
+      logger.warn('Transformers service initialization failed, continuing without transformers:', { message: err.message, stack: err.stack });
     }
 
     // 7) AI
     progress(65, 'Initializing AI service');
     try {
       if (!settingsService) throw new Error('Required services not initialized');
-      aiService = new AIService(settingsService, transformersService);
+      aiService = new AIService(settingsService, transformersService || null);
       await aiService.initialize();
       logger.info('AI service initialized');
     } catch (error) {
@@ -209,8 +206,20 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('AI service initialization failed, continuing without AI:', { message: err.message, stack: err.stack });
     }
 
-    // 8) LinkedIn
-    progress(70, 'Initializing LinkedIn service');
+    // 8) Sync
+    progress(70, 'Initializing sync service');
+    try {
+      if (!settingsService || !db) throw new Error('Required services not initialized');
+      syncService = new SyncService(db, settingsService);
+      await syncService.initialize();
+      logger.info('Sync service initialized');
+    } catch (error) {
+      const err = error as Error;
+      logger.warn('Sync service initialization failed, continuing:', { message: err.message, stack: err.stack });
+    }
+
+    // 9) LinkedIn
+    progress(75, 'Initializing LinkedIn service');
     try {
       if (!settingsService || !contactService) throw new Error('Required services not initialized');
       linkedInService = new LinkedInService(settingsService, contactService);

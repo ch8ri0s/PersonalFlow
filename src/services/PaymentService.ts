@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 import path from 'path';
 import fs from 'fs';
 import { app, shell } from 'electron';
+import { PaymentService as PaymentServiceType } from '../types/services';
 
 interface SubscriptionData {
   active: boolean;
@@ -17,7 +18,7 @@ interface SubscriptionData {
 /**
  * Service for handling payments and subscriptions via Stripe
  */
-export default class PaymentService {
+export default class PaymentService implements PaymentServiceType {
   private settingsService: any;
   private _initialized: boolean;
   private stripe: Stripe | null;
@@ -607,6 +608,33 @@ export default class PaymentService {
       return invoices.data;
     } catch (error) {
       logger.error('Error listing invoices:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Shutdown the payment service
+   */
+  async shutdown(): Promise<void> {
+    try {
+      // Save any pending subscription data
+      if (this._initialized) {
+        const subscriptionData = await this.loadSubscriptionData();
+        await this.saveSubscriptionData(subscriptionData);
+      }
+      
+      // Clear instance variables
+      this.stripe = null;
+      this.stripePublicKey = null;
+      this.stripeSecretKey = null;
+      this.productId = null;
+      this.priceId = null;
+      this.planDetails = null;
+      this._initialized = false;
+
+      logger.info('Payment service shut down', {});
+    } catch (error) {
+      logger.error('Error shutting down payment service', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }

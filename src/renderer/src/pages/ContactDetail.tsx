@@ -300,9 +300,9 @@ const ContactDetail: React.FC = () => {
                 variant="outline" 
                 size="sm"
                 onClick={() => {
-                  console.log('Edit button clicked');
                   setIsEditModalOpen(true);
                 }}
+                className="dark:text-gray-300 dark:hover:bg-gray-700 dark:border-gray-700"
               >
                 <FaEdit className="mr-1" /> Edit
               </Button>

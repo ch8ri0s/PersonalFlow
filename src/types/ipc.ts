@@ -171,6 +171,12 @@ export const IPCEvents = {
   MIGRATION_COMPLETE: 'migration:complete',
   MIGRATION_ERROR: 'migration:error',
   MIGRATION_STATUS: 'migration:status',
+
+  // Reporting events
+  REPORTING_GET_CONTACT_ACTIVITY: 'reporting:getContactActivity',
+  REPORTING_GET_NOTES_ACTIVITY: 'reporting:getNotesActivity',
+  REPORTING_GET_REMINDERS_ACTIVITY: 'reporting:getRemindersActivity',
+  REPORTING_GET_DASHBOARD_METRICS: 'reporting:getDashboardMetrics'
 } as const;
 
 export type IPCEventType = typeof IPCEvents[keyof typeof IPCEvents];

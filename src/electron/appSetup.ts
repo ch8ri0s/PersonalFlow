@@ -59,14 +59,12 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
     // Use dynamic import for electron-reload
     const electronReload = await import('electron-reload');
     // Use the current directory for CommonJS compatibility
-    const __dirname =
-      process.env.NODE_ENV === 'development'
-        ? process.cwd()
-        : path.resolve(path.dirname(''));
+    const __dirname = process.cwd();
 
     electronReload.default(__dirname, {
-      electron: join(__dirname, '..', '..', 'node_modules', '.bin', 'electron'),
+      electron: path.join(__dirname, 'node_modules', '.bin', 'electron'),
       hardResetMethod: 'exit',
+      forceHardReset: false
     });
     logger.info('Development hot reload enabled');
   } catch (err: any) {

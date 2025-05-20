@@ -1,0 +1,222 @@
+/* Styles for the integrated sidebar layout */
+
+/* Root container */
+.contact-detail-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  transition: padding-right 0.3s ease;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Add padding to make room for sidebar when it's visible */
+.contact-detail-container.with-sidebar {
+  padding-right: 400px; /* Width of the sidebar */
+}
+
+/* Main content wrapper */
+.contact-content-wrapper {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Main contact content */
+.contact-content {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  gap: 2rem;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+/* Enhancement sidebar container - fixed position */
+.enhancement-sidebar-container {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 400px;
+  height: 100vh;
+  transform: translateX(100%);
+  transition: transform 0.3s ease;
+  border-left: 1px solid var(--border-color, #e5e7eb);
+  background-color: var(--background, #ffffff);
+  z-index: 100; /* Lower z-index to not cover app header */
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: 100vh; /* Ensure it doesn't exceed viewport height */
+}
+
+.enhancement-sidebar-container.visible {
+  transform: translateX(0);
+}
+
+/* Ensure the toolbar is always visible */
+.contact-navigation,
+.contact-header,
+.contact-footer {
+  z-index: 10;
+  position: relative;
+  background-color: var(--background, #ffffff);
+}
+
+/* Dark mode support */
+.dark .contact-content-wrapper {
+  background-color: var(--background-dark, #1a1e2a);
+  color: var(--foreground-dark, #e2e8f0);
+}
+
+.dark .enhancement-sidebar-container {
+  border-left-color: var(--border-color-dark, #334155);
+  background-color: var(--background-dark, #1a1e2a);
+}
+
+.dark .contact-navigation,
+.dark .contact-header,
+.dark .contact-footer {
+  background-color: var(--background-dark, #1a1e2a);
+}
+
+.dark .enhancement-sidebar {
+  background-color: var(--background-dark, #1a1e2a);
+  color: var(--foreground-dark, #e2e8f0);
+}
+
+.dark .enhancement-sidebar__header {
+  border-bottom-color: var(--border-color-dark, #334155);
+  background-color: var(--background-dark, #1a1e2a);
+}
+
+.dark .enhancement-sidebar__title {
+  color: var(--foreground-dark, #e2e8f0);
+}
+
+.dark .enhancement-sidebar__close {
+  color: var(--foreground-muted-dark, #94a3b8);
+}
+
+.dark .enhancement-sidebar__close:hover {
+  color: var(--foreground-dark, #e2e8f0);
+}
+
+.dark .enhancement-sidebar__tabs {
+  border-bottom-color: var(--border-color-dark, #334155);
+  background-color: var(--background-dark, #1a1e2a);
+}
+
+.dark .enhancement-sidebar__tab {
+  color: var(--foreground-muted-dark, #94a3b8);
+}
+
+.dark .enhancement-sidebar__tab:hover {
+  color: var(--foreground-dark, #e2e8f0);
+}
+
+.dark .enhancement-sidebar__tab.active {
+  color: var(--primary, #3b82f6);
+  border-bottom-color: var(--primary, #3b82f6);
+}
+
+.dark .enhancement-sidebar__raw-output {
+  background-color: var(--background-darker, #111827);
+  color: var(--foreground-dark, #e2e8f0);
+}
+
+.dark .enhancement-sidebar__actions {
+  border-top-color: var(--border-color-dark, #334155);
+  background-color: var(--background-dark, #1a1e2a);
+}
+
+/* Enhancement sidebar component styles */
+.enhancement-sidebar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.enhancement-sidebar__header {
+  padding: 1rem;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  display: flex;
+  align-items: center;
+}
+
+.enhancement-sidebar__title {
+  margin-left: 0.5rem;
+  font-weight: 600;
+}
+
+.enhancement-sidebar__close {
+  margin-left: auto;
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 0.25rem;
+}
+
+.enhancement-sidebar__content {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.enhancement-sidebar__actions {
+  padding: 1rem;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Enhance button styling */
+.contact-header-actions .btn-primary {
+  background-color: var(--primary, #3b82f6);
+  color: white;
+}
+
+.contact-header-actions .btn-primary:hover {
+  background-color: var(--primary-hover, #2563eb);
+}
+
+/* Responsive adjustments */
+@media (max-width: 1024px) {
+  .contact-detail-container.with-sidebar {
+    padding-right: 350px; /* Reduced sidebar width on smaller screens */
+  }
+  
+  .enhancement-sidebar-container {
+    width: 350px;
+  }
+}
+
+@media (max-width: 768px) {
+  .contact-detail-container.with-sidebar {
+    padding-right: 0;
+    padding-bottom: 350px; /* Position sidebar at the bottom on mobile */
+  }
+  
+  .enhancement-sidebar-container {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 350px;
+    transform: translateY(100%);
+    border-left: none;
+    border-top: 1px solid var(--border-color, #e5e7eb);
+  }
+  
+  .enhancement-sidebar-container.visible {
+    transform: translateY(0);
+  }
+  
+  .dark .enhancement-sidebar-container {
+    border-top-color: var(--border-color-dark, #334155);
+  }
+}

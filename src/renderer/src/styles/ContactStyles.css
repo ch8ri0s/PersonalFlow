@@ -1,0 +1,67 @@
+/* Contact avatar and bottom bar fixes */
+
+/* Avatar styles */
+.contact-avatar {
+  background-color: #ebf4ff !important; /* Light blue background */
+  color: #3b82f6 !important; /* Blue text */
+}
+
+.dark .contact-avatar {
+  background-color: #1e3a8a !important; /* Dark blue background */
+  color: #60a5fa !important; /* Lighter blue text for better contrast */
+}
+
+/* Bottom bar button styles */
+.contact-footer .btn-secondary {
+  background-color: #f9fafb !important;
+  border-color: #e5e7eb !important;
+  color: #4b5563 !important;
+}
+
+.dark .contact-footer .btn-secondary {
+  background-color: #1f2937 !important;
+  border-color: #374151 !important;
+  color: #e5e7eb !important;
+}
+
+.contact-footer .btn-secondary.accent {
+  color: #3b82f6 !important;
+}
+
+.dark .contact-footer .btn-secondary.accent {
+  color: #60a5fa !important;
+}
+
+.contact-footer .btn-primary,
+.contact-footer a.btn-primary {
+  background-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+.dark .contact-footer .btn-primary,
+.dark .contact-footer a.btn-primary {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+/* Status badge consistency */
+.contact-footer .status-badge {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+  color: #10b981 !important;
+}
+
+.dark .contact-footer .status-badge {
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  color: #34d399 !important;
+}
+
+/* Button consistency */
+.btn-primary-custom {
+  background-color: #3b82f6 !important;
+  color: #ffffff !important;
+}
+
+.dark .btn-primary-custom {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}

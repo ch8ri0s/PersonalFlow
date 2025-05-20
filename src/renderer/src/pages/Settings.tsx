@@ -13,7 +13,8 @@ import {
   Moon,
   Info,
   AlertCircle,
-  Loader2
+  Loader2,
+  Linkedin
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch'; // Note: You may need to create this component if it doesn't exist
@@ -31,6 +32,7 @@ import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { cn } from '../utils/cn';
 import { SettingsProps, AppSettings, AIModel } from '../types';
+import LinkedInCredentialsModal from '../components/LinkedInCredentialsModal';
 
 interface Message {
   type: 'success' | 'error' | 'info';
@@ -44,6 +46,7 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLinkedInModalOpen, setIsLinkedInModalOpen] = useState(false);
 
   // Load settings on component mount
   useEffect(() => {
@@ -439,6 +442,27 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
             />
           </div>
           
+          {/* LinkedIn Integration Section */}
+          <div className="space-y-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">LinkedIn Credentials</h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  Manage your LinkedIn login to allow automatic contact enrichment
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsLinkedInModalOpen(true)}
+                className="h-8 flex items-center gap-2"
+              >
+                <Linkedin className="h-4 w-4" />
+                Manage Credentials
+              </Button>
+            </div>
+          </div>
+          
           <div className="space-y-2">
             <Label htmlFor="aiModel" className="text-sm font-medium text-gray-700 dark:text-gray-300">
               AI Provider
@@ -812,6 +836,14 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           {renderActiveTabContent()}
         </div>
       </div>
+      
+      {/* LinkedIn Credentials Modal */}
+      {isLinkedInModalOpen && (
+        <LinkedInCredentialsModal 
+          isOpen={isLinkedInModalOpen}
+          onClose={() => setIsLinkedInModalOpen(false)}
+        />
+      )}
     </div>
   );
 };

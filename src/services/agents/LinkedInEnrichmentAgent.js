@@ -1,3 +1,5 @@
+// src/services/agents/LinkedInEnrichmentAgent.js - Updated version
+
 /**
  * LinkedInEnrichmentAgent.js
  * Agent for enriching contact profiles with data from LinkedIn
@@ -8,15 +10,15 @@ class LinkedInEnrichmentAgent {
    * Create a new LinkedInEnrichmentAgent instance
    * @param {Object} transformersService - The TransformersService instance for LLM capabilities
    * @param {Object} contactService - The ContactService for updating contacts
-   * @param {Object} scrapeService - Optional service for web scraping (if available)
+   * @param {Object} linkedInScraperService - Service for LinkedIn web scraping
    */
-  constructor(transformersService, contactService, scrapeService = null) {
+  constructor(transformersService, contactService, linkedInScraperService) {
     this.transformersService = transformersService;
     this.contactService = contactService;
-    this.scrapeService = scrapeService;
+    this.linkedInScraperService = linkedInScraperService;
     this.isProcessing = false;
     this.progressCallback = null;
-    this.rateLimitDelay = 2000; // Delay between requests in ms
+    this.rateLimitDelay = 5000; // Longer delay to avoid LinkedIn rate limits (5 seconds)
     this.maxRetries = 3;
   }
 
@@ -73,10 +75,22 @@ class LinkedInEnrichmentAgent {
         };
       }
 
+      // Verify that LinkedIn scraper service is available and logged in
+      if (!this.linkedInScraperService) {
+        throw new Error('LinkedIn scraper service is not available');
+      }
+      
+      const isLoggedIn = await this.linkedInScraperService.initialize();
+      if (!isLoggedIn) {
+        throw new Error('Not logged in to LinkedIn. Please set up your LinkedIn credentials in the settings.');
+      }
+
       // Perform the enrichment
+      this._updateProgress(30, 'Searching LinkedIn for contact information...');
       const enrichedData = await this._enrichContactData(contact);
 
       // Update the contact with enriched data
+      this._updateProgress(80, 'Updating contact with LinkedIn data...');
       const updatedContact = { ...contact, ...enrichedData, enriched: true };
       await this.contactService.updateContact(contactId, updatedContact);
 
@@ -87,6 +101,7 @@ class LinkedInEnrichmentAgent {
         success: true,
         message: 'Contact enriched successfully',
         changes: Object.keys(enrichedData).length,
+        linkedInProfile: enrichedData.linkedinProfile || enrichedData.linkedin || null
       };
     } catch (error) {
       this._updateProgress(0, `Enrichment failed: ${error.message}`);
@@ -94,7 +109,6 @@ class LinkedInEnrichmentAgent {
       throw error;
     }
   }
-
   /**
    * Batch enrich multiple contacts
    * @param {Array<string>} contactIds - Array of contact IDs to enrich
@@ -108,6 +122,16 @@ class LinkedInEnrichmentAgent {
 
     this.isProcessing = true;
     this._updateProgress(0, 'Starting batch enrichment...');
+
+    // Verify that LinkedIn scraper service is available and logged in
+    if (!this.linkedInScraperService) {
+      throw new Error('LinkedIn scraper service is not available');
+    }
+    
+    const isLoggedIn = await this.linkedInScraperService.initialize();
+    if (!isLoggedIn) {
+      throw new Error('Not logged in to LinkedIn. Please set up your LinkedIn credentials in the settings.');
+    }
 
     const results = {
       total: contactIds.length,
@@ -164,6 +188,7 @@ class LinkedInEnrichmentAgent {
           success: true,
           message: 'Successfully enriched',
           fieldsUpdated: Object.keys(enrichedData).length,
+          linkedInProfile: enrichedData.linkedinProfile || enrichedData.linkedin || null
         });
 
         // Respect rate limits for LinkedIn
@@ -190,7 +215,6 @@ class LinkedInEnrichmentAgent {
       results,
     };
   }
-
   /**
    * Enrich contact data with LinkedIn information
    * @param {Object} contact - Contact object
@@ -198,11 +222,6 @@ class LinkedInEnrichmentAgent {
    * @private
    */
   async _enrichContactData(contact) {
-    // Check if transformers service is available
-    if (!this.transformersService || !this.transformersService.initialized) {
-      throw new Error('Transformers service not available for enrichment');
-    }
-
     // Generate search query for LinkedIn
     const searchQuery = await this._generateSearchQuery(contact);
 
@@ -212,31 +231,25 @@ class LinkedInEnrichmentAgent {
 
     while (retries <= this.maxRetries) {
       try {
-        // If we have a scrape service, use it to get the profile
-        if (this.scrapeService) {
-          profileData = await this.scrapeService.scrapeLinkedInProfile(
-            searchQuery
-          );
-        } else {
-          // Otherwise, simulate the profile data with just the search query
-          // This is a placeholder for when actual scraping is not available
-          profileData = {
-            searchQuery,
-            searchOnly: true,
-          };
+        // Use the LinkedIn scraper service to find and scrape the profile
+        profileData = await this.linkedInScraperService.scrapeProfile(searchQuery);
+        
+        if (!profileData) {
+          throw new Error('No LinkedIn profile found for this contact');
         }
+        
         break;
       } catch (error) {
         retries++;
         if (retries > this.maxRetries) {
           throw error;
         }
-        // Wait before retry
-        await new Promise((resolve) => setTimeout(resolve, 1000 * retries));
+        // Wait before retry with exponential backoff
+        await new Promise((resolve) => setTimeout(resolve, 1000 * Math.pow(2, retries)));
       }
     }
 
-    // Extract structured information using LLM
+    // Extract structured information using LLM or direct mapping
     const enrichedData = await this._extractProfileInformation(
       profileData,
       contact
@@ -269,29 +282,36 @@ class LinkedInEnrichmentAgent {
         query += ` ${contact.jobTitle}`;
       }
 
+      // If we already have a LinkedIn URL, use it directly
+      if (contact.linkedin) {
+        return contact.linkedin;
+      }
+
       return query.trim();
     }
-
     // Use LLM to generate a more nuanced search query
     const prompt = `
 Generate a LinkedIn search query for the following contact:
 \`\`\`
 ${JSON.stringify(
   {
-    name: contact.firstName + ' ' + contact.lastName,
+    name: `${contact.firstName || ''} ${contact.lastName || ''}`.trim(),
     company: contact.company || 'Unknown',
     jobTitle: contact.jobTitle || 'Unknown',
     email: contact.email || 'Unknown',
     location: contact.address
-      ? contact.address.city + ', ' + contact.address.country
+      ? `${contact.address.city || ''}, ${contact.address.country || ''}`
       : 'Unknown',
+    linkedin: contact.linkedin || 'Not provided'
   },
   null,
   2
 )}
 \`\`\`
 
-Return only the search query text without any additional context or explanation.
+If a LinkedIn URL is provided, return it directly without any additional text.
+Otherwise, return only the search query text - the name of the person and any relevant details that would help identify them on LinkedIn.
+Do not include any additional context or explanation.
 `;
 
     const result = await this.transformersService.generate(prompt, {
@@ -311,27 +331,32 @@ Return only the search query text without any additional context or explanation.
    * @private
    */
   async _extractProfileInformation(profileData, existingContact) {
-    // If the profile is search-only, we can't extract any more info
-    if (profileData.searchOnly) {
-      return {
-        linkedinQuery: profileData.searchQuery,
-        // Other fields would remain unchanged
-      };
-    }
-
-    // If we don't have transformers service, we rely on raw profile data
+    // If we don't have transformers service, map directly from profile data
     if (!this.transformersService) {
-      // Extract basic fields directly from the profile data
       return {
-        company: profileData.company || existingContact.company,
-        jobTitle: profileData.title || existingContact.jobTitle,
-        linkedinProfile: profileData.profileUrl || '',
-        workExperience: profileData.experience || [],
-        education: profileData.education || [],
-        skills: profileData.skills || [],
+        firstName: profileData.firstName || existingContact.firstName,
+        lastName: profileData.lastName || existingContact.lastName,
+        company: profileData.company?.name || existingContact.company,
+        jobTitle: profileData.headline || existingContact.jobTitle,
+        location: profileData.location?.name || existingContact.location,
+        linkedin: profileData.profileUrl || existingContact.linkedin,
+        linkedinProfile: profileData.profileUrl || existingContact.linkedinProfile,
+        industry: profileData.industry || existingContact.industry,
+        // Store additional LinkedIn data as metadata
+        metadata: {
+          ...(existingContact.metadata || {}),
+          linkedIn: {
+            lastUpdated: new Date().toISOString(),
+            headline: profileData.headline,
+            about: profileData.about,
+            experience: profileData.experience,
+            education: profileData.education,
+            skills: profileData.skills,
+            profileImageUrl: profileData.profileImageUrl
+          }
+        }
       };
     }
-
     // Use LLM to extract structured information
     const prompt = `
 Extract structured information from this LinkedIn profile data:
@@ -345,14 +370,15 @@ ${JSON.stringify(existingContact, null, 2)}
 \`\`\`
 
 Provide an updated contact object with these fields, keeping existing information if the LinkedIn data doesn't provide better information:
+- firstName (from LinkedIn if available)
+- lastName (from LinkedIn if available)
 - company (current company, more specific if available)
 - jobTitle (current job title, more specific if available)
-- linkedinProfile (URL to the profile)
-- linkedinSummary (a brief professional summary)
-- workExperience (array of work experiences with company, title, duration)
-- education (array of educational experiences)
-- skills (array of professional skills)
+- linkedin (URL to the profile)
+- linkedinProfile (same as linkedin URL)
+- location (from LinkedIn location if available)
 - industry (professional industry or sector)
+- metadata (include full LinkedIn data as metadata.linkedIn with a lastUpdated timestamp)
 
 Return only valid JSON without any additional text.
 `;
@@ -371,6 +397,21 @@ Return only valid JSON without any additional text.
     try {
       // Parse the JSON response
       const extractedInfo = JSON.parse(jsonMatch[0]);
+      
+      // Ensure metadata structure is preserved
+      if (!extractedInfo.metadata) {
+        extractedInfo.metadata = existingContact.metadata || {};
+      }
+      
+      if (!extractedInfo.metadata.linkedIn) {
+        extractedInfo.metadata.linkedIn = {};
+      }
+      
+      // Add timestamp if not present
+      if (!extractedInfo.metadata.linkedIn.lastUpdated) {
+        extractedInfo.metadata.linkedIn.lastUpdated = new Date().toISOString();
+      }
+      
       return extractedInfo;
     } catch (error) {
       console.error(

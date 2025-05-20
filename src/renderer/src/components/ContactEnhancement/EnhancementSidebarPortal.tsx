@@ -3,9 +3,9 @@
  * This version uses ReactDOM.createPortal to render the sidebar directly into the document body
  * to avoid any CSS inheritance issues
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import type { Contact } from '../../../types/database';
+import type { Contact } from '../../types';
 import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
@@ -168,7 +168,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
       delete copy[field];
       return copy;
     });
-    onFieldAccept && onFieldAccept(field, value);
+    onFieldAccept?.(field, value);
   };
 
   // Reject a field
@@ -179,7 +179,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
       delete copy[field];
       return copy;
     });
-    onFieldReject && onFieldReject(field);
+    onFieldReject?.(field);
   };
 
   // Accept all remaining fields
@@ -207,8 +207,50 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
       }
     });
     
-    onAccept && onAccept(merged);
+    onAccept?.(merged);
   };
+
+  // Add resizable drawer state and refs
+  const [drawerWidth, setDrawerWidth] = useState<number>(450);
+  const startXRef = useRef<number>(0);
+  const startWidthRef = useRef<number>(450);
+  const [isResizing, setIsResizing] = useState<boolean>(false);
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    startXRef.current = e.clientX;
+    startWidthRef.current = drawerWidth;
+    setIsResizing(true);
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizing) return;
+      const delta = startXRef.current - e.clientX;
+      const newWidth = Math.max(200, Math.min(startWidthRef.current + delta, window.innerWidth - 50));
+      setDrawerWidth(newWidth);
+    };
+    const handleMouseUp = () => {
+      if (isResizing) setIsResizing(false);
+    };
+    if (isResizing) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing]);
+
+  // Sync body margin with drawer width so main content resizes
+  useEffect(() => {
+    if (open) {
+      document.body.style.marginRight = `${drawerWidth}px`;
+    } else {
+      document.body.style.marginRight = '';
+    }
+    return () => { document.body.style.marginRight = ''; };
+  }, [drawerWidth, open]);
 
   if (!open) return null;
 
@@ -225,7 +267,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         left: 'auto', // Not on the left
         right: 0, // Explicitly on the right
         bottom: 0, 
-        width: '450px', // Fixed width
+        width: `${drawerWidth}px`, // dynamic width
         zIndex: 9999,
         pointerEvents: 'none'
       }}
@@ -246,7 +288,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
           right: 0, // Right alignment
           left: 'auto', 
           height: '100%',
-          width: '450px',
+          width: `${drawerWidth}px`,
           backgroundColor: isDarkMode ? '#1e293b' : '#fff', // Dark mode support
           color: isDarkMode ? '#e2e8f0' : 'inherit',
           boxShadow: isDarkMode ? '-4px 0 10px rgba(0, 0, 0, 0.4)' : '-4px 0 10px rgba(0, 0, 0, 0.15)',
@@ -263,6 +305,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
           borderBottomLeftRadius: '8px'
         }}
       >
+        <div className="enhancement-sidebar__resizer" onMouseDown={handleMouseDown} />
         <div className="enhancement-sidebar__header">
           <span className="magic-wand-icon" role="img" aria-label="AI Assistant">✨</span>
           <span className="enhancement-sidebar__title">AI Contact Enhancement</span>

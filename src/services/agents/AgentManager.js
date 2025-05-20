@@ -42,7 +42,7 @@ class AgentManager {
       this.agents.linkedInEnrichment = new LinkedInEnrichmentAgent(
         this.services.transformersService,
         this.services.contactService,
-        this.services.scrapeService || null
+        this.services.linkedInScraperService || null
       );
 
       // Initialize OrganizationAgent

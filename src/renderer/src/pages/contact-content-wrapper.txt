@@ -1,0 +1,35 @@
+{/* Main content - flex container for content and sidebar */}
+<div className={`contact-content-wrapper ${showEnhancementSidebar ? 'with-sidebar' : ''}`}>
+  {/* Main content area */}
+  <div className="contact-content">
+    {/* Contact details */}
+    <div className="contact-left-panel">
+      {/* ... existing contact details content ... */}
+    </div>
+
+    {/* Activity & Notes */}
+    <div className="contact-right-panel">
+      {/* ... existing notes and activities content ... */}
+    </div>
+  </div>
+  
+  {/* Enhancement Sidebar - Integrated into the main window */}
+  <div className={`enhancement-sidebar-container ${showEnhancementSidebar ? 'visible' : ''}`}>
+    <EnhancementSidebar
+      open={showEnhancementSidebar}
+      onClose={() => setShowEnhancementSidebar(false)}
+      contact={contact}
+      enrichedContact={contact} 
+      enhancementResults={enhancementResults}
+      relationships={relationships}
+      rawAIOutput={rawAIOutput}
+      loading={loadingEnhancement}
+      currentStep={enhancementStep}
+      progress={enhancementProgress}
+      onAccept={handleAcceptAllChanges}
+      onReject={() => setShowEnhancementSidebar(false)}
+      onFieldAccept={handleAcceptChange}
+      onFieldReject={handleRejectChange}
+    />
+  </div>
+</div>

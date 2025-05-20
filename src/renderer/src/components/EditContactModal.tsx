@@ -14,6 +14,14 @@ import {
 } from './ui/dialog';
 import { Contact } from '../types';
 
+// Types for both prop interfaces to support backward compatibility
+type LegacyEditContactModalProps = {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (data: any) => Promise<void> | void;
+  contact: Contact | null;
+};
+
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
@@ -47,11 +55,15 @@ type FormData = {
 };
 
 type EditContactModalProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (data: FormData) => Promise<void>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onSubmit: (data: FormData) => Promise<void> | void;
   contact: Contact | null;
   loading?: boolean;
+  
+  // Legacy props
+  isOpen?: boolean;
+  onClose?: () => void;
 };
 
 export const EditContactModal: React.FC<EditContactModalProps> = ({ 
@@ -59,8 +71,16 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
   onOpenChange, 
   onSubmit, 
   contact, 
-  loading 
+  loading,
+  isOpen,
+  onClose
 }) => {
+  // Support both new and legacy props
+  const isModalOpen = open || isOpen || false;
+  const handleClose = React.useCallback(() => {
+    if (onOpenChange) onOpenChange(false);
+    if (onClose) onClose();
+  }, [onOpenChange, onClose]);
   const initialForm = React.useMemo(() => ({
     first_name: contact?.first_name || '',
     last_name: contact?.last_name || '',
@@ -127,7 +147,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
     setSubmitting(true);
     try {
       await onSubmit({ ...form });
-      onOpenChange(false);
+      handleClose();
       setEmailInput('');
       setPhoneInput('');
       setTouched({});
@@ -137,11 +157,11 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+    <Dialog open={isModalOpen} onOpenChange={onOpenChange || (() => handleClose())}>
+      <DialogContent className="max-w-md dark:bg-gray-900 dark:border-gray-700">
         <DialogHeader>
-          <DialogTitle>Edit Contact</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="dark:text-gray-100">Edit Contact</DialogTitle>
+          <DialogDescription className="dark:text-gray-400">
             Update contact information in your personal CRM.
           </DialogDescription>
         </DialogHeader>
@@ -149,36 +169,36 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="first_name">First Name *</Label>
+              <Label htmlFor="first_name" className="dark:text-gray-200">First Name *</Label>
               <Input
                 id="first_name"
                 value={form.first_name}
                 onChange={(e) => handleChange('first_name', e.target.value)}
                 required
-                className="h-9"
+                className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
               />
               {touched.first_name && !form.first_name.trim() && (
-                <p className="text-xs text-error-700 mt-1">Required</p>
+                <p className="text-xs text-error-700 dark:text-red-400 mt-1">Required</p>
               )}
             </div>
             
             <div className="space-y-1.5">
-              <Label htmlFor="last_name">Last Name *</Label>
+              <Label htmlFor="last_name" className="dark:text-gray-200">Last Name *</Label>
               <Input
                 id="last_name"
                 value={form.last_name}
                 onChange={(e) => handleChange('last_name', e.target.value)}
                 required
-                className="h-9"
+                className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
               />
               {touched.last_name && !form.last_name.trim() && (
-                <p className="text-xs text-error-700 mt-1">Required</p>
+                <p className="text-xs text-error-700 dark:text-red-400 mt-1">Required</p>
               )}
             </div>
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email Addresses</Label>
+            <Label htmlFor="email" className="dark:text-gray-200">Email Addresses</Label>
             <div className="flex gap-2">
               <Input
                 id="email"
@@ -186,7 +206,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
                 onChange={(e) => setEmailInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAddEmail(e)}
                 placeholder="Add an email address"
-                className="h-9 flex-1"
+                className="h-9 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
               />
               <Button
                 type="button"
@@ -194,7 +214,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
                 variant="outline"
                 onClick={handleAddEmail}
                 disabled={!validateEmail(emailInput) || form.emails.includes(emailInput)}
-                className="h-9 border-gray-300 text-gray-700"
+                className="h-9 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
               >
                 Add
               </Button>
@@ -219,7 +239,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="phone">Phone Numbers</Label>
+            <Label htmlFor="phone" className="dark:text-gray-200">Phone Numbers</Label>
             <div className="flex gap-2">
               <Input
                 id="phone"
@@ -227,7 +247,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
                 onChange={(e) => setPhoneInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAddPhone(e)}
                 placeholder="Add a phone number"
-                className="h-9 flex-1"
+                className="h-9 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
               />
               <Button
                 type="button"
@@ -235,7 +255,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
                 variant="outline"
                 onClick={handleAddPhone}
                 disabled={!validatePhone(phoneInput) || form.phones.includes(phoneInput)}
-                className="h-9 border-gray-300 text-gray-700"
+                className="h-9 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
               >
                 Add
               </Button>
@@ -249,7 +269,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
                     <button 
                       type="button" 
                       onClick={() => handleRemovePhone(phone)} 
-                      className="ml-1 p-0.5 rounded-full hover:bg-gray-200 transition-colors"
+                      className="ml-1 p-0.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -260,48 +280,48 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="company">Company</Label>
+            <Label htmlFor="company" className="dark:text-gray-200">Company</Label>
             <Input
               id="company"
               value={form.company}
               onChange={(e) => handleChange('company', e.target.value)}
               placeholder="Where they work"
-              className="h-9"
+              className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="job_title">Job Title</Label>
+            <Label htmlFor="job_title" className="dark:text-gray-200">Job Title</Label>
             <Input
               id="job_title"
               value={form.job_title}
               onChange={(e) => handleChange('job_title', e.target.value)}
               placeholder="Position at the company"
-              className="h-9"
+              className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
             />
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="linkedin">LinkedIn Profile</Label>
+            <Label htmlFor="linkedin" className="dark:text-gray-200">LinkedIn Profile</Label>
             <Input
               id="linkedin"
               value={form.linkedin_link}
               onChange={(e) => handleChange('linkedin_link', e.target.value)}
               placeholder="https://www.linkedin.com/in/username"
-              className="h-9"
+              className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
             />
             {form.linkedin_link && !linkedInValid && (
-              <p className="text-xs text-error-700 mt-1">
+              <p className="text-xs text-error-700 dark:text-red-400 mt-1">
                 Enter a valid LinkedIn profile URL (e.g., https://www.linkedin.com/in/username)
               </p>
             )}
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="description">Notes</Label>
+            <Label htmlFor="description" className="dark:text-gray-200">Notes</Label>
             <textarea
               id="description"
-              className="w-full min-h-[80px] rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:ring-opacity-50"
+              className="w-full min-h-[80px] rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:ring-opacity-50 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
               value={form.description}
               onChange={(e) => handleChange('description', e.target.value)}
               placeholder="Additional notes about this contact"
@@ -312,15 +332,15 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleClose()}
               disabled={submitting || loading}
-              className="h-9 border-gray-300"
+              className="h-9 border-gray-300 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              className="h-9 bg-brand-600 hover:bg-brand-700"
+              className="h-9 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-800"
               disabled={!isValid || submitting || loading}
             >
               {submitting || loading ? 'Saving...' : 'Save Changes'}

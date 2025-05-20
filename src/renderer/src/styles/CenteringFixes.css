@@ -1,0 +1,93 @@
+/* Additional centering fixes for the Attio sidebar */
+
+/* Make tabs more compact to fit text */
+.attio-theme .enhancement-sidebar__tabs {
+  padding: 0 !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+}
+
+/* Center tab text with flexbox */
+.attio-theme .enhancement-sidebar__tab {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 14px 4px !important; /* More compact horizontal padding */
+  flex: 1 !important;
+  font-size: 13px !important; /* Slightly smaller font to fit */
+  letter-spacing: -0.02em !important; /* Tighter letter spacing */
+}
+
+/* Adjust spacing around badge */
+.attio-theme .enhancement-sidebar__tab .badge {
+  margin-left: 4px !important; /* Reduce margin to save space */
+  min-width: 20px !important; /* Ensure badge has minimum width */
+}
+
+/* Center title and add overflow handling */
+.attio-theme .enhancement-sidebar__title {
+  margin: 0 auto !important; /* Center with auto margins */
+  max-width: 80% !important; /* Prevent overlap with close button */
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+}
+
+/* Make buttons more compact but maintain readability */
+.attio-theme .attio-btn-primary,
+.attio-theme .attio-btn-secondary {
+  font-size: 13px !important; /* Slightly smaller font */
+  letter-spacing: -0.01em !important; /* Tighter spacing */
+  padding: 8px 12px !important; /* Reduced padding */
+}
+
+/* Center button text with inner span */
+.attio-theme .attio-btn-primary span,
+.attio-theme .attio-btn-secondary span {
+  margin: 0 auto !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Adjust tab content vertical centering */
+.attio-theme .enhancement-sidebar__tab-content {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  min-height: 150px !important;
+}
+
+/* Center text in header */
+.attio-theme .enhancement-sidebar__header {
+  display: flex !important;
+  align-items: center !important;
+}
+
+/* Make sure the parent container doesn't shrink the tabs */
+.attio-theme .enhancement-sidebar__tabs {
+  flex-shrink: 0 !important;
+}
+
+/* Ensure tab text is readable with higher contrast */
+.attio-theme .enhancement-sidebar__tab {
+  color: rgba(255, 255, 255, 0.8) !important; /* Higher contrast for better readability */
+}
+
+.attio-theme .enhancement-sidebar__tab.active {
+  color: #ffffff !important; /* Full white for active tab */
+}
+
+/* Make active tab indicator more visible */
+.attio-theme .enhancement-sidebar__tab.active::after {
+  height: 3px !important; /* Thicker underline */
+}
+
+/* Add title attribute support for longer hover text */
+.attio-theme [title] {
+  cursor: help !important;
+}

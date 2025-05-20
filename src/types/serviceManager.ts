@@ -18,6 +18,7 @@ export interface Services {
   aiService: AIService | null;
   syncService: SyncService | null;
   linkedInService: any | null;
+  linkedInScraperService: any | null; // Added LinkedIn scraper service
   paymentService: any | null;
   reportingService: any | null;
   userService: UserService | null;

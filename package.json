@@ -38,6 +38,7 @@
     "migration:pending": "node --loader ts-node/esm src/database/migrationCli.ts pending",
     "migration:executed": "node --loader ts-node/esm src/database/migrationCli.ts executed",
     "migration:test": "node --loader ts-node/esm src/database/migrationsTest.ts",
+    "test:linkedin-scraper": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-linkedin-scraper.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -89,7 +90,7 @@
     "react-tooltip": "^5.28.1",
     "shadcn-ui": "^0.9.5",
     "stripe": "^14.5.0",
-    "tailwind-merge": "^3.2.0",
+    "tailwind-merge": "^3.3.0",
     "umzug": "^3.8.2",
     "uuid": "^11.1.0",
     "vcard-parser": "^1.0.0"

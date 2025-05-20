@@ -61,6 +61,7 @@ interface SettingsData {
   syncPassword?: string;
   emailPassword?: string;
   databasePassword?: string;
+  linkedinApiKey?: string;
   [key: string]: any;
 }
 
@@ -420,38 +421,34 @@ class SettingsService implements ISettingsService {
 
   /**
    * Get default settings
-   * @returns {SettingsData} - Default settings
+   * @returns {SettingsData} - Default settings object
    */
   private getDefaultSettings(): SettingsData {
+    const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+    
     return {
-      // General settings
-      theme: 'light',
+      theme: 'system',
       language: 'en',
-
-      // Sync settings
       syncEnabled: false,
-      syncFrequency: '60', // minutes
+      syncFrequency: 'daily',
       syncLastRun: null,
-
-      // AI settings
-      aiEnabled: false,
-      aiModel: 'local', // local, openai, anthropic, mistral
-
-      // Notification settings
+      aiEnabled: true,
+      aiModel: 'local',
       notificationsEnabled: true,
       reminderNotifications: true,
-
-      // Display settings
-      contactsPerPage: 10,
-      defaultView: 'cards',
-
-      // App behavior
+      contactsPerPage: 50,
+      defaultView: 'list',
       startMinimized: false,
       minimizeToTray: true,
-
-      // Developer settings
-      devMode: false,
-      verboseLogging: false,
+      devMode: isDev,
+      verboseLogging: isDev,
+      // Development API keys
+      ...(isDev && {
+        openaiApiKey: process.env.OPENAI_API_KEY || '',
+        anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
+        mistralApiKey: process.env.MISTRAL_API_KEY || '',
+        linkedinApiKey: process.env.LINKEDIN_API_KEY || ''
+      })
     };
   }
 

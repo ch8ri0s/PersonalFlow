@@ -46,6 +46,12 @@ export interface DatabaseService extends BaseService {
   dropIndex(indexName: string): Promise<void>;
   getVersion(): Promise<string>;
   migrate(targetVersion?: string): Promise<void>;
+  // Migration methods
+  runMigrations(): Promise<void>;
+  revertLastMigration(): Promise<void>;
+  createMigration(name: string): string;
+  getPendingMigrations(): Promise<string[]>;
+  getExecutedMigrations(): Promise<string[]>;
 }
 
 // User service types
@@ -154,6 +160,11 @@ export interface TransformersService {
   generateText(prompt: string, options?: any): Promise<string>;
   clearCache(): Promise<boolean>;
   ensureModelLoaded(): Promise<void>;
+  cacheDir: string;
+  useLocalModels: boolean;
+  model: any;
+  initializeModule(): Promise<void>;
+  loadModel(modelId: string): Promise<void>;
 }
 
 // LinkedIn service types
@@ -167,13 +178,56 @@ export interface LinkedInService extends BaseService {
   }>>;
 }
 
+// LinkedIn scraper service types
+export interface LinkedInScraperService extends BaseService {
+  scrapeProfile(profileUrl: string): Promise<Record<string, any>>;
+  scrapeCompany(companyUrl: string): Promise<Record<string, any>>;
+}
+
+// Payment service types
+export interface PaymentService extends BaseService {
+  getSubscriptionStatus(): Promise<Record<string, any>>;
+  createSubscription(planId: string): Promise<Record<string, any>>;
+  cancelSubscription(): Promise<boolean>;
+}
+
+// Reporting service types
+export interface ReportingService extends BaseService {
+  generateContactReport(): Promise<Record<string, any>>;
+  generateActivityReport(): Promise<Record<string, any>>;
+  generateFollowUpReport(): Promise<Record<string, any>>;
+  initialize(): Promise<void>;
+  getContactActivity(startDate?: string, endDate?: string): Promise<any>;
+  getNotesActivity(startDate?: string, endDate?: string): Promise<any>;
+  getRemindersActivity(startDate?: string, endDate?: string): Promise<any>;
+  getDashboardMetrics(): Promise<any>;
+}
+
+// Agent manager types
+export interface AgentManager extends BaseService {
+  getAgents(): Promise<Record<string, any>[]>;
+  runAgent(agentId: string, params: Record<string, any>): Promise<Record<string, any>>;
+}
+
+// Contact enhancement service types
+export interface ContactEnhancementService extends BaseService {
+  enhanceContact(contactId: string): Promise<ServiceResult<EnhancementResult[]>>;
+  getEnhancementHistory(contactId: string): Promise<EnhancementResult[]>;
+}
+
 export interface Services {
-  settingsService?: SettingsService;
-  databaseService?: DatabaseService;
-  userService?: UserService;
-  contactService?: ContactService;
-  organizationService?: OrganizationService;
-  aiService?: AIService;
-  transformersService?: TransformersService;
-  linkedInService?: LinkedInService;
+  db: DatabaseService | null;
+  settingsService: SettingsService | null;
+  contactService: ContactService | null;
+  aiService: AIService | null;
+  syncService: SyncService | null;
+  linkedInService: LinkedInService | null;
+  linkedInScraperService: LinkedInScraperService | null;
+  paymentService: PaymentService | null;
+  reportingService: ReportingService | null;
+  userService: UserService | null;
+  organizationService: OrganizationService | null;
+  transformersService: TransformersService | null;
+  agentManager: AgentManager | null;
+  contactEnhancementService: ContactEnhancementService | null;
 }

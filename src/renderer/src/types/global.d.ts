@@ -14,6 +14,42 @@ interface Window {
     getAppVersion: () => Promise<string>;
     log: (level: string, message: string, meta?: any) => Promise<void>;
 
+    // LinkedIn Integration
+    'linkedin:getCredentialStatus': () => Promise<{
+      hasCredentials: boolean;
+      isLoggedIn: boolean;
+      lastChecked: string | null;
+    }>;
+    'linkedin:getCredentials': () => Promise<{
+      email: string;
+    } | null>;
+    'linkedin:saveCredentials': (credentials: {
+      email: string;
+      password: string;
+    }) => Promise<{
+      success: boolean;
+      message: string;
+    }>;
+    'linkedin:clearCredentials': () => Promise<{
+      success: boolean;
+      message?: string;
+    }>;
+    'linkedin:testLogin': () => Promise<{
+      success: boolean;
+      message: string;
+    }>;
+    'linkedin:scrapeProfile': (query: string) => Promise<{
+      profileUrl?: string;
+      company?: { name: string };
+      headline?: string;
+      location?: { name: string };
+      industry?: string;
+      email?: string;
+      phone?: string;
+      firstName: string;
+      lastName: string;
+    } | null>;
+
     // Organizations
     'organization:create': (data: any) => Promise<any>;
     'organization:update': (id: string, data: any) => Promise<any>;
@@ -42,9 +78,10 @@ interface Window {
     ) => Promise<ServiceResult<boolean>>;
     getContacts: () => Promise<Contact[]>;
     getContactById: (id: string) => Promise<Contact>;
-    getNotesByContactId: (contactId: string) => Promise<any>;
-    getRemindersByContactId: (contactId: string) => Promise<any>;
+    getNotesByContactId: (contactId: string) => Promise<Note[]>;
+    getRemindersByContactId: (contactId: string) => Promise<Reminder[]>;
     deleteContact: (id: string) => Promise<ServiceResult<boolean>>;
+    updateContact: (id: string, data: Partial<Contact>) => Promise<ServiceResult<Contact>>;
 
     // Reminders
     completeReminder: (id: string) => Promise<any>;
@@ -74,4 +111,24 @@ interface Window {
 
     // Other services as needed
   };
+}
+
+// Add Note and Reminder types
+interface Note {
+  id: string;
+  content: string;
+  created_at: number;
+  updated_at: number;
+  contact_id: string;
+}
+
+interface Reminder {
+  id: string;
+  title: string;
+  description?: string;
+  due_date: number;
+  completed: boolean;
+  contact_id: string;
+  created_at: number;
+  updated_at: number;
 }

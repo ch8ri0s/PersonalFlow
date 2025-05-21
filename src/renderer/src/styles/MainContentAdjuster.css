@@ -1,0 +1,16 @@
+/* MainContentAdjuster.css */
+/* Specific class for the contact details page when enhancement sidebar is open */
+.contact-details-page .main-content-wrapper {
+  transition: margin-right 0.3s ease;
+}
+
+.contact-details-page.enhancement-sidebar-open .main-content-wrapper {
+  margin-right: 450px; /* Default sidebar width */
+}
+
+/* Media query for smaller screens */
+@media (max-width: 1024px) {
+  .contact-details-page.enhancement-sidebar-open .main-content-wrapper {
+    margin-right: 350px; /* Smaller width on smaller screens */
+  }
+}

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { SidePanel } from '../SidePanel/SidePanel';
 import type { Contact } from '../../../types/database';
 import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
-import './EnhancementSidebar.css';
+import './EnhancementSidebar-updated.css';
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
@@ -120,6 +121,14 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
     onFieldReject && onFieldReject(field);
   };
 
+  // Add effect to trigger LinkedIn enhancement when sidebar opens
+  useEffect(() => {
+    if (open && !loading) {
+      // This could be used to automatically trigger LinkedIn enhancement
+      // For now, we'll leave it empty as the enhancement is triggered by the button
+    }
+  }, [open, loading]);
+
   // Accept all remaining fields
   const handleAcceptAll = () => {
     if (!enrichedContact) return;
@@ -149,166 +158,164 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
   };
 
   if (!open) return null;
+  
+  const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Contact';
 
   return (
-    <aside
-      className={`enhancement-sidebar${open ? ' open' : ''}`}
-      aria-modal="true"
-      role="dialog"
-      tabIndex={-1}
-      style={{ isolation: 'isolate' }}
+    <SidePanel
+      open={open}
+      onClose={onClose}
+      title={`Enhance ${contactName}`}
+      className="enhancement-sidebar"
+      defaultWidth={450}
+      persistKey="enhancementSidebarWidth"
     >
-      <div className="enhancement-sidebar__backdrop" onClick={onClose} aria-label="Close sidebar" />
-      <div className="enhancement-sidebar__panel" style={{ isolation: 'isolate' }}>
-        <div className="enhancement-sidebar__header">
-          <span className="magic-wand-icon" role="img" aria-label="AI Assistant">✨</span>
-          <span className="enhancement-sidebar__title">AI Contact Enhancement</span>
-          <button className="enhancement-sidebar__close" onClick={onClose} aria-label="Close sidebar">×</button>
-        </div>
-        
-        <div className="enhancement-sidebar__tabs">
-          <button
-            className={`enhancement-sidebar__tab${activeTab === 'suggested' ? ' active' : ''}`}
-            onClick={() => setActiveTab('suggested')}
-          >
-            Suggested Updates
-          </button>
-          <button
-            className={`enhancement-sidebar__tab${activeTab === 'relationships' ? ' active' : ''}`}
-            onClick={() => setActiveTab('relationships')}
-          >
-            Relationships
-            {relationships.length > 0 && (
-              <span className="badge">{relationships.length}</span>
-            )}
-          </button>
-          <button
-            className={`enhancement-sidebar__tab${activeTab === 'raw' ? ' active' : ''}`}
-            onClick={() => setActiveTab('raw')}
-          >
-            AI Output
-          </button>
-        </div>
-        
-        <div className="enhancement-sidebar__content">
-          {/* Loading State */}
-          {loading && (
-            <EnhancementProgress
-              steps={steps}
-              currentStep={currentStep}
-              progress={progress}
-            />
+      <div className="enhancement-sidebar__tabs">
+        <button
+          className={`enhancement-sidebar__tab${activeTab === 'suggested' ? ' active' : ''}`}
+          onClick={() => setActiveTab('suggested')}
+        >
+          Suggested Updates
+        </button>
+        <button
+          className={`enhancement-sidebar__tab${activeTab === 'relationships' ? ' active' : ''}`}
+          onClick={() => setActiveTab('relationships')}
+        >
+          Relationships
+          {relationships.length > 0 && (
+            <span className="badge bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">{relationships.length}</span>
           )}
-          
-          {/* Suggested Updates Tab */}
-          {activeTab === 'suggested' && !loading && (
-            <>
-              {enhancementResults.length > 0 ? (
-                <div className="enhancement-results">
-                  {enhancementResults.map((result) => (
-                    <div 
-                      key={result.field} 
-                      className={`enhancement-result ${
-                        acceptedFields[result.field] ? 'accepted' : 
-                        rejectedFields[result.field] ? 'rejected' : ''
-                      }`}
-                    >
-                      <div className="enhancement-result-header">
-                        <div className="enhancement-field">{result.field.replace(/_/g, ' ')}</div>
-                        <ConfidenceIndicator score={result.confidence} size="small" />
-                      </div>
-                      
-                      <div className="enhancement-values">
-                        <div className="original-value">
-                          {result.oldValue || <em>Not set</em>}
-                        </div>
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="arrow-icon">
-                          <path d="M5 12h14"></path>
-                          <path d="M12 5l7 7-7 7"></path>
-                        </svg>
-                        <div className="new-value">
-                          {result.newValue || <em>Not set</em>}
-                        </div>
-                      </div>
-                      
-                      {!acceptedFields[result.field] && !rejectedFields[result.field] && (
-                        <div className="enhancement-actions">
-                          <button 
-                            className="accept-btn"
-                            onClick={() => handleFieldAccept(result.field, result.newValue)}
-                          >
-                            Accept
-                          </button>
-                          <button 
-                            className="reject-btn"
-                            onClick={() => handleFieldReject(result.field)}
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      )}
-                      
-                      {acceptedFields[result.field] && (
-                        <div className="status-indicator accepted">Accepted</div>
-                      )}
-                      
-                      {rejectedFields[result.field] && (
-                        <div className="status-indicator rejected">Rejected</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="no-changes">
-                  No changes were suggested for this contact.
-                </div>
-              )}
-            </>
-          )}
-          
-          {/* Relationships Tab */}
-          {activeTab === 'relationships' && !loading && (
-            <RelationshipDiscovery
-              relationships={relationships}
-              onViewGraph={onViewGraph}
-              onSaveRelationship={onSaveRelationship}
-              onIgnoreRelationship={onIgnoreRelationship}
-            />
-          )}
-          
-          {/* Raw AI Output Tab */}
-          {activeTab === 'raw' && !loading && (
-            <div className="enhancement-sidebar__raw-output">
-              <pre>{rawAIOutput || 'No raw output available.'}</pre>
-            </div>
-          )}
-        </div>
-        
-        {/* Action Buttons */}
-        {activeTab === 'suggested' && !loading && enhancementResults.length > 0 && (
-          <div className="enhancement-sidebar__actions">
-            <button
-              onClick={handleAcceptAll}
-              disabled={!enrichedContact}
-              className="btn-primary"
-            >
-              Accept All Changes
-            </button>
-            <button onClick={onReject} className="btn-secondary">Reject All</button>
-          </div>
+        </button>
+        <button
+          className={`enhancement-sidebar__tab${activeTab === 'raw' ? ' active' : ''}`}
+          onClick={() => setActiveTab('raw')}
+        >
+          AI Output
+        </button>
+      </div>
+      
+      <div className="enhancement-sidebar__content">
+        {/* Loading State */}
+        {loading && (
+          <EnhancementProgress
+            steps={steps}
+            currentStep={currentStep}
+            progress={progress}
+          />
         )}
         
-        {activeTab === 'relationships' && !loading && relationships.length > 0 && (
-          <div className="enhancement-sidebar__actions">
-            <button
-              onClick={onViewGraph}
-              className="btn-primary"
-            >
-              View Relationship Graph
-            </button>
+        {/* Suggested Updates Tab */}
+        {activeTab === 'suggested' && !loading && (
+          <>
+            {enhancementResults.length > 0 ? (
+              <div className="enhancement-results">
+                {enhancementResults.map((result) => (
+                  <div 
+                    key={result.field} 
+                    className={`enhancement-result ${
+                      acceptedFields[result.field] ? 'accepted' : 
+                      rejectedFields[result.field] ? 'rejected' : ''
+                    }`}
+                  >
+                    <div className="enhancement-result-header">
+                      <div className="enhancement-field">{result.field.replace(/_/g, ' ')}</div>
+                      <ConfidenceIndicator score={result.confidence} size="small" />
+                    </div>
+                    
+                    <div className="enhancement-values">
+                      <div className="original-value">
+                        {result.oldValue || <em>Not set</em>}
+                      </div>
+                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="arrow-icon">
+                        <path d="M5 12h14"></path>
+                        <path d="M12 5l7 7-7 7"></path>
+                      </svg>
+                      <div className="new-value">
+                        {result.newValue || <em>Not set</em>}
+                      </div>
+                    </div>
+                    
+                    {!acceptedFields[result.field] && !rejectedFields[result.field] && (
+                      <div className="enhancement-actions">
+                        <button 
+                          className="accept-btn bg-blue-600 hover:bg-blue-700 text-white dark:bg-blue-600 dark:hover:bg-blue-700 dark:text-white"
+                          onClick={() => handleFieldAccept(result.field, result.newValue)}
+                        >
+                          Accept
+                        </button>
+                        <button 
+                          className="reject-btn dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-600"
+                          onClick={() => handleFieldReject(result.field)}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                    
+                    {acceptedFields[result.field] && (
+                      <div className="status-indicator accepted">Accepted</div>
+                    )}
+                    
+                    {rejectedFields[result.field] && (
+                      <div className="status-indicator rejected">Rejected</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="no-changes">
+                No changes were suggested for this contact.
+              </div>
+            )}
+          </>
+        )}
+        
+        {/* Relationships Tab */}
+        {activeTab === 'relationships' && !loading && (
+          <RelationshipDiscovery
+            relationships={relationships}
+            onViewGraph={onViewGraph}
+            onSaveRelationship={onSaveRelationship}
+            onIgnoreRelationship={onIgnoreRelationship}
+          />
+        )}
+        
+        {/* Raw AI Output Tab */}
+        {activeTab === 'raw' && !loading && (
+          <div className="enhancement-sidebar__raw-output">
+            <pre>{rawAIOutput || 'No raw output available.'}</pre>
           </div>
         )}
       </div>
-    </aside>
+      
+      {/* Action Buttons */}
+      <div className="enhancement-sidebar__actions">
+        {!loading && (
+          <>
+            <button 
+              className="btn-primary dark:bg-blue-600 dark:hover:bg-blue-700 dark:text-white" 
+              onClick={handleAcceptAll}
+              disabled={enhancementResults.length === 0}
+            >
+              Accept All Changes
+            </button>
+            <button className="btn-secondary dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-600" onClick={onReject}>
+              Reject All
+            </button>
+          </>
+        )}
+      </div>
+      
+      {activeTab === 'relationships' && !loading && relationships.length > 0 && (
+        <div className="enhancement-sidebar__actions">
+          <button
+            onClick={onViewGraph}
+            className="btn-primary"
+          >
+            View Relationship Graph
+          </button>
+        </div>
+      )}
+    </SidePanel>
   );
 };

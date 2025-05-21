@@ -1,165 +1,200 @@
-/* Additional styles for Contact Detail page */
-.tabs-container {
-  width: 100%;
+/* Contact information styling in the main content area */
+.contact-information-section {
+  background-color: #fff;
+  border-radius: 6px;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e5e7eb;
 }
 
-.tabs-header {
+.dark .contact-information-section {
+  background-color: #1f2937;
+  border-color: #374151;
+}
+
+.contact-information-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+}
+
+@media (max-width: 768px) {
+  .contact-information-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.contact-field {
   display: flex;
-  border-bottom: 1px solid #e2e8f0;
+  flex-direction: column;
 }
 
-.tab-button {
-  padding: 0.75rem 1.25rem;
+.contact-field-label {
+  font-size: 13px;
   font-weight: 500;
-  position: relative;
-  transition: all 0.2s;
-}
-
-.tab-button.active {
-  color: #4f46e5;
-  border-bottom: 2px solid #4f46e5;
-  margin-bottom: -1px;
-}
-
-.tab-button:hover:not(.active) {
-  color: #4b5563;
-  background-color: rgba(243, 244, 246, 0.5);
-}
-
-.dark .tabs-header {
-  border-bottom-color: #374151;
-}
-
-.dark .tab-button.active {
-  color: #818cf8;
-  border-bottom-color: #818cf8;
-}
-
-.dark .tab-button:hover:not(.active) {
-  color: #d1d5db;
-  background-color: rgba(55, 65, 81, 0.5);
-}
-
-/* Dropdown styles */
-.dropdown {
-  position: relative;
-  display: inline-block;
-}
-
-.dropdown-menu {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 10;
-  margin-top: 0.25rem;
-  min-width: 10rem;
-  padding: 0.5rem 0;
-  background-color: white;
-  border-radius: 0.375rem;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  display: none;
-}
-
-.dropdown:hover .dropdown-menu,
-.dropdown:focus-within .dropdown-menu {
-  display: block;
-}
-
-.dropdown-item {
+  color: #6b7280;
+  margin-bottom: 6px;
   display: flex;
   align-items: center;
-  width: 100%;
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-  text-align: left;
-  white-space: nowrap;
-  transition: background-color 0.2s;
 }
 
-.dropdown-item:hover {
-  background-color: #f3f4f6;
+.dark .contact-field-label {
+  color: #9ca3af;
 }
 
-.dark .dropdown-menu {
-  background-color: #1f2937;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+.contact-field-value {
+  font-size: 14px;
+  color: #111827;
+  word-break: break-word;
 }
 
-.dark .dropdown-item:hover {
-  background-color: #374151;
+.dark .contact-field-value {
+  color: #e5e7eb;
 }
 
-/* Resizable sidebar drawer styles */
-.page-container {
+.contact-field-value.email {
+  color: #3b82f6;
+  text-decoration: none;
+}
+
+.contact-field-value.email:hover {
+  text-decoration: underline;
+}
+
+.dark .contact-field-value.email {
+  color: #60a5fa;
+}
+
+.contact-field-value.phone {
+  color: #111827;
+}
+
+.dark .contact-field-value.phone {
+  color: #e5e7eb;
+}
+
+.contact-address-value {
+  color: #111827;
   display: flex;
-  width: 100%;
-  position: relative;
-  min-height: 100vh;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.main-content {
-  flex: 1;
-  transition: width 0.3s ease;
-  width: 100%;
-  overflow-x: hidden;
+.dark .contact-address-value {
+  color: #e5e7eb;
 }
 
-.main-content.with-drawer {
-  width: calc(100% - var(--drawer-width, 350px));
+.contact-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 20px;
 }
 
-.drawer-container {
-  position: fixed;
-  top: 0;
-  right: 0;
-  height: 100vh;
-  width: 0;
-  background-color: white;
-  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.1);
-  transition: width 0.3s ease;
-  overflow: hidden;
-  z-index: 20;
+.contact-tags-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 
-.drawer-container.open {
-  width: var(--drawer-width, 350px);
-  overflow-y: auto;
+.contact-tag {
+  padding: 2px 8px;
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
-.drawer-resizer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 5px;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.1);
-  cursor: ew-resize;
-  transition: background-color 0.2s;
+.dark .contact-tag {
+  background-color: #374151;
+  color: #d1d5db;
 }
 
-.drawer-resizer:hover,
-.drawer-resizer.dragging {
-  background-color: #4f46e5;
+/* Tab styling to match the table */
+.contact-tabs {
+  display: flex;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
 }
 
-.drawer-content {
-  padding: 1rem;
-  width: 100%;
-  height: 100%;
-  overflow-y: auto;
+.dark .contact-tabs {
+  border-color: #374151;
 }
 
-/* Dark mode styles */
-.dark .drawer-container {
-  background-color: #1e293b;
-  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.3);
+.contact-tab {
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #6b7280;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
 }
 
-.dark .drawer-resizer {
-  background-color: rgba(255, 255, 255, 0.1);
+.contact-tab:hover {
+  color: #111827;
 }
 
-.dark .drawer-resizer:hover,
-.dark .drawer-resizer.dragging {
-  background-color: #818cf8;
+.dark .contact-tab:hover {
+  color: #f9fafb;
+}
+
+.contact-tab.active {
+  color: #3b82f6;
+  border-bottom-color: #3b82f6;
+}
+
+.contact-section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+  margin-bottom: 16px;
+}
+
+.dark .contact-section-title {
+  color: #f9fafb;
+}
+
+/* Notes styling */
+.notes-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.note-item {
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background-color: #f9fafb;
+}
+
+.dark .note-item {
+  background-color: #283142;
+  border-color: #374151;
+}
+
+.note-content {
+  font-size: 14px;
+  color: #4b5563;
+  line-height: 1.5;
+}
+
+.dark .note-content {
+  color: #d1d5db;
+}
+
+.note-timestamp {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.empty-notes {
+  text-align: center;
+  padding: 32px;
+  color: #9ca3af;
+  font-size: 14px;
+  font-style: italic;
 }

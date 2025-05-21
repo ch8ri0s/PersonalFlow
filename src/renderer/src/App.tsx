@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, createContext } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ipcRenderer } from 'electron';
 import { Toaster } from 'react-hot-toast';
@@ -22,6 +22,20 @@ import { ContextualDrawer } from './components/Drawer';
 
 // Styles and utilities
 import './styles/tailwind.css';
+import './styles/MainContentAdjuster.css';
+
+// Create a sidebar context to manage sidebar state across components
+export const SidebarContext = createContext<{
+  detailsSidebarOpen: boolean;
+  enhancementSidebarOpen: boolean;
+  setDetailsSidebarOpen: (open: boolean) => void;
+  setEnhancementSidebarOpen: (open: boolean) => void;
+}>({
+  detailsSidebarOpen: false,
+  enhancementSidebarOpen: false,
+  setDetailsSidebarOpen: () => {},
+  setEnhancementSidebarOpen: () => {},
+});
 
 /**
  * Main application layout component
@@ -39,6 +53,8 @@ const AppLayout: React.FC<{
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [detailsSidebarOpen, setDetailsSidebarOpen] = useState(false);
+  const [enhancementSidebarOpen, setEnhancementSidebarOpen] = useState(false);
   const location = useLocation();
   
   // Use either prop themeMode or local state
@@ -47,6 +63,11 @@ const AppLayout: React.FC<{
 
   // Compute actual dark mode based on theme setting
   const [isDarkMode, setIsDarkMode] = useState(false);
+  
+  // Check if current page is contact details page
+  const isContactDetailPage = location.pathname.startsWith('/contacts/') && 
+                             !location.pathname.includes('/edit') && 
+                             !location.pathname.includes('/new');
   
   // Apply theme changes
   const applyTheme = () => {
@@ -75,6 +96,26 @@ const AppLayout: React.FC<{
       setDrawerOpen(!drawerOpen);
     }
   };
+  
+  // Update body classes based on sidebar state - only on contact detail page
+  useEffect(() => {
+    if (isContactDetailPage) {
+      document.body.classList.add('contact-details-page');
+      document.body.classList.toggle('enhancement-sidebar-open', enhancementSidebarOpen);
+    } else {
+      document.body.classList.remove(
+        'contact-details-page', 
+        'enhancement-sidebar-open'
+      );
+    }
+    
+    return () => {
+      document.body.classList.remove(
+        'contact-details-page', 
+        'enhancement-sidebar-open'
+      );
+    };
+  }, [isContactDetailPage, enhancementSidebarOpen]);
   
   // Handle theme changes and system preference changes
   useEffect(() => {
@@ -133,41 +174,51 @@ const AppLayout: React.FC<{
     title = 'Settings';
     infoTooltip = 'Manage your preferences and integrations';
   }
+
+  // Sidebar context value
+  const sidebarContextValue = {
+    detailsSidebarOpen,
+    enhancementSidebarOpen,
+    setDetailsSidebarOpen,
+    setEnhancementSidebarOpen
+  };
   
   return (
-    <div className={`flex h-screen w-screen bg-white ${isDarkMode ? 'dark' : ''}`}>
-      <Sidebar
-        collapsed={sidebarCollapsed}
-        currentPath={location.pathname}
-        onCollapse={toggleSidebar}
-        darkMode={isDarkMode}
-      />
-      
-      <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900">
-        <Toolbar
+    <SidebarContext.Provider value={sidebarContextValue}>
+      <div className={`flex h-screen w-screen bg-white ${isDarkMode ? 'dark' : ''}`}>
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          currentPath={location.pathname}
+          onCollapse={toggleSidebar}
           darkMode={isDarkMode}
-          themeMode={themeMode}
-          setThemeMode={setThemeMode}
-          onToggleSidebar={toggleSidebar}
-          title={title}
-          infoTooltip={infoTooltip}
-          showSidebarOpenIcon={sidebarCollapsed}
-          onSidebarOpen={toggleSidebar}
         />
         
-        <main className="flex-1 overflow-auto p-4 bg-white dark:bg-gray-900 dark:text-white">
-          {children}
-        </main>
+        <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900">
+          <Toolbar
+            darkMode={isDarkMode}
+            themeMode={themeMode}
+            setThemeMode={setThemeMode}
+            onToggleSidebar={toggleSidebar}
+            title={title}
+            infoTooltip={infoTooltip}
+            showSidebarOpenIcon={sidebarCollapsed}
+            onSidebarOpen={toggleSidebar}
+          />
+          
+          <main className="flex-1 overflow-auto p-4 bg-white dark:bg-gray-900 dark:text-white main-content-wrapper">
+            {children}
+          </main>
+        </div>
+        
+        {drawerOpen && (
+          <ContextualDrawer
+            entityId={selectedEntityId}
+            entityType={location.pathname.includes('/contacts') ? 'contact' : 'organization'}
+            onClose={() => setDrawerOpen(false)}
+          />
+        )}
       </div>
-      
-      {drawerOpen && (
-        <ContextualDrawer
-          entityId={selectedEntityId}
-          entityType={location.pathname.includes('/contacts') ? 'contact' : 'organization'}
-          onClose={() => setDrawerOpen(false)}
-        />
-      )}
-    </div>
+    </SidebarContext.Provider>
   );
 };
 

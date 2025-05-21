@@ -90,6 +90,33 @@ interface LogAPI {
   log: (level: string, message: string, data?: Record<string, any>) => void;
 }
 
+// Add LinkedIn API interface
+interface LinkedInAPI {
+  'linkedin:getCredentialStatus': () => Promise<{
+    hasCredentials: boolean;
+    isLoggedIn: boolean;
+    lastChecked: string | null;
+  }>;
+  'linkedin:getCredentials': () => Promise<{
+    email: string;
+  } | null>;
+  'linkedin:saveCredentials': (credentials: {
+    email: string;
+    password: string;
+  }) => Promise<{
+    success: boolean;
+    message: string;
+  }>;
+  'linkedin:clearCredentials': () => Promise<{
+    success: boolean;
+    message?: string;
+  }>;
+  'linkedin:testLogin': () => Promise<{
+    success: boolean;
+    message: string;
+  }>;
+}
+
 // Combine all API interfaces
 interface ElectronAPI
   extends ContactAPI,
@@ -104,7 +131,8 @@ interface ElectronAPI
     EventAPI,
     AppInfoAPI,
     MigrationAPI,
-    LogAPI {}
+    LogAPI,
+    LinkedInAPI {}
 
 // Declare the API in the window object for TypeScript
 declare global {
@@ -224,4 +252,12 @@ contextBridge.exposeInMainWorld('api', {
   // Logger
   log: (level: string, message: string, data?: Record<string, any>) => 
     ipcRenderer.invoke('log', level, message, data),
+
+  // LinkedIn integration
+  'linkedin:getCredentialStatus': () => ipcRenderer.invoke('linkedin:getCredentialStatus'),
+  'linkedin:getCredentials': () => ipcRenderer.invoke('linkedin:getCredentials'),
+  'linkedin:saveCredentials': (credentials: { email: string; password: string }) =>
+    ipcRenderer.invoke('linkedin:saveCredentials', credentials),
+  'linkedin:clearCredentials': () => ipcRenderer.invoke('linkedin:clearCredentials'),
+  'linkedin:testLogin': () => ipcRenderer.invoke('linkedin:testLogin'),
 });

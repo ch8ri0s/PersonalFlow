@@ -20,7 +20,13 @@ function findOnnxRuntimeBinding(baseDir) {
   const platform = process.platform;
   const arch = process.arch;
   
-  // Check napi-v3 directory first (newer versions)
+  // Check @xenova/transformers first
+  const xenovaPath = join(rootDir, 'node_modules', '@xenova', 'transformers', 'dist', 'onnx');
+  if (existsSync(xenovaPath)) {
+    return xenovaPath;
+  }
+  
+  // Fallback to onnxruntime-node
   const napiPath = join(baseDir, 'napi-v3', platform, arch, 'onnxruntime_binding.node');
   if (existsSync(napiPath)) {
     return napiPath;
@@ -48,7 +54,7 @@ function findOnnxRuntimeBinding(baseDir) {
 
 // Copy ONNX Runtime native modules
 function copyOnnxRuntimeModules() {
-  const sourceDir = join(rootDir, 'node_modules', 'onnxruntime-node', 'bin');
+  const sourceDir = join(rootDir, 'node_modules', '@xenova', 'transformers', 'dist', 'onnx');
   const isDev = process.env.NODE_ENV === 'development';
   
   // In development, we need to copy to both dist-electron/main and the source directory
@@ -57,27 +63,30 @@ function copyOnnxRuntimeModules() {
     isDev ? join(rootDir, 'src', 'main') : null
   ].filter(Boolean);
   
-  ensureDir(sourceDir);
+  if (!existsSync(sourceDir)) {
+    console.log('ONNX Runtime bindings not required - using @xenova/transformers WASM implementation');
+    return;
+  }
   
   try {
-    const sourcePath = findOnnxRuntimeBinding(sourceDir);
-    
     for (const targetDir of targetDirs) {
       ensureDir(targetDir);
-      const targetPath = join(targetDir, 'onnxruntime_binding.node');
+      const targetPath = join(targetDir, 'onnx');
       
       try {
-        copyFileSync(sourcePath, targetPath);
-        console.log(`✓ Copied ONNX Runtime binding from: ${sourcePath}`);
+        // Copy the entire onnx directory
+        copyFileSync(sourceDir, targetPath);
+        console.log(`✓ Copied ONNX Runtime files from: ${sourceDir}`);
         console.log(`  to: ${targetPath}`);
       } catch (err) {
-        console.error(`Failed to copy ONNX Runtime binding to ${targetPath}:`, err.message);
+        console.error(`Failed to copy ONNX Runtime files to ${targetPath}:`, err.message);
         throw err;
       }
     }
   } catch (err) {
-    console.error('Failed to copy ONNX Runtime bindings:', err.message);
-    process.exit(1);
+    console.error('Failed to copy ONNX Runtime files:', err.message);
+    // Don't exit on error since we can fall back to WASM
+    console.log('Falling back to WASM implementation');
   }
 }
 

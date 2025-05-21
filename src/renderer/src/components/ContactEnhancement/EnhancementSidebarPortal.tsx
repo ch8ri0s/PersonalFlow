@@ -59,6 +59,27 @@ const getOrCreatePortalContainer = () => {
     container.style.width = '450px'; // Fixed width
     container.style.zIndex = '99999'; // Very high z-index
     container.style.pointerEvents = 'none';
+    
+    // Check if document has dark class (used by tailwind darkMode)
+    if (document.documentElement.classList.contains('dark')) {
+      container.classList.add('dark');
+    }
+    
+    // Set up observer to watch for dark mode changes on html element
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        if (mutation.attributeName === 'class' && container) {
+          const isDark = document.documentElement.classList.contains('dark');
+          if (isDark) {
+            container.classList.add('dark');
+          } else {
+            container.classList.remove('dark');
+          }
+        }
+      });
+    });
+    
+    observer.observe(document.documentElement, { attributes: true });
   }
   return container;
 };
@@ -127,12 +148,44 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
 
   // Check for dark mode
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    // Check if the user has dark mode enabled
     if (typeof window !== 'undefined') {
+      // First check if the app uses a .dark class on the html element (Tailwind approach)
+      if (document.documentElement.classList.contains('dark')) {
+        return true;
+      }
+      // Fallback to media query
       return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     }
     return false;
   });
+
+  // Update dark mode if either the document class or system preference changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    
+    // Watch for document class changes (Tailwind dark mode)
+    const observer = new MutationObserver(() => {
+      const isDark = document.documentElement.classList.contains('dark');
+      setIsDarkMode(isDark);
+    });
+    
+    observer.observe(document.documentElement, { attributes: true });
+    
+    // Also watch for system preference changes
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (!document.documentElement.classList.contains('dark')) {
+        // Only use media query if not overridden by class
+        setIsDarkMode(e.matches);
+      }
+    };
+    
+    mediaQuery.addEventListener('change', handleChange);
+    return () => {
+      observer.disconnect();
+      mediaQuery.removeEventListener('change', handleChange);
+    };
+  }, []);
 
   // Set a body attribute to help with CSS overrides when the sidebar is open
   useEffect(() => {
@@ -146,19 +199,6 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
       document.body.removeAttribute('data-enhancement-sidebar-open');
     };
   }, [open]);
-
-  // Update dark mode if the user changes their system preference
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleChange = (e: MediaQueryListEvent) => {
-      setIsDarkMode(e.matches);
-    };
-    
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, []);
 
   // Accept a field
   const handleFieldAccept = (field: string, value: any) => {
@@ -244,92 +284,211 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
 
   // Sync body margin with drawer width so main content resizes
   useEffect(() => {
-    if (open) {
-      document.body.style.marginRight = `${drawerWidth}px`;
-    } else {
-      document.body.style.marginRight = '';
+    // Instead of setting margin on body which can cause layout shifts,
+    // we'll just make sure the sidebar stays fixed to the right
+    const container = document.getElementById('enhancement-sidebar-portal');
+    if (container && open) {
+      container.style.width = `${drawerWidth}px`;
+      container.style.right = '0';
     }
-    return () => { document.body.style.marginRight = ''; };
+    return () => {};
   }, [drawerWidth, open]);
 
   if (!open) return null;
 
-  // Create the sidebar content
-  const sidebarContent = (
+  // Render the sidebar into a portal with improved styling
+  return ReactDOM.createPortal(
     <aside
-      className={`enhancement-sidebar${open ? ' open' : ''}`}
-      aria-modal="false" // Not a modal anymore, allows interaction with main window
-      role="complementary" // Changed to complementary role since it's not a dialog
+      className={`enhancement-sidebar${open ? ' open' : ''} ${isDarkMode ? 'dark' : ''}`}
+      aria-modal="true"
+      role="dialog"
       tabIndex={-1}
-      style={{ 
-        position: 'fixed',
-        top: 0, 
-        left: 'auto', // Not on the left
-        right: 0, // Explicitly on the right
-        bottom: 0, 
-        width: `${drawerWidth}px`, // dynamic width
-        zIndex: 9999,
-        pointerEvents: 'none'
+      style={{
+        pointerEvents: 'auto',
+        width: `${drawerWidth}px`,
+        position: 'relative',
+        height: '100%',
+        overflowY: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
       }}
     >
-      <div 
-        className="enhancement-sidebar__backdrop" 
-        onClick={onClose} 
-        aria-label="Close sidebar"
+      {/* Dramatically improved resizer with clear visibility */}
+      <div
+        className="enhancement-sidebar-resizer"
         style={{
-          display: 'none' // Remove the backdrop completely
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: '4px', 
+          cursor: 'ew-resize',
+          backgroundColor: isResizing ? 'rgb(59, 130, 246)' : 'rgba(59, 130, 246, 0.5)',
+          zIndex: 100,
+          borderLeft: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
         }}
+        onMouseDown={handleMouseDown}
       />
-      <div 
+
+      {/* Main content wrapper with improved styling */}
+      <div
         className="enhancement-sidebar__panel"
         style={{
-          position: 'fixed', // Fixed position instead of absolute
-          top: 0,
-          right: 0, // Right alignment
-          left: 'auto', 
           height: '100%',
-          width: `${drawerWidth}px`,
-          backgroundColor: isDarkMode ? '#1e293b' : '#fff', // Dark mode support
-          color: isDarkMode ? '#e2e8f0' : 'inherit',
-          boxShadow: isDarkMode ? '-4px 0 10px rgba(0, 0, 0, 0.4)' : '-4px 0 10px rgba(0, 0, 0, 0.15)',
           display: 'flex',
           flexDirection: 'column',
-          transform: open ? 'translateX(0)' : 'translateX(100%)',
-          transition: 'transform 300ms cubic-bezier(0.4, 0, 0.2, 1)',
-          overflow: 'hidden',
-          WebkitFontSmoothing: 'antialiased',
-          MozOsxFontSmoothing: 'grayscale',
-          pointerEvents: 'auto',
-          zIndex: 10000,
-          borderTopLeftRadius: '8px',
-          borderBottomLeftRadius: '8px'
+          backgroundColor: isDarkMode ? '#1f2937' : '#ffffff',
+          color: isDarkMode ? '#f3f4f6' : '#374151',
+          borderLeft: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+          boxShadow: isDarkMode ? '0 10px 15px -3px rgba(0, 0, 0, 0.5)' : '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
         }}
       >
-        <div className="enhancement-sidebar__resizer" onMouseDown={handleMouseDown} />
-        <div className="enhancement-sidebar__header">
-          <span className="magic-wand-icon" role="img" aria-label="AI Assistant">✨</span>
-          <span className="enhancement-sidebar__title">AI Contact Enhancement</span>
-          <button className="enhancement-sidebar__close" onClick={onClose} aria-label="Close sidebar">×</button>
+        {/* Updated header with improved styling */}
+        <div 
+          className="enhancement-sidebar__header"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            padding: '16px 20px',
+            borderBottom: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+            backgroundColor: isDarkMode ? '#2563eb' : '#2563eb',
+            color: '#ffffff',
+          }}
+        >
+          <span 
+            className="magic-wand-icon" 
+            role="img" 
+            aria-label="AI Assistant"
+            style={{
+              color: '#3b82f6',
+              fontSize: '22px',
+              marginRight: '12px'
+            }}
+          >
+            ✨
+          </span>
+          <span 
+            className="enhancement-sidebar__title"
+            style={{
+              fontWeight: 600,
+              fontSize: '18px',
+              color: isDarkMode ? '#f3f4f6' : '#111827',
+              flexGrow: 1
+            }}
+          >
+            AI Contact Enhancement
+          </span>
+          <button
+            className="enhancement-sidebar__close"
+            onClick={onClose}
+            aria-label="Close sidebar"
+            style={{
+              width: '32px',
+              height: '32px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '50%',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: '24px',
+              color: isDarkMode ? '#9ca3af' : '#64748b',
+              transition: 'all 0.2s ease',
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.backgroundColor = isDarkMode ? '#374151' : '#f1f5f9';
+              e.currentTarget.style.color = isDarkMode ? '#f3f4f6' : '#334155';
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.backgroundColor = 'transparent';
+              e.currentTarget.style.color = isDarkMode ? '#9ca3af' : '#64748b';
+            }}
+          >
+            ×
+          </button>
         </div>
         
-        <div className="enhancement-sidebar__tabs">
+        <div style={{
+          display: 'flex',
+          borderBottom: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+          backgroundColor: isDarkMode ? '#111827' : '#f9fafb'
+        }}>
           <button
-            className={`enhancement-sidebar__tab${activeTab === 'suggested' ? ' active' : ''}`}
+            style={{
+              padding: '12px 16px',
+              backgroundColor: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'suggested' 
+                ? '2px solid #2563eb' 
+                : isDarkMode ? '2px solid transparent' : '2px solid transparent',
+              color: activeTab === 'suggested' 
+                ? isDarkMode ? '#f3f4f6' : '#111827'
+                : isDarkMode ? '#9ca3af' : '#6b7280',
+              fontWeight: activeTab === 'suggested' ? 600 : 400,
+              transition: 'all 0.2s ease',
+              cursor: 'pointer',
+              flex: 1,
+              textAlign: 'center'
+            }}
             onClick={() => setActiveTab('suggested')}
           >
             Suggested Updates
           </button>
           <button
-            className={`enhancement-sidebar__tab${activeTab === 'relationships' ? ' active' : ''}`}
+            style={{
+              padding: '12px 16px',
+              backgroundColor: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'relationships' 
+                ? '2px solid #2563eb' 
+                : isDarkMode ? '2px solid transparent' : '2px solid transparent',
+              color: activeTab === 'relationships' 
+                ? isDarkMode ? '#f3f4f6' : '#111827'
+                : isDarkMode ? '#9ca3af' : '#6b7280',
+              fontWeight: activeTab === 'relationships' ? 600 : 400,
+              transition: 'all 0.2s ease',
+              cursor: 'pointer',
+              flex: 1,
+              textAlign: 'center',
+              position: 'relative'
+            }}
             onClick={() => setActiveTab('relationships')}
           >
             Relationships
             {relationships.length > 0 && (
-              <span className="badge">{relationships.length}</span>
+              <span style={{
+                position: 'absolute',
+                top: '6px',
+                right: '6px',
+                backgroundColor: '#2563eb',
+                color: 'white',
+                borderRadius: '9999px',
+                fontSize: '12px',
+                fontWeight: 600,
+                padding: '2px 6px',
+                minWidth: '20px',
+                textAlign: 'center'
+              }}>{relationships.length}</span>
             )}
           </button>
           <button
-            className={`enhancement-sidebar__tab${activeTab === 'raw' ? ' active' : ''}`}
+            style={{
+              padding: '12px 16px',
+              backgroundColor: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'raw' 
+                ? '2px solid #2563eb' 
+                : isDarkMode ? '2px solid transparent' : '2px solid transparent',
+              color: activeTab === 'raw' 
+                ? isDarkMode ? '#f3f4f6' : '#111827'
+                : isDarkMode ? '#9ca3af' : '#6b7280',
+              fontWeight: activeTab === 'raw' ? 600 : 400,
+              transition: 'all 0.2s ease',
+              cursor: 'pointer',
+              flex: 1,
+              textAlign: 'center'
+            }}
             onClick={() => setActiveTab('raw')}
           >
             AI Output
@@ -432,35 +591,79 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         
         {/* Action Buttons */}
         {activeTab === 'suggested' && !loading && enhancementResults.length > 0 && (
-          <div className="enhancement-sidebar__actions">
+          <div 
+            className="enhancement-sidebar__actions"
+            style={{
+              display: 'flex',
+              gap: '10px',
+              padding: '16px',
+              borderTop: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+            }}
+          >
             <button
               onClick={handleAcceptAll}
               disabled={!enrichedContact}
-              className="btn-primary"
+              style={{
+                backgroundColor: '#2563eb',
+                color: '#ffffff',
+                padding: '8px 16px',
+                borderRadius: '4px',
+                fontWeight: 500,
+                flex: 1,
+                border: 'none',
+                cursor: !enrichedContact ? 'not-allowed' : 'pointer',
+                opacity: !enrichedContact ? 0.7 : 1,
+              }}
             >
               Accept All Changes
             </button>
-            <button onClick={onReject} className="btn-secondary">Reject All</button>
+            <button 
+              onClick={onReject} 
+              style={{
+                backgroundColor: isDarkMode ? '#374151' : '#f3f4f6',
+                color: isDarkMode ? '#f3f4f6' : '#374151',
+                padding: '8px 16px',
+                borderRadius: '4px',
+                fontWeight: 500,
+                flex: 1,
+                border: isDarkMode ? '1px solid #6b7280' : '1px solid #d1d5db',
+                cursor: 'pointer',
+              }}
+            >
+              Reject All
+            </button>
           </div>
         )}
         
         {activeTab === 'relationships' && !loading && relationships.length > 0 && (
-          <div className="enhancement-sidebar__actions">
+          <div 
+            className="enhancement-sidebar__actions"
+            style={{
+              display: 'flex',
+              gap: '10px',
+              padding: '16px',
+              borderTop: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+            }}
+          >
             <button
               onClick={onViewGraph}
-              className="btn-primary"
+              style={{
+                backgroundColor: '#2563eb',
+                color: '#ffffff',
+                padding: '8px 16px',
+                borderRadius: '4px',
+                fontWeight: 500,
+                flex: 1,
+                border: 'none',
+                cursor: 'pointer',
+              }}
             >
               View Relationship Graph
             </button>
           </div>
         )}
       </div>
-    </aside>
-  );
-
-  // Render the sidebar into a portal
-  return ReactDOM.createPortal(
-    sidebarContent,
+    </aside>,
     getOrCreatePortalContainer()
   );
 };

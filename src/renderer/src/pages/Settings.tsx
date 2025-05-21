@@ -32,7 +32,7 @@ import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { cn } from '../utils/cn';
 import { SettingsProps, AppSettings, AIModel } from '../types';
-import LinkedInCredentialsModal from '../components/LinkedInCredentialsModal';
+import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 
 interface Message {
   type: 'success' | 'error' | 'info';

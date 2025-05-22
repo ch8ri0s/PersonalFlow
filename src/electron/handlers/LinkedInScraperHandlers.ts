@@ -26,12 +26,12 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
   ipcMain.handle('linkedin:getCredentialStatus', async () => {
     try {
       const isLoggedIn = await services.linkedInScraperService!.initialize();
-      const settings = await services.settingsService!.getAll();
+      const credentials = await services.linkedInScraperService!.getCredentials();
       
       return {
-        hasCredentials: !!settings.linkedinCredentials,
+        hasCredentials: !!credentials,
         isLoggedIn,
-        lastChecked: settings.linkedinLastChecked || null
+        lastChecked: credentials?.lastValidated || null
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -47,13 +47,12 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
   // Get LinkedIn credentials (email only, no password)
   ipcMain.handle('linkedin:getCredentials', async () => {
     try {
-      const settings = await services.settingsService!.getAll();
+      const credentials = await services.linkedInScraperService!.getCredentials();
       
-      if (!settings.linkedinCredentials) {
+      if (!credentials) {
         return null;
       }
       
-      const credentials = JSON.parse(settings.linkedinCredentials);
       return {
         email: credentials.email,
         // Don't return password for security
@@ -77,11 +76,6 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
       
       const loginSuccess = await services.linkedInScraperService!.setCredentials(email, password);
       
-      // Update last checked timestamp
-      await services.settingsService!.update({
-        linkedinLastChecked: new Date().toISOString()
-      });
-      
       return {
         success: loginSuccess,
         message: loginSuccess 
@@ -101,13 +95,7 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
   // Clear LinkedIn credentials
   ipcMain.handle('linkedin:clearCredentials', async () => {
     try {
-      // First log out
       await services.linkedInScraperService!.logout();
-      
-      // Then clear credentials from settings
-      await services.settingsService!.update({
-        linkedinCredentials: null
-      });
       
       return {
         success: true
@@ -126,11 +114,6 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
   ipcMain.handle('linkedin:testLogin', async () => {
     try {
       const loginSuccess = await services.linkedInScraperService!.login();
-      
-      // Update last checked timestamp
-      await services.settingsService!.update({
-        linkedinLastChecked: new Date().toISOString()
-      });
       
       return {
         success: loginSuccess,

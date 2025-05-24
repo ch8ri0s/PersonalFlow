@@ -222,12 +222,20 @@ const ContactDetail: React.FC = () => {
     setEnhancementSidebarOpen(true);
     
     try {
+      console.log('[DEBUG] Starting LinkedIn enhancement...');
+      console.log('[DEBUG] window.api available:', !!window.api);
+      console.log('[DEBUG] window.api.invoke available:', typeof window.api.invoke);
+      
       // Check if LinkedIn credentials are set
       const { LinkedInEnhancementService } = await import('../services/LinkedInEnhancementService');
+      console.log('[DEBUG] LinkedInEnhancementService imported');
+      
       const credentialsSet = await LinkedInEnhancementService.areCredentialsSet();
+      console.log('[DEBUG] Credentials set:', credentialsSet);
       
       // If credentials not set, show the credential modal
       if (!credentialsSet) {
+        console.log('[DEBUG] Opening credentials modal');
         setIsLinkedInModalOpen(true);
         toast('LinkedIn enhancement requires credentials. Please set up your LinkedIn credentials first.', {
           icon: 'ℹ️',
@@ -244,8 +252,10 @@ const ContactDetail: React.FC = () => {
 
       // Build search query from contact information
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
+      console.log('[DEBUG] Search query:', searchQuery);
       
       // Call enhanced LinkedIn scraping
+      console.log('[DEBUG] Calling enhanced LinkedIn scraping...');
       const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
         query: searchQuery,
         options: {
@@ -254,6 +264,8 @@ const ContactDetail: React.FC = () => {
           progressCallback: progressCallback
         }
       });
+
+      console.log('[DEBUG] LinkedIn scraping result:', result);
 
       if (result.success && result.data) {
         // Transform LinkedIn data to enhancement results

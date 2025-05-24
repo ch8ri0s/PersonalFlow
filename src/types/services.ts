@@ -52,6 +52,8 @@ export interface DatabaseService extends BaseService {
   createMigration(name: string): string;
   getPendingMigrations(): Promise<string[]>;
   getExecutedMigrations(): Promise<string[]>;
+  // Raw database access for special cases
+  getRawDatabase(): SqliteDatabase;
 }
 
 // User service types

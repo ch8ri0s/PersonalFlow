@@ -21,6 +21,8 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     'linkedin:startOAuthFlow',
     'linkedin:scrapeProfile',
     'linkedin:scrapeProfileDebug',
+    'linkedin:scrapeProfileEnhanced',
+    'linkedin:getScrapingProgress',
     'linkedin:searchProfiles'
   ];
   
@@ -184,34 +186,74 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     }
   });
 
-  // Scrape profile with debug mode (visible browser)
-  ipcMain.handle('linkedin:scrapeProfileDebug', async (_, profileUrl) => {
+  // Enhanced scrape profile with progress and debug support
+  ipcMain.handle('linkedin:scrapeProfileEnhanced', async (_, { query, options = {} }) => {
     try {
-      logger.info(`Scraping LinkedIn profile (DEBUG MODE): ${profileUrl}`);
+      logger.info(`Enhanced LinkedIn scraping: ${query}`);
       
-      // Use debug mode - this would require updating your existing service
-      // to support a debug parameter in scrapeProfile method
-      const profile = await services.linkedInScraperService!.scrapeProfile(profileUrl);
-      
-      if (!profile) {
+      // Check if we have the enhanced service method
+      if (typeof services.linkedInScraperService!.scrapeProfileEnhanced === 'function') {
+        const profile = await services.linkedInScraperService!.scrapeProfileEnhanced(query, options);
+        
+        if (!profile) {
+          return {
+            success: false,
+            message: 'Failed to scrape profile'
+          };
+        }
+        
         return {
-          success: false,
-          message: 'Failed to scrape profile'
+          success: true,
+          data: profile
+        };
+      } else {
+        // Fallback to regular scraping
+        const profile = await services.linkedInScraperService!.scrapeProfile(query);
+        
+        if (!profile) {
+          return {
+            success: false,
+            message: 'Failed to scrape profile'
+          };
+        }
+        
+        return {
+          success: true,
+          data: profile
+        };
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error in enhanced LinkedIn scraping:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // Get scraping progress
+  ipcMain.handle('linkedin:getScrapingProgress', async () => {
+    try {
+      if (typeof services.linkedInScraperService!.getCurrentProgress === 'function') {
+        const progress = services.linkedInScraperService!.getCurrentProgress();
+        return {
+          success: true,
+          data: progress
         };
       }
       
       return {
-        success: true,
-        data: profile,
-        debug: true
+        success: false,
+        message: 'Progress tracking not supported'
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error scraping LinkedIn profile (debug):', { error: errorMessage });
+      logger.error('Error getting scraping progress:', { error: errorMessage });
       return {
         success: false,
         message: errorMessage
-      } as ServiceResult<any>;
+      };
     }
   });
   

@@ -29,6 +29,8 @@ export class LinkedInCredentialsService {
    */
   async saveCredentials(credentials: LinkedInCredentials): Promise<void> {
     try {
+      logger.info('Attempting to save LinkedIn credentials', { email: credentials.email });
+      
       // Generate encryption parameters
       const salt = randomBytes(this.SALT_LENGTH);
       const iv = randomBytes(this.IV_LENGTH);
@@ -36,8 +38,12 @@ export class LinkedInCredentialsService {
       // Get encryption key from keychain or generate new one
       let encryptionKey = await this.getEncryptionKeyFromKeychain();
       if (!encryptionKey) {
+        logger.info('No encryption key found in keychain, generating new one');
         encryptionKey = randomBytes(this.KEY_LENGTH);
         await this.saveEncryptionKeyToKeychain(encryptionKey);
+        logger.info('New encryption key saved to keychain');
+      } else {
+        logger.info('Using existing encryption key from keychain');
       }
 
       // Derive key using PBKDF2
@@ -59,7 +65,7 @@ export class LinkedInCredentialsService {
       const now = Date.now();
 
       // Save to database
-      this.db.prepare(`
+      const result = this.db.prepare(`
         INSERT OR REPLACE INTO linkedin_credentials (
           id, email, encrypted_password, iv, salt,
           last_validated, created_at, updated_at
@@ -76,7 +82,10 @@ export class LinkedInCredentialsService {
         now
       );
 
-      logger.info('LinkedIn credentials saved successfully');
+      logger.info('LinkedIn credentials saved successfully', { 
+        changes: result.changes,
+        lastInsertRowid: result.lastInsertRowid
+      });
     } catch (error) {
       logger.error('Error saving LinkedIn credentials:', error);
       throw new Error('Failed to save LinkedIn credentials');

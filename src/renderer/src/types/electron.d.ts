@@ -86,6 +86,29 @@ interface KeychainAPI {
   'keychain:delete': (key: string) => Promise<boolean>;
 }
 
+// Add LinkedIn API interface
+interface LinkedInAPI {
+  'linkedin:getCredentialStatus': () => Promise<{
+    hasCredentials: boolean;
+    isLoggedIn: boolean;
+    lastChecked: string | null;
+  }>;
+  'linkedin:getCredentials': () => Promise<{ email: string } | null>;
+  'linkedin:saveCredentials': (credentials: { email: string; password: string }) => Promise<{
+    success: boolean;
+    message: string;
+  }>;
+  'linkedin:clearCredentials': () => Promise<{ success: boolean; message?: string }>;
+  'linkedin:testLogin': () => Promise<{ success: boolean; message?: string }>;
+  'linkedin:scrapeProfile': (query: string) => Promise<any>;
+  'linkedin:scrapeProfileEnhanced': (params: { query: string; options: any }) => Promise<any>;
+}
+
+// Add generic invoke method for LinkedIn integration and other direct IPC calls
+interface InvokeAPI {
+  invoke: (channel: string, ...args: any[]) => Promise<any>;
+}
+
 interface ElectronAPI extends ContactAPI,
   NotesAPI,
   RemindersAPI,
@@ -99,7 +122,9 @@ interface ElectronAPI extends ContactAPI,
   AppInfoAPI,
   MigrationAPI,
   LogAPI,
-  KeychainAPI {}
+  KeychainAPI,
+  LinkedInAPI,
+  InvokeAPI {}
 
 declare global {
   interface Window {
@@ -117,6 +142,9 @@ declare global {
       
       // Logging
       log: (level: string, message: string, meta?: any) => void;
+      
+      // Generic invoke for LinkedIn and other integrations
+      invoke: (channel: string, ...args: any[]) => Promise<any>;
       
       // ... existing code ...
     }

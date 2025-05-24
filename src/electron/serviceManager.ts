@@ -80,12 +80,6 @@ export async function initializeServices(): Promise<boolean> {
         throw new Error('Failed to get database instance');
       }
       
-      // Always use database.sqlite going forward
-      db.setDatabasePaths(
-        join(userDataPath, 'database.sqlite'),
-        join(userDataPath, '.key')
-      );
-      
       await db.initialize();
       
       // Verify database connection
@@ -236,8 +230,8 @@ export async function initializeServices(): Promise<boolean> {
         name: 'LinkedIn Scraper',
         progress: 80,
         init: async () => {
-          if (!settingsService) throw new Error('Required services not initialized');
-          linkedInScraperService = new LinkedInScraperService(settingsService);
+          if (!settingsService || !db) throw new Error('Required services not initialized');
+          linkedInScraperService = new LinkedInScraperService(settingsService, db.getRawDatabase());
           await linkedInScraperService.initialize();
           logger.info('LinkedIn Scraper service initialized');
         }

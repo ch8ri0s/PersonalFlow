@@ -25,7 +25,7 @@ import { enhanceContact } from '../utils/contactEnhancement';
 import { 
   ContactDetailsSidebar 
 } from '../components/SidePanel';
-import { EnhancedEnhancementSidebar } from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
+import EnhancedEnhancementSidebar from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
 import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
@@ -246,7 +246,7 @@ const ContactDetail: React.FC = () => {
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
       
       // Call enhanced LinkedIn scraping
-      const result = await window.api['linkedin:scrapeProfileEnhanced']({
+      const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
         query: searchQuery,
         options: {
           debug: false, // Set to true for debugging

@@ -41,6 +41,7 @@
     "test:linkedin-scraper": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-linkedin-scraper.ts",
     "test:oauth-flow": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-oauth-flow.ts",
     "test:debug-scraping": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-debug-scraping.ts",
+    "test:enhanced-scraper": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-enhanced-scraper.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

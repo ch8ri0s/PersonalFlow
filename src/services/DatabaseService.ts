@@ -546,6 +546,15 @@ export default class DatabaseService implements DatabaseServiceInterface {
   }
 
   /**
+   * Get the raw database instance for services that need direct access
+   * WARNING: Use with caution - this bypasses the service layer
+   */
+  getRawDatabase(): sqlite3.Database {
+    this._ensureConnected();
+    return this.db!;
+  }
+
+  /**
    * Run migrations
    */
   async migrate(targetVersion?: string): Promise<void> {

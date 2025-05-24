@@ -15,7 +15,7 @@ import { registerReminderHandlers } from './reminderHandlers';
 import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
 import { registerAIHandlers } from './aiHandlers';
-import { registerLinkedInHandlers } from './linkedInHandlers';
+import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
 import { Services } from '../../types/serviceManager';
 
@@ -135,7 +135,7 @@ export async function registerAllHandlers(
       },
       {
         name: 'linkedin',
-        register: () => registerLinkedInHandlers(ipcMain, services),
+        register: () => registerLinkedInScraperHandlers(ipcMain, services),
         requires: [],
       },
       {

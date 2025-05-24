@@ -23,9 +23,9 @@ import { Button } from '../components/ui/button';
 import { Toaster, toast } from 'react-hot-toast';
 import { enhanceContact } from '../utils/contactEnhancement';
 import { 
-  ContactDetailsSidebar, 
-  ContactEnhancementSidebar 
+  ContactDetailsSidebar 
 } from '../components/SidePanel';
+import { EnhancedEnhancementSidebar } from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
 import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
@@ -73,11 +73,31 @@ const ContactDetail: React.FC = () => {
         console.log('Raw API result:', result);
         console.log('Result type:', typeof result, 'Is array:', Array.isArray(result));
         
-        // If result is an array, use it directly. If it's an object, extract the array.
-        const resAny = result as any;
-        const contactsArray = Array.isArray(resAny)
-          ? resAny
-          : (resAny && Array.isArray(resAny.contacts) ? resAny.contacts : []);
+        let contactsArray: any[] = [];
+        
+        // Handle different response formats
+        if (Array.isArray(result)) {
+          // Direct array response
+          contactsArray = result;
+          console.log('Using direct array format');
+        } else if (result && typeof result === 'object' && 'success' in result) {
+          // SystemResponse format
+          const systemResponse = result as { success: boolean; data?: any; message?: string };
+          if (systemResponse.success && Array.isArray(systemResponse.data)) {
+            contactsArray = systemResponse.data;
+            console.log('Using SystemResponse format');
+          } else {
+            console.error('API returned error:', systemResponse.message);
+            return;
+          }
+        } else if (result && typeof result === 'object' && 'contacts' in result) {
+          // Legacy format with contacts property
+          contactsArray = (result as any).contacts || [];
+          console.log('Using legacy format');
+        } else {
+          console.error('Unexpected API response format:', result);
+          return;
+        }
         
         console.log('Extracted contacts array:', contactsArray);
         console.log('Contacts array length:', contactsArray.length);
@@ -194,7 +214,7 @@ const ContactDetail: React.FC = () => {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [navigateToContact, isEditModalOpen, isLinkedInModalOpen]);
 
-  // Handle enhancement
+  // Enhanced LinkedIn enhancement with progress tracking
   const handleOpenEnhancement = async () => {
     if (!contact) return;
     
@@ -209,31 +229,89 @@ const ContactDetail: React.FC = () => {
       // If credentials not set, show the credential modal
       if (!credentialsSet) {
         setIsLinkedInModalOpen(true);
-        // Continue with basic enhancement for now
-        toast('LinkedIn enhancement requires credentials. Using basic enhancement for now.', {
-          icon: 'ℹ️'
+        toast('LinkedIn enhancement requires credentials. Please set up your LinkedIn credentials first.', {
+          icon: 'ℹ️',
+          duration: 5000
         });
+        setLoadingEnhancement(false);
+        return;
       }
+
+      // Progress tracking callback
+      const progressCallback = (progress: any) => {
+        console.log(`LinkedIn Enhancement Progress: ${progress.step} - ${progress.message} (${progress.progress}%)`);
+      };
+
+      // Build search query from contact information
+      const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
       
-      // Run the enhancement process
-      const result = await enhanceContact(contact.id, contact);
-      
-      if (!result.success) {
-        throw new Error(result.message || 'Enhancement failed');
-      }
-      
-      // Update the enhancement results
-      if (result.data?.changes) {
-        setEnhancementResults(result.data.changes);
-      }
-      
-      if (result.data?.relationships) {
-        setRelationships(result.data.relationships);
+      // Call enhanced LinkedIn scraping
+      const result = await window.api['linkedin:scrapeProfileEnhanced']({
+        query: searchQuery,
+        options: {
+          debug: false, // Set to true for debugging
+          visible: false, // Set to true to see browser
+          progressCallback: progressCallback
+        }
+      });
+
+      if (result.success && result.data) {
+        // Transform LinkedIn data to enhancement results
+        const linkedInData = result.data;
+        const newEnhancementResults: any[] = [];
+
+        // Map LinkedIn fields to contact fields
+        const fieldMappings = [
+          { linkedin: 'title', contact: 'job_title', label: 'Job Title' },
+          { linkedin: 'headline', contact: 'job_title', label: 'Job Title' },
+          { linkedin: 'company.name', contact: 'company', label: 'Company' },
+          { linkedin: 'location.name', contact: 'location', label: 'Location' },
+          { linkedin: 'profileUrl', contact: 'linkedin', label: 'LinkedIn URL' }
+        ];
+
+        // Helper function to get nested object values
+        const getNestedValue = (obj: any, path: string): any => {
+          return path.split('.').reduce((current, key) => current?.[key], obj);
+        };
+
+        fieldMappings.forEach(mapping => {
+          const linkedInValue = getNestedValue(linkedInData, mapping.linkedin);
+          const currentValue = getNestedValue(contact, mapping.contact);
+          
+          if (linkedInValue && linkedInValue !== currentValue) {
+            newEnhancementResults.push({
+              field: mapping.contact,
+              oldValue: currentValue || null,
+              newValue: linkedInValue,
+              confidence: 0.85 // LinkedIn scraping has high confidence
+            });
+          }
+        });
+
+        setEnhancementResults(newEnhancementResults);
+        toast.success(`Found ${newEnhancementResults.length} potential updates from LinkedIn!`);
+
+      } else {
+        // Fallback to basic enhancement if LinkedIn scraping fails
+        console.log('LinkedIn scraping failed, falling back to basic enhancement');
+        const basicResult = await enhanceContact(contact.id, contact);
+        
+        if (basicResult.success) {
+          if (basicResult.data?.changes) {
+            setEnhancementResults(basicResult.data.changes);
+          }
+          if (basicResult.data?.relationships) {
+            setRelationships(basicResult.data.relationships);
+          }
+        } else {
+          throw new Error(basicResult.message || 'Enhancement failed');
+        }
       }
       
     } catch (error) {
       console.error('Error enhancing contact:', error);
-      toast.error(error instanceof Error ? error.message : String(error));
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      toast.error(`Enhancement failed: ${errorMessage}`);
     } finally {
       setLoadingEnhancement(false);
     }
@@ -575,8 +653,8 @@ const ContactDetail: React.FC = () => {
         contact={contact}
       />
       
-      {/* Contact Enhancement Sidebar */}
-      <ContactEnhancementSidebar
+      {/* Enhanced Contact Enhancement Sidebar */}
+      <EnhancedEnhancementSidebar
         open={enhancementSidebarOpen}
         onClose={() => setEnhancementSidebarOpen(false)}
         contact={contact}
@@ -595,6 +673,7 @@ const ContactDetail: React.FC = () => {
         }}
         onSaveRelationship={(id) => toast.success(`Saved relationship: ${id}`)}
         onIgnoreRelationship={(id) => toast.success(`Ignored relationship: ${id}`)}
+        autoEnhance={true} // Enable auto-enhancement when sidebar opens
       />
 
       {/* Edit modal */}

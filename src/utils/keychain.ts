@@ -1,3 +1,4 @@
+import { safeStorage } from 'electron';
 import { logger } from './logger';
 
 interface Keychain {
@@ -6,6 +7,9 @@ interface Keychain {
   deletePassword(service: string, account: string): Promise<boolean>;
 }
 
+// In-memory storage for encrypted keys when safeStorage is not available
+const fallbackStorage = new Map<string, string>();
+
 class KeychainService implements Keychain {
   private storageKey(service: string, account: string): string {
     return `${service}:${account}`;
@@ -13,42 +17,63 @@ class KeychainService implements Keychain {
 
   async getPassword(service: string, account: string): Promise<string | null> {
     try {
-      // Use Electron's IPC to get the password from the main process
-      const result = await window.api['keychain:get'](this.storageKey(service, account));
-      return result || null;
+      const key = this.storageKey(service, account);
+      
+      if (safeStorage.isEncryptionAvailable()) {
+        // Use Electron's secure storage
+        const encryptedData = fallbackStorage.get(key);
+        if (encryptedData) {
+          const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
+          return decryptedBuffer;
+        }
+        return null;
+      } else {
+        // Fallback for development or when encryption is not available
+        logger.warn('SafeStorage encryption not available, using fallback storage');
+        return fallbackStorage.get(key) || null;
+      }
     } catch (error) {
-      console.error('Error getting password from keychain:', error);
+      logger.error('Error getting password from keychain:', { error: error instanceof Error ? error.message : String(error) });
       return null;
     }
   }
 
   async setPassword(service: string, account: string, password: string): Promise<void> {
     try {
-      // Use Electron's IPC to set the password in the main process
-      await window.api['keychain:set'](this.storageKey(service, account), password);
+      const key = this.storageKey(service, account);
+      
+      if (safeStorage.isEncryptionAvailable()) {
+        // Use Electron's secure storage
+        const encryptedBuffer = safeStorage.encryptString(password);
+        const encryptedString = encryptedBuffer.toString('base64');
+        fallbackStorage.set(key, encryptedString);
+        logger.info('Password saved to secure storage');
+      } else {
+        // Fallback for development or when encryption is not available
+        logger.warn('SafeStorage encryption not available, using fallback storage');
+        fallbackStorage.set(key, password);
+      }
     } catch (error) {
-      console.error('Error setting password in keychain:', error);
+      logger.error('Error setting password in keychain:', { error: error instanceof Error ? error.message : String(error) });
       throw new Error('Failed to save password to keychain');
     }
   }
 
   async deletePassword(service: string, account: string): Promise<boolean> {
     try {
-      // Use Electron's IPC to delete the password in the main process
-      await window.api['keychain:delete'](this.storageKey(service, account));
-      return true;
+      const key = this.storageKey(service, account);
+      const existed = fallbackStorage.has(key);
+      fallbackStorage.delete(key);
+      logger.info('Password deleted from keychain');
+      return existed;
     } catch (error) {
-      console.error('Error deleting password from keychain:', error);
+      logger.error('Error deleting password from keychain:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
 }
 
-let keychainInstance: Keychain | null = null;
+// Singleton instance
+const keychain = new KeychainService();
 
-export function getKeychain(): Keychain {
-  if (!keychainInstance) {
-    keychainInstance = new KeychainService();
-  }
-  return keychainInstance;
-} 
+export default keychain; 

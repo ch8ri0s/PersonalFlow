@@ -1,7 +1,7 @@
 import { randomBytes, pbkdf2Sync, createCipheriv, createDecipheriv } from 'crypto';
 import { Database } from 'better-sqlite3';
 import { logger } from '../utils/logger';
-import { getKeychain } from '../utils/keychain';
+import keychain from '../utils/keychain';
 
 interface LinkedInCredentials {
   email: string;
@@ -11,7 +11,7 @@ interface LinkedInCredentials {
 
 export class LinkedInCredentialsService {
   private db: Database;
-  private keychain = getKeychain();
+  private keychain = keychain;
   private readonly KEYCHAIN_SERVICE = 'PersonalFlow-LinkedIn';
   private readonly KEYCHAIN_ACCOUNT = 'default';
   private readonly ENCRYPTION_ALGORITHM = 'aes-256-gcm';

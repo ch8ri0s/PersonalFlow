@@ -15,6 +15,7 @@ import { registerReminderHandlers } from './reminderHandlers';
 import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
 import { registerAIHandlers } from './aiHandlers';
+import { registerLinkedInHandlers } from './linkedInHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -130,6 +131,11 @@ export async function registerAllHandlers(
         register: () => services.aiService && services.transformersService &&
           registerAIHandlers(ipcMain, services),
         requires: ['aiService', 'transformersService'],
+      },
+      {
+        name: 'linkedin',
+        register: () => registerLinkedInHandlers(ipcMain, services),
+        requires: [],
       },
     ];
 

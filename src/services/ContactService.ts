@@ -338,23 +338,25 @@ export default class ContactService implements ContactServiceType {
         };
       }
 
-      // Ensure tags remains an array
+      // Create update data without tags
       const updatedData = {
         ...updates,
-        tags: updates.tags || contact.tags || [],
         updated_at: new Date().toISOString()
       };
 
-      // Build update query
+      // Build update query only with fields that exist in the people table
+      const allowedFields = [
+        'first_name', 'last_name', 'email', 'phone', 'company', 'job_title',
+        'notes', 'linkedin', 'twitter', 'website', 'last_contacted',
+        'created_at', 'updated_at', 'user_id', 'org_id'
+      ];
       const fields = Object.keys(updatedData)
-        .filter(key => updatedData[key] !== undefined)
+        .filter(key => allowedFields.includes(key) && updatedData[key] !== undefined)
         .map(key => `${key} = ?`)
         .join(', ');
-      
       const values = Object.keys(updatedData)
-        .filter(key => updatedData[key] !== undefined)
+        .filter(key => allowedFields.includes(key) && updatedData[key] !== undefined)
         .map(key => updatedData[key]);
-
       const sql = `UPDATE people SET ${fields} WHERE id = ?`;
       values.push(id);
 

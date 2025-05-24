@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SidePanel } from './SidePanel';
-import { Contact } from '../../types/contacts';
+import type { Contact, Relationship } from '../../../types/database';
 import {
   Check,
   X,
@@ -20,16 +20,6 @@ interface EnhancementResult {
   field: string;
   oldValue: string | null;
   newValue: string | null;
-  confidence: number;
-}
-
-interface Relationship {
-  id: string;
-  type: string;
-  name: string;
-  email?: string;
-  company?: string;
-  relationship?: string;
   confidence: number;
 }
 
@@ -295,7 +285,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
               <User size={20} />
             </div>
             <div className="relationship-details">
-              <div className="relationship-name">{relationship.name}</div>
+              <div className="relationship-name">{relationship.person.name}</div>
               {relationship.company && (
                 <div className="relationship-company">{relationship.company}</div>
               )}

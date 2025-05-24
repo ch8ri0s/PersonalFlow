@@ -216,7 +216,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const uniqueTags = useMemo(() => {
     const tags = new Set<string>();
     contacts.forEach(contact => {
-      if (contact.tags) {
+      if (contact.tags && Array.isArray(contact.tags)) {
         contact.tags.forEach(tag => {
           if (tag) tags.add(tag);
         });
@@ -253,9 +253,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
         company.includes(normalizedSearch) ||
         phone.includes(normalizedSearch);
 
-      // Tag filter - now we know tags is always an array
+      // Tag filter - check if tags exist and is an array
       const matchesTags = selectedTags.length === 0 || 
-        selectedTags.every(tag => contact.tags.includes(tag));
+        (contact.tags && Array.isArray(contact.tags) && selectedTags.every(tag => contact.tags!.includes(tag)));
 
       // Company filter
       const matchesCompany = selectedCompanies.length === 0 ||
@@ -335,25 +335,23 @@ const ContactTable: React.FC<ContactTableProps> = ({
         throw new Error('Update handler not available');
       }
       
-      // Create update data object with the field being changed
-      const data: Partial<Contact> = {
+      // Create update data object with only the field being changed
+      // Explicitly type the update data to avoid including unwanted fields
+      const updateData: { [key: string]: string } = {
         [columnId]: value,
-        updated_at: Date.now()
+        updated_at: new Date().toISOString()
       };
       
-      console.log('Sending update data:', data);
+      console.log('Sending update data:', updateData);
       
       // Attempt the update
-      const result = await onUpdateContact(contactId, data);
+      const result = await onUpdateContact(contactId, updateData);
       
       if (!result.success) {
         throw new Error(result.error || 'Update failed');
       }
       
       console.log(`Successfully updated ${columnId} for contact ${contactId}`);
-      
-      // Update local state if needed
-      // This may be handled by parent component re-fetching data
       
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);

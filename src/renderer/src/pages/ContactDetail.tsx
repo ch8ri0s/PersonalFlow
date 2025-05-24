@@ -14,11 +14,13 @@ import {
   MapPin,
   Tag
 } from 'lucide-react';
-import type { Contact, Note, EnhancementResult, Relationship } from '../../../types/database';
+import type { Contact, Note, EnhancementResult, Relationship } from '../types/contacts';
+import { mapDBContactToUIContact } from '../types/contacts';
+import type { ServiceResult } from '../../../types/services';
 import { EditContactModal } from '../components/EditContactModal';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 import { Button } from '../components/ui/button';
-import { toast } from 'react-hot-toast';
+import { Toaster, toast } from 'react-hot-toast';
 import { enhanceContact } from '../utils/contactEnhancement';
 import { 
   ContactDetailsSidebar, 
@@ -27,6 +29,17 @@ import {
 import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
+
+interface FormData {
+  first_name: string;
+  last_name?: string;
+  email?: string;
+  emails?: string[];
+  phone?: string;
+  phones?: string[];
+  company?: string;
+  job_title?: string;
+}
 
 const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -56,11 +69,12 @@ const ContactDetail: React.FC = () => {
     const fetchContacts = async () => {
       try {
         const result = await window.api.getContacts();
-        if (Array.isArray(result)) {
-          setContacts(result);
-        } else if (result && 'data' in result && Array.isArray(result.data)) {
-          setContacts(result.data);
-        }
+        // If result is an array, use it directly. If it's an object, extract the array.
+        const resAny = result as any;
+        const contactsArray = Array.isArray(resAny)
+          ? resAny
+          : (resAny && Array.isArray(resAny.contacts) ? resAny.contacts : []);
+        setContacts(contactsArray.map(mapDBContactToUIContact));
       } catch (error) {
         console.error("Error loading contacts:", error);
       }
@@ -81,25 +95,17 @@ const ContactDetail: React.FC = () => {
     const loadContactDetails = async () => {
       setIsLoading(true);
       try {
-        const contactResult = await window.api.getContactById(id!);
-        
+        if (!id) return;
+
+        const contactResult = await window.api.getContactById(id);
         if (contactResult) {
-          if ('data' in contactResult && contactResult.success) {
-            setContact(contactResult.data);
-          } else {
-            setContact(contactResult as Contact);
-          }
+          setContact(mapDBContactToUIContact(contactResult));
         }
 
-        try {
-          const notesResult = await window.api.getNotesByContactId(id!);
-          if (Array.isArray(notesResult)) {
-            setNotes(notesResult);
-          } else if (notesResult && 'data' in notesResult && Array.isArray(notesResult.data)) {
-            setNotes(notesResult.data);
-          }
-        } catch (error) {
-          console.error("Error loading notes:", error);
+        // Cast window.api to any to avoid type error
+        const notesResult = await (window.api as any).getNotesByContactId(id);
+        if (Array.isArray(notesResult)) {
+          setNotes(notesResult);
         }
       } catch (error) {
         console.error("Error loading contact details:", error);
@@ -145,7 +151,9 @@ const ContactDetail: React.FC = () => {
       if (!credentialsSet) {
         setIsLinkedInModalOpen(true);
         // Continue with basic enhancement for now
-        toast.info('LinkedIn enhancement requires credentials. Using basic enhancement for now.');
+        toast('LinkedIn enhancement requires credentials. Using basic enhancement for now.', {
+          icon: 'ℹ️'
+        });
       }
       
       // Run the enhancement process
@@ -173,41 +181,51 @@ const ContactDetail: React.FC = () => {
   };
 
   // Handle contact update
-  const handleUpdateContact = async (formData: any) => {
+  const handleUpdateContact = async (formData: FormData) => {
     try {
       if (!contact || !contact.id) {
         toast.error('Cannot update - contact data is missing');
         return;
       }
       
-      const contactData = {
-        first_name: formData.first_name || '',
-        last_name: formData.last_name || '',
-        email: formData.email || formData.emails?.[0] || '',
-        phone: formData.phone || formData.phones?.[0] || '',
-        company: formData.company || '',
-        job_title: formData.job_title || '',
-        updated_at: Date.now()
+      const contactData: Partial<Contact> = {
+        first_name: formData.first_name,
+        last_name: formData.last_name || undefined,
+        email: formData.email || formData.emails?.[0] || undefined,
+        phone: formData.phone || formData.phones?.[0] || undefined,
+        company: formData.company || undefined,
+        job_title: formData.job_title || undefined,
+        updated_at: new Date().toISOString(),
+        user_id: contact.user_id // Preserve the user_id from the original contact
       };
 
-      // Optimistically update the contact in state
-      setContact(prev => prev ? { ...prev, ...contactData } : null);
+      // Optimistically update the contact in state, preserving tags
+      setContact(prev => prev ? { 
+        ...prev, 
+        ...contactData,
+        tags: prev.tags // Preserve existing tags
+      } as Contact : null);
       setIsEditModalOpen(false);
       
       try {
+        // Send update without tags
         const result = await window.api.updateContact(contact.id, contactData);
         
         if (result && result.success) {
           toast.success('Contact updated successfully');
+          // Update the contact with the returned data
+          if (result.data) {
+            setContact(result.data);
+            // Update the contacts list
+            if (contacts.length > 0) {
+              setContacts(prevContacts => prevContacts.map(c => 
+                c.id === contact.id ? result.data! : c
+              ));
+            }
+          }
         } else {
           console.error('API returned error:', result);
           toast.error('Failed to update contact');
-        }
-        
-        if (contacts.length > 0) {
-          setContacts(prevContacts => prevContacts.map(c => 
-            c.id === contact.id ? { ...c, ...contactData } : c
-          ));
         }
       } catch (apiError) {
         console.error('API error:', apiError);
@@ -259,12 +277,13 @@ const ContactDetail: React.FC = () => {
   const contactFullName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unnamed Contact';
 
   // Format address if it exists
-  const formattedAddress = contact.address 
-    ? contact.address.split(',').map(part => part.trim())
+  const formattedAddress = contact?.address 
+    ? (contact.address as string).split(',').map((part: string) => part.trim())
     : [];
 
   return (
     <div className={`min-h-screen contact-detail-page ${enhancementSidebarOpen ? 'enhancement-sidebar-open' : ''}`}>
+      <Toaster position="top-right" />
       {/* Header */}
       <div className="p-4 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
         <div className="flex items-center justify-between">
@@ -501,7 +520,7 @@ const ContactDetail: React.FC = () => {
         <EditContactModal
           isOpen={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
-          onSave={handleUpdateContact}
+          onSubmit={handleUpdateContact}
           contact={contact}
         />
       )}
@@ -511,25 +530,6 @@ const ContactDetail: React.FC = () => {
         <LinkedInCredentialsModal
           isOpen={isLinkedInModalOpen}
           onClose={() => setIsLinkedInModalOpen(false)}
-          onSave={async (credentials) => {
-            try {
-              const { LinkedInEnhancementService } = await import('../services/LinkedInEnhancementService');
-              const success = await LinkedInEnhancementService.saveCredentials(credentials);
-              
-              if (success) {
-                toast.success('LinkedIn credentials saved successfully');
-                // Re-run enhancement with the new credentials
-                handleOpenEnhancement();
-              }
-              
-              return success;
-            } catch (error) {
-              console.error('Error saving LinkedIn credentials:', error);
-              toast.error(error instanceof Error ? error.message : 'Failed to save credentials');
-              return false;
-            }
-          }}
-          credentialsSet={false}
         />
       )}
     </div>

@@ -39,6 +39,7 @@
     "migration:executed": "node --loader ts-node/esm src/database/migrationCli.ts executed",
     "migration:test": "node --loader ts-node/esm src/database/migrationsTest.ts",
     "test:linkedin-scraper": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-linkedin-scraper.ts",
+    "test:oauth-flow": "cross-env ELECTRON_PRELOAD_TS=1 electron scripts/test-oauth-flow.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -93,7 +94,8 @@
     "tailwind-merge": "^3.3.0",
     "umzug": "^3.8.2",
     "uuid": "^11.1.0",
-    "vcard-parser": "^1.0.0"
+    "vcard-parser": "^1.0.0",
+    "keytar": "^7.9.0"
   },
   "devDependencies": {
     "@babel/plugin-transform-modules-commonjs": "^7.27.1",

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Dialog, DialogContent } from './ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
 import { X, User, Lock, AlertCircle, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Loader2 } from 'lucide-react';
@@ -32,11 +32,11 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
 
   const checkCredentialStatus = async () => {
     try {
-      const status = await window.api['linkedin:getCredentialStatus']();
+      const status = await (window.api as any)['linkedin:getCredentialStatus']();
       setCredentialStatus(status);
       
       if (status.hasCredentials) {
-        const credentials = await window.api['linkedin:getCredentials']();
+        const credentials = await (window.api as any)['linkedin:getCredentials']();
         if (credentials && credentials.email) {
           setEmail(credentials.email);
           setPassword(''); // Don't pre-fill password
@@ -57,7 +57,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     setIsLoading(true);
     
     try {
-      const result = await window.api['linkedin:saveCredentials']({
+      const result = await (window.api as any)['linkedin:saveCredentials']({
         email,
         password
       });
@@ -81,7 +81,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     setIsLoading(true);
     
     try {
-      const result = await window.api['linkedin:testLogin']();
+      const result = await (window.api as any)['linkedin:testLogin']();
       
       if (result.success) {
         toast.success('Successfully logged in to LinkedIn');
@@ -101,7 +101,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     setIsLoading(true);
     
     try {
-      await window.api['linkedin:clearCredentials']();
+      await (window.api as any)['linkedin:clearCredentials']();
       toast.success('LinkedIn credentials cleared');
       setEmail('');
       setPassword('');
@@ -122,6 +122,10 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
+        <DialogTitle>LinkedIn Credentials</DialogTitle>
+        <DialogDescription>
+          Your credentials are saved locally and used only to enhance your contacts with LinkedIn data. We don't share or transmit this information outside your device.
+        </DialogDescription>
         <div className="bg-white rounded-lg shadow-lg w-full max-w-md p-6 relative dark:bg-gray-800">
           <div className="absolute right-4 top-4">
             <button 
@@ -131,8 +135,6 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
               <X size={20} />
             </button>
           </div>
-          
-          <h2 className="text-xl font-semibold mb-6 dark:text-white">LinkedIn Credentials</h2>
           
           <div className="mb-6">
             <div className="flex flex-col space-y-1 mb-3">
@@ -157,14 +159,6 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
                   {formatDate(credentialStatus.lastChecked)}
                 </span>
               </div>
-            </div>
-            
-            <div className="text-sm text-amber-600 bg-amber-50 p-3 rounded-md flex items-start space-x-2 dark:bg-amber-900/30 dark:text-amber-300">
-              <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />
-              <p>
-                Your credentials are saved locally and used only to enhance your contacts with LinkedIn data. 
-                We don't share or transmit this information outside your device.
-              </p>
             </div>
           </div>
           

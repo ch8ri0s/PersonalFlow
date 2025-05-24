@@ -18,6 +18,7 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     'linkedin:saveCredentials',
     'linkedin:clearCredentials',
     'linkedin:testLogin',
+    'linkedin:startOAuthFlow',
     'linkedin:scrapeProfile',
     'linkedin:searchProfiles'
   ];
@@ -124,6 +125,28 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error testing LinkedIn login:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // LinkedIn OAuth flow (recommended approach)
+  ipcMain.handle('linkedin:startOAuthFlow', async () => {
+    try {
+      // This would require adding LinkedInOAuthService to your services
+      // const oauthService = new LinkedInOAuthService(services.settingsService);
+      // const result = await oauthService.authenticateUser();
+      
+      // For now, return a placeholder
+      return {
+        success: false,
+        message: 'OAuth flow not yet implemented - use LinkedIn API integration instead'
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error starting LinkedIn OAuth flow:', { error: errorMessage });
       return {
         success: false,
         message: errorMessage

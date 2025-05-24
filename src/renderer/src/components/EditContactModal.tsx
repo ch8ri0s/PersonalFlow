@@ -12,7 +12,7 @@ import {
   DialogFooter,
   DialogDescription
 } from './ui/dialog';
-import { Contact } from '../types';
+import { Contact } from '../types/contacts';
 
 // Types for both prop interfaces to support backward compatibility
 type LegacyEditContactModalProps = {
@@ -264,7 +264,7 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
             {form.phones.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-2">
                 {form.phones.map((phone) => (
-                  <Badge key={phone} variant="secondary" className="px-2 py-1 flex items-center gap-1 text-xs">
+                  <Badge key={phone} variant="primary" className="px-2 py-1 flex items-center gap-1 text-xs">
                     {phone}
                     <button 
                       type="button" 

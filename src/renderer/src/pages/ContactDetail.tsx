@@ -68,14 +68,28 @@ const ContactDetail: React.FC = () => {
   useEffect(() => {
     const fetchContacts = async () => {
       try {
+        console.log('Fetching contacts for navigation...');
         const result = await window.api.getContacts();
+        console.log('Raw API result:', result);
+        console.log('Result type:', typeof result, 'Is array:', Array.isArray(result));
+        
         // If result is an array, use it directly. If it's an object, extract the array.
         const resAny = result as any;
         const contactsArray = Array.isArray(resAny)
           ? resAny
           : (resAny && Array.isArray(resAny.contacts) ? resAny.contacts : []);
         
+        console.log('Extracted contacts array:', contactsArray);
+        console.log('Contacts array length:', contactsArray.length);
+        
+        if (contactsArray.length === 0) {
+          console.warn('No contacts found in API response');
+          setContacts([]);
+          return;
+        }
+        
         const mappedContacts = contactsArray.map(mapDBContactToUIContact);
+        console.log('Mapped contacts:', mappedContacts);
         setContacts(mappedContacts);
         
         console.log('Contacts loaded:', { count: mappedContacts.length, currentId: id });
@@ -88,6 +102,7 @@ const ContactDetail: React.FC = () => {
         }
       } catch (error) {
         console.error("Error loading contacts:", error);
+        console.error("Error details:", error instanceof Error ? error.message : String(error));
       }
     };
     fetchContacts();

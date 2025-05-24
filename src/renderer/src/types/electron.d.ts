@@ -79,6 +79,13 @@ interface LogAPI {
   log: (level: string, message: string, meta?: any) => void;
 }
 
+// Add keychain API interface
+interface KeychainAPI {
+  'keychain:get': (key: string) => Promise<string | null>;
+  'keychain:set': (key: string, password: string) => Promise<void>;
+  'keychain:delete': (key: string) => Promise<boolean>;
+}
+
 interface ElectronAPI extends ContactAPI,
   NotesAPI,
   RemindersAPI,
@@ -91,7 +98,8 @@ interface ElectronAPI extends ContactAPI,
   EventAPI,
   AppInfoAPI,
   MigrationAPI,
-  LogAPI {}
+  LogAPI,
+  KeychainAPI {}
 
 declare global {
   interface Window {

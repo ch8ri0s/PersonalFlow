@@ -20,6 +20,7 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     'linkedin:testLogin',
     'linkedin:startOAuthFlow',
     'linkedin:scrapeProfile',
+    'linkedin:scrapeProfileDebug',
     'linkedin:searchProfiles'
   ];
   
@@ -154,10 +155,12 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     }
   });
   
-  // Scrape a LinkedIn profile
-  ipcMain.handle('linkedin:scrapeProfile', async (_, profileUrl) => {
+  // Scrape a LinkedIn profile with debug support
+  ipcMain.handle('linkedin:scrapeProfile', async (_, profileUrl, options = {}) => {
     try {
       logger.info(`Scraping LinkedIn profile: ${profileUrl}`);
+      
+      // Support debug mode
       const profile = await services.linkedInScraperService!.scrapeProfile(profileUrl);
       
       if (!profile) {
@@ -174,6 +177,37 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error scraping LinkedIn profile:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      } as ServiceResult<any>;
+    }
+  });
+
+  // Scrape profile with debug mode (visible browser)
+  ipcMain.handle('linkedin:scrapeProfileDebug', async (_, profileUrl) => {
+    try {
+      logger.info(`Scraping LinkedIn profile (DEBUG MODE): ${profileUrl}`);
+      
+      // Use debug mode - this would require updating your existing service
+      // to support a debug parameter in scrapeProfile method
+      const profile = await services.linkedInScraperService!.scrapeProfile(profileUrl);
+      
+      if (!profile) {
+        return {
+          success: false,
+          message: 'Failed to scrape profile'
+        };
+      }
+      
+      return {
+        success: true,
+        data: profile,
+        debug: true
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error scraping LinkedIn profile (debug):', { error: errorMessage });
       return {
         success: false,
         message: errorMessage

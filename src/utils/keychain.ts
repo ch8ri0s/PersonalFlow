@@ -1,4 +1,3 @@
-import keytar from 'keytar';
 import { logger } from './logger';
 
 interface Keychain {
@@ -8,29 +7,38 @@ interface Keychain {
 }
 
 class KeychainService implements Keychain {
+  private storageKey(service: string, account: string): string {
+    return `${service}:${account}`;
+  }
+
   async getPassword(service: string, account: string): Promise<string | null> {
     try {
-      return await keytar.getPassword(service, account);
+      // Use Electron's IPC to get the password from the main process
+      const result = await window.api['keychain:get'](this.storageKey(service, account));
+      return result || null;
     } catch (error) {
-      logger.error('Error getting password from keychain:', error);
+      console.error('Error getting password from keychain:', error);
       return null;
     }
   }
 
   async setPassword(service: string, account: string, password: string): Promise<void> {
     try {
-      await keytar.setPassword(service, account, password);
+      // Use Electron's IPC to set the password in the main process
+      await window.api['keychain:set'](this.storageKey(service, account), password);
     } catch (error) {
-      logger.error('Error setting password in keychain:', error);
+      console.error('Error setting password in keychain:', error);
       throw new Error('Failed to save password to keychain');
     }
   }
 
   async deletePassword(service: string, account: string): Promise<boolean> {
     try {
-      return await keytar.deletePassword(service, account);
+      // Use Electron's IPC to delete the password in the main process
+      await window.api['keychain:delete'](this.storageKey(service, account));
+      return true;
     } catch (error) {
-      logger.error('Error deleting password from keychain:', error);
+      console.error('Error deleting password from keychain:', error);
       return false;
     }
   }

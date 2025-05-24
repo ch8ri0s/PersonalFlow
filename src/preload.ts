@@ -106,6 +106,11 @@ interface ElectronAPI {
   startSync: () => Promise<void>;
   stopSync: () => Promise<void>;
   getSyncStatus: () => Promise<boolean>;
+
+  // Keychain functions for secure credential storage
+  'keychain:get': (key: string) => Promise<string>;
+  'keychain:set': (key: string, password: string) => Promise<void>;
+  'keychain:delete': (key: string) => Promise<void>;
 }
 
 // Create the exposed API object
@@ -194,6 +199,11 @@ const api: ElectronAPI = {
 
   // Generic invoke function for direct channel access (used by LinkedIn integration)
   invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
+
+  // Keychain functions for secure credential storage
+  'keychain:get': (key: string) => ipcRenderer.invoke('keychain:get', key),
+  'keychain:set': (key: string, password: string) => ipcRenderer.invoke('keychain:set', key, password),
+  'keychain:delete': (key: string) => ipcRenderer.invoke('keychain:delete', key),
 };
 
 // Expose the API to the renderer process

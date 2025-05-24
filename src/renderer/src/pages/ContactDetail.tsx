@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -78,9 +78,12 @@ const ContactDetail: React.FC = () => {
         const mappedContacts = contactsArray.map(mapDBContactToUIContact);
         setContacts(mappedContacts);
         
+        console.log('Contacts loaded:', { count: mappedContacts.length, currentId: id });
+        
         // Set current contact index after contacts are loaded
         if (id && mappedContacts.length > 0) {
           const index = mappedContacts.findIndex((c: Contact) => c.id === id);
+          console.log('Setting current contact index:', { id, index, found: index !== -1 });
           setCurrentContactIndex(index);
         }
       } catch (error) {
@@ -90,11 +93,14 @@ const ContactDetail: React.FC = () => {
     fetchContacts();
   }, [id]); // Add id as dependency to re-fetch when contact changes
 
-  // Find current contact index - simplified since we now set it in fetchContacts
+  // Find current contact index - Update when id or contacts change
   useEffect(() => {
-    if (contacts.length > 0 && id && currentContactIndex === -1) {
+    if (contacts.length > 0 && id) {
       const index = contacts.findIndex(c => c.id === id);
-      setCurrentContactIndex(index);
+      if (index !== currentContactIndex) {
+        console.log('Updating contact index:', { id, oldIndex: currentContactIndex, newIndex: index });
+        setCurrentContactIndex(index);
+      }
     }
   }, [contacts, id, currentContactIndex]);
 
@@ -128,7 +134,7 @@ const ContactDetail: React.FC = () => {
   }, [id]);
 
   // Navigate between contacts
-  const navigateToContact = (direction: 'prev' | 'next') => {
+  const navigateToContact = useCallback((direction: 'prev' | 'next') => {
     if (contacts.length <= 1 || currentContactIndex === -1) {
       console.log('Navigation disabled:', { contactsLength: contacts.length, currentIndex: currentContactIndex });
       return;
@@ -148,7 +154,7 @@ const ContactDetail: React.FC = () => {
     } else {
       console.error('Invalid contact at index:', newIndex);
     }
-  };
+  }, [contacts, currentContactIndex, navigate]);
 
   // Add keyboard navigation
   useEffect(() => {
@@ -171,7 +177,7 @@ const ContactDetail: React.FC = () => {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [contacts, currentContactIndex, isEditModalOpen, isLinkedInModalOpen]);
+  }, [navigateToContact, isEditModalOpen, isLinkedInModalOpen]);
 
   // Handle enhancement
   const handleOpenEnhancement = async () => {
@@ -338,7 +344,10 @@ const ContactDetail: React.FC = () => {
             <Button 
               variant="outline" 
               size="sm"
-              onClick={() => navigateToContact('prev')}
+              onClick={() => {
+                console.log('Prev button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
+                navigateToContact('prev');
+              }}
               disabled={contacts.length <= 1 || currentContactIndex === -1}
               className="text-gray-700 dark:text-gray-300 h-8 px-2"
               title={`Previous contact (${currentContactIndex > 0 ? currentContactIndex : contacts.length}/${contacts.length})`}
@@ -346,17 +355,27 @@ const ContactDetail: React.FC = () => {
               <ChevronLeft size={16} />
             </Button>
             
-            {/* Show current position */}
+            {/* Show current position and debug info */}
             {contacts.length > 1 && currentContactIndex !== -1 && (
               <span className="text-xs text-gray-500 dark:text-gray-400 min-w-[3rem] text-center">
                 {currentContactIndex + 1} / {contacts.length}
               </span>
             )}
             
+            {/* Debug info when buttons are disabled */}
+            {(contacts.length <= 1 || currentContactIndex === -1) && (
+              <span className="text-xs text-red-500 dark:text-red-400 min-w-[8rem] text-center">
+                Nav disabled: {contacts.length <= 1 ? 'few contacts' : 'no index'}
+              </span>
+            )}
+            
             <Button 
               variant="outline" 
               size="sm"
-              onClick={() => navigateToContact('next')}
+              onClick={() => {
+                console.log('Next button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
+                navigateToContact('next');
+              }}
               disabled={contacts.length <= 1 || currentContactIndex === -1}
               className="text-gray-700 dark:text-gray-300 h-8 px-2"
               title={`Next contact (${currentContactIndex < contacts.length - 1 ? currentContactIndex + 2 : 1}/${contacts.length})`}

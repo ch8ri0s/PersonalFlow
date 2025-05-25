@@ -3,9 +3,10 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
+import { LinkedIn2FAHelper } from '../../utils/linkedIn2FAHelper';
 
 /**
- * Register LinkedIn scraper IPC handlers
+ * Register LinkedIn scraper IPC handlers with enhanced 2FA support
  */
 export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Services): string[] {
   if (!services.linkedInScraperService) {
@@ -23,35 +24,62 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     'linkedin:scrapeProfileDebug',
     'linkedin:scrapeProfileEnhanced',
     'linkedin:getScrapingProgress',
-    'linkedin:searchProfiles'
+    'linkedin:searchProfiles',
+    'linkedin:check2FAStatus',
+    'linkedin:handle2FAChallenge',
+    'linkedin:startDebugSession',
+    'linkedin:endDebugSession',
+    'linkedin:captureDebugScreenshot',
+    'linkedin:getDebugControls',
+    'linkedin:searchWithManualSelection',
+    'linkedin:validateOnStartup'
   ];
   
-  // Get LinkedIn credential status
+  // Get LinkedIn credential status with enhanced validation
   ipcMain.handle('linkedin:getCredentialStatus', async () => {
     try {
-      const isLoggedIn = await services.linkedInScraperService!.initialize();
-      const credentials = await services.linkedInScraperService!.getCredentials();
+      // Get comprehensive credential status including startup validation
+      const startupValidation = await services.linkedInCredentialsService!.validateCredentialsOnStartup();
+      
+      // Check current login status if credentials are accessible
+      let isLoggedIn = false;
+      if (startupValidation.accessible && services.linkedInScraperService) {
+        try {
+          isLoggedIn = await services.linkedInScraperService.initialize();
+        } catch (error) {
+          logger.warn('Failed to check login status during credential status check:', { error: error instanceof Error ? error.message : String(error) });
+        }
+      }
       
       return {
-        hasCredentials: !!credentials,
+        hasCredentials: startupValidation.hasCredentials,
+        accessible: startupValidation.accessible,
         isLoggedIn,
-        lastChecked: credentials?.lastValidated || null
+        lastChecked: startupValidation.lastValidated,
+        email: startupValidation.email,
+        supports2FA: true,
+        // Additional status info
+        credentialIntegrity: startupValidation.accessible ? 'valid' : 'invalid'
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error getting LinkedIn credential status:', { error: errorMessage });
       return {
         hasCredentials: false,
+        accessible: false,
         isLoggedIn: false,
-        lastChecked: null
+        lastChecked: null,
+        supports2FA: true,
+        credentialIntegrity: 'unknown',
+        error: errorMessage
       };
     }
   });
   
-  // Get LinkedIn credentials (email only, no password)
+  // Get LinkedIn credentials (email only, no password) with enhanced security
   ipcMain.handle('linkedin:getCredentials', async () => {
     try {
-      const credentials = await services.linkedInScraperService!.getCredentials();
+      const credentials = await services.linkedInCredentialsService!.getCredentials();
       
       if (!credentials) {
         return null;
@@ -59,7 +87,10 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
       
       return {
         email: credentials.email,
-        // Don't return password for security
+        lastValidated: credentials.lastValidated,
+        // Indicate that password is securely stored but not returned
+        hasPassword: true,
+        passwordLength: credentials.password.length // For UI validation without exposing password
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -68,69 +99,313 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     }
   });
   
-  // Save LinkedIn credentials
+  // Save LinkedIn credentials with comprehensive validation and 2FA support
   ipcMain.handle('linkedin:saveCredentials', async (_, { email, password }) => {
     try {
       if (!email || !password) {
         return {
           success: false,
-          message: 'Email and password are required'
+          message: 'Email and password are required',
+          validationErrors: {
+            email: !email ? 'Email is required' : null,
+            password: !password ? 'Password is required' : null
+          }
         };
       }
       
-      const loginSuccess = await services.linkedInScraperService!.setCredentials(email, password);
+      logger.info('Saving LinkedIn credentials with comprehensive validation');
       
-      return {
-        success: loginSuccess,
-        message: loginSuccess 
-          ? 'Credentials saved and login successful' 
-          : 'Credentials saved but login failed'
-      };
+      // Enhanced input validation
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return {
+          success: false,
+          message: 'Please enter a valid email address',
+          validationErrors: {
+            email: 'Invalid email format'
+          }
+        };
+      }
+      
+      if (password.length < 8) {
+        return {
+          success: false,
+          message: 'Password must be at least 8 characters long',
+          validationErrors: {
+            password: 'Password too short (minimum 8 characters)'
+          }
+        };
+      }
+      
+      try {
+        // Save credentials using the enhanced service
+        await services.linkedInCredentialsService!.saveCredentials({
+          email,
+          password,
+          lastValidated: new Date().toISOString()
+        });
+        
+        logger.info('Credentials saved successfully, now performing login validation');
+        
+        // Attempt login validation with 2FA support
+        let loginResult = {
+          success: false,
+          requires2FA: false,
+          message: 'Login validation failed'
+        };
+        
+        try {
+          const loginSuccess = await services.linkedInScraperService!.login();
+          
+          loginResult = {
+            success: loginSuccess,
+            requires2FA: false, // If we got here, 2FA was completed if required
+            message: loginSuccess 
+              ? 'Login validation successful' 
+              : 'Login validation failed - please check your credentials'
+          };
+        } catch (loginError) {
+          const loginErrorMessage = loginError instanceof Error ? loginError.message : String(loginError);
+          logger.warn('Login validation failed after saving credentials:', { error: loginErrorMessage });
+          
+          // Check if error is 2FA-related
+          const is2FAError = loginErrorMessage.toLowerCase().includes('two-factor') || 
+                            loginErrorMessage.toLowerCase().includes('verification') ||
+                            loginErrorMessage.toLowerCase().includes('challenge') ||
+                            loginErrorMessage.toLowerCase().includes('authenticate');
+          
+          loginResult = {
+            success: false,
+            requires2FA: is2FAError,
+            message: is2FAError 
+              ? 'Credentials saved. Please complete 2FA verification in the browser window.'
+              : `Login validation failed: ${loginErrorMessage}`
+          };
+        }
+        
+        return {
+          success: true, // Credentials were saved successfully
+          loginValidation: loginResult,
+          message: loginResult.success 
+            ? 'Credentials saved and login validated successfully' 
+            : `Credentials saved but ${loginResult.message}`,
+          requires2FA: loginResult.requires2FA,
+          timestamp: new Date().toISOString()
+        };
+        
+      } catch (saveError) {
+        const saveErrorMessage = saveError instanceof Error ? saveError.message : String(saveError);
+        logger.error('Failed to save credentials:', { error: saveErrorMessage });
+        
+        return {
+          success: false,
+          message: `Failed to save credentials: ${saveErrorMessage}`,
+          validationErrors: {
+            general: saveErrorMessage
+          }
+        };
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error saving LinkedIn credentials:', { error: errorMessage });
+      logger.error('Error in saveCredentials handler:', { error: errorMessage });
+      
       return {
         success: false,
-        message: errorMessage
+        loginValidation: {
+          success: false,
+          requires2FA: false,
+          message: 'Handler error'
+        },
+        message: `Failed to save credentials: ${errorMessage}`
       };
     }
   });
   
-  // Clear LinkedIn credentials
+  // Clear LinkedIn credentials with enhanced cleanup verification
   ipcMain.handle('linkedin:clearCredentials', async () => {
     try {
-      await services.linkedInScraperService!.logout();
+      logger.info('Clearing LinkedIn credentials with enhanced cleanup');
+      
+      // Clear from database and keychain
+      await services.linkedInCredentialsService!.clearCredentials();
+      
+      // Logout from LinkedIn session
+      try {
+        await services.linkedInScraperService!.logout();
+      } catch (logoutError) {
+        logger.warn('Error during LinkedIn logout (credentials already cleared):', { error: logoutError instanceof Error ? logoutError.message : String(logoutError) });
+      }
+      
+      // Verify credentials were actually cleared
+      const verificationStatus = await services.linkedInCredentialsService!.validateCredentialsOnStartup();
+      
+      if (verificationStatus.hasCredentials) {
+        logger.error('Credentials appear to still exist after clearing');
+        return {
+          success: false,
+          message: 'Failed to completely clear credentials - please try again',
+          verified: false
+        };
+      }
       
       return {
-        success: true
+        success: true,
+        message: 'LinkedIn credentials cleared successfully',
+        verified: true,
+        timestamp: new Date().toISOString()
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error clearing LinkedIn credentials:', { error: errorMessage });
       return {
         success: false,
-        message: errorMessage
+        message: `Failed to clear credentials: ${errorMessage}`,
+        verified: false
       };
     }
   });
   
-  // Test LinkedIn login
-  ipcMain.handle('linkedin:testLogin', async () => {
+  // Manual login validation with enhanced 2FA feedback
+  ipcMain.handle('linkedin:validateLogin', async () => {
     try {
-      const loginSuccess = await services.linkedInScraperService!.login();
+      logger.info('Manual login validation requested with enhanced 2FA support');
+      
+      // Check if credentials exist first
+      const credentialStatus = await services.linkedInCredentialsService!.validateCredentialsOnStartup();
+      
+      if (!credentialStatus.hasCredentials) {
+        return {
+          success: false,
+          message: 'No LinkedIn credentials found. Please add credentials first.',
+          requires2FA: false
+        };
+      }
+      
+      if (!credentialStatus.accessible) {
+        return {
+          success: false,
+          message: 'LinkedIn credentials are not accessible. Please re-enter your credentials.',
+          requires2FA: false
+        };
+      }
+      
+      try {
+        const loginSuccess = await services.linkedInScraperService!.login();
+        
+        if (loginSuccess) {
+          await services.linkedInCredentialsService!.updateLastValidated();
+        }
+        
+        return {
+          success: loginSuccess,
+          message: loginSuccess 
+            ? 'Login validation successful' 
+            : 'Login validation failed - check credentials or complete 2FA if required',
+          timestamp: loginSuccess ? new Date().toISOString() : null,
+          requires2FA: false // If we got here, 2FA was completed if required
+        };
+      } catch (loginError) {
+        const errorMessage = loginError instanceof Error ? loginError.message : String(loginError);
+        logger.error('Error during manual login validation:', { error: errorMessage });
+        
+        const is2FAError = errorMessage.toLowerCase().includes('two-factor') || 
+                          errorMessage.toLowerCase().includes('verification') ||
+                          errorMessage.toLowerCase().includes('challenge');
+        
+        return {
+          success: false,
+          message: is2FAError 
+            ? 'Please complete 2FA verification in the browser window'
+            : `Login validation failed: ${errorMessage}`,
+          requires2FA: is2FAError
+        };
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error in validateLogin handler:', { error: errorMessage });
       
       return {
-        success: loginSuccess,
-        message: loginSuccess 
-          ? 'Login successful' 
-          : 'Login failed'
+        success: false,
+        message: `Validation error: ${errorMessage}`,
+        requires2FA: false
+      };
+    }
+  });
+
+  // Enhanced 2FA status checking
+  ipcMain.handle('linkedin:check2FAStatus', async () => {
+    try {
+      // This would check if there's an active browser window with 2FA challenge
+      const has2FAChallenge = services.linkedInScraperService && 
+                             await services.linkedInScraperService.isInitialized() &&
+                             'check2FAChallenge' in services.linkedInScraperService;
+      
+      return {
+        success: true,
+        active2FA: false, // Would be true if actively in 2FA flow
+        challenge: null,
+        message: '2FA status checked successfully',
+        browserWindowOpen: !!services.linkedInScraperService && has2FAChallenge,
+        supportedMethods: ['sms', 'authenticator', 'email'] // LinkedIn 2FA methods
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error testing LinkedIn login:', { error: errorMessage });
+      logger.error('Error checking 2FA status:', { error: errorMessage });
       return {
         success: false,
-        message: errorMessage
+        message: `Failed to check 2FA status: ${errorMessage}`,
+        active2FA: false
+      };
+    }
+  });
+
+  // Add startup validation endpoint
+  ipcMain.handle('linkedin:validateOnStartup', async () => {
+    try {
+      logger.info('Performing LinkedIn credential validation on app startup');
+      
+      const validationResult = await services.linkedInCredentialsService!.validateCredentialsOnStartup();
+      
+      // If credentials are accessible, also check login session
+      let sessionValid = false;
+      if (validationResult.accessible && services.linkedInScraperService) {
+        try {
+          sessionValid = await services.linkedInScraperService.initialize();
+        } catch (error) {
+          logger.warn('Session validation failed during startup:', { error: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      
+      return {
+        success: true,
+        credentials: validationResult,
+        session: {
+          valid: sessionValid,
+          checked: validationResult.accessible
+        },
+        message: validationResult.hasCredentials 
+          ? (validationResult.accessible 
+              ? 'LinkedIn credentials validated successfully'
+              : 'LinkedIn credentials found but not accessible')
+          : 'No LinkedIn credentials found',
+        timestamp: new Date().toISOString()
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error during startup validation:', { error: errorMessage });
+      
+      return {
+        success: false,
+        message: `Startup validation failed: ${errorMessage}`,
+        credentials: {
+          hasCredentials: false,
+          accessible: false,
+          lastValidated: null
+        },
+        session: {
+          valid: false,
+          checked: false
+        }
       };
     }
   });
@@ -186,14 +461,44 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     }
   });
 
-  // Enhanced scrape profile with progress and debug support
+  // Enhanced scrape profile with debug support and manual selection
   ipcMain.handle('linkedin:scrapeProfileEnhanced', async (_, { query, options = {} }) => {
     try {
-      logger.info(`Enhanced LinkedIn scraping: ${query}`);
+      logger.info(`Enhanced LinkedIn scraping with debug: ${query}`);
+      
+      // Add manual selection callback that communicates with UI
+      const enhancedOptions = {
+        ...options,
+        manualSelectionCallback: async (candidates: any[]) => {
+          // Send candidates to UI for selection
+          const mainWindow = require('electron').BrowserWindow.getAllWindows()[0];
+          if (mainWindow) {
+            return new Promise((resolve) => {
+              // Send candidates to renderer
+              mainWindow.webContents.send('linkedin:profileCandidates', candidates);
+              
+              // Wait for user selection
+              const handleSelection = (_: any, selectedProfile: any) => {
+                ipcMain.removeListener('linkedin:profileSelected', handleSelection);
+                resolve(selectedProfile);
+              };
+              
+              ipcMain.once('linkedin:profileSelected', handleSelection);
+              
+              // Timeout after 60 seconds
+              setTimeout(() => {
+                ipcMain.removeListener('linkedin:profileSelected', handleSelection);
+                resolve(null);
+              }, 60000);
+            });
+          }
+          return null;
+        }
+      };
       
       // Check if we have the enhanced service method
       if (typeof services.linkedInScraperService!.scrapeProfileEnhanced === 'function') {
-        const profile = await services.linkedInScraperService!.scrapeProfileEnhanced(query, options);
+        const profile = await services.linkedInScraperService!.scrapeProfileEnhanced(query, enhancedOptions);
         
         if (!profile) {
           return {
@@ -204,7 +509,8 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
         
         return {
           success: true,
-          data: profile
+          data: profile,
+          debugInfo: profile.debugInfo
         };
       } else {
         // Fallback to regular scraping
@@ -225,6 +531,161 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error in enhanced LinkedIn scraping:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // Start a debug session
+  ipcMain.handle('linkedin:startDebugSession', async (_, { query, options = {} }) => {
+    try {
+      logger.info(`Starting LinkedIn debug session for: ${query}`);
+      
+      // Check if enhanced service has debug capabilities
+      if (typeof services.linkedInScraperService!.startDebugSession === 'function') {
+        const session = await services.linkedInScraperService!.startDebugSession(query, options);
+        
+        return {
+          success: true,
+          sessionId: session.sessionId,
+          message: 'Debug session started successfully'
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Debug session not supported by current service implementation'
+        };
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error starting debug session:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // End a debug session
+  ipcMain.handle('linkedin:endDebugSession', async (_, { sessionId }) => {
+    try {
+      logger.info(`Ending LinkedIn debug session: ${sessionId}`);
+      
+      if (typeof services.linkedInScraperService!.endDebugSession === 'function') {
+        const results = await services.linkedInScraperService!.endDebugSession(sessionId);
+        
+        return {
+          success: true,
+          data: results,
+          message: 'Debug session ended successfully'
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Debug session management not supported'
+        };
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error ending debug session:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // Capture debug screenshot
+  ipcMain.handle('linkedin:captureDebugScreenshot', async (_, { sessionId }) => {
+    try {
+      if (typeof services.linkedInScraperService!.getDebugControls === 'function') {
+        const controls = services.linkedInScraperService!.getDebugControls();
+        if (controls) {
+          const screenshot = await controls.screenshot();
+          
+          return {
+            success: true,
+            data: screenshot,
+            message: 'Screenshot captured'
+          };
+        }
+      }
+      
+      return {
+        success: false,
+        message: 'Debug controls not available'
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error capturing debug screenshot:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // Get debug controls for active session
+  ipcMain.handle('linkedin:getDebugControls', async () => {
+    try {
+      if (typeof services.linkedInScraperService!.getDebugControls === 'function') {
+        const controls = services.linkedInScraperService!.getDebugControls();
+        
+        return {
+          success: true,
+          hasActiveSession: !!controls,
+          message: controls ? 'Debug controls available' : 'No active debug session'
+        };
+      }
+      
+      return {
+        success: false,
+        message: 'Debug functionality not available'
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error getting debug controls:', { error: errorMessage });
+      return {
+        success: false,
+        message: errorMessage
+      };
+    }
+  });
+
+  // Search with manual profile selection
+  ipcMain.handle('linkedin:searchWithManualSelection', async (_, { query, options = {} }) => {
+    try {
+      logger.info(`LinkedIn search with manual selection: ${query}`);
+      
+      // This would trigger the enhanced search with manual selection UI
+      const enhancedOptions = {
+        debug: true,
+        visible: true,
+        autoSelectProfile: false,
+        confidenceThreshold: 0.9, // High threshold to force manual selection
+        ...options
+      };
+      
+      if (typeof services.linkedInScraperService!.scrapeProfileEnhanced === 'function') {
+        const result = await services.linkedInScraperService!.scrapeProfileEnhanced(query, enhancedOptions);
+        
+        return {
+          success: true,
+          data: result,
+          candidates: result?.debugInfo?.profileCandidates || [],
+          selectedProfile: result?.debugInfo?.selectedProfile
+        };
+      }
+      
+      return {
+        success: false,
+        message: 'Manual selection not supported by current service'
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error in manual selection search:', { error: errorMessage });
       return {
         success: false,
         message: errorMessage

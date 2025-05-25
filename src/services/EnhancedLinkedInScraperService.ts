@@ -5,6 +5,7 @@ import fs from 'fs';
 import { logger } from '../utils/logger';
 import { SettingsService } from '../types/services';
 import { LinkedInCredentialsService } from './LinkedInCredentialsService';
+import { LinkedInScrapingDebugService, ProfileCandidate, DebugControls } from './LinkedInScrapingDebugService';
 import { Database } from 'better-sqlite3';
 
 export interface ScrapingProgress {
@@ -22,6 +23,9 @@ export interface ScrapingDebugInfo {
   cookies?: any[];
   networkRequests?: string[];
   errors?: string[];
+  twoFactorInfo?: any;
+  profileCandidates?: ProfileCandidate[];
+  selectedProfile?: ProfileCandidate;
 }
 
 export interface ProgressCallback {
@@ -30,6 +34,10 @@ export interface ProgressCallback {
 
 export interface DebugCallback {
   (debugInfo: ScrapingDebugInfo): void;
+}
+
+export interface ManualSelectionCallback {
+  (candidates: ProfileCandidate[]): Promise<ProfileCandidate | null>;
 }
 
 interface ScrapedProfile {
@@ -51,25 +59,32 @@ interface ScrapingOptions {
   visible?: boolean;
   progressCallback?: ProgressCallback;
   debugCallback?: DebugCallback;
+  manualSelectionCallback?: ManualSelectionCallback;
   timeout?: number;
+  confidenceThreshold?: number;
+  autoSelectProfile?: boolean;
+  maxCandidates?: number;
 }
 
 /**
- * Enhanced LinkedIn Scraper with progress tracking and debug capabilities
+ * Enhanced LinkedIn Scraper with advanced debug capabilities and manual profile selection
  */
 export class EnhancedLinkedInScraperService {
   private settingsService: SettingsService;
   private credentialsService: LinkedInCredentialsService;
+  private debugService: LinkedInScrapingDebugService;
   private cacheDir: string;
   private cookiesPath: string;
   private isLoggedIn: boolean = false;
   private browser: BrowserWindow | null = null;
   private debugInfo: ScrapingDebugInfo = {};
   private currentProgress: ScrapingProgress | null = null;
+  private activeDebugSession: string | null = null;
   
   constructor(settingsService: SettingsService, db: Database) {
     this.settingsService = settingsService;
     this.credentialsService = new LinkedInCredentialsService(db);
+    this.debugService = new LinkedInScrapingDebugService();
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
     this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
     
@@ -79,7 +94,7 @@ export class EnhancedLinkedInScraperService {
   }
 
   /**
-   * Enhanced scraping with real-time progress and debug info
+   * Enhanced scraping with advanced debug capabilities and manual profile selection
    */
   async scrapeProfileEnhanced(
     query: string, 
@@ -90,40 +105,81 @@ export class EnhancedLinkedInScraperService {
       visible = false,
       progressCallback,
       debugCallback,
-      timeout = 30000
+      manualSelectionCallback,
+      timeout = 30000,
+      confidenceThreshold = 0.8,
+      autoSelectProfile = true,
+      maxCandidates = 5
     } = options;
+
+    let debugSession: { sessionId: string; controls: DebugControls } | null = null;
 
     try {
       this.debugInfo = {
         networkRequests: [],
-        errors: []
+        errors: [],
+        profileCandidates: []
       };
 
-      // Step 1: Initialize
+      // Step 1: Initialize debug session if requested
+      if (debug || visible || manualSelectionCallback) {
+        this.reportProgress(progressCallback, {
+          step: 'initialize',
+          message: 'Starting debug session...',
+          progress: 0,
+          timestamp: Date.now()
+        });
+
+        debugSession = await this.debugService.startDebugSession(query, {
+          visible: debug || visible,
+          autoSelection: autoSelectProfile,
+          confidenceThreshold,
+          manualSelectionCallback
+        });
+
+        this.activeDebugSession = debugSession.sessionId;
+        
+        this.reportProgress(progressCallback, {
+          step: 'initialize',
+          message: 'Debug session active - browser visible for monitoring',
+          progress: 5,
+          detail: `Session ID: ${debugSession.sessionId}`,
+          timestamp: Date.now()
+        });
+      }
+
+      // Step 2: Check credentials
       this.reportProgress(progressCallback, {
         step: 'initialize',
-        message: 'Initializing LinkedIn scraper...',
-        progress: 0,
+        message: 'Checking LinkedIn credentials...',
+        progress: 10,
         timestamp: Date.now()
       });
 
-      // Check credentials
       const credentials = await this.credentialsService.getCredentials();
       if (!credentials) {
         throw new Error('LinkedIn credentials not found');
       }
 
-      // Step 2: Setup browser
+      // Step 3: Setup browser (use debug session browser if available)
       this.reportProgress(progressCallback, {
         step: 'setup',
         message: 'Setting up browser session...',
-        progress: 10,
+        progress: 15,
         timestamp: Date.now()
       });
 
-      await this.setupBrowser(visible || debug, debugCallback);
+      if (!debugSession) {
+        await this.setupBrowser(visible || debug, debugCallback);
+      } else {
+        // Use the debug session's browser
+        const sessionInfo = this.debugService.getSessionInfo(debugSession.sessionId);
+        if (sessionInfo) {
+          this.browser = sessionInfo.browser;
+        }
+      }
 
-      // Step 3: Login check
+      // Step 4: Login check with 2FA support
       this.reportProgress(progressCallback, {
         step: 'login',
         message: 'Checking login status...',
@@ -135,8 +191,8 @@ export class EnhancedLinkedInScraperService {
         this.reportProgress(progressCallback, {
           step: 'login',
           message: 'Logging into LinkedIn...',
-          progress: 30,
-          detail: 'This may take a few moments',
+          progress: 25,
+          detail: 'This may require 2FA verification',
           timestamp: Date.now()
         });
 
@@ -146,23 +202,57 @@ export class EnhancedLinkedInScraperService {
         }
       }
 
-      // Step 4: Search or navigate to profile
+      // Step 5: Enhanced profile search with manual selection
       let profileUrl = query;
+      let selectedProfile: ProfileCandidate | null = null;
+
       if (!query.includes('linkedin.com/in/')) {
         this.reportProgress(progressCallback, {
           step: 'search',
-          message: `Searching for profile: ${query}`,
-          progress: 50,
+          message: `Searching for profiles: ${query}`,
+          progress: 40,
           timestamp: Date.now()
         });
 
-        profileUrl = await this.searchProfileWithProgress(query, progressCallback, debugCallback);
-        if (!profileUrl) {
-          throw new Error('Profile not found in search results');
+        if (debugSession) {
+          // Use debug service for enhanced search with manual selection
+          selectedProfile = await this.debugService.searchProfilesWithManualSelection(
+            debugSession.sessionId,
+            query,
+            {
+              confidenceThreshold,
+              maxCandidates,
+              autoSelect: autoSelectProfile
+            }
+          );
+
+          if (!selectedProfile) {
+            throw new Error('No profile selected or found in search results');
+          }
+
+          profileUrl = selectedProfile.profileUrl;
+          
+          // Store candidate info in debug data
+          this.debugInfo.profileCandidates = [selectedProfile];
+          this.debugInfo.selectedProfile = selectedProfile;
+
+          this.reportProgress(progressCallback, {
+            step: 'search',
+            message: `Selected profile: ${selectedProfile.name}`,
+            progress: 55,
+            detail: `Confidence: ${Math.round(selectedProfile.confidenceScore * 100)}%`,
+            timestamp: Date.now()
+          });
+        } else {
+          // Fallback to simple search
+          profileUrl = await this.searchProfileWithProgress(query, progressCallback, debugCallback);
+          if (!profileUrl) {
+            throw new Error('Profile not found in search results');
+          }
         }
       }
 
-      // Step 5: Scrape profile
+      // Step 6: Scrape the selected profile
       this.reportProgress(progressCallback, {
         step: 'scrape',
         message: 'Extracting profile information...',
@@ -172,7 +262,7 @@ export class EnhancedLinkedInScraperService {
 
       const profile = await this.scrapeProfileWithProgress(profileUrl, progressCallback, debugCallback);
 
-      // Step 6: Complete
+      // Step 7: Complete
       this.reportProgress(progressCallback, {
         step: 'complete',
         message: 'Scraping completed successfully',
@@ -180,10 +270,26 @@ export class EnhancedLinkedInScraperService {
         timestamp: Date.now()
       });
 
-      return {
+      // Add debug information to profile
+      const result = {
         ...profile,
-        debugInfo: debug ? this.debugInfo : undefined
+        debugInfo: debug ? {
+          ...this.debugInfo,
+          debugSession: debugSession?.sessionId,
+          selectedProfile
+        } : undefined
       };
+
+      // Provide debug callback with final results
+      if (debugCallback) {
+        debugCallback({
+          ...this.debugInfo,
+          selectedProfile,
+          profileCandidates: this.debugInfo.profileCandidates
+        });
+      }
+
+      return result;
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -203,11 +309,62 @@ export class EnhancedLinkedInScraperService {
       logger.error('Enhanced LinkedIn scraping failed:', error);
       throw error;
     } finally {
-      if (this.browser && !visible && !debug) {
+      // Clean up debug session if it was created here
+      if (debugSession && !debug && !visible) {
+        try {
+          await this.debugService.endDebugSession(debugSession.sessionId);
+          this.activeDebugSession = null;
+        } catch (cleanupError) {
+          logger.warn('Error cleaning up debug session:', cleanupError);
+        }
+      }
+
+      // Close browser if not in debug mode
+      if (this.browser && !visible && !debug && !debugSession) {
         this.browser.close();
         this.browser = null;
       }
     }
+  }
+
+  /**
+   * Get debug session controls for external use
+   */
+  getDebugControls(): DebugControls | null {
+    if (!this.activeDebugSession) return null;
+    
+    return {
+      pause: () => {
+        // Pause functionality would be implemented in debug service
+      },
+      resume: () => {
+        // Resume functionality would be implemented in debug service  
+      },
+      step: () => {
+        // Step functionality would be implemented in debug service
+      },
+      screenshot: async () => {
+        if (this.activeDebugSession) {
+          const sessionInfo = this.debugService.getSessionInfo(this.activeDebugSession);
+          return sessionInfo ? await sessionInfo.browser.webContents.capturePage().then(img => img.toDataURL()) : '';
+        }
+        return '';
+      },
+      inspectElement: async (selector: string) => {
+        // Element inspection would be implemented in debug service
+        return null;
+      },
+      selectProfile: async (candidates: ProfileCandidate[]) => {
+        if (this.activeDebugSession) {
+          return await this.debugService.searchProfilesWithManualSelection(
+            this.activeDebugSession,
+            '',
+            { maxCandidates: candidates.length }
+          );
+        }
+        return null;
+      }
+    };
   }
 
   /**
@@ -261,7 +418,7 @@ export class EnhancedLinkedInScraperService {
   }
 
   /**
-   * Login with progress reporting
+   * Login with progress reporting and 2FA support
    */
   private async loginWithProgress(
     progressCallback?: ProgressCallback, 
@@ -345,19 +502,48 @@ export class EnhancedLinkedInScraperService {
         timestamp: Date.now()
       });
 
-      // Wait for navigation
+      // Wait for initial response
       await this.delay(5000);
 
-      // Check login success
+      // Check for 2FA challenge first
+      const requires2FA = await this.check2FAChallenge();
+      
+      if (requires2FA) {
+        this.reportProgress(progressCallback, {
+          step: 'login',
+          message: 'Two-Factor Authentication detected...',
+          progress: 40,
+          detail: 'LinkedIn requires additional verification',
+          timestamp: Date.now()
+        });
+
+        // Make browser visible for 2FA interaction
+        if (this.browser && !this.browser.isVisible()) {
+          this.browser.show();
+          this.browser.focus();
+        }
+
+        // Handle 2FA flow
+        const twoFASuccess = await this.handle2FAFlow(progressCallback, debugCallback);
+        
+        if (!twoFASuccess) {
+          throw new Error('Two-Factor Authentication failed or was cancelled');
+        }
+      }
+
+      // Check final login success
       const newUrl = this.browser.webContents.getURL();
-      this.isLoggedIn = newUrl.includes('feed') || newUrl.includes('mynetwork') || !newUrl.includes('login');
+      this.isLoggedIn = newUrl.includes('feed') || 
+                       newUrl.includes('mynetwork') || 
+                       newUrl.includes('in/') ||
+                       (!newUrl.includes('login') && !newUrl.includes('challenge'));
 
       if (this.isLoggedIn) {
         await this.saveCookies();
         this.reportProgress(progressCallback, {
           step: 'login',
           message: 'Login successful',
-          progress: 40,
+          progress: 50,
           timestamp: Date.now()
         });
       } else {
@@ -640,8 +826,371 @@ export class EnhancedLinkedInScraperService {
   }
 
   /**
-   * Report progress to callback
+   * Check if LinkedIn is requesting 2FA/security challenge
    */
+  private async check2FAChallenge(): Promise<boolean> {
+    if (!this.browser) return false;
+
+    try {
+      const challengeInfo = await this.browser.webContents.executeJavaScript(`
+        // Check for various 2FA and security challenge indicators
+        const indicators = [
+          // 2FA specific selectors
+          'input[name="pin"]',
+          'input[name="challengeId"]', 
+          'input[name="verification-code"]',
+          'input[name="verificationPin"]',
+          'input[id*="verification"]',
+          'input[id*="challenge"]',
+          'input[data-test-id*="verification"]',
+          
+          // Form containers
+          '.challenge-form',
+          '.two-step-verification',
+          '.security-challenge-form',
+          '[data-testid="two-factor"]',
+          '[data-testid="challenge-form"]',
+          '.cp-challenge-form',
+          '.challenge-step-up-form',
+          
+          // LinkedIn specific challenge forms
+          'form[action*="challenge"]',
+          'form[action*="verification"]',
+          'form[data-challenge-type]',
+          
+          // Text indicators
+          '*[text()*="verification code"]',
+          '*[text()*="security code"]',
+          '*[text()*="authenticator"]',
+          '*[text()*="two-factor"]',
+          '*[text()*="enter the code"]'
+        ];
+        
+        const hasFormElements = indicators.some(selector => {
+          try {
+            return document.querySelector(selector) !== null;
+          } catch (e) {
+            return false;
+          }
+        });
+        
+        // Check for challenge text content
+        const bodyText = document.body.textContent || '';
+        const challengeTexts = [
+          'enter the verification code',
+          'enter your verification code',
+          'enter the code from your authenticator',
+          'two-factor authentication',
+          'security code',
+          'verification pin',
+          'text message code',
+          'mobile authentication',
+          'please enter the pin'
+        ];
+        
+        const hasTextIndicators = challengeTexts.some(text => 
+          bodyText.toLowerCase().includes(text.toLowerCase())
+        );
+        
+        // Check current URL for challenge indicators
+        const currentUrl = window.location.href;
+        const urlIndicators = [
+          'challenge',
+          'verification',
+          'two-step',
+          'security-challenge',
+          'pin-challenge'
+        ];
+        
+        const hasUrlIndicators = urlIndicators.some(indicator => 
+          currentUrl.includes(indicator)
+        );
+        
+        return {
+          hasFormElements,
+          hasTextIndicators, 
+          hasUrlIndicators,
+          detected: hasFormElements || hasTextIndicators || hasUrlIndicators,
+          url: currentUrl,
+          challengeType: (() => {
+            if (bodyText.includes('authenticator') || bodyText.includes('app')) return 'authenticator';
+            if (bodyText.includes('text message') || bodyText.includes('SMS')) return 'sms';
+            if (bodyText.includes('email')) return 'email';
+            if (bodyText.includes('pin') || bodyText.includes('PIN')) return 'pin';
+            return 'unknown';
+          })()
+        };
+      `);
+
+      if (challengeInfo.detected) {
+        logger.info('2FA Challenge detected:', {
+          type: challengeInfo.challengeType,
+          url: challengeInfo.url,
+          hasForm: challengeInfo.hasFormElements,
+          hasText: challengeInfo.hasTextIndicators
+        });
+        
+        // Store challenge info for debugging
+        this.debugInfo.twoFactorInfo = challengeInfo;
+      }
+
+      return challengeInfo.detected;
+    } catch (error) {
+      logger.error('Error checking for 2FA challenge:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Handle comprehensive 2FA authentication flow
+   */
+  private async handle2FAFlow(
+    progressCallback?: ProgressCallback,
+    debugCallback?: DebugCallback
+  ): Promise<boolean> {
+    if (!this.browser) return false;
+
+    const maxWaitTime = 300000; // 5 minutes timeout
+    const checkInterval = 3000; // Check every 3 seconds
+    let elapsedTime = 0;
+    let lastProgressUpdate = 0;
+
+    try {
+      // First, analyze what type of 2FA challenge we're dealing with
+      const challengeAnalysis = await this.analyze2FAChallenge();
+      
+      this.reportProgress(progressCallback, {
+        step: '2fa',
+        message: `Two-Factor Authentication required (${challengeAnalysis.type})`,
+        progress: 42,
+        detail: challengeAnalysis.instructions,
+        timestamp: Date.now()
+      });
+
+      // Make sure browser is visible and focused
+      if (this.browser) {
+        this.browser.show();
+        this.browser.focus();
+        this.browser.moveTop();
+        
+        // Set a reasonable size if too small
+        const bounds = this.browser.getBounds();
+        if (bounds.width < 600 || bounds.height < 700) {
+          this.browser.setBounds({
+            ...bounds,
+            width: Math.max(bounds.width, 800),
+            height: Math.max(bounds.height, 900)
+          });
+        }
+      }
+
+      // Capture initial 2FA page for debugging
+      if (debugCallback) {
+        try {
+          const screenshot = await this.browser.webContents.capturePage();
+          this.debugInfo.screenshot = screenshot.toDataURL();
+          this.debugInfo.twoFactorChallenge = challengeAnalysis;
+          debugCallback(this.debugInfo);
+        } catch (err) {
+          logger.debug('Failed to capture 2FA screenshot:', err);
+        }
+      }
+
+      // Main 2FA waiting loop
+      while (elapsedTime < maxWaitTime) {
+        // Check if 2FA has been completed
+        const currentUrl = this.browser.webContents.getURL();
+        
+        // Success indicators - user has moved past 2FA
+        const successIndicators = [
+          'feed',
+          'mynetwork', 
+          'in/',
+          'messaging',
+          'notifications'
+        ];
+        
+        const hasSuccessIndicator = successIndicators.some(indicator => 
+          currentUrl.includes(indicator)
+        );
+        
+        if (hasSuccessIndicator) {
+          this.reportProgress(progressCallback, {
+            step: '2fa',
+            message: 'Two-Factor Authentication completed successfully!',
+            progress: 48,
+            timestamp: Date.now()
+          });
+          
+          // Wait a bit more to ensure page is fully loaded
+          await this.delay(2000);
+          return true;
+        }
+
+        // Check if still on a challenge page
+        const stillOnChallenge = await this.check2FAChallenge();
+        
+        // If no longer on challenge page but also not on success page, check again
+        if (!stillOnChallenge && !hasSuccessIndicator) {
+          await this.delay(2000);
+          const recheckUrl = this.browser.webContents.getURL();
+          
+          if (successIndicators.some(indicator => recheckUrl.includes(indicator))) {
+            return true;
+          }
+          
+          // Might be on an intermediate page, wait a bit more
+          if (!recheckUrl.includes('login') && !recheckUrl.includes('challenge')) {
+            await this.delay(3000);
+            const finalCheckUrl = this.browser.webContents.getURL();
+            if (successIndicators.some(indicator => finalCheckUrl.includes(indicator))) {
+              return true;
+            }
+          }
+        }
+
+        // Check for error states
+        const hasError = await this.browser.webContents.executeJavaScript(`
+          const errorTexts = [
+            'incorrect code',
+            'invalid code', 
+            'code expired',
+            'try again',
+            'verification failed'
+          ];
+          
+          const bodyText = document.body.textContent.toLowerCase();
+          return errorTexts.some(error => bodyText.includes(error));
+        `);
+
+        if (hasError) {
+          this.reportProgress(progressCallback, {
+            step: '2fa',
+            message: 'Verification code error detected. Please try again.',
+            progress: 42,
+            detail: 'Please enter the correct verification code',
+            timestamp: Date.now()
+          });
+        }
+
+        // Update progress periodically
+        const now = Date.now();
+        if (now - lastProgressUpdate > 10000) { // Every 10 seconds
+          const remainingTime = Math.floor((maxWaitTime - elapsedTime) / 1000);
+          const progressPercent = 42 + (elapsedTime / maxWaitTime) * 6; // 42-48%
+          
+          this.reportProgress(progressCallback, {
+            step: '2fa',
+            message: `Waiting for two-factor authentication... (${remainingTime}s remaining)`,
+            progress: progressPercent,
+            detail: challengeAnalysis.instructions,
+            timestamp: Date.now()
+          });
+          
+          lastProgressUpdate = now;
+        }
+
+        await this.delay(checkInterval);
+        elapsedTime += checkInterval;
+      }
+
+      // Timeout reached
+      this.reportProgress(progressCallback, {
+        step: 'error',
+        message: 'Two-Factor Authentication timed out',
+        progress: 0,
+        detail: 'Please try logging in again',
+        timestamp: Date.now()
+      });
+
+      return false;
+    } catch (error) {
+      logger.error('Error during 2FA flow:', error);
+      this.reportProgress(progressCallback, {
+        step: 'error',
+        message: `2FA Error: ${error instanceof Error ? error.message : String(error)}`,
+        progress: 0,
+        timestamp: Date.now()
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Analyze the type of 2FA challenge and provide user instructions
+   */
+  private async analyze2FAChallenge(): Promise<{
+    type: string;
+    instructions: string;
+    inputSelector?: string;
+  }> {
+    if (!this.browser) {
+      return { type: 'unknown', instructions: 'Please complete the verification in the browser' };
+    }
+
+    try {
+      const analysis = await this.browser.webContents.executeJavaScript(`
+        const bodyText = document.body.textContent || '';
+        const bodyTextLower = bodyText.toLowerCase();
+        
+        // Find the input field for the verification code
+        const possibleInputs = [
+          'input[name="pin"]',
+          'input[name="challengeId"]',
+          'input[name="verification-code"]', 
+          'input[name="verificationPin"]',
+          'input[id*="verification"]',
+          'input[id*="challenge"]',
+          'input[type="text"][maxlength="6"]',
+          'input[type="text"][pattern*="[0-9]"]'
+        ];
+        
+        let inputSelector = null;
+        for (const selector of possibleInputs) {
+          if (document.querySelector(selector)) {
+            inputSelector = selector;
+            break;
+          }
+        }
+        
+        // Determine challenge type based on content
+        let challengeType = 'unknown';
+        let instructions = 'Please complete the verification in the browser window';
+        
+        if (bodyTextLower.includes('authenticator') || bodyTextLower.includes('authentication app')) {
+          challengeType = 'authenticator';
+          instructions = 'Enter the 6-digit code from your authenticator app (Google Authenticator, Authy, etc.)';
+        } else if (bodyTextLower.includes('text message') || bodyTextLower.includes('sms')) {
+          challengeType = 'sms';
+          instructions = 'Enter the verification code sent to your mobile phone via SMS';
+        } else if (bodyTextLower.includes('email')) {
+          challengeType = 'email';
+          instructions = 'Check your email and enter the verification code';
+        } else if (bodyTextLower.includes('pin') || bodyTextLower.includes('security code')) {
+          challengeType = 'pin';
+          instructions = 'Enter your security PIN or verification code';
+        } else if (bodyTextLower.includes('verification code') || bodyTextLower.includes('enter the code')) {
+          challengeType = 'code';
+          instructions = 'Enter the verification code as requested';
+        }
+        
+        return {
+          type: challengeType,
+          instructions,
+          inputSelector,
+          pageContent: bodyText.substring(0, 500) // First 500 chars for debugging
+        };
+      `);
+
+      return analysis;
+    } catch (error) {
+      logger.error('Error analyzing 2FA challenge:', error);
+      return { 
+        type: 'unknown', 
+        instructions: 'Please complete the two-factor authentication in the browser window' 
+      };
+    }
+  }
   private reportProgress(callback: ProgressCallback | undefined, progress: ScrapingProgress): void {
     this.currentProgress = progress;
     if (callback) {

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
-import { X, User, Lock, AlertCircle, Check } from 'lucide-react';
+import { X, User, Lock, Check, Loader2, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Loader2 } from 'lucide-react';
+import { Button } from './ui/button';
 
 export interface LinkedInCredentialsModalProps {
   isOpen: boolean;
@@ -13,17 +13,28 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isValidating, setIsValidating] = useState(false);
+  const [show2FAInfo, setShow2FAInfo] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<{
+    email?: string;
+    password?: string;
+    general?: string;
+  }>({});
   const [credentialStatus, setCredentialStatus] = useState<{
     hasCredentials: boolean;
+    accessible: boolean;
     isLoggedIn: boolean;
     lastChecked: string | null;
+    email?: string;
+    credentialIntegrity?: string;
   }>({
     hasCredentials: false,
+    accessible: false,
     isLoggedIn: false,
     lastChecked: null
   });
 
-  // Fetch current LinkedIn credential status
+  // Fetch current LinkedIn credential status with enhanced validation
   useEffect(() => {
     if (isOpen) {
       checkCredentialStatus();
@@ -32,66 +43,137 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
 
   const checkCredentialStatus = async () => {
     try {
+      setIsLoading(true);
       const status = await (window.api as any)['linkedin:getCredentialStatus']();
       setCredentialStatus(status);
       
-      if (status.hasCredentials) {
+      if (status.hasCredentials && status.accessible) {
         const credentials = await (window.api as any)['linkedin:getCredentials']();
         if (credentials && credentials.email) {
           setEmail(credentials.email);
-          setPassword(''); // Don't pre-fill password
+          setPassword(''); // Don't pre-fill password for security
         }
+      }
+      
+      // Show helpful messages based on status
+      if (status.hasCredentials && !status.accessible) {
+        toast.error('LinkedIn credentials found but cannot be accessed. Please re-enter your credentials.');
+      } else if (status.hasCredentials && status.accessible && !status.isLoggedIn) {
+        toast('LinkedIn credentials found but session expired. You may need to re-validate.');
       }
     } catch (error) {
       console.error('Failed to get LinkedIn credential status:', error);
       toast.error('Failed to check LinkedIn credentials');
+    } finally {
+      setIsLoading(false);
     }
   };
   
   const handleSave = async () => {
+    // Clear previous errors
+    setValidationErrors({});
+    
     if (!email || !password) {
-      toast.error('Email and password are required');
+      const errors: typeof validationErrors = {};
+      if (!email) errors.email = 'Email is required';
+      if (!password) errors.password = 'Password is required';
+      setValidationErrors(errors);
+      toast.error('Please fill in all required fields');
+      return;
+    }
+    
+    // Client-side validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      setValidationErrors({ email: 'Please enter a valid email address' });
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    
+    if (password.length < 8) {
+      setValidationErrors({ password: 'Password must be at least 8 characters long' });
+      toast.error('Password must be at least 8 characters long');
       return;
     }
     
     setIsLoading(true);
+    setIsValidating(true);
+    setShow2FAInfo(false);
     
     try {
+      toast('Saving and validating credentials (2FA may be required)...');
+
+      // Save credentials with comprehensive validation
       const result = await (window.api as any)['linkedin:saveCredentials']({
         email,
         password
       });
       
       if (result.success) {
-        toast.success('LinkedIn credentials saved successfully');
-        await checkCredentialStatus();
-        onClose();
+        // Handle validation errors from server
+        if (result.validationErrors) {
+          setValidationErrors(result.validationErrors);
+          toast.error(result.message);
+          return;
+        }
+        
+        // Check login validation results
+        if (result.loginValidation) {
+          if (result.loginValidation.success) {
+            toast.success('LinkedIn credentials saved and validated successfully!');
+            await checkCredentialStatus();
+            onClose();
+          } else if (result.requires2FA) {
+            setShow2FAInfo(true);
+            toast('Please complete 2FA verification in the browser window that opened.');
+            // Don't close modal - let user complete 2FA
+          } else {
+            toast.error(`Credentials saved but login validation failed: ${result.loginValidation.message}`);
+            await checkCredentialStatus();
+          }
+        } else {
+          toast.success('LinkedIn credentials saved successfully');
+          await checkCredentialStatus();
+          onClose();
+        }
       } else {
-        toast.error(`Failed to save credentials: ${result.message}`);
+        // Handle validation errors
+        if (result.validationErrors) {
+          setValidationErrors(result.validationErrors);
+        }
+        toast.error(result.message || 'Failed to save credentials');
       }
     } catch (error) {
       console.error('Error saving LinkedIn credentials:', error);
+      setValidationErrors({ general: 'An unexpected error occurred' });
       toast.error('An error occurred while saving LinkedIn credentials');
     } finally {
       setIsLoading(false);
+      setIsValidating(false);
     }
   };
   
-  const handleTestLogin = async () => {
+  const handleValidateLogin = async () => {
     setIsLoading(true);
+    setShow2FAInfo(false);
     
     try {
-      const result = await (window.api as any)['linkedin:testLogin']();
+      toast('Validating LinkedIn login (2FA may be required)...');
+      
+      const result = await (window.api as any)['linkedin:validateLogin']();
       
       if (result.success) {
-        toast.success('Successfully logged in to LinkedIn');
+        toast.success('LinkedIn login validated successfully!');
         await checkCredentialStatus();
+      } else if (result.requires2FA) {
+        setShow2FAInfo(true);
+        toast('Please complete 2FA verification in the browser window.');
       } else {
-        toast.error(`Login test failed: ${result.message}`);
+        toast.error(result.message || 'Login validation failed');
       }
     } catch (error) {
-      console.error('Error testing LinkedIn login:', error);
-      toast.error('An error occurred while testing LinkedIn login');
+      console.error('Error validating LinkedIn login:', error);
+      toast.error('An error occurred while validating LinkedIn login');
     } finally {
       setIsLoading(false);
     }
@@ -101,11 +183,18 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     setIsLoading(true);
     
     try {
-      await (window.api as any)['linkedin:clearCredentials']();
-      toast.success('LinkedIn credentials cleared');
-      setEmail('');
-      setPassword('');
-      await checkCredentialStatus();
+      const result = await (window.api as any)['linkedin:clearCredentials']();
+      
+      if (result.success && result.verified) {
+        toast.success('LinkedIn credentials cleared successfully');
+        setEmail('');
+        setPassword('');
+        setValidationErrors({});
+        setShow2FAInfo(false);
+        await checkCredentialStatus();
+      } else {
+        toast.error(result.message || 'Failed to clear credentials');
+      }
     } catch (error) {
       console.error('Error clearing LinkedIn credentials:', error);
       toast.error('An error occurred while clearing LinkedIn credentials');
@@ -119,12 +208,26 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     return new Date(dateString).toLocaleString();
   };
 
+  const getStatusColor = () => {
+    if (!credentialStatus.hasCredentials) return 'text-gray-500';
+    if (!credentialStatus.accessible) return 'text-red-500';
+    if (!credentialStatus.isLoggedIn) return 'text-yellow-500';
+    return 'text-green-500';
+  };
+
+  const getStatusText = () => {
+    if (!credentialStatus.hasCredentials) return 'No credentials stored';
+    if (!credentialStatus.accessible) return 'Credentials inaccessible';
+    if (!credentialStatus.isLoggedIn) return 'Session expired';
+    return 'Logged in and validated';
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogTitle>LinkedIn Credentials</DialogTitle>
         <DialogDescription>
-          Your credentials are saved locally and used only to enhance your contacts with LinkedIn data. We don't share or transmit this information outside your device.
+          Connect your LinkedIn account for contact enrichment. Credentials are validated automatically upon saving.
         </DialogDescription>
         <div className="bg-white rounded-lg shadow-lg w-full max-w-md p-6 relative dark:bg-gray-800">
           <div className="absolute right-4 top-4">
@@ -137,25 +240,33 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
           </div>
           
           <div className="mb-6">
-            <div className="flex flex-col space-y-1 mb-3">
-              <div className="flex items-center space-x-2 text-sm">
-                <span className="font-medium dark:text-gray-300">Status:</span>
-                <span className={`font-semibold ${credentialStatus.isLoggedIn ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                  {credentialStatus.isLoggedIn ? 'Logged In' : 'Logged Out'}
-                </span>
-                {credentialStatus.isLoggedIn && <Check size={16} className="text-green-600 dark:text-green-400" />}
+            {/* Enhanced Status Display */}
+            <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 mb-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-medium dark:text-gray-300">Connection Status</span>
+                {credentialStatus.isLoggedIn ? (
+                  <div className="flex items-center text-green-600 dark:text-green-400">
+                    <CheckCircle size={16} className="mr-1" />
+                    <span className="text-sm font-semibold">Connected</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center text-red-600 dark:text-red-400">
+                    <XCircle size={16} className="mr-1" />
+                    <span className="text-sm font-semibold">Not Connected</span>
+                  </div>
+                )}
               </div>
               
-              <div className="flex items-center space-x-2 text-sm">
+              <div className="flex items-center justify-between text-sm">
                 <span className="font-medium dark:text-gray-300">Credentials:</span>
                 <span className={`font-semibold ${credentialStatus.hasCredentials ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                   {credentialStatus.hasCredentials ? 'Saved' : 'Not Configured'}
                 </span>
               </div>
               
-              <div className="flex items-center space-x-2 text-sm">
+              <div className="flex items-center justify-between text-sm mt-1">
                 <span className="font-medium dark:text-gray-300">Last Checked:</span>
-                <span className="font-semibold dark:text-gray-300">
+                <span className="font-semibold dark:text-gray-300 text-xs">
                   {formatDate(credentialStatus.lastChecked)}
                 </span>
               </div>
@@ -179,6 +290,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
                     className="bg-gray-50 border border-gray-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white"
                     placeholder="your.email@example.com"
                     required
+                    disabled={isLoading}
                   />
                 </div>
               </div>
@@ -198,8 +310,15 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
                     className="bg-gray-50 border border-gray-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white"
                     placeholder="••••••••"
                     required
+                    disabled={isLoading}
                   />
                 </div>
+                {isValidating && (
+                  <div className="flex items-center text-sm text-blue-600 dark:text-blue-400 mt-1">
+                    <AlertCircle size={14} className="mr-1" />
+                    A browser window may open for 2FA verification
+                  </div>
+                )}
               </div>
               
               <div className="flex justify-between space-x-4 mt-6">
@@ -212,31 +331,20 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
                   Clear Credentials
                 </button>
                 
-                <div className="flex space-x-2">
-                  <button
-                    type="button"
-                    onClick={handleTestLogin}
-                    disabled={isLoading || !credentialStatus.hasCredentials}
-                    className="px-4 py-2 text-sm font-medium text-blue-600 hover:text-blue-700 disabled:opacity-50 disabled:cursor-not-allowed dark:text-blue-400 dark:hover:text-blue-300"
-                  >
-                    Test Login
-                  </button>
-                  
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isLoading ? (
-                      <div className="flex items-center">
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Saving...
-                      </div>
-                    ) : (
-                      'Save Credentials'
-                    )}
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isLoading ? (
+                    <div className="flex items-center">
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      {isValidating ? 'Validating...' : 'Saving...'}
+                    </div>
+                  ) : (
+                    credentialStatus.hasCredentials ? 'Update & Validate' : 'Save & Validate'
+                  )}
+                </button>
               </div>
             </div>
           </form>

@@ -101,39 +101,23 @@ export function registerSystemHandlers(
             throw new Error(result.error || 'Failed to save settings');
           }
           return { success: true } as SystemResponse;
-        } catch (error) {
-          logger.error('Error saving settings:', error);
-          return {
-            success: false,
-            message: error instanceof Error ? error.message : String(error),
-          } as SystemResponse;
+        } catch (error: any) {
+          logger.error('Error saving settings:', { error: error?.message || String(error) });
+          throw error;
         }
       }
     );
     registeredEvents.push('save-settings');
 
-    ipcMain.handle('get-settings', async (_event) => {
+    ipcMain.handle('get-settings', async () => {
       try {
-        const settingsData = await settings.getAll();
-        // Ensure we return default values if no settings exist
-        const defaultSettings: Partial<SettingsData> = {
-          contactsPerPage: 20,
-          contactTableSort: {
-            field: 'last_name',
-            direction: 'asc'
-          },
-          contactTableCalculations: {}
-        };
-        return {
-          success: true,
-          data: { ...defaultSettings, ...settingsData }
-        } as SystemResponse<SettingsData>;
-      } catch (error) {
-        logger.error('Error getting settings:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SystemResponse;
+        if (!services.settingsService) {
+          throw new Error('Settings service not available');
+        }
+        return await services.settingsService.getAll();
+      } catch (error: any) {
+        logger.error('Error getting settings:', { error: error?.message || String(error) });
+        throw error;
       }
     });
     registeredEvents.push('get-settings');
@@ -185,12 +169,9 @@ export function registerSystemHandlers(
             success: true,
             message: 'Database reset successful',
           } as SystemResponse;
-        } catch (error) {
-          logger.error('Error resetting database:', error);
-          return {
-            success: false,
-            message: error instanceof Error ? error.message : String(error),
-          } as SystemResponse;
+        } catch (error: any) {
+          logger.error('Error resetting database:', { error: error?.message || String(error) });
+          throw error;
         }
       }
     );
@@ -259,6 +240,29 @@ export function registerSystemHandlers(
     }
   );
   registeredEvents.push('log');
+
+  // Add database execution handler for manual table creation
+  ipcMain.handle('db:exec', async (_, sql: string) => {
+    try {
+      if (!services.db) {
+        throw new Error('Database service not available');
+      }
+      
+      // Only allow specific table creation SQL for security
+      if (!sql.toLowerCase().includes('create table if not exists linkedin_credentials')) {
+        throw new Error('Only LinkedIn credentials table creation is allowed');
+      }
+      
+      logger.info('Executing SQL:', { sql });
+      await services.db.dbExec(sql);
+      logger.info('SQL executed successfully');
+      return { success: true };
+    } catch (error: any) {
+      logger.error('Error executing SQL:', { error: error.message || String(error) });
+      throw error;
+    }
+  });
+  registeredEvents.push('db:exec');
 
   logger.info('System handlers registered successfully');
   return registeredEvents;

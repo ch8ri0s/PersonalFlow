@@ -245,11 +245,6 @@ const ContactDetail: React.FC = () => {
         return;
       }
 
-      // Progress tracking callback
-      const progressCallback = (progress: any) => {
-        console.log(`LinkedIn Enhancement Progress: ${progress.step} - ${progress.message} (${progress.progress}%)`);
-      };
-
       // Build search query from contact information
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
       console.log('[DEBUG] Search query:', searchQuery);
@@ -261,7 +256,6 @@ const ContactDetail: React.FC = () => {
         options: {
           debug: false, // Set to true for debugging
           visible: false, // Set to true to see browser
-          progressCallback: progressCallback
         }
       });
 

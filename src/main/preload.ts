@@ -117,6 +117,11 @@ interface LinkedInAPI {
   }>;
 }
 
+// Add generic invoke interface
+interface InvokeAPI {
+  invoke: (channel: string, ...args: any[]) => Promise<any>;
+}
+
 // Combine all API interfaces
 interface ElectronAPI
   extends ContactAPI,
@@ -132,7 +137,8 @@ interface ElectronAPI
     AppInfoAPI,
     MigrationAPI,
     LogAPI,
-    LinkedInAPI {}
+    LinkedInAPI,
+    InvokeAPI {}
 
 // Declare the API in the window object for TypeScript
 declare global {
@@ -260,4 +266,7 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('linkedin:saveCredentials', credentials),
   'linkedin:clearCredentials': () => ipcRenderer.invoke('linkedin:clearCredentials'),
   'linkedin:testLogin': () => ipcRenderer.invoke('linkedin:testLogin'),
+
+  // Generic invoke
+  invoke: (channel: string, ...args: any[]) => ipcRenderer.invoke(channel, ...args),
 });

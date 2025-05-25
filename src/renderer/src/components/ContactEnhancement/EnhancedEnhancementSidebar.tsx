@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SidePanel } from '../SidePanel/SidePanel';
-import type { Contact } from '../../../types/database';
+import { Contact } from '../../../../types/database';
 import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
@@ -10,7 +10,6 @@ import './EnhancementSidebar-updated.css';
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
-import './EnhancedSidebar.css';
 
 interface EnhancementResult {
   field: string;
@@ -163,21 +162,6 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     }
 
     try {
-      // Progress callback
-      const onProgress = (progress: ScrapingProgress) => {
-        setScrapingProgress(prev => [...prev, progress]);
-      };
-
-      // Debug callback
-      const onDebug = (debug: ScrapingDebugInfo) => {
-        setDebugInfo(prev => ({
-          ...prev,
-          ...debug,
-          networkRequests: debug.networkRequests || prev.networkRequests,
-          errors: [...(prev.errors || []), ...(debug.errors || [])]
-        }));
-      };
-
       // Call enhanced LinkedIn scraping
       // Note: This API call might not be available yet, using placeholder for now
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
@@ -187,9 +171,9 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         query: searchQuery,
         options: {
           debug: debugMode,
-          visible: showBrowser,
-          progressCallback: onProgress,
-          debugCallback: onDebug
+          visible: showBrowser
+          // NOTE: Removed progressCallback and debugCallback since functions cannot be passed through IPC
+          // The scraping service will need to handle progress/debug differently
         }
       });
         
@@ -221,6 +205,14 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
           }
         });
 
+        // Update progress with results
+        setScrapingProgress(prev => [...prev, {
+          step: 'complete',
+          message: `Found ${newEnhancementResults.length} potential updates`,
+          progress: 100,
+          timestamp: Date.now()
+        }]);
+
         // Update parent component with results
         console.log('Enhancement results:', newEnhancementResults);
       } else {
@@ -243,7 +235,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     } finally {
       setEnhancementInProgress(false);
     }
-  }, [contact, debugMode, showBrowser, currentStep]);
+  }, [contact, debugMode, showBrowser]);
 
   // Helper function to get nested object values
   const getNestedValue = (obj: any, path: string): any => {
@@ -258,7 +250,9 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       delete copy[field];
       return copy;
     });
-    onFieldAccept && onFieldAccept(field, value);
+    if (onFieldAccept) {
+      onFieldAccept(field, value);
+    }
   };
 
   const handleFieldReject = (field: string) => {
@@ -268,7 +262,9 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       delete copy[field];
       return copy;
     });
-    onFieldReject && onFieldReject(field);
+    if (onFieldReject) {
+      onFieldReject(field);
+    }
   };
 
   // Accept all changes
@@ -293,7 +289,9 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       }
     });
     
-    onAccept && onAccept(merged);
+    if (onAccept) {
+      onAccept(merged);
+    }
   };
 
   // Export debug information

@@ -31,12 +31,14 @@ import ContactService from '../services/ContactService';
 import AIService from '../services/AIService';
 import SyncService from '../services/SyncService';
 import LinkedInScraperService from '../services/LinkedInScraperService';
+import { EnhancedLinkedInScraperService } from '../services/EnhancedLinkedInScraperService';
 import PaymentService from '../services/PaymentService';
 import ReportingService from '../services/ReportingService';
 import TransformersService from '../services/TransformersService';
 import AgentManager from '../services/agents/AgentManager';
 import { ContactEnhancementService } from '../services/ContactEnhancementService';
 import LinkedInService from '../services/LinkedInService';
+import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
 
 // Global references to service instances
 let db: DatabaseServiceType | null = null;
@@ -46,6 +48,7 @@ let aiService: AIServiceType | null = null;
 let syncService: SyncServiceType | null = null;
 let linkedInService: LinkedInServiceType | null = null;
 let linkedInScraperService: LinkedInScraperServiceType | null = null;
+let linkedInCredentialsService: LinkedInCredentialsService | null = null;
 let paymentService: PaymentServiceType | null = null;
 let reportingService: ReportingServiceType | null = null;
 let userService: UserServiceType | null = null;
@@ -224,6 +227,17 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('LinkedIn service initialization failed, continuing:', { message: err.message, stack: err.stack });
     }
 
+    // 10) LinkedIn Credentials Service
+    progress(77, 'Initializing LinkedIn credentials service');
+    try {
+      if (!db) throw new Error('Database not initialized');
+      linkedInCredentialsService = new LinkedInCredentialsService(db.getRawDatabase());
+      logger.info('LinkedIn credentials service initialized');
+    } catch (error) {
+      const err = error as Error;
+      logger.warn('LinkedIn credentials service initialization failed, continuing:', { message: err.message, stack: err.stack });
+    }
+
     // Initialize remaining services...
     const remainingServices = [
       {
@@ -231,9 +245,10 @@ export async function initializeServices(): Promise<boolean> {
         progress: 80,
         init: async () => {
           if (!settingsService || !db) throw new Error('Required services not initialized');
-          linkedInScraperService = new LinkedInScraperService(settingsService, db.getRawDatabase());
+          // Use Enhanced LinkedIn Scraper Service with debug capabilities
+          linkedInScraperService = new EnhancedLinkedInScraperService(settingsService, db.getRawDatabase());
           await linkedInScraperService.initialize();
-          logger.info('LinkedIn Scraper service initialized');
+          logger.info('Enhanced LinkedIn Scraper service initialized with debug capabilities');
         }
       },
       {
@@ -326,6 +341,7 @@ export async function shutdownServices(): Promise<boolean> {
     'reportingService',
     'paymentService',
     'linkedInScraperService',
+    'linkedInCredentialsService',
     'linkedInService',
     'syncService',
     'aiService',
@@ -369,6 +385,7 @@ export function getServices(): Services {
     syncService,
     linkedInService,
     linkedInScraperService,
+    linkedInCredentialsService,
     paymentService,
     reportingService,
     userService,
@@ -388,6 +405,7 @@ export class ServiceManager {
     syncService: null,
     linkedInService: null,
     linkedInScraperService: null,
+    linkedInCredentialsService: null,
     paymentService: null,
     reportingService: null,
     userService: null,

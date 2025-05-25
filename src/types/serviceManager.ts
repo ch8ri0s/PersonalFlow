@@ -19,6 +19,7 @@ export interface Services {
   syncService: SyncService | null;
   linkedInService: any | null;
   linkedInScraperService: any | null; // Added LinkedIn scraper service
+  linkedInCredentialsService: any | null; // Added LinkedIn credentials service
   paymentService: any | null;
   reportingService: any | null;
   userService: UserService | null;

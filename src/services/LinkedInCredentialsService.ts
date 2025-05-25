@@ -25,11 +25,24 @@ export class LinkedInCredentialsService {
   }
 
   /**
-   * Save LinkedIn credentials securely
+   * Save LinkedIn credentials securely with enhanced validation
    */
   async saveCredentials(credentials: LinkedInCredentials): Promise<void> {
     try {
       logger.info('Attempting to save LinkedIn credentials', { email: credentials.email });
+      
+      // Enhanced input validation
+      if (!credentials.email || !credentials.password) {
+        throw new Error('Email and password are required');
+      }
+      
+      if (!this.isValidEmail(credentials.email)) {
+        throw new Error('Invalid email format');
+      }
+      
+      if (credentials.password.length < 8) {
+        throw new Error('Password must be at least 8 characters long');
+      }
       
       // Generate encryption parameters
       const salt = randomBytes(this.SALT_LENGTH);
@@ -55,16 +68,18 @@ export class LinkedInCredentialsService {
         'sha256'
       );
 
-      // Encrypt password
+      // Encrypt password with AES-256-GCM
       const cipher = createCipheriv(this.ENCRYPTION_ALGORITHM, key, iv);
-      const encryptedPassword = Buffer.concat([
-        cipher.update(credentials.password, 'utf8'),
-        cipher.final()
-      ]);
+      const encryptedPasswordData = cipher.update(credentials.password, 'utf8');
+      const finalData = cipher.final();
+      const authTag = cipher.getAuthTag(); // Get authentication tag for GCM
+
+      // Combine encrypted data with auth tag
+      const encryptedPassword = Buffer.concat([encryptedPasswordData, finalData, authTag]);
 
       const now = Date.now();
 
-      // Save to database
+      // Save to database with integrity check
       const result = this.db.prepare(`
         INSERT OR REPLACE INTO linkedin_credentials (
           id, email, encrypted_password, iv, salt,
@@ -82,36 +97,57 @@ export class LinkedInCredentialsService {
         now
       );
 
-      logger.info('LinkedIn credentials saved successfully', { 
+      // Verify the data was actually saved by attempting to read it back
+      const verification = await this.verifyCredentialsIntegrity(credentials.email);
+      if (!verification.valid) {
+        throw new Error('Failed to verify credential storage integrity');
+      }
+
+      logger.info('LinkedIn credentials saved and verified successfully', { 
         changes: result.changes,
-        lastInsertRowid: result.lastInsertRowid
+        lastInsertRowid: result.lastInsertRowid,
+        integrityCheck: verification.valid
       });
-    } catch (error) {
-      logger.error('Error saving LinkedIn credentials:', error);
-      throw new Error('Failed to save LinkedIn credentials');
+    } catch (error: any) {
+      logger.error('Error saving LinkedIn credentials:', { error: error?.message || String(error) });
+      throw new Error(`Failed to save LinkedIn credentials: ${error?.message || String(error)}`);
     }
   }
 
   /**
-   * Retrieve LinkedIn credentials
+   * Retrieve LinkedIn credentials with enhanced error handling and validation
    */
   async getCredentials(): Promise<LinkedInCredentials | null> {
     try {
+      logger.info('Attempting to retrieve LinkedIn credentials from database');
+      
       const row = this.db.prepare(`
         SELECT email, encrypted_password, iv, salt, last_validated
         FROM linkedin_credentials
         WHERE id = 'default'
-      `).get();
+      `).get() as {
+        email: string;
+        encrypted_password: Buffer;
+        iv: Buffer;
+        salt: Buffer;
+        last_validated: string | null;
+      } | undefined;
 
       if (!row) {
+        logger.info('No LinkedIn credentials found in database');
         return null;
       }
+
+      logger.info('Found LinkedIn credentials in database', { email: row.email });
 
       // Get encryption key from keychain
       const encryptionKey = await this.getEncryptionKeyFromKeychain();
       if (!encryptionKey) {
-        throw new Error('Encryption key not found in keychain');
+        logger.error('Encryption key not found in keychain');
+        throw new Error('Encryption key not found in keychain. Please re-enter your LinkedIn credentials.');
       }
+
+      logger.info('Retrieved encryption key from keychain');
 
       // Derive key using PBKDF2
       const key = pbkdf2Sync(
@@ -122,66 +158,213 @@ export class LinkedInCredentialsService {
         'sha256'
       );
 
-      // Decrypt password
+      logger.info('Derived decryption key using PBKDF2');
+
+      // Enhanced validation of encrypted data format
+      const encryptedData = Buffer.from(row.encrypted_password);
+      const authTagLength = 16; // AES-GCM auth tag is 16 bytes
+      
+      if (encryptedData.length < authTagLength + 1) {
+        throw new Error('Invalid encrypted data format - data too short');
+      }
+      
+      const authTag = encryptedData.slice(-authTagLength);
+      const ciphertext = encryptedData.slice(0, -authTagLength);
+
+      logger.info('Split encrypted data and auth tag', { 
+        totalLength: encryptedData.length,
+        ciphertextLength: ciphertext.length,
+        authTagLength: authTag.length
+      });
+
+      // Decrypt password with AES-256-GCM
       const decipher = createDecipheriv(
         this.ENCRYPTION_ALGORITHM,
         key,
         row.iv
       );
-      const decryptedPassword = Buffer.concat([
-        decipher.update(row.encrypted_password),
-        decipher.final()
-      ]).toString('utf8');
+      
+      try {
+        decipher.setAuthTag(authTag); // Set authentication tag for GCM
+        
+        logger.info('Created decipher and set auth tag');
+        
+        const decryptedPasswordData = decipher.update(ciphertext);
+        logger.info('Performed decipher update');
+        
+        const finalData = decipher.final();
+        logger.info('Performed decipher final');
+        
+        const decryptedPassword = Buffer.concat([decryptedPasswordData, finalData]).toString('utf8');
+        
+        // Additional validation of decrypted password
+        if (!decryptedPassword || decryptedPassword.length < 8) {
+          throw new Error('Decrypted password appears to be invalid');
+        }
+        
+        logger.info('Successfully decrypted and validated LinkedIn password');
 
-      return {
-        email: row.email,
-        password: decryptedPassword,
-        lastValidated: row.last_validated
-      };
-    } catch (error) {
-      logger.error('Error retrieving LinkedIn credentials:', error);
-      throw new Error('Failed to retrieve LinkedIn credentials');
+        return {
+          email: row.email,
+          password: decryptedPassword,
+          lastValidated: row.last_validated || undefined
+        };
+      } catch (decryptError: any) {
+        logger.error('Decryption failed:', { error: decryptError?.message });
+        throw new Error('Failed to decrypt credentials. The stored credentials may be corrupted or the encryption key has changed.');
+      }
+    } catch (error: any) {
+      logger.error('Error retrieving LinkedIn credentials:', { 
+        error: error?.message || String(error),
+        stack: error?.stack,
+        name: error?.name
+      });
+      throw new Error(`Failed to retrieve LinkedIn credentials: ${error?.message || String(error)}`);
     }
   }
 
   /**
-   * Clear LinkedIn credentials
+   * Test credentials on app startup to ensure they're valid and accessible
+   */
+  async validateCredentialsOnStartup(): Promise<{
+    hasCredentials: boolean;
+    accessible: boolean;
+    lastValidated: string | null;
+    email?: string;
+  }> {
+    try {
+      logger.info('Validating LinkedIn credentials on app startup');
+      
+      const credentials = await this.getCredentials();
+      
+      if (!credentials) {
+        return {
+          hasCredentials: false,
+          accessible: false,
+          lastValidated: null
+        };
+      }
+      
+      // Additional integrity check
+      const integrityCheck = await this.verifyCredentialsIntegrity(credentials.email);
+      
+      return {
+        hasCredentials: true,
+        accessible: integrityCheck.valid,
+        lastValidated: credentials.lastValidated || null,
+        email: credentials.email
+      };
+    } catch (error: any) {
+      logger.error('Error validating credentials on startup:', { error: error?.message });
+      return {
+        hasCredentials: true, // We know they exist but can't access them
+        accessible: false,
+        lastValidated: null
+      };
+    }
+  }
+
+  /**
+   * Clear LinkedIn credentials with enhanced cleanup
    */
   async clearCredentials(): Promise<void> {
     try {
+      logger.info('Clearing LinkedIn credentials');
+      
       // Remove from database
-      this.db.prepare(`
+      const result = this.db.prepare(`
         DELETE FROM linkedin_credentials
         WHERE id = 'default'
       `).run();
 
       // Remove encryption key from keychain
-      await this.keychain.deletePassword(
-        this.KEYCHAIN_SERVICE,
-        this.KEYCHAIN_ACCOUNT
-      );
+      try {
+        await this.keychain.deletePassword(
+          this.KEYCHAIN_SERVICE,
+          this.KEYCHAIN_ACCOUNT
+        );
+      } catch (keychainError: any) {
+        // Log but don't fail if keychain deletion fails
+        logger.warn('Failed to delete encryption key from keychain:', { error: keychainError?.message });
+      }
 
-      logger.info('LinkedIn credentials cleared successfully');
-    } catch (error) {
-      logger.error('Error clearing LinkedIn credentials:', error);
-      throw new Error('Failed to clear LinkedIn credentials');
+      // Verify credentials were actually removed
+      const verificationRow = this.db.prepare(`
+        SELECT COUNT(*) as count FROM linkedin_credentials WHERE id = 'default'
+      `).get() as { count: number };
+      
+      if (verificationRow.count > 0) {
+        throw new Error('Failed to completely remove credentials from database');
+      }
+
+      logger.info('LinkedIn credentials cleared successfully', { 
+        removedRows: result.changes,
+        verificationPassed: verificationRow.count === 0
+      });
+    } catch (error: any) {
+      logger.error('Error clearing LinkedIn credentials:', { error: error?.message || String(error) });
+      throw new Error(`Failed to clear LinkedIn credentials: ${error?.message || String(error)}`);
     }
   }
 
   /**
-   * Update last validated timestamp
+   * Update last validated timestamp with verification
    */
-  async updateLastValidated(timestamp: string): Promise<void> {
+  async updateLastValidated(timestamp?: string): Promise<void> {
     try {
-      this.db.prepare(`
+      const validationTime = timestamp || new Date().toISOString();
+      
+      const result = this.db.prepare(`
         UPDATE linkedin_credentials
         SET last_validated = ?, updated_at = ?
         WHERE id = 'default'
-      `).run(timestamp, Date.now());
-    } catch (error) {
-      logger.error('Error updating last validated timestamp:', error);
-      throw new Error('Failed to update last validated timestamp');
+      `).run(validationTime, Date.now());
+      
+      if (result.changes === 0) {
+        throw new Error('No credentials found to update');
+      }
+      
+      logger.info('Last validated timestamp updated successfully', { 
+        timestamp: validationTime,
+        changes: result.changes
+      });
+    } catch (error: any) {
+      logger.error('Error updating last validated timestamp:', { error: error?.message || String(error) });
+      throw new Error(`Failed to update last validated timestamp: ${error?.message || String(error)}`);
     }
+  }
+
+  /**
+   * Verify the integrity of stored credentials
+   */
+  private async verifyCredentialsIntegrity(expectedEmail: string): Promise<{ valid: boolean; error?: string }> {
+    try {
+      const credentials = await this.getCredentials();
+      
+      if (!credentials) {
+        return { valid: false, error: 'No credentials found' };
+      }
+      
+      if (credentials.email !== expectedEmail) {
+        return { valid: false, error: 'Email mismatch' };
+      }
+      
+      if (!credentials.password || credentials.password.length < 8) {
+        return { valid: false, error: 'Invalid password format' };
+      }
+      
+      return { valid: true };
+    } catch (error: any) {
+      return { valid: false, error: error?.message || String(error) };
+    }
+  }
+
+  /**
+   * Validate email format
+   */
+  private isValidEmail(email: string): boolean {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
   }
 
   private async getEncryptionKeyFromKeychain(): Promise<Buffer | null> {
@@ -191,8 +374,8 @@ export class LinkedInCredentialsService {
         this.KEYCHAIN_ACCOUNT
       );
       return key ? Buffer.from(key, 'hex') : null;
-    } catch (error) {
-      logger.error('Error getting encryption key from keychain:', error);
+    } catch (error: any) {
+      logger.error('Error getting encryption key from keychain:', { error: error?.message || String(error) });
       return null;
     }
   }
@@ -204,8 +387,8 @@ export class LinkedInCredentialsService {
         this.KEYCHAIN_ACCOUNT,
         key.toString('hex')
       );
-    } catch (error) {
-      logger.error('Error saving encryption key to keychain:', error);
+    } catch (error: any) {
+      logger.error('Error saving encryption key to keychain:', { error: error?.message || String(error) });
       throw new Error('Failed to save encryption key to keychain');
     }
   }

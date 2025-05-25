@@ -90,16 +90,71 @@ interface KeychainAPI {
 interface LinkedInAPI {
   'linkedin:getCredentialStatus': () => Promise<{
     hasCredentials: boolean;
+    accessible: boolean;
     isLoggedIn: boolean;
     lastChecked: string | null;
+    email?: string;
+    supports2FA: boolean;
+    credentialIntegrity: string;
+    error?: string;
   }>;
-  'linkedin:getCredentials': () => Promise<{ email: string } | null>;
+  'linkedin:getCredentials': () => Promise<{ 
+    email: string;
+    lastValidated?: string;
+    hasPassword: boolean;
+    passwordLength: number;
+  } | null>;
   'linkedin:saveCredentials': (credentials: { email: string; password: string }) => Promise<{
     success: boolean;
     message: string;
+    loginValidation?: {
+      success: boolean;
+      requires2FA: boolean;
+      message: string;
+    };
+    requires2FA?: boolean;
+    timestamp?: string;
+    validationErrors?: {
+      email?: string;
+      password?: string;
+      general?: string;
+    };
   }>;
-  'linkedin:clearCredentials': () => Promise<{ success: boolean; message?: string }>;
-  'linkedin:testLogin': () => Promise<{ success: boolean; message?: string }>;
+  'linkedin:clearCredentials': () => Promise<{ 
+    success: boolean; 
+    message?: string;
+    verified: boolean;
+    timestamp?: string;
+  }>;
+  'linkedin:validateLogin': () => Promise<{ 
+    success: boolean; 
+    message?: string;
+    requires2FA?: boolean;
+    timestamp?: string | null;
+  }>;
+  'linkedin:validateOnStartup': () => Promise<{
+    success: boolean;
+    message: string;
+    credentials: {
+      hasCredentials: boolean;
+      accessible: boolean;
+      lastValidated: string | null;
+      email?: string;
+    };
+    session: {
+      valid: boolean;
+      checked: boolean;
+    };
+    timestamp: string;
+  }>;
+  'linkedin:check2FAStatus': () => Promise<{
+    success: boolean;
+    message: string;
+    active2FA: boolean;
+    challenge?: any;
+    browserWindowOpen?: boolean;
+    supportedMethods?: string[];
+  }>;
   'linkedin:scrapeProfile': (query: string) => Promise<any>;
   'linkedin:scrapeProfileEnhanced': (params: { query: string; options: any }) => Promise<any>;
 }

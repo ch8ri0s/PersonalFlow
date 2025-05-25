@@ -1498,103 +1498,51 @@ export class EnhancedLinkedInScraperService {
     try {
       logger.info('Testing browser window visibility...');
       
-      const testWindow = new BrowserWindow({
-        width: 600,
-        height: 400,
-        show: true,
-        alwaysOnTop: true,
-        minimizable: false,
-        title: 'Browser Visibility Test - PersonalFlow',
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true,
-          webSecurity: true
-        }
-      });
-
-      // Force window to be visible and focused
-      testWindow.show();
-      testWindow.focus();
-      testWindow.moveTop();
+      if (!this.browser) {
+        await this.initialize();
+      }
       
-      // Wait a moment for the window to appear
+      if (!this.browser) {
+        logger.error('Browser not available for visibility test');
+        return false;
+      }
+
+      // Configure browser for maximum visibility
+      this.browser.setAlwaysOnTop(true);
+      this.browser.setMinimizable(false);
+      this.browser.show();
+      this.browser.focus();
+      this.browser.moveTop();
+      
+      // Wait a bit to ensure window is visible
       await new Promise(resolve => setTimeout(resolve, 500));
       
-      // Log window state for debugging
-      const isVisible = testWindow.isVisible();
-      const isFocused = testWindow.isFocused();
-      const isMinimized = testWindow.isMinimized();
-      const bounds = testWindow.getBounds();
+      // Load a test page
+      await this.browser.loadURL('https://www.linkedin.com');
       
-      logger.info('Test window state:', {
-        isVisible,
-        isFocused,
-        isMinimized,
-        bounds
-      });
-
-      // Load a simple test page
-      await testWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Browser Visibility Test</title>
-          <style>
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              height: 100vh;
-              margin: 0;
-              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-              color: white;
-              text-align: center;
-            }
-            .content {
-              background: rgba(255, 255, 255, 0.1);
-              padding: 2rem;
-              border-radius: 10px;
-              backdrop-filter: blur(10px);
-            }
-            h1 { margin: 0 0 1rem 0; }
-            .status { font-size: 1.2em; margin-top: 1rem; }
-            .close-btn {
-              background: #ff4444;
-              color: white;
-              border: none;
-              padding: 10px 20px;
-              border-radius: 5px;
-              cursor: pointer;
-              margin-top: 1rem;
-              font-size: 1em;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="content">
-            <h1>🎉 Browser Window Visibility Test</h1>
-            <p>If you can see this window, browser visibility is working correctly!</p>
-            <div class="status">✅ Test successful</div>
-            <button class="close-btn" onclick="window.close()">Close Test Window</button>
-          </div>
-        </body>
-        </html>
-      `));
-
-      logger.info('Test browser window created and loaded successfully');
-      
-      // Auto-close after 10 seconds
-      setTimeout(() => {
-        if (!testWindow.isDestroyed()) {
-          testWindow.close();
-        }
-      }, 10000);
-
+      logger.info('Browser visibility test completed - window should be visible');
       return true;
     } catch (error) {
-      logger.error('Browser visibility test failed:', error);
+      logger.error('Browser visibility test failed:', error as Record<string, any>);
       return false;
     }
+  }
+
+  /**
+   * Check if service is initialized
+   */
+  get isInitialized(): boolean {
+    return this.browser !== null;
+  }
+
+  /**
+   * Scrape company information (placeholder implementation)
+   */
+  async scrapeCompany(companyUrl: string): Promise<any> {
+    logger.info('Company scraping not yet implemented in Enhanced service');
+    return {
+      success: false,
+      message: 'Company scraping not implemented in Enhanced LinkedIn service'
+    };
   }
 }

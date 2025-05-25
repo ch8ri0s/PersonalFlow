@@ -5,7 +5,7 @@ import { registerContactHandlers } from './contactHandlers';
 import { registerOrganizationHandlers } from './organizationHandlers';
 import { registerAIHandlers } from './aiHandlers';
 import { registerContactEnhancementHandlers } from './contactEnhancementHandlers';
-import { registerLinkedInScraperHandlers } from './linkedInScraperHandlers';
+import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 import { logger } from '../../utils/logger';
 
 /**

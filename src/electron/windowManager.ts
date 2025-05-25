@@ -108,7 +108,7 @@ export function createWindow(): BrowserWindow {
     logger.info('Main window created successfully');
     return mainWindow;
   } catch (error) {
-    logger.error('Error creating main window:', error);
+    logger.error('Error creating main window:', error as Record<string, any>);
     throw error;
   }
 }
@@ -133,5 +133,32 @@ export function getMainWindow(): BrowserWindow | null {
 export function closeAllWindows(): void {
   if (mainWindow) {
     mainWindow.close();
+  }
+}
+
+/**
+ * Ensures a window exists, creating one if necessary
+ */
+export function ensureWindow(): BrowserWindow {
+  if (!mainWindow) {
+    mainWindow = createWindow();
+  }
+  return mainWindow;
+}
+
+/**
+ * Loads the main window content (for development mode)
+ */
+export async function loadMainWindowContent(window: BrowserWindow): Promise<void> {
+  try {
+    if (isDev) {
+      await window.loadURL(VITE_DEV_SERVER_URL);
+    } else {
+      await window.loadFile(join(process.resourcesPath, 'dist/index.html'));
+    }
+    logger.info('Main window content loaded successfully');
+  } catch (error) {
+    logger.error('Error loading main window content:', error as Record<string, any>);
+    throw error;
   }
 }

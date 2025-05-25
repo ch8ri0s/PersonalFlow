@@ -70,7 +70,46 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     { id: 'complete', label: 'Completed', completed: !loading }
   ]);
 
-  // Start LinkedIn debug session - simplified and working
+  // Add progress listener for real-time updates
+  useEffect(() => {
+    if (!open) return;
+
+    // Listen for LinkedIn scraping progress updates
+    const handleProgress = (progress: any) => {
+      console.log('📈 LinkedIn progress update:', progress);
+      
+      const timestamp = new Date().toLocaleTimeString();
+      const emoji = progress.currentStep === 'error' ? '❌' : 
+                   progress.currentStep === 'complete' ? '✅' : '🔄';
+      
+      setDebugLog(prev => [...prev, `${timestamp}: ${emoji} ${progress.message || progress.currentStep}`]);
+      setDebugStatus(progress.message || `Step: ${progress.currentStep}`);
+      
+      // Update status based on current step
+      if (progress.currentStep === 'complete') {
+        setDebugStatus('✅ LinkedIn debug completed successfully');
+        setDebugRunning(false);
+      } else if (progress.currentStep === 'error') {
+        setDebugStatus(`❌ Error: ${progress.message || progress.error}`);
+        setDebugResults({ error: progress.error || progress.message });
+        setDebugRunning(false);
+      }
+    };
+
+    // Use the same pattern as AIAgents.tsx
+    if (typeof window.api.on === 'function') {
+      window.api.on('linkedin:scrape-progress', handleProgress);
+    }
+
+    // Cleanup listener on unmount using removeAllListeners like AIAgents.tsx
+    return () => {
+      if (typeof window.api.removeAllListeners === 'function') {
+        window.api.removeAllListeners('linkedin:scrape-progress');
+      }
+    };
+  }, [open]);
+
+  // Start LinkedIn debug session - enhanced with proper progress tracking
   const startLinkedInDebug = async () => {
     if (!contact?.firstName && !contact?.lastName) {
       console.warn('No contact name available for LinkedIn debug');
@@ -81,7 +120,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     
     try {
       setDebugRunning(true);
-      setDebugStatus('Starting LinkedIn debug session...');
+      setDebugStatus('🔄 Initializing LinkedIn debug session...');
       setDebugResults(null);
       setDebugLog([]);
       
@@ -92,35 +131,72 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
       };
 
       addToLog(`🔍 Starting LinkedIn debug for: ${contactName}`);
-      addToLog('📂 Opening visible browser window...');
-      setDebugStatus('Opening browser window...');
+      addToLog('📂 This will open a visible browser window for debugging');
+      setDebugStatus('Starting debug session with visible browser...');
       
       console.log('🔍 Starting LinkedIn debug for:', contactName);
       
-      // Use the correct window.api.invoke method
-      const result = await window.api.invoke('linkedin:scrape-profile', contactName, { 
-        debugMode: true 
-      });
+      // Set a timeout to detect if the process hangs
+      const debugTimeout = setTimeout(() => {
+        console.warn('⚠️ Debug session appears to be hanging');
+        addToLog('⚠️ Debug session timeout - trying alternative approach...');
+        setDebugStatus('⚠️ Session timeout detected - please try manual browser option');
+      }, 10000); // 10 second timeout
+      
+      try {
+        // Use the correct window.api.invoke method with debug mode
+        const result = await window.api.invoke('linkedin:scrape-profile', contactName, { 
+          debugMode: true 
+        });
 
-      if (result.success) {
-        addToLog('✅ LinkedIn debug completed successfully');
-        setDebugResults(result.data);
-        setDebugStatus('Debug session completed successfully');
-        console.log('✅ LinkedIn debug completed:', result.data);
-      } else {
-        addToLog(`❌ LinkedIn debug failed: ${result.error}`);
-        setDebugResults({ error: result.error });
-        setDebugStatus(`Debug failed: ${result.error}`);
-        console.error('❌ LinkedIn debug failed:', result.error);
+        clearTimeout(debugTimeout);
+
+        if (result.success) {
+          addToLog('✅ LinkedIn debug completed successfully');
+          setDebugResults(result.data);
+          setDebugStatus('✅ Debug session completed successfully');
+          console.log('✅ LinkedIn debug completed:', result.data);
+        } else {
+          addToLog(`❌ LinkedIn debug failed: ${result.error}`);
+          setDebugResults({ error: result.error });
+          setDebugStatus(`❌ Debug failed: ${result.error}`);
+          console.error('❌ LinkedIn debug failed:', result.error);
+        }
+      } catch (invokeError) {
+        clearTimeout(debugTimeout);
+        throw invokeError;
       }
     } catch (error) {
       const errorMessage = String(error);
       console.error('💥 LinkedIn debug error:', error);
       setDebugResults({ error: errorMessage });
-      setDebugStatus(`Debug error: ${errorMessage}`);
+      setDebugStatus(`💥 Debug error: ${errorMessage}`);
       setDebugLog(prev => [...prev, `❌ Error: ${errorMessage}`]);
     } finally {
       setDebugRunning(false);
+    }
+  };
+
+  // Manual browser opener for when automated debug fails
+  const openManualBrowser = async () => {
+    try {
+      setDebugStatus('🔄 Opening manual browser session...');
+      
+      // This will force open a browser window for manual debugging
+      const result = await window.api.invoke('linkedin:startDebugSession', 
+        `${contact?.firstName || ''} ${contact?.lastName || ''}`.trim(), 
+        { visible: true, autoSelection: false }
+      );
+      
+      if (result.success) {
+        setDebugStatus('🌐 Manual browser opened - you can now interact with it directly');
+        setDebugLog(prev => [...prev, `${new Date().toLocaleTimeString()}: 🌐 Manual browser session started`]);
+      } else {
+        setDebugStatus(`❌ Failed to open manual browser: ${result.error}`);
+      }
+    } catch (error) {
+      console.error('Error opening manual browser:', error);
+      setDebugStatus(`❌ Manual browser error: ${String(error)}`);
     }
   };
 
@@ -268,7 +344,8 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
               fontSize: '14px',
               fontWeight: '500',
               width: '100%',
-              justifyContent: 'center'
+              justifyContent: 'center',
+              marginBottom: '10px'
             }}
           >
             {debugRunning ? (
@@ -282,6 +359,30 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
                 <span>Start LinkedIn Debug for &quot;{contact.firstName} {contact.lastName}&quot;</span>
               </>
             )}
+          </button>
+
+          <button 
+            className="manual-browser-button"
+            onClick={openManualBrowser}
+            disabled={debugRunning}
+            style={{
+              background: debugRunning ? '#ccc' : '#28a745',
+              color: 'white',
+              padding: '10px 16px',
+              border: 'none',
+              borderRadius: '6px',
+              cursor: debugRunning ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '13px',
+              fontWeight: '500',
+              width: '100%',
+              justifyContent: 'center'
+            }}
+          >
+            <Eye size={16} />
+            <span>Open Manual Browser (if automated fails)</span>
           </button>
         </div>
 

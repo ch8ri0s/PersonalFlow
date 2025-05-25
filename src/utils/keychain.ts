@@ -34,13 +34,32 @@ class KeychainService implements Keychain {
       }
 
       if (safeStorage.isEncryptionAvailable()) {
-        // Read encrypted data from disk (it's already in base64 format)
-        const encryptedData = fs.readFileSync(filePath, 'utf8');
-        if (encryptedData) {
-          const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
-          return decryptedBuffer;
+        try {
+          // Read encrypted data from disk (it's already in base64 format)
+          const encryptedData = fs.readFileSync(filePath, 'utf8');
+          if (encryptedData) {
+            const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
+            return decryptedBuffer;
+          }
+          return null;
+        } catch (decryptError) {
+          logger.error('Failed to decrypt data, possibly corrupted or mismatched encryption:', { error: decryptError instanceof Error ? decryptError.message : String(decryptError) });
+          
+          // Try to read as plain text (fallback data)
+          try {
+            const data = fs.readFileSync(filePath, 'utf8');
+            // If it looks like base64, it's corrupted encrypted data
+            if (data && /^[A-Za-z0-9+/=]+$/.test(data)) {
+              logger.warn('Found corrupted encrypted data, returning null to force re-entry');
+              return null;
+            }
+            // Otherwise it might be plain text fallback
+            return data || null;
+          } catch (fallbackError) {
+            logger.error('Failed to read fallback data:', { error: fallbackError instanceof Error ? fallbackError.message : String(fallbackError) });
+            return null;
+          }
         }
-        return null;
       } else {
         // Fallback for development or when encryption is not available
         logger.warn('SafeStorage encryption not available, using fallback storage');

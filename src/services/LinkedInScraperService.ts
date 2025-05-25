@@ -616,7 +616,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    */
   async scrapeProfile(
     query: string, 
-    debugMode: boolean = false,
+    showBrowser: boolean = false, // Controls browser visibility
     debugCallback?: (debugInfo: any) => void
   ): Promise<Record<string, any>> {
     if (!this._initialized) {
@@ -644,32 +644,65 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       reportDebug({ currentStep: 'initialize', message: 'Starting debug session...' });
       
       // Add a longer delay to ensure the UI gets the initial message
+      logger.info('Debug: About to wait 1 second...');
       await new Promise(resolve => setTimeout(resolve, 1000));
+      logger.info('Debug: Wait completed, proceeding to credentials check...');
       
       reportDebug({ currentStep: 'credentials', message: 'Checking credentials...' });
       
       // Check if we have credentials first
-      const credentials = await this.credentialsService.getCredentials();
+      logger.info('Debug: About to call credentialsService.getCredentials()...');
+      let credentials;
+      try {
+        credentials = await this.credentialsService.getCredentials();
+        logger.info('Debug: getCredentials() completed successfully');
+      } catch (credError) {
+        logger.error('Debug: Error in getCredentials():', { error: credError instanceof Error ? credError.message : String(credError) });
+        throw new Error(`Failed to get credentials: ${credError instanceof Error ? credError.message : String(credError)}`);
+      }
+      
       if (!credentials) {
+        logger.info('Debug: No credentials found');
         throw new Error('No LinkedIn credentials found. Please add your credentials in Settings.');
       }
       
+      logger.info('Debug: Credentials found, proceeding to login check...');
       reportDebug({ currentStep: 'login_check', message: 'Checking LinkedIn login status...' });
       
       if (!this.isLoggedIn) {
         reportDebug({ currentStep: 'login_start', message: 'Logging in to LinkedIn...' });
         
-        const loginResult = await this.login();
+        logger.info('Debug: About to call login()...');
+        let loginResult;
+        try {
+          loginResult = await this.login();
+          logger.info('Debug: login() completed, result:', loginResult);
+        } catch (loginError) {
+          logger.error('Debug: Error in login():', { error: loginError instanceof Error ? loginError.message : String(loginError) });
+          throw new Error(`Login failed: ${loginError instanceof Error ? loginError.message : String(loginError)}`);
+        }
+        
         if (!loginResult) {
           throw new Error('Failed to login to LinkedIn');
         }
         reportDebug({ currentStep: 'login_complete', message: 'Successfully logged in to LinkedIn' });
+      } else {
+        logger.info('Debug: Already logged in, skipping login step');
       }
 
       reportDebug({ currentStep: 'search_start', message: `Starting profile search for: ${query}` });
       
       // Enhanced profile search with debug info
-      const profileUrl = await this.searchProfileWithDebug(query, debugMode, reportDebug);
+      logger.info('Debug: About to call searchProfileWithDebug()...');
+      let profileUrl;
+      try {
+        profileUrl = await this.searchProfileWithDebug(query, showBrowser, reportDebug);
+        logger.info('Debug: searchProfileWithDebug() completed, profileUrl:', profileUrl);
+      } catch (searchError) {
+        logger.error('Debug: Error in searchProfileWithDebug():', { error: searchError instanceof Error ? searchError.message : String(searchError) });
+        throw new Error(`Profile search failed: ${searchError instanceof Error ? searchError.message : String(searchError)}`);
+      }
+      
       if (!profileUrl) {
         throw new Error(`No LinkedIn profile found for: ${query}`);
       }
@@ -681,7 +714,16 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       });
 
       // Enhanced profile scraping with debug info
-      const profile = await this.scrapeProfileByUrlWithDebug(profileUrl, debugMode, reportDebug);
+      logger.info('Debug: About to call scrapeProfileByUrlWithDebug()...');
+      let profile;
+      try {
+        profile = await this.scrapeProfileByUrlWithDebug(profileUrl, showBrowser, reportDebug);
+        logger.info('Debug: scrapeProfileByUrlWithDebug() completed');
+      } catch (scrapeError) {
+        logger.error('Debug: Error in scrapeProfileByUrlWithDebug():', { error: scrapeError instanceof Error ? scrapeError.message : String(scrapeError) });
+        throw new Error(`Profile scraping failed: ${scrapeError instanceof Error ? scrapeError.message : String(scrapeError)}`);
+      }
+      
       if (!profile) {
         throw new Error('Failed to scrape profile data');
       }
@@ -694,6 +736,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
 
       return profile;
     } catch (error) {
+      logger.error('Debug: Error in scrapeProfile main try block:', { error: error instanceof Error ? error.message : String(error) });
       this.logError('Error scraping LinkedIn profile:', error);
       reportDebug({ 
         currentStep: 'error', 
@@ -709,7 +752,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    */
   private async searchProfileWithDebug(
     query: string, 
-    debugMode: boolean, 
+    showBrowser: boolean, 
     debugCallback: (info: any) => void
   ): Promise<string> {
     if (this.browser) {
@@ -721,19 +764,19 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     this.browser = new BrowserWindow({
       width: 1400,
       height: 1000,
-      show: debugMode, // Show browser when in debug mode
+      show: showBrowser, // Show browser when in debug mode
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         partition: 'persist:linkedin'
       },
-      title: debugMode ? `LinkedIn Debug: Searching for "${query}"` : 'LinkedIn Search'
+      title: showBrowser ? `LinkedIn Debug: Searching for "${query}"` : 'LinkedIn Search'
     });
 
     this.browser.webContents.setUserAgent(this.userAgent);
 
     // Add debug toolbar if in debug mode
-    if (debugMode) {
+    if (showBrowser) {
       await this.setupDebugToolbar(query);
     }
 
@@ -947,7 +990,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    */
   private async scrapeProfileByUrlWithDebug(
     profileUrl: string, 
-    debugMode: boolean, 
+    showBrowser: boolean, 
     debugCallback: (info: any) => void
   ): Promise<ScrapedProfile | null> {
     if (!profileUrl) {
@@ -1098,7 +1141,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       return null;
     } finally {
       // Keep browser open in debug mode for inspection
-      if (!debugMode && this.browser) {
+      if (!showBrowser && this.browser) {
         this.browser.close();
         this.browser = null;
       }

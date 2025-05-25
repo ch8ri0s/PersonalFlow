@@ -82,10 +82,10 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
   
   // Debug state
   const [debugMode, setDebugMode] = useState(false);
+  const [showBrowser, setShowBrowser] = useState(true);
   const [scrapingProgress, setScrapingProgress] = useState<ScrapingProgress[]>([]);
   const [debugInfo, setDebugInfo] = useState<ScrapingDebugInfo>({});
   const [enhancementInProgress, setEnhancementInProgress] = useState(false);
-  const [showBrowser, setShowBrowser] = useState(false);
   
   // Refs for auto-scrolling debug logs
   const debugLogRef = useRef<HTMLDivElement>(null);
@@ -114,6 +114,50 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       progressLogRef.current.scrollTop = progressLogRef.current.scrollHeight;
     }
   }, [scrapingProgress]);
+
+  // Listen for LinkedIn progress events
+  useEffect(() => {
+    if (!open) return;
+
+    // Listen for progress updates from the LinkedIn scraper
+    const handleProgress = (progress: any) => {
+      console.log('📈 LinkedIn progress update:', progress);
+      
+      if (progress && enhancementInProgress) {
+        setScrapingProgress(prev => [...prev, {
+          step: progress.currentStep || 'unknown',
+          message: progress.message || `Processing ${progress.currentStep}...`,
+          progress: progress.progress || 0,
+          detail: progress.detail,
+          timestamp: Date.now()
+        }]);
+      }
+    };
+
+    // Listen for debug information updates
+    const handleDebugInfo = (info: any) => {
+      console.log('🐛 LinkedIn debug info:', info);
+      
+      setDebugInfo(prev => ({
+        ...prev,
+        ...info
+      }));
+    };
+
+    // Set up event listeners
+    if (window.api && window.api.on) {
+      window.api.on('linkedin:progress', handleProgress);
+      window.api.on('linkedin:debug', handleDebugInfo);
+    }
+
+    // Cleanup listeners when component unmounts or sidebar closes
+    return () => {
+      if (window.api && window.api.removeAllListeners) {
+        window.api.removeAllListeners('linkedin:progress');
+        window.api.removeAllListeners('linkedin:debug');
+      }
+    };
+  }, [open, enhancementInProgress]);
 
   // Update steps based on current step and progress
   useEffect(() => {
@@ -162,24 +206,22 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     }
 
     try {
-      // Call enhanced LinkedIn scraping
-      // Note: This API call might not be available yet, using placeholder for now
+      // Call the working LinkedIn scraping API with debug support
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
       
-      // Call enhanced LinkedIn scraping using the invoke method
-      const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
-        query: searchQuery,
-        options: {
-          debug: debugMode,
-          visible: showBrowser
-          // NOTE: Removed progressCallback and debugCallback since functions cannot be passed through IPC
-          // The scraping service will need to handle progress/debug differently
-        }
+      console.log('🔍 Starting LinkedIn scraping with:', { searchQuery, debugMode, showBrowser });
+      
+      // Use the correct API call that we know works
+      const result = await window.api.invoke('linkedin:scrape-profile', searchQuery, {
+        debugMode: debugMode,
+        visible: showBrowser || debugMode // Always show browser in debug mode
       });
+      
+      console.log('📊 LinkedIn scraping result:', result);
         
-      if (result.success && result.data) {
+      if (result && typeof result === 'object') {
         // Transform LinkedIn data to enhancement results
-        const linkedInData = result.data;
+        const linkedInData = result;
         const newEnhancementResults: EnhancementResult[] = [];
 
         // Map LinkedIn fields to contact fields
@@ -214,13 +256,13 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         }]);
 
         // Update parent component with results
-        console.log('Enhancement results:', newEnhancementResults);
+        console.log('✅ Enhancement results:', newEnhancementResults);
       } else {
-        throw new Error(result.message || 'LinkedIn enhancement failed');
+        throw new Error('LinkedIn scraping returned invalid data');
       }
 
     } catch (error) {
-      console.error('LinkedIn enhancement error:', error);
+      console.error('❌ LinkedIn enhancement error:', error);
       setScrapingProgress(prev => [...prev, {
         step: 'error',
         message: `Error: ${error instanceof Error ? error.message : String(error)}`,
@@ -329,6 +371,24 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       // Show success toast or feedback
     } catch (error) {
       console.error('Failed to copy debug info:', error);
+    }
+  };
+
+  // Auto-enable showBrowser when switching to debug tab
+  useEffect(() => {
+    if (activeTab === 'debug' && !showBrowser) {
+      setShowBrowser(true);
+    }
+  }, [activeTab, showBrowser]);
+
+  // Clear LinkedIn credentials
+  const clearLinkedInCredentials = async () => {
+    try {
+      setDebugInfo(prev => ({ ...prev, message: '🗑️ Clearing LinkedIn credentials...' }));
+      await window.api.invoke('linkedin:clear-credentials');
+      setDebugInfo(prev => ({ ...prev, message: '✅ LinkedIn credentials cleared successfully! You can now re-enter them in Settings.' }));
+    } catch (error: any) {
+      setDebugInfo(prev => ({ ...prev, message: `❌ Error clearing credentials: ${error.message}` }));
     }
   };
 
@@ -631,6 +691,39 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
                 </div>
               </div>
             )}
+            
+            {/* Credentials Management */}
+            <div style={{ 
+              background: '#fff3cd', 
+              border: '1px solid #ffeaa7',
+              borderRadius: '6px',
+              padding: '12px',
+              marginTop: '15px'
+            }}>
+              <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: '600', color: '#856404' }}>
+                🔐 Credentials Management
+              </h4>
+              <p style={{ fontSize: '12px', color: '#856404', margin: '0 0 10px 0' }}>
+                If you&apos;re getting credential errors, you may need to reset your LinkedIn credentials.
+              </p>
+              <button
+                onClick={clearLinkedInCredentials}
+                style={{
+                  background: '#dc3545',
+                  color: 'white',
+                  padding: '8px 12px',
+                  border: 'none',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: '500'
+                }}
+                onMouseOver={(e) => (e.target as HTMLButtonElement).style.background = '#c82333'}
+                onMouseOut={(e) => (e.target as HTMLButtonElement).style.background = '#dc3545'}
+              >
+                🗑️ Clear LinkedIn Credentials
+              </button>
+            </div>
           </div>
         )}
       </div>

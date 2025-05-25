@@ -438,7 +438,7 @@ export function registerLinkedInScraperHandlers(
   });
   
   // Enhanced LinkedIn profile scraping with comprehensive debug support
-  ipcMain.handle('linkedin:scrape-profile', async (event, query: string, options: { debugMode?: boolean } = {}) => {
+  ipcMain.handle('linkedin:scrape-profile', async (event, query: string, options: { debugMode?: boolean; visible?: boolean } = {}) => {
     try {
       const services = getServices();
       if (!services.linkedInScraperService) {
@@ -446,6 +446,7 @@ export function registerLinkedInScraperHandlers(
       }
 
       const debugMode = options.debugMode || false;
+      const visible = options.visible || debugMode; // Show browser if visible is true OR if debugMode is true
       
       // Progress callback for real-time updates
       const progressCallback = (progress: any) => {
@@ -453,11 +454,12 @@ export function registerLinkedInScraperHandlers(
       };
 
       logger.info(`${debugMode ? 'Enhanced LinkedIn scraping with debug' : 'LinkedIn scraping'}: ${query}`);
+      logger.info(`Browser visibility: ${visible ? 'visible' : 'hidden'}`);
       
       // Use the enhanced scraping method with debug capabilities
       const result = await services.linkedInScraperService.scrapeProfile(
         query, 
-        debugMode, 
+        visible, // Pass visible instead of debugMode to control browser visibility
         progressCallback
       );
 
@@ -952,6 +954,29 @@ export function registerLinkedInScraperHandlers(
     // This is handled by the promise in start-debug-session
     return { success: true };
   });
+
+  // Clear LinkedIn credentials
+  ipcMain.handle('linkedin:clear-credentials', async (): Promise<{ success: boolean }> => {
+    try {
+      const services = getServices();
+      if (!services.linkedInCredentialsService) {
+        throw new Error('LinkedIn credentials service not initialized');
+      }
+
+      await services.linkedInCredentialsService.clearCredentials();
+      logger.info('LinkedIn credentials cleared successfully via IPC');
+      
+      return { success: true };
+    } catch (error: any) {
+      logger.error('Error clearing LinkedIn credentials via IPC:', { 
+        error: error?.message || String(error),
+        stack: error?.stack 
+      });
+      throw new Error(`Failed to clear credentials: ${error?.message || String(error)}`);
+    }
+  });
+
+  logger.info('LinkedIn scraper IPC handlers initialized');
 
   return registeredEvents;
 }

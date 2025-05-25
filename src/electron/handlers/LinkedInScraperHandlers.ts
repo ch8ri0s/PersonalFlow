@@ -37,7 +37,8 @@ export function registerLinkedInScraperHandlers(
     'linkedin:captureDebugScreenshot',
     'linkedin:getDebugControls',
     'linkedin:searchWithManualSelection',
-    'linkedin:validateOnStartup'
+    'linkedin:validateOnStartup',
+    'linkedin:manual-login'
   ];
   
   // Get LinkedIn credential status with enhanced validation
@@ -973,6 +974,98 @@ export function registerLinkedInScraperHandlers(
         stack: error?.stack 
       });
       throw new Error(`Failed to clear credentials: ${error?.message || String(error)}`);
+    }
+  });
+
+  // Manual LinkedIn login
+  ipcMain.handle('linkedin:manual-login', async (): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const services = getServices();
+      if (!services.linkedInScraperService) {
+        throw new Error('LinkedIn scraper service not initialized');
+      }
+
+      logger.info('Opening LinkedIn for manual login');
+      
+      // Initialize the scraper service (this will create a browser window)
+      await services.linkedInScraperService.initialize();
+      
+      // Navigate to LinkedIn but don't attempt automatic login
+      const { BrowserWindow } = require('electron');
+      const windows = BrowserWindow.getAllWindows();
+      const linkedinWindow = windows.find(w => w.webContents.getURL().includes('linkedin.com'));
+      
+      if (linkedinWindow) {
+        linkedinWindow.show();
+        linkedinWindow.focus();
+        
+        // Navigate to LinkedIn login page
+        await linkedinWindow.webContents.loadURL('https://www.linkedin.com/login');
+        
+        // Add a message to the page to guide the user
+        setTimeout(async () => {
+          try {
+            await linkedinWindow.webContents.executeJavaScript(`
+              // Add PersonalFlow status message
+              const statusDiv = document.createElement('div');
+              statusDiv.id = 'personalflow-manual-login';
+              statusDiv.innerHTML = 'PersonalFlow CRM: Please manually enter your LinkedIn credentials and complete any required verification.';
+              statusDiv.style.cssText = \`
+                position: fixed;
+                top: 10px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: #0073b1;
+                color: white;
+                padding: 12px 20px;
+                border-radius: 6px;
+                z-index: 10000;
+                font-family: Arial, sans-serif;
+                font-size: 14px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+                max-width: 400px;
+                text-align: center;
+              \`;
+              
+              // Remove any existing status messages
+              const existingStatus = document.getElementById('personalflow-manual-login');
+              if (existingStatus) existingStatus.remove();
+              
+              document.body.appendChild(statusDiv);
+              
+              // Auto-remove after 10 seconds
+              setTimeout(() => {
+                if (statusDiv.parentNode) {
+                  statusDiv.style.transition = 'opacity 0.5s';
+                  statusDiv.style.opacity = '0';
+                  setTimeout(() => {
+                    if (statusDiv.parentNode) statusDiv.remove();
+                  }, 500);
+                }
+              }, 10000);
+            `);
+          } catch (error) {
+            // Ignore script injection errors
+            logger.warn('Could not inject status message into LinkedIn page');
+          }
+        }, 2000);
+        
+        return {
+          success: true,
+          message: 'LinkedIn login window opened. Please complete login manually.'
+        };
+      } else {
+        throw new Error('Could not create or find LinkedIn browser window');
+      }
+    } catch (error: any) {
+      logger.error('Error opening manual LinkedIn login:', { 
+        error: error?.message || String(error),
+        stack: error?.stack 
+      });
+      return {
+        success: false,
+        message: `Failed to open manual login: ${error?.message || String(error)}`
+      };
     }
   });
 

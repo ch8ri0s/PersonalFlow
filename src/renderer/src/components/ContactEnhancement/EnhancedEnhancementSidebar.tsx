@@ -392,6 +392,24 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     }
   };
 
+  // Manual Login handler
+  const handleManualLogin = async () => {
+    try {
+      setDebugInfo(prev => ({ ...prev, message: '🔑 Opening LinkedIn for manual login...' }));
+      
+      // Call a new API endpoint for manual login
+      const result = await window.api.invoke('linkedin:manual-login');
+      
+      if (result.success) {
+        setDebugInfo(prev => ({ ...prev, message: '✅ Manual login window opened. Please complete login in the browser.' }));
+      } else {
+        setDebugInfo(prev => ({ ...prev, message: `❌ Failed to open manual login: ${result.message}` }));
+      }
+    } catch (error: any) {
+      setDebugInfo(prev => ({ ...prev, message: `❌ Error opening manual login: ${error.message}` }));
+    }
+  };
+
   if (!open) return null;
   
   const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Contact';
@@ -593,6 +611,13 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
                 >
                   <RefreshCw className={`w-4 h-4 mr-1 ${enhancementInProgress ? 'animate-spin' : ''}`} />
                   Test Enhancement
+                </button>
+                <button
+                  onClick={handleManualLogin}
+                  disabled={enhancementInProgress}
+                  className="btn-sm bg-green-600 text-white"
+                >
+                  🔑 Manual Login
                 </button>
                 <button
                   onClick={copyDebugInfo}

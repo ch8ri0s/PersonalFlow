@@ -271,6 +271,7 @@ interface LinkedInAPI {
     lastValidated: string | null;
     email?: string;
   }>;
+  'linkedin:manual-login': () => Promise<{ success: boolean; message?: string }>;
 }
 
 // Add generic invoke method for LinkedIn integration and other direct IPC calls
@@ -320,7 +321,16 @@ declare global {
       removeListener: (channel: string, callback: (...args: any[]) => void) => void;
       removeAllListeners: (channel: string) => void;
       
-      // ... existing code ...
+      // LinkedIn integration methods
+      'linkedin:getCredentialStatus': () => Promise<{ hasCredentials: boolean; accessible: boolean; isLoggedIn: boolean; lastChecked: string | null; supports2FA: boolean }>;
+      'linkedin:getCredentials': () => Promise<{ email: string; lastValidated: string; hasPassword: boolean; passwordLength: number } | null>;
+      'linkedin:saveCredentials': (credentials: { email: string; password: string }) => Promise<{ success: boolean; message: string; loginValidation?: { success: boolean; requires2FA: boolean; message: string }; requires2FA?: boolean; timestamp?: string }>;
+      'linkedin:clearCredentials': () => Promise<{ success: boolean; message: string; verified: boolean; timestamp?: string }>;
+      'linkedin:clear-credentials': () => Promise<{ success: boolean }>;
+      'linkedin:validateLogin': () => Promise<{ success: boolean; message: string; requires2FA: boolean; timestamp?: string | null }>;
+      'linkedin:scrape-profile': (query: string, options?: { debugMode?: boolean; visible?: boolean }) => Promise<{ success: boolean; data?: any; error?: string }>;
+      'linkedin:check2FAStatus': () => Promise<{ success: boolean; active2FA: boolean; challenge: any; message: string; browserWindowOpen: boolean; supportedMethods: string[] }>;
+      'linkedin:manual-login': () => Promise<{ success: boolean; message?: string }>;
     }
   }
 }

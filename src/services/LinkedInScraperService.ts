@@ -636,21 +636,37 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
 
     const reportDebug = (update: any) => {
       Object.assign(debugInfo, update);
+      logger.info(`LinkedIn Scraper Progress: ${debugInfo.currentStep} - ${update.message || 'Processing...'} (${Math.round((Date.now() - debugInfo.timing.start) / 1000)}s)`);
       if (debugCallback) debugCallback(debugInfo);
     };
 
     try {
-      reportDebug({ currentStep: 'login', message: 'Checking LinkedIn login status...' });
+      reportDebug({ currentStep: 'initialize', message: 'Starting debug session...' });
+      
+      // Add a longer delay to ensure the UI gets the initial message
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      reportDebug({ currentStep: 'credentials', message: 'Checking credentials...' });
+      
+      // Check if we have credentials first
+      const credentials = await this.credentialsService.getCredentials();
+      if (!credentials) {
+        throw new Error('No LinkedIn credentials found. Please add your credentials in Settings.');
+      }
+      
+      reportDebug({ currentStep: 'login_check', message: 'Checking LinkedIn login status...' });
       
       if (!this.isLoggedIn) {
+        reportDebug({ currentStep: 'login_start', message: 'Logging in to LinkedIn...' });
+        
         const loginResult = await this.login();
         if (!loginResult) {
           throw new Error('Failed to login to LinkedIn');
         }
-        reportDebug({ currentStep: 'login', message: 'Successfully logged in to LinkedIn' });
+        reportDebug({ currentStep: 'login_complete', message: 'Successfully logged in to LinkedIn' });
       }
 
-      reportDebug({ currentStep: 'search', message: `Starting profile search for: ${query}` });
+      reportDebug({ currentStep: 'search_start', message: `Starting profile search for: ${query}` });
       
       // Enhanced profile search with debug info
       const profileUrl = await this.searchProfileWithDebug(query, debugMode, reportDebug);
@@ -659,7 +675,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       }
 
       reportDebug({ 
-        currentStep: 'scrape', 
+        currentStep: 'scrape_start', 
         message: `Found profile: ${profileUrl}`,
         profileUrl 
       });

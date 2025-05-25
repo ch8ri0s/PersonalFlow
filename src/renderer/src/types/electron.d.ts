@@ -315,6 +315,11 @@ declare global {
       // Generic invoke for LinkedIn and other integrations
       invoke: (channel: string, ...args: any[]) => Promise<any>;
       
+      // Event listeners - FIXED: Added missing event methods
+      on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
+      removeListener: (channel: string, callback: (...args: any[]) => void) => void;
+      removeAllListeners: (channel: string) => void;
+      
       // ... existing code ...
     }
   }

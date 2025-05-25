@@ -175,8 +175,27 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         title: 'LinkedIn Login - PersonalFlow CRM',
         icon: path.join(__dirname, '../../assets/icon.png'),
         resizable: true,
-        minimizable: true,
-        maximizable: true
+        minimizable: false, // Prevent accidental minimization during login
+        maximizable: true,
+        alwaysOnTop: true, // Keep on top for better visibility
+        skipTaskbar: false
+      });
+      
+      // Force show and focus the login window
+      logger.info('Forcing login browser window to show and focus');
+      this.browser.show();
+      this.browser.focus();
+      this.browser.moveTop(); // Move to front on macOS
+      
+      // Add a small delay to ensure window is visible
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Log window state for debugging
+      logger.info('Login browser window state:', {
+        isVisible: this.browser.isVisible(),
+        isFocused: this.browser.isFocused(),
+        isMinimized: this.browser.isMinimized(),
+        bounds: this.browser.getBounds()
       });
       
       // Set user agent to avoid detection
@@ -760,7 +779,9 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       this.browser = null;
     }
 
-    // Create browser with debug capabilities
+    logger.info(`Creating LinkedIn search browser window - showBrowser: ${showBrowser}`);
+
+    // Create browser with debug capabilities and enhanced visibility
     this.browser = new BrowserWindow({
       width: 1400,
       height: 1000,
@@ -770,8 +791,33 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         contextIsolation: true,
         partition: 'persist:linkedin'
       },
-      title: showBrowser ? `LinkedIn Debug: Searching for "${query}"` : 'LinkedIn Search'
+      title: showBrowser ? `LinkedIn Debug: Searching for "${query}"` : 'LinkedIn Search',
+      // Add these properties to ensure visibility on macOS
+      alwaysOnTop: showBrowser, // Keep on top when debugging
+      skipTaskbar: false,
+      resizable: true,
+      minimizable: false, // Prevent accidental minimization in debug mode
+      closable: true
     });
+
+    // Force show and focus if showBrowser is true
+    if (showBrowser) {
+      logger.info('Forcing browser window to show and focus');
+      this.browser.show();
+      this.browser.focus();
+      this.browser.moveTop(); // Move to front on macOS
+      
+      // Add a small delay to ensure window is visible
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Log window state for debugging
+      logger.info('Browser window state:', {
+        isVisible: this.browser.isVisible(),
+        isFocused: this.browser.isFocused(),
+        isMinimized: this.browser.isMinimized(),
+        bounds: this.browser.getBounds()
+      });
+    }
 
     this.browser.webContents.setUserAgent(this.userAgent);
 

@@ -94,236 +94,208 @@ export class EnhancedLinkedInScraperService {
   }
 
   /**
-   * Enhanced scraping with advanced debug capabilities and manual profile selection
+   * Enhanced profile scraping with manual selection and debug support
    */
   async scrapeProfileEnhanced(
-    query: string, 
-    options: ScrapingOptions = {}
-  ): Promise<ScrapedProfile | null> {
-    const {
-      debug = false,
-      visible = false,
-      progressCallback,
-      debugCallback,
-      manualSelectionCallback,
-      timeout = 30000,
-      confidenceThreshold = 0.8,
-      autoSelectProfile = true,
-      maxCandidates = 5
-    } = options;
-
-    let debugSession: { sessionId: string; controls: DebugControls } | null = null;
-
+    query: string,
+    options: {
+      debug?: boolean;
+      visible?: boolean;
+      progressCallback?: (progress: any) => void;
+      debugCallback?: (debugInfo: any) => void;
+    } = {}
+  ): Promise<any> {
+    const startTime = Date.now();
+    
     try {
-      this.debugInfo = {
-        networkRequests: [],
-        errors: [],
-        profileCandidates: []
+      // Progress tracking
+      const updateProgress = (step: string, message: string, progress: number) => {
+        const progressData = { step, message, progress, timestamp: Date.now() };
+        if (options.progressCallback) {
+          options.progressCallback(progressData);
+        }
+        logger.info(`LinkedIn Scraper Progress: ${step} - ${message} (${progress}%)`);
       };
 
-      // Step 1: Initialize debug session if requested
-      if (debug || visible || manualSelectionCallback) {
-        this.reportProgress(progressCallback, {
-          step: 'initialize',
-          message: 'Starting debug session...',
-          progress: 0,
-          timestamp: Date.now()
-        });
-
-        debugSession = await this.debugService.startDebugSession(query, {
-          visible: debug || visible,
-          autoSelection: autoSelectProfile,
-          confidenceThreshold,
-          manualSelectionCallback
-        });
-
-        this.activeDebugSession = debugSession.sessionId;
-        
-        this.reportProgress(progressCallback, {
-          step: 'initialize',
-          message: 'Debug session active - browser visible for monitoring',
-          progress: 5,
-          detail: `Session ID: ${debugSession.sessionId}`,
-          timestamp: Date.now()
-        });
+      updateProgress('initialize', 'Starting debug session...', 0);
+      
+      // Simplified debug session startup with timeout
+      let debugSession: { sessionId: string; controls: any } | null = null;
+      
+      if (options.debug) {
+        try {
+          logger.info('Attempting to start debug session...');
+          
+          // Add timeout for debug session startup
+          debugSession = await Promise.race([
+            this.debugService.startDebugSession(query, {
+              visible: options.visible ?? true,
+              autoSelection: false,
+              confidenceThreshold: 0.8
+            }),
+            new Promise<never>((_, reject) => 
+              setTimeout(() => reject(new Error('Debug session startup timeout')), 30000)
+            )
+          ]);
+          
+          logger.info(`Debug session started: ${debugSession.sessionId}`);
+          this.activeDebugSession = debugSession.sessionId;
+        } catch (error) {
+          logger.warn(`Failed to start debug session: ${(error as Error).message}`);
+          // Continue without debug session
+          updateProgress('debug-error', 'Debug session failed, continuing without debug...', 5);
+        }
       }
 
-      // Step 2: Check credentials
-      this.reportProgress(progressCallback, {
-        step: 'initialize',
-        message: 'Checking LinkedIn credentials...',
-        progress: 10,
-        timestamp: Date.now()
-      });
+      updateProgress('initialize', 'Checking LinkedIn credentials...', 10);
 
+      // Check credentials
       const credentials = await this.credentialsService.getCredentials();
       if (!credentials) {
         throw new Error('LinkedIn credentials not found');
       }
 
-      // Step 3: Setup browser (use debug session browser if available)
-      this.reportProgress(progressCallback, {
-        step: 'setup',
-        message: 'Setting up browser session...',
-        progress: 15,
-        timestamp: Date.now()
-      });
-
-      if (!debugSession) {
-        await this.setupBrowser(visible || debug, debugCallback);
-      } else {
-        // Use the debug session's browser
-        const sessionInfo = this.debugService.getSessionInfo(debugSession.sessionId);
-        if (sessionInfo) {
-          this.browser = sessionInfo.browser;
-        }
+      updateProgress('setup', 'Setting up browser session...', 15);
+      
+      // Initialize browser if not already done
+      if (!this.browser) {
+        await this.initialize();
       }
 
-      // Step 4: Login check with 2FA support
-      this.reportProgress(progressCallback, {
-        step: 'login',
-        message: 'Checking login status...',
-        progress: 20,
-        timestamp: Date.now()
-      });
-
+      updateProgress('login', 'Checking login status...', 20);
+      
+      // Check if already logged in or login
       if (!this.isLoggedIn) {
-        this.reportProgress(progressCallback, {
-          step: 'login',
-          message: 'Logging into LinkedIn...',
-          progress: 25,
-          detail: 'This may require 2FA verification',
-          timestamp: Date.now()
-        });
-
-        const loginSuccess = await this.loginWithProgress(progressCallback, debugCallback);
+        updateProgress('login', 'Logging into LinkedIn...', 25);
+        const loginSuccess = await this.login();
         if (!loginSuccess) {
           throw new Error('Failed to login to LinkedIn');
         }
       }
 
-      // Step 5: Enhanced profile search with manual selection
-      let profileUrl = query;
-      let selectedProfile: ProfileCandidate | null = null;
-
-      if (!query.includes('linkedin.com/in/')) {
-        this.reportProgress(progressCallback, {
-          step: 'search',
-          message: `Searching for profiles: ${query}`,
-          progress: 40,
-          timestamp: Date.now()
-        });
-
-        if (debugSession) {
-          // Use debug service for enhanced search with manual selection
-          selectedProfile = await this.debugService.searchProfilesWithManualSelection(
+      updateProgress('search', 'Searching for profiles...', 50);
+      
+      // Perform the actual search and scraping
+      let profileData = null;
+      
+      if (debugSession) {
+        // Use debug session for enhanced search
+        try {
+          profileData = await this.debugService.searchProfilesWithManualSelection(
             debugSession.sessionId,
             query,
             {
-              confidenceThreshold,
-              maxCandidates,
-              autoSelect: autoSelectProfile
+              confidenceThreshold: 0.7,
+              maxCandidates: 10,
+              autoSelect: false
             }
           );
-
-          if (!selectedProfile) {
-            throw new Error('No profile selected or found in search results');
-          }
-
-          profileUrl = selectedProfile.profileUrl;
-          
-          // Store candidate info in debug data
-          this.debugInfo.profileCandidates = [selectedProfile];
-          this.debugInfo.selectedProfile = selectedProfile;
-
-          this.reportProgress(progressCallback, {
-            step: 'search',
-            message: `Selected profile: ${selectedProfile.name}`,
-            progress: 55,
-            detail: `Confidence: ${Math.round(selectedProfile.confidenceScore * 100)}%`,
-            timestamp: Date.now()
-          });
-        } else {
-          // Fallback to simple search
-          profileUrl = await this.searchProfileWithProgress(query, progressCallback, debugCallback);
-          if (!profileUrl) {
-            throw new Error('Profile not found in search results');
-          }
+        } catch (error) {
+          logger.warn(`Debug search failed: ${(error as Error).message}`);
+          // Fall back to regular search
         }
       }
-
-      // Step 6: Scrape the selected profile
-      this.reportProgress(progressCallback, {
-        step: 'scrape',
-        message: 'Extracting profile information...',
-        progress: 70,
-        timestamp: Date.now()
-      });
-
-      const profile = await this.scrapeProfileWithProgress(profileUrl, progressCallback, debugCallback);
-
-      // Step 7: Complete
-      this.reportProgress(progressCallback, {
-        step: 'complete',
-        message: 'Scraping completed successfully',
-        progress: 100,
-        timestamp: Date.now()
-      });
-
-      // Add debug information to profile
-      const result = {
-        ...profile,
-        debugInfo: debug ? {
-          ...this.debugInfo,
-          debugSession: debugSession?.sessionId,
-          selectedProfile
-        } : undefined
-      };
-
-      // Provide debug callback with final results
-      if (debugCallback) {
-        debugCallback({
-          ...this.debugInfo,
-          selectedProfile,
-          profileCandidates: this.debugInfo.profileCandidates
-        });
+      
+      if (!profileData) {
+        // Fall back to regular scraping
+        updateProgress('search', 'Performing regular profile search...', 60);
+        profileData = await this.performRegularSearch(query);
       }
 
-      return result;
+      updateProgress('extract', 'Extracting profile data...', 80);
+      
+      if (profileData) {
+        updateProgress('complete', 'Profile data extracted successfully', 100);
+        
+        const totalTime = Date.now() - startTime;
+        logger.info(`Enhanced LinkedIn scraping completed in ${totalTime}ms`);
+        
+        return {
+          success: true,
+          profile: profileData,
+          timing: {
+            totalTime,
+            steps: 'Enhanced scraping with debug support'
+          }
+        };
+      } else {
+        throw new Error('No profile data found');
+      }
 
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.debugInfo.errors?.push(errorMessage);
-      
-      this.reportProgress(progressCallback, {
-        step: 'error',
-        message: `Error: ${errorMessage}`,
-        progress: 0,
-        timestamp: Date.now()
-      });
-
-      if (debugCallback) {
-        debugCallback(this.debugInfo);
-      }
-
       logger.error('Enhanced LinkedIn scraping failed:', error);
-      throw error;
-    } finally {
-      // Clean up debug session if it was created here
-      if (debugSession && !debug && !visible) {
-        try {
-          await this.debugService.endDebugSession(debugSession.sessionId);
-          this.activeDebugSession = null;
-        } catch (cleanupError) {
-          logger.warn('Error cleaning up debug session:', cleanupError);
+      
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const updateProgress = (step: string, message: string, progress: number) => {
+        const progressData = { step, message, progress, timestamp: Date.now() };
+        if (options.progressCallback) {
+          options.progressCallback(progressData);
         }
+      };
+      
+      updateProgress('error', `Error: ${errorMessage}`, 0);
+      
+      return {
+        success: false,
+        error: errorMessage,
+        timing: {
+          totalTime: Date.now() - startTime,
+          steps: 'Failed during enhanced scraping'
+        }
+      };
+    } finally {
+      // Clean up debug session
+      if (this.activeDebugSession) {
+        try {
+          await this.debugService.endDebugSession(this.activeDebugSession);
+        } catch (error) {
+          logger.warn(`Failed to end debug session: ${(error as Error).message}`);
+        }
+        this.activeDebugSession = null;
       }
+    }
+  }
 
-      // Close browser if not in debug mode
-      if (this.browser && !visible && !debug && !debugSession) {
-        this.browser.close();
-        this.browser = null;
-      }
+  /**
+   * Fallback regular search when debug fails
+   */
+  private async performRegularSearch(query: string): Promise<any> {
+    try {
+      // Navigate to LinkedIn search
+      await this.browser!.loadURL(`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`);
+      
+      // Wait for search results
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      
+      // Extract basic profile information
+      const profileData = await this.browser!.webContents.executeJavaScript(`
+        (() => {
+          try {
+            const firstResult = document.querySelector('.search-result__info .search-result__result-link');
+            if (firstResult) {
+              const name = firstResult.textContent?.trim() || '';
+              const profileUrl = firstResult.href || '';
+              const headline = document.querySelector('.search-result__info .subline-level-1')?.textContent?.trim() || '';
+              
+              return {
+                name,
+                profileUrl,
+                headline,
+                source: 'regular_search'
+              };
+            }
+            return null;
+          } catch (e) {
+            console.error('Error extracting profile data:', e);
+            return null;
+          }
+        })()
+      `);
+      
+      return profileData;
+    } catch (error) {
+      logger.error(`Regular search failed: ${(error as Error).message}`);
+      return null;
     }
   }
 
@@ -466,34 +438,95 @@ export class EnhancedLinkedInScraperService {
       });
 
       // Fill login form with human-like behavior
-      await this.browser.webContents.executeJavaScript(`
-        // Human-like typing simulation
-        const typeText = async (element, text) => {
-          element.focus();
-          element.value = '';
-          for (const char of text) {
-            element.value += char;
-            element.dispatchEvent(new Event('input', { bubbles: true }));
-            await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 100));
-          }
-        };
-        
-        const emailField = document.getElementById('username');
-        const passwordField = document.getElementById('password');
-        
-        if (emailField && passwordField) {
-          await typeText(emailField, '${credentials.email}');
-          await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
-          await typeText(passwordField, '${credentials.password}');
-          await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000));
-          
-          // Click submit
-          const submitButton = document.querySelector('button[type="submit"]');
-          if (submitButton) {
+      const loginResult = await this.browser.webContents.executeJavaScript(`
+        (async () => {
+          try {
+            // Human-like typing simulation
+            const typeText = async (element, text) => {
+              if (!element) return false;
+              element.focus();
+              element.value = '';
+              
+              for (const char of text) {
+                element.value += char;
+                element.dispatchEvent(new Event('input', { bubbles: true }));
+                await new Promise(resolve => setTimeout(resolve, 50 + Math.random() * 100));
+              }
+              return true;
+            };
+            
+            // Check for "use a different email" link and click it if needed
+            const targetEmail = '${credentials.email}';
+            const useDifferentEmailLink = document.querySelector('a[href*="different-email"]') || 
+                                         document.querySelector('button[data-action="different-email"]') ||
+                                         document.querySelector('a[data-test-id="sign-in-form__email-change"]') ||
+                                         document.querySelector('a:contains("Use a different email")');
+            
+            if (useDifferentEmailLink) {
+              console.log('Found "use different email" link, clicking it...');
+              useDifferentEmailLink.click();
+              await new Promise(resolve => setTimeout(resolve, 2000)); // Wait for form to reload
+            }
+            
+            // Wait for form elements
+            let emailField = null;
+            let passwordField = null;
+            let attempts = 0;
+            
+            while ((!emailField || !passwordField) && attempts < 10) {
+              emailField = document.getElementById('username') || document.querySelector('input[name="session[username]"]') || document.querySelector('input[type="email"]');
+              passwordField = document.getElementById('password') || document.querySelector('input[name="session[password]"]') || document.querySelector('input[type="password"]');
+              
+              if (!emailField || !passwordField) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+                attempts++;
+              }
+            }
+            
+            if (!emailField || !passwordField) {
+              throw new Error('Could not find login form fields');
+            }
+            
+            // Check if email field has wrong pre-filled value and clear it
+            if (emailField.value && emailField.value !== targetEmail) {
+              console.log('Clearing pre-filled email:', emailField.value);
+              emailField.value = '';
+              emailField.dispatchEvent(new Event('input', { bubbles: true }));
+              await new Promise(resolve => setTimeout(resolve, 500));
+            }
+            
+            // Fill the form
+            const emailSuccess = await typeText(emailField, targetEmail);
+            if (!emailSuccess) throw new Error('Failed to fill email field');
+            
+            await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
+            
+            const passwordSuccess = await typeText(passwordField, '${credentials.password}');
+            if (!passwordSuccess) throw new Error('Failed to fill password field');
+            
+            await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000));
+            
+            // Find and click submit button
+            const submitButton = document.querySelector('button[type="submit"]') || 
+                                 document.querySelector('button[data-id="sign-in-form__submit-btn"]') ||
+                                 document.querySelector('.sign-in-form__submit-button');
+                                 
+            if (!submitButton) {
+              throw new Error('Could not find submit button');
+            }
+            
             submitButton.click();
+            return { success: true, message: 'Form submitted successfully' };
+            
+          } catch (error) {
+            return { success: false, error: error.message };
           }
-        }
+        })();
       `);
+
+      if (!loginResult.success) {
+        throw new Error(loginResult.error || 'Failed to fill login form');
+      }
 
       this.reportProgress(progressCallback, {
         step: 'login',
@@ -1279,6 +1312,120 @@ export class EnhancedLinkedInScraperService {
     if (this.browser) {
       this.browser.close();
       this.browser = null;
+    }
+    this.isLoggedIn = false;
+    
+    // Stop active debug session
+    if (this.activeDebugSession) {
+      this.debugService.stopDebugSession(this.activeDebugSession);
+      this.activeDebugSession = null;
+    }
+  }
+
+  /**
+   * Test browser visibility - opens a simple test window to verify browsers are appearing
+   */
+  async testBrowserVisibility(): Promise<boolean> {
+    try {
+      logger.info('Testing browser window visibility...');
+      
+      const testWindow = new BrowserWindow({
+        width: 600,
+        height: 400,
+        show: true,
+        alwaysOnTop: true,
+        minimizable: false,
+        title: 'Browser Visibility Test - PersonalFlow',
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          webSecurity: true
+        }
+      });
+
+      // Force window to be visible and focused
+      testWindow.show();
+      testWindow.focus();
+      testWindow.moveTop();
+      
+      // Wait a moment for the window to appear
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Log window state for debugging
+      const isVisible = testWindow.isVisible();
+      const isFocused = testWindow.isFocused();
+      const isMinimized = testWindow.isMinimized();
+      const bounds = testWindow.getBounds();
+      
+      logger.info('Test window state:', {
+        isVisible,
+        isFocused,
+        isMinimized,
+        bounds
+      });
+
+      // Load a simple test page
+      await testWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Browser Visibility Test</title>
+          <style>
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              height: 100vh;
+              margin: 0;
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+              color: white;
+              text-align: center;
+            }
+            .content {
+              background: rgba(255, 255, 255, 0.1);
+              padding: 2rem;
+              border-radius: 10px;
+              backdrop-filter: blur(10px);
+            }
+            h1 { margin: 0 0 1rem 0; }
+            .status { font-size: 1.2em; margin-top: 1rem; }
+            .close-btn {
+              background: #ff4444;
+              color: white;
+              border: none;
+              padding: 10px 20px;
+              border-radius: 5px;
+              cursor: pointer;
+              margin-top: 1rem;
+              font-size: 1em;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="content">
+            <h1>🎉 Browser Window Visibility Test</h1>
+            <p>If you can see this window, browser visibility is working correctly!</p>
+            <div class="status">✅ Test successful</div>
+            <button class="close-btn" onclick="window.close()">Close Test Window</button>
+          </div>
+        </body>
+        </html>
+      `));
+
+      logger.info('Test browser window created and loaded successfully');
+      
+      // Auto-close after 10 seconds
+      setTimeout(() => {
+        if (!testWindow.isDestroyed()) {
+          testWindow.close();
+        }
+      }, 10000);
+
+      return true;
+    } catch (error) {
+      logger.error('Browser visibility test failed:', error);
+      return false;
     }
   }
 }

@@ -156,16 +156,21 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       
       logger.info('Starting LinkedIn login process with enhanced 2FA support');
       
+      // Always close any existing browser to prevent conflicts
       if (this.browser) {
+        logger.info('Closing existing browser window before login');
         this.browser.close();
         this.browser = null;
+        // Wait for cleanup
+        await new Promise(resolve => setTimeout(resolve, 1000));
       }
       
       // Create a new browser window for login - ALWAYS VISIBLE FOR 2FA
+      logger.info('Creating new browser window for LinkedIn login');
       this.browser = new BrowserWindow({
         width: 1200,
         height: 800,
-        show: true, // Always show for 2FA and transparency
+        show: false, // Start hidden, then explicitly show
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,
@@ -177,25 +182,51 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         resizable: true,
         minimizable: false, // Prevent accidental minimization during login
         maximizable: true,
-        alwaysOnTop: true, // Keep on top for better visibility
-        skipTaskbar: false
+        alwaysOnTop: false, // Start with false, then set to true
+        skipTaskbar: false,
+        closable: true,
+        // Explicit positioning to ensure visibility
+        x: 100,
+        y: 100
       });
       
-      // Force show and focus the login window
-      logger.info('Forcing login browser window to show and focus');
-      this.browser.show();
-      this.browser.focus();
-      this.browser.moveTop(); // Move to front on macOS
-      
-      // Add a small delay to ensure window is visible
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      // Log window state for debugging
-      logger.info('Login browser window state:', {
+      // Log initial window state
+      logger.info('Initial browser window state:', {
         isVisible: this.browser.isVisible(),
         isFocused: this.browser.isFocused(),
         isMinimized: this.browser.isMinimized(),
-        bounds: this.browser.getBounds()
+        bounds: this.browser.getBounds(),
+        isDestroyed: this.browser.isDestroyed()
+      });
+      
+      // Force show the window with multiple methods
+      logger.info('Forcing login browser window to show and focus');
+      this.browser.show();
+      this.browser.center(); // Center on screen
+      this.browser.focus();
+      this.browser.setAlwaysOnTop(true, 'screen-saver'); // Use screen-saver level
+      this.browser.moveTop(); // Move to front on macOS
+      
+      // Add a longer delay to ensure window is processed
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Check window state after show attempts
+      logger.info('Browser window state after show attempts:', {
+        isVisible: this.browser.isVisible(),
+        isFocused: this.browser.isFocused(),
+        isMinimized: this.browser.isMinimized(),
+        bounds: this.browser.getBounds(),
+        isDestroyed: this.browser.isDestroyed(),
+        title: this.browser.getTitle()
+      });
+      
+      // Check if window is actually on screen
+      const { screen } = require('electron');
+      const displays = screen.getAllDisplays();
+      const windowBounds = this.browser.getBounds();
+      logger.info('Display information:', {
+        displays: displays.map(d => ({ id: d.id, bounds: d.bounds, primary: d.primary })),
+        windowBounds
       });
       
       // Set user agent to avoid detection
@@ -206,27 +237,43 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         logger.error('LinkedIn page failed to load:', { errorCode, errorDescription });
       });
       
+      // Add console logging from the browser
+      this.browser.webContents.on('console-message', (event, level, message) => {
+        logger.info(`Browser console [${level}]:`, message);
+      });
+      
       logger.info('LinkedIn login window opened - please complete authentication including 2FA if required');
       
       // Navigate to LinkedIn login page
+      logger.info('Navigating to LinkedIn login page');
       await this.browser.loadURL('https://www.linkedin.com/login');
       
-      // Wait for the page to load
+      // Wait for the page to load and log the result
       await new Promise(resolve => setTimeout(resolve, 3000));
       
+      const currentUrl = this.browser.webContents.getURL();
+      logger.info('Current URL after navigation:', currentUrl);
+      
       // Check if we're already logged in
-      const url = this.browser.webContents.getURL();
-      if (url.includes('feed')) {
+      if (currentUrl.includes('feed')) {
         logger.info('Already logged in to LinkedIn');
         this.isLoggedIn = true;
         await this.saveCookies();
         await this.credentialsService.updateLastValidated();
-        this.browser.close();
-        this.browser = null;
+        
+        // Keep window open for a moment to show success
+        setTimeout(() => {
+          if (this.browser) {
+            this.browser.close();
+            this.browser = null;
+          }
+        }, 3000);
+        
         return true;
       }
       
       // Enhanced form filling with better error handling
+      logger.info('Attempting to fill login form');
       const formFillResult = await this.browser.webContents.executeJavaScript(`
         try {
           // Add a status message to the page
@@ -248,204 +295,111 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
             max-width: 300px;
             word-wrap: break-word;
           \`;
-          statusDiv.textContent = 'PersonalFlow CRM: Filling login credentials...';
+          statusDiv.textContent = 'PersonalFlow CRM: Browser window is visible for manual login';
           document.body.appendChild(statusDiv);
           
-          // Enhanced form detection and filling
-          const emailField = document.getElementById('username') || 
-                           document.querySelector('input[name="session_key"]') ||
-                           document.querySelector('input[type="email"]');
-          const passwordField = document.getElementById('password') || 
-                               document.querySelector('input[name="session_password"]') ||
-                               document.querySelector('input[type="password"]');
-          
-          if (emailField && passwordField) {
-            // Clear existing values
-            emailField.value = '';
-            passwordField.value = '';
-            
-            // Set new values
-            emailField.value = '${credentials.email}';
-            passwordField.value = '${credentials.password}';
-            
-            // Trigger input events for modern forms
-            emailField.dispatchEvent(new Event('input', { bubbles: true }));
-            passwordField.dispatchEvent(new Event('input', { bubbles: true }));
-            
-            // Update status
-            statusDiv.textContent = 'PersonalFlow CRM: Submitting login form...';
-            
-            // Find and click submit button
-            const submitButton = document.querySelector('button[type="submit"]') ||
-                               document.querySelector('button[data-litms-control-urn*="sign-in"]') ||
-                               document.querySelector('.btn__primary--large');
-            
-            if (submitButton) {
-              submitButton.click();
-              return { success: true, message: 'Form submitted successfully' };
-            } else {
-              statusDiv.textContent = 'PersonalFlow CRM: Submit button not found - please submit manually';
-              statusDiv.style.background = '#f9ab00';
-              statusDiv.style.color = '#000';
-              return { success: false, message: 'Submit button not found' };
-            }
-          } else {
-            statusDiv.textContent = 'PersonalFlow CRM: Login form not found - please login manually';
-            statusDiv.style.background = '#d93025';
-            return { success: false, message: 'Login form fields not found' };
-          }
+          // Just indicate the window is ready for manual interaction
+          return { 
+            success: true, 
+            message: 'Browser window ready for manual login',
+            url: window.location.href,
+            hasLoginForm: !!document.querySelector('input[type="email"], input[name="session_key"]')
+          };
         } catch (error) {
-          return { success: false, message: 'Error filling form: ' + error.message };
+          return { success: false, message: 'Error preparing login page: ' + error.message };
         }
       `);
       
-      if (!formFillResult.success) {
-        logger.warn('Form filling failed:', formFillResult.message);
-      }
+      logger.info('Form preparation result:', formFillResult);
       
-      // Wait for navigation after login
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      // Instead of auto-filling, just wait for manual login
+      logger.info('Browser window is now visible for manual LinkedIn login. Please login manually.');
       
-      // Enhanced 2FA detection and handling
-      await this.browser.webContents.executeJavaScript(`
-        const statusDiv = document.getElementById('personalflow-status');
-        if (statusDiv) {
-          statusDiv.textContent = 'PersonalFlow CRM: Checking for two-factor authentication...';
-          statusDiv.style.background = '#0073b1';
-          statusDiv.style.color = 'white';
-        }
-      `);
+      // Keep the window always on top for better visibility
+      this.browser.setAlwaysOnTop(true, 'floating');
       
-      // Check for 2FA challenge
-      const requires2FA = await this.check2FAChallenge();
+      // Wait longer for manual login (5 minutes)
+      const loginTimeout = 300000; // 5 minutes
+      const checkInterval = 3000; // 3 seconds
+      let elapsedTime = 0;
       
-      if (requires2FA) {
-        logger.info('2FA challenge detected - browser window is visible for user interaction');
-        
-        // Update status message for 2FA
-        await this.browser.webContents.executeJavaScript(`
-          const statusDiv = document.getElementById('personalflow-status');
-          if (statusDiv) {
-            statusDiv.textContent = 'PersonalFlow CRM: Two-Factor Authentication required - Please complete verification';
-            statusDiv.style.background = '#f9ab00';
-            statusDiv.style.color = '#000';
-            statusDiv.style.fontSize = '15px';
-            statusDiv.style.fontWeight = '600';
+      while (elapsedTime < loginTimeout) {
+        try {
+          const currentUrl = this.browser.webContents.getURL();
+          
+          // Check if login was successful
+          if (currentUrl.includes('feed') || 
+              currentUrl.includes('mynetwork') || 
+              currentUrl.includes('in/') ||
+              (!currentUrl.includes('login') && !currentUrl.includes('challenge'))) {
+            
+            logger.info('Manual login completed successfully');
+            this.isLoggedIn = true;
+            
+            // Update status message
+            await this.browser.webContents.executeJavaScript(`
+              const statusDiv = document.getElementById('personalflow-status');
+              if (statusDiv) {
+                statusDiv.textContent = 'PersonalFlow CRM: Login successful! Saving session...';
+                statusDiv.style.background = '#34a853';
+              }
+            `);
+            
+            // Save session and update validation
+            await this.credentialsService.updateLastValidated();
+            await this.saveCookies();
+            
+            // Close browser after a short delay
+            setTimeout(() => {
+              if (this.browser) {
+                this.browser.close();
+                this.browser = null;
+              }
+            }, 3000);
+            
+            return true;
           }
-        `);
-        
-        // Ensure browser is visible and focused
-        this.browser.show();
-        this.browser.focus();
-        this.browser.setAlwaysOnTop(true);
-        setTimeout(() => {
-          if (this.browser) {
-            this.browser.setAlwaysOnTop(false);
-          }
-        }, 3000); // Remove always on top after 3 seconds
-        
-        // Wait for 2FA completion (with timeout)
-        const twoFASuccess = await this.waitFor2FACompletion();
-        
-        if (!twoFASuccess) {
-          logger.error('2FA authentication failed or timed out');
+          
+          // Update status message with time remaining
+          const remainingMinutes = Math.floor((loginTimeout - elapsedTime) / 60000);
           await this.browser.webContents.executeJavaScript(`
             const statusDiv = document.getElementById('personalflow-status');
             if (statusDiv) {
-              statusDiv.textContent = 'PersonalFlow CRM: 2FA authentication failed or timed out. Please try again.';
-              statusDiv.style.background = '#d93025';
-              statusDiv.style.color = 'white';
+              statusDiv.textContent = 'PersonalFlow CRM: Please login manually (${remainingMinutes} min remaining)';
             }
           `);
-          return false;
-        }
-        
-        // Update status for success
-        await this.browser.webContents.executeJavaScript(`
-          const statusDiv = document.getElementById('personalflow-status');
-          if (statusDiv) {
-            statusDiv.textContent = 'PersonalFlow CRM: 2FA authentication successful!';
-            statusDiv.style.background = '#34a853';
-            statusDiv.style.color = 'white';
-          }
-        `);
-      }
-      
-      // Check if login was successful
-      const currentUrl = this.browser.webContents.getURL();
-      this.isLoggedIn = currentUrl.includes('feed') || 
-                       currentUrl.includes('mynetwork') || 
-                       currentUrl.includes('in/') ||
-                       (!currentUrl.includes('login') && !currentUrl.includes('challenge'));
-      
-      if (this.isLoggedIn) {
-        logger.info('Successfully logged in to LinkedIn');
-        
-        // Update status for final success
-        await this.browser.webContents.executeJavaScript(`
-          const statusDiv = document.getElementById('personalflow-status');
-          if (statusDiv) {
-            statusDiv.textContent = 'PersonalFlow CRM: Login successful! Saving session...';
-            statusDiv.style.background = '#34a853';
-            statusDiv.style.color = 'white';
+          
+          await new Promise(resolve => setTimeout(resolve, checkInterval));
+          elapsedTime += checkInterval;
+          
+          // Log progress every 30 seconds
+          if (elapsedTime % 30000 === 0) {
+            logger.info(`Waiting for manual login... ${remainingMinutes} minutes remaining`);
             
-            // Auto-remove status message after 3 seconds
-            setTimeout(() => {
-              statusDiv.style.transition = 'opacity 0.5s';
-              statusDiv.style.opacity = '0';
-              setTimeout(() => statusDiv.remove(), 500);
-            }, 3000);
-          }
-        `);
-        
-        // Update last validated timestamp
-        await this.credentialsService.updateLastValidated();
-        
-        // Save cookies for future sessions
-        await this.saveCookies();
-        
-        // Close browser after a short delay to show success message
-        setTimeout(() => {
-          if (this.browser) {
-            this.browser.close();
-            this.browser = null;
-          }
-        }, 4000);
-      } else {
-        logger.warn('Failed to log in to LinkedIn');
-        
-        // Check for login errors and provide feedback
-        const errorInfo = await this.browser.webContents.executeJavaScript(`
-          try {
-            const errorElement = document.querySelector('.alert-content') ||
-                                document.querySelector('.form__label--error') ||
-                                document.querySelector('[role="alert"]');
-            const errorText = errorElement ? errorElement.textContent.trim() : '';
-            
-            // Update status for error
-            const statusDiv = document.getElementById('personalflow-status');
-            if (statusDiv) {
-              const displayError = errorText || 'Please check your credentials and try again';
-              statusDiv.textContent = 'PersonalFlow CRM: Login failed - ' + displayError;
-              statusDiv.style.background = '#d93025';
-              statusDiv.style.color = 'white';
-              statusDiv.style.maxWidth = '400px';
+            // Re-ensure window visibility
+            if (this.browser && !this.browser.isDestroyed()) {
+              this.browser.show();
+              this.browser.focus();
             }
-            
-            return { error: errorText, url: window.location.href };
-          } catch (e) {
-            return { error: '', url: window.location.href };
           }
-        `);
-        
-        if (errorInfo.error) {
-          logger.error(`LinkedIn login error: ${errorInfo.error}`);
+        } catch (error) {
+          logger.error('Error while waiting for manual login:', error);
+          break;
         }
-        
-        logger.info('Current URL after failed login:', errorInfo.url);
       }
       
-      return this.isLoggedIn;
+      // Timeout reached
+      logger.warn('Manual login timeout reached');
+      await this.browser.webContents.executeJavaScript(`
+        const statusDiv = document.getElementById('personalflow-status');
+        if (statusDiv) {
+          statusDiv.textContent = 'PersonalFlow CRM: Login timeout - please try again';
+          statusDiv.style.background = '#d93025';
+        }
+      `);
+      
+      return false;
+      
     } catch (error) {
       this.logError('Error during LinkedIn login:', error);
       
@@ -464,15 +418,15 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       
       return false;
     } finally {
-      // Enhanced cleanup logic
+      // Enhanced cleanup logic - keep browser open if there was an error for debugging
       if (this.browser && !this.isLoggedIn) {
-        // Keep browser open for a few seconds if there was an error for user to see
+        // Keep browser open for a few seconds for user to see error message
         setTimeout(() => {
           if (this.browser) {
             this.browser.close();
             this.browser = null;
           }
-        }, 10000); // 10 seconds to see error message
+        }, 15000); // 15 seconds to see error message
       }
     }
   }
@@ -1490,5 +1444,77 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
   private logError(message: string, error: unknown): void {
     const errorMessage = error instanceof Error ? error.message : String(error);
     logger.error(message, { error: errorMessage });
+  }
+
+  /**
+   * Simple test method to verify browser window visibility
+   */
+  async testBrowserVisibility(): Promise<boolean> {
+    try {
+      logger.info('Testing browser window visibility');
+      
+      // Close any existing browser
+      if (this.browser) {
+        this.browser.close();
+        this.browser = null;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      
+      // Create a test browser window
+      this.browser = new BrowserWindow({
+        width: 800,
+        height: 600,
+        show: false,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true
+        },
+        title: 'PersonalFlow - Browser Visibility Test',
+        resizable: true,
+        minimizable: false,
+        maximizable: true,
+        alwaysOnTop: false,
+        skipTaskbar: false,
+        closable: true,
+        x: 50,
+        y: 50
+      });
+      
+      logger.info('Test browser window created, attempting to show');
+      
+      // Force show with all methods
+      this.browser.show();
+      this.browser.center();
+      this.browser.focus();
+      this.browser.setAlwaysOnTop(true, 'screen-saver');
+      this.browser.moveTop();
+      
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Log final state
+      logger.info('Test browser window final state:', {
+        isVisible: this.browser.isVisible(),
+        isFocused: this.browser.isFocused(),
+        isMinimized: this.browser.isMinimized(),
+        bounds: this.browser.getBounds(),
+        isDestroyed: this.browser.isDestroyed()
+      });
+      
+      // Load a simple test page
+      await this.browser.loadURL('data:text/html,<h1 style="text-align:center;margin-top:200px;font-family:Arial">PersonalFlow Browser Test<br><p style="color:blue">If you can see this, the browser window is working!</p></h1>');
+      
+      // Keep window open for 10 seconds
+      setTimeout(() => {
+        if (this.browser) {
+          this.browser.close();
+          this.browser = null;
+        }
+      }, 10000);
+      
+      return true;
+    } catch (error) {
+      this.logError('Error testing browser visibility:', error);
+      return false;
+    }
   }
 }

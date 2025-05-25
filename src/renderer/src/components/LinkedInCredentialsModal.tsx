@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
-import { X, User, Lock, Check, Loader2, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { X, User, Lock, Check, Loader2, CheckCircle, XCircle, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from './ui/button';
 
@@ -12,6 +12,7 @@ export interface LinkedInCredentialsModalProps {
 export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredentialsModalProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [show2FAInfo, setShow2FAInfo] = useState(false);
@@ -304,7 +305,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
                     <Lock size={18} />
                   </div>
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="bg-gray-50 border border-gray-300 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white"
@@ -312,6 +313,13 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
                     required
                     disabled={isLoading}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-500"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
                 {isValidating && (
                   <div className="flex items-center text-sm text-blue-600 dark:text-blue-400 mt-1">

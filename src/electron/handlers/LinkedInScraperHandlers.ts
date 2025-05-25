@@ -38,7 +38,8 @@ export function registerLinkedInScraperHandlers(
     'linkedin:getDebugControls',
     'linkedin:searchWithManualSelection',
     'linkedin:validateOnStartup',
-    'linkedin:manual-login'
+    'linkedin:manual-login',
+    'linkedin:test-browser-visibility'
   ];
   
   // Get LinkedIn credential status with enhanced validation
@@ -494,77 +495,218 @@ export function registerLinkedInScraperHandlers(
 
   // Enhanced scrape profile with debug support and manual selection
   ipcMain.handle('linkedin:scrapeProfileEnhanced', async (_, { query, options = {} }) => {
+    const timeoutDuration = 120000; // 2 minutes timeout
+    let timeoutId: NodeJS.Timeout | undefined;
+    
     try {
       logger.info(`Enhanced LinkedIn scraping with debug: ${query}`);
+      logger.info(`Browser visibility: ${options.visible ? 'visible' : 'hidden'}`);
       
-      // Add manual selection callback that communicates with UI
-      const enhancedOptions = {
-        ...options,
-        manualSelectionCallback: async (candidates: any[]) => {
-          // Send candidates to UI for selection
-          const mainWindow = require('electron').BrowserWindow.getAllWindows()[0];
-          if (mainWindow) {
-            return new Promise((resolve) => {
-              // Send candidates to renderer
-              mainWindow.webContents.send('linkedin:profileCandidates', candidates);
-              
-              // Wait for user selection
-              const handleSelection = (_: any, selectedProfile: any) => {
-                ipcMain.removeListener('linkedin:profileSelected', handleSelection);
-                resolve(selectedProfile);
-              };
-              
-              ipcMain.once('linkedin:profileSelected', handleSelection);
-              
-              // Timeout after 60 seconds
-              setTimeout(() => {
-                ipcMain.removeListener('linkedin:profileSelected', handleSelection);
-                resolve(null);
-              }, 60000);
-            });
-          }
-          return null;
+      // Get the main window to send progress events
+      const mainWindow = require('electron').BrowserWindow.getAllWindows()[0];
+      
+      // Set up progress callback to emit events to renderer
+      const progressCallback = (progress: any) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('linkedin:progress', progress);
         }
       };
       
-      // Check if we have the enhanced service method
-      if (typeof services.linkedInScraperService!.scrapeProfileEnhanced === 'function') {
-        const profile = await services.linkedInScraperService!.scrapeProfileEnhanced(query, enhancedOptions);
-        
-        if (!profile) {
-          return {
-            success: false,
-            message: 'Failed to scrape profile'
-          };
+      // Set up debug callback to emit events to renderer
+      const debugCallback = (debugInfo: any) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('linkedin:debug', debugInfo);
         }
-        
-        return {
-          success: true,
-          data: profile,
-          debugInfo: profile.debugInfo
-        };
-      } else {
-        // Fallback to regular scraping
-        const profile = await services.linkedInScraperService!.scrapeProfile(query);
-        
-        if (!profile) {
-          return {
+      };
+      
+      // Send initial progress
+      progressCallback({
+        step: 'initialize',
+        message: 'Starting LinkedIn profile enhancement...',
+        progress: 0,
+        timestamp: Date.now()
+      });
+      
+      // Create a Promise that will race against timeout
+      const scrapePromise = new Promise((resolve) => {
+        // Use an async IIFE instead of making the executor async
+        (async () => {
+          try {
+            // Add manual selection callback that communicates with UI
+            const enhancedOptions = {
+              ...options,
+              progressCallback,
+              debugCallback,
+              manualSelectionCallback: async (candidates: any[]) => {
+                // Send candidates to UI for selection
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                  return new Promise((resolveSelection) => {
+                    // Send candidates to renderer
+                    mainWindow.webContents.send('linkedin:profileCandidates', candidates);
+                    
+                    // Wait for user selection
+                    const handleSelection = (_: any, selectedProfile: any) => {
+                      ipcMain.removeListener('linkedin:profileSelected', handleSelection);
+                      resolveSelection(selectedProfile);
+                    };
+                    
+                    ipcMain.once('linkedin:profileSelected', handleSelection);
+                    
+                    // Timeout after 60 seconds
+                    setTimeout(() => {
+                      ipcMain.removeListener('linkedin:profileSelected', handleSelection);
+                      resolveSelection(null);
+                    }, 60000);
+                  });
+                }
+                return null;
+              }
+            };
+            
+            // Check if we have the enhanced service method
+            if (typeof services.linkedInScraperService!.scrapeProfileEnhanced === 'function') {
+              progressCallback({
+                step: 'scraping',
+                message: 'Starting enhanced LinkedIn scraping...',
+                progress: 25,
+                timestamp: Date.now()
+              });
+              
+              const profile = await services.linkedInScraperService!.scrapeProfileEnhanced(query, enhancedOptions);
+              
+              if (!profile) {
+                progressCallback({
+                  step: 'error',
+                  message: 'No profile data returned',
+                  progress: 0,
+                  timestamp: Date.now()
+                });
+                
+                resolve({
+                  success: false,
+                  error: 'Failed to scrape profile - no data returned'
+                });
+                return;
+              }
+              
+              progressCallback({
+                step: 'complete',
+                message: 'Profile enhancement completed successfully',
+                progress: 100,
+                timestamp: Date.now()
+              });
+              
+              resolve({
+                success: true,
+                profile: profile,
+                debugInfo: profile.debugInfo
+              });
+            } else {
+              // Fallback to regular scraping with progress events
+              progressCallback({
+                step: 'fallback',
+                message: 'Using fallback scraping method...',
+                progress: 50,
+                timestamp: Date.now()
+              });
+              
+              const profile = await services.linkedInScraperService!.scrapeProfile(query);
+              
+              if (!profile) {
+                progressCallback({
+                  step: 'error',
+                  message: 'Fallback scraping failed',
+                  progress: 0,
+                  timestamp: Date.now()
+                });
+                
+                resolve({
+                  success: false,
+                  error: 'Failed to scrape profile using fallback method'
+                });
+                return;
+              }
+              
+              progressCallback({
+                step: 'complete',
+                message: 'Profile scraping completed using fallback method',
+                progress: 100,
+                timestamp: Date.now()
+              });
+              
+              resolve({
+                success: true,
+                profile: profile
+              });
+            }
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            
+            progressCallback({
+              step: 'error',
+              message: `Scraping failed: ${errorMessage}`,
+              progress: 0,
+              timestamp: Date.now()
+            });
+            
+            resolve({
+              success: false,
+              error: errorMessage
+            });
+          }
+        })();
+      });
+      
+      // Create timeout promise
+      const timeoutPromise = new Promise((resolve) => {
+        timeoutId = setTimeout(() => {
+          progressCallback({
+            step: 'timeout',
+            message: 'LinkedIn scraping timed out after 2 minutes',
+            progress: 0,
+            timestamp: Date.now()
+          });
+          
+          resolve({
             success: false,
-            message: 'Failed to scrape profile'
-          };
-        }
-        
-        return {
-          success: true,
-          data: profile
-        };
+            error: 'LinkedIn scraping operation timed out after 2 minutes. Please try again.'
+          });
+        }, timeoutDuration);
+      });
+      
+      // Race between scraping and timeout
+      const result = await Promise.race([scrapePromise, timeoutPromise]);
+      
+      // Clear timeout if scraping completed first
+      if (timeoutId) {
+        clearTimeout(timeoutId);
       }
+      
+      return result;
+      
     } catch (error) {
+      // Clear timeout on error
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+      
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error in enhanced LinkedIn scraping:', { error: errorMessage });
+      logger.error('LinkedIn profile scraping failed:', { message: errorMessage, query });
+      
+      // Send error progress update
+      const mainWindow = require('electron').BrowserWindow.getAllWindows()[0];
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('linkedin:progress', {
+          step: 'error',
+          message: `Fatal error: ${errorMessage}`,
+          progress: 0,
+          timestamp: Date.now()
+        });
+      }
+      
       return {
         success: false,
-        message: errorMessage
+        error: errorMessage
       };
     }
   });
@@ -1092,6 +1234,37 @@ export function registerLinkedInScraperHandlers(
       return {
         success: false,
         message: `Failed to open manual login: ${error?.message || String(error)}`
+      };
+    }
+  });
+
+  // Test browser window visibility
+  ipcMain.handle('linkedin:test-browser-visibility', async (): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const services = getServices();
+      if (!services.linkedInScraperService) {
+        throw new Error('LinkedIn scraper service not initialized');
+      }
+
+      logger.info('Testing browser window visibility via IPC handler');
+      
+      // Call the test method on the service
+      const result = await services.linkedInScraperService.testBrowserVisibility();
+      
+      return {
+        success: result,
+        message: result 
+          ? 'Browser visibility test started - check if you can see the test window!' 
+          : 'Browser visibility test failed - check logs for details'
+      };
+    } catch (error: any) {
+      logger.error('Error testing browser visibility:', { 
+        error: error?.message || String(error),
+        stack: error?.stack 
+      });
+      return {
+        success: false,
+        message: `Browser visibility test failed: ${error?.message || String(error)}`
       };
     }
   });

@@ -5,11 +5,13 @@ import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
-import { Monitor, Eye, EyeOff, Download, Copy, RefreshCw } from 'lucide-react';
+import { Monitor, Eye, EyeOff, Download, Copy, RefreshCw, Search, XCircle, ExternalLink } from 'lucide-react';
 import './EnhancementSidebar-updated.css';
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
+import { Button } from '../ui/button';
+import { Loader2 } from 'lucide-react';
 
 interface EnhancementResult {
   field: string;
@@ -205,23 +207,51 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       setActiveTab('debug');
     }
 
+    // Set up a timeout to ensure the process doesn't hang indefinitely
+    const enhancementTimeout = setTimeout(() => {
+      console.warn('⏰ LinkedIn enhancement timed out after 60 seconds');
+      setScrapingProgress(prev => [...prev, {
+        step: 'timeout',
+        message: 'Enhancement process timed out. Please try again or check your LinkedIn credentials.',
+        progress: 0,
+        timestamp: Date.now()
+      }]);
+      setEnhancementInProgress(false);
+    }, 60000); // 60 second timeout
+
     try {
       // Call the working LinkedIn scraping API with debug support
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
       
       console.log('🔍 Starting LinkedIn scraping with:', { searchQuery, debugMode, showBrowser });
       
-      // Use the correct API call that we know works
-      const result = await window.api.invoke('linkedin:scrape-profile', searchQuery, {
-        debugMode: debugMode,
-        visible: showBrowser || debugMode // Always show browser in debug mode
+      // Add initial progress
+      setScrapingProgress([{
+        step: 'initialize',
+        message: 'Starting LinkedIn profile enhancement...',
+        progress: 0,
+        timestamp: Date.now()
+      }]);
+      
+      // Use the enhanced LinkedIn scraper with progress support
+      const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
+        query: searchQuery,
+        options: {
+          debug: debugMode,
+          visible: showBrowser || debugMode
+          // Note: Removed progressCallback and debugCallback as they cannot be cloned across IPC
+          // Progress and debug info will be communicated via events instead
+        }
       });
+      
+      // Clear the timeout since we got a response
+      clearTimeout(enhancementTimeout);
       
       console.log('📊 LinkedIn scraping result:', result);
         
-      if (result && typeof result === 'object') {
+      if (result && result.success && result.profile) {
         // Transform LinkedIn data to enhancement results
-        const linkedInData = result;
+        const linkedInData = result.profile;
         const newEnhancementResults: EnhancementResult[] = [];
 
         // Map LinkedIn fields to contact fields
@@ -258,10 +288,15 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         // Update parent component with results
         console.log('✅ Enhancement results:', newEnhancementResults);
       } else {
-        throw new Error('LinkedIn scraping returned invalid data');
+        // Clear timeout on error too
+        clearTimeout(enhancementTimeout);
+        throw new Error(result?.error || 'LinkedIn scraping failed');
       }
 
     } catch (error) {
+      // Make sure to clear the timeout on any error
+      clearTimeout(enhancementTimeout);
+      
       console.error('❌ LinkedIn enhancement error:', error);
       setScrapingProgress(prev => [...prev, {
         step: 'error',
@@ -275,7 +310,14 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         errors: [...(prev.errors || []), error instanceof Error ? error.message : String(error)]
       }));
     } finally {
+      // Always ensure we reset the loading state
+      clearTimeout(enhancementTimeout);
       setEnhancementInProgress(false);
+      
+      // Add a small delay to ensure UI updates properly
+      setTimeout(() => {
+        console.log('🔄 Enhancement process completed, button should be re-enabled');
+      }, 100);
     }
   }, [contact, debugMode, showBrowser]);
 
@@ -410,6 +452,59 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     }
   };
 
+  // Test browser visibility
+  const handleTestBrowserVisibility = async () => {
+    try {
+      setEnhancementInProgress(true);
+      setScrapingProgress([{
+        step: 'test',
+        message: 'Testing browser window visibility...',
+        progress: 0,
+        timestamp: Date.now()
+      }]);
+
+      const result = await window.api.invoke('linkedin:test-browser-visibility');
+      
+      if (result.success) {
+        setScrapingProgress(prev => [...prev, {
+          step: 'test-success',
+          message: 'Browser visibility test started! Check if you can see a test window.',
+          progress: 100,
+          timestamp: Date.now()
+        }]);
+      } else {
+        setScrapingProgress(prev => [...prev, {
+          step: 'test-error',
+          message: `Browser test failed: ${result.message}`,
+          progress: 0,
+          timestamp: Date.now()
+        }]);
+      }
+    } catch (error) {
+      console.error('Browser visibility test error:', error);
+      setScrapingProgress(prev => [...prev, {
+        step: 'test-error',
+        message: `Browser test error: ${error instanceof Error ? error.message : String(error)}`,
+        progress: 0,
+        timestamp: Date.now()
+      }]);
+    } finally {
+      setEnhancementInProgress(false);
+    }
+  };
+
+  // Manual reset function for stuck enhancement processes
+  const handleManualReset = () => {
+    console.log('🔄 Manual reset triggered by user');
+    setEnhancementInProgress(false);
+    setScrapingProgress(prev => [...prev, {
+      step: 'reset',
+      message: 'Enhancement process manually reset by user',
+      progress: 0,
+      timestamp: Date.now()
+    }]);
+  };
+
   if (!open) return null;
   
   const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Contact';
@@ -487,8 +582,18 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
                 className="btn-secondary text-sm"
               >
                 <RefreshCw className={`w-4 h-4 mr-2 ${enhancementInProgress ? 'animate-spin' : ''}`} />
-                Re-enhance with LinkedIn
+                {enhancementInProgress ? 'Enhancing...' : 'Re-enhance with LinkedIn'}
               </button>
+              
+              {enhancementInProgress && (
+                <button
+                  onClick={handleManualReset}
+                  className="btn-outline text-sm ml-2 text-red-600 border-red-300 hover:bg-red-50"
+                >
+                  <XCircle className="w-4 h-4 mr-2" />
+                  Reset
+                </button>
+              )}
             </div>
             
             {enhancementResults.length > 0 ? (
@@ -549,13 +654,32 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
             ) : (
               <div className="no-changes">
                 <p>No enhancement data available.</p>
-                <button
-                  onClick={triggerLinkedInEnhancement}
-                  disabled={enhancementInProgress}
-                  className="btn-primary mt-2"
-                >
-                  Start LinkedIn Enhancement
-                </button>
+                <div className="flex gap-2 mt-2">
+                  <button
+                    onClick={triggerLinkedInEnhancement}
+                    disabled={enhancementInProgress}
+                    className="btn-primary"
+                  >
+                    {enhancementInProgress ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Enhancing...
+                      </>
+                    ) : (
+                      'Start LinkedIn Enhancement'
+                    )}
+                  </button>
+                  
+                  {enhancementInProgress && (
+                    <button
+                      onClick={handleManualReset}
+                      className="btn-outline text-red-600 border-red-300 hover:bg-red-50"
+                    >
+                      <XCircle className="w-4 h-4 mr-2" />
+                      Reset
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </>
@@ -603,38 +727,76 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
                 </div>
               </div>
               
-              <div className="flex gap-2">
-                <button
+              <div className="space-y-3">
+                <Button
                   onClick={triggerLinkedInEnhancement}
                   disabled={enhancementInProgress}
-                  className="btn-sm bg-blue-600 text-white"
+                  size="sm"
+                  className="w-full"
                 >
-                  <RefreshCw className={`w-4 h-4 mr-1 ${enhancementInProgress ? 'animate-spin' : ''}`} />
-                  Test Enhancement
-                </button>
-                <button
+                  {enhancementInProgress ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                      Test Enhancement
+                    </>
+                  )}
+                </Button>
+
+                <Button
                   onClick={handleManualLogin}
                   disabled={enhancementInProgress}
-                  className="btn-sm bg-green-600 text-white"
+                  size="sm"
+                  className="w-full"
                 >
-                  🔑 Manual Login
-                </button>
-                <button
+                  <ExternalLink className="mr-2 h-4 w-4" />
+                  Manual Login
+                </Button>
+
+                <Button
                   onClick={copyDebugInfo}
                   disabled={scrapingProgress.length === 0}
-                  className="btn-sm bg-gray-600 text-white"
+                  size="sm"
+                  className="w-full"
                 >
-                  <Copy className="w-4 h-4 mr-1" />
+                  <Copy className="mr-2 h-4 w-4" />
                   Copy Logs
-                </button>
-                <button
+                </Button>
+
+                <Button
                   onClick={exportDebugInfo}
                   disabled={scrapingProgress.length === 0}
-                  className="btn-sm bg-gray-600 text-white"
+                  size="sm"
+                  className="w-full"
                 >
-                  <Download className="w-4 h-4 mr-1" />
+                  <Download className="mr-2 h-4 w-4" />
                   Export
-                </button>
+                </Button>
+
+                <Button
+                  onClick={handleTestBrowserVisibility}
+                  size="sm"
+                  className="w-full"
+                >
+                  <Monitor className="mr-2 h-4 w-4" />
+                  Test Browser Visibility
+                </Button>
+
+                {enhancementInProgress && (
+                  <Button
+                    onClick={handleManualReset}
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-red-600 border-red-300 hover:bg-red-50"
+                  >
+                    <XCircle className="mr-2 h-4 w-4" />
+                    Force Reset (If Stuck)
+                  </Button>
+                )}
               </div>
             </div>
             

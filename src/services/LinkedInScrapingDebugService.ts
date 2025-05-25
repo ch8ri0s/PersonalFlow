@@ -104,219 +104,150 @@ export class LinkedInScrapingDebugService {
   ): Promise<{ sessionId: string; controls: DebugControls }> {
     const sessionId = `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
-    const browser = new BrowserWindow({
-      width: 1400,
-      height: 1000,
-      show: options.visible ?? true,
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        partition: 'persist:linkedin-debug'
-      },
-      title: `LinkedIn Debug Session: ${query}`
-    });
+    try {
+      logger.info(`Starting debug session ${sessionId} for query: "${query}"`);
+      
+      const browser = new BrowserWindow({
+        width: 1400,
+        height: 1000,
+        show: options.visible ?? true,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true,
+          partition: 'persist:linkedin-debug'
+        },
+        title: `LinkedIn Debug Session: ${query}`
+      });
 
-    // Add enhanced debug toolbar with navigation tracking
-    await this.setupEnhancedDebugToolbar(browser);
+      const session: DebugSession = {
+        sessionId,
+        query,
+        browser,
+        screenshots: [],
+        networkLogs: [],
+        navigationHistory: [],
+        searchFindings: [],
+        currentStep: 'initialized',
+        isPaused: false,
+        manualSelectionActive: false,
+        profileCandidates: [],
+        startTime: Date.now(),
+        stepTimings: {}
+      };
 
-    const session: DebugSession = {
-      sessionId,
-      query,
-      browser,
-      screenshots: [],
-      networkLogs: [],
-      navigationHistory: [],
-      searchFindings: [],
-      currentStep: 'initialized',
-      isPaused: false,
-      manualSelectionActive: false,
-      profileCandidates: [],
-      startTime: Date.now(),
-      stepTimings: {}
-    };
+      this.activeSessions.set(sessionId, session);
+      this.manualSelectionCallback = options.manualSelectionCallback;
 
-    this.activeSessions.set(sessionId, session);
-    this.manualSelectionCallback = options.manualSelectionCallback;
+      // Load a simple page first
+      await browser.loadURL('about:blank');
+      
+      // Wait for the window to be ready
+      await new Promise(resolve => {
+        if (browser.webContents.isLoading()) {
+          browser.webContents.once('dom-ready', resolve);
+        } else {
+          resolve(undefined);
+        }
+      });
 
-    // Setup comprehensive monitoring
-    await this.setupComprehensiveMonitoring(browser, session);
+      // Add a simplified debug toolbar (no complex JavaScript)
+      try {
+        await this.setupSimpleDebugToolbar(browser);
+        logger.info(`Debug toolbar setup completed for session ${sessionId}`);
+      } catch (error) {
+        logger.warn(`Failed to setup debug toolbar: ${(error as Error).message}`);
+        // Continue without the toolbar - this shouldn't block the session
+      }
 
-    // Create enhanced debug controls
-    const controls: DebugControls = {
-      pause: () => this.pauseSession(sessionId),
-      resume: () => this.resumeSession(sessionId),
-      step: () => this.stepSession(sessionId),
-      screenshot: () => this.captureScreenshot(sessionId),
-      inspectElement: (selector) => this.inspectElement(sessionId, selector),
-      selectProfile: (candidates) => this.manualProfileSelection(sessionId, candidates),
-      getNavigationHistory: () => session.navigationHistory,
-      getAllFindings: () => session.searchFindings
-    };
+      // Setup basic monitoring
+      await this.setupBasicMonitoring(browser, session);
 
-    await this.logDebugMessage(sessionId, `Debug session started for query: "${query}"`);
-    
-    return { sessionId, controls };
+      // Create debug controls
+      const controls: DebugControls = {
+        pause: () => this.pauseSession(sessionId),
+        resume: () => this.resumeSession(sessionId),
+        step: () => this.stepSession(sessionId),
+        screenshot: () => this.captureScreenshot(sessionId),
+        inspectElement: (selector) => this.inspectElement(sessionId, selector),
+        selectProfile: (candidates) => this.manualProfileSelection(sessionId, candidates),
+        getNavigationHistory: () => session.navigationHistory,
+        getAllFindings: () => session.searchFindings
+      };
+
+      logger.info(`Debug session ${sessionId} started successfully`);
+      
+      return { sessionId, controls };
+    } catch (error) {
+      logger.error(`Failed to start debug session: ${(error as Error).message}`);
+      throw new Error(`Failed to start debug session: ${(error as Error).message}`);
+    }
   }
 
   /**
-   * Setup enhanced debug toolbar with navigation and search tracking
+   * Setup simplified debug toolbar that won't hang
    */
-  private async setupEnhancedDebugToolbar(browser: BrowserWindow): Promise<void> {
-    // Inject enhanced debug toolbar
-    await browser.webContents.executeJavaScript(`
-      // Create enhanced debug toolbar
-      const debugToolbar = document.createElement('div');
-      debugToolbar.id = 'linkedin-debug-toolbar';
-      debugToolbar.style.cssText = \`
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 80px;
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        z-index: 10000;
-        display: flex;
-        flex-direction: column;
-        padding: 8px 20px;
-        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        font-size: 12px;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-        border-bottom: 3px solid #5a67d8;
-      \`;
-      
-      debugToolbar.innerHTML = \`
-        <div style="display: flex; align-items: center; gap: 15px; height: 40px;">
-          <div style="font-weight: bold; font-size: 14px;">🔍 LinkedIn Enhanced Debug</div>
-          <div id="debug-status" style="padding: 4px 8px; background: rgba(255,255,255,0.2); border-radius: 4px; font-size: 11px;">Ready</div>
-          <div style="flex: 1;"></div>
-          <button id="debug-pause" style="padding: 4px 8px; background: #f56565; border: none; border-radius: 4px; color: white; cursor: pointer; font-size: 11px;">⏸️ Pause</button>
-          <button id="debug-step" style="padding: 4px 8px; background: #48bb78; border: none; border-radius: 4px; color: white; cursor: pointer; font-size: 11px;">⏭️ Step</button>
-          <button id="debug-screenshot" style="padding: 4px 8px; background: #4299e1; border: none; border-radius: 4px; color: white; cursor: pointer; font-size: 11px;">📸 Screenshot</button>
-          <div id="debug-timer" style="font-family: monospace; font-size: 11px;">00:00</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 10px; height: 32px; font-size: 10px;">
-          <div>📍 <span id="debug-current-url">Starting...</span></div>
-          <div>🔍 <span id="debug-search-findings">0 candidates found</span></div>
-          <div>📊 <span id="debug-navigation-count">0 steps</span></div>
-          <div>⚡ <span id="debug-load-time">-</span></div>
-        </div>
-      \`;
-      
-      // Adjust page content to avoid toolbar overlap
-      document.body.style.paddingTop = '80px';
-      
-      // Insert toolbar
-      document.body.insertBefore(debugToolbar, document.body.firstChild);
-      
-      // Initialize debug object for communication
-      window.linkedInDebug = {
-        updateStatus: (status) => {
-          const statusEl = document.getElementById('debug-status');
-          if (statusEl) statusEl.textContent = status;
-        },
-        updateUrl: (url) => {
-          const urlEl = document.getElementById('debug-current-url');
-          if (urlEl) {
-            const shortUrl = url.length > 60 ? url.substring(0, 60) + '...' : url;
-            urlEl.textContent = shortUrl;
+  private async setupSimpleDebugToolbar(browser: BrowserWindow): Promise<void> {
+    try {
+      // Inject a simple debug indicator
+      await browser.webContents.executeJavaScript(`
+        try {
+          const debugIndicator = document.createElement('div');
+          debugIndicator.id = 'linkedin-debug-indicator';
+          debugIndicator.style.cssText = \`
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: #4F46E5;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            z-index: 10000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+          \`;
+          debugIndicator.textContent = '🔍 LinkedIn Debug Active';
+          document.body.appendChild(debugIndicator);
+          console.log('LinkedIn debug indicator added');
+        } catch (e) {
+          console.warn('Failed to add debug indicator:', e);
+        }
+      `);
+    } catch (error) {
+      logger.warn(`Failed to inject debug indicator: ${(error as Error).message}`);
+      // Don't throw - this is not critical
+    }
+  }
+
+  /**
+   * Setup basic monitoring without complex features
+   */
+  private async setupBasicMonitoring(browser: BrowserWindow, session: DebugSession): Promise<void> {
+    try {
+      // Basic navigation tracking
+      browser.webContents.on('did-navigate', (event, url) => {
+        session.navigationHistory.push({
+          url,
+          title: browser.webContents.getTitle(),
+          timestamp: Date.now(),
+          action: 'navigate',
+          timing: {
+            loadTime: 0,
+            domContentLoaded: 0,
+            networkIdle: 0
           }
-        },
-        updateFindings: (count) => {
-          const findingsEl = document.getElementById('debug-search-findings');
-          if (findingsEl) findingsEl.textContent = \`\${count} candidates found\`;
-        },
-        updateNavigation: (count) => {
-          const navEl = document.getElementById('debug-navigation-count');
-          if (navEl) navEl.textContent = \`\${count} navigation steps\`;
-        },
-        updateLoadTime: (time) => {
-          const timeEl = document.getElementById('debug-load-time');
-          if (timeEl) timeEl.textContent = \`\${time}ms load\`;
-        },
-        log: (message) => {
-          console.log('[LinkedInDebug]', message);
-        }
-      };
-      
-      // Start timer
-      const startTime = Date.now();
-      setInterval(() => {
-        const elapsed = Math.floor((Date.now() - startTime) / 1000);
-        const minutes = Math.floor(elapsed / 60);
-        const seconds = elapsed % 60;
-        const timerEl = document.getElementById('debug-timer');
-        if (timerEl) {
-          timerEl.textContent = \`\${minutes.toString().padStart(2, '0')}:\${seconds.toString().padStart(2, '0')}\`;
-        }
-      }, 1000);
-    `);
-  }
+        });
+      });
 
-  /**
-   * Setup comprehensive monitoring for navigation and search tracking
-   */
-  private async setupComprehensiveMonitoring(browser: BrowserWindow, session: DebugSession): Promise<void> {
-    // Track navigation with detailed timing
-    browser.webContents.on('did-start-navigation', (event, url, isInPlace, isMainFrame) => {
-      if (!isMainFrame) return;
-      
-      const navigationStep: NavigationStep = {
-        url,
-        title: 'Loading...',
-        timestamp: Date.now(),
-        action: 'navigation-start',
-        timing: {
-          loadTime: 0,
-          domContentLoaded: 0,
-          networkIdle: 0
-        }
-      };
-      
-      session.navigationHistory.push(navigationStep);
-      this.updateDebugToolbar(session.sessionId, { url, navigationCount: session.navigationHistory.length });
-    });
+      // Basic page load tracking
+      browser.webContents.on('dom-ready', () => {
+        logger.info(`Page loaded in debug session ${session.sessionId}: ${browser.webContents.getURL()}`);
+      });
 
-    browser.webContents.on('did-finish-load', async () => {
-      const currentNav = session.navigationHistory[session.navigationHistory.length - 1];
-      if (currentNav) {
-        const loadTime = Date.now() - currentNav.timestamp;
-        currentNav.timing.loadTime = loadTime;
-        currentNav.title = await browser.webContents.getTitle();
-        
-        this.updateDebugToolbar(session.sessionId, { loadTime });
-        
-        // Auto-capture screenshot for important pages
-        if (currentNav.url.includes('search/results/people') || currentNav.url.includes('/in/')) {
-          setTimeout(() => this.captureScreenshot(session.sessionId), 1000);
-        }
-      }
-    });
-
-    browser.webContents.on('dom-ready', () => {
-      const currentNav = session.navigationHistory[session.navigationHistory.length - 1];
-      if (currentNav) {
-        currentNav.timing.domContentLoaded = Date.now() - currentNav.timestamp;
-      }
-    });
-
-    // Monitor network requests with search-specific tracking
-    browser.webContents.session.webRequest.onBeforeRequest((details) => {
-      session.networkLogs.push(details.url);
-      
-      // Keep only recent logs to avoid memory issues
-      if (session.networkLogs.length > 100) {
-        session.networkLogs = session.networkLogs.slice(-50);
-      }
-    });
-
-    // Monitor console for search-related information
-    browser.webContents.on('console-message', (event, level, message) => {
-      if (message.includes('[LinkedInDebug]')) {
-        const debugMessage = message.replace('[LinkedInDebug]', '').trim();
-        this.logDebugMessage(session.sessionId, debugMessage);
-      }
-    });
+    } catch (error) {
+      logger.warn(`Failed to setup monitoring: ${(error as Error).message}`);
+      // Don't throw - continue without monitoring
+    }
   }
 
   /**
@@ -449,7 +380,7 @@ export class LinkedInScrapingDebugService {
         }
       } catch (error) {
         session.manualSelectionActive = false;
-        await this.logDebugMessage(sessionId, `⚠️ Manual selection failed: ${error instanceof Error ? error.message : String(error)}`);
+        await this.logDebugMessage(sessionId, `⚠️ Manual selection failed: ${(error as Error).message}`);
         return null;
       }
     }
@@ -988,7 +919,7 @@ export class LinkedInScrapingDebugService {
       
       return dataUrl;
     } catch (error) {
-      await this.logDebugMessage(sessionId, `Failed to capture screenshot: ${error instanceof Error ? error.message : String(error)}`);
+      await this.logDebugMessage(sessionId, `Failed to capture screenshot: ${(error as Error).message}`);
       return '';
     }
   }

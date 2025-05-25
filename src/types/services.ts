@@ -182,12 +182,16 @@ export interface LinkedInService extends BaseService {
 
 // LinkedIn scraper service types
 export interface LinkedInScraperService extends BaseService {
-  scrapeProfile(query: string, debugMode?: boolean, debugCallback?: (debugInfo: any) => void): Promise<Record<string, any>>;
-  scrapeCompany(companyUrl: string): Promise<Record<string, any>>;
-  login(): Promise<boolean>;
-  logout(): Promise<void>;
-  getCredentials(): Promise<any>;
+  initialize(): Promise<boolean>;
   setCredentials(email: string, password: string): Promise<boolean>;
+  login(): Promise<boolean>;
+  scrapeProfile(query: string, showBrowser?: boolean, debugCallback?: (debugInfo: any) => void): Promise<Record<string, any>>;
+  scrapeCompany(companyUrl: string): Promise<any>;
+  logout(): Promise<void>;
+  shutdown(): Promise<void>;
+  isInitialized(): boolean;
+  getCredentials(): Promise<any>;
+  testBrowserVisibility(): Promise<boolean>;
 }
 
 // LinkedIn credentials service types

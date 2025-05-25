@@ -115,6 +115,14 @@ interface LinkedInAPI {
     success: boolean;
     message: string;
   }>;
+  'linkedin:scrapeProfile': (query: string, options?: any) => Promise<any>;
+  'linkedin:scrapeProfileEnhanced': (query: string, options?: any) => Promise<any>;
+  'linkedin:scrapeProfileDebug': (query: string, options?: any) => Promise<any>;
+  'linkedin:manual-login': () => Promise<any>;
+  'linkedin:test-browser-visibility': () => Promise<boolean>;
+  'linkedin:getScrapingProgress': () => Promise<any>;
+  'linkedin:validateOnStartup': () => Promise<any>;
+  enhanceContact: (contactData: any) => Promise<any>;
 }
 
 // Add generic invoke interface
@@ -266,6 +274,17 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('linkedin:saveCredentials', credentials),
   'linkedin:clearCredentials': () => ipcRenderer.invoke('linkedin:clearCredentials'),
   'linkedin:testLogin': () => ipcRenderer.invoke('linkedin:testLogin'),
+  'linkedin:scrapeProfile': (query: string, options?: any) =>
+    ipcRenderer.invoke('linkedin:scrapeProfile', query, options),
+  'linkedin:scrapeProfileEnhanced': (query: string, options?: any) =>
+    ipcRenderer.invoke('linkedin:scrapeProfileEnhanced', query, options),
+  'linkedin:scrapeProfileDebug': (query: string, options?: any) =>
+    ipcRenderer.invoke('linkedin:scrapeProfileDebug', query, options),
+  'linkedin:manual-login': () => ipcRenderer.invoke('linkedin:manual-login'),
+  'linkedin:test-browser-visibility': () => ipcRenderer.invoke('linkedin:test-browser-visibility'),
+  'linkedin:getScrapingProgress': () => ipcRenderer.invoke('linkedin:getScrapingProgress'),
+  'linkedin:validateOnStartup': () => ipcRenderer.invoke('linkedin:validateOnStartup'),
+  enhanceContact: (contactData: any) => ipcRenderer.invoke('linkedin:enhanceContact', contactData),
 
   // Generic invoke
   invoke: (channel: string, ...args: any[]) => ipcRenderer.invoke(channel, ...args),

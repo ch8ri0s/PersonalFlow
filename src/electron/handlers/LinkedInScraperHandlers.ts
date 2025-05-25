@@ -39,7 +39,8 @@ export function registerLinkedInScraperHandlers(
     'linkedin:searchWithManualSelection',
     'linkedin:validateOnStartup',
     'linkedin:manual-login',
-    'linkedin:test-browser-visibility'
+    'linkedin:test-browser-visibility',
+    'linkedin:enhanceContact'
   ];
   
   // Get LinkedIn credential status with enhanced validation
@@ -1265,6 +1266,93 @@ export function registerLinkedInScraperHandlers(
       return {
         success: false,
         message: `Browser visibility test failed: ${error?.message || String(error)}`
+      };
+    }
+  });
+
+  // Enhanced contact enrichment
+  ipcMain.handle('linkedin:enhanceContact', async (_, contactData: any) => {
+    try {
+      const services = getServices();
+      if (!services.linkedInScraperService) {
+        throw new Error('LinkedIn scraper service not initialized');
+      }
+
+      logger.info('Enhancing contact via LinkedIn scraping:', { 
+        contactId: contactData.id,
+        contactName: `${contactData.first_name} ${contactData.last_name}`.trim()
+      });
+
+      // Build search query from contact data
+      const searchQuery = [
+        contactData.first_name,
+        contactData.last_name,
+        contactData.company,
+        contactData.job_title
+      ].filter(Boolean).join(' ');
+
+      if (!searchQuery.trim()) {
+        throw new Error('Insufficient contact data for LinkedIn search');
+      }
+
+      // Check if enhanced scraping method is available (type guard)
+      const hasEnhancedMethod = 'scrapeProfileEnhanced' in services.linkedInScraperService && 
+                               typeof services.linkedInScraperService.scrapeProfileEnhanced === 'function';
+
+      let result: any;
+
+      if (hasEnhancedMethod) {
+        // Use the enhanced scraping method with progress callback
+        result = await (services.linkedInScraperService as any).scrapeProfileEnhanced(searchQuery, {
+          debug: true,
+          visible: false,
+          progressCallback: (progress: any) => {
+            // Emit progress updates to frontend
+            logger.info('LinkedIn enhancement progress:', progress);
+          }
+        });
+      } else {
+        // Fallback to regular scraping method
+        logger.info('Using fallback scraping method');
+        const profile = await services.linkedInScraperService.scrapeProfile(searchQuery, false);
+        
+        result = {
+          success: !!profile,
+          profile: profile,
+          timing: null
+        };
+      }
+
+      if (result.success && result.profile) {
+        logger.info('LinkedIn enhancement successful:', { 
+          profile: result.profile,
+          timing: result.timing
+        });
+
+        return {
+          success: true,
+          profile: result.profile,
+          timing: result.timing,
+          enhancedFields: {
+            linkedin: result.profile.profileUrl || result.profile.url,
+            headline: result.profile.headline,
+            company: result.profile.company?.name || result.profile.company,
+            title: result.profile.title || result.profile.jobTitle,
+            location: result.profile.location?.name || result.profile.location
+          }
+        };
+      } else {
+        throw new Error(result.error || 'LinkedIn enhancement failed');
+      }
+    } catch (error: any) {
+      logger.error('Error enhancing contact with LinkedIn:', { 
+        error: error?.message || String(error),
+        stack: error?.stack,
+        contactId: contactData?.id
+      });
+      return {
+        success: false,
+        error: error?.message || String(error)
       };
     }
   });

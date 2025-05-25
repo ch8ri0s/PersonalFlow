@@ -29,8 +29,14 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
   try {
     // Step 1: Try to use the main process handler if available
     try {
-      // Call the main process enhanceContact handler
-      const result = await window.api.enhanceContact(contactId);
+      // Call the main process enhanceContact handler with full contact data
+      console.log('[Enhancement] Calling enhanceContact with contact data:', { 
+        id: contact.id, 
+        hasFirstName: !!contact.first_name,
+        hasLastName: !!contact.last_name,
+        hasCompany: !!contact.company 
+      });
+      const result = await window.api.enhanceContact(contact);
       
       // If successful, return the result
       if (result && result.success) {

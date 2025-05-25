@@ -118,41 +118,41 @@ export class EnhancedLinkedInScraperService {
         this.currentProgress = progressData;
       };
 
-      updateProgress('initialize', 'Starting enhanced scraping...', 0);
+      updateProgress('initialize', 'Starting enhanced scraping...', 5);
       
       // Check credentials first
-      updateProgress('initialize', 'Checking LinkedIn credentials...', 5);
+      updateProgress('initialize', 'Checking LinkedIn credentials...', 10);
       const credentials = await this.credentialsService.getCredentials();
       if (!credentials) {
         throw new Error('LinkedIn credentials not found');
       }
 
-      updateProgress('setup', 'Setting up browser session...', 10);
+      updateProgress('setup', 'Setting up browser session...', 15);
       
       // Initialize browser if not already done
       if (!this.browser) {
         await this.initialize();
       }
 
-      updateProgress('login', 'Checking login status...', 15);
+      updateProgress('login', 'Checking login status...', 20);
       
       // Check if already logged in or login
       if (!this.isLoggedIn) {
-        updateProgress('login', 'Logging into LinkedIn...', 20);
+        updateProgress('login', 'Logging into LinkedIn...', 25);
         const loginSuccess = await this.login();
         if (!loginSuccess) {
           throw new Error('Failed to login to LinkedIn');
         }
       } else {
-        updateProgress('login', 'Already logged in to LinkedIn', 25);
+        updateProgress('login', 'Already logged in to LinkedIn', 30);
       }
 
-      // Since manual login works, skip debug session and use enhanced regular search
+      // Skip problematic debug session - go directly to enhanced search
       updateProgress('search', 'Searching for profiles with enhanced method...', 40);
       
       let profileData = null;
       
-      // Try enhanced search first (uses existing login session)
+      // Use enhanced search directly (which uses existing login session)
       try {
         profileData = await this.performEnhancedSearch(query, updateProgress);
       } catch (error) {
@@ -182,7 +182,7 @@ export class EnhancedLinkedInScraperService {
       }
 
     } catch (error) {
-      logger.error('Enhanced LinkedIn scraping failed:', error);
+      logger.error('Enhanced LinkedIn scraping failed:', error as Record<string, any>);
       
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       const updateProgress = (step: string, message: string, progress: number) => {
@@ -202,16 +202,6 @@ export class EnhancedLinkedInScraperService {
           steps: 'Failed during enhanced scraping'
         }
       };
-    } finally {
-      // Clean up debug session if any
-      if (this.activeDebugSession) {
-        try {
-          await this.debugService.endDebugSession(this.activeDebugSession);
-        } catch (error) {
-          logger.warn(`Failed to end debug session: ${(error as Error).message}`);
-        }
-        this.activeDebugSession = null;
-      }
     }
   }
 

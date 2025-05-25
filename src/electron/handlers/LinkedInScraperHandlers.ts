@@ -440,61 +440,37 @@ export function registerLinkedInScraperHandlers(
     }
   });
   
-  // Enhanced LinkedIn profile scraping with comprehensive debug support
-  ipcMain.handle('linkedin:scrape-profile', async (event, query: string, options: { debugMode?: boolean; visible?: boolean } = {}) => {
+  // Basic LinkedIn profile scraping
+  ipcMain.handle('linkedin:scrapeProfile', async (_, query: string) => {
     try {
       const services = getServices();
       if (!services.linkedInScraperService) {
         throw new Error('LinkedIn scraper service not initialized');
       }
 
-      const debugMode = options.debugMode || false;
-      const visible = options.visible || debugMode; // Show browser if visible is true OR if debugMode is true
-      
-      // Progress callback for real-time updates
-      const progressCallback = (progress: any) => {
-        event.sender.send('linkedin:scrape-progress', progress);
-      };
+      logger.info('Basic LinkedIn profile scraping:', { query });
 
-      logger.info(`${debugMode ? 'Enhanced LinkedIn scraping with debug' : 'LinkedIn scraping'}: ${query}`);
-      logger.info(`Browser visibility: ${visible ? 'visible' : 'hidden'}`);
-      
-      // Use the enhanced scraping method with debug capabilities
-      const result = await services.linkedInScraperService.scrapeProfile(
-        query, 
-        visible, // Pass visible instead of debugMode to control browser visibility
-        progressCallback
-      );
+      // Use the basic scrapeProfile method
+      const result = await services.linkedInScraperService.scrapeProfile(query);
 
-      logger.info('LinkedIn profile scraping completed successfully');
-      
       return {
-        success: true,
-        data: result
+        success: !!result,
+        profile: result || null,
+        timing: {
+          total: 0
+        }
       };
-    } catch (error) {
-      const err = error as Error;
+    } catch (error: any) {
       logger.error('LinkedIn profile scraping failed:', { 
-        message: err.message, 
-        stack: err.stack,
+        message: error?.message || String(error),
+        stack: error?.stack,
         query 
       });
-      
-      // Send error progress update
-      event.sender.send('linkedin:scrape-progress', {
-        currentStep: 'error',
-        message: `Error: ${err.message}`,
-        error: err.message
-      });
-      
-      return {
-        success: false,
-        error: err.message
-      };
+      throw new Error(`Profile scraping failed: ${error?.message || String(error)}`);
     }
   });
 
-  // Enhanced scrape profile with debug support and manual selection
+  // Enhanced LinkedIn profile scraping with debug capabilities
   ipcMain.handle('linkedin:scrapeProfileEnhanced', async (_, { query, options = {} }) => {
     const timeoutDuration = 120000; // 2 minutes timeout
     let timeoutId: NodeJS.Timeout | undefined;

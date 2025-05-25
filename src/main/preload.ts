@@ -284,7 +284,31 @@ contextBridge.exposeInMainWorld('api', {
   'linkedin:test-browser-visibility': () => ipcRenderer.invoke('linkedin:test-browser-visibility'),
   'linkedin:getScrapingProgress': () => ipcRenderer.invoke('linkedin:getScrapingProgress'),
   'linkedin:validateOnStartup': () => ipcRenderer.invoke('linkedin:validateOnStartup'),
-  enhanceContact: (contactData: any) => ipcRenderer.invoke('linkedin:enhanceContact', contactData),
+  enhanceContact: (contactData: any) => {
+    try {
+      // First try the AI enhancement handler with just the contactId
+      if (typeof contactData === 'string') {
+        console.log('[PRELOAD] Calling AI enhancement with contactId:', contactData);
+        return ipcRenderer.invoke('enhance-contact', contactData);
+      }
+      // If contactData is an object, try the LinkedIn enhancement handler
+      else if (contactData && typeof contactData === 'object' && contactData.id) {
+        console.log('[PRELOAD] Calling LinkedIn enhancement with contact data:', { 
+          id: contactData.id, 
+          hasFirstName: !!contactData.first_name,
+          hasLastName: !!contactData.last_name 
+        });
+        return ipcRenderer.invoke('linkedin:enhanceContact', contactData);
+      }
+      // Fallback to AI handler with the ID if available
+      else {
+        throw new Error('Invalid contact data provided to enhanceContact');
+      }
+    } catch (err) {
+      console.error('[PRELOAD] Error in enhanceContact:', err);
+      throw err;
+    }
+  },
 
   // Generic invoke
   invoke: (channel: string, ...args: any[]) => ipcRenderer.invoke(channel, ...args),

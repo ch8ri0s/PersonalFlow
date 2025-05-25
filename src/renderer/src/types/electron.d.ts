@@ -157,6 +157,97 @@ interface LinkedInAPI {
   }>;
   'linkedin:scrapeProfile': (query: string) => Promise<any>;
   'linkedin:scrapeProfileEnhanced': (params: { query: string; options: any }) => Promise<any>;
+  'linkedin:start-debug-session': (query: string, options?: {
+    visible?: boolean;
+    autoSelection?: boolean;
+    confidenceThreshold?: number;
+  }) => Promise<{
+    success: boolean;
+    sessionId?: string;
+    message?: string;
+    error?: string;
+  }>;
+  'linkedin:get-debug-session-info': (sessionId: string) => Promise<{
+    success: boolean;
+    sessionInfo?: {
+      sessionId: string;
+      query: string;
+      currentStep: string;
+      isPaused: boolean;
+      navigationHistory: Array<{
+        url: string;
+        title: string;
+        timestamp: number;
+        action: string;
+        timing: {
+          loadTime: number;
+          domContentLoaded: number;
+          networkIdle: number;
+        };
+      }>;
+      searchFindings: Array<{
+        searchUrl: string;
+        totalResults: number;
+        candidatesExtracted: number;
+        searchFilters: string[];
+        searchTiming: {
+          searchTime: number;
+          extractionTime: number;
+          scoringTime: number;
+        };
+        allCandidates: Array<{
+          profileUrl: string;
+          name: string;
+          headline?: string;
+          company?: string;
+          location?: string;
+          confidenceScore: number;
+          matchReason: string;
+          extractionDetails?: {
+            searchResultIndex: number;
+            nameMatchType: 'exact' | 'partial' | 'fuzzy';
+            companyMatch: boolean;
+            locationMatch: boolean;
+            headlineKeywords: string[];
+          };
+        }>;
+        rejectedCandidates: Array<{
+          candidate: any;
+          rejectionReason: string;
+        }>;
+      }>;
+      profileCandidates: any[];
+      screenshotCount: number;
+      startTime: number;
+      elapsed: number;
+    };
+    error?: string;
+  }>;
+  'linkedin:debug-enhanced-search': (sessionId: string, query: string, options?: {
+    confidenceThreshold?: number;
+    maxCandidates?: number;
+    autoSelect?: boolean;
+  }) => Promise<{
+    success: boolean;
+    selectedProfile?: any;
+    findings?: any;
+    navigationSteps?: number;
+    screenshots?: number;
+    error?: string;
+  }>;
+  'linkedin:get-active-debug-sessions': () => Promise<{
+    success: boolean;
+    sessions?: string[];
+    error?: string;
+  }>;
+  'linkedin:end-debug-session': (sessionId: string) => Promise<{
+    success: boolean;
+    summary?: any;
+    error?: string;
+  }>;
+  'linkedin:debug-selection-response': (selectedCandidate: any) => Promise<{
+    success: boolean;
+  }>;
 }
 
 // Add generic invoke method for LinkedIn integration and other direct IPC calls

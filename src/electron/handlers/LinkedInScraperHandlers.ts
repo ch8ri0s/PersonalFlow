@@ -1,6 +1,8 @@
 // src/electron/handlers/linkedInScraperHandlers.ts
-import { IpcMain } from 'electron';
+import { ipcMain } from 'electron';
+import { BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
+import { getServices } from '../serviceManager';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
 import { LinkedIn2FAHelper } from '../../utils/linkedIn2FAHelper';
@@ -8,7 +10,10 @@ import { LinkedIn2FAHelper } from '../../utils/linkedIn2FAHelper';
 /**
  * Register LinkedIn scraper IPC handlers with enhanced 2FA support
  */
-export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Services): string[] {
+export function registerLinkedInScraperHandlers(
+  ipcMain: typeof import('electron').ipcMain,
+  services: Services
+): string[] {
   if (!services.linkedInScraperService) {
     throw new Error('LinkedIn scraper service not initialized');
   }
@@ -754,5 +759,176 @@ export function registerLinkedInScraperHandlers(ipcMain: IpcMain, services: Serv
     }
   });
   
+  // Enhanced debug handlers for detailed LinkedIn scraping insights
+  ipcMain.handle('linkedin:start-debug-session', async (_, query: string, options: any = {}) => {
+    try {
+      const services = getServices();
+      if (!services.linkedInScraperService) {
+        throw new Error('LinkedIn scraper service not initialized');
+      }
+
+      // Import the debug service
+      const { LinkedInScrapingDebugService } = await import('../../services/LinkedInScrapingDebugService');
+      const debugService = new LinkedInScrapingDebugService();
+
+      // Set up manual selection callback to communicate with frontend
+      const manualSelectionCallback = async (candidates: any[]) => {
+        return new Promise((resolve) => {
+          // Send candidates to frontend for selection
+          const windows = BrowserWindow.getAllWindows();
+          if (windows.length > 0) {
+            windows[0].webContents.send('linkedin:debug-manual-selection', candidates);
+            
+            // Listen for selection response
+            const handler = (_: any, selectedCandidate: any) => {
+              ipcMain.off('linkedin:debug-selection-response', handler);
+              resolve(selectedCandidate);
+            };
+            ipcMain.once('linkedin:debug-selection-response', handler);
+          } else {
+            resolve(candidates[0] || null);
+          }
+        });
+      };
+
+      const debugOptions = {
+        visible: true,
+        autoSelection: false,
+        confidenceThreshold: 0.8,
+        manualSelectionCallback,
+        ...options
+      };
+
+      const { sessionId, controls } = await debugService.startDebugSession(query, debugOptions);
+      
+      logger.info(`LinkedIn debug session started: ${sessionId}`);
+      
+      return {
+        success: true,
+        sessionId,
+        message: 'Debug session started successfully'
+      };
+
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to start LinkedIn debug session:', { 
+        message: err.message, 
+        stack: err.stack 
+      });
+      
+      return {
+        success: false,
+        error: err.message
+      };
+    }
+  });
+
+  // Get debug session info and navigation history
+  ipcMain.handle('linkedin:get-debug-session-info', async (_, sessionId: string) => {
+    try {
+      const { LinkedInScrapingDebugService } = await import('../../services/LinkedInScrapingDebugService');
+      const debugService = new LinkedInScrapingDebugService();
+      
+      const sessionInfo = debugService.getSessionInfo(sessionId);
+      if (!sessionInfo) {
+        return { success: false, error: 'Debug session not found' };
+      }
+
+      return {
+        success: true,
+        sessionInfo: {
+          sessionId: sessionInfo.sessionId,
+          query: sessionInfo.query,
+          currentStep: sessionInfo.currentStep,
+          isPaused: sessionInfo.isPaused,
+          navigationHistory: sessionInfo.navigationHistory,
+          searchFindings: sessionInfo.searchFindings,
+          profileCandidates: sessionInfo.profileCandidates,
+          screenshotCount: sessionInfo.screenshots.length,
+          startTime: sessionInfo.startTime,
+          elapsed: Date.now() - sessionInfo.startTime
+        }
+      };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get debug session info:', { message: err.message });
+      return { success: false, error: err.message };
+    }
+  });
+
+  // Enhanced search with detailed findings
+  ipcMain.handle('linkedin:debug-enhanced-search', async (_, sessionId: string, query: string, options: any = {}) => {
+    try {
+      const { LinkedInScrapingDebugService } = await import('../../services/LinkedInScrapingDebugService');
+      const debugService = new LinkedInScrapingDebugService();
+      
+      const selectedProfile = await debugService.searchProfilesWithManualSelection(sessionId, query, {
+        confidenceThreshold: options.confidenceThreshold || 0.8,
+        maxCandidates: options.maxCandidates || 10,
+        autoSelect: options.autoSelect || false
+      });
+
+      const sessionInfo = debugService.getSessionInfo(sessionId);
+      const latestFindings = sessionInfo?.searchFindings[sessionInfo.searchFindings.length - 1];
+
+      return {
+        success: true,
+        selectedProfile,
+        findings: latestFindings,
+        navigationSteps: sessionInfo?.navigationHistory.length || 0,
+        screenshots: sessionInfo?.screenshots.length || 0
+      };
+
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to perform enhanced debug search:', { message: err.message });
+      return { success: false, error: err.message };
+    }
+  });
+
+  // Get all active debug sessions
+  ipcMain.handle('linkedin:get-active-debug-sessions', async () => {
+    try {
+      const { LinkedInScrapingDebugService } = await import('../../services/LinkedInScrapingDebugService');
+      const debugService = new LinkedInScrapingDebugService();
+      
+      const activeSessions = debugService.getActiveSessions();
+      
+      return {
+        success: true,
+        sessions: activeSessions
+      };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get active debug sessions:', { message: err.message });
+      return { success: false, error: err.message };
+    }
+  });
+
+  // End debug session
+  ipcMain.handle('linkedin:end-debug-session', async (_, sessionId: string) => {
+    try {
+      const { LinkedInScrapingDebugService } = await import('../../services/LinkedInScrapingDebugService');
+      const debugService = new LinkedInScrapingDebugService();
+      
+      const summary = await debugService.endDebugSession(sessionId);
+      
+      return {
+        success: true,
+        summary
+      };
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to end debug session:', { message: err.message });
+      return { success: false, error: err.message };
+    }
+  });
+
+  // Manual selection response handler
+  ipcMain.handle('linkedin:debug-selection-response', async (_, selectedCandidate: any) => {
+    // This is handled by the promise in start-debug-session
+    return { success: true };
+  });
+
   return registeredEvents;
 }

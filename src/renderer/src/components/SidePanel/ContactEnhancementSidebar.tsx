@@ -12,9 +12,72 @@ import {
   Network,
   RefreshCw,
   CheckCircle,
-  XCircle
+  XCircle,
+  Bug,
+  Eye,
+  Activity
 } from 'lucide-react';
 import './ContactEnhancementSidebar.css';
+
+// Enhanced debug interfaces
+interface NavigationStep {
+  url: string;
+  title: string;
+  timestamp: number;
+  action: string;
+  timing: {
+    loadTime: number;
+    domContentLoaded: number;
+    networkIdle: number;
+  };
+}
+
+interface ProfileCandidate {
+  profileUrl: string;
+  name: string;
+  headline?: string;
+  company?: string;
+  location?: string;
+  confidenceScore: number;
+  matchReason: string;
+  extractionDetails?: {
+    searchResultIndex: number;
+    nameMatchType: 'exact' | 'partial' | 'fuzzy';
+    companyMatch: boolean;
+    locationMatch: boolean;
+    headlineKeywords: string[];
+  };
+}
+
+interface SearchFindings {
+  searchUrl: string;
+  totalResults: number;
+  candidatesExtracted: number;
+  searchFilters: string[];
+  searchTiming: {
+    searchTime: number;
+    extractionTime: number;
+    scoringTime: number;
+  };
+  allCandidates: ProfileCandidate[];
+  rejectedCandidates: Array<{
+    candidate: ProfileCandidate;
+    rejectionReason: string;
+  }>;
+}
+
+interface DebugSessionInfo {
+  sessionId: string;
+  query: string;
+  currentStep: string;
+  isPaused: boolean;
+  navigationHistory: NavigationStep[];
+  searchFindings: SearchFindings[];
+  profileCandidates: ProfileCandidate[];
+  screenshotCount: number;
+  startTime: number;
+  elapsed: number;
+}
 
 interface EnhancementResult {
   field: string;
@@ -60,6 +123,15 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
   const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>({});
   const [rejectedFields, setRejectedFields] = useState<Record<string, boolean>>({});
   
+  // Enhanced debug state
+  const [debugMode, setDebugMode] = useState(false);
+  const [activeDebugSession, setActiveDebugSession] = useState<string | null>(null);
+  const [debugSessionInfo, setDebugSessionInfo] = useState<DebugSessionInfo | null>(null);
+  const [debugRefreshInterval, setDebugRefreshInterval] = useState<NodeJS.Timeout | null>(null);
+  const [showNavigationDetails, setShowNavigationDetails] = useState(true);
+  const [showCandidateDetails, setShowCandidateDetails] = useState(true);
+  const [showRejectedCandidates, setShowRejectedCandidates] = useState(false);
+  
   // Enhancement process steps
   const [steps] = useState([
     { id: 'initialize', label: 'Initializing', completed: !loading },
@@ -67,6 +139,119 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     { id: 'analyze', label: 'Analyzing data', completed: !loading },
     { id: 'complete', label: 'Completed', completed: !loading }
   ]);
+
+  // Debug helper functions
+  const formatTiming = (ms: number): string => {
+    if (ms < 1000) return `${ms}ms`;
+    return `${(ms / 1000).toFixed(1)}s`;
+  };
+
+  const formatConfidence = (score: number): string => {
+    return `${(score * 100).toFixed(1)}%`;
+  };
+
+  // Start enhanced debug session
+  const startDebugSession = async () => {
+    if (!contact?.first_name && !contact?.last_name) {
+      console.error('No contact name available for debug session');
+      return;
+    }
+
+    const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+
+    try {
+      const result = await (window as any).electron.invoke('linkedin:start-debug-session', contactName, {
+        visible: true,
+        autoSelection: false,
+        confidenceThreshold: 0.8
+      });
+
+      if (result.success && result.sessionId) {
+        setActiveDebugSession(result.sessionId);
+        setDebugMode(true);
+        
+        // Start periodic refresh of debug info
+        const interval = setInterval(async () => {
+          await refreshDebugInfo(result.sessionId);
+        }, 2000);
+        setDebugRefreshInterval(interval);
+        
+        // Immediately get initial info
+        await refreshDebugInfo(result.sessionId);
+      } else {
+        console.error('Failed to start debug session:', result.error);
+      }
+    } catch (error) {
+      console.error('Error starting debug session:', error);
+    }
+  };
+
+  // Refresh debug session info
+  const refreshDebugInfo = async (sessionId: string) => {
+    try {
+      const result = await (window as any).electron.invoke('linkedin:get-debug-session-info', sessionId);
+      if (result.success && result.sessionInfo) {
+        setDebugSessionInfo(result.sessionInfo);
+      }
+    } catch (error) {
+      console.error('Error refreshing debug info:', error);
+    }
+  };
+
+  // End debug session
+  const endDebugSession = async () => {
+    if (!activeDebugSession) return;
+
+    try {
+      await (window as any).electron.invoke('linkedin:end-debug-session', activeDebugSession);
+      setActiveDebugSession(null);
+      setDebugSessionInfo(null);
+      setDebugMode(false);
+      
+      if (debugRefreshInterval) {
+        clearInterval(debugRefreshInterval);
+        setDebugRefreshInterval(null);
+      }
+    } catch (error) {
+      console.error('Error ending debug session:', error);
+    }
+  };
+
+  // Perform enhanced search
+  const performEnhancedSearch = async () => {
+    if (!activeDebugSession || !contact) return;
+
+    const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+
+    try {
+      const result = await (window as any).electron.invoke('linkedin:debug-enhanced-search', 
+        activeDebugSession, 
+        contactName, 
+        {
+          confidenceThreshold: 0.8,
+          maxCandidates: 10,
+          autoSelect: false
+        }
+      );
+
+      if (result.success) {
+        await refreshDebugInfo(activeDebugSession);
+      } else {
+        console.error('Enhanced search failed:', result.error);
+      }
+    } catch (error) {
+      console.error('Error performing enhanced search:', error);
+    }
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (debugRefreshInterval) {
+        clearInterval(debugRefreshInterval);
+      }
+    };
+  }, [debugRefreshInterval]);
 
   // Reset field state when opening
   useEffect(() => {

@@ -437,32 +437,55 @@ export function registerLinkedInScraperHandlers(
     }
   });
   
-  // Scrape a LinkedIn profile with debug support
-  ipcMain.handle('linkedin:scrapeProfile', async (_, profileUrl, options = {}) => {
+  // Enhanced LinkedIn profile scraping with comprehensive debug support
+  ipcMain.handle('linkedin:scrape-profile', async (event, query: string, options: { debugMode?: boolean } = {}) => {
     try {
-      logger.info(`Scraping LinkedIn profile: ${profileUrl}`);
-      
-      // Support debug mode
-      const profile = await services.linkedInScraperService!.scrapeProfile(profileUrl);
-      
-      if (!profile) {
-        return {
-          success: false,
-          message: 'Failed to scrape profile'
-        };
+      const services = getServices();
+      if (!services.linkedInScraperService) {
+        throw new Error('LinkedIn scraper service not initialized');
       }
+
+      const debugMode = options.debugMode || false;
+      
+      // Progress callback for real-time updates
+      const progressCallback = (progress: any) => {
+        event.sender.send('linkedin:scrape-progress', progress);
+      };
+
+      logger.info(`${debugMode ? 'Enhanced LinkedIn scraping with debug' : 'LinkedIn scraping'}: ${query}`);
+      
+      // Use the enhanced scraping method with debug capabilities
+      const result = await services.linkedInScraperService.scrapeProfile(
+        query, 
+        debugMode, 
+        progressCallback
+      );
+
+      logger.info('LinkedIn profile scraping completed successfully');
       
       return {
         success: true,
-        data: profile
+        data: result
       };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error scraping LinkedIn profile:', { error: errorMessage });
+      const err = error as Error;
+      logger.error('LinkedIn profile scraping failed:', { 
+        message: err.message, 
+        stack: err.stack,
+        query 
+      });
+      
+      // Send error progress update
+      event.sender.send('linkedin:scrape-progress', {
+        currentStep: 'error',
+        message: `Error: ${err.message}`,
+        error: err.message
+      });
+      
       return {
         success: false,
-        message: errorMessage
-      } as ServiceResult<any>;
+        error: err.message
+      };
     }
   });
 

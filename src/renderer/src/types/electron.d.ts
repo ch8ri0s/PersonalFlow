@@ -248,6 +248,29 @@ interface LinkedInAPI {
   'linkedin:debug-selection-response': (selectedCandidate: any) => Promise<{
     success: boolean;
   }>;
+  'linkedin:check-credentials': () => Promise<{
+    hasCredentials: boolean;
+    accessible: boolean;
+    lastValidated: string | null;
+    email?: string;
+  }>;
+  'linkedin:save-credentials': (credentials: { 
+    email: string; 
+    password: string; 
+    lastValidated?: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  'linkedin:clear-credentials': () => Promise<{ success: boolean }>;
+  'linkedin:scrape-profile': (query: string, options?: { debugMode?: boolean }) => Promise<{
+    success: boolean;
+    data?: any;
+    error?: string;
+  }>;
+  'linkedin:validate-on-startup': () => Promise<{
+    hasCredentials: boolean;
+    accessible: boolean;
+    lastValidated: string | null;
+    email?: string;
+  }>;
 }
 
 // Add generic invoke method for LinkedIn integration and other direct IPC calls

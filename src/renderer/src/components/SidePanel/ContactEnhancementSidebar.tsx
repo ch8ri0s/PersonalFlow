@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SidePanel } from './SidePanel';
-import type { Contact, Relationship } from '../../../types/database';
+import type { Contact, Relationship, EnhancementResult } from '../../../../types/database';
 import {
   Check,
   X,
@@ -18,73 +18,6 @@ import {
   Activity
 } from 'lucide-react';
 import './ContactEnhancementSidebar.css';
-
-// Enhanced debug interfaces
-interface NavigationStep {
-  url: string;
-  title: string;
-  timestamp: number;
-  action: string;
-  timing: {
-    loadTime: number;
-    domContentLoaded: number;
-    networkIdle: number;
-  };
-}
-
-interface ProfileCandidate {
-  profileUrl: string;
-  name: string;
-  headline?: string;
-  company?: string;
-  location?: string;
-  confidenceScore: number;
-  matchReason: string;
-  extractionDetails?: {
-    searchResultIndex: number;
-    nameMatchType: 'exact' | 'partial' | 'fuzzy';
-    companyMatch: boolean;
-    locationMatch: boolean;
-    headlineKeywords: string[];
-  };
-}
-
-interface SearchFindings {
-  searchUrl: string;
-  totalResults: number;
-  candidatesExtracted: number;
-  searchFilters: string[];
-  searchTiming: {
-    searchTime: number;
-    extractionTime: number;
-    scoringTime: number;
-  };
-  allCandidates: ProfileCandidate[];
-  rejectedCandidates: Array<{
-    candidate: ProfileCandidate;
-    rejectionReason: string;
-  }>;
-}
-
-interface DebugSessionInfo {
-  sessionId: string;
-  query: string;
-  currentStep: string;
-  isPaused: boolean;
-  navigationHistory: NavigationStep[];
-  searchFindings: SearchFindings[];
-  profileCandidates: ProfileCandidate[];
-  screenshotCount: number;
-  startTime: number;
-  elapsed: number;
-}
-
-interface EnhancementResult {
-  field: string;
-  oldValue: string | null;
-  newValue: string | null;
-  confidence: number;
-}
 
 interface ContactEnhancementSidebarProps {
   open: boolean;
@@ -119,18 +52,15 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
   onSaveRelationship,
   onIgnoreRelationship
 }) => {
-  const [activeTab, setActiveTab] = useState<'suggested' | 'relationships'>('suggested');
+  const [activeTab, setActiveTab] = useState<'suggested' | 'relationships' | 'debug'>('suggested');
   const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>({});
   const [rejectedFields, setRejectedFields] = useState<Record<string, boolean>>({});
   
-  // Enhanced debug state
-  const [debugMode, setDebugMode] = useState(false);
-  const [activeDebugSession, setActiveDebugSession] = useState<string | null>(null);
-  const [debugSessionInfo, setDebugSessionInfo] = useState<DebugSessionInfo | null>(null);
-  const [debugRefreshInterval, setDebugRefreshInterval] = useState<NodeJS.Timeout | null>(null);
-  const [showNavigationDetails, setShowNavigationDetails] = useState(true);
-  const [showCandidateDetails, setShowCandidateDetails] = useState(true);
-  const [showRejectedCandidates, setShowRejectedCandidates] = useState(false);
+  // Simplified debug state
+  const [debugRunning, setDebugRunning] = useState(false);
+  const [debugStatus, setDebugStatus] = useState<string>('');
+  const [debugResults, setDebugResults] = useState<any>(null);
+  const [debugLog, setDebugLog] = useState<string[]>([]);
   
   // Enhancement process steps
   const [steps] = useState([
@@ -140,124 +70,68 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     { id: 'complete', label: 'Completed', completed: !loading }
   ]);
 
-  // Debug helper functions
-  const formatTiming = (ms: number): string => {
-    if (ms < 1000) return `${ms}ms`;
-    return `${(ms / 1000).toFixed(1)}s`;
-  };
-
-  const formatConfidence = (score: number): string => {
-    return `${(score * 100).toFixed(1)}%`;
-  };
-
-  // Start enhanced debug session
-  const startDebugSession = async () => {
-    if (!contact?.first_name && !contact?.last_name) {
-      console.error('No contact name available for debug session');
+  // Start LinkedIn debug session - simplified and working
+  const startLinkedInDebug = async () => {
+    if (!contact?.firstName && !contact?.lastName) {
+      console.warn('No contact name available for LinkedIn debug');
       return;
     }
-
-    const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
-
+    
+    const contactName = `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
+    
     try {
-      const result = await (window as any).electron.invoke('linkedin:start-debug-session', contactName, {
-        visible: true,
-        autoSelection: false,
-        confidenceThreshold: 0.8
+      setDebugRunning(true);
+      setDebugStatus('Starting LinkedIn debug session...');
+      setDebugResults(null);
+      setDebugLog([]);
+      
+      // Add to debug log
+      const addToLog = (message: string) => {
+        const timestamp = new Date().toLocaleTimeString();
+        setDebugLog(prev => [...prev, `${timestamp}: ${message}`]);
+      };
+
+      addToLog(`🔍 Starting LinkedIn debug for: ${contactName}`);
+      addToLog('📂 Opening visible browser window...');
+      setDebugStatus('Opening browser window...');
+      
+      console.log('🔍 Starting LinkedIn debug for:', contactName);
+      
+      // Use the correct window.api.invoke method
+      const result = await window.api.invoke('linkedin:scrape-profile', contactName, { 
+        debugMode: true 
       });
 
-      if (result.success && result.sessionId) {
-        setActiveDebugSession(result.sessionId);
-        setDebugMode(true);
-        
-        // Start periodic refresh of debug info
-        const interval = setInterval(async () => {
-          await refreshDebugInfo(result.sessionId);
-        }, 2000);
-        setDebugRefreshInterval(interval);
-        
-        // Immediately get initial info
-        await refreshDebugInfo(result.sessionId);
-      } else {
-        console.error('Failed to start debug session:', result.error);
-      }
-    } catch (error) {
-      console.error('Error starting debug session:', error);
-    }
-  };
-
-  // Refresh debug session info
-  const refreshDebugInfo = async (sessionId: string) => {
-    try {
-      const result = await (window as any).electron.invoke('linkedin:get-debug-session-info', sessionId);
-      if (result.success && result.sessionInfo) {
-        setDebugSessionInfo(result.sessionInfo);
-      }
-    } catch (error) {
-      console.error('Error refreshing debug info:', error);
-    }
-  };
-
-  // End debug session
-  const endDebugSession = async () => {
-    if (!activeDebugSession) return;
-
-    try {
-      await (window as any).electron.invoke('linkedin:end-debug-session', activeDebugSession);
-      setActiveDebugSession(null);
-      setDebugSessionInfo(null);
-      setDebugMode(false);
-      
-      if (debugRefreshInterval) {
-        clearInterval(debugRefreshInterval);
-        setDebugRefreshInterval(null);
-      }
-    } catch (error) {
-      console.error('Error ending debug session:', error);
-    }
-  };
-
-  // Perform enhanced search
-  const performEnhancedSearch = async () => {
-    if (!activeDebugSession || !contact) return;
-
-    const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
-
-    try {
-      const result = await (window as any).electron.invoke('linkedin:debug-enhanced-search', 
-        activeDebugSession, 
-        contactName, 
-        {
-          confidenceThreshold: 0.8,
-          maxCandidates: 10,
-          autoSelect: false
-        }
-      );
-
       if (result.success) {
-        await refreshDebugInfo(activeDebugSession);
+        addToLog('✅ LinkedIn debug completed successfully');
+        setDebugResults(result.data);
+        setDebugStatus('Debug session completed successfully');
+        console.log('✅ LinkedIn debug completed:', result.data);
       } else {
-        console.error('Enhanced search failed:', result.error);
+        addToLog(`❌ LinkedIn debug failed: ${result.error}`);
+        setDebugResults({ error: result.error });
+        setDebugStatus(`Debug failed: ${result.error}`);
+        console.error('❌ LinkedIn debug failed:', result.error);
       }
     } catch (error) {
-      console.error('Error performing enhanced search:', error);
+      const errorMessage = String(error);
+      console.error('💥 LinkedIn debug error:', error);
+      setDebugResults({ error: errorMessage });
+      setDebugStatus(`Debug error: ${errorMessage}`);
+      setDebugLog(prev => [...prev, `❌ Error: ${errorMessage}`]);
+    } finally {
+      setDebugRunning(false);
     }
   };
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (debugRefreshInterval) {
-        clearInterval(debugRefreshInterval);
-      }
-    };
-  }, [debugRefreshInterval]);
 
   // Reset field state when opening
   useEffect(() => {
     if (open) {
       setAcceptedFields({});
       setRejectedFields({});
+      setDebugResults(null);
+      setDebugLog([]);
+      setDebugStatus('');
     }
   }, [open]);
 
@@ -269,7 +143,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
       delete copy[field];
       return copy;
     });
-    onFieldAccept && onFieldAccept(field, value);
+    if (onFieldAccept) onFieldAccept(field, value);
   };
 
   // Handle field reject
@@ -280,7 +154,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
       delete copy[field];
       return copy;
     });
-    onFieldReject && onFieldReject(field);
+    if (onFieldReject) onFieldReject(field);
   };
 
   // Accept all changes
@@ -304,8 +178,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     const merged = { ...contact };
     changedFields.forEach((field) => {
       if (newAccepted[field] || acceptedFields[field]) {
-        // @ts-ignore - Using dynamic field
-        merged[field] = enrichedContact[field];
+        (merged as any)[field] = (enrichedContact as any)[field];
       }
     });
     
@@ -366,6 +239,134 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     );
   };
 
+  // Render debug tab - simplified and working
+  const renderDebugTab = () => {
+    if (!contact) return null;
+
+    return (
+      <div className="debug-panel">
+        <div className="debug-header">
+          <h3>🔍 LinkedIn Debug Mode</h3>
+          <p>Watch the LinkedIn scraping process in real-time with visible browser</p>
+        </div>
+        
+        <div className="debug-actions">
+          <button 
+            className="debug-button"
+            onClick={startLinkedInDebug}
+            disabled={debugRunning}
+            style={{
+              background: debugRunning ? '#ccc' : '#0073b1',
+              color: 'white',
+              padding: '12px 20px',
+              border: 'none',
+              borderRadius: '6px',
+              cursor: debugRunning ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '14px',
+              fontWeight: '500',
+              width: '100%',
+              justifyContent: 'center'
+            }}
+          >
+            {debugRunning ? (
+              <>
+                <RefreshCw size={16} className="spinning" />
+                <span>Running Debug Session...</span>
+              </>
+            ) : (
+              <>
+                <Bug size={16} />
+                <span>Start LinkedIn Debug for &quot;{contact.firstName} {contact.lastName}&quot;</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {debugStatus && (
+          <div 
+            className="debug-status" 
+            style={{ 
+              marginTop: '15px', 
+              padding: '10px', 
+              background: debugRunning ? '#fff3cd' : '#d4edda', 
+              border: `1px solid ${debugRunning ? '#ffeaa7' : '#c3e6cb'}`,
+              borderRadius: '6px',
+              fontSize: '14px',
+              color: debugRunning ? '#856404' : '#155724'
+            }}
+          >
+            <strong>Status:</strong> {debugStatus}
+          </div>
+        )}
+
+        {debugLog.length > 0 && (
+          <div className="debug-log" style={{ marginTop: '15px' }}>
+            <h4>Debug Log:</h4>
+            <div 
+              style={{ 
+                background: '#f8f9fa', 
+                border: '1px solid #e9ecef',
+                borderRadius: '6px', 
+                padding: '10px', 
+                maxHeight: '200px', 
+                overflowY: 'auto',
+                fontFamily: 'monospace',
+                fontSize: '12px'
+              }}
+            >
+              {debugLog.map((entry, index) => (
+                <div key={index} style={{ marginBottom: '4px' }}>
+                  {entry}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {debugResults && (
+          <div className="debug-results" style={{ marginTop: '20px' }}>
+            <h4>Debug Results:</h4>
+            <div 
+              style={{ 
+                background: debugResults.error ? '#f8d7da' : '#d4edda',
+                border: `1px solid ${debugResults.error ? '#f5c6cb' : '#c3e6cb'}`,
+                borderRadius: '6px', 
+                padding: '15px'
+              }}
+            >
+              {debugResults.error ? (
+                <div style={{ color: '#721c24', fontSize: '14px' }}>
+                  <strong>Error:</strong> {debugResults.error}
+                </div>
+              ) : (
+                <div style={{ color: '#155724', fontSize: '12px', fontFamily: 'monospace' }}>
+                  <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                    {JSON.stringify(debugResults, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="debug-info" style={{ marginTop: '20px', padding: '15px', background: '#e8f4f8', borderRadius: '6px' }}>
+          <h4>Debug Features:</h4>
+          <ul style={{ marginLeft: '20px', fontSize: '14px', lineHeight: '1.6' }}>
+            <li><strong>Visible Browser:</strong> Watch the browser navigate LinkedIn in real-time</li>
+            <li><strong>Search Process:</strong> See how profiles are found and filtered</li>
+            <li><strong>Navigation Tracking:</strong> Monitor each page load and action</li>
+            <li><strong>Profile Extraction:</strong> View how profile data is extracted</li>
+            <li><strong>Confidence Scoring:</strong> See how matches are scored</li>
+            <li><strong>Detailed Logging:</strong> Get comprehensive debug information</li>
+          </ul>
+        </div>
+      </div>
+    );
+  };
+
   // Render suggested updates tab
   const renderSuggestedUpdates = () => {
     if (enhancementResults.length === 0) {
@@ -375,7 +376,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
             <AlertCircle size={32} />
           </div>
           <h3>No Updates Suggested</h3>
-          <p>We didn't find any additional information to enhance this contact.</p>
+          <p>We didn&apos;t find any additional information to enhance this contact.</p>
         </div>
       );
     }
@@ -457,7 +458,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
             <Network size={32} />
           </div>
           <h3>No Relationships Found</h3>
-          <p>We didn't discover any professional relationships for this contact.</p>
+          <p>We didn&apos;t discover any professional relationships for this contact.</p>
         </div>
       );
     }
@@ -471,11 +472,11 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
             </div>
             <div className="relationship-details">
               <div className="relationship-name">{relationship.person.name}</div>
-              {relationship.company && (
-                <div className="relationship-company">{relationship.company}</div>
+              {(relationship as any).company && (
+                <div className="relationship-company">{(relationship as any).company}</div>
               )}
-              {relationship.relationship && (
-                <div className="relationship-type">{relationship.relationship}</div>
+              {(relationship as any).relationship && (
+                <div className="relationship-type">{(relationship as any).relationship}</div>
               )}
               {renderConfidence(relationship.confidence)}
             </div>
@@ -544,10 +545,19 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
                 <span className="tab-badge">{relationships.length}</span>
               )}
             </button>
+            <button
+              className={`enhancement-tab ${activeTab === 'debug' ? 'active' : ''}`}
+              onClick={() => setActiveTab('debug')}
+            >
+              <Bug size={16} />
+              <span>Debug</span>
+            </button>
           </div>
           
           <div className="enhancement-content">
-            {activeTab === 'suggested' ? renderSuggestedUpdates() : renderRelationships()}
+            {activeTab === 'suggested' && renderSuggestedUpdates()}
+            {activeTab === 'relationships' && renderRelationships()}
+            {activeTab === 'debug' && renderDebugTab()}
           </div>
           
           {activeTab === 'suggested' && (

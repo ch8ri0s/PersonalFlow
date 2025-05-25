@@ -612,69 +612,553 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
   }
   
   /**
-   * Scrape a LinkedIn profile
+   * Scrape a LinkedIn profile by name with enhanced debug capabilities
    */
-  async scrapeProfile(profileUrl: string): Promise<Record<string, any>> {
+  async scrapeProfile(
+    query: string, 
+    debugMode: boolean = false,
+    debugCallback?: (debugInfo: any) => void
+  ): Promise<Record<string, any>> {
+    if (!this._initialized) {
+      await this.initialize();
+    }
+
+    // Initialize debug state
+    const debugInfo = {
+      sessionId: `debug_${Date.now()}`,
+      query,
+      navigationHistory: [] as any[],
+      searchFindings: [] as any[],
+      currentStep: 'initialize',
+      screenshot: null,
+      timing: { start: Date.now() }
+    };
+
+    const reportDebug = (update: any) => {
+      Object.assign(debugInfo, update);
+      if (debugCallback) debugCallback(debugInfo);
+    };
+
     try {
+      reportDebug({ currentStep: 'login', message: 'Checking LinkedIn login status...' });
+      
       if (!this.isLoggedIn) {
-        await this.login();
-      }
-
-      // First search for the profile URL if a query was provided
-      if (!profileUrl.includes('linkedin.com')) {
-        profileUrl = await this.searchProfile(profileUrl);
-        if (!profileUrl) {
-          return {};
+        const loginResult = await this.login();
+        if (!loginResult) {
+          throw new Error('Failed to login to LinkedIn');
         }
+        reportDebug({ currentStep: 'login', message: 'Successfully logged in to LinkedIn' });
       }
 
-      // Then scrape the profile
-      const profile = await this.scrapeProfileByUrl(profileUrl);
-      return profile || {};
+      reportDebug({ currentStep: 'search', message: `Starting profile search for: ${query}` });
+      
+      // Enhanced profile search with debug info
+      const profileUrl = await this.searchProfileWithDebug(query, debugMode, reportDebug);
+      if (!profileUrl) {
+        throw new Error(`No LinkedIn profile found for: ${query}`);
+      }
+
+      reportDebug({ 
+        currentStep: 'scrape', 
+        message: `Found profile: ${profileUrl}`,
+        profileUrl 
+      });
+
+      // Enhanced profile scraping with debug info
+      const profile = await this.scrapeProfileByUrlWithDebug(profileUrl, debugMode, reportDebug);
+      if (!profile) {
+        throw new Error('Failed to scrape profile data');
+      }
+
+      reportDebug({ 
+        currentStep: 'complete', 
+        message: 'Profile scraping completed successfully',
+        timing: { total: Date.now() - debugInfo.timing.start }
+      });
+
+      return profile;
     } catch (error) {
       this.logError('Error scraping LinkedIn profile:', error);
-      return {};
+      reportDebug({ 
+        currentStep: 'error', 
+        message: `Error: ${error}`,
+        error: String(error)
+      });
+      throw error;
     }
   }
   
   /**
-   * Search for a LinkedIn profile by name or other search terms
+   * Search for a LinkedIn profile by name with enhanced debug capabilities
    */
-  private async searchProfile(query: string): Promise<string> {
-    if (!this.browser) {
-      this.browser = new BrowserWindow({
-        width: 1200,
-        height: 800,
-        show: false,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true,
-          partition: 'persist:linkedin'
-        }
-      });
+  private async searchProfileWithDebug(
+    query: string, 
+    debugMode: boolean, 
+    debugCallback: (info: any) => void
+  ): Promise<string> {
+    if (this.browser) {
+      this.browser.close();
+      this.browser = null;
+    }
+
+    // Create browser with debug capabilities
+    this.browser = new BrowserWindow({
+      width: 1400,
+      height: 1000,
+      show: debugMode, // Show browser when in debug mode
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        partition: 'persist:linkedin'
+      },
+      title: debugMode ? `LinkedIn Debug: Searching for "${query}"` : 'LinkedIn Search'
+    });
+
+    this.browser.webContents.setUserAgent(this.userAgent);
+
+    // Add debug toolbar if in debug mode
+    if (debugMode) {
+      await this.setupDebugToolbar(query);
     }
 
     try {
-      // Navigate to LinkedIn search
-      await this.browser.loadURL(`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`);
+      const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`;
+      
+      debugCallback({ 
+        currentStep: 'navigation',
+        message: `Navigating to search: ${searchUrl}`,
+        url: searchUrl 
+      });
+
+      await this.browser.loadURL(searchUrl);
       await new Promise(resolve => setTimeout(resolve, 3000));
 
-      // Get the first profile URL from search results
-      const profileUrl = await this.browser.webContents.executeJavaScript(`
-        const firstResult = document.querySelector('.search-result__info a.search-result__result-link');
-        firstResult ? firstResult.href : '';
+      // Update debug info with current URL
+      const currentUrl = this.browser.webContents.getURL();
+      debugCallback({ 
+        currentStep: 'search_analysis',
+        message: 'Analyzing search results...',
+        url: currentUrl 
+      });
+
+      // Extract all search results with detailed analysis
+      const searchResults = await this.browser.webContents.executeJavaScript(`
+        (() => {
+          const results = [];
+          
+          // Update debug toolbar if available
+          if (window.linkedInDebug) {
+            window.linkedInDebug.updateStatus('Analyzing search results...');
+          }
+          
+          // Multiple selectors for different LinkedIn layouts
+          const searchResultSelectors = [
+            '.search-results-container .entity-result',
+            '.search-results-container .search-result',
+            '.reusable-search__entity-result-list .entity-result',
+            'div[data-entity-urn*="li:fs_profile"]'
+          ];
+          
+          let searchResults = [];
+          for (const selector of searchResultSelectors) {
+            searchResults = document.querySelectorAll(selector);
+            if (searchResults.length > 0) {
+              console.log('[LinkedInDebug] Using selector:', selector, 'found', searchResults.length, 'results');
+              break;
+            }
+          }
+          
+          console.log('[LinkedInDebug] Total search results found:', searchResults.length);
+          
+          searchResults.forEach((result, index) => {
+            try {
+              // Extract profile URL
+              const linkElement = result.querySelector('a[href*="/in/"]');
+              const profileUrl = linkElement ? linkElement.href : '';
+              
+              if (!profileUrl) {
+                console.log('[LinkedInDebug] Skipping result', index, '- no profile URL found');
+                return;
+              }
+              
+              // Extract name
+              const nameSelectors = [
+                '.entity-result__title-text a span[aria-hidden="true"]',
+                '.search-result__title a',
+                '.entity-result__title-line a',
+                'span[dir="ltr"] span[aria-hidden="true"]'
+              ];
+              
+              let name = '';
+              for (const selector of nameSelectors) {
+                const nameElement = result.querySelector(selector);
+                if (nameElement) {
+                  name = nameElement.textContent?.trim() || '';
+                  if (name) break;
+                }
+              }
+              
+              // Extract headline/title
+              const headlineSelectors = [
+                '.entity-result__primary-subtitle',
+                '.entity-result__summary',
+                '.search-result__snippet'
+              ];
+              
+              let headline = '';
+              for (const selector of headlineSelectors) {
+                const headlineElement = result.querySelector(selector);
+                if (headlineElement) {
+                  headline = headlineElement.textContent?.trim() || '';
+                  if (headline) break;
+                }
+              }
+              
+              // Extract company/location info
+              const metaSelectors = [
+                '.entity-result__secondary-subtitle',
+                '.search-result__social-proof'
+              ];
+              
+              let metadata = '';
+              for (const selector of metaSelectors) {
+                const metaElement = result.querySelector(selector);
+                if (metaElement) {
+                  metadata = metaElement.textContent?.trim() || '';
+                  if (metadata) break;
+                }
+              }
+              
+              // Calculate confidence score based on name matching
+              const queryLower = '${query.toLowerCase()}';
+              const nameLower = name.toLowerCase();
+              let confidenceScore = 0;
+              let matchReason = '';
+              
+              if (nameLower === queryLower) {
+                confidenceScore = 100;
+                matchReason = 'Exact name match';
+              } else if (nameLower.includes(queryLower) || queryLower.includes(nameLower)) {
+                confidenceScore = 80;
+                matchReason = 'Partial name match';
+              } else {
+                // Check for fuzzy matching (split names)
+                const queryParts = queryLower.split(' ').filter(p => p.length > 1);
+                const nameParts = nameLower.split(' ').filter(p => p.length > 1);
+                
+                let matches = 0;
+                queryParts.forEach(qPart => {
+                  nameParts.forEach(nPart => {
+                    if (qPart === nPart || qPart.includes(nPart) || nPart.includes(qPart)) {
+                      matches++;
+                    }
+                  });
+                });
+                
+                if (matches > 0) {
+                  confidenceScore = Math.min(60, matches * 25);
+                  matchReason = \`\${matches} name component match(es)\`;
+                } else {
+                  confidenceScore = 10;
+                  matchReason = 'No direct name match';
+                }
+              }
+              
+              const candidate = {
+                profileUrl,
+                name,
+                headline,
+                metadata,
+                confidenceScore,
+                matchReason,
+                searchResultIndex: index + 1
+              };
+              
+              results.push(candidate);
+              console.log('[LinkedInDebug] Found candidate:', name, '- Confidence:', confidenceScore + '%');
+              
+            } catch (err) {
+              console.error('[LinkedInDebug] Error processing search result', index, ':', err);
+            }
+          });
+          
+          // Update debug toolbar with findings
+          if (window.linkedInDebug) {
+            window.linkedInDebug.updateFindings(results.length);
+          }
+          
+          console.log('[LinkedInDebug] Final candidates extracted:', results.length);
+          return results;
+        })();
       `);
 
-      return profileUrl || '';
+      debugCallback({ 
+        currentStep: 'search_results',
+        message: `Found ${searchResults.length} profile candidates`,
+        searchFindings: searchResults
+      });
+
+      // Get the best match (highest confidence)
+      const bestMatch = searchResults
+        .filter(r => r.confidenceScore > 30) // Minimum confidence threshold
+        .sort((a, b) => b.confidenceScore - a.confidenceScore)[0];
+
+      if (!bestMatch) {
+        debugCallback({ 
+          currentStep: 'search_failed',
+          message: 'No suitable profile matches found',
+          searchFindings: searchResults
+        });
+        throw new Error('No suitable LinkedIn profile matches found');
+      }
+
+      debugCallback({ 
+        currentStep: 'search_complete',
+        message: `Selected best match: ${bestMatch.name} (${bestMatch.confidenceScore}% confidence)`,
+        selectedCandidate: bestMatch
+      });
+
+      return bestMatch.profileUrl;
+
     } catch (error) {
       this.logError('Error searching for LinkedIn profile:', error);
-      return '';
+      throw error;
+    }
+  }
+
+  /**
+   * Scrape a LinkedIn profile by URL with enhanced debug capabilities
+   */
+  private async scrapeProfileByUrlWithDebug(
+    profileUrl: string, 
+    debugMode: boolean, 
+    debugCallback: (info: any) => void
+  ): Promise<ScrapedProfile | null> {
+    if (!profileUrl) {
+      return null;
+    }
+    
+    try {
+      debugCallback({ 
+        currentStep: 'profile_load',
+        message: `Loading profile: ${profileUrl}`,
+        profileUrl 
+      });
+
+      await this.browser!.loadURL(profileUrl);
+      await new Promise(resolve => setTimeout(resolve, 3000));
+
+      // Update debug info
+      debugCallback({ 
+        currentStep: 'profile_analysis',
+        message: 'Analyzing profile content...',
+        profileUrl 
+      });
+
+      // Scroll to load all content with debug feedback
+      await this.browser!.webContents.executeJavaScript(`
+        if (window.linkedInDebug) {
+          window.linkedInDebug.updateStatus('Scrolling to load profile content...');
+        }
+        
+        // Human-like scrolling to load content
+        const scrollHeight = document.body.scrollHeight;
+        let currentScroll = 0;
+        
+        while (currentScroll < scrollHeight - window.innerHeight) {
+          const scrollStep = 200 + Math.random() * 300;
+          currentScroll += scrollStep;
+          window.scrollTo(0, currentScroll);
+          await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
+        }
+        
+        // Scroll back to top
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        
+        if (window.linkedInDebug) {
+          window.linkedInDebug.updateStatus('Extracting profile data...');
+        }
+      `);
+
+      // Extract profile data (using existing logic)
+      const profileData = await this.browser!.webContents.executeJavaScript(`
+        // Helper function to get text content safely
+        function getTextContent(selector) {
+          const element = document.querySelector(selector);
+          return element ? element.textContent.trim() : '';
+        }
+        
+        // Extract profile sections
+        const nameElement = document.querySelector('.text-heading-xlarge');
+        const headlineElement = document.querySelector('.text-body-medium');
+        const locationElement = document.querySelector('.text-body-small.inline.t-black--light.break-words');
+        
+        // Extract name parts
+        const fullName = nameElement ? nameElement.textContent.trim() : '';
+        const nameParts = fullName.split(' ');
+        const firstName = nameParts.length > 0 ? nameParts[0] : '';
+        const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+        
+        // Extract company
+        let company = '';
+        const experienceElements = document.querySelectorAll('li.profile-section-card');
+        if (experienceElements.length > 0) {
+          const firstExperience = experienceElements[0];
+          const companyElement = firstExperience.querySelector('span[aria-hidden="true"]');
+          company = companyElement ? companyElement.textContent.trim() : '';
+        }
+        
+        // Extract about text
+        const aboutElement = document.getElementById('about')?.parentElement?.nextElementSibling?.querySelector('.display-flex > .visually-hidden');
+        const about = aboutElement ? aboutElement.textContent.trim() : '';
+        
+        // Extract experiences
+        const experiences = Array.from(document.querySelectorAll('li.profile-section-card')).map(item => {
+          const title = item.querySelector('div.display-flex.align-items-center span.mr1.t-bold span[aria-hidden="true"]')?.textContent.trim() || '';
+          const company = item.querySelector('span.t-14.t-normal span[aria-hidden="true"]')?.textContent.trim() || '';
+          const dateRange = item.querySelector('span.t-14.t-normal.t-black--light span[aria-hidden="true"]')?.textContent.trim() || '';
+          const description = item.querySelector('div.display-flex.align-items-center + .visually-hidden')?.textContent.trim() || '';
+          
+          return { title, company, dateRange, description };
+        });
+        
+        // Extract education
+        const education = Array.from(document.querySelectorAll('section#education-section li')).map(item => {
+          const school = item.querySelector('div.display-flex.align-items-center span.mr1.hoverable-link-text span[aria-hidden="true"]')?.textContent.trim() || '';
+          const degree = item.querySelector('span.t-14.t-normal span[aria-hidden="true"]')?.textContent.trim() || '';
+          const dateRange = item.querySelector('span.t-14.t-normal.t-black--light span[aria-hidden="true"]')?.textContent.trim() || '';
+          
+          return { school, degree, dateRange };
+        });
+        
+        // Extract skills
+        const skills = Array.from(document.querySelectorAll('section#skills-section li span[aria-hidden="true"]')).map(skill => 
+          skill.textContent.trim()
+        );
+        
+        // Extract profile image
+        const profileImage = document.querySelector('.pv-top-card-profile-picture__image')?.src || '';
+        
+        // Return structured data
+        ({
+          firstName,
+          lastName,
+          headline: headlineElement ? headlineElement.textContent.trim() : '',
+          company: { name: company },
+          location: { name: locationElement ? locationElement.textContent.trim() : '' },
+          about,
+          experience: experiences,
+          education,
+          skills,
+          profileUrl: window.location.href,
+          profileImageUrl: profileImage
+        });
+      `);
+
+      debugCallback({ 
+        currentStep: 'profile_complete',
+        message: 'Profile data extraction completed',
+        extractedData: {
+          name: `${profileData.firstName} ${profileData.lastName}`,
+          headline: profileData.headline,
+          company: profileData.company?.name,
+          location: profileData.location?.name
+        }
+      });
+
+      return {
+        ...profileData,
+        profileUrl
+      } as ScrapedProfile;
+
+    } catch (error) {
+      this.logError('Error scraping LinkedIn profile:', error);
+      debugCallback({ 
+        currentStep: 'profile_error',
+        message: `Error scraping profile: ${error}`,
+        error: String(error)
+      });
+      return null;
     } finally {
-      if (this.browser) {
+      // Keep browser open in debug mode for inspection
+      if (!debugMode && this.browser) {
         this.browser.close();
         this.browser = null;
       }
     }
+  }
+
+  /**
+   * Setup debug toolbar for enhanced visibility
+   */
+  private async setupDebugToolbar(query: string): Promise<void> {
+    if (!this.browser) return;
+
+    await this.browser.webContents.executeJavaScript(`
+      // Create debug toolbar
+      const debugToolbar = document.createElement('div');
+      debugToolbar.id = 'linkedin-debug-toolbar';
+      debugToolbar.style.cssText = \`
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 60px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        font-size: 14px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+      \`;
+      
+      debugToolbar.innerHTML = \`
+        <div style="display: flex; align-items: center; gap: 20px;">
+          <div style="font-weight: bold;">📍 PersonalFlow LinkedIn Debug</div>
+          <div>🔍 Query: <span style="background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 4px;">${query}</span></div>
+          <div id="debug-status">Initializing...</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 15px;">
+          <div id="debug-findings">No results yet</div>
+          <div id="debug-timing">00:00</div>
+        </div>
+      \`;
+      
+      // Adjust page content to avoid toolbar overlap
+      document.body.style.paddingTop = '60px';
+      
+      // Insert toolbar
+      document.body.insertBefore(debugToolbar, document.body.firstChild);
+      
+      // Initialize debug object for communication
+      window.linkedInDebug = {
+        updateStatus: (status) => {
+          const statusEl = document.getElementById('debug-status');
+          if (statusEl) statusEl.textContent = status;
+        },
+        updateFindings: (count) => {
+          const findingsEl = document.getElementById('debug-findings');
+          if (findingsEl) findingsEl.textContent = \`\${count} candidates found\`;
+        }
+      };
+      
+      // Start timer
+      const startTime = Date.now();
+      setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const minutes = Math.floor(elapsed / 60);
+        const seconds = elapsed % 60;
+        const timerEl = document.getElementById('debug-timing');
+        if (timerEl) {
+          timerEl.textContent = \`\${minutes.toString().padStart(2, '0')}:\${seconds.toString().padStart(2, '0')}\`;
+        }
+      }, 1000);
+    `);
   }
   
   /**

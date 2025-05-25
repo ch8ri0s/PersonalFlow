@@ -106,104 +106,63 @@ export class EnhancedLinkedInScraperService {
     } = {}
   ): Promise<any> {
     const startTime = Date.now();
+    logger.info(`Enhanced LinkedIn scraping with debug: ${query}`);
+    logger.info(`Browser visibility: ${options.visible ? 'visible' : 'hidden'}`);
     
     try {
-      // Progress tracking
       const updateProgress = (step: string, message: string, progress: number) => {
         const progressData = { step, message, progress, timestamp: Date.now() };
         if (options.progressCallback) {
           options.progressCallback(progressData);
         }
-        logger.info(`LinkedIn Scraper Progress: ${step} - ${message} (${progress}%)`);
+        this.currentProgress = progressData;
       };
 
-      updateProgress('initialize', 'Starting debug session...', 0);
+      updateProgress('initialize', 'Starting enhanced scraping...', 0);
       
-      // Simplified debug session startup with timeout
-      let debugSession: { sessionId: string; controls: any } | null = null;
-      
-      if (options.debug) {
-        try {
-          logger.info('Attempting to start debug session...');
-          
-          // Add timeout for debug session startup
-          debugSession = await Promise.race([
-            this.debugService.startDebugSession(query, {
-              visible: options.visible ?? true,
-              autoSelection: false,
-              confidenceThreshold: 0.8
-            }),
-            new Promise<never>((_, reject) => 
-              setTimeout(() => reject(new Error('Debug session startup timeout')), 30000)
-            )
-          ]);
-          
-          logger.info(`Debug session started: ${debugSession.sessionId}`);
-          this.activeDebugSession = debugSession.sessionId;
-        } catch (error) {
-          logger.warn(`Failed to start debug session: ${(error as Error).message}`);
-          // Continue without debug session
-          updateProgress('debug-error', 'Debug session failed, continuing without debug...', 5);
-        }
-      }
-
-      updateProgress('initialize', 'Checking LinkedIn credentials...', 10);
-
-      // Check credentials
+      // Check credentials first
+      updateProgress('initialize', 'Checking LinkedIn credentials...', 5);
       const credentials = await this.credentialsService.getCredentials();
       if (!credentials) {
         throw new Error('LinkedIn credentials not found');
       }
 
-      updateProgress('setup', 'Setting up browser session...', 15);
+      updateProgress('setup', 'Setting up browser session...', 10);
       
       // Initialize browser if not already done
       if (!this.browser) {
         await this.initialize();
       }
 
-      updateProgress('login', 'Checking login status...', 20);
+      updateProgress('login', 'Checking login status...', 15);
       
       // Check if already logged in or login
       if (!this.isLoggedIn) {
-        updateProgress('login', 'Logging into LinkedIn...', 25);
+        updateProgress('login', 'Logging into LinkedIn...', 20);
         const loginSuccess = await this.login();
         if (!loginSuccess) {
           throw new Error('Failed to login to LinkedIn');
         }
+      } else {
+        updateProgress('login', 'Already logged in to LinkedIn', 25);
       }
 
-      updateProgress('search', 'Searching for profiles...', 50);
+      // Since manual login works, skip debug session and use enhanced regular search
+      updateProgress('search', 'Searching for profiles with enhanced method...', 40);
       
-      // Perform the actual search and scraping
       let profileData = null;
       
-      if (debugSession) {
-        // Use debug session for enhanced search
-        try {
-          profileData = await this.debugService.searchProfilesWithManualSelection(
-            debugSession.sessionId,
-            query,
-            {
-              confidenceThreshold: 0.7,
-              maxCandidates: 10,
-              autoSelect: false
-            }
-          );
-        } catch (error) {
-          logger.warn(`Debug search failed: ${(error as Error).message}`);
-          // Fall back to regular search
-        }
-      }
-      
-      if (!profileData) {
-        // Fall back to regular scraping
-        updateProgress('search', 'Performing regular profile search...', 60);
+      // Try enhanced search first (uses existing login session)
+      try {
+        profileData = await this.performEnhancedSearch(query, updateProgress);
+      } catch (error) {
+        logger.warn(`Enhanced search failed: ${(error as Error).message}`);
+        
+        // Fall back to basic search
+        updateProgress('search', 'Falling back to basic search...', 60);
         profileData = await this.performRegularSearch(query);
       }
 
-      updateProgress('extract', 'Extracting profile data...', 80);
-      
       if (profileData) {
         updateProgress('complete', 'Profile data extracted successfully', 100);
         
@@ -215,7 +174,7 @@ export class EnhancedLinkedInScraperService {
           profile: profileData,
           timing: {
             totalTime,
-            steps: 'Enhanced scraping with debug support'
+            steps: 'Enhanced scraping with improved reliability'
           }
         };
       } else {
@@ -244,7 +203,7 @@ export class EnhancedLinkedInScraperService {
         }
       };
     } finally {
-      // Clean up debug session
+      // Clean up debug session if any
       if (this.activeDebugSession) {
         try {
           await this.debugService.endDebugSession(this.activeDebugSession);
@@ -253,6 +212,132 @@ export class EnhancedLinkedInScraperService {
         }
         this.activeDebugSession = null;
       }
+    }
+  }
+
+  /**
+   * Enhanced search that uses existing login session
+   */
+  private async performEnhancedSearch(query: string, updateProgress: (step: string, message: string, progress: number) => void): Promise<any> {
+    try {
+      updateProgress('search', 'Navigating to LinkedIn People search...', 50);
+      
+      // Navigate to LinkedIn search with more reliable URL
+      const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}&origin=GLOBAL_SEARCH_HEADER`;
+      await this.browser!.loadURL(searchUrl);
+      
+      // Wait for page to load
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      
+      updateProgress('search', 'Extracting profile information...', 70);
+      
+      // Enhanced profile extraction with multiple selectors
+      const profileData = await this.browser!.webContents.executeJavaScript(`
+        (() => {
+          try {
+            // Wait a bit more for dynamic content
+            return new Promise((resolve) => {
+              setTimeout(() => {
+                // Try multiple selectors for different LinkedIn layouts
+                const selectors = [
+                  '.entity-result__title-text a',
+                  '.search-result__result-link',
+                  '.reusable-search__result-container .entity-result__title-text a',
+                  '.search-entity-result-universal-template__title a'
+                ];
+                
+                let firstResult = null;
+                for (const selector of selectors) {
+                  firstResult = document.querySelector(selector);
+                  if (firstResult) break;
+                }
+                
+                if (firstResult) {
+                  const name = firstResult.textContent?.trim() || '';
+                  const profileUrl = firstResult.href || '';
+                  
+                  // Try to get headline with multiple selectors
+                  const headlineSelectors = [
+                    '.entity-result__primary-subtitle',
+                    '.entity-result__subtitle',
+                    '.search-result__snippets',
+                    '.subline-level-1'
+                  ];
+                  
+                  let headline = '';
+                  for (const selector of headlineSelectors) {
+                    const headlineEl = document.querySelector(selector);
+                    if (headlineEl && headlineEl.textContent) {
+                      headline = headlineEl.textContent.trim();
+                      break;
+                    }
+                  }
+                  
+                  // Try to get company info
+                  const companySelectors = [
+                    '.entity-result__secondary-subtitle',
+                    '.entity-result__summary'
+                  ];
+                  
+                  let company = '';
+                  for (const selector of companySelectors) {
+                    const companyEl = document.querySelector(selector);
+                    if (companyEl && companyEl.textContent && !companyEl.textContent.toLowerCase().includes('connection')) {
+                      company = companyEl.textContent.trim();
+                      break;
+                    }
+                  }
+                  
+                  // Try to get profile image
+                  const imgSelectors = [
+                    '.entity-result__image img',
+                    '.search-result__image img'
+                  ];
+                  
+                  let profileImageUrl = '';
+                  for (const selector of imgSelectors) {
+                    const imgEl = document.querySelector(selector);
+                    if (imgEl && imgEl.src) {
+                      profileImageUrl = imgEl.src;
+                      break;
+                    }
+                  }
+                  
+                  const result = {
+                    name,
+                    profileUrl,
+                    headline,
+                    company,
+                    profileImageUrl,
+                    source: 'enhanced_search',
+                    extractedAt: new Date().toISOString()
+                  };
+                  
+                  console.log('Enhanced search result:', result);
+                  resolve(result);
+                } else {
+                  console.log('No profile results found with any selector');
+                  resolve(null);
+                }
+              }, 2000);
+            });
+          } catch (e) {
+            console.error('Error in enhanced profile extraction:', e);
+            return null;
+          }
+        })()
+      `);
+      
+      if (profileData) {
+        logger.info(`Enhanced search found profile: ${profileData.name}`);
+        return profileData;
+      } else {
+        throw new Error('No profile found in enhanced search');
+      }
+      
+    } catch (error) {
+      logger.error(`Enhanced search failed: ${(error as Error).message}`);
+      throw error;
     }
   }
 
@@ -1288,12 +1373,96 @@ export class EnhancedLinkedInScraperService {
   }
 
   async initialize(): Promise<boolean> {
-    const credentials = await this.getCredentials();
-    return !!credentials;
+    try {
+      if (!this.browser) {
+        this.browser = new BrowserWindow({
+          width: 1200,
+          height: 800,
+          show: false, // Start hidden, will show during scraping if needed
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            partition: 'persist:linkedin'
+          }
+        });
+        
+        // Load saved cookies
+        await this.loadCookies();
+      }
+      
+      // Check if we're actually logged in by testing a LinkedIn page
+      await this.checkLoginStatus();
+      
+      return true;
+    } catch (error) {
+      logger.error('Failed to initialize browser:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Check if we're actually logged in to LinkedIn
+   */
+  private async checkLoginStatus(): Promise<void> {
+    try {
+      if (!this.browser) {
+        this.isLoggedIn = false;
+        return;
+      }
+
+      // Navigate to LinkedIn home to check login status
+      await this.browser.loadURL('https://www.linkedin.com/feed/');
+      
+      // Wait for page to load
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      
+      // Check if we're on a login page or if we see the feed
+      const isLoggedIn = await this.browser.webContents.executeJavaScript(`
+        (() => {
+          try {
+            // Check for login indicators
+            const url = window.location.href;
+            const hasLoginForm = document.querySelector('form[data-id="sign-in-form"]') !== null;
+            const hasSignInButton = document.querySelector('a[data-link-to="sign-in-page"]') !== null;
+            const hasFeedContent = document.querySelector('.feed-container, .scaffold-layout__main') !== null;
+            const hasLinkedInHeader = document.querySelector('.global-nav') !== null;
+            
+            // If we're on the feed page or have LinkedIn header, and no login forms, we're logged in
+            const loggedIn = (url.includes('/feed/') || hasLinkedInHeader || hasFeedContent) && !hasLoginForm && !hasSignInButton;
+            
+            console.log('Login status check:', {
+              url,
+              hasLoginForm,
+              hasSignInButton, 
+              hasFeedContent,
+              hasLinkedInHeader,
+              loggedIn
+            });
+            
+            return loggedIn;
+          } catch (e) {
+            console.error('Error checking login status:', e);
+            return false;
+          }
+        })()
+      `);
+      
+      this.isLoggedIn = !!isLoggedIn;
+      logger.info(`LinkedIn login status: ${this.isLoggedIn ? 'logged in' : 'not logged in'}`);
+      
+    } catch (error) {
+      logger.error('Error checking login status:', error);
+      this.isLoggedIn = false;
+    }
   }
 
   async login(): Promise<boolean> {
-    return await this.loginWithProgress();
+    const success = await this.loginWithProgress();
+    if (success) {
+      this.isLoggedIn = true;
+      await this.saveCookies();
+    }
+    return success;
   }
 
   async scrapeProfile(query: string): Promise<ScrapedProfile | null> {

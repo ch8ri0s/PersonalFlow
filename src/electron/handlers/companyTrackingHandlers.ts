@@ -85,6 +85,43 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
     });
     registeredEvents.push('company:getStats');
 
+    // Get all companies with contact counts for table view
+    ipcMain.handle('company:getAllCompanies', async () => {
+      try {
+        logger.info('IPC: Getting all companies for table view');
+        
+        if (!services.db) {
+          throw new Error('Database service not available');
+        }
+
+        const companies = await services.db.dbAll(`
+          SELECT 
+            c.id,
+            c.name,
+            c.domain,
+            c.industry,
+            c.sector,
+            c.website,
+            c.location,
+            c.created_at,
+            c.updated_at,
+            COUNT(pc.person_id) as contact_count
+          FROM companies c
+          LEFT JOIN people_companies pc ON c.id = pc.company_id
+          GROUP BY c.id, c.name, c.domain, c.industry, c.sector, c.website, c.location, c.created_at, c.updated_at
+          ORDER BY contact_count DESC, c.name ASC
+        `);
+        
+        logger.info('IPC: All companies retrieved', { count: companies.length });
+        return companies;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error getting all companies:', { error: errorMessage });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:getAllCompanies');
+
     // Track company by domain
     ipcMain.handle('company:trackByDomain', async (event, email: string) => {
       try {

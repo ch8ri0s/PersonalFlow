@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
-import { Loader2, Building2, Users, TrendingUp, Zap, AlertCircle, CheckCircle } from 'lucide-react';
+import { Loader2, Building2, Users, TrendingUp, Zap, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
+import CompaniesTable from './CompaniesTable';
 
 interface CompanyStats {
   totalCompanies: number;
@@ -21,12 +22,31 @@ interface ProcessingResults {
   errors: string[];
 }
 
+interface Company {
+  id: string;
+  name: string;
+  domain?: string;
+  industry?: string;
+  sector?: string;
+  website?: string;
+  location?: string;
+  contact_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+type ViewMode = 'overview' | 'table';
+
 const CompanyTrackingInterface: React.FC = () => {
+  const [viewMode, setViewMode] = useState<ViewMode>('overview');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isClusteringAI, setIsClusteringAI] = useState(false);
   const [results, setResults] = useState<ProcessingResults | null>(null);
   const [stats, setStats] = useState<CompanyStats | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [isLoadingCompanies, setIsLoadingCompanies] = useState(false);
+  const [companiesError, setCompaniesError] = useState<string | null>(null);
 
   const addLog = (message: string) => {
     setLogs(prev => [...prev.slice(-9), `${new Date().toLocaleTimeString()}: ${message}`]);
@@ -47,6 +67,31 @@ const CompanyTrackingInterface: React.FC = () => {
       console.error('Failed to load company stats:', error);
       addLog(`Failed to load stats: ${error instanceof Error ? error.message : String(error)}`);
     }
+  };
+
+  const loadCompanies = async () => {
+    setIsLoadingCompanies(true);
+    setCompaniesError(null);
+    try {
+      if (window.api && window.api.invoke) {
+        const companiesData = await window.api.invoke('company:getAllCompanies');
+        setCompanies(companiesData);
+      }
+    } catch (error) {
+      console.error('Failed to load companies:', error);
+      setCompaniesError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsLoadingCompanies(false);
+    }
+  };
+
+  const handleViewCompaniesTable = () => {
+    setViewMode('table');
+    loadCompanies();
+  };
+
+  const handleBackToOverview = () => {
+    setViewMode('overview');
   };
 
   const handleProcessContacts = async () => {
@@ -118,225 +163,254 @@ const CompanyTrackingInterface: React.FC = () => {
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="space-y-2">
+        {viewMode === 'table' && (
+          <Button
+            variant="ghost"
+            onClick={handleBackToOverview}
+            className="mb-4 flex items-center gap-2 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Overview
+          </Button>
+        )}
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
           <Building2 className="w-8 h-8 text-blue-600" />
-          Company Tracking AI Agent
+          {viewMode === 'table' ? 'Companies Table' : 'Company Tracking AI Agent'}
         </h1>
         <p className="text-muted-foreground text-lg">
-          Automatically extract and organize company information from your contact database using AI-powered analysis.
+          {viewMode === 'table' 
+            ? 'Browse and manage all tracked companies in your database.'
+            : 'Automatically extract and organize company information from your contact database using AI-powered analysis.'
+          }
         </p>
       </div>
 
-      {/* Stats Overview */}
-      {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Companies</CardTitle>
-              <Building2 className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalCompanies}</div>
-              <p className="text-xs text-muted-foreground">
-                Companies tracked
-              </p>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Employment Records</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalEmployments}</div>
-              <p className="text-xs text-muted-foreground">
-                Contact-company relationships
-              </p>
-            </CardContent>
-          </Card>
-          
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Industry Sectors</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {stats.sectorBreakdown ? new Set(stats.sectorBreakdown.map(s => s.industry)).size : 0}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Unique industries identified
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Main Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-yellow-600" />
-            AI-Powered Company Processing
-          </CardTitle>
-          <CardDescription>
-            Extract company information from contact email domains and organize them using artificial intelligence.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Button
-              onClick={handleProcessContacts}
-              disabled={isProcessing}
-              size="lg"
-              className="h-auto p-4 flex flex-col items-start gap-2"
-            >
-              {isProcessing ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <Building2 className="w-5 h-5" />
-              )}
-              <div className="text-left">
-                <div className="font-semibold">
-                  {isProcessing ? 'Processing Contacts...' : 'Process All Contacts'}
-                </div>
-                <div className="text-sm opacity-90 font-normal">
-                  Extract companies from email domains
-                </div>
-              </div>
-            </Button>
-
-            <Button
-              onClick={handleClusterSectors}
-              disabled={isClusteringAI}
-              variant="outline"
-              size="lg"
-              className="h-auto p-4 flex flex-col items-start gap-2"
-            >
-              {isClusteringAI ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <TrendingUp className="w-5 h-5" />
-              )}
-              <div className="text-left">
-                <div className="font-semibold">
-                  {isClusteringAI ? 'AI Clustering...' : 'Cluster Sectors with AI'}
-                </div>
-                <div className="text-sm opacity-70 font-normal">
-                  Organize companies by industry using AI
-                </div>
-              </div>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Results */}
-      {results && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CheckCircle className="w-5 h-5 text-green-600" />
-              Processing Results
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">{results.processed}</div>
-                <div className="text-sm text-muted-foreground">Contacts Processed</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-green-600">{results.companiesCreated}</div>
-                <div className="text-sm text-muted-foreground">Companies Created</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">{results.employmentsCreated}</div>
-                <div className="text-sm text-muted-foreground">Employment Records</div>
-              </div>
-              <div className="text-center">
-                <div className="text-2xl font-bold text-red-600">{results.errors.length}</div>
-                <div className="text-sm text-muted-foreground">Errors</div>
-              </div>
+      {viewMode === 'table' ? (
+        // Table View
+        <CompaniesTable
+          companies={companies}
+          isLoading={isLoadingCompanies}
+          error={companiesError}
+          onRetry={loadCompanies}
+        />
+      ) : (
+        // Overview Content
+        <>
+          {/* Stats Overview */}
+          {stats && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card 
+                className="cursor-pointer hover:shadow-md transition-shadow"
+                onClick={handleViewCompaniesTable}
+              >
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Total Companies</CardTitle>
+                  <Building2 className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stats.totalCompanies}</div>
+                  <p className="text-xs text-muted-foreground">
+                    Companies tracked • Click to view table
+                  </p>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Employment Records</CardTitle>
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stats.totalEmployments}</div>
+                  <p className="text-xs text-muted-foreground">
+                    Contact-company relationships
+                  </p>
+                </CardContent>
+              </Card>
+              
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">Industry Sectors</CardTitle>
+                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">
+                    {stats.sectorBreakdown ? new Set(stats.sectorBreakdown.map(s => s.industry)).size : 0}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Unique industries identified
+                  </p>
+                </CardContent>
+              </Card>
             </div>
-            
-            {results.errors.length > 0 && (
-              <div className="mt-4">
-                <h4 className="font-medium text-red-600 mb-2 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4" />
-                  Processing Errors:
-                </h4>
-                <div className="space-y-1">
-                  {results.errors.slice(0, 5).map((error, index) => (
-                    <div key={index} className="text-sm text-red-600 bg-red-50 p-2 rounded">
-                      {error}
+          )}
+
+          {/* Main Actions */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Zap className="w-5 h-5 text-yellow-600" />
+                AI-Powered Company Processing
+              </CardTitle>
+              <CardDescription>
+                Extract company information from contact email domains and organize them using artificial intelligence.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Button
+                  onClick={handleProcessContacts}
+                  disabled={isProcessing}
+                  size="lg"
+                  className="h-auto p-4 flex flex-col items-start gap-2"
+                >
+                  {isProcessing ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Building2 className="w-5 h-5" />
+                  )}
+                  <div className="text-left">
+                    <div className="font-semibold">
+                      {isProcessing ? 'Processing Contacts...' : 'Process All Contacts'}
+                    </div>
+                    <div className="text-sm opacity-90 font-normal">
+                      Extract companies from email domains
+                    </div>
+                  </div>
+                </Button>
+
+                <Button
+                  onClick={handleClusterSectors}
+                  disabled={isClusteringAI}
+                  variant="outline"
+                  size="lg"
+                  className="h-auto p-4 flex flex-col items-start gap-2"
+                >
+                  {isClusteringAI ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <TrendingUp className="w-5 h-5" />
+                  )}
+                  <div className="text-left">
+                    <div className="font-semibold">
+                      {isClusteringAI ? 'AI Clustering...' : 'Cluster Sectors with AI'}
+                    </div>
+                    <div className="text-sm opacity-70 font-normal">
+                      Organize companies by industry using AI
+                    </div>
+                  </div>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Results */}
+          {results && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <CheckCircle className="w-5 h-5 text-green-600" />
+                  Processing Results
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-blue-600">{results.processed}</div>
+                    <div className="text-sm text-muted-foreground">Contacts Processed</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-green-600">{results.companiesCreated}</div>
+                    <div className="text-sm text-muted-foreground">Companies Created</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-purple-600">{results.employmentsCreated}</div>
+                    <div className="text-sm text-muted-foreground">Employment Records</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-red-600">{results.errors.length}</div>
+                    <div className="text-sm text-muted-foreground">Errors</div>
+                  </div>
+                </div>
+                
+                {results.errors.length > 0 && (
+                  <div className="mt-4">
+                    <h4 className="font-medium text-red-600 mb-2 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4" />
+                      Processing Errors:
+                    </h4>
+                    <div className="space-y-1">
+                      {results.errors.slice(0, 5).map((error, index) => (
+                        <div key={index} className="text-sm text-red-600 bg-red-50 p-2 rounded">
+                          {error}
+                        </div>
+                      ))}
+                      {results.errors.length > 5 && (
+                        <div className="text-sm text-muted-foreground">
+                          ... and {results.errors.length - 5} more errors
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Industry Breakdown */}
+          {stats && stats.sectorBreakdown && stats.sectorBreakdown.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Industry Breakdown</CardTitle>
+                <CardDescription>
+                  Companies organized by industry and sector
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {stats.sectorBreakdown.slice(0, 10).map((item, index) => (
+                    <div key={index} className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Badge variant="outline">{item.industry}</Badge>
+                        {item.sector && (
+                          <span className="text-sm text-muted-foreground">→ {item.sector}</span>
+                        )}
+                      </div>
+                      <div className="text-sm font-medium">{item.count} companies</div>
                     </div>
                   ))}
-                  {results.errors.length > 5 && (
-                    <div className="text-sm text-muted-foreground">
-                      ... and {results.errors.length - 5} more errors
+                  {stats.sectorBreakdown.length > 10 && (
+                    <div className="text-sm text-muted-foreground text-center pt-2">
+                      ... and {stats.sectorBreakdown.length - 10} more industries
                     </div>
                   )}
                 </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+              </CardContent>
+            </Card>
+          )}
 
-      {/* Industry Breakdown */}
-      {stats && stats.sectorBreakdown && stats.sectorBreakdown.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Industry Breakdown</CardTitle>
-            <CardDescription>
-              Companies organized by industry and sector
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {stats.sectorBreakdown.slice(0, 10).map((item, index) => (
-                <div key={index} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline">{item.industry}</Badge>
-                    {item.sector && (
-                      <span className="text-sm text-muted-foreground">→ {item.sector}</span>
-                    )}
-                  </div>
-                  <div className="text-sm font-medium">{item.count} companies</div>
+          {/* Activity Log */}
+          {logs.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Activity Log</CardTitle>
+                <CardDescription>
+                  Real-time processing updates
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="bg-black text-green-400 p-4 rounded-lg font-mono text-sm max-h-48 overflow-y-auto space-y-1">
+                  {logs.map((log, index) => (
+                    <div key={index} className="flex">
+                      <span className="text-gray-500 mr-2">$</span>
+                      <span>{log}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-              {stats.sectorBreakdown.length > 10 && (
-                <div className="text-sm text-muted-foreground text-center pt-2">
-                  ... and {stats.sectorBreakdown.length - 10} more industries
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Activity Log */}
-      {logs.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Activity Log</CardTitle>
-            <CardDescription>
-              Real-time processing updates
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="bg-black text-green-400 p-4 rounded-lg font-mono text-sm max-h-48 overflow-y-auto space-y-1">
-              {logs.map((log, index) => (
-                <div key={index} className="flex">
-                  <span className="text-gray-500 mr-2">$</span>
-                  <span>{log}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
     </div>
   );

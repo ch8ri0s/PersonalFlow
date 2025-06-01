@@ -55,7 +55,7 @@ export default class ReportingService {
       logger.info('Reporting service initialized');
       return true;
     } catch (error) {
-      logger.error('Failed to initialize reporting service:', error);
+      logger.error('Failed to initialize reporting service:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -152,7 +152,7 @@ export default class ReportingService {
         data: results,
       };
     } catch (error) {
-      logger.error('Error getting contact growth metrics:', error);
+      logger.error('Error getting contact growth metrics:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -253,7 +253,7 @@ export default class ReportingService {
         },
       };
     } catch (error) {
-      logger.error('Error getting activity metrics:', error);
+      logger.error('Error getting activity metrics:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -316,7 +316,7 @@ export default class ReportingService {
         totalContacts,
       };
     } catch (error) {
-      logger.error('Error getting contact segmentation:', error);
+      logger.error('Error getting contact segmentation:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -384,7 +384,7 @@ export default class ReportingService {
         outcomes: outcomesData,
       };
     } catch (error) {
-      logger.error('Error getting follow-up effectiveness:', error);
+      logger.error('Error getting follow-up effectiveness:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -423,7 +423,7 @@ export default class ReportingService {
       logger.info('Generated dashboard data');
       return dashboard;
     } catch (error) {
-      logger.error('Error generating dashboard:', error);
+      logger.error('Error generating dashboard:', { error: error instanceof Error ? error.message : String(error) } as Record<string, any>);
       throw error;
     }
   }
@@ -485,7 +485,7 @@ export default class ReportingService {
       logger.info(`Exported ${exportData.length} contacts to ${filePath}`);
       return filePath;
     } catch (error) {
-      logger.error('Error exporting contacts:', error);
+      logger.error('Error exporting contacts:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }

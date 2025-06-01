@@ -255,7 +255,7 @@ const Reports: React.FC = () => {
             Follow-up Effectiveness
           </CardTitle>
           <CardDescription>
-            Track how well you're staying on top of your follow-ups
+            Track how well you&apos;re staying on top of your follow-ups
           </CardDescription>
         </CardHeader>
         <CardContent>

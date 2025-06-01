@@ -122,6 +122,46 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
     });
     registeredEvents.push('company:getAllCompanies');
 
+    // Get contacts by company ID
+    ipcMain.handle('company:getContactsByCompanyId', async (event, companyId: string) => {
+      try {
+        logger.info('IPC: Getting contacts by company ID', { companyId });
+        
+        if (!services.db) {
+          throw new Error('Database service not available');
+        }
+
+        const contacts = await services.db.dbAll(`
+          SELECT 
+            p.id,
+            p.first_name,
+            p.last_name,
+            p.email,
+            p.phone,
+            p.job_title,
+            p.linkedin,
+            p.avatar_url,
+            pc.role,
+            pc.start_date,
+            pc.end_date,
+            pc.is_primary,
+            pc.created_at as employment_created_at
+          FROM people p
+          JOIN people_companies pc ON p.id = pc.person_id
+          WHERE pc.company_id = ?
+          ORDER BY pc.is_primary DESC, p.last_name ASC, p.first_name ASC
+        `, [companyId]);
+        
+        logger.info('IPC: Contacts by company ID retrieved', { companyId, count: contacts.length });
+        return contacts;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error getting contacts by company ID:', { error: errorMessage, companyId });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:getContactsByCompanyId');
+
     // Track company by domain
     ipcMain.handle('company:trackByDomain', async (event, email: string) => {
       try {

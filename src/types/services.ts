@@ -255,4 +255,44 @@ export interface Services {
   transformersService: TransformersService | null;
   agentManager: AgentManager | null;
   contactEnhancementService: ContactEnhancementService | null;
+  knowledgeGraphService: KnowledgeGraphService | null;
+}
+
+// Knowledge Graph Service types
+export interface KnowledgeGraphService extends BaseService {
+  // Core CRUD operations
+  createEntity(entity: any): Promise<ServiceResult<any>>;
+  getEntity(id: string): Promise<ServiceResult<any>>;
+  updateEntity(id: string, updates: any): Promise<ServiceResult<any>>;
+  deleteEntity(id: string): Promise<ServiceResult<boolean>>;
+  searchEntities(query: any): Promise<ServiceResult<any[]>>;
+
+  // Observation operations  
+  addObservation(observation: any): Promise<ServiceResult<any>>;
+  getObservations(query: any): Promise<ServiceResult<any[]>>;
+  updateObservation(id: string, updates: any): Promise<ServiceResult<any>>;
+  deleteObservation(id: string): Promise<ServiceResult<boolean>>;
+
+  // Relationship operations
+  createRelation(relation: any): Promise<ServiceResult<any>>;
+  getRelations(query: any): Promise<ServiceResult<any[]>>;
+  updateRelation(id: string, updates: any): Promise<ServiceResult<any>>;
+  deleteRelation(id: string): Promise<ServiceResult<boolean>>;
+
+  // Network analysis
+  getEntityNetwork(entityId: string, degrees?: number): Promise<ServiceResult<any>>;
+  findRelationshipPath(fromId: string, toId: string, maxDegrees?: number): Promise<ServiceResult<any[]>>;
+  
+  // Integration with existing data
+  linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<any>>;
+  linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<any>>;
+  
+  // Analytics and insights
+  getEntityStats(): Promise<ServiceResult<any>>;
+  getObservationSummary(entityId: string): Promise<ServiceResult<any>>;
+
+  // Convenience methods
+  createPersonFromContact(contact: any): Promise<ServiceResult<any>>;
+  getEntityByContactId(contactId: string): Promise<ServiceResult<any>>;
+  getEntityByCompanyId(companyId: string): Promise<ServiceResult<any>>;
 }

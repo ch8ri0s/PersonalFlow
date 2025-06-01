@@ -37,6 +37,7 @@ import ReportingService from '../services/ReportingService';
 import TransformersService from '../services/TransformersService';
 import AgentManager from '../services/agents/AgentManager';
 import { ContactEnhancementService } from '../services/ContactEnhancementService';
+import { CompanyTrackingService } from '../services/CompanyTrackingService';
 import LinkedInService from '../services/LinkedInService';
 import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
 
@@ -56,6 +57,7 @@ let organizationService: OrganizationServiceType | null = null;
 let transformersService: TransformersServiceType | null = null;
 let agentManager: AgentManagerType | null = null;
 let contactEnhancementService: ContactEnhancementServiceType | null = null;
+let companyTrackingService: CompanyTrackingService | null = null;
 
 // Progress helper for initialization
 const progress = (percent: number, message: string) =>
@@ -319,6 +321,16 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('Skipping contact enhancement service due to missing dependencies');
     }
 
+    // Initialize company tracking service
+    try {
+      companyTrackingService = new CompanyTrackingService(db, aiService, transformersService);
+      await companyTrackingService.initialize();
+      logger.info('Company tracking service initialized');
+    } catch (error) {
+      const err = error as Error;
+      logger.warn('Company tracking service initialization failed:', { message: err.message, stack: err.stack });
+    }
+
     logger.info('All services initialized successfully');
     return true;
   } catch (error) {
@@ -336,6 +348,8 @@ export async function shutdownServices(): Promise<boolean> {
   logger.info('Shutting down all services...', {});
   const servicesMap = getServices();
   const shutdownOrder: (keyof Services)[] = [
+    'companyTrackingService',
+    'contactEnhancementService',
     'transformersService',
     'agentManager',
     'reportingService',
@@ -392,7 +406,8 @@ export function getServices(): Services {
     organizationService,
     transformersService,
     agentManager,
-    contactEnhancementService
+    contactEnhancementService,
+    companyTrackingService
   };
 }
 

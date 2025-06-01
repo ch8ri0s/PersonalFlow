@@ -6,6 +6,7 @@ import { registerOrganizationHandlers } from './organizationHandlers';
 import { registerAIHandlers } from './aiHandlers';
 import { registerContactEnhancementHandlers } from './contactEnhancementHandlers';
 import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
+import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { logger } from '../../utils/logger';
 
 /**
@@ -28,6 +29,14 @@ export function registerHandlers(ipcMain: IpcMain, services: Services): string[]
       logger.info('LinkedIn scraper handlers registered successfully');
     } else {
       logger.warn('LinkedIn scraper service not available, skipping handler registration');
+    }
+
+    // Register company tracking handlers if the service is available
+    if (services.companyTrackingService) {
+      registeredEvents.push(...registerCompanyTrackingHandlers(ipcMain, services));
+      logger.info('Company tracking handlers registered successfully');
+    } else {
+      logger.warn('Company tracking service not available, skipping handler registration');
     }
 
     logger.info('All handlers registered successfully:', { events: registeredEvents });

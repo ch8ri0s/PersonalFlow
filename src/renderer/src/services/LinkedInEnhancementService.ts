@@ -8,13 +8,13 @@ interface LinkedInCredentials {
 
 interface LinkedInEnhancementResult {
   linkedinUrl?: string;
-  company?: string | null;
-  position?: string | null;
-  headline?: string | null;
-  location?: string | null;
-  industry?: string | null;
-  email?: string | null;
-  phone?: string | null;
+  company?: string;
+  position?: string;
+  headline?: string;
+  location?: string;
+  industry?: string;
+  email?: string;
+  phone?: string;
   firstName?: string;
   lastName?: string;
 }
@@ -28,8 +28,8 @@ export class LinkedInEnhancementService {
    */
   static async areCredentialsSet(): Promise<boolean> {
     try {
-      const result = await window.api['linkedin:getCredentialStatus']();
-      return result.hasCredentials;
+      const status = await window.api.invoke('linkedin:getCredentialStatus');
+      return status.hasCredentials;
     } catch (error) {
       console.error('Error checking LinkedIn credentials:', error);
       return false;
@@ -83,8 +83,8 @@ export class LinkedInEnhancementService {
         throw new Error('Not enough information to search on LinkedIn');
       }
       
-      // Call the LinkedIn scraper service
-      const result = await window.api['linkedin:scrapeProfile'](query);
+      // Call the LinkedIn scraper service using the invoke method
+      const result = await window.api.invoke('linkedin:scrapeProfile', query);
       
       if (!result) {
         throw new Error('Failed to scrape LinkedIn profile');
@@ -114,14 +114,14 @@ export class LinkedInEnhancementService {
    */
   private static async initializeLinkedInService(): Promise<void> {
     try {
-      const status = await window.api['linkedin:getCredentialStatus']();
+      const status = await window.api.invoke('linkedin:getCredentialStatus');
       
       if (!status.hasCredentials) {
         throw new Error('LinkedIn credentials are not set');
       }
       
       if (!status.isLoggedIn) {
-        const loginResult = await window.api['linkedin:testLogin']();
+        const loginResult = await window.api.invoke('linkedin:testLogin');
         if (!loginResult.success) {
           throw new Error(`Failed to log in to LinkedIn: ${loginResult.message}`);
         }

@@ -41,3 +41,10 @@ export const SAVE_REMINDER = 'save-reminder';
 // Note channels
 export const GET_NOTES_BY_CONTACT_ID = 'get-notes-by-contact-id';
 export const SAVE_NOTE = 'save-note'; 
+// Company tracking channels
+export const COMPANY_PROCESS_ALL_CONTACTS = 'company:processAllContacts';
+export const COMPANY_CLUSTER_SECTORS = 'company:clusterSectors';
+export const COMPANY_GET_STATS = 'company:getStats';
+export const COMPANY_TRACK_BY_DOMAIN = 'company:trackByDomain';
+export const COMPANY_GET_HISTORY = 'company:getHistory';
+export const COMPANY_LINK_CONTACT = 'company:linkContact';

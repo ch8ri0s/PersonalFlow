@@ -99,6 +99,31 @@ interface ElectronAPI {
     message?: string;
   }>;
 
+  // Company Tracking
+  processAllContacts: () => Promise<{
+    processed: number;
+    companiesCreated: number;
+    employmentsCreated: number;
+    errors: string[];
+  }>;
+  clusterSectors: () => Promise<{
+    processed: number;
+    clustered: number;
+    errors: string[];
+  }>;
+  getCompanyStats: () => Promise<{
+    totalCompanies: number;
+    totalEmployments: number;
+    sectorBreakdown: Array<{
+      industry: string;
+      sector: string;
+      count: number;
+    }>;
+  }>;
+  trackByDomain: (email: string) => Promise<any>;
+  getCompanyHistory: (contactId: string) => Promise<any>;
+  linkContactToCompany: (data: any) => Promise<any>;
+
   // LinkedIn Integration
   invoke: (channel: string, ...args: any[]) => Promise<any>;
 
@@ -191,6 +216,14 @@ const api: ElectronAPI = {
       throw err;
     }
   },
+
+  // Company Tracking
+  processAllContacts: () => ipcRenderer.invoke('company:processAllContacts'),
+  clusterSectors: () => ipcRenderer.invoke('company:clusterSectors'),
+  getCompanyStats: () => ipcRenderer.invoke('company:getStats'),
+  trackByDomain: (email: string) => ipcRenderer.invoke('company:trackByDomain', email),
+  getCompanyHistory: (contactId: string) => ipcRenderer.invoke('company:getHistory', contactId),
+  linkContactToCompany: (data: any) => ipcRenderer.invoke('company:linkContact', data),
 
   // Sync
   startSync: () => ipcRenderer.invoke('start-sync'),

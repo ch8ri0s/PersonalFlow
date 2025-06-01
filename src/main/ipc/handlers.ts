@@ -12,6 +12,7 @@ interface Services {
   contactService?: any;
   userService?: any;
   organizationService?: any;
+  companyTrackingService?: any;
   // Add other services as needed
 }
 
@@ -42,6 +43,13 @@ export async function registerAllHandlers(
       registerContactHandlers(services.contactService);
     } else {
       logger.warn('Contact service not available, skipping contact handlers registration');
+    }
+    
+    // Register company tracking handlers
+    if (services.companyTrackingService) {
+      registerCompanyTrackingHandlers(services.companyTrackingService);
+    } else {
+      logger.warn('Company tracking service not available, skipping company tracking handlers registration');
     }
     
     // Add other handler registrations as needed
@@ -143,5 +151,89 @@ function registerContactHandlers(contactService: any): void {
 export const _test = {
   registerSystemHandlers,
   registerOrganizationHandlers,
-  registerContactHandlers
+  registerContactHandlers,
+  registerCompanyTrackingHandlers
 }; 
+/**
+ * Register company tracking IPC handlers
+ */
+function registerCompanyTrackingHandlers(companyTrackingService: any): void {
+  // Handle processing all contacts for company tracking
+  ipcMain.handle(channels.COMPANY_PROCESS_ALL_CONTACTS, async () => {
+    try {
+      return await companyTrackingService.processAllContacts();
+    } catch (error) {
+      logger.error('Error processing contacts for company tracking:', error);
+      throw error;
+    }
+  });
+
+  // Handle AI sector clustering
+  ipcMain.handle(channels.COMPANY_CLUSTER_SECTORS, async () => {
+    try {
+      return await companyTrackingService.batchClusterSectors();
+    } catch (error) {
+      logger.error('Error clustering company sectors:', error);
+      throw error;
+    }
+  });
+
+  // Handle getting company statistics
+  ipcMain.handle(channels.COMPANY_GET_STATS, async () => {
+    try {
+      const db = companyTrackingService.db;
+      const totalCompanies = await db.dbGet('SELECT COUNT(*) as count FROM companies');
+      const totalEmployments = await db.dbGet('SELECT COUNT(*) as count FROM people_companies');
+      const sectorBreakdown = await db.dbAll(`
+        SELECT industry, sector, COUNT(*) as count 
+        FROM companies 
+        WHERE industry IS NOT NULL AND industry != ''
+        GROUP BY industry, sector
+        ORDER BY industry, count DESC
+      `);
+      
+      return {
+        totalCompanies: totalCompanies.count,
+        totalEmployments: totalEmployments.count,
+        sectorBreakdown
+      };
+    } catch (error) {
+      logger.error('Error getting company stats:', error);
+      throw error;
+    }
+  });
+
+  // Handle tracking company by domain
+  ipcMain.handle(channels.COMPANY_TRACK_BY_DOMAIN, async (event: IpcMainInvokeEvent, email: string) => {
+    try {
+      return await companyTrackingService.trackByDomain(email);
+    } catch (error) {
+      logger.error('Error tracking company by domain:', error);
+      throw error;
+    }
+  });
+
+  // Handle getting contact company history
+  ipcMain.handle(channels.COMPANY_GET_HISTORY, async (event: IpcMainInvokeEvent, contactId: string) => {
+    try {
+      return await companyTrackingService.getContactCompanyHistory(contactId);
+    } catch (error) {
+      logger.error('Error getting contact company history:', error);
+      throw error;
+    }
+  });
+
+  // Handle linking contact to company
+  ipcMain.handle(channels.COMPANY_LINK_CONTACT, async (event: IpcMainInvokeEvent, data: any) => {
+    try {
+      return await companyTrackingService.linkContactToCompany(
+        data.contactId,
+        data.companyId,
+        data.options
+      );
+    } catch (error) {
+      logger.error('Error linking contact to company:', error);
+      throw error;
+    }
+  });
+}

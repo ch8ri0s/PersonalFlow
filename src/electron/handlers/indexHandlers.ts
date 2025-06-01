@@ -17,6 +17,7 @@ import { registerMigrationHandlers } from './migrationHandlers';
 import { registerAIHandlers } from './aiHandlers';
 import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
+import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -142,6 +143,12 @@ export async function registerAllHandlers(
         name: 'keychain',
         register: () => registerKeychainHandlers(ipcMain),
         requires: [],
+      },
+      {
+        name: 'companyTracking',
+        register: () => services.companyTrackingService && 
+          registerCompanyTrackingHandlers(ipcMain, services),
+        requires: ['companyTrackingService'],
       },
     ];
 

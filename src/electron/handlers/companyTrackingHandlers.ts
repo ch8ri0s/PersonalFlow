@@ -1,0 +1,144 @@
+/**
+ * Company tracking IPC handlers
+ * Handles all IPC requests related to company tracking and AI-powered sector clustering
+ */
+import { IpcMain } from 'electron';
+import { logger } from '../../utils/logger';
+import { Services } from '../../types/serviceManager';
+import { CompanyTrackingService } from '../../services/CompanyTrackingService';
+
+/**
+ * Register company tracking related IPC handlers
+ */
+export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Services): string[] {
+  const registeredEvents: string[] = [];
+  const { companyTrackingService } = services;
+
+  if (!companyTrackingService) {
+    logger.warn('Company tracking service not available, skipping company tracking handlers registration');
+    return registeredEvents;
+  }
+
+  try {
+    // Process all contacts for company tracking
+    ipcMain.handle('company:processAllContacts', async () => {
+      try {
+        logger.info('IPC: Processing all contacts for company tracking');
+        const result = await companyTrackingService.processAllContacts();
+        logger.info('IPC: Company processing completed', result);
+        return result;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error processing contacts for company tracking:', { error: errorMessage });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:processAllContacts');
+
+    // AI sector clustering
+    ipcMain.handle('company:clusterSectors', async () => {
+      try {
+        logger.info('IPC: Starting AI sector clustering');
+        const result = await companyTrackingService.batchClusterSectors();
+        logger.info('IPC: AI clustering completed', result);
+        return result;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error clustering company sectors:', { error: errorMessage });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:clusterSectors');
+
+    // Get company statistics
+    ipcMain.handle('company:getStats', async () => {
+      try {
+        logger.info('IPC: Getting company statistics');
+        
+        if (!services.db) {
+          throw new Error('Database service not available');
+        }
+
+        const totalCompanies = await services.db.dbGet('SELECT COUNT(*) as count FROM companies');
+        const totalEmployments = await services.db.dbGet('SELECT COUNT(*) as count FROM people_companies');
+        const sectorBreakdown = await services.db.dbAll(`
+          SELECT industry, sector, COUNT(*) as count 
+          FROM companies 
+          WHERE industry IS NOT NULL AND industry != ''
+          GROUP BY industry, sector
+          ORDER BY industry, count DESC
+        `);
+        
+        const stats = {
+          totalCompanies: totalCompanies?.count || 0,
+          totalEmployments: totalEmployments?.count || 0,
+          sectorBreakdown: sectorBreakdown || []
+        };
+
+        logger.info('IPC: Company stats retrieved', stats);
+        return stats;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error getting company stats:', { error: errorMessage });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:getStats');
+
+    // Track company by domain
+    ipcMain.handle('company:trackByDomain', async (event, email: string) => {
+      try {
+        logger.info('IPC: Tracking company by domain', { email });
+        const result = await companyTrackingService.trackByDomain(email);
+        logger.info('IPC: Domain tracking completed', { email, success: !!result });
+        return { success: !!result, data: result };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error tracking company by domain:', { error: errorMessage, email });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:trackByDomain');
+
+    // Get contact company history
+    ipcMain.handle('company:getHistory', async (event, contactId: string) => {
+      try {
+        logger.info('IPC: Getting contact company history', { contactId });
+        const result = await companyTrackingService.getContactCompanyHistory(contactId);
+        logger.info('IPC: Contact company history retrieved', { contactId });
+        return result;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error getting contact company history:', { error: errorMessage, contactId });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:getHistory');
+
+    // Link contact to company
+    ipcMain.handle('company:linkContact', async (event, data: any) => {
+      try {
+        logger.info('IPC: Linking contact to company', data);
+        const result = await companyTrackingService.linkContactToCompany(
+          data.contactId,
+          data.companyId,
+          data.options || {}
+        );
+        logger.info('IPC: Contact linked to company successfully', { contactId: data.contactId, companyId: data.companyId });
+        return result;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error linking contact to company:', { error: errorMessage, data });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:linkContact');
+
+    logger.info('Company tracking IPC handlers registered successfully', { events: registeredEvents });
+    return registeredEvents;
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    logger.error('Failed to register company tracking handlers:', { error: errorMessage });
+    throw error;
+  }
+} 

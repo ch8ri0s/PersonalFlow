@@ -5,7 +5,7 @@ import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
-import { Monitor, Eye, EyeOff, Download, Copy, RefreshCw, Search, XCircle, ExternalLink } from 'lucide-react';
+import { Monitor, Eye, EyeOff, Download, Copy, RefreshCw, Search, XCircle, ExternalLink, CheckCircle, User, Globe, AlertCircle } from 'lucide-react';
 import './EnhancementSidebar-updated.css';
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
@@ -35,6 +35,17 @@ interface ScrapingDebugInfo {
   cookies?: any[];
   networkRequests?: string[];
   errors?: string[];
+}
+
+interface ProfileCandidate {
+  name: string;
+  profileUrl: string;
+  headline?: string;
+  company?: string;
+  location?: string;
+  profileImageUrl?: string;
+  confidenceScore: number;
+  matchReason: string;
 }
 
 interface EnhancedEnhancementSidebarProps {
@@ -76,15 +87,21 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
   onViewGraph,
   onSaveRelationship,
   onIgnoreRelationship,
-  autoEnhance = true
+  autoEnhance = false
 }) => {
-  const [activeTab, setActiveTab] = useState<'suggested' | 'relationships' | 'raw' | 'debug'>('suggested');
+  const [activeTab, setActiveTab] = useState<'search' | 'browser' | 'suggested' | 'relationships' | 'raw'>('search');
   const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>({});
   const [rejectedFields, setRejectedFields] = useState<Record<string, boolean>>({});
   
-  // Debug state
-  const [debugMode, setDebugMode] = useState(false);
-  const [showBrowser, setShowBrowser] = useState(true);
+  // Search and confirmation state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [profileCandidates, setProfileCandidates] = useState<ProfileCandidate[]>([]);
+  const [selectedProfile, setSelectedProfile] = useState<ProfileCandidate | null>(null);
+  const [searchInProgress, setSearchInProgress] = useState(false);
+  const [confirmationStep, setConfirmationStep] = useState<'search' | 'confirm' | 'scraping' | 'complete'>('search');
+  
+  // Browser state - always visible and prominent
+  const [browserVisible] = useState(true); // Always true - browser is always visible
   const [scrapingProgress, setScrapingProgress] = useState<ScrapingProgress[]>([]);
   const [debugInfo, setDebugInfo] = useState<ScrapingDebugInfo>({});
   const [enhancementInProgress, setEnhancementInProgress] = useState(false);
@@ -95,14 +112,20 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
   
   // Enhancement process steps
   const [steps, setSteps] = useState<EnhancementProgressStep[]>([
-    { id: 'initialize', label: 'Initializing...', status: 'waiting' },
-    { id: 'setup', label: 'Setting up browser', status: 'waiting' },
-    { id: 'login', label: 'Checking authentication', status: 'waiting' },
-    { id: 'search', label: 'Searching profiles', status: 'waiting' },
-    { id: 'scrape', label: 'Extracting data', status: 'waiting' },
-    { id: 'analyze', label: 'Analyzing data', status: 'waiting' },
-    { id: 'complete', label: 'Completing enhancement', status: 'waiting' }
+    { id: 'search', label: 'Search LinkedIn profiles', status: 'waiting' },
+    { id: 'confirm', label: 'Confirm profile selection', status: 'waiting' },
+    { id: 'scrape', label: 'Extract profile data', status: 'waiting' },
+    { id: 'analyze', label: 'Analyze and map data', status: 'waiting' },
+    { id: 'complete', label: 'Enhancement complete', status: 'waiting' }
   ]);
+
+  // Initialize search query from contact data
+  useEffect(() => {
+    if (contact && open) {
+      const query = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
+      setSearchQuery(query);
+    }
+  }, [contact, open]);
 
   // Auto-scroll debug logs
   useEffect(() => {
@@ -146,10 +169,19 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       }));
     };
 
+    // Listen for profile candidates
+    const handleProfileCandidates = (candidates: ProfileCandidate[]) => {
+      console.log('👥 Profile candidates received:', candidates);
+      setProfileCandidates(candidates);
+      setConfirmationStep('confirm');
+      setActiveTab('search'); // Stay on search tab for confirmation
+    };
+
     // Set up event listeners
     if (window.api && window.api.on) {
       window.api.on('linkedin:progress', handleProgress);
       window.api.on('linkedin:debug', handleDebugInfo);
+      window.api.on('linkedin:profileCandidates', handleProfileCandidates);
     }
 
     // Cleanup listeners when component unmounts or sidebar closes
@@ -157,27 +189,21 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       if (window.api && window.api.removeAllListeners) {
         window.api.removeAllListeners('linkedin:progress');
         window.api.removeAllListeners('linkedin:debug');
+        window.api.removeAllListeners('linkedin:profileCandidates');
       }
     };
   }, [open, enhancementInProgress]);
 
-  // Update steps based on current step and progress
+  // Update steps based on confirmation step
   useEffect(() => {
-    if (!loading && !enhancementInProgress) {
-      setSteps(prev => prev.map(step => ({
-        ...step,
-        status: enhancementResults.length > 0 ? 'completed' : 'waiting'
-      })));
-      return;
-    }
-    
     setSteps(prev => prev.map(step => {
-      if (step.id === currentStep) {
+      if (step.id === confirmationStep) {
         return { ...step, status: 'in-progress' };
       }
       
-      const currentIndex = prev.findIndex(s => s.id === currentStep);
-      const stepIndex = prev.findIndex(s => s.id === step.id);
+      const stepOrder = ['search', 'confirm', 'scrape', 'analyze', 'complete'];
+      const currentIndex = stepOrder.indexOf(confirmationStep);
+      const stepIndex = stepOrder.indexOf(step.id);
       
       if (stepIndex < currentIndex) {
         return { ...step, status: 'completed' };
@@ -185,122 +211,60 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       
       return { ...step, status: 'waiting' };
     }));
-  }, [loading, enhancementInProgress, currentStep, enhancementResults.length]);
+  }, [confirmationStep]);
 
-  // Auto-trigger enhancement when sidebar opens
-  useEffect(() => {
-    if (open && autoEnhance && !loading && !enhancementInProgress && enhancementResults.length === 0) {
-      triggerLinkedInEnhancement();
-    }
-  }, [open, autoEnhance, loading, enhancementInProgress, enhancementResults.length]);
+  // LinkedIn People Search
+  const performLinkedInSearch = useCallback(async () => {
+    if (!searchQuery.trim()) return;
 
-  // LinkedIn Enhancement with Progress Tracking
-  const triggerLinkedInEnhancement = useCallback(async () => {
-    if (!contact?.id) return;
-
-    setEnhancementInProgress(true);
+    setSearchInProgress(true);
+    setConfirmationStep('search');
     setScrapingProgress([]);
     setDebugInfo({});
     
-    // Switch to debug tab if debug mode is on
-    if (debugMode) {
-      setActiveTab('debug');
-    }
-
-    // Set up a timeout to ensure the process doesn't hang indefinitely
-    const enhancementTimeout = setTimeout(() => {
-      console.warn('⏰ LinkedIn enhancement timed out after 60 seconds');
-      setScrapingProgress(prev => [...prev, {
-        step: 'timeout',
-        message: 'Enhancement process timed out. Please try again or check your LinkedIn credentials.',
-        progress: 0,
-        timestamp: Date.now()
-      }]);
-      setEnhancementInProgress(false);
-    }, 60000); // 60 second timeout
-
     try {
-      // Call the working LinkedIn scraping API with debug support
-      const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
-      
-      console.log('🔍 Starting LinkedIn scraping with:', { searchQuery, debugMode, showBrowser });
+      console.log('🔍 Starting LinkedIn People Search with:', { searchQuery, browserVisible: true });
       
       // Add initial progress
       setScrapingProgress([{
-        step: 'initialize',
-        message: 'Starting LinkedIn profile enhancement...',
-        progress: 0,
+        step: 'search',
+        message: 'Starting LinkedIn People Search with visible browser...',
+        progress: 10,
         timestamp: Date.now()
       }]);
       
-      // Use the enhanced LinkedIn scraper with progress support
-      const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
+      // Use the enhanced LinkedIn scraper with manual selection
+      const result = await window.api.invoke('linkedin:searchWithManualSelection', {
         query: searchQuery,
         options: {
-          debug: debugMode,
-          visible: showBrowser || debugMode
-          // Note: Removed progressCallback and debugCallback as they cannot be cloned across IPC
-          // Progress and debug info will be communicated via events instead
+          debug: true,
+          visible: true, // Always visible
+          autoSelectProfile: false, // Force manual selection
+          confidenceThreshold: 0.9 // High threshold to force manual selection
         }
       });
       
-      // Clear the timeout since we got a response
-      clearTimeout(enhancementTimeout);
-      
-      console.log('📊 LinkedIn scraping result:', result);
+      console.log('📊 LinkedIn search result:', result);
         
-      if (result && result.success && result.profile) {
-        // Transform LinkedIn data to enhancement results
-        const linkedInData = result.profile;
-        const newEnhancementResults: EnhancementResult[] = [];
-
-        // Map LinkedIn fields to contact fields
-        const fieldMappings = [
-          { linkedin: 'title', contact: 'job_title', label: 'Job Title' },
-          { linkedin: 'headline', contact: 'job_title', label: 'Job Title' },
-          { linkedin: 'company.name', contact: 'company', label: 'Company' },
-          { linkedin: 'location.name', contact: 'location', label: 'Location' },
-          { linkedin: 'profileUrl', contact: 'linkedin', label: 'LinkedIn URL' }
-        ];
-
-        fieldMappings.forEach(mapping => {
-          const linkedInValue = getNestedValue(linkedInData, mapping.linkedin);
-          const currentValue = getNestedValue(contact, mapping.contact);
-          
-          if (linkedInValue && linkedInValue !== currentValue) {
-            newEnhancementResults.push({
-              field: mapping.contact,
-              oldValue: currentValue || null,
-              newValue: linkedInValue,
-              confidence: 0.85 // LinkedIn scraping has high confidence
-            });
-          }
-        });
-
-        // Update progress with results
+      if (result && result.success && result.candidates && result.candidates.length > 0) {
+        setProfileCandidates(result.candidates);
+        setConfirmationStep('confirm');
+        
         setScrapingProgress(prev => [...prev, {
-          step: 'complete',
-          message: `Found ${newEnhancementResults.length} potential updates`,
-          progress: 100,
+          step: 'search_complete',
+          message: `Found ${result.candidates.length} profile candidates`,
+          progress: 50,
           timestamp: Date.now()
         }]);
-
-        // Update parent component with results
-        console.log('✅ Enhancement results:', newEnhancementResults);
       } else {
-        // Clear timeout on error too
-        clearTimeout(enhancementTimeout);
-        throw new Error(result?.error || 'LinkedIn scraping failed');
+        throw new Error(result?.message || 'No LinkedIn profiles found');
       }
 
     } catch (error) {
-      // Make sure to clear the timeout on any error
-      clearTimeout(enhancementTimeout);
-      
-      console.error('❌ LinkedIn enhancement error:', error);
+      console.error('❌ LinkedIn search error:', error);
       setScrapingProgress(prev => [...prev, {
         step: 'error',
-        message: `Error: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Search error: ${error instanceof Error ? error.message : String(error)}`,
         progress: 0,
         timestamp: Date.now()
       }]);
@@ -310,16 +274,43 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         errors: [...(prev.errors || []), error instanceof Error ? error.message : String(error)]
       }));
     } finally {
-      // Always ensure we reset the loading state
-      clearTimeout(enhancementTimeout);
-      setEnhancementInProgress(false);
-      
-      // Add a small delay to ensure UI updates properly
-      setTimeout(() => {
-        console.log('🔄 Enhancement process completed, button should be re-enabled');
-      }, 100);
+      setSearchInProgress(false);
     }
-  }, [contact, debugMode, showBrowser]);
+  }, [searchQuery]);
+
+  // Confirm profile selection and scrape
+  const confirmProfileSelection = useCallback(async (profile: ProfileCandidate) => {
+    setSelectedProfile(profile);
+    setConfirmationStep('scraping');
+    setEnhancementInProgress(true);
+    
+    try {
+      console.log('✅ Profile confirmed, starting scraping:', profile);
+      
+      setScrapingProgress(prev => [...prev, {
+        step: 'scraping',
+        message: `Scraping profile: ${profile.name}`,
+        progress: 60,
+        timestamp: Date.now()
+      }]);
+
+      // Send selection back to main process
+      await window.api.invoke('linkedin:profileSelected', profile);
+      
+      // The actual scraping will be handled by the main process
+      // and results will come through the progress events
+      
+    } catch (error) {
+      console.error('❌ Profile confirmation error:', error);
+      setScrapingProgress(prev => [...prev, {
+        step: 'error',
+        message: `Confirmation error: ${error instanceof Error ? error.message : String(error)}`,
+        progress: 0,
+        timestamp: Date.now()
+      }]);
+      setEnhancementInProgress(false);
+    }
+  }, []);
 
   // Helper function to get nested object values
   const getNestedValue = (obj: any, path: string): any => {
@@ -367,27 +358,25 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     setAcceptedFields((prev) => ({ ...prev, ...newAccepted }));
     
     const merged = { ...contact };
-    changedFields.forEach((field) => {
-      if (newAccepted[field] || acceptedFields[field]) {
-        (merged as any)[field] = (enrichedContact as any)[field];
+    enhancementResults.forEach((result) => {
+      if (acceptedFields[result.field] || newAccepted[result.field]) {
+        (merged as any)[result.field] = result.newValue;
       }
     });
     
-    if (onAccept) {
-      onAccept(merged);
-    }
+    onAccept(merged);
   };
 
-  // Export debug information
+  // Debug utility functions
   const exportDebugInfo = () => {
     const debugData = {
+      scrapingProgress,
+      debugInfo,
       contact: {
         id: contact.id,
         name: `${contact.first_name} ${contact.last_name}`,
         company: contact.company
       },
-      progress: scrapingProgress,
-      debugInfo: debugInfo,
       timestamp: new Date().toISOString()
     };
     
@@ -402,101 +391,81 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     URL.revokeObjectURL(url);
   };
 
-  // Copy debug info to clipboard
   const copyDebugInfo = async () => {
+    const debugData = {
+      scrapingProgress,
+      debugInfo,
+      timestamp: new Date().toISOString()
+    };
+    
     try {
-      const debugText = scrapingProgress.map(p => 
-        `[${new Date(p.timestamp).toLocaleTimeString()}] ${p.step}: ${p.message}${p.detail ? ` (${p.detail})` : ''}`
-      ).join('\n');
-      
-      await navigator.clipboard.writeText(debugText);
-      // Show success toast or feedback
+      await navigator.clipboard.writeText(JSON.stringify(debugData, null, 2));
+      console.log('Debug info copied to clipboard');
     } catch (error) {
       console.error('Failed to copy debug info:', error);
     }
   };
 
-  // Auto-enable showBrowser when switching to debug tab
-  useEffect(() => {
-    if (activeTab === 'debug' && !showBrowser) {
-      setShowBrowser(true);
-    }
-  }, [activeTab, showBrowser]);
-
-  // Clear LinkedIn credentials
   const clearLinkedInCredentials = async () => {
     try {
-      setDebugInfo(prev => ({ ...prev, message: '🗑️ Clearing LinkedIn credentials...' }));
-      await window.api.invoke('linkedin:clear-credentials');
-      setDebugInfo(prev => ({ ...prev, message: '✅ LinkedIn credentials cleared successfully! You can now re-enter them in Settings.' }));
-    } catch (error: any) {
-      setDebugInfo(prev => ({ ...prev, message: `❌ Error clearing credentials: ${error.message}` }));
+      await window.api.invoke('linkedin:clearCredentials');
+      console.log('LinkedIn credentials cleared');
+    } catch (error) {
+      console.error('Failed to clear LinkedIn credentials:', error);
     }
   };
 
-  // Manual Login handler
   const handleManualLogin = async () => {
     try {
-      setDebugInfo(prev => ({ ...prev, message: '🔑 Opening LinkedIn for manual login...' }));
-      
-      // Call a new API endpoint for manual login
-      const result = await window.api.invoke('linkedin:manual-login');
-      
-      if (result.success) {
-        setDebugInfo(prev => ({ ...prev, message: '✅ Manual login window opened. Please complete login in the browser.' }));
-      } else {
-        setDebugInfo(prev => ({ ...prev, message: `❌ Failed to open manual login: ${result.message}` }));
-      }
-    } catch (error: any) {
-      setDebugInfo(prev => ({ ...prev, message: `❌ Error opening manual login: ${error.message}` }));
+      await window.api.invoke('linkedin:manual-login');
+    } catch (error) {
+      console.error('Manual login failed:', error);
     }
   };
 
-  // Test browser visibility
   const handleTestBrowserVisibility = async () => {
     try {
-      setEnhancementInProgress(true);
-      setScrapingProgress([{
-        step: 'test',
-        message: 'Testing browser window visibility...',
-        progress: 0,
-        timestamp: Date.now()
-      }]);
-
-      const result = await window.api.invoke('linkedin:test-browser-visibility');
+      const isVisible = await window.api.invoke('linkedin:test-browser-visibility');
       
-      if (result.success) {
-        setScrapingProgress(prev => [...prev, {
-          step: 'test-success',
-          message: 'Browser visibility test started! Check if you can see a test window.',
-          progress: 100,
-          timestamp: Date.now()
-        }]);
-      } else {
-        setScrapingProgress(prev => [...prev, {
-          step: 'test-error',
-          message: `Browser test failed: ${result.message}`,
-          progress: 0,
-          timestamp: Date.now()
-        }]);
-      }
-    } catch (error) {
-      console.error('Browser visibility test error:', error);
       setScrapingProgress(prev => [...prev, {
-        step: 'test-error',
-        message: `Browser test error: ${error instanceof Error ? error.message : String(error)}`,
+        step: 'test',
+        message: `Browser visibility test: ${isVisible ? 'VISIBLE' : 'NOT VISIBLE'}`,
+        progress: isVisible ? 100 : 0,
+        detail: isVisible ? 'Browser window is properly visible' : 'Browser window may be hidden or minimized',
+        timestamp: Date.now()
+      }]);
+      
+      setDebugInfo(prev => ({
+        ...prev,
+        browserVisibilityTest: {
+          result: isVisible,
+          timestamp: Date.now(),
+          message: isVisible ? 'Browser is visible and accessible' : 'Browser visibility issue detected'
+        }
+      }));
+      
+      console.log(`Browser visibility test result: ${isVisible}`);
+    } catch (error) {
+      console.error('Browser visibility test failed:', error);
+      
+      setScrapingProgress(prev => [...prev, {
+        step: 'test_error',
+        message: `Browser test failed: ${error instanceof Error ? error.message : String(error)}`,
         progress: 0,
         timestamp: Date.now()
       }]);
-    } finally {
-      setEnhancementInProgress(false);
     }
   };
 
-  // Manual reset function for stuck enhancement processes
   const handleManualReset = () => {
-    console.log('🔄 Manual reset triggered by user');
     setEnhancementInProgress(false);
+    setSearchInProgress(false);
+    setConfirmationStep('search');
+    setProfileCandidates([]);
+    setSelectedProfile(null);
+    setScrapingProgress([]);
+    setDebugInfo({});
+    
     setScrapingProgress(prev => [...prev, {
       step: 'reset',
       message: 'Enhancement process manually reset by user',
@@ -515,11 +484,30 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       onClose={onClose}
       title={`Enhance ${contactName}`}
       className="enhancement-sidebar enhanced"
-      defaultWidth={500}
+      defaultWidth={600} // Wider for better candidate display
       persistKey="enhancedEnhancementSidebarWidth"
     >
       {/* Tab Navigation */}
       <div className="enhancement-sidebar__tabs">
+        <button
+          className={`enhancement-sidebar__tab${activeTab === 'search' ? ' active' : ''}`}
+          onClick={() => setActiveTab('search')}
+        >
+          <Search className="w-4 h-4 mr-1" />
+          LinkedIn Search
+          {profileCandidates.length > 0 && (
+            <span className="badge bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">
+              {profileCandidates.length}
+            </span>
+          )}
+        </button>
+        <button
+          className={`enhancement-sidebar__tab${activeTab === 'browser' ? ' active' : ''}`}
+          onClick={() => setActiveTab('browser')}
+        >
+          <Globe className="w-4 h-4 mr-1" />
+          Browser
+        </button>
         <button
           className={`enhancement-sidebar__tab${activeTab === 'suggested' ? ' active' : ''}`}
           onClick={() => setActiveTab('suggested')}
@@ -548,54 +536,433 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         >
           AI Output
         </button>
-        <button
-          className={`enhancement-sidebar__tab${activeTab === 'debug' ? ' active' : ''}${debugMode ? ' debug-active' : ''}`}
-          onClick={() => setActiveTab('debug')}
-        >
-          <Monitor className="w-4 h-4 mr-1" />
-          Debug
-          {scrapingProgress.length > 0 && (
-            <span className="badge bg-green-100 text-green-600 dark:bg-green-900 dark:text-green-300">
-              {scrapingProgress.length}
-            </span>
-          )}
-        </button>
       </div>
       
       <div className="enhancement-sidebar__content">
-        {/* Loading State */}
-        {(loading || enhancementInProgress) && (
-          <EnhancementProgress
-            steps={steps}
-            currentStep={currentStep}
-            progress={progress}
-          />
+        {/* LinkedIn Search Tab */}
+        {activeTab === 'search' && (
+          <div className="linkedin-search-panel">
+            {/* Browser Status Banner */}
+            <div className="browser-status-banner mb-4 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+              <div className="flex items-center gap-3">
+                <Globe className="w-5 h-5 text-blue-600" />
+                <div className="flex-1">
+                  <h4 className="font-medium text-blue-900 dark:text-blue-100">Browser Always Visible</h4>
+                  <p className="text-sm text-blue-700 dark:text-blue-300">
+                    The scraping browser will open visibly so you can see the LinkedIn search process in real-time.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium">
+                    VISIBLE
+                  </span>
+                  <Monitor className="w-4 h-4 text-blue-600" />
+                </div>
+              </div>
+            </div>
+
+            {/* Progress Steps */}
+            <EnhancementProgress
+              steps={steps}
+              currentStep={confirmationStep}
+              progress={searchInProgress || enhancementInProgress ? 50 : 0}
+            />
+            
+            {/* Search Input */}
+            {confirmationStep === 'search' && (
+              <div className="search-section mb-4">
+                <h4 className="font-medium mb-2 flex items-center gap-2">
+                  <Search className="w-4 h-4" />
+                  Search LinkedIn Profiles by Name
+                </h4>
+                <div className="flex gap-2 mb-3">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Enter first and last name"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={searchInProgress}
+                  />
+                  <Button
+                    onClick={performLinkedInSearch}
+                    disabled={searchInProgress || !searchQuery.trim()}
+                    className="px-4 py-2"
+                  >
+                    {searchInProgress ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Searching...
+                      </>
+                    ) : (
+                      <>
+                        <Search className="w-4 h-4 mr-2" />
+                        Search LinkedIn
+                      </>
+                    )}
+                  </Button>
+                </div>
+                
+                {/* Enhanced description with browser visibility emphasis */}
+                <div className="bg-gray-50 dark:bg-gray-800 p-3 rounded-lg">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                    <div className="text-sm text-gray-700 dark:text-gray-300">
+                      <p className="font-medium mb-1">What happens when you search:</p>
+                      <ul className="space-y-1 text-xs">
+                        <li>• A browser window will open visibly on your screen</li>
+                        <li>• You&apos;ll see the LinkedIn search happening in real-time</li>
+                        <li>• Multiple profile candidates will be found and displayed</li>
+                        <li>• You&apos;ll choose the correct profile to scrape</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            {/* Live Progress Log */}
+            {(searchInProgress || enhancementInProgress || scrapingProgress.length > 0) && (
+              <div className="progress-section mb-4">
+                <h4 className="font-medium mb-2 flex items-center gap-2">
+                  <Monitor className="w-4 h-4" />
+                  Live Progress
+                </h4>
+                <div 
+                  ref={progressLogRef}
+                  className="progress-log h-32 overflow-y-auto p-3 bg-black text-green-400 font-mono text-xs rounded border"
+                >
+                  {scrapingProgress.length === 0 ? (
+                    <div className="text-gray-500">Ready to start LinkedIn search...</div>
+                  ) : (
+                    scrapingProgress.map((progress, index) => (
+                      <div key={index} className="mb-1">
+                        <span className="text-gray-400">
+                          [{new Date(progress.timestamp).toLocaleTimeString()}]
+                        </span>
+                        <span className="text-blue-400 ml-2">{progress.step}:</span>
+                        <span className="ml-2">{progress.message}</span>
+                        {progress.detail && (
+                          <span className="text-yellow-400 ml-2">({progress.detail})</span>
+                        )}
+                        <span className="text-purple-400 ml-2">[{progress.progress}%]</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+            
+            {/* Profile Candidates */}
+            {confirmationStep === 'confirm' && profileCandidates.length > 0 && (
+              <div className="candidates-section">
+                <h4 className="font-medium mb-3 flex items-center gap-2">
+                  <User className="w-4 h-4" />
+                  Select the Correct Profile:
+                </h4>
+                <div className="space-y-3 max-h-96 overflow-y-auto">
+                  {profileCandidates.map((candidate, index) => (
+                    <div
+                      key={index}
+                      className="candidate-card p-3 border border-gray-200 rounded-lg hover:border-blue-300 cursor-pointer transition-colors group"
+                      onClick={() => confirmProfileSelection(candidate)}
+                    >
+                      <div className="flex items-start gap-3">
+                        {candidate.profileImageUrl && (
+                          <img
+                            src={candidate.profileImageUrl}
+                            alt={candidate.name}
+                            className="w-12 h-12 rounded-full object-cover"
+                          />
+                        )}
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <h5 className="font-medium text-gray-900">{candidate.name}</h5>
+                            <span className="text-xs bg-blue-100 text-blue-600 px-2 py-1 rounded">
+                              {Math.round(candidate.confidenceScore * 100)}% match
+                            </span>
+                          </div>
+                          {candidate.headline && (
+                            <p className="text-sm text-gray-600 mt-1">{candidate.headline}</p>
+                          )}
+                          {candidate.company && (
+                            <p className="text-sm text-gray-500">{candidate.company}</p>
+                          )}
+                          {candidate.location && (
+                            <p className="text-xs text-gray-400">{candidate.location}</p>
+                          )}
+                          <p className="text-xs text-blue-600 mt-1">{candidate.matchReason}</p>
+                        </div>
+                        <CheckCircle className="w-5 h-5 text-green-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                
+                {/* Confirmation help text */}
+                <div className="mt-3 p-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded">
+                  <p className="text-sm text-yellow-800 dark:text-yellow-200">
+                    💡 Click on the profile that matches your contact to start scraping their data.
+                  </p>
+                </div>
+              </div>
+            )}
+            
+            {/* Selected Profile Confirmation */}
+            {confirmationStep === 'scraping' && selectedProfile && (
+              <div className="selected-profile-section">
+                <h4 className="font-medium mb-3 flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Scraping Profile Data...
+                </h4>
+                <div className="selected-profile p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    {selectedProfile.profileImageUrl && (
+                      <img
+                        src={selectedProfile.profileImageUrl}
+                        alt={selectedProfile.name}
+                        className="w-10 h-10 rounded-full object-cover"
+                      />
+                    )}
+                    <div>
+                      <h5 className="font-medium text-blue-900">{selectedProfile.name}</h5>
+                      {selectedProfile.headline && (
+                        <p className="text-sm text-blue-700">{selectedProfile.headline}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Browser activity indicator */}
+                <div className="mt-3 p-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded">
+                  <p className="text-sm text-green-800 dark:text-green-200 flex items-center gap-2">
+                    <Globe className="w-4 h-4" />
+                    Watch the browser window to see the profile being scraped in real-time.
+                  </p>
+                </div>
+              </div>
+            )}
+            
+            {/* Manual Reset Option */}
+            {(searchInProgress || enhancementInProgress) && (
+              <div className="mt-4">
+                <Button
+                  onClick={handleManualReset}
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-red-600 border-red-300 hover:bg-red-50"
+                >
+                  <XCircle className="mr-2 h-4 w-4" />
+                  Reset Search (If Stuck)
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+        
+        {/* Browser Tab */}
+        {activeTab === 'browser' && (
+          <div className="browser-panel">
+            {/* Browser Status */}
+            <div className="browser-status mb-4 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+              <div className="flex items-center gap-3">
+                <Globe className="w-5 h-5 text-green-600" />
+                <div className="flex-1">
+                  <h4 className="font-medium text-green-900 dark:text-green-100">Browser Always Visible</h4>
+                  <p className="text-sm text-green-700 dark:text-green-300">
+                    The LinkedIn scraping browser is configured to always be visible during operations.
+                  </p>
+                </div>
+                <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-medium">
+                  ACTIVE
+                </span>
+              </div>
+            </div>
+
+            {/* Browser Controls */}
+            <div className="browser-controls mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded">
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="font-medium">Browser Controls</h4>
+                <div className="flex gap-2">
+                  <span className="text-sm bg-green-100 text-green-700 px-2 py-1 rounded">
+                    Browser Always Visible
+                  </span>
+                </div>
+              </div>
+              
+              <div className="space-y-3">
+                <Button
+                  onClick={handleManualLogin}
+                  disabled={enhancementInProgress}
+                  size="sm"
+                  className="w-full"
+                >
+                  <ExternalLink className="mr-2 h-4 w-4" />
+                  Manual Login to LinkedIn
+                </Button>
+
+                <Button
+                  onClick={copyDebugInfo}
+                  disabled={scrapingProgress.length === 0}
+                  size="sm"
+                  className="w-full"
+                >
+                  <Copy className="mr-2 h-4 w-4" />
+                  Copy Debug Logs
+                </Button>
+
+                <Button
+                  onClick={exportDebugInfo}
+                  disabled={scrapingProgress.length === 0}
+                  size="sm"
+                  className="w-full"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Export Debug Data
+                </Button>
+
+                <Button
+                  onClick={handleTestBrowserVisibility}
+                  size="sm"
+                  className="w-full"
+                >
+                  <Monitor className="mr-2 h-4 w-4" />
+                  Test Browser Visibility
+                </Button>
+
+                {(searchInProgress || enhancementInProgress) && (
+                  <Button
+                    onClick={handleManualReset}
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-red-600 border-red-300 hover:bg-red-50"
+                  >
+                    <XCircle className="mr-2 h-4 w-4" />
+                    Force Reset (If Stuck)
+                  </Button>
+                )}
+              </div>
+            </div>
+            
+            {/* Current URL */}
+            {debugInfo.url && (
+              <div className="browser-section mb-4">
+                <h4 className="font-medium mb-2 flex items-center gap-2">
+                  <ExternalLink className="w-4 h-4" />
+                  Current URL
+                </h4>
+                <div className="p-2 bg-gray-100 dark:bg-gray-700 rounded text-sm font-mono break-all">
+                  {debugInfo.url}
+                </div>
+              </div>
+            )}
+            
+            {/* Screenshot */}
+            {debugInfo.screenshot && (
+              <div className="browser-section mb-4">
+                <h4 className="font-medium mb-2 flex items-center gap-2">
+                  <Monitor className="w-4 h-4" />
+                  Current Screenshot
+                </h4>
+                <div className="border rounded overflow-hidden">
+                  <img 
+                    src={debugInfo.screenshot} 
+                    alt="Browser screenshot" 
+                    className="w-full h-auto max-h-64 object-contain bg-gray-100"
+                  />
+                </div>
+              </div>
+            )}
+            
+            {/* Progress Log */}
+            <div className="browser-section mb-4">
+              <h4 className="font-medium mb-2 flex items-center gap-2">
+                <Monitor className="w-4 h-4" />
+                Scraping Progress
+              </h4>
+              <div 
+                ref={progressLogRef}
+                className="progress-log h-40 overflow-y-auto p-2 bg-black text-green-400 font-mono text-xs rounded"
+              >
+                {scrapingProgress.length === 0 ? (
+                  <div className="text-gray-500">No progress data yet. Start a LinkedIn search to see live progress...</div>
+                ) : (
+                  scrapingProgress.map((progress, index) => (
+                    <div key={index} className="mb-1">
+                      <span className="text-gray-400">
+                        [{new Date(progress.timestamp).toLocaleTimeString()}]
+                      </span>
+                      <span className="text-blue-400 ml-2">{progress.step}:</span>
+                      <span className="ml-2">{progress.message}</span>
+                      {progress.detail && (
+                        <span className="text-yellow-400 ml-2">({progress.detail})</span>
+                      )}
+                      <span className="text-purple-400 ml-2">[{progress.progress}%]</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+            
+            {/* Network Requests */}
+            {debugInfo.networkRequests && debugInfo.networkRequests.length > 0 && (
+              <div className="browser-section mb-4">
+                <h4 className="font-medium mb-2 flex items-center gap-2">
+                  <Globe className="w-4 h-4" />
+                  Recent Network Requests
+                </h4>
+                <div className="max-h-32 overflow-y-auto">
+                  {debugInfo.networkRequests.slice(-10).map((request, index) => (
+                    <div key={index} className="text-xs p-1 border-b border-gray-200 dark:border-gray-600 font-mono break-all">
+                      {request}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Errors */}
+            {debugInfo.errors && debugInfo.errors.length > 0 && (
+              <div className="browser-section mb-4">
+                <h4 className="font-medium mb-2 text-red-600 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4" />
+                  Errors
+                </h4>
+                <div className="max-h-32 overflow-y-auto">
+                  {debugInfo.errors.map((error, index) => (
+                    <div key={index} className="text-xs p-2 bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200 rounded mb-1">
+                      {error}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Credentials Management */}
+            <div className="credentials-section p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
+              <h4 className="font-medium mb-2 text-yellow-800 dark:text-yellow-200 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4" />
+                Credentials Management
+              </h4>
+              <p className="text-sm text-yellow-700 dark:text-yellow-300 mb-3">
+                If you&apos;re getting credential errors, you may need to reset your LinkedIn credentials.
+              </p>
+              <Button
+                onClick={clearLinkedInCredentials}
+                variant="outline"
+                size="sm"
+                className="w-full text-red-600 border-red-300 hover:bg-red-50"
+              >
+                <XCircle className="mr-2 h-4 w-4" />
+                Clear LinkedIn Credentials
+              </Button>
+            </div>
+          </div>
         )}
         
         {/* Suggested Updates Tab */}
         {activeTab === 'suggested' && !loading && !enhancementInProgress && (
           <>
-            <div className="enhancement-controls mb-4">
-              <button
-                onClick={triggerLinkedInEnhancement}
-                disabled={enhancementInProgress}
-                className="btn-secondary text-sm"
-              >
-                <RefreshCw className={`w-4 h-4 mr-2 ${enhancementInProgress ? 'animate-spin' : ''}`} />
-                {enhancementInProgress ? 'Enhancing...' : 'Re-enhance with LinkedIn'}
-              </button>
-              
-              {enhancementInProgress && (
-                <button
-                  onClick={handleManualReset}
-                  className="btn-outline text-sm ml-2 text-red-600 border-red-300 hover:bg-red-50"
-                >
-                  <XCircle className="w-4 h-4 mr-2" />
-                  Reset
-                </button>
-              )}
-            </div>
-            
             {enhancementResults.length > 0 ? (
               <div className="enhancement-results">
                 {enhancementResults.map((result) => (
@@ -654,32 +1021,9 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
             ) : (
               <div className="no-changes">
                 <p>No enhancement data available.</p>
-                <div className="flex gap-2 mt-2">
-                  <button
-                    onClick={triggerLinkedInEnhancement}
-                    disabled={enhancementInProgress}
-                    className="btn-primary"
-                  >
-                    {enhancementInProgress ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Enhancing...
-                      </>
-                    ) : (
-                      'Start LinkedIn Enhancement'
-                    )}
-                  </button>
-                  
-                  {enhancementInProgress && (
-                    <button
-                      onClick={handleManualReset}
-                      className="btn-outline text-red-600 border-red-300 hover:bg-red-50"
-                    >
-                      <XCircle className="w-4 h-4 mr-2" />
-                      Reset
-                    </button>
-                  )}
-                </div>
+                <p className="text-sm text-gray-600 mt-2">
+                  Use the LinkedIn Search tab to find and scrape profile data.
+                </p>
               </div>
             )}
           </>
@@ -699,218 +1043,6 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         {activeTab === 'raw' && !loading && !enhancementInProgress && (
           <div className="enhancement-sidebar__raw-output">
             <pre>{rawAIOutput || 'No raw output available.'}</pre>
-          </div>
-        )}
-        
-        {/* Debug Tab */}
-        {activeTab === 'debug' && (
-          <div className="debug-panel">
-            {/* Debug Controls */}
-            <div className="debug-controls mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="font-medium">Debug Controls</h4>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setDebugMode(!debugMode)}
-                    className={`btn-sm ${debugMode ? 'bg-green-600 text-white' : 'bg-gray-200'}`}
-                  >
-                    {debugMode ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                    Debug Mode
-                  </button>
-                  <button
-                    onClick={() => setShowBrowser(!showBrowser)}
-                    className={`btn-sm ${showBrowser ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}
-                  >
-                    <Monitor className="w-4 h-4" />
-                    Show Browser
-                  </button>
-                </div>
-              </div>
-              
-              <div className="space-y-3">
-                <Button
-                  onClick={triggerLinkedInEnhancement}
-                  disabled={enhancementInProgress}
-                  size="sm"
-                  className="w-full"
-                >
-                  {enhancementInProgress ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="mr-2 h-4 w-4" />
-                      Test Enhancement
-                    </>
-                  )}
-                </Button>
-
-                <Button
-                  onClick={handleManualLogin}
-                  disabled={enhancementInProgress}
-                  size="sm"
-                  className="w-full"
-                >
-                  <ExternalLink className="mr-2 h-4 w-4" />
-                  Manual Login
-                </Button>
-
-                <Button
-                  onClick={copyDebugInfo}
-                  disabled={scrapingProgress.length === 0}
-                  size="sm"
-                  className="w-full"
-                >
-                  <Copy className="mr-2 h-4 w-4" />
-                  Copy Logs
-                </Button>
-
-                <Button
-                  onClick={exportDebugInfo}
-                  disabled={scrapingProgress.length === 0}
-                  size="sm"
-                  className="w-full"
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  Export
-                </Button>
-
-                <Button
-                  onClick={handleTestBrowserVisibility}
-                  size="sm"
-                  className="w-full"
-                >
-                  <Monitor className="mr-2 h-4 w-4" />
-                  Test Browser Visibility
-                </Button>
-
-                {enhancementInProgress && (
-                  <Button
-                    onClick={handleManualReset}
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-red-600 border-red-300 hover:bg-red-50"
-                  >
-                    <XCircle className="mr-2 h-4 w-4" />
-                    Force Reset (If Stuck)
-                  </Button>
-                )}
-              </div>
-            </div>
-            
-            {/* Progress Log */}
-            <div className="debug-section mb-4">
-              <h4 className="font-medium mb-2">Scraping Progress</h4>
-              <div 
-                ref={progressLogRef}
-                className="debug-log h-40 overflow-y-auto p-2 bg-black text-green-400 font-mono text-xs rounded"
-              >
-                {scrapingProgress.length === 0 ? (
-                  <div className="text-gray-500">No progress data yet. Start an enhancement to see live progress...</div>
-                ) : (
-                  scrapingProgress.map((progress, index) => (
-                    <div key={index} className="mb-1">
-                      <span className="text-gray-400">
-                        [{new Date(progress.timestamp).toLocaleTimeString()}]
-                      </span>
-                      <span className="text-blue-400 ml-2">{progress.step}:</span>
-                      <span className="ml-2">{progress.message}</span>
-                      {progress.detail && (
-                        <span className="text-yellow-400 ml-2">({progress.detail})</span>
-                      )}
-                      <span className="text-purple-400 ml-2">[{progress.progress}%]</span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-            
-            {/* Current URL */}
-            {debugInfo.url && (
-              <div className="debug-section mb-4">
-                <h4 className="font-medium mb-2">Current URL</h4>
-                <div className="p-2 bg-gray-100 dark:bg-gray-700 rounded text-sm font-mono break-all">
-                  {debugInfo.url}
-                </div>
-              </div>
-            )}
-            
-            {/* Screenshot */}
-            {debugInfo.screenshot && (
-              <div className="debug-section mb-4">
-                <h4 className="font-medium mb-2">Current Screenshot</h4>
-                <div className="border rounded overflow-hidden">
-                  <img 
-                    src={debugInfo.screenshot} 
-                    alt="Browser screenshot" 
-                    className="w-full h-auto max-h-64 object-contain bg-gray-100"
-                  />
-                </div>
-              </div>
-            )}
-            
-            {/* Network Requests */}
-            {debugInfo.networkRequests && debugInfo.networkRequests.length > 0 && (
-              <div className="debug-section mb-4">
-                <h4 className="font-medium mb-2">Recent Network Requests</h4>
-                <div className="max-h-32 overflow-y-auto">
-                  {debugInfo.networkRequests.slice(-10).map((request, index) => (
-                    <div key={index} className="text-xs p-1 border-b border-gray-200 dark:border-gray-600 font-mono break-all">
-                      {request}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            
-            {/* Errors */}
-            {debugInfo.errors && debugInfo.errors.length > 0 && (
-              <div className="debug-section mb-4">
-                <h4 className="font-medium mb-2 text-red-600">Errors</h4>
-                <div className="max-h-32 overflow-y-auto">
-                  {debugInfo.errors.map((error, index) => (
-                    <div key={index} className="text-xs p-2 bg-red-50 dark:bg-red-900 text-red-800 dark:text-red-200 rounded mb-1">
-                      {error}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            
-            {/* Credentials Management */}
-            <div style={{ 
-              background: '#fff3cd', 
-              border: '1px solid #ffeaa7',
-              borderRadius: '6px',
-              padding: '12px',
-              marginTop: '15px'
-            }}>
-              <h4 style={{ margin: '0 0 8px 0', fontSize: '13px', fontWeight: '600', color: '#856404' }}>
-                🔐 Credentials Management
-              </h4>
-              <p style={{ fontSize: '12px', color: '#856404', margin: '0 0 10px 0' }}>
-                If you&apos;re getting credential errors, you may need to reset your LinkedIn credentials.
-              </p>
-              <button
-                onClick={clearLinkedInCredentials}
-                style={{
-                  background: '#dc3545',
-                  color: 'white',
-                  padding: '8px 12px',
-                  border: 'none',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  fontWeight: '500'
-                }}
-                onMouseOver={(e) => (e.target as HTMLButtonElement).style.background = '#c82333'}
-                onMouseOut={(e) => (e.target as HTMLButtonElement).style.background = '#dc3545'}
-              >
-                🗑️ Clear LinkedIn Credentials
-              </button>
-            </div>
           </div>
         )}
       </div>

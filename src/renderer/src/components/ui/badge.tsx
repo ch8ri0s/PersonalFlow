@@ -8,13 +8,13 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-gray-100 text-gray-800",
-        primary: "bg-brand-100 text-brand-800", 
-        success: "bg-success-100 text-success-800",
-        warning: "bg-warning-100 text-warning-800",
-        error: "bg-error-100 text-error-800",
-        info: "bg-info-100 text-info-800",
-        outline: "text-gray-700 border border-gray-200 bg-white"
+        default: "bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200",
+        primary: "bg-brand-100 dark:bg-brand-900 text-brand-800 dark:text-brand-200", 
+        success: "bg-success-100 dark:bg-success-900 text-success-800 dark:text-success-200",
+        warning: "bg-warning-100 dark:bg-warning-900 text-warning-800 dark:text-warning-200",
+        error: "bg-error-100 dark:bg-error-900 text-error-800 dark:text-error-200",
+        info: "bg-info-100 dark:bg-info-900 text-info-800 dark:text-info-200",
+        outline: "text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800"
       },
     },
     defaultVariants: {

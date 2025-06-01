@@ -8,15 +8,15 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-white border-gray-200 text-gray-800",
+        default: "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-200",
         destructive:
-          "bg-error-50 border-error-200 text-error-800 [&>svg]:text-error-500",
+          "bg-error-50 dark:bg-error-900/20 border-error-200 dark:border-error-800 text-error-800 dark:text-error-200 [&>svg]:text-error-500 dark:[&>svg]:text-error-400",
         success: 
-          "bg-success-50 border-success-200 text-success-800 [&>svg]:text-success-500",
+          "bg-success-50 dark:bg-success-900/20 border-success-200 dark:border-success-800 text-success-800 dark:text-success-200 [&>svg]:text-success-500 dark:[&>svg]:text-success-400",
         warning:
-          "bg-warning-50 border-warning-200 text-warning-800 [&>svg]:text-warning-500",
+          "bg-warning-50 dark:bg-warning-900/20 border-warning-200 dark:border-warning-800 text-warning-800 dark:text-warning-200 [&>svg]:text-warning-500 dark:[&>svg]:text-warning-400",
         info:
-          "bg-info-50 border-info-200 text-info-800 [&>svg]:text-info-500",
+          "bg-info-50 dark:bg-info-900/20 border-info-200 dark:border-info-800 text-info-800 dark:text-info-200 [&>svg]:text-info-500 dark:[&>svg]:text-info-400",
       },
     },
     defaultVariants: {

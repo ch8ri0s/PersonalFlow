@@ -174,7 +174,7 @@ const CompanyTrackingInterface: React.FC = () => {
           </Button>
         )}
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-          <Building2 className="w-8 h-8 text-blue-600" />
+          <Building2 className="w-8 h-8 text-blue-600 dark:text-blue-400" />
           {viewMode === 'table' ? 'Companies Table' : 'Company Tracking AI Agent'}
         </h1>
         <p className="text-muted-foreground text-lg">
@@ -249,7 +249,7 @@ const CompanyTrackingInterface: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Zap className="w-5 h-5 text-yellow-600" />
+                <Zap className="w-5 h-5 text-yellow-600 dark:text-yellow-400" />
                 AI-Powered Company Processing
               </CardTitle>
               <CardDescription>
@@ -309,39 +309,39 @@ const CompanyTrackingInterface: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-green-600" />
+                  <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
                   Processing Results
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-600">{results.processed}</div>
+                    <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">{results.processed}</div>
                     <div className="text-sm text-muted-foreground">Contacts Processed</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">{results.companiesCreated}</div>
+                    <div className="text-2xl font-bold text-green-600 dark:text-green-400">{results.companiesCreated}</div>
                     <div className="text-sm text-muted-foreground">Companies Created</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-purple-600">{results.employmentsCreated}</div>
+                    <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">{results.employmentsCreated}</div>
                     <div className="text-sm text-muted-foreground">Employment Records</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-red-600">{results.errors.length}</div>
+                    <div className="text-2xl font-bold text-red-600 dark:text-red-400">{results.errors.length}</div>
                     <div className="text-sm text-muted-foreground">Errors</div>
                   </div>
                 </div>
                 
                 {results.errors.length > 0 && (
                   <div className="mt-4">
-                    <h4 className="font-medium text-red-600 mb-2 flex items-center gap-2">
+                    <h4 className="font-medium text-red-600 dark:text-red-400 mb-2 flex items-center gap-2">
                       <AlertCircle className="w-4 h-4" />
                       Processing Errors:
                     </h4>
                     <div className="space-y-1">
                       {results.errors.slice(0, 5).map((error, index) => (
-                        <div key={index} className="text-sm text-red-600 bg-red-50 p-2 rounded">
+                        <div key={index} className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 p-2 rounded border border-red-200 dark:border-red-800">
                           {error}
                         </div>
                       ))}
@@ -399,10 +399,10 @@ const CompanyTrackingInterface: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="bg-black text-green-400 p-4 rounded-lg font-mono text-sm max-h-48 overflow-y-auto space-y-1">
+                <div className="bg-gray-900 dark:bg-gray-950 text-green-400 dark:text-green-300 p-4 rounded-lg font-mono text-sm max-h-48 overflow-y-auto space-y-1 border border-gray-700 dark:border-gray-600">
                   {logs.map((log, index) => (
                     <div key={index} className="flex">
-                      <span className="text-gray-500 mr-2">$</span>
+                      <span className="text-gray-500 dark:text-gray-400 mr-2">$</span>
                       <span>{log}</span>
                     </div>
                   ))}

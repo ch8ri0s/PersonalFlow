@@ -5,16 +5,16 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none',
+  'inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 dark:focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none',
   {
     variants: {
       variant: {
-        default: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800',
-        secondary: 'bg-gray-100 text-gray-800 hover:bg-gray-200 active:bg-gray-300',
-        outline: 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 active:text-gray-800',
-        ghost: 'text-gray-600 hover:bg-gray-100 hover:text-gray-800',
-        link: 'text-brand-600 underline-offset-4 hover:underline',
-        destructive: 'bg-error-600 text-white hover:bg-error-700',
+        default: 'bg-brand-600 dark:bg-brand-500 text-white hover:bg-brand-700 dark:hover:bg-brand-600 active:bg-brand-800 dark:active:bg-brand-700',
+        secondary: 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 active:bg-gray-300 dark:active:bg-gray-600',
+        outline: 'border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 active:text-gray-800 dark:active:text-gray-200',
+        ghost: 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-800 dark:hover:text-gray-200',
+        link: 'text-brand-600 dark:text-brand-400 underline-offset-4 hover:underline',
+        destructive: 'bg-error-600 dark:bg-error-500 text-white hover:bg-error-700 dark:hover:bg-error-600',
       },
       size: {
         default: 'h-10 px-4 py-2',

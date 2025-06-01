@@ -19,6 +19,8 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Alert, AlertDescription } from './ui/alert';
 import { Badge } from './ui/badge';
+import { SimpleTooltip } from './ui/tooltip';
+import ContactsModal from './ContactsModal';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,7 +60,10 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   const [sortField, setSortField] = useState<string>('contact_count');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
-  const [companiesPerPage] = useState(20);
+  const itemsPerPage = 20;
+  const [contactTooltips, setContactTooltips] = useState<{ [companyId: string]: string[] }>({});
+  const [selectedCompany, setSelectedCompany] = useState<{ id: string; name: string } | null>(null);
+  const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
 
   // Filter and sort companies
   const filteredAndSortedCompanies = useMemo(() => {
@@ -103,9 +108,9 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   }, [companies, searchValue, sortField, sortDirection]);
 
   // Pagination
-  const totalPages = Math.ceil(filteredAndSortedCompanies.length / companiesPerPage);
-  const startIndex = (currentPage - 1) * companiesPerPage;
-  const endIndex = startIndex + companiesPerPage;
+  const totalPages = Math.ceil(filteredAndSortedCompanies.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
   const currentCompanies = filteredAndSortedCompanies.slice(startIndex, endIndex);
 
   const toggleSort = (field: string) => {
@@ -145,6 +150,32 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
       return `https://${url}`;
     }
     return url;
+  };
+
+  const loadContactNamesForTooltip = async (companyId: string) => {
+    if (contactTooltips[companyId]) return; // Already loaded
+
+    try {
+      if (window.api && window.api.invoke) {
+        const contacts = await window.api.invoke('company:getContactsByCompanyId', companyId);
+        const contactNames = contacts.map((contact: any) => 
+          `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'
+        );
+        setContactTooltips(prev => ({ ...prev, [companyId]: contactNames }));
+      }
+    } catch (error) {
+      console.error('Failed to load contact names:', error);
+    }
+  };
+
+  const handleContactCountClick = (company: Company) => {
+    setSelectedCompany({ id: company.id, name: company.name });
+    setIsContactsModalOpen(true);
+  };
+
+  const handleCloseContactsModal = () => {
+    setIsContactsModalOpen(false);
+    setSelectedCompany(null);
   };
 
   const renderTableContent = () => {
@@ -272,10 +303,36 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center text-sm text-gray-900 dark:text-gray-100">
-                      <Users className="h-4 w-4 mr-1 text-gray-400" />
-                      {company.contact_count}
-                    </div>
+                    <SimpleTooltip
+                      content={
+                        contactTooltips[company.id] ? (
+                          <div className="space-y-1">
+                            <div className="font-medium">Contacts:</div>
+                            {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
+                              <div key={idx} className="text-sm">{name}</div>
+                            ))}
+                            {contactTooltips[company.id].length > 5 && (
+                              <div className="text-xs text-gray-400 dark:text-gray-300">
+                                +{contactTooltips[company.id].length - 5} more...
+                              </div>
+                            )}
+                          </div>
+                        ) : 'Loading contact names...'
+                      }
+                      disabled={company.contact_count === 0}
+                    >
+                      <div 
+                        className={cn(
+                          "flex items-center text-sm text-gray-900 dark:text-gray-100",
+                          company.contact_count > 0 && "cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                        )}
+                        onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
+                        onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
+                      >
+                        <Users className="h-4 w-4 mr-1 text-gray-400" />
+                        {company.contact_count}
+                      </div>
+                    </SimpleTooltip>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     {company.website ? (
@@ -452,6 +509,16 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
 
       {/* Pagination */}
       {renderPagination()}
+
+      {/* Contacts Modal */}
+      {selectedCompany && (
+        <ContactsModal
+          companyId={selectedCompany.id}
+          companyName={selectedCompany.name}
+          isOpen={isContactsModalOpen}
+          onClose={handleCloseContactsModal}
+        />
+      )}
     </div>
   );
 };

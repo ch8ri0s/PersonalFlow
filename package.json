@@ -16,6 +16,7 @@
     "dev:simple": "cross-env NODE_ENV=development DEBUG=vite:* VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 npm run copy-native-deps && electron-vite dev",
     "run-electron": "electron dist-electron/main/index.cjs",
     "build": "npm run copy-native-deps && electron-vite build && electron-builder",
+    "build:signed": "npm run copy-native-deps && electron-vite build && electron-builder --publish=never",
     "build:electron": "npm run copy-native-deps && electron-vite build",
     "copy-native-deps": "node scripts/copy-native-deps.js",
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
@@ -49,7 +50,8 @@
     "company-tracking-demo": "electron scripts/company-tracking-demo.cjs",
     "setup-company-tracking": "electron scripts/setup-company-tracking.cjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "setup-codesigning": "bash scripts/setup-codesigning.sh"
   },
   "keywords": [
     "crm",
@@ -157,6 +159,14 @@
         "dmg",
         "zip"
       ],
+      "identity": "Developer ID Application",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "assets/entitlements.plist",
+      "entitlementsInherit": "assets/entitlements.plist",
+      "notarize": {
+        "teamId": "5LM9F6XHL6"
+      },
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",

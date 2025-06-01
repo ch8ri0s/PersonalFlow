@@ -18,6 +18,8 @@
     "build": "npm run copy-native-deps && electron-vite build && electron-builder",
     "build:signed": "npm run copy-native-deps && electron-vite build && electron-builder --publish=never",
     "build:electron": "npm run copy-native-deps && electron-vite build",
+    "build:publish": "npm run copy-native-deps && electron-vite build && electron-builder --publish=always",
+    "build:draft": "npm run copy-native-deps && electron-vite build && electron-builder --publish=draft",
     "copy-native-deps": "node scripts/copy-native-deps.js",
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --project tsconfig.renderer.json --noEmit",
@@ -86,6 +88,7 @@
     "clsx": "^2.1.1",
     "csv-parse": "^5.6.0",
     "electron-store": "^8.1.0",
+    "electron-updater": "^6.6.2",
     "framer-motion": "^12.9.7",
     "jose": "^5.1.0",
     "js-yaml": "^4.1.0",
@@ -153,6 +156,11 @@
   "build": {
     "appId": "com.personalflow.crm",
     "productName": "PersonalFlow CRM",
+    "publish": {
+      "provider": "github",
+      "owner": "yourusername",
+      "repo": "PersonalFlow"
+    },
     "mac": {
       "category": "public.app-category.productivity",
       "target": [

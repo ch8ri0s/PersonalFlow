@@ -3,6 +3,7 @@
  * Orchestrates the application startup, window creation, and service initialization
  */
 import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import path from 'path';
 import {
   createWindow,
@@ -26,6 +27,50 @@ import { Services } from '../types/serviceManager';
 
 const isDev =
   process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
+
+// Configure auto-updater
+if (!isDev) {
+  // Only enable auto-updater in production
+  autoUpdater.checkForUpdatesAndNotify();
+  
+  // Set up auto-updater event handlers
+  autoUpdater.on('checking-for-update', () => {
+    logger.info('Checking for updates...');
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    logger.info('Update available:', info);
+    // Send notification to renderer process
+    const window = getMainWindow();
+    if (window) {
+      window.webContents.send('update-available', info);
+    }
+  });
+
+  autoUpdater.on('update-not-available', (info) => {
+    logger.info('Update not available:', info);
+  });
+
+  autoUpdater.on('error', (err) => {
+    logger.error('Auto-updater error:', err);
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    logger.info('Download progress:', progress);
+    const window = getMainWindow();
+    if (window) {
+      window.webContents.send('download-progress', progress);
+    }
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    logger.info('Update downloaded:', info);
+    const window = getMainWindow();
+    if (window) {
+      window.webContents.send('update-downloaded', info);
+    }
+  });
+}
 
 // Export necessary functions for testing
 export const testExports = {
@@ -115,6 +160,28 @@ app.whenReady().then(async () => {
       throw new Error('Failed to register IPC handlers');
     }
     logger.info('IPC handlers registered successfully');
+
+    // Set up auto-updater IPC handlers
+    ipcMain.handle('check-for-updates', async () => {
+      if (!isDev) {
+        try {
+          const result = await autoUpdater.checkForUpdates();
+          return result;
+        } catch (error) {
+          logger.error('Error checking for updates:', error as any);
+          throw error;
+        }
+      }
+      return null;
+    });
+
+    ipcMain.handle('install-update', () => {
+      if (!isDev) {
+        autoUpdater.quitAndInstall();
+      }
+    });
+
+    logger.info('Auto-updater handlers registered');
 
   } catch (error: any) {
     logger.error('Error during app initialization:', { error: error.message });

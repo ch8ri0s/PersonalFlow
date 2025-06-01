@@ -12,7 +12,8 @@ import {
   Building,
   UserCircle,
   MapPin,
-  Tag
+  Tag,
+  Linkedin
 } from 'lucide-react';
 import type { Contact, Note, EnhancementResult, Relationship } from '../types/contacts';
 import { mapDBContactToUIContact } from '../types/contacts';
@@ -29,6 +30,7 @@ import EnhancedEnhancementSidebar from '../components/ContactEnhancement/Enhance
 import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
+import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
 
 interface FormData {
   first_name: string;
@@ -227,9 +229,6 @@ const ContactDetail: React.FC = () => {
       console.log('[DEBUG] window.api.invoke available:', typeof window.api.invoke);
       
       // Check if LinkedIn credentials are set
-      const { LinkedInEnhancementService } = await import('../services/LinkedInEnhancementService');
-      console.log('[DEBUG] LinkedInEnhancementService imported');
-      
       const credentialsSet = await LinkedInEnhancementService.areCredentialsSet();
       console.log('[DEBUG] Credentials set:', credentialsSet);
       

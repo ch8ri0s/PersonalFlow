@@ -165,12 +165,28 @@ jobs:
           CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           CSC_KEYCHAIN: build.keychain
-          DEBUG: electron-builder
+          DEBUG: electron-builder,electron-notarize
+          DEBUG_PROD: true
         run: |
           echo "Starting build for platform: ${{ matrix.platform }}"
           if [ "${{ matrix.platform }}" = "darwin" ]; then
             echo "Building macOS app..."
-            npm run build:mac
+            echo "=== Pre-build debugging ==="
+            echo "Apple ID: ${APPLE_ID:0:3}***"
+            echo "Apple Team ID: $APPLE_TEAM_ID"
+            echo "CSC_LINK length: ${#CSC_LINK}"
+            echo "Available signing identities:"
+            security find-identity -v -p codesigning build.keychain || echo "No keychain found"
+            
+            # Run the build with verbose output
+            npm run build:mac 2>&1 | tee build.log
+            
+            # If build fails, show the log
+            if [ $? -ne 0 ]; then
+              echo "=== Build failed, showing last 100 lines of log ==="
+              tail -100 build.log
+              exit 1
+            fi
           elif [ "${{ matrix.platform }}" = "win32" ]; then
             echo "Building Windows app..."
             npm run build:win

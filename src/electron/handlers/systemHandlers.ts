@@ -2,12 +2,16 @@
  * System and settings IPC handlers
  * Handles all IPC requests related to app settings, database management, and system information
  */
-import { app, IpcMain, shell } from 'electron';
+import { IpcMain, app, shell } from 'electron';
 import { logger } from '../../utils/logger';
-import { initializeServices } from '../serviceManager';
-import { DatabaseService, SettingsService, ServiceResult } from '../../types/services';
-import { Services } from '../../types/serviceManager';
 import { LogLevel } from '../../types/logger';
+import { initializeServices } from '../serviceManager';
+import { Services } from '../../types/serviceManager';
+import { ServiceResult, SettingsService, DatabaseService } from '../../types/services';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+
+const execAsync = promisify(exec);
 
 // Define our own SystemResponse type to avoid conflicts
 interface SystemResponse<T = any> {
@@ -65,9 +69,9 @@ interface DatabaseResetOptions {
   confirmationCode: string;
 }
 
+// Extended interfaces for additional functionality not in base service types
 interface ExtendedSettingsService extends SettingsService {
   saveSettings(settings: Partial<SettingsData>): Promise<ServiceResult<boolean>>;
-  getAll(): Promise<Partial<SettingsData>>;
 }
 
 interface ExtendedDatabaseService extends DatabaseService {
@@ -189,6 +193,31 @@ export function registerSystemHandlers(
     return { success: true, data: app.getVersion() } as SystemResponse<string>;
   });
   registeredEvents.push('get-app-version');
+
+  // Git version handler - gets version from git tags
+  ipcMain.handle('get-git-version', async () => {
+    try {
+      // Try to get the exact tag for current commit, fallback to latest tag
+      const { stdout } = await execAsync(
+        'git describe --tags --exact-match HEAD 2>/dev/null || git describe --tags --abbrev=0 2>/dev/null'
+      );
+      const gitVersion = stdout.trim();
+      
+      if (gitVersion && gitVersion !== 'no-tags') {
+        return { success: true, data: gitVersion } as SystemResponse<string>;
+      } else {
+        // Fallback to package.json version if no git tags
+        return { success: true, data: app.getVersion() } as SystemResponse<string>;
+      }
+    } catch (error: any) {
+      logger.warn('Could not get git version, falling back to package.json version:', { 
+        error: error.message 
+      });
+      // Fallback to package.json version
+      return { success: true, data: app.getVersion() } as SystemResponse<string>;
+    }
+  });
+  registeredEvents.push('get-git-version');
 
   // Logging handler for renderer process
   ipcMain.handle(

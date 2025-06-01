@@ -1,7 +1,7 @@
 {
   "name": "personalflow",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "A personal productivity and management tool",
   "main": "dist-electron/main/index.cjs",
   "scripts": {
@@ -185,7 +185,22 @@
         "**/node_modules/@xenova/transformers/**/*"
       ],
       "signIgnore": [
-        "node_modules/better-sqlite3/build/Release/better_sqlite3.node"
+        "node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+        "node_modules/onnxruntime-node/**/*",
+        "**/node_modules/**/*.node"
+      ],
+      "extendInfo": {
+        "LSMinimumSystemVersion": "10.15.0",
+        "NSCameraUsageDescription": "This app does not use the camera.",
+        "NSMicrophoneUsageDescription": "This app does not use the microphone.",
+        "NSLocationUsageDescription": "This app does not use location services."
+      },
+      "extraFiles": [
+        {
+          "from": "node_modules/better-sqlite3/build/Release",
+          "to": "Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release",
+          "filter": ["*.node"]
+        }
       ]
     },
     "win": {

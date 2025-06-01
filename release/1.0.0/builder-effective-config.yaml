@@ -3,6 +3,10 @@ directories:
   buildResources: assets
 appId: com.personalflow.crm
 productName: PersonalFlow CRM
+publish:
+  provider: github
+  owner: ch8ri0s
+  repo: PersonalFlow
 mac:
   category: public.app-category.productivity
   target:
@@ -19,16 +23,10 @@ mac:
     - '**/*.node'
     - '**/node_modules/onnxruntime-node/**/*'
     - '**/node_modules/@xenova/transformers/**/*'
+  signIgnore:
+    - node_modules/better-sqlite3/build/Release/better_sqlite3.node
 win:
   target: nsis
-  asarUnpack:
-    - '**/*.node'
-    - '**/node_modules/onnxruntime-node/**/*'
-    - '**/node_modules/@xenova/transformers/**/*'
-linux:
-  target:
-    - AppImage
-  artifactName: ${productName}-Linux-${version}.${ext}
   asarUnpack:
     - '**/*.node'
     - '**/node_modules/onnxruntime-node/**/*'

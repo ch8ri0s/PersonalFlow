@@ -521,4 +521,80 @@ export default class ReportingService {
     // Write to file
     fs.writeFileSync(filePath, csvContent);
   }
+
+  /**
+   * Get dashboard metrics (alias for generateDashboard)
+   * @returns Dashboard data with all metrics
+   */
+  async getDashboardMetrics(): Promise<any> {
+    return this.generateDashboard();
+  }
+
+  /**
+   * Get contact activity for reporting
+   * @param startDate - Start date for the report
+   * @param endDate - End date for the report
+   * @returns Contact activity data
+   */
+  async getContactActivity(startDate?: string, endDate?: string): Promise<any> {
+    const options: any = {};
+    if (startDate) options.startDate = new Date(startDate);
+    if (endDate) options.endDate = new Date(endDate);
+    
+    return this.getContactGrowthMetrics(options);
+  }
+
+  /**
+   * Get notes activity for reporting
+   * @param startDate - Start date for the report
+   * @param endDate - End date for the report
+   * @returns Notes activity data
+   */
+  async getNotesActivity(startDate?: string, endDate?: string): Promise<any> {
+    const options: any = {};
+    if (startDate) options.startDate = new Date(startDate);
+    if (endDate) options.endDate = new Date(endDate);
+    
+    const activity = await this.getActivityMetrics(options);
+    return activity.data.notes;
+  }
+
+  /**
+   * Get reminders activity for reporting
+   * @param startDate - Start date for the report
+   * @param endDate - End date for the report
+   * @returns Reminders activity data
+   */
+  async getRemindersActivity(startDate?: string, endDate?: string): Promise<any> {
+    const options: any = {};
+    if (startDate) options.startDate = new Date(startDate);
+    if (endDate) options.endDate = new Date(endDate);
+    
+    const activity = await this.getActivityMetrics(options);
+    return activity.data.reminders;
+  }
+
+  /**
+   * Generate contact report
+   * @returns Contact report data
+   */
+  async generateContactReport(): Promise<Record<string, any>> {
+    return this.getContactGrowthMetrics();
+  }
+
+  /**
+   * Generate activity report
+   * @returns Activity report data
+   */
+  async generateActivityReport(): Promise<Record<string, any>> {
+    return this.getActivityMetrics();
+  }
+
+  /**
+   * Generate follow-up report
+   * @returns Follow-up report data
+   */
+  async generateFollowUpReport(): Promise<Record<string, any>> {
+    return this.getFollowUpEffectiveness();
+  }
 }

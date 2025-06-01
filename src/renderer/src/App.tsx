@@ -13,6 +13,7 @@ import Tasks from './pages/Tasks';
 import Timeline from './pages/Timeline';
 import Organizations from './pages/Organizations';
 import Reminders from './pages/Reminders';
+import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 
 // Components
@@ -171,6 +172,9 @@ const AppLayout: React.FC<{
   } else if (location.pathname.startsWith('/reminders')) {
     title = 'Reminders';
     infoTooltip = 'Scheduled follow-ups and reminders';
+  } else if (location.pathname.startsWith('/reports')) {
+    title = 'Reports';
+    infoTooltip = 'Analyze and visualize your data';
   } else if (location.pathname.startsWith('/settings')) {
     title = 'Settings';
     infoTooltip = 'Manage your preferences and integrations';
@@ -325,6 +329,14 @@ const App: React.FC = () => {
           element={
             <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
               <Reminders />
+            </AppLayout>
+          } 
+        />
+        <Route 
+          path="/reports" 
+          element={
+            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+              <Reports />
             </AppLayout>
           } 
         />

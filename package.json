@@ -158,7 +158,7 @@
     "productName": "PersonalFlow CRM",
     "publish": {
       "provider": "github",
-      "owner": "SwAIssImpact",
+      "owner": "ch8ri0s",
       "repo": "PersonalFlow"
     },
     "mac": {

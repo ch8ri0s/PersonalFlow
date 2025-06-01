@@ -23,7 +23,6 @@
     "build:draft": "npm run copy-native-deps && electron-vite build && electron-builder --publish=draft",
     "build:mac": "npm run copy-native-deps && electron-vite build && electron-builder --mac",
     "build:win": "npm run copy-native-deps && electron-vite build && electron-builder --win",
-    "build:linux": "npm run copy-native-deps && electron-vite build && electron-builder --linux",
     "copy-native-deps": "node scripts/copy-native-deps.js",
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --project tsconfig.renderer.json --noEmit",
@@ -187,17 +186,6 @@
     },
     "win": {
       "target": "nsis",
-      "asarUnpack": [
-        "**/*.node",
-        "**/node_modules/onnxruntime-node/**/*",
-        "**/node_modules/@xenova/transformers/**/*"
-      ]
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "artifactName": "${productName}-Linux-${version}.${ext}",
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",

@@ -2,7 +2,7 @@
  * System and settings IPC handlers
  * Handles all IPC requests related to app settings, database management, and system information
  */
-import { app, IpcMain } from 'electron';
+import { app, IpcMain, shell } from 'electron';
 import { logger } from '../../utils/logger';
 import { initializeServices } from '../serviceManager';
 import { DatabaseService, SettingsService, ServiceResult } from '../../types/services';
@@ -263,6 +263,32 @@ export function registerSystemHandlers(
     }
   });
   registeredEvents.push('db:exec');
+
+  // External URL handler for opening links in the default browser
+  ipcMain.handle('open-external-url', async (_event, url: string) => {
+    try {
+      // Validate URL to prevent security issues
+      if (typeof url !== 'string' || !url.trim()) {
+        throw new Error('Invalid URL provided');
+      }
+
+      // Only allow http/https URLs for security
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        throw new Error('Only HTTP and HTTPS URLs are allowed');
+      }
+
+      logger.info('Opening external URL:', { url });
+      await shell.openExternal(url);
+      return { success: true } as SystemResponse;
+    } catch (error: any) {
+      logger.error('Error opening external URL:', { 
+        error: error.message || String(error),
+        url 
+      });
+      throw error;
+    }
+  });
+  registeredEvents.push('open-external-url');
 
   logger.info('System handlers registered successfully');
   return registeredEvents;

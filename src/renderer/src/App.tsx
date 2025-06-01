@@ -19,6 +19,7 @@ import Settings from './pages/Settings';
 import Sidebar from './components/Sidebar';
 import { Toolbar } from './components/Toolbar/Toolbar';
 import { ContextualDrawer } from './components/Drawer';
+import FeedbackWidget from './components/FeedbackWidget';
 
 // Styles and utilities
 import './styles/tailwind.css';
@@ -190,7 +191,6 @@ const AppLayout: React.FC<{
           collapsed={sidebarCollapsed}
           currentPath={location.pathname}
           onCollapse={toggleSidebar}
-          darkMode={isDarkMode}
         />
         
         <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900">
@@ -217,6 +217,9 @@ const AppLayout: React.FC<{
             onClose={() => setDrawerOpen(false)}
           />
         )}
+        
+        {/* Feedback Widget */}
+        <FeedbackWidget />
       </div>
     </SidebarContext.Provider>
   );

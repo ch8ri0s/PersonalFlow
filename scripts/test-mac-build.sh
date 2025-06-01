@@ -54,15 +54,15 @@ if [ $? -eq 0 ]; then
     
     echo ""
     echo "📱 Testing app packaging:"
-    echo "Running: electron-builder --mac --dry-run"
-    npx electron-builder --mac --dry-run
+    echo "Running: electron-builder --mac --dir"
+    npx electron-builder --mac --dir
     
     if [ $? -eq 0 ]; then
-        echo "✅ Package configuration valid"
+        echo "✅ Package test successful"
         echo ""
         echo "🚀 Ready for full build. Run: npm run build:mac"
     else
-        echo "❌ Package configuration has issues"
+        echo "❌ Package test failed"
     fi
 else
     echo "❌ Electron build failed"

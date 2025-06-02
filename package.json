@@ -1,7 +1,7 @@
 {
   "name": "personalflow",
   "type": "module",
-  "version": "1.0.3",
+  "version": "1.0.5",
   "description": "A personal productivity and management tool",
   "main": "dist-electron/main/index.cjs",
   "scripts": {
@@ -24,7 +24,7 @@
     "build:draft": "npm run copy-native-deps && electron-vite build && electron-builder --publish=draft",
     "build:mac": "npm run copy-native-deps && electron-vite build && electron-builder --mac",
     "build:win": "npm run copy-native-deps && electron-vite build && electron-builder --win",
-    "copy-native-deps": "node scripts/copy-native-deps.js",
+    "copy-native-deps": "node scripts/copy-native-deps.cjs",
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --project tsconfig.renderer.json --noEmit",
     "typecheck": "npm run typecheck:main && npm run typecheck:renderer",
@@ -182,7 +182,8 @@
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",
-        "**/node_modules/@xenova/transformers/**/*"
+        "**/node_modules/@xenova/transformers/**/*",
+        "**/database/migrations/**/*"
       ],
       "signIgnore": [
         "node_modules/better-sqlite3/build/Release/better_sqlite3.node",
@@ -216,6 +217,7 @@
       "dist-electron/preload/**/*",
       "dist/**/*",
       "node_modules/**/*",
+      "src/database/migrations/**/*",
       "package.json"
     ],
     "directories": {
@@ -225,7 +227,8 @@
     "asarUnpack": [
       "**/*.node",
       "**/node_modules/onnxruntime-node/**/*",
-      "**/node_modules/@xenova/transformers/**/*"
+      "**/node_modules/@xenova/transformers/**/*",
+      "**/database/migrations/**/*"
     ]
   }
 }

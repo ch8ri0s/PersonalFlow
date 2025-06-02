@@ -263,7 +263,7 @@ export const LinkedInDebugInterface: React.FC = () => {
             </div>
             
             <div className="text-sm text-gray-600">
-              Query: "{debugSession.query}"
+              Query: &quot;{debugSession.query}&quot;
             </div>
           </div>
 

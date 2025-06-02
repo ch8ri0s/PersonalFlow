@@ -47,7 +47,7 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
     }
     
     // Step 2: Try LinkedIn enhancement
-    let linkedInChanges: EnhancementResult[] = [];
+    const linkedInChanges: EnhancementResult[] = [];
     let linkedInData: Partial<Contact> = {};
     
     try {

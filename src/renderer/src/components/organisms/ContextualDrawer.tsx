@@ -216,7 +216,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
                   </div>
                   <div className="rounded-lg rounded-tl-none bg-accent/10 p-3">
                     <p className="text-sm text-foreground">
-                      Hi, I'm your PersonalFlow AI assistant. How can I help you with this contact today?
+                      Hi, I&apos;m your PersonalFlow AI assistant. How can I help you with this contact today?
                     </p>
                   </div>
                 </div>
@@ -240,7 +240,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
                   </div>
                   <div className="rounded-lg rounded-tl-none bg-accent/10 p-3">
                     <p className="text-sm text-foreground">
-                      Here's a follow-up email template you can use:
+                      Here&apos;s a follow-up email template you can use:
                     </p>
                     <div className="mt-2 rounded border border-border bg-background p-2">
                       <p className="text-sm text-foreground">

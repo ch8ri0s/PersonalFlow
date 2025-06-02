@@ -1,4 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { X, RefreshCw, Loader2, CheckCircle, AlertCircle, User, Building2, Info } from 'lucide-react';
+import { Contact } from '../../../../types/database';
+import { LinkedInEnhancementService } from '../../services/LinkedInEnhancementService';
+import { logger } from '../../services/FrontendLogger';
 
 // Add debug interfaces
 interface NavigationStep {
@@ -60,9 +64,8 @@ interface DebugSessionInfo {
   elapsed: number;
 }
 
-const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps> = ({
-  // ... existing props
-}) => {
+const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps | undefined> = (props) => {
+  const contact = props?.contact;
   // ... existing state ...
 
   // Enhanced debug state
@@ -196,6 +199,61 @@ const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps> = ({
   const formatConfidence = (score: number): string => {
     return `${(score * 100).toFixed(1)}%`;
   };
+
+  const refreshDebugInfo = useCallback(async () => {
+    if (!contact?.id) return;
+    
+    try {
+      // Clear previous debug info and set loading state
+      setDebugInfo({});
+      setIsRefreshing(true);
+      
+      logger.info(`Refreshing debug info for contact: ${contactName}`);
+      
+      // Refresh the enhancement with debug info
+      const result = await LinkedInEnhancementService.enhanceContact(contact, {
+        includeDebugInfo: true,
+        enableAdvancedFeatures: true
+      });
+      
+      if (result.success && result.data) {
+        setDebugInfo(result.data);
+        logger.info('Debug info refreshed successfully');
+      } else {
+        logger.error('Failed to refresh debug info', { error: result.message });
+      }
+    } catch (error) {
+      logger.error('Error refreshing debug info', { error });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [contact?.id]); // Only depend on contact.id
+
+  const handleManualEnhancement = useCallback(async () => {
+    if (!contact?.id) return;
+    
+    try {
+      setIsEnhancing(true);
+      logger.info(`Manual enhancement triggered for contact: ${contactName}`);
+      
+      const result = await LinkedInEnhancementService.enhanceContact(contact, {
+        forceRefresh: true,
+        includeDebugInfo: true
+      });
+      
+      if (result.success) {
+        logger.info('Manual enhancement completed successfully');
+        // Refresh the debug info to show updated state
+        await refreshDebugInfo();
+      } else {
+        logger.error('Manual enhancement failed', { error: result.message });
+      }
+    } catch (error) {
+      logger.error('Error during manual enhancement', { error });
+    } finally {
+      setIsEnhancing(false);
+    }
+  }, [contact?.id, refreshDebugInfo]);
 
   return (
     <div className="w-80 bg-white border-l border-gray-200 p-6 overflow-y-auto">

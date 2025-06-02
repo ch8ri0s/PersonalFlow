@@ -28,8 +28,8 @@ export async function up(db: Database): Promise<void> {
     db.exec(`ALTER TABLE people_companies ADD COLUMN confidence_score REAL;`);
     db.exec(`ALTER TABLE people_companies ADD COLUMN detection_method TEXT DEFAULT 'manual';`);
     console.log('Added columns to people_companies table');
-  } catch (error) {
-    console.log('Some columns might already exist in people_companies table');
+  } catch (_error) {
+    console.log('Note: Tables might already exist or other error occurred');
   }
 
   console.log('Migration enhance-company-tracking completed successfully');

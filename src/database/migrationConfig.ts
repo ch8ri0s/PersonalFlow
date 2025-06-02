@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { Database } from 'better-sqlite3';
 import { logger } from '../utils/logger';
+import { app } from 'electron';
 
 /**
  * A custom storage implementation for Umzug that uses better-sqlite3
@@ -35,7 +36,8 @@ class BetterSqliteStorage {
       stmt.run(name, new Date().toISOString());
       logger.info(`Migration logged: ${name}`);
     } catch (error) {
-      logger.error(`Failed to log migration: ${name}`, error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error(`Failed to log migration: ${name}`, { error: errorMessage });
       throw error;
     }
   }
@@ -49,7 +51,8 @@ class BetterSqliteStorage {
       stmt.run(name);
       logger.info(`Migration unlogged: ${name}`);
     } catch (error) {
-      logger.error(`Failed to unlog migration: ${name}`, error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error(`Failed to unlog migration: ${name}`, { error: errorMessage });
       throw error;
     }
   }
@@ -63,9 +66,26 @@ class BetterSqliteStorage {
       const rows = stmt.all() as { name: string }[];
       return rows.map((row) => row.name);
     } catch (error) {
-      logger.error('Failed to get executed migrations', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to get executed migrations', { error: errorMessage });
       throw error;
     }
+  }
+}
+
+/**
+ * Get the appropriate migrations directory path
+ * Handles both development and packaged app scenarios
+ */
+function getMigrationsDirectory(): string {
+  // Check if we're running from ASAR (packaged app)
+  if (process.env.NODE_ENV === 'production' && __dirname.includes('app.asar')) {
+    // In packaged app, migrations are unpacked to app.asar.unpacked
+    const asarPath = __dirname.replace('app.asar', 'app.asar.unpacked');
+    return path.join(asarPath, 'migrations');
+  } else {
+    // Development mode - use the source migrations directory
+    return path.join(__dirname, 'migrations');
   }
 }
 
@@ -76,7 +96,7 @@ class BetterSqliteStorage {
  * @returns An Umzug instance configured for the project
  */
 export function createMigrator(db: Database) {
-  const migrationsDir = path.join(__dirname, 'migrations');
+  const migrationsDir = getMigrationsDirectory();
 
   // Ensure migrations directory exists
   if (!fs.existsSync(migrationsDir)) {
@@ -120,10 +140,10 @@ export function createMigrator(db: Database) {
     },
     storage: new BetterSqliteStorage(db),
     logger: {
-      info: (message) => logger.info(message),
-      warn: (message) => logger.warn(message),
-      error: (message) => logger.error(message),
-      debug: (message) => logger.debug(message),
+      info: (message) => logger.info(String(message)),
+      warn: (message) => logger.warn(String(message)),
+      error: (message) => logger.error(String(message)),
+      debug: (message) => logger.debug(String(message)),
     },
   });
 }
@@ -150,7 +170,7 @@ export function generateMigrationName(name: string): string {
  * @returns The path to the created migration file
  */
 export function createMigrationFile(name: string): string {
-  const migrationsDir = path.join(__dirname, 'migrations');
+  const migrationsDir = getMigrationsDirectory();
 
   // Ensure migrations directory exists
   if (!fs.existsSync(migrationsDir)) {

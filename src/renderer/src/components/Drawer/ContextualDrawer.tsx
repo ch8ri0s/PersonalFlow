@@ -282,7 +282,7 @@ const EntityActivity: React.FC<{ entityId: string; entityType: string }> = ({ en
         <li className="flex items-start gap-3">
           <div className="mt-1 h-2 w-2 rounded-full bg-purple-500"></div>
           <div>
-            <p className="text-sm">Tagged as "Lead"</p>
+            <p className="text-sm text-muted-foreground">Tagged as &quot;Lead&quot;</p>
             <p className="text-xs text-muted-foreground">1 week ago</p>
           </div>
         </li>

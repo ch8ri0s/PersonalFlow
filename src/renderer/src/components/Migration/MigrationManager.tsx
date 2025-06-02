@@ -181,8 +181,8 @@ const MigrationManager: React.FC = () => {
               disabled={loading}
             />
             <p className="text-xs text-gray-500 mt-1">
-              Use descriptive kebab-case names like "add-user-preferences" or
-              "update-contact-schema".
+              Use descriptive kebab-case names like &quot;add-user-preferences&quot; or
+              &quot;update-contact-schema&quot;.
             </p>
           </div>
           <button

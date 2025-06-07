@@ -49,16 +49,27 @@ export function registerAIHandlers(
     'generate-outreach-template',
     async (_event, contactId: string, purpose: string) => {
       try {
+        // Get the contact data first
+        if (!services.contactService) {
+          throw new Error('Contact service not available');
+        }
+        
+        const contact = await services.contactService.getById(contactId);
+        if (!contact) {
+          throw new Error('Contact not found');
+        }
+
         const template = await aiService.generateOutreachTemplate(
-          contactId,
+          contact,
           purpose
         );
         return { success: true, data: template } as AIResponse;
       } catch (error) {
-        logger.error('Error generating outreach template:', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error generating outreach template:', { error: errorMessage });
         return {
           success: false,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage,
         } as AIResponse;
       }
     }
@@ -67,13 +78,32 @@ export function registerAIHandlers(
 
   ipcMain.handle('summarize-notes', async (_event, contactId: string) => {
     try {
-      const summary = await aiService.summarizeNotes(contactId);
+      // Get the contact data first
+      if (!services.contactService) {
+        throw new Error('Contact service not available');
+      }
+      
+      const contact = await services.contactService.getById(contactId);
+      if (!contact) {
+        throw new Error('Contact not found');
+      }
+
+      // Get notes for this contact
+      const notes = await services.db?.dbAll(`
+        SELECT id, entity_id as contact_id, content, created_at, updated_at
+        FROM notes 
+        WHERE entity_type = 'contact' AND entity_id = ?
+        ORDER BY created_at DESC
+      `, [contactId]) || [];
+
+      const summary = await aiService.summarizeNotes(contact, notes);
       return { success: true, data: summary } as AIResponse;
     } catch (error) {
-      logger.error('Error summarizing notes:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Error summarizing notes:', { error: errorMessage });
       return {
         success: false,
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage,
       } as AIResponse;
     }
   });
@@ -86,10 +116,11 @@ export function registerAIHandlers(
         const models = transformersService.getAvailableModels();
         return { success: true, data: models } as AIResponse<AIModel[]>;
       } catch (error) {
-        logger.error('Error getting available local models:', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error getting available local models:', { error: errorMessage });
         return {
           success: false,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage,
         } as AIResponse<AIModel[]>;
       }
     });
@@ -102,10 +133,11 @@ export function registerAIHandlers(
           modelId: string;
         }>;
       } catch (error) {
-        logger.error(`Error changing local model to ${modelId}:`, error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error(`Error changing local model to ${modelId}:`, { error: errorMessage });
         return {
           success: false,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage,
         } as AIResponse;
       }
     });
@@ -116,10 +148,11 @@ export function registerAIHandlers(
         const success = await transformersService.clearModelCache();
         return { success } as AIResponse;
       } catch (error) {
-        logger.error('Error clearing model cache:', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Error clearing model cache:', { error: errorMessage });
         return {
           success: false,
-          message: error instanceof Error ? error.message : String(error),
+          message: errorMessage,
         } as AIResponse;
       }
     });
@@ -134,10 +167,11 @@ export function registerAIHandlers(
             text: string;
           }>;
         } catch (error) {
-          logger.error('Error generating text with local model:', error);
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          logger.error('Error generating text with local model:', { error: errorMessage });
           return {
             success: false,
-            message: error instanceof Error ? error.message : String(error),
+            message: errorMessage,
           } as AIResponse;
         }
       }
@@ -158,7 +192,7 @@ export function registerAIHandlers(
         throw new Error('Contact ID is required');
       }
 
-      logger.info('Enhancing contact:', contactId);
+      logger.info('Enhancing contact:', { contactId });
       
       // Get the contact first
       const contact = await services.contactService?.getById(contactId);

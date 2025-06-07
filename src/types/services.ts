@@ -141,6 +141,8 @@ export interface AIService extends BaseService {
     relationships: Relationship[];
     rawOutput: string;
   }>;
+  generateOutreachTemplate(contact: Contact, purpose: string): Promise<string>;
+  summarizeNotes(contact: Contact, notes: any[]): Promise<string>;
   clearModelCache(): Promise<void>;
   initialize(): Promise<void>;
   shutdown(): Promise<void>;

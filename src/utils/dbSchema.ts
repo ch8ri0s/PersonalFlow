@@ -3,7 +3,7 @@
  * Following Attio-style data model with relationships
  */
 
-export const SCHEMA_VERSION = '1.0.0';
+export const SCHEMA_VERSION = '1.0.1';
 
 export interface TableDefinitions {
   [tableName: string]: string;
@@ -199,6 +199,16 @@ export const TABLES: TableDefinitions = {
     )
   `,
 
+  // Company Bookmarks
+  company_bookmarks: `
+    CREATE TABLE IF NOT EXISTS company_bookmarks (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE CASCADE
+    )
+  `,
+
   // Sync Log
   sync_log: `
     CREATE TABLE IF NOT EXISTS sync_log (
@@ -227,6 +237,8 @@ export const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_partnership_entities_entity ON partnership_entities(entity_type, entity_id)',
   'CREATE INDEX IF NOT EXISTS idx_entity_tags_entity ON entity_tags(entity_type, entity_id)',
   'CREATE INDEX IF NOT EXISTS idx_entity_tags_tag ON entity_tags(tag_id)',
+  // Company bookmarks for fast lookup
+  'CREATE INDEX IF NOT EXISTS idx_company_bookmarks_company ON company_bookmarks(company_id)',
   // Ensure one primary company per person
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_people_primary_company ON people_companies(person_id) WHERE is_primary = 1',
   // For fast LinkedIn-based lookups/enrichments

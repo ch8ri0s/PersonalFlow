@@ -247,6 +247,76 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
     });
     registeredEvents.push('company:linkContact');
 
+    // Get company bookmark status
+    ipcMain.handle('company:getBookmarkStatus', async (event, companyId: string) => {
+      try {
+        logger.info('IPC: Getting company bookmark status', { companyId });
+        
+        if (!services.db) {
+          throw new Error('Database service not available');
+        }
+
+        // Check if company is bookmarked by looking for a bookmark record
+        const bookmark = await services.db.dbGet(`
+          SELECT 1 FROM company_bookmarks 
+          WHERE company_id = ?
+        `, [companyId]);
+        
+        const isBookmarked = !!bookmark;
+        logger.info('IPC: Company bookmark status retrieved', { companyId, isBookmarked });
+        return { success: true, data: isBookmarked };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error getting company bookmark status:', { error: errorMessage, companyId });
+        return { success: false, data: false, message: errorMessage };
+      }
+    });
+    registeredEvents.push('company:getBookmarkStatus');
+
+    // Toggle company bookmark
+    ipcMain.handle('company:toggleBookmark', async (event, companyId: string) => {
+      try {
+        logger.info('IPC: Toggling company bookmark', { companyId });
+        
+        if (!services.db) {
+          throw new Error('Database service not available');
+        }
+
+        // Check current bookmark status
+        const existingBookmark = await services.db.dbGet(`
+          SELECT id FROM company_bookmarks 
+          WHERE company_id = ?
+        `, [companyId]);
+
+        let isBookmarked: boolean;
+
+        if (existingBookmark) {
+          // Remove bookmark
+          await services.db.dbRun(`
+            DELETE FROM company_bookmarks 
+            WHERE company_id = ?
+          `, [companyId]);
+          isBookmarked = false;
+        } else {
+          // Add bookmark
+          const bookmarkId = `bookmark_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+          await services.db.dbRun(`
+            INSERT INTO company_bookmarks (id, company_id, created_at)
+            VALUES (?, ?, datetime('now'))
+          `, [bookmarkId, companyId]);
+          isBookmarked = true;
+        }
+        
+        logger.info('IPC: Company bookmark toggled', { companyId, isBookmarked });
+        return { success: true, data: isBookmarked };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error toggling company bookmark:', { error: errorMessage, companyId });
+        return { success: false, message: errorMessage };
+      }
+    });
+    registeredEvents.push('company:toggleBookmark');
+
     logger.info('Company tracking IPC handlers registered successfully', { events: registeredEvents });
     return registeredEvents;
   } catch (error) {

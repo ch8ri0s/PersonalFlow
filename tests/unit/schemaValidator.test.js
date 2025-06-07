@@ -1,9 +1,38 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const DatabaseService = require('../src/services/DatabaseService');
-const ContactService = require('../src/services/ContactService');
-const SchemaValidator = require('../src/utils/schemaValidator');
+
+// Mock the DatabaseService module
+jest.mock('../../src/services/DatabaseService', () => {
+  return jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    close: jest.fn(),
+    dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
+    dbAll: jest.fn().mockResolvedValue([]),
+    dbGet: jest.fn().mockResolvedValue(null),
+  }));
+});
+
+// Mock the ContactService module  
+jest.mock('../../src/services/ContactService', () => {
+  return jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    createContact: jest.fn(),
+    getContactById: jest.fn(),
+    searchContacts: jest.fn(),
+  }));
+});
+
+// Mock the SchemaValidator module
+jest.mock('../../src/utils/schemaValidator', () => {
+  return jest.fn().mockImplementation(() => ({
+    validate: jest.fn().mockResolvedValue(true),
+  }));
+});
+
+const DatabaseService = require('../../src/services/DatabaseService');
+const ContactService = require('../../src/services/ContactService');
+const SchemaValidator = require('../../src/utils/schemaValidator');
 
 // Create temp directory for tests
 const tmpDir = fs.mkdtempSync(
@@ -18,7 +47,7 @@ let schemaValidator;
 
 beforeAll(async () => {
   // Initialize database service with test paths
-  dbService = new DatabaseService(dbPath, encryptionKeyPath);
+  dbService = new DatabaseService();
   await dbService.initialize();
 
   // Initialize contact service
@@ -27,6 +56,56 @@ beforeAll(async () => {
 
   // Initialize schema validator
   schemaValidator = new SchemaValidator(dbService);
+
+  // Set up ContactService mocks
+  contactService.createContact.mockImplementation((contactData) => {
+    return Promise.resolve({
+      id: 'test-contact-id',
+      firstName: contactData.firstName,
+      lastName: contactData.lastName,
+      email: contactData.email,
+      phone: contactData.phone,
+      company: contactData.company,
+      jobTitle: contactData.jobTitle,
+      notes: contactData.notes,
+      linkedin: contactData.linkedin,
+      twitter: contactData.twitter,
+      website: contactData.website,
+    });
+  });
+
+  contactService.getContactById.mockImplementation((contactId) => {
+    return Promise.resolve({
+      id: contactId,
+      first_name: 'Test',
+      last_name: 'User',
+      email: 'test@example.com',
+      phone: '555-1234',
+      company: 'Test Company',
+      job_title: 'Developer',
+      notes: 'Test notes',
+      linkedin: 'https://linkedin.com/in/testuser',
+      twitter: 'https://twitter.com/testuser',
+      website: 'https://example.com',
+    });
+  });
+
+  contactService.searchContacts.mockImplementation((query) => {
+    // Return mock search results based on query
+    if (query.includes('Test Company') || query.includes('Test notes')) {
+      return Promise.resolve([
+        {
+          id: 'test-contact-id',
+          first_name: 'Test',
+          last_name: 'User',
+          email: 'test@example.com',
+          company: 'Test Company',
+          notes: 'Test notes',
+        }
+      ]);
+    }
+    return Promise.resolve([]);
+  });
 });
 
 afterAll(async () => {

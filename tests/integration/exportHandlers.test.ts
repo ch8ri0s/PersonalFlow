@@ -1,63 +1,50 @@
-const path = require('path');
-const {
-  mockDialog,
-  mockApp,
-  MockIpcMain,
-  createMockServices,
-  createMockEvent,
-} = require('./setup');
-
-// Mock electron
-jest.mock('electron', () => ({
-  dialog: mockDialog,
-  app: mockApp,
-}));
-
-const {
-  registerExportHandlers,
-} = require('../../src/electron/handlers/exportHandlers');
+import { jest, describe, beforeAll, beforeEach, afterEach, it, expect } from '@jest/globals';
+import { MockIpcMain, createMockServices, createMockEvent, mockDialog, path } from './setup';
 
 describe('Export Handlers', () => {
-  let ipcMain;
-  let services;
-  let mainWindow;
+  let ipcMain: MockIpcMain;
+  let services: ReturnType<typeof createMockServices>;
+  let mainWindow: { webContents: { send: jest.MockedFunction<any> } };
+  let registerExportHandlers: any;
+
+  beforeAll(async () => {
+    // Import the handler after our mocks are set up
+    const module = await import('../../src/electron/handlers/exportHandlers');
+    registerExportHandlers = module.registerExportHandlers;
+  });
 
   beforeEach(() => {
-    // Reset all mocks
-    jest.clearAllMocks();
-
     // Create fresh instances for each test
     ipcMain = new MockIpcMain();
     services = createMockServices();
-    mainWindow = { webContents: { send: jest.fn() } };
+    mainWindow = {
+      webContents: {
+        send: jest.fn(),
+      },
+    };
 
     // Register handlers
-    registerExportHandlers(ipcMain, services, mainWindow);
+    registerExportHandlers(ipcMain as any, services, mainWindow as any);
   });
 
   afterEach(() => {
     // Clean up handlers
     ipcMain.removeAllListeners();
+    jest.clearAllMocks();
   });
 
   describe('export-contacts handler', () => {
     it('should handle successful CSV export', async () => {
       // Setup mocks
-      const mockFilePath = '/mock/documents/contacts.csv';
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
-        filePath: mockFilePath,
+        filePath: '/mock/documents/contacts.csv',
       });
-
-      services.contactService.exportContacts.mockResolvedValue({
-        success: true,
-        count: 10,
-      });
+      services.contactService.exportContacts.mockResolvedValue(undefined);
 
       // Trigger the handler
-      const result = await ipcMain.emit('export-contacts', createMockEvent(), {
-        format: 'csv',
-      });
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contacts', event, { format: 'csv' });
 
       // Verify dialog was shown with correct options
       expect(mockDialog.showSaveDialog).toHaveBeenCalledWith(mainWindow, {
@@ -66,32 +53,34 @@ describe('Export Handlers', () => {
         filters: [{ name: 'CSV', extensions: ['csv'] }],
       });
 
-      // Verify export was called
+      // Verify service was called
       expect(services.contactService.exportContacts).toHaveBeenCalledWith(
-        mockFilePath,
+        '/mock/documents/contacts.csv',
         'csv'
       );
 
-      // Verify result
+      // Verify successful result
       expect(result).toEqual({
         success: true,
-        data: { filePath: mockFilePath },
+        data: { filePath: '/mock/documents/contacts.csv' },
       });
     });
 
     it('should handle export cancellation', async () => {
-      // Setup mock to simulate cancelled dialog
+      // Setup mocks
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: true,
         filePath: undefined,
       });
 
       // Trigger the handler
-      const result = await ipcMain.emit('export-contacts', createMockEvent(), {
-        format: 'csv',
-      });
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contacts', event, { format: 'csv' });
 
-      // Verify export was not called
+      // Verify dialog was shown
+      expect(mockDialog.showSaveDialog).toHaveBeenCalled();
+
+      // Verify export service was NOT called
       expect(services.contactService.exportContacts).not.toHaveBeenCalled();
 
       // Verify result
@@ -103,19 +92,16 @@ describe('Export Handlers', () => {
 
     it('should handle export errors', async () => {
       // Setup mocks
-      const mockFilePath = '/mock/documents/contacts.csv';
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
-        filePath: mockFilePath,
+        filePath: '/mock/documents/contacts.csv',
       });
-
       const mockError = new Error('Failed to export contacts');
       services.contactService.exportContacts.mockRejectedValue(mockError);
 
       // Trigger the handler
-      const result = await ipcMain.emit('export-contacts', createMockEvent(), {
-        format: 'csv',
-      });
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contacts', event, { format: 'csv' });
 
       // Verify error handling
       expect(result).toEqual({
@@ -126,97 +112,80 @@ describe('Export Handlers', () => {
   });
 
   describe('export-contact-details handler', () => {
-    const mockContactId = '123';
-
     it('should handle successful PDF export', async () => {
       // Setup mocks
-      const mockFilePath = '/mock/documents/contact_123.pdf';
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
-        filePath: mockFilePath,
+        filePath: '/mock/documents/contact_123.pdf',
       });
-
-      services.contactService.exportContactDetails.mockResolvedValue({
-        success: true,
-      });
+      services.contactService.exportContactDetails.mockResolvedValue(undefined);
 
       // Trigger the handler
-      const result = await ipcMain.emit(
-        'export-contact-details',
-        createMockEvent(),
-        {
-          contactId: mockContactId,
-          format: 'pdf',
-        }
-      );
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contact-details', event, {
+        contactId: '123',
+        format: 'pdf',
+      });
 
       // Verify dialog was shown with correct options
       expect(mockDialog.showSaveDialog).toHaveBeenCalledWith(mainWindow, {
         title: 'Export Contact Details',
         defaultPath: path.join(
           '/mock/documents',
-          `contact_${mockContactId}.pdf`
+          'contact_123.pdf'
         ),
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       });
 
-      // Verify export was called
+      // Verify service was called
       expect(services.contactService.exportContactDetails).toHaveBeenCalledWith(
-        mockContactId,
-        mockFilePath,
+        '123',
+        '/mock/documents/contact_123.pdf',
         'pdf'
       );
 
-      // Verify result
+      // Verify successful result
       expect(result).toEqual({
         success: true,
-        data: { filePath: mockFilePath },
+        data: { filePath: '/mock/documents/contact_123.pdf' },
       });
     });
 
     it('should require contact ID', async () => {
       // Trigger the handler without contactId
-      const result = await ipcMain.emit(
-        'export-contact-details',
-        createMockEvent(),
-        {
-          format: 'pdf',
-        }
-      );
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contact-details', event, {});
 
-      // Verify error handling
+      // Verify error
       expect(result).toEqual({
         success: false,
         message: 'Contact ID is required',
       });
 
-      // Verify export was not called
-      expect(
-        services.contactService.exportContactDetails
-      ).not.toHaveBeenCalled();
+      // Verify dialog and service were NOT called
+      expect(mockDialog.showSaveDialog).not.toHaveBeenCalled();
+      expect(services.contactService.exportContactDetails).not.toHaveBeenCalled();
     });
 
     it('should handle export cancellation', async () => {
-      // Setup mock to simulate cancelled dialog
+      // Setup mocks
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: true,
         filePath: undefined,
       });
 
       // Trigger the handler
-      const result = await ipcMain.emit(
-        'export-contact-details',
-        createMockEvent(),
-        {
-          contactId: mockContactId,
-          format: 'pdf',
-        }
-      );
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contact-details', event, {
+        contactId: '123',
+        format: 'pdf',
+      });
 
-      // Verify export was not called
-      expect(
-        services.contactService.exportContactDetails
-      ).not.toHaveBeenCalled();
+      // Verify dialog was shown
+      expect(mockDialog.showSaveDialog).toHaveBeenCalled();
+
+      // Verify service was NOT called
+      expect(services.contactService.exportContactDetails).not.toHaveBeenCalled();
 
       // Verify result
       expect(result).toEqual({
@@ -227,24 +196,19 @@ describe('Export Handlers', () => {
 
     it('should handle export errors', async () => {
       // Setup mocks
-      const mockFilePath = '/mock/documents/contact_123.pdf';
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,
-        filePath: mockFilePath,
+        filePath: '/mock/documents/contact_123.pdf',
       });
-
       const mockError = new Error('Failed to export contact details');
       services.contactService.exportContactDetails.mockRejectedValue(mockError);
 
       // Trigger the handler
-      const result = await ipcMain.emit(
-        'export-contact-details',
-        createMockEvent(),
-        {
-          contactId: mockContactId,
-          format: 'pdf',
-        }
-      );
+      const event = createMockEvent();
+      const result = await ipcMain.emit('export-contact-details', event, {
+        contactId: '123',
+        format: 'pdf',
+      });
 
       // Verify error handling
       expect(result).toEqual({

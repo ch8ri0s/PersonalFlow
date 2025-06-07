@@ -44,7 +44,7 @@ export default defineConfig({
       sourcemap: true
     },
     server: {
-      port: 3007,
+      port: 3003,
       strictPort: false,
       host: true
     },

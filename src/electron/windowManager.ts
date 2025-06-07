@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 
 const isDev = process.env.NODE_ENV !== 'production';
-const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3007';
+const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
 
 // Keep a global reference of the window object to prevent garbage collection
 let mainWindow: BrowserWindow | null = null;

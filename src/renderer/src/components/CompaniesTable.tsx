@@ -10,7 +10,8 @@ import {
   ArrowDown,
   Globe,
   Users,
-  ExternalLink
+  ExternalLink,
+  Eye
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 
@@ -21,6 +22,7 @@ import { Alert, AlertDescription } from './ui/alert';
 import { Badge } from './ui/badge';
 import { SimpleTooltip } from './ui/tooltip';
 import ContactsModal from './ContactsModal';
+import CompanyDetailView from './EnhancedCompanyDetailView';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,6 +66,9 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   const [contactTooltips, setContactTooltips] = useState<{ [companyId: string]: string[] }>({});
   const [selectedCompany, setSelectedCompany] = useState<{ id: string; name: string } | null>(null);
   const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
+  
+  // New state for detailed company view
+  const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
 
   // Filter and sort companies
   const filteredAndSortedCompanies = useMemo(() => {
@@ -112,6 +117,16 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const currentCompanies = filteredAndSortedCompanies.slice(startIndex, endIndex);
+
+  // If a company is selected for detailed view, show the detailed view
+  if (selectedCompanyForDetail) {
+    return (
+      <CompanyDetailView
+        company={selectedCompanyForDetail}
+        onBack={() => setSelectedCompanyForDetail(null)}
+      />
+    );
+  }
 
   const toggleSort = (field: string) => {
     if (sortField === field) {
@@ -176,6 +191,11 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   const handleCloseContactsModal = () => {
     setIsContactsModalOpen(false);
     setSelectedCompany(null);
+  };
+
+  // New handler for company name click
+  const handleCompanyNameClick = (company: Company) => {
+    setSelectedCompanyForDetail(company);
   };
 
   const renderTableContent = () => {
@@ -277,8 +297,16 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
                         </AvatarFallback>
                       </Avatar>
                       <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                          {company.name}
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleCompanyNameClick(company)}
+                            className="text-sm font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 transition-colors cursor-pointer text-left"
+                          >
+                            {company.name}
+                          </button>
+                          <SimpleTooltip content="View detailed company information">
+                            <Eye className="h-3 w-3 text-muted-foreground" />
+                          </SimpleTooltip>
                         </div>
                         {company.domain && (
                           <div className="text-sm text-gray-500 dark:text-gray-400">
@@ -360,6 +388,12 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuItem 
+                          onClick={() => handleCompanyNameClick(company)}
+                        >
+                          <Eye className="h-4 w-4 mr-2" />
+                          View details
+                        </DropdownMenuItem>
                         <DropdownMenuItem 
                           onClick={() => {
                             navigator.clipboard.writeText(company.name);
@@ -523,4 +557,4 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   );
 };
 
-export default CompaniesTable; 
+export default CompaniesTable;

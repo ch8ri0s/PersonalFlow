@@ -1,0 +1,128 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { cn } from '../../utils/cn';
+
+interface PopoverProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: React.ReactNode;
+}
+
+interface PopoverTriggerProps {
+  asChild?: boolean;
+  children: React.ReactNode;
+  onClick?: () => void;
+}
+
+interface PopoverContentProps {
+  className?: string;
+  align?: 'start' | 'center' | 'end';
+  children: React.ReactNode;
+}
+
+const PopoverContext = React.createContext<{
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  triggerRef: React.RefObject<HTMLElement>;
+}>({
+  open: false,
+  setOpen: () => {},
+  triggerRef: { current: null }
+});
+
+const Popover: React.FC<PopoverProps> = ({ 
+  open: controlledOpen, 
+  onOpenChange, 
+  children 
+}) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const triggerRef = useRef<HTMLElement>(null);
+  
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (newOpen: boolean) => {
+    if (onOpenChange) {
+      onOpenChange(newOpen);
+    } else {
+      setInternalOpen(newOpen);
+    }
+  };
+
+  return (
+    <PopoverContext.Provider value={{ open, setOpen, triggerRef }}>
+      {children}
+    </PopoverContext.Provider>
+  );
+};
+
+const PopoverTrigger: React.FC<PopoverTriggerProps> = ({ 
+  asChild, 
+  children, 
+  onClick 
+}) => {
+  const { setOpen, triggerRef } = React.useContext(PopoverContext);
+
+  const handleClick = () => {
+    setOpen(true);
+    if (onClick) onClick();
+  };
+
+  if (asChild && React.isValidElement(children)) {
+    return React.cloneElement(children, {
+      ref: triggerRef,
+      onClick: handleClick,
+      ...children.props
+    });
+  }
+
+  return (
+    <button ref={triggerRef as any} onClick={handleClick}>
+      {children}
+    </button>
+  );
+};
+
+const PopoverContent: React.FC<PopoverContentProps> = ({ 
+  className, 
+  align = 'center', 
+  children 
+}) => {
+  const { open, setOpen, triggerRef } = React.useContext(PopoverContext);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        contentRef.current &&
+        !contentRef.current.contains(event.target as Node) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+
+    if (open) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [open, setOpen]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      ref={contentRef}
+      className={cn(
+        "absolute z-50 mt-2 min-w-[8rem] overflow-hidden rounded-md border bg-white shadow-md",
+        "dark:bg-gray-900 dark:border-gray-700",
+        align === 'start' && 'left-0',
+        align === 'center' && 'left-1/2 transform -translate-x-1/2',
+        align === 'end' && 'right-0',
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+};
+
+export { Popover, PopoverTrigger, PopoverContent };

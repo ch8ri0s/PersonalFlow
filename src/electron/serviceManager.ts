@@ -8,6 +8,7 @@ import {
   DatabaseService as DatabaseServiceType,
   SettingsService as SettingsServiceType,
   ContactService as ContactServiceType,
+  KnowledgeGraphService as KnowledgeGraphServiceType,
   AIService as AIServiceType,
   SyncService as SyncServiceType,
   LinkedInService as LinkedInServiceType,
@@ -28,6 +29,8 @@ import SettingsService from '../services/SettingsService';
 import UserService from '../services/UserService';
 import OrganizationService from '../services/OrganizationService';
 import ContactService from '../services/ContactService';
+import { EnhancedContactService } from '../services/EnhancedContactService';
+import KnowledgeGraphService from '../services/KnowledgeGraphService';
 import AIService from '../services/AIService';
 import SyncService from '../services/SyncService';
 import LinkedInScraperService from '../services/LinkedInScraperService';
@@ -44,7 +47,9 @@ import { LinkedInCredentialsService } from '../services/LinkedInCredentialsServi
 // Global references to service instances
 let db: DatabaseServiceType | null = null;
 let settingsService: SettingsServiceType | null = null;
-let contactService: ContactServiceType | null = null;
+let originalContactService: ContactService | null = null; // Original ContactService
+let contactService: ContactServiceType | null = null; // Enhanced ContactService
+let knowledgeGraphService: KnowledgeGraphServiceType | null = null;
 let aiService: AIServiceType | null = null;
 let syncService: SyncServiceType | null = null;
 let linkedInService: LinkedInServiceType | null = null;
@@ -145,19 +150,74 @@ export async function initializeServices(): Promise<boolean> {
       throw error;
     }
 
-    // 5) Contact
+    // 5) Contact Service (Original)
     progress(50, 'Initializing contact service');
     try {
       if (!db) throw new Error('Database not initialized');
-      contactService = new ContactService(db);
-      await contactService.initialize();
-      if (!contactService) {
-        throw new Error('Contact service failed to initialize');
+      originalContactService = new ContactService(db);
+      await originalContactService.initialize();
+      if (!originalContactService) {
+        throw new Error('Original contact service failed to initialize');
       }
-      logger.info('Contact service initialized');
+      logger.info('Original contact service initialized');
     } catch (error) {
-      logger.error('Contact service initialization failed:', error);
+      logger.error('Original contact service initialization failed:', error);
       throw error;
+    }
+
+    // 6) Knowledge Graph (Optional - requires migration)
+    progress(55, 'Initializing knowledge graph service');
+    try {
+      if (!db) throw new Error('Database not initialized');
+      knowledgeGraphService = new KnowledgeGraphService(db);
+      await knowledgeGraphService.initialize();
+      if (!knowledgeGraphService) {
+        throw new Error('Knowledge graph service failed to initialize');
+      }
+      logger.info('Knowledge graph service initialized');
+    } catch (error) {
+      logger.error('Knowledge graph service initialization failed:', error);
+      logger.warn('Knowledge graph tables may not exist yet. Run migrations to enable knowledge graph features.');
+      // Don't throw - make it optional so the app can still start
+      knowledgeGraphService = null;
+    }
+
+    // 7) Enhanced Contact Service (Wraps original with knowledge graph capabilities)
+    progress(58, 'Initializing enhanced contact service');
+    try {
+      if (!originalContactService) {
+        throw new Error('Original contact service not initialized');
+      }
+      
+      // Only create enhanced service if knowledge graph is available
+      if (knowledgeGraphService) {
+        // Create enhanced contact service that wraps the original
+        const enhancedContactService = new EnhancedContactService(
+          originalContactService,
+          knowledgeGraphService,
+          { autoCreateEntities: true } // Enable automatic entity creation
+        );
+        
+        await enhancedContactService.initialize();
+        contactService = enhancedContactService as any; // Type assertion for compatibility
+        
+        logger.info('Enhanced contact service initialized with automatic knowledge graph integration');
+      } else {
+        // Fall back to original contact service if knowledge graph is not available
+        logger.warn('Knowledge graph service not available - using original contact service');
+        contactService = originalContactService as any;
+      }
+      
+    } catch (error) {
+      logger.error('Enhanced contact service initialization failed:', error);
+      
+      // Fall back to original contact service if enhanced service fails
+      logger.warn('Falling back to original contact service');
+      contactService = originalContactService as any;
+      
+      if (!contactService) {
+        throw error;
+      }
     }
 
     // Verify core services are ready before continuing
@@ -167,6 +227,7 @@ export async function initializeServices(): Promise<boolean> {
       userService,
       organizationService,
       contactService
+      // Note: knowledgeGraphService is optional and not required for app startup
     };
 
     const missingCoreServices = Object.entries(coreServices)
@@ -178,8 +239,8 @@ export async function initializeServices(): Promise<boolean> {
     }
 
     // Continue with optional services...
-    // 6) Transformers (optional)
-    progress(60, 'Initializing transformers service');
+    // 8) Transformers (optional)
+    progress(62, 'Initializing transformers service');
     try {
       transformersService = new TransformersService({
         cacheDir: join(userDataPath, 'models'),
@@ -193,8 +254,8 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('Transformers service initialization failed, continuing without transformers:', { message: err.message, stack: err.stack });
     }
 
-    // 7) AI
-    progress(65, 'Initializing AI service');
+    // 9) AI
+    progress(67, 'Initializing AI service');
     try {
       if (!settingsService) throw new Error('Required services not initialized');
       aiService = new AIService(settingsService, transformersService || null);
@@ -205,8 +266,8 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('AI service initialization failed, continuing without AI:', { message: err.message, stack: err.stack });
     }
 
-    // 8) Sync
-    progress(70, 'Initializing sync service');
+    // 10) Sync
+    progress(72, 'Initializing sync service');
     try {
       if (!settingsService || !db) throw new Error('Required services not initialized');
       syncService = new SyncService(db, settingsService);
@@ -217,8 +278,8 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('Sync service initialization failed, continuing:', { message: err.message, stack: err.stack });
     }
 
-    // 9) LinkedIn
-    progress(75, 'Initializing LinkedIn service');
+    // 11) LinkedIn
+    progress(77, 'Initializing LinkedIn service');
     try {
       if (!settingsService || !contactService) throw new Error('Required services not initialized');
       linkedInService = new LinkedInService(settingsService, contactService);
@@ -229,8 +290,8 @@ export async function initializeServices(): Promise<boolean> {
       logger.warn('LinkedIn service initialization failed, continuing:', { message: err.message, stack: err.stack });
     }
 
-    // 10) LinkedIn Credentials Service
-    progress(77, 'Initializing LinkedIn credentials service');
+    // 12) LinkedIn Credentials Service
+    progress(79, 'Initializing LinkedIn credentials service');
     try {
       if (!db) throw new Error('Database not initialized');
       linkedInCredentialsService = new LinkedInCredentialsService(db.getRawDatabase());
@@ -244,7 +305,7 @@ export async function initializeServices(): Promise<boolean> {
     const remainingServices = [
       {
         name: 'LinkedIn Scraper',
-        progress: 80,
+        progress: 82,
         init: async () => {
           if (!settingsService || !db) throw new Error('Required services not initialized');
           // Use Enhanced LinkedIn Scraper Service with debug capabilities
@@ -255,7 +316,7 @@ export async function initializeServices(): Promise<boolean> {
       },
       {
         name: 'Payment',
-        progress: 85,
+        progress: 87,
         init: async () => {
           if (!settingsService) throw new Error('Required services not initialized');
           paymentService = new PaymentService(settingsService);
@@ -265,7 +326,7 @@ export async function initializeServices(): Promise<boolean> {
       },
       {
         name: 'Reporting',
-        progress: 90,
+        progress: 92,
         init: async () => {
           if (!db || !contactService) throw new Error('Required services not initialized');
           reportingService = new ReportingService(db, contactService);
@@ -275,7 +336,7 @@ export async function initializeServices(): Promise<boolean> {
       },
       {
         name: 'Agent Manager',
-        progress: 95,
+        progress: 97,
         init: async () => {
           if (!settingsService) throw new Error('Required services not initialized');
           agentManager = new AgentManager({
@@ -359,6 +420,7 @@ export async function shutdownServices(): Promise<boolean> {
     'linkedInService',
     'syncService',
     'aiService',
+    'knowledgeGraphService',
     'contactService',
     'organizationService',
     'userService',
@@ -395,6 +457,7 @@ export function getServices(): Services {
     db,
     settingsService,
     contactService,
+    knowledgeGraphService,
     aiService,
     syncService,
     linkedInService,
@@ -416,6 +479,7 @@ export class ServiceManager {
     db: null,
     settingsService: null,
     contactService: null,
+    knowledgeGraphService: null,
     aiService: null,
     syncService: null,
     linkedInService: null,
@@ -451,6 +515,9 @@ export class ServiceManager {
 
       this.services.contactService = new ContactService(this.services.db);
       await this.services.contactService.initialize();
+
+      this.services.knowledgeGraphService = new KnowledgeGraphService(this.services.db);
+      await this.services.knowledgeGraphService.initialize();
 
       this.services.organizationService = new OrganizationService(this.services.db);
       await this.services.organizationService.initialize();

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
-import { Contact, Organization, Reminder } from '../types';
+import { Contact, Organization, Reminder } from '../../../types/database';
 
 interface ReminderApiResponse {
   success: boolean;
@@ -16,6 +16,7 @@ interface DashboardMetrics {
 }
 
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
   const [recentContacts, setRecentContacts] = useState<Contact[]>([]);
   const [upcomingReminders, setUpcomingReminders] = useState<Reminder[]>([]);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
@@ -29,30 +30,21 @@ const Dashboard: React.FC = () => {
     const loadDashboardData = async () => {
       setIsLoading(true);
       try {
-        // Load recent contacts - Fetch all and slice
+        // Load recent contacts - getContacts may return wrapped response
         const contactsResponse = await window.api.getContacts();
-        let contacts = [];
+        let contacts: Contact[] = [];
 
-        // Handle different response formats
-        if (contactsResponse) {
-          if (contactsResponse.success === false) {
-            // Error response
-            window.api.log('error', `Failed to load contacts: ${contactsResponse.message}`);
-            setRecentContacts([]);
-          } else if (Array.isArray(contactsResponse.data)) {
-            // Success response with data array
-            contacts = contactsResponse.data;
-          } else if (Array.isArray(contactsResponse)) {
-            // Direct array response
-            contacts = contactsResponse;
-          } else {
-            // Unknown format
-            window.api.log('error', 'Unexpected contacts response format');
-            setRecentContacts([]);
-          }
+        // Handle both wrapped response and direct array formats
+        if (contactsResponse && typeof contactsResponse === 'object' && 'success' in contactsResponse && 
+            (contactsResponse as any).success && Array.isArray((contactsResponse as any).data)) {
+          // Wrapped response format: {success: true, data: Contact[]}
+          contacts = (contactsResponse as any).data;
+        } else if (Array.isArray(contactsResponse)) {
+          // Direct array response format: Contact[]
+          contacts = contactsResponse;
         } else {
-          window.api.log('error', 'Failed to load contacts: undefined response');
-          setRecentContacts([]);
+          console.error('Failed to load contacts: Unexpected response format', contactsResponse);
+          window.api.log('error', `Unexpected contacts response format: ${JSON.stringify(contactsResponse)}`);
         }
 
         // Set recent contacts (top 5)
@@ -61,49 +53,32 @@ const Dashboard: React.FC = () => {
         // Get metrics - total contacts count
         const totalContacts = contacts.length;
 
-        // Load upcoming reminders
-        const remindersResponse = await window.api.getUpcomingReminders();
+        // Load upcoming reminders - returns wrapped response {success: true, data: Array}
+        const remindersResponse = await (window.api as any).getUpcomingReminders();
         let reminders = [];
 
-        // Handle both response formats: {success, data} and direct array
-        if (Array.isArray(remindersResponse)) {
-          // Direct array returned
-          reminders = remindersResponse;
-        } else if (
-          remindersResponse?.success &&
-          Array.isArray(remindersResponse.data)
-        ) {
-          // {success, data} format
+        // Handle the wrapped response format
+        if (remindersResponse && remindersResponse.success && Array.isArray(remindersResponse.data)) {
           reminders = remindersResponse.data;
+        } else if (Array.isArray(remindersResponse)) {
+          // Fallback for direct array response
+          reminders = remindersResponse;
         } else {
-          console.error(
-            'Failed to load reminders: Unexpected response format',
-            remindersResponse
-          );
+          console.error('Failed to load reminders: Unexpected response format', remindersResponse);
         }
 
         // Set upcoming reminders
         setUpcomingReminders(reminders);
 
-        // Fetch organizations
-        const orgsResponse = await window.api.getOrganizations();
-        let organizations = [];
+        // Fetch companies - use company tracking API instead of organizations
+        const companiesResponse = await (window.api as any).invoke('company:getStats');
         let totalOrganizations = 0;
 
-        // Handle both response formats: {success, data} and direct array
-        if (Array.isArray(orgsResponse)) {
-          // Direct array returned
-          organizations = orgsResponse;
-          totalOrganizations = orgsResponse.length;
-        } else if (orgsResponse?.data && Array.isArray(orgsResponse.data)) {
-          // {success, data} format
-          organizations = orgsResponse.data;
-          totalOrganizations = orgsResponse.data.length;
+        // Handle the company stats response format
+        if (companiesResponse && typeof companiesResponse === 'object' && 'totalCompanies' in companiesResponse) {
+          totalOrganizations = companiesResponse.totalCompanies;
         } else {
-          console.error(
-            'Failed to load organizations: Unexpected response format',
-            orgsResponse
-          );
+          console.error('Failed to load companies: Unexpected response format', companiesResponse);
         }
 
         // Set all metrics
@@ -142,7 +117,18 @@ const Dashboard: React.FC = () => {
       ) : (
         <>
           <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            <div className="flex items-center rounded-lg border bg-card p-6 shadow-sm">
+            <div 
+              className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
+              onClick={() => navigate('/contacts')}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  navigate('/contacts');
+                }
+              }}
+            >
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <FaUser className="h-6 w-6" />
               </div>
@@ -152,17 +138,39 @@ const Dashboard: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center rounded-lg border bg-card p-6 shadow-sm">
+            <div 
+              className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
+              onClick={() => navigate('/organizations')}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  navigate('/organizations');
+                }
+              }}
+            >
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <FaBuilding className="h-6 w-6" />
               </div>
               <div className="ml-4">
                 <h3 className="text-2xl font-semibold">{metrics.totalOrganizations}</h3>
-                <p className="text-sm text-muted-foreground">Organizations</p>
+                <p className="text-sm text-muted-foreground">Companies</p>
               </div>
             </div>
 
-            <div className="flex items-center rounded-lg border bg-card p-6 shadow-sm">
+            <div 
+              className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
+              onClick={() => navigate('/reminders')}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  navigate('/reminders');
+                }
+              }}
+            >
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <FaBell className="h-6 w-6" />
               </div>

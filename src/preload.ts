@@ -111,6 +111,10 @@ interface ElectronAPI {
     clustered: number;
     errors: string[];
   }>;
+  resetClassification: () => Promise<{
+    companiesReset: number;
+    changesApplied: number;
+  }>;
   getCompanyStats: () => Promise<{
     totalCompanies: number;
     totalEmployments: number;
@@ -136,6 +140,43 @@ interface ElectronAPI {
   'keychain:get': (key: string) => Promise<string>;
   'keychain:set': (key: string, password: string) => Promise<void>;
   'keychain:delete': (key: string) => Promise<void>;
+
+  // Knowledge Graph methods
+  // Entity operations
+  createEntity: (entity: any) => Promise<ServiceResult<any>>;
+  getEntity: (id: string) => Promise<ServiceResult<any>>;
+  updateEntity: (id: string, updates: any) => Promise<ServiceResult<any>>;
+  deleteEntity: (id: string) => Promise<ServiceResult<boolean>>;
+  searchEntities: (query: any) => Promise<ServiceResult<any[]>>;
+
+  // Observation operations
+  addObservation: (observation: any) => Promise<ServiceResult<any>>;
+  getObservations: (query: any) => Promise<ServiceResult<any[]>>;
+  updateObservation: (id: string, updates: any) => Promise<ServiceResult<any>>;
+  deleteObservation: (id: string) => Promise<ServiceResult<boolean>>;
+
+  // Relationship operations
+  createRelation: (relation: any) => Promise<ServiceResult<any>>;
+  getRelations: (query: any) => Promise<ServiceResult<any[]>>;
+  updateRelation: (id: string, updates: any) => Promise<ServiceResult<any>>;
+  deleteRelation: (id: string) => Promise<ServiceResult<boolean>>;
+
+  // Network analysis
+  getEntityNetwork: (entityId: string, degrees?: number) => Promise<ServiceResult<any>>;
+  findRelationshipPath: (fromId: string, toId: string, maxDegrees?: number) => Promise<ServiceResult<any[]>>;
+
+  // Integration
+  linkContactToEntity: (contactId: string, entityId: string, isPrimary?: boolean) => Promise<ServiceResult<any>>;
+  linkCompanyToEntity: (companyId: string, entityId: string, isPrimary?: boolean) => Promise<ServiceResult<any>>;
+  getEntityByContactId: (contactId: string) => Promise<ServiceResult<any>>;
+  getEntityByCompanyId: (companyId: string) => Promise<ServiceResult<any>>;
+
+  // Analytics
+  getEntityStats: () => Promise<ServiceResult<any>>;
+  getObservationSummary: (entityId: string) => Promise<ServiceResult<any>>;
+
+  // Convenience methods
+  createPersonFromContact: (contact: any) => Promise<ServiceResult<any>>;
 }
 
 // Create the exposed API object
@@ -220,6 +261,7 @@ const api: ElectronAPI = {
   // Company Tracking
   processAllContacts: () => ipcRenderer.invoke('company:processAllContacts'),
   clusterSectors: () => ipcRenderer.invoke('company:clusterSectors'),
+  resetClassification: () => ipcRenderer.invoke('company:resetClassification'),
   getCompanyStats: () => ipcRenderer.invoke('company:getStats'),
   trackByDomain: (email: string) => ipcRenderer.invoke('company:trackByDomain', email),
   getCompanyHistory: (contactId: string) => ipcRenderer.invoke('company:getHistory', contactId),
@@ -237,6 +279,43 @@ const api: ElectronAPI = {
   'keychain:get': (key: string) => ipcRenderer.invoke('keychain:get', key),
   'keychain:set': (key: string, password: string) => ipcRenderer.invoke('keychain:set', key, password),
   'keychain:delete': (key: string) => ipcRenderer.invoke('keychain:delete', key),
+
+  // Knowledge Graph methods
+  // Entity operations
+  createEntity: (entity: any) => ipcRenderer.invoke('kg:createEntity', entity),
+  getEntity: (id: string) => ipcRenderer.invoke('kg:getEntity', id),
+  updateEntity: (id: string, updates: any) => ipcRenderer.invoke('kg:updateEntity', id, updates),
+  deleteEntity: (id: string) => ipcRenderer.invoke('kg:deleteEntity', id),
+  searchEntities: (query: any) => ipcRenderer.invoke('kg:searchEntities', query),
+
+  // Observation operations
+  addObservation: (observation: any) => ipcRenderer.invoke('kg:addObservation', observation),
+  getObservations: (query: any) => ipcRenderer.invoke('kg:getObservations', query),
+  updateObservation: (id: string, updates: any) => ipcRenderer.invoke('kg:updateObservation', id, updates),
+  deleteObservation: (id: string) => ipcRenderer.invoke('kg:deleteObservation', id),
+
+  // Relationship operations
+  createRelation: (relation: any) => ipcRenderer.invoke('kg:createRelation', relation),
+  getRelations: (query: any) => ipcRenderer.invoke('kg:getRelations', query),
+  updateRelation: (id: string, updates: any) => ipcRenderer.invoke('kg:updateRelation', id, updates),
+  deleteRelation: (id: string) => ipcRenderer.invoke('kg:deleteRelation', id),
+
+  // Network analysis
+  getEntityNetwork: (entityId: string, degrees?: number) => ipcRenderer.invoke('kg:getEntityNetwork', entityId, degrees),
+  findRelationshipPath: (fromId: string, toId: string, maxDegrees?: number) => ipcRenderer.invoke('kg:findRelationshipPath', fromId, toId, maxDegrees),
+
+  // Integration
+  linkContactToEntity: (contactId: string, entityId: string, isPrimary?: boolean) => ipcRenderer.invoke('kg:linkContactToEntity', contactId, entityId, isPrimary),
+  linkCompanyToEntity: (companyId: string, entityId: string, isPrimary?: boolean) => ipcRenderer.invoke('kg:linkCompanyToEntity', companyId, entityId, isPrimary),
+  getEntityByContactId: (contactId: string) => ipcRenderer.invoke('kg:getEntityByContactId', contactId),
+  getEntityByCompanyId: (companyId: string) => ipcRenderer.invoke('kg:getEntityByCompanyId', companyId),
+
+  // Analytics
+  getEntityStats: () => ipcRenderer.invoke('kg:getEntityStats'),
+  getObservationSummary: (entityId: string) => ipcRenderer.invoke('kg:getObservationSummary', entityId),
+
+  // Convenience methods
+  createPersonFromContact: (contact: any) => ipcRenderer.invoke('kg:createPersonFromContact', contact),
 };
 
 // Expose the API to the renderer process

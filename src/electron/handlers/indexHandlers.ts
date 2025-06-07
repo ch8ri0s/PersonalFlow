@@ -18,6 +18,7 @@ import { registerAIHandlers } from './aiHandlers';
 import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
 import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
+import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -149,6 +150,27 @@ export async function registerAllHandlers(
         register: () => services.companyTrackingService && 
           registerCompanyTrackingHandlers(ipcMain, services),
         requires: ['companyTrackingService'],
+      },
+      {
+        name: 'knowledgeGraph',
+        register: () => {
+          if (!services.knowledgeGraphService) {
+            logger.warn('Knowledge graph service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering knowledge graph handlers');
+          registerKnowledgeGraphHandlers();
+          // Return list of registered events for logging
+          return [
+            'kg:createEntity', 'kg:getEntity', 'kg:updateEntity', 'kg:deleteEntity', 'kg:searchEntities',
+            'kg:addObservation', 'kg:getObservations', 'kg:updateObservation', 'kg:deleteObservation',
+            'kg:createRelation', 'kg:getRelations', 'kg:updateRelation', 'kg:deleteRelation',
+            'kg:getEntityNetwork', 'kg:findRelationshipPath',
+            'kg:linkContactToEntity', 'kg:linkCompanyToEntity', 'kg:getEntityByContactId', 'kg:getEntityByCompanyId',
+            'kg:getEntityStats', 'kg:getObservationSummary', 'kg:createPersonFromContact'
+          ];
+        },
+        requires: ['knowledgeGraphService'],
       },
     ];
 

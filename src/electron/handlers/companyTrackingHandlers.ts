@@ -50,6 +50,42 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
     });
     registeredEvents.push('company:clusterSectors');
 
+    // Reset companies with "Other/General" classification for re-clustering
+    ipcMain.handle('company:resetClassification', async () => {
+      try {
+        logger.info('IPC: Resetting companies with Other/General classification');
+        
+        if (!services.db) {
+          throw new Error('Database service not available');
+        }
+
+        // Count companies before reset
+        const beforeCount = await services.db.dbGet(
+          'SELECT COUNT(*) as count FROM companies WHERE industry = ? AND sector = ?',
+          ['Other', 'General']
+        );
+
+        // Reset companies with "Other/General" to NULL
+        const result = await services.db.dbRun(
+          'UPDATE companies SET industry = NULL, sector = NULL WHERE industry = ? AND sector = ?',
+          ['Other', 'General']
+        );
+
+        const resetInfo = {
+          companiesReset: beforeCount?.count || 0,
+          changesApplied: result?.changes || 0
+        };
+
+        logger.info('IPC: Companies classification reset completed', resetInfo);
+        return resetInfo;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('IPC: Error resetting company classification:', { error: errorMessage });
+        throw error;
+      }
+    });
+    registeredEvents.push('company:resetClassification');
+
     // Get company statistics
     ipcMain.handle('company:getStats', async () => {
       try {

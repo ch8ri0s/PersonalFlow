@@ -1,7 +1,7 @@
 /** @type {import('jest').Config} */
 export default {
   testEnvironment: 'jsdom',
-  setupFilesAfterEnv: ['<rootDir>/src/setupTests.js'],
+  setupFilesAfterEnv: ['<rootDir>/tests/unit/setupTests.js'],
   moduleNameMapper: {
     '\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$':
       '<rootDir>/src/__mocks__/fileMock.js',
@@ -14,15 +14,16 @@ export default {
         presets: [
           [
             '@babel/preset-env',
-            { targets: { node: 'current' }, modules: 'auto' },
+            { targets: { node: 'current' }, modules: 'commonjs' },
           ],
           ['@babel/preset-react', { runtime: 'automatic' }],
+          '@babel/preset-typescript',
         ],
         plugins: ['@babel/plugin-transform-modules-commonjs'],
       },
     ],
   },
-  extensionsToTreatAsEsm: ['.jsx'],
+  extensionsToTreatAsEsm: ['.ts', '.tsx'],
   testMatch: [
     '<rootDir>/src/**/__tests__/**/*.{js,jsx,ts,tsx}',
     '<rootDir>/src/**/*.{spec,test}.{js,jsx,ts,tsx}',
@@ -39,7 +40,7 @@ export default {
     'src/setupTests.js',
   ],
   transformIgnorePatterns: [
-    'node_modules/(?!(@testing-library|react|react-dom)/)',
+    'node_modules/(?!(uuid|@testing-library|react|react-dom)/)',
   ],
   testEnvironmentOptions: {
     customExportConditions: [''],

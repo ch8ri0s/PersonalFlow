@@ -669,10 +669,12 @@ Respond with industry name only.`;
     try {
       await this.ensureInitialized();
 
-      // Get all companies without sector classification
+      // Get all companies without proper sector classification
+      // This includes NULL/empty values AND companies stuck with "Other/General" fallback classification
       const companies = await this.db.dbAll(`
         SELECT * FROM companies 
-        WHERE (industry IS NULL OR industry = '' OR sector IS NULL OR sector = '')
+        WHERE (industry IS NULL OR industry = '' OR industry = 'Other' OR
+               sector IS NULL OR sector = '' OR sector = 'General')
         ORDER BY created_at DESC
       `);
 

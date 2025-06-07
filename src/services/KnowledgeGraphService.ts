@@ -431,7 +431,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         observationData.source,
         observationData.source_reference,
         observationData.tags,
-        observationData.validated_by_user,
+        observationData.validated_by_user ? 1 : 0,
         observationData.created_at,
         observationData.updated_at
       ]);
@@ -560,7 +560,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       }
       if (updates.validated_by_user !== undefined) {
         updateFields.push('validated_by_user = ?');
-        updateValues.push(updates.validated_by_user);
+        updateValues.push(updates.validated_by_user ? 1 : 0);
       }
       if (updates.tags !== undefined) {
         updateFields.push('tags = ?');
@@ -681,7 +681,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         relationData.relation_subtype,
         relationData.strength,
         relationData.confidence_score,
-        relationData.is_bidirectional,
+        relationData.is_bidirectional ? 1 : 0,
         relationData.start_date,
         relationData.end_date,
         JSON.stringify(relationData.metadata),
@@ -690,7 +690,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         relationData.interaction_count,
         relationData.last_interaction_date,
         relationData.tags,
-        relationData.validated_by_user,
+        relationData.validated_by_user ? 1 : 0,
         relationData.created_at,
         relationData.updated_at
       ]);

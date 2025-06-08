@@ -109,11 +109,11 @@ class ThemeManager extends EventEmitter {
   }
 }
 
-export const themeManager = ThemeManager.getInstance();
+export const ThemeManager = ThemeManager.getInstance();
 
 // Initialize theme on page load
 document.addEventListener('DOMContentLoaded', () => {
-  themeManager.setTheme(themeManager.getTheme());
+  ThemeManager.setTheme(ThemeManager.getTheme());
 });
 
-export default themeManager;
+export default ThemeManager;

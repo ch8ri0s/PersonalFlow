@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuCheckboxItem,
-} from './dropdown-menu'
+} from './DropdownMenu'
 
 interface DataTableViewOptionsProps<TData> {
   table: Table<TData>

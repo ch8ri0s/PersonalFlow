@@ -30,7 +30,7 @@ import { Checkbox } from '../components/ui/checkbox';
 import { Label } from '../components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
-import { cn } from '../utils/cn';
+import { cn } from "../utils/Cn";
 import { SettingsProps, AppSettings, AIModel } from '../types';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 

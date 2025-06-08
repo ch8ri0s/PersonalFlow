@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { themeManager, Theme } from '../utils/themeManager';
+import { ThemeManager, Theme } from '../utils/ThemeManager';
 
 interface UseThemeReturn {
   isDarkMode: boolean;
@@ -8,26 +8,26 @@ interface UseThemeReturn {
 }
 
 export const useTheme = (): UseThemeReturn => {
-  const [themeMode, setThemeMode] = useState<Theme>(themeManager.getTheme());
+  const [themeMode, setThemeMode] = useState<Theme>(ThemeManager.getTheme());
   const [isDarkMode, setIsDarkMode] = useState(
-    themeManager.getEffectiveTheme() === 'dark'
+    ThemeManager.getEffectiveTheme() === 'dark'
   );
 
   useEffect(() => {
     const handleThemeUpdate = (theme: 'light' | 'dark') => {
       setIsDarkMode(theme === 'dark');
-      setThemeMode(themeManager.getTheme());
+      setThemeMode(ThemeManager.getTheme());
     };
 
-    themeManager.addEventListener(handleThemeUpdate);
+    ThemeManager.addEventListener(handleThemeUpdate);
 
     return () => {
-      themeManager.removeEventListener(handleThemeUpdate);
+      ThemeManager.removeEventListener(handleThemeUpdate);
     };
   }, []);
 
   const handleThemeChange = (newTheme: Theme) => {
-    themeManager.setTheme(newTheme);
+    ThemeManager.setTheme(newTheme);
   };
 
   return {

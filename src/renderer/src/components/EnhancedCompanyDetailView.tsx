@@ -27,7 +27,7 @@ import {
   BookmarkPlus,
   AlertCircle
 } from 'lucide-react';
-import { cn } from '../utils/cn';
+import { cn } from "../utils/Cn";
 
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';

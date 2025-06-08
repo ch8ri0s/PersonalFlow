@@ -13,7 +13,7 @@ import {
   Network,
   Zap
 } from 'lucide-react';
-import { cn } from '../utils/cn';
+import { cn } from "../utils/Cn";
 
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';

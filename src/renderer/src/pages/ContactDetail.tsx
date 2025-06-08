@@ -15,14 +15,14 @@ import {
   Tag,
   Linkedin
 } from 'lucide-react';
-import type { Contact, Note, EnhancementResult, Relationship } from '../types/contacts';
-import { mapDBContactToUIContact } from '../types/contacts';
+import type { Contact, Note, EnhancementResult, Relationship } from '../types/Contacts';
+import { mapDBContactToUIContact } from '../types/Contacts';
 import type { ServiceResult } from '../../../types/services';
 import { EditContactModal } from '../components/EditContactModal';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 import { Button } from '../components/ui/button';
 import { Toaster, toast } from 'react-hot-toast';
-import { enhanceContact } from '../utils/contactEnhancement';
+import { enhanceContact } from '../utils/ContactEnhancement';
 import { 
   ContactDetailsSidebar 
 } from '../components/SidePanel';

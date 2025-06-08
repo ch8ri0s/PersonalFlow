@@ -20,8 +20,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { AboutModal } from './ui/AboutModal';
+} from './ui/DropdownMenu';
+import { AboutModal } from './AboutModal';
 
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse }) => {
   const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);

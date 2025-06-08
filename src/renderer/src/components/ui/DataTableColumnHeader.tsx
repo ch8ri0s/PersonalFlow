@@ -2,7 +2,7 @@ import React from 'react'
 import { Column } from '@tanstack/react-table'
 import { ChevronsUpDown, ChevronUp, ChevronDown } from 'lucide-react'
 
-import { cn } from '../../utils/cn'
+import { cn } from "../../utils/Cn"
 import { Button } from './button'
 
 interface DataTableColumnHeaderProps<TData, TValue>

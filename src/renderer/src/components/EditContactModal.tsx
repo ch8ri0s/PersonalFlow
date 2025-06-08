@@ -12,7 +12,7 @@ import {
   DialogFooter,
   DialogDescription
 } from './ui/dialog';
-import { Contact } from '../types/contacts';
+import { Contact } from '../types/Contacts';
 
 // Types for both prop interfaces to support backward compatibility
 type LegacyEditContactModalProps = {

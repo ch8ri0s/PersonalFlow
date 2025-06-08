@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
-import { cn } from '../../utils/cn';
+import { cn } from "../../utils/Cn";
 
 export interface NavItemProps {
   to: string;

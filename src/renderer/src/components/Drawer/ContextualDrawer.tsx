@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
-import { cn } from '../../utils/cn';
+import { cn } from "../../utils/Cn";
 
 export interface ContextualDrawerProps {
   entityId: string | null;

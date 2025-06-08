@@ -13,7 +13,7 @@ import {
   ExternalLink,
   Eye
 } from 'lucide-react';
-import { cn } from '../utils/cn';
+import { cn } from "../utils/Cn";
 
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel
-} from './ui/dropdown-menu';
+} from './ui/DropdownMenu';
 
 interface Company {
   id: string;

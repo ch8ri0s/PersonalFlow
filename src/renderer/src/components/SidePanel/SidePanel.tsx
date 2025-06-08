@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { cn } from '../../utils/cn';
+import { cn } from "../../utils/Cn";
 import { X } from 'lucide-react';
 import './SidePanel.css';
 

@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 
 import { Button } from './button';
 import { Input } from './input';
-import { DataTableViewOptions } from './data-table-view-options';
+import { DataTableViewOptions } from './DataTableViewOptions';
 
 interface DataTableToolbarProps<TData> {
   table: Table<TData>;

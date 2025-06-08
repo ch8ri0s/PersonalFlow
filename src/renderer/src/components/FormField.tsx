@@ -1,6 +1,6 @@
 import React from 'react';
-import { FormItem, FormLabel, FormMessage } from './ui/form';
-import { cn } from '../utils/cn';
+import { FormItem, FormLabel, FormMessage } from './form';
+import { cn } from "../utils/Cn";
 
 interface FormFieldProps {
   label: string;

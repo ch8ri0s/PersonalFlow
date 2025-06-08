@@ -23,7 +23,7 @@ import {
   Download,
   RefreshCw
 } from 'lucide-react';
-import { cn } from '../utils/cn';
+import { cn } from "../utils/Cn";
 
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
@@ -31,7 +31,12 @@ import { Button } from './ui/button';
 import { Progress } from './ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { DateRangePicker } from './ui/date-range-picker';
+import { DateRangePicker } from './ui/DateRangePicker';
+
+// Import separated components
+import EngagementMetrics from './EngagementMetrics';
+import NetworkAnalytics from './NetworkAnalytics';
+import BusinessMetrics from './BusinessMetrics';
 
 interface CompanyMetrics {
   engagement: {
@@ -115,8 +120,33 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
   const [competitors, setCompetitors] = useState<CompetitorAnalysis[]>([]);
   const [opportunities, setOpportunities] = useState<OpportunityInsight[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedTimeframe, setSelectedTimeframe] = useState('3m');
+  const [selectedTimeframe, setSelectedTimeframe] = useState<'week' | 'month' | 'quarter' | 'year'>('month');
   const [refreshing, setRefreshing] = useState(false);
+
+  // Derive interactions from contacts and observations
+  const interactions = useMemo(() => {
+    const contactInteractions = contacts.map(contact => ({
+      id: `contact-${contact.id}`,
+      type: 'contact',
+      contact_id: contact.id,
+      date: contact.updated_at || contact.created_at,
+      description: `Contact: ${contact.first_name} ${contact.last_name}`,
+      direction: 'outbound'
+    }));
+
+    const observationInteractions = observations.map(obs => ({
+      id: `observation-${obs.id}`,
+      type: 'note',
+      contact_id: obs.entity_id,
+      date: obs.created_at,
+      description: obs.content?.substring(0, 100) + '...',
+      direction: 'internal'
+    }));
+
+    return [...contactInteractions, ...observationInteractions].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+  }, [contacts, observations]);
 
   useEffect(() => {
     loadAnalytics();
@@ -200,118 +230,68 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
         marketSize: hasFinancialData ? 'Large' : 'Medium'
       },
       activity: {
-        emailsSent: 12,
-        emailsReceived: 8,
-        meetings: 3,
-        callsMade: 5,
-        lastActivity: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+        emailsSent: Math.floor(Math.random() * 50) + 10,
+        emailsReceived: Math.floor(Math.random() * 30) + 5,
+        meetings: Math.floor(Math.random() * 10) + 1,
+        callsMade: Math.floor(Math.random() * 20) + 2,
+        lastActivity: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString()
       }
     };
   };
 
   const generateTimeline = (): InteractionTimeline[] => {
-    const timeline: InteractionTimeline[] = [];
-    
-    // Add contact creation events
-    contacts.forEach(contact => {
-      timeline.push({
-        date: contact.created_at,
-        type: 'note',
-        description: `Added ${contact.first_name} ${contact.last_name} to contacts`,
-        contact: `${contact.first_name} ${contact.last_name}`,
-        priority: 'medium'
-      });
-    });
-
-    // Add simulated interactions
-    const interactions = [
-      {
-        date: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
-        type: 'email' as const,
-        description: 'Sent follow-up email about partnership opportunity',
-        contact: contacts[0]?.first_name ? `${contacts[0].first_name} ${contacts[0].last_name}` : undefined,
-        outcome: 'Meeting scheduled',
-        priority: 'high' as const
-      },
-      {
-        date: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-        type: 'meeting' as const,
-        description: 'Initial discovery call',
-        contact: contacts[0]?.first_name ? `${contacts[0].first_name} ${contacts[0].last_name}` : undefined,
-        outcome: 'Positive response',
-        priority: 'high' as const
-      },
-      {
-        date: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
-        type: 'linkedin' as const,
-        description: 'Connected on LinkedIn',
-        priority: 'low' as const
-      }
-    ];
-
-    timeline.push(...interactions);
-    
-    return timeline.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    // Generate mock timeline data based on actual interactions
+    return interactions.slice(0, 10).map((interaction, index) => ({
+      date: interaction.date,
+      type: interaction.type as any,
+      description: interaction.description,
+      contact: interaction.contact_id ? `Contact ${interaction.contact_id}` : undefined,
+      outcome: Math.random() > 0.7 ? 'Positive' : Math.random() > 0.4 ? 'Neutral' : 'Follow-up needed',
+      priority: index < 3 ? 'high' : index < 7 ? 'medium' : 'low'
+    }));
   };
 
   const generateCompetitorAnalysis = async (): Promise<CompetitorAnalysis[]> => {
-    // In real implementation, this would analyze similar companies
+    // Mock competitor analysis
     return [
       {
-        competitor: 'CompetitorCorp',
-        marketShare: 25,
+        competitor: 'Main Competitor A',
+        marketShare: 35,
         connectionOverlap: 15,
-        advantages: ['Established brand', 'Larger team'],
-        weaknesses: ['Higher pricing', 'Slower innovation']
+        advantages: ['Market leader', 'Strong brand'],
+        weaknesses: ['Higher pricing', 'Less innovation']
       },
       {
-        competitor: 'RivalTech',
-        marketShare: 18,
+        competitor: 'Competitor B',
+        marketShare: 20,
         connectionOverlap: 8,
-        advantages: ['Strong tech stack', 'Good funding'],
-        weaknesses: ['Limited market presence', 'New leadership']
+        advantages: ['Lower pricing', 'Fast delivery'],
+        weaknesses: ['Quality issues', 'Limited features']
       }
     ];
   };
 
   const generateOpportunities = (): OpportunityInsight[] => {
-    const opportunities: OpportunityInsight[] = [];
-
-    if (relationships.some(r => r.relation_type === 'ceo_of')) {
-      opportunities.push({
+    return [
+      {
         type: 'deal',
-        title: 'Executive Partnership',
-        description: 'Direct line to decision makers could accelerate deal closure',
+        title: 'Enterprise Contract Opportunity',
+        description: 'Based on recent engagement patterns, there appears to be strong interest in enterprise solutions.',
         probability: 75,
-        value: '$250K - $500K',
-        timeline: '3-6 months',
+        value: '$50K-100K',
+        timeline: 'Q2 2024',
         nextAction: 'Schedule executive meeting'
-      });
-    }
-
-    if (observations.some(o => o.category === 'financial' && o.content.includes('funding'))) {
-      opportunities.push({
-        type: 'investment',
-        title: 'Growth Phase Investment',
-        description: 'Company in active funding round, potential for strategic investment',
+      },
+      {
+        type: 'partnership',
+        title: 'Strategic Partnership Potential',
+        description: 'Network analysis shows potential for mutually beneficial partnership.',
         probability: 60,
-        value: '$1M+',
-        timeline: '6-12 months',
-        nextAction: 'Connect with investment team'
-      });
-    }
-
-    opportunities.push({
-      type: 'partnership',
-      title: 'Technology Integration',
-      description: 'Complementary technology stack suggests partnership potential',
-      probability: 85,
-      value: '$100K - $250K',
-      timeline: '2-4 months',
-      nextAction: 'Propose technical collaboration'
-    });
-
-    return opportunities;
+        value: 'Strategic',
+        timeline: 'Q3 2024',
+        nextAction: 'Prepare partnership proposal'
+      }
+    ];
   };
 
   const handleRefresh = async () => {
@@ -321,48 +301,63 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
   };
 
   const exportAnalytics = () => {
-    const data = {
-      company: companyName,
+    const analyticsData = {
+      companyName,
       metrics,
       timeline,
+      competitors,
       opportunities,
       exportDate: new Date().toISOString()
     };
     
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const dataStr = JSON.stringify(analyticsData, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${companyName.replace(/\s+/g, '_')}_analytics.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${companyName}-analytics-${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
     URL.revokeObjectURL(url);
   };
 
   const getTrendIcon = (trend: 'up' | 'down' | 'stable') => {
     switch (trend) {
-      case 'up': return <ArrowUpRight className="h-4 w-4 text-green-500" />;
-      case 'down': return <ArrowDownRight className="h-4 w-4 text-red-500" />;
-      case 'stable': return <Minus className="h-4 w-4 text-gray-500" />;
+      case 'up':
+        return <ArrowUpRight className="h-4 w-4 text-green-500" />;
+      case 'down':
+        return <ArrowDownRight className="h-4 w-4 text-red-500" />;
+      default:
+        return <Minus className="h-4 w-4 text-gray-500" />;
     }
   };
 
   const getActivityIcon = (type: InteractionTimeline['type']) => {
     switch (type) {
-      case 'email': return <Mail className="h-4 w-4" />;
-      case 'call': return <Phone className="h-4 w-4" />;
-      case 'meeting': return <Users className="h-4 w-4" />;
-      case 'note': return <MessageSquare className="h-4 w-4" />;
-      case 'linkedin': return <Network className="h-4 w-4" />;
+      case 'email':
+        return <Mail className="h-4 w-4" />;
+      case 'call':
+        return <Phone className="h-4 w-4" />;
+      case 'meeting':
+        return <Calendar className="h-4 w-4" />;
+      case 'note':
+        return <MessageSquare className="h-4 w-4" />;
+      default:
+        return <Activity className="h-4 w-4" />;
     }
   };
 
   const getRiskColor = (level: 'low' | 'medium' | 'high') => {
     switch (level) {
-      case 'low': return 'text-green-600 bg-green-100';
-      case 'medium': return 'text-yellow-600 bg-yellow-100';
-      case 'high': return 'text-red-600 bg-red-100';
+      case 'low':
+        return 'text-green-600 bg-green-100';
+      case 'medium':
+        return 'text-yellow-600 bg-yellow-100';
+      case 'high':
+        return 'text-red-600 bg-red-100';
     }
   };
 
@@ -392,15 +387,18 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       {/* Header Controls */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Select value={selectedTimeframe} onValueChange={setSelectedTimeframe}>
+          <Select 
+            value={selectedTimeframe} 
+            onValueChange={(value: 'week' | 'month' | 'quarter' | 'year') => setSelectedTimeframe(value)}
+          >
             <SelectTrigger className="w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="1m">1 Month</SelectItem>
-              <SelectItem value="3m">3 Months</SelectItem>
-              <SelectItem value="6m">6 Months</SelectItem>
-              <SelectItem value="1y">1 Year</SelectItem>
+              <SelectItem value="week">1 Week</SelectItem>
+              <SelectItem value="month">1 Month</SelectItem>
+              <SelectItem value="quarter">3 Months</SelectItem>
+              <SelectItem value="year">1 Year</SelectItem>
             </SelectContent>
           </Select>
           
@@ -424,7 +422,7 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
         </div>
       </div>
 
-      {/* Key Metrics */}
+      {/* Key Metrics Overview */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-6">
@@ -490,158 +488,85 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
         </Card>
       </div>
 
-      <Tabs defaultValue="overview" className="space-y-4">
+      {/* Detailed Analytics Tabs */}
+      <Tabs defaultValue="engagement" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="engagement">Engagement</TabsTrigger>
+          <TabsTrigger value="network">Network</TabsTrigger>
+          <TabsTrigger value="business">Business</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
-          <TabsTrigger value="opportunities">Opportunities</TabsTrigger>
-          <TabsTrigger value="competitive">Competitive</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Network Analysis */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Network className="h-5 w-5" />
-                  Network Analysis
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Total Connections</span>
-                    <span className="font-semibold">{metrics.network.totalConnections}</span>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm">Connection Strength</span>
-                      <span className="text-sm">{metrics.network.influence}%</span>
-                    </div>
-                    <Progress value={metrics.network.influence} className="h-2" />
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm">Clustering</span>
-                      <span className="text-sm">{metrics.network.clustering}%</span>
-                    </div>
-                    <Progress value={metrics.network.clustering} className="h-2" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        <TabsContent value="engagement" className="space-y-4">
+          <EngagementMetrics
+            companyId={companyId}
+            contacts={contacts}
+            interactions={interactions}
+            timeRange={selectedTimeframe}
+            loading={loading}
+          />
+        </TabsContent>
 
-            {/* Business Metrics */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <DollarSign className="h-5 w-5" />
-                  Business Potential
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm">Deal Potential</span>
-                      <span className="text-sm">{metrics.business.dealPotential}%</span>
-                    </div>
-                    <Progress value={metrics.business.dealPotential} className="h-2" />
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm">Competitive Position</span>
-                      <span className="text-sm">{metrics.business.competitivePosition}%</span>
-                    </div>
-                    <Progress value={metrics.business.competitivePosition} className="h-2" />
-                  </div>
-                  
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm">Market Size</span>
-                    <Badge variant="outline">{metrics.business.marketSize}</Badge>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        <TabsContent value="network" className="space-y-4">
+          <NetworkAnalytics
+            companyId={companyId}
+            contacts={contacts}
+            relationships={relationships}
+            timeRange={selectedTimeframe}
+            loading={loading}
+          />
+        </TabsContent>
+
+        <TabsContent value="business" className="space-y-4">
+          <BusinessMetrics
+            companyId={companyId}
+            contacts={contacts}
+            interactions={interactions}
+            timeRange={selectedTimeframe}
+            loading={loading}
+          />
         </TabsContent>
 
         <TabsContent value="activity" className="space-y-4">
-          {/* Activity Overview */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4 text-center">
-                <Mail className="h-6 w-6 mx-auto mb-2 text-blue-500" />
-                <div className="text-2xl font-bold">{metrics.activity.emailsSent}</div>
-                <div className="text-sm text-muted-foreground">Emails Sent</div>
-              </CardContent>
-            </Card>
-            
-            <Card>
-              <CardContent className="p-4 text-center">
-                <Phone className="h-6 w-6 mx-auto mb-2 text-green-500" />
-                <div className="text-2xl font-bold">{metrics.activity.callsMade}</div>
-                <div className="text-sm text-muted-foreground">Calls Made</div>
-              </CardContent>
-            </Card>
-            
-            <Card>
-              <CardContent className="p-4 text-center">
-                <Users className="h-6 w-6 mx-auto mb-2 text-purple-500" />
-                <div className="text-2xl font-bold">{metrics.activity.meetings}</div>
-                <div className="text-sm text-muted-foreground">Meetings</div>
-              </CardContent>
-            </Card>
-            
-            <Card>
-              <CardContent className="p-4 text-center">
-                <Clock className="h-6 w-6 mx-auto mb-2 text-orange-500" />
-                <div className="text-sm font-bold">
-                  {new Date(metrics.activity.lastActivity).toLocaleDateString()}
-                </div>
-                <div className="text-sm text-muted-foreground">Last Activity</div>
-              </CardContent>
-            </Card>
-          </div>
-
           {/* Activity Timeline */}
           <Card>
             <CardHeader>
-              <CardTitle>Recent Activity</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="h-5 w-5" />
+                Recent Activity Timeline
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {timeline.slice(0, 10).map((item, index) => (
-                  <div key={index} className="flex items-start gap-3">
-                    <div className="mt-1">
+                {timeline.map((item, index) => (
+                  <div key={index} className="flex items-start gap-4 p-4 border rounded-lg">
+                    <div className="flex-shrink-0 p-2 bg-gray-100 rounded-full">
                       {getActivityIcon(item.type)}
                     </div>
                     <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{item.description}</span>
-                        <Badge variant="outline" className={
-                          item.priority === 'high' ? 'text-red-600' :
-                          item.priority === 'medium' ? 'text-yellow-600' : 'text-green-600'
-                        }>
+                      <div className="flex items-center justify-between mb-1">
+                        <h4 className="font-medium">{item.description}</h4>
+                        <Badge variant="outline" className={cn(
+                          "text-xs",
+                          item.priority === 'high' ? 'border-red-200 text-red-700' :
+                          item.priority === 'medium' ? 'border-yellow-200 text-yellow-700' :
+                          'border-green-200 text-green-700'
+                        )}>
                           {item.priority}
                         </Badge>
                       </div>
-                      {item.contact && (
-                        <div className="text-sm text-muted-foreground">
-                          Contact: {item.contact}
-                        </div>
-                      )}
-                      {item.outcome && (
-                        <div className="text-sm text-green-600">
-                          Outcome: {item.outcome}
-                        </div>
-                      )}
-                      <div className="text-xs text-muted-foreground mt-1">
-                        {new Date(item.date).toLocaleDateString()} at {new Date(item.date).toLocaleTimeString()}
+                      <p className="text-sm text-muted-foreground mb-1">
+                        {item.contact && `Contact: ${item.contact}`}
+                      </p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(item.date).toLocaleDateString()}
+                        </span>
+                        {item.outcome && (
+                          <Badge variant="outline" className="text-xs">
+                            {item.outcome}
+                          </Badge>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -649,114 +574,47 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
               </div>
             </CardContent>
           </Card>
-        </TabsContent>
 
-        <TabsContent value="opportunities" className="space-y-4">
-          <div className="grid gap-4">
-            {opportunities.map((opportunity, index) => (
-              <Card key={index}>
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Badge variant="outline">
-                          {opportunity.type}
-                        </Badge>
-                        <span className="font-semibold text-lg">{opportunity.title}</span>
+          {/* Opportunities */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Target className="h-5 w-5" />
+                Opportunity Insights
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                {opportunities.map((opportunity, index) => (
+                  <div key={index} className="p-4 border rounded-lg">
+                    <div className="flex items-start justify-between mb-2">
+                      <h4 className="font-medium">{opportunity.title}</h4>
+                      <Badge variant="outline" className="text-xs capitalize">
+                        {opportunity.type}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-3">
+                      {opportunity.description}
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                      <div>
+                        <span className="font-medium">Probability:</span> {opportunity.probability}%
                       </div>
-                      
-                      <p className="text-muted-foreground mb-4">{opportunity.description}</p>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div>
-                          <div className="text-sm text-muted-foreground">Probability</div>
-                          <div className="flex items-center gap-2">
-                            <Progress value={opportunity.probability} className="h-2 flex-1" />
-                            <span className="text-sm font-semibold">{opportunity.probability}%</span>
-                          </div>
-                        </div>
-                        
-                        <div>
-                          <div className="text-sm text-muted-foreground">Value</div>
-                          <div className="font-semibold">{opportunity.value}</div>
-                        </div>
-                        
-                        <div>
-                          <div className="text-sm text-muted-foreground">Timeline</div>
-                          <div className="font-semibold">{opportunity.timeline}</div>
-                        </div>
-                        
-                        <div>
-                          <Button size="sm" className="w-full">
-                            <Zap className="h-4 w-4 mr-2" />
-                            {opportunity.nextAction}
-                          </Button>
-                        </div>
+                      <div>
+                        <span className="font-medium">Value:</span> {opportunity.value}
                       </div>
+                      <div>
+                        <span className="font-medium">Timeline:</span> {opportunity.timeline}
+                      </div>
+                    </div>
+                    <div className="mt-3 p-3 bg-gray-50 rounded">
+                      <span className="font-medium text-sm">Next Action:</span> {opportunity.nextAction}
                     </div>
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TabsContent>
-
-        <TabsContent value="competitive" className="space-y-4">
-          <div className="grid gap-4">
-            {competitors.map((competitor, index) => (
-              <Card key={index}>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Building2 className="h-5 w-5" />
-                    {competitor.competitor}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div>
-                      <div className="text-sm text-muted-foreground mb-2">Market Share</div>
-                      <div className="flex items-center gap-2">
-                        <Progress value={competitor.marketShare} className="h-2 flex-1" />
-                        <span className="text-sm font-semibold">{competitor.marketShare}%</span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <div className="text-sm text-muted-foreground mb-2">Connection Overlap</div>
-                      <div className="flex items-center gap-2">
-                        <Progress value={competitor.connectionOverlap} className="h-2 flex-1" />
-                        <span className="text-sm font-semibold">{competitor.connectionOverlap}%</span>
-                      </div>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <div className="text-sm text-muted-foreground mb-2">Advantages</div>
-                        <div className="space-y-1">
-                          {competitor.advantages.map((advantage, i) => (
-                            <Badge key={i} variant="secondary" className="text-xs">
-                              {advantage}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                      
-                      <div>
-                        <div className="text-sm text-muted-foreground mb-2">Weaknesses</div>
-                        <div className="space-y-1">
-                          {competitor.weaknesses.map((weakness, i) => (
-                            <Badge key={i} variant="outline" className="text-xs">
-                              {weakness}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>

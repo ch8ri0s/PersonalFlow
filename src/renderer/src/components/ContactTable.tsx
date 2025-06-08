@@ -15,9 +15,9 @@ import {
   X
 } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
-import { cn } from '../utils/cn';
+import { cn } from "../utils/Cn";
 
-import { Contact, ContactUpdateResponse } from '../types/contacts';
+import { Contact, ContactUpdateResponse } from '../types/Contacts';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel
-} from './ui/dropdown-menu';
+} from './ui/DropdownMenu';
 
 interface ContactTableProps {
   contacts: Contact[];

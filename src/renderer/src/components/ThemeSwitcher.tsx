@@ -1,27 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { FaSun, FaMoon, FaDesktop } from 'react-icons/fa';
-import { themeManager, Theme } from '../utils/themeManager';
+import { ThemeManager, Theme } from '../utils/ThemeManager';
 
 interface ThemeSwitcherProps {
   className?: string;
 }
 
 const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({ className = '' }) => {
-  const [theme, setTheme] = useState<Theme>(themeManager.getTheme());
+  const [theme, setTheme] = useState<Theme>(ThemeManager.getTheme());
   
   // Update state when theme changes
   useEffect(() => {
     const handleThemeChange = () => {
-      setTheme(themeManager.getTheme());
+      setTheme(ThemeManager.getTheme());
     };
     
-    themeManager.addEventListener(handleThemeChange);
-    return () => themeManager.removeEventListener(handleThemeChange);
+    ThemeManager.addEventListener(handleThemeChange);
+    return () => ThemeManager.removeEventListener(handleThemeChange);
   }, []);
   
   // Handle theme change
   const handleThemeChange = (newTheme: Theme) => {
-    themeManager.setTheme(newTheme);
+    ThemeManager.setTheme(newTheme);
     setTheme(newTheme);
   };
   

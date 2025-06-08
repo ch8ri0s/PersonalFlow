@@ -23,7 +23,7 @@ import {
 import { Button } from './button';
 import { Input } from './input';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search } from 'lucide-react';
-import { DataTableToolbar } from './data-table-toolbar';
+import { DataTableToolbar } from './DataTableToolbar';
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];

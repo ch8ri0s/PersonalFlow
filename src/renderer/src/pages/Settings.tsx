@@ -14,7 +14,8 @@ import {
   Info,
   AlertCircle,
   Loader2,
-  Linkedin
+  Linkedin,
+  Mail
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch'; // Note: You may need to create this component if it doesn't exist
@@ -33,6 +34,7 @@ import { Badge } from '../components/ui/badge';
 import { cn } from "../utils/Cn";
 import { SettingsProps, AppSettings, AIModel } from '../types';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
+import { GmailIntegration } from '../components/GmailIntegration';
 
 interface Message {
   type: 'success' | 'error' | 'info';
@@ -234,6 +236,18 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         >
           <Bot className="h-4 w-4" />
           <span>AI & Assistants</span>
+        </button>
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'integrations'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => setActiveTab('integrations')}
+        >
+          <Mail className="h-4 w-4" />
+          <span>Integrations</span>
         </button>
         <button
           className={cn(
@@ -771,6 +785,43 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     </div>
   );
 
+  // Render integrations settings tab
+  const renderIntegrationsSettings = () => (
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">Integrations</h2>
+        <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+          Connect external services to enhance your contact management workflow.
+        </p>
+        
+        <div className="space-y-8">
+          {/* Gmail Integration */}
+          <GmailIntegration />
+          
+          {/* LinkedIn Integration Info */}
+          <div className="pt-4 border-t border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">LinkedIn Integration</h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  LinkedIn contact enrichment is configured in the AI & Assistants tab
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveTab('ai')}
+                className="h-8"
+              >
+                Configure
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   // Render active tab content
   const renderActiveTabContent = () => {
     switch (activeTab) {
@@ -784,6 +835,8 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         return renderRemindersSettings();
       case 'appearance':
         return renderAppearanceSettings();
+      case 'integrations':
+        return renderIntegrationsSettings();
       default:
         return renderGeneralSettings();
     }

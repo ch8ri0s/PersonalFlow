@@ -1,3 +1,16 @@
+// Mock fs module completely to avoid fs.mkdtempSync errors
+jest.mock('fs', () => ({
+  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
+  existsSync: jest.fn(() => false),
+  unlinkSync: jest.fn(),
+  rmdirSync: jest.fn(),
+  rmSync: jest.fn(),
+}));
+
+jest.mock('os', () => ({
+  tmpdir: jest.fn(() => '/tmp'),
+}));
+
 import { jest } from '@jest/globals';
 import path from 'path';
 import fs from 'fs';

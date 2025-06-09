@@ -5,6 +5,10 @@
 import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import path from 'path';
+import dotenv from 'dotenv';
+
+// Load environment variables from .env file
+dotenv.config();
 import {
   createWindow,
   showErrorDialog,

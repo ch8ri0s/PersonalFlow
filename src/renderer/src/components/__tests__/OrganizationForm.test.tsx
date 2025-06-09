@@ -2,11 +2,13 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
-import { jest, describe, it, expect } from '@jest/globals';
+import { describe, it, expect, beforeEach } from '@jest/globals';
 import OrganizationForm from '../OrganizationForm';
+import { Organization } from '../../types';
 
 describe('OrganizationForm', () => {
-  const mockOrganization = {
+  const mockOrganization: Partial<Organization> = {
+    id: 'test-org-id',
     name: 'Test Organization',
     industry: 'Technology',
     website: 'https://test.com',
@@ -15,6 +17,8 @@ describe('OrganizationForm', () => {
     size: '11-50',
     location: 'San Francisco',
     tags: ['tech', 'startup'],
+    created_at: Date.now(),
+    updated_at: Date.now(),
   };
 
   const mockHandlers = {
@@ -128,8 +132,12 @@ describe('OrganizationForm', () => {
     fireEvent.keyDown(tagInput, { key: ',' });
     expect(screen.getByText('another')).toBeInTheDocument();
 
-    // Remove tag
-    const removeButtons = screen.getAllByRole('button', { name: '×' });
+    // Remove tag - find all buttons and filter for remove-tag class
+    const allButtons = screen.getAllByRole('button');
+    const removeButtons = allButtons.filter(button => 
+      button.className && button.className.includes('remove-tag')
+    );
+    expect(removeButtons).toHaveLength(2);
     fireEvent.click(removeButtons[0]); // Click first remove button
     expect(screen.queryByText('newtag')).not.toBeInTheDocument();
   });

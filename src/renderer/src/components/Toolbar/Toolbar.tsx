@@ -47,6 +47,7 @@ export interface ToolbarProps {
   onLogoutClick?: () => void;
   showSidebarOpenIcon?: boolean;
   onSidebarOpen?: () => void;
+  onNewContact?: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -63,6 +64,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onLogoutClick,
   showSidebarOpenIcon = false,
   onSidebarOpen,
+  onNewContact,
 }) => {
   // Get theme icon based on current mode
   const getThemeIcon = () => {
@@ -132,13 +134,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
-              <DropdownMenuItem className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
+              <DropdownMenuItem 
+                onClick={onNewContact}
+                className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
+              >
                 <UserPlus size={16} className="mr-2" />
                 <span>New Contact</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
-                <Building size={16} className="mr-2" />
-                <span>New Company</span>
               </DropdownMenuItem>
               <DropdownMenuItem className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
                 <Bell size={16} className="mr-2" />

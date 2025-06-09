@@ -2,12 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   MoreHorizontal, 
   Building2, 
-  Loader2, 
-  AlertCircle, 
   Search,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
   Globe,
   Users,
   ExternalLink,
@@ -17,8 +12,6 @@ import { cn } from "../utils/Cn";
 
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Alert, AlertDescription } from './ui/alert';
 import { Badge } from './ui/badge';
 import { SimpleTooltip } from './ui/tooltip';
 import ContactsModal from './ContactsModal';
@@ -31,6 +24,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel
 } from './ui/DropdownMenu';
+
+// Import shared table components
+import {
+  TableContainer,
+  Table,
+  TableSearchBar,
+  TablePagination,
+  TableLoadingState,
+  TableErrorState,
+  TableEmptyState,
+  TableColumn,
+  TableFooter
+} from './ui/TableShared';
 
 interface Company {
   id: string;
@@ -69,6 +75,23 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   
   // New state for detailed company view
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
+  
+  // Column calculations state
+  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>({
+    name: 'none',
+    industry: 'none',
+    contact_count: 'none',
+    website: 'none',
+  });
+
+  // Define table columns
+  const columns: TableColumn[] = [
+    { id: 'name', label: 'Company', sortable: true },
+    { id: 'industry', label: 'Industry/Sector', sortable: true },
+    { id: 'contact_count', label: 'Contacts', sortable: true },
+    { id: 'website', label: 'Website', sortable: false },
+    { id: 'actions', label: '', sortable: false, width: '16' },
+  ];
 
   // Filter and sort companies
   const filteredAndSortedCompanies = useMemo(() => {
@@ -128,7 +151,7 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
     );
   }
 
-  const toggleSort = (field: string) => {
+  const handleSort = (field: string) => {
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
@@ -137,13 +160,11 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
     }
   };
 
-  const getSortIcon = (field: string) => {
-    if (sortField !== field) {
-      return <ArrowUpDown className="ml-2 h-4 w-4" />;
-    }
-    return sortDirection === 'asc' 
-      ? <ArrowUp className="ml-2 h-4 w-4" />
-      : <ArrowDown className="ml-2 h-4 w-4" />;
+  const handleCalculationChange = (columnId: string, calculationType: string) => {
+    setColumnCalculations(prev => ({
+      ...prev,
+      [columnId]: calculationType
+    }));
   };
 
   const handlePageChange = (page: number) => {
@@ -200,349 +221,232 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
 
   const renderTableContent = () => {
     if (isLoading) {
-      return (
-        <div className="flex justify-center items-center py-8">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-muted-foreground">Loading companies...</span>
-        </div>
-      );
+      return <TableLoadingState message="Loading companies..." />;
     }
 
     if (error) {
-      return (
-        <Alert variant="destructive" className="mb-4">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>
-            {error}
-            {onRetry && (
-              <Button variant="outline" size="sm" onClick={onRetry} className="ml-2">
-                Retry
-              </Button>
-            )}
-          </AlertDescription>
-        </Alert>
-      );
+      return <TableErrorState error={error} onRetry={onRetry} />;
     }
 
     if (filteredAndSortedCompanies.length === 0) {
       return (
-        <div className="text-center py-8">
-          <Building2 className="mx-auto h-12 w-12 text-muted-foreground/50" />
-          <h3 className="mt-2 text-sm font-semibold text-muted-foreground">No companies found</h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {searchValue ? 'Try adjusting your search terms.' : 'No companies have been tracked yet.'}
-          </p>
-        </div>
+        <TableEmptyState
+          icon={searchValue ? Search : Building2}
+          title={searchValue ? "No companies match your search" : "No companies found"}
+          description={searchValue ? "Try adjusting your search terms." : "No companies have been tracked yet."}
+          action={searchValue ? {
+            label: "Clear search",
+            onClick: () => setSearchValue('')
+          } : {
+            label: "Refresh",
+            onClick: () => window.location.reload()
+          }}
+        />
       );
     }
 
     return (
-      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 dark:bg-gray-800">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => toggleSort('name')}
-                    className="h-auto p-0 hover:bg-transparent font-medium text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
-                    Company
-                    {getSortIcon('name')}
-                  </Button>
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => toggleSort('industry')}
-                    className="h-auto p-0 hover:bg-transparent font-medium text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
-                    Industry/Sector
-                    {getSortIcon('industry')}
-                  </Button>
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => toggleSort('contact_count')}
-                    className="h-auto p-0 hover:bg-transparent font-medium text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wider"
-                  >
-                    Contacts
-                    {getSortIcon('contact_count')}
-                  </Button>
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Website
-                </th>
-                <th className="relative px-6 py-3">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-              {currentCompanies.map((company) => (
-                <tr 
-                  key={company.id} 
-                  className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                >
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
-                      <Avatar className="h-10 w-10">
-                        <AvatarFallback className="bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">
-                          <Building2 className="h-5 w-5" />
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="ml-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleCompanyNameClick(company)}
-                            className="text-sm font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 transition-colors cursor-pointer text-left"
-                          >
-                            {company.name}
-                          </button>
-                          <SimpleTooltip content="View detailed company information">
-                            <Eye className="h-3 w-3 text-muted-foreground" />
-                          </SimpleTooltip>
-                        </div>
-                        {company.domain && (
-                          <div className="text-sm text-gray-500 dark:text-gray-400">
-                            {company.domain}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex flex-col gap-1">
-                      {company.industry && (
-                        <Badge variant="outline" className="text-xs w-fit">
-                          {company.industry}
-                        </Badge>
-                      )}
-                      {company.sector && (
-                        <span className="text-xs text-gray-500 dark:text-gray-400">
-                          {company.sector}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <SimpleTooltip
-                      content={
-                        contactTooltips[company.id] ? (
-                          <div className="space-y-1">
-                            <div className="font-medium">Contacts:</div>
-                            {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
-                              <div key={idx} className="text-sm">{name}</div>
-                            ))}
-                            {contactTooltips[company.id].length > 5 && (
-                              <div className="text-xs text-gray-400 dark:text-gray-300">
-                                +{contactTooltips[company.id].length - 5} more...
-                              </div>
-                            )}
-                          </div>
-                        ) : 'Loading contact names...'
-                      }
-                      disabled={company.contact_count === 0}
+      <Table>
+        <thead className="bg-gray-50 dark:bg-gray-800">
+          <tr>
+            {columns.map((column) => (
+              <th 
+                key={column.id}
+                className={cn(
+                  "py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700",
+                  column.sortable && "cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700",
+                  column.id === 'actions' && "text-right"
+                )}
+                onClick={() => column.sortable && handleSort(column.id)}
+              >
+                <div className={cn("flex items-center", column.id === 'actions' && "justify-end")}>
+                  <span>{column.label}</span>
+                  {column.sortable && sortField === column.id && (
+                    <span className="ml-1">
+                      {sortDirection === 'asc' ? '↑' : '↓'}
+                    </span>
+                  )}
+                </div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+          {currentCompanies.map((company) => (
+            <tr 
+              key={company.id} 
+              className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            >
+              <td className="py-3 px-4">
+                <div className="flex items-center">
+                  <Avatar className="h-8 w-8 rounded-full mr-3 bg-brand-50 dark:bg-brand-900/30">
+                    <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400 font-medium">
+                      <Building2 className="h-4 w-4" />
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex flex-col">
+                    <button
+                      onClick={() => handleCompanyNameClick(company)}
+                      className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 text-left"
                     >
-                      <div 
-                        className={cn(
-                          "flex items-center text-sm text-gray-900 dark:text-gray-100",
-                          company.contact_count > 0 && "cursor-pointer hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-                        )}
-                        onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
-                        onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
-                      >
-                        <Users className="h-4 w-4 mr-1 text-gray-400" />
-                        {company.contact_count}
-                      </div>
-                    </SimpleTooltip>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {company.website ? (
-                      <a
-                        href={formatUrl(company.website)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center text-sm text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
-                      >
-                        <Globe className="h-4 w-4 mr-1" />
-                        {company.website}
-                        <ExternalLink className="h-3 w-3 ml-1" />
-                      </a>
-                    ) : (
-                      <span className="text-sm text-gray-400">-</span>
+                      {company.name}
+                    </button>
+                    {company.domain && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        {company.domain}
+                      </span>
                     )}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0">
-                          <span className="sr-only">Open menu</span>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                        <DropdownMenuItem 
-                          onClick={() => handleCompanyNameClick(company)}
-                        >
-                          <Eye className="h-4 w-4 mr-2" />
-                          View details
-                        </DropdownMenuItem>
-                        <DropdownMenuItem 
-                          onClick={() => {
-                            navigator.clipboard.writeText(company.name);
-                          }}
-                        >
-                          Copy company name
-                        </DropdownMenuItem>
-                        {company.website && (
-                          <DropdownMenuItem 
-                            onClick={() => {
-                              window.open(formatUrl(company.website!), '_blank');
-                            }}
-                          >
-                            Visit website
-                          </DropdownMenuItem>
+                  </div>
+                </div>
+              </td>
+              <td className="py-3 px-4">
+                <div className="flex flex-col gap-1">
+                  {company.industry && (
+                    <Badge variant="outline" className="text-xs w-fit">
+                      {company.industry}
+                    </Badge>
+                  )}
+                  {company.sector && (
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      {company.sector}
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="py-3 px-4">
+                <SimpleTooltip
+                  content={
+                    contactTooltips[company.id] ? (
+                      <div className="space-y-1">
+                        <div className="font-medium">Contacts:</div>
+                        {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
+                          <div key={idx} className="text-sm">{name}</div>
+                        ))}
+                        {contactTooltips[company.id].length > 5 && (
+                          <div className="text-xs text-gray-400 dark:text-gray-300">
+                            +{contactTooltips[company.id].length - 5} more...
+                          </div>
                         )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem 
-                          className="text-red-600"
-                          onClick={() => {
-                            // TODO: Implement delete company
-                            console.log('Delete company:', company.id);
-                          }}
-                        >
-                          Delete company
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  const renderPagination = () => {
-    if (totalPages <= 1) return null;
-
-    return (
-      <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 sm:px-6">
-        <div className="flex justify-between flex-1 sm:hidden">
-          <Button
-            onClick={() => handlePageChange(currentPage - 1)}
-            disabled={currentPage === 1}
-            variant="outline"
-            size="sm"
-          >
-            Previous
-          </Button>
-          <Button
-            onClick={() => handlePageChange(currentPage + 1)}
-            disabled={currentPage === totalPages}
-            variant="outline"
-            size="sm"
-          >
-            Next
-          </Button>
-        </div>
-        <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm text-gray-700 dark:text-gray-300">
-              Showing{' '}
-              <span className="font-medium">{startIndex + 1}</span> to{' '}
-              <span className="font-medium">{Math.min(endIndex, filteredAndSortedCompanies.length)}</span> of{' '}
-              <span className="font-medium">{filteredAndSortedCompanies.length}</span> companies
-            </p>
-          </div>
-          <div>
-            <nav className="isolate inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
-              <Button
-                onClick={() => handlePageChange(currentPage - 1)}
-                disabled={currentPage === 1}
-                variant="outline"
-                size="sm"
-                className="relative inline-flex items-center rounded-l-md"
-              >
-                Previous
-              </Button>
-              
-              {/* Page numbers */}
-              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                let pageNum;
-                if (totalPages <= 5) {
-                  pageNum = i + 1;
-                } else if (currentPage <= 3) {
-                  pageNum = i + 1;
-                } else if (currentPage >= totalPages - 2) {
-                  pageNum = totalPages - 4 + i;
-                } else {
-                  pageNum = currentPage - 2 + i;
-                }
-
-                return (
-                  <Button
-                    key={pageNum}
-                    onClick={() => handlePageChange(pageNum)}
-                    variant={currentPage === pageNum ? "default" : "outline"}
-                    size="sm"
-                    className="relative inline-flex items-center"
+                      </div>
+                    ) : 'Loading contact names...'
+                  }
+                  disabled={company.contact_count === 0}
+                >
+                  <div 
+                    className={cn(
+                      "flex items-center text-sm text-gray-900 dark:text-gray-100",
+                      company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                    )}
+                    onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
+                    onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
                   >
-                    {pageNum}
-                  </Button>
-                );
-              })}
-
-              <Button
-                onClick={() => handlePageChange(currentPage + 1)}
-                disabled={currentPage === totalPages}
-                variant="outline"
-                size="sm"
-                className="relative inline-flex items-center rounded-r-md"
-              >
-                Next
-              </Button>
-            </nav>
-          </div>
-        </div>
-      </div>
+                    <Users className="h-4 w-4 mr-1 text-gray-400" />
+                    {company.contact_count}
+                  </div>
+                </SimpleTooltip>
+              </td>
+              <td className="py-3 px-4">
+                {company.website ? (
+                  <a
+                    href={formatUrl(company.website)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center text-sm text-brand-600 hover:text-brand-500 dark:text-brand-400 dark:hover:text-brand-300"
+                  >
+                    <Globe className="h-4 w-4 mr-1" />
+                    {company.website}
+                    <ExternalLink className="h-3 w-3 ml-1" />
+                  </a>
+                ) : (
+                  <span className="text-sm text-gray-400">-</span>
+                )}
+              </td>
+              <td className="py-3 px-4 text-right">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="h-8 w-8 p-0">
+                      <span className="sr-only">Open menu</span>
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                    <DropdownMenuItem 
+                      onClick={() => handleCompanyNameClick(company)}
+                    >
+                      <Eye className="h-4 w-4 mr-2" />
+                      View details
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        navigator.clipboard.writeText(company.name);
+                      }}
+                    >
+                      Copy company name
+                    </DropdownMenuItem>
+                    {company.website && (
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          window.open(formatUrl(company.website!), '_blank');
+                        }}
+                      >
+                        <ExternalLink className="h-4 w-4 mr-2" />
+                        Visit website
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem 
+                      className="text-red-600 dark:text-red-400"
+                      onClick={() => {
+                        // TODO: Implement delete company
+                        console.log('Delete company:', company.id);
+                      }}
+                    >
+                      Delete company
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <TableFooter
+          columns={columns.filter(col => col.id !== 'actions')}
+          data={filteredAndSortedCompanies}
+          columnCalculations={columnCalculations}
+          onCalculationChange={handleCalculationChange}
+          totalCount={filteredAndSortedCompanies.length}
+        />
+      </Table>
     );
   };
 
   return (
-    <div className="space-y-4">
-      {/* Search and filters */}
-      <div className="flex items-center space-x-4">
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-            <Input
-              placeholder="Search companies..."
-              value={searchValue}
-              onChange={(e) => setSearchValue(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
-        <div className="flex items-center space-x-2 text-sm text-muted-foreground">
-          <span>{filteredAndSortedCompanies.length} companies</span>
-        </div>
-      </div>
+    <div>
+      {/* Search Bar */}
+      <TableSearchBar
+        searchValue={searchValue}
+        onSearchChange={setSearchValue}
+        placeholder="Search companies..."
+        resultCount={filteredAndSortedCompanies.length}
+        resultLabel="companies"
+      />
 
-      {/* Table */}
-      {renderTableContent()}
+      {/* Table Container */}
+      <TableContainer>
+        {renderTableContent()}
+      </TableContainer>
 
       {/* Pagination */}
-      {renderPagination()}
+      <TablePagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        itemsPerPage={itemsPerPage}
+        totalItems={filteredAndSortedCompanies.length}
+        startIndex={startIndex}
+        endIndex={endIndex}
+        onPageChange={handlePageChange}
+      />
 
       {/* Contacts Modal */}
       {selectedCompany && (

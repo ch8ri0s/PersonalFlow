@@ -21,6 +21,7 @@ import Sidebar from './components/Sidebar';
 import { Toolbar } from './components/Toolbar/Toolbar';
 import { ContextualDrawer } from './components/Drawer';
 import FeedbackWidget from './components/FeedbackWidget';
+import { AddContactModal } from './components/AddContactModal';
 
 // Styles and utilities
 import './styles/tailwind.css';
@@ -51,20 +52,16 @@ const AppLayout: React.FC<{
   themeMode: propThemeMode,
   setThemeMode: propSetThemeMode
 }) => {
-  const [localThemeMode, setLocalThemeMode] = useState<'light' | 'dark' | 'system'>('system');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const location = useLocation();
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>(propThemeMode || 'system');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [detailsSidebarOpen, setDetailsSidebarOpen] = useState(false);
   const [enhancementSidebarOpen, setEnhancementSidebarOpen] = useState(false);
-  const location = useLocation();
-  
-  // Use either prop themeMode or local state
-  const themeMode = propThemeMode !== undefined ? propThemeMode : localThemeMode;
-  const setThemeMode = propSetThemeMode || setLocalThemeMode;
-
-  // Compute actual dark mode based on theme setting
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [showGlobalAddModal, setShowGlobalAddModal] = useState(false);
+  const [submittingContact, setSubmittingContact] = useState(false);
   
   // Check if current page is contact details page
   const isContactDetailPage = location.pathname.startsWith('/contacts/') && 
@@ -96,6 +93,49 @@ const AppLayout: React.FC<{
       setDrawerOpen(true);
     } else {
       setDrawerOpen(!drawerOpen);
+    }
+  };
+  
+  // Handle global add contact modal
+  const handleAddContact = async (form: any) => {
+    setSubmittingContact(true);
+    try {
+      const api = window.api as any;
+      if (!api || typeof api.createContact !== 'function') {
+        throw new Error('Contact API not available - application may still be initializing');
+      }
+      
+      const newContact = {
+        first_name: form.first_name.trim(),
+        last_name: form.last_name.trim(),
+        email: form.emails[0] || null,
+        emails: form.emails,
+        description: form.description || null,
+        company: form.company || null,
+        phone: form.phones[0] || null,
+        phones: form.phones,
+        linkedin: form.linkedin_link || null,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+      };
+      
+      const result = await api.createContact(newContact);
+      
+      if (!result || result.error || !result.success) {
+        throw new Error(result?.error?.message || result?.message || 'Failed to create contact');
+      }
+      
+      // Close modal
+      setShowGlobalAddModal(false);
+      
+      // Optionally trigger a refresh or navigate to contacts
+      // For now, we'll just close the modal
+    } catch (error: any) {
+      console.error('Error creating contact:', error);
+      // Keep the modal open so the user can try again
+      throw error; // Re-throw to let the modal handle the error display
+    } finally {
+      setSubmittingContact(false);
     }
   };
   
@@ -207,6 +247,7 @@ const AppLayout: React.FC<{
             infoTooltip={infoTooltip}
             showSidebarOpenIcon={sidebarCollapsed}
             onSidebarOpen={toggleSidebar}
+            onNewContact={() => setShowGlobalAddModal(true)}
           />
           
           <main className="flex-1 overflow-auto p-4 bg-white dark:bg-gray-900 dark:text-white main-content-wrapper">
@@ -224,6 +265,14 @@ const AppLayout: React.FC<{
         
         {/* Feedback Widget */}
         <FeedbackWidget />
+        
+        {/* Global Add Contact Modal */}
+        <AddContactModal
+          open={showGlobalAddModal}
+          onOpenChange={setShowGlobalAddModal}
+          onSubmit={handleAddContact}
+          loading={submittingContact}
+        />
       </div>
     </SidebarContext.Provider>
   );

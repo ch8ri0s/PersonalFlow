@@ -1,10 +1,12 @@
+import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import '@testing-library/jest-dom';
 import OrganizationDetail from '../OrganizationDetail';
+import { Organization, Contact } from '../../types';
 
 describe('OrganizationDetail', () => {
-  const mockOrganization = {
+  const mockOrganization: Organization = {
     id: '1',
     name: 'Test Organization',
     industry: 'Technology',
@@ -14,16 +16,22 @@ describe('OrganizationDetail', () => {
     website: 'https://test.com',
     linkedinUrl: 'https://linkedin.com/company/test',
     tags: ['tech', 'startup'],
+    created_at: Date.now(),
+    updated_at: Date.now(),
   };
 
-  const mockContacts = [
+  const mockContacts: Contact[] = [
     {
       id: '1',
+      user_id: 'test-user',
       first_name: 'John',
       last_name: 'Doe',
-      title: 'CEO',
+      job_title: 'CEO',
       email: 'john@test.com',
       phone: '123-456-7890',
+      tags: [],
+      created_at: Date.now(),
+      updated_at: Date.now(),
     },
   ];
 
@@ -46,7 +54,7 @@ describe('OrganizationDetail', () => {
   });
 
   it('renders empty state correctly', () => {
-    render(<OrganizationDetail organization={null} />);
+    render(<OrganizationDetail organization={undefined} />);
     expect(
       screen.getByText('Select an organization to view details')
     ).toBeInTheDocument();
@@ -134,7 +142,7 @@ describe('OrganizationDetail', () => {
     // Test edit button
     const editButton = screen.getByRole('button', { name: /Edit/ });
     fireEvent.click(editButton);
-    expect(mockHandlers.onEdit).toHaveBeenCalledWith(mockOrganization);
+    expect(mockHandlers.onEdit).toHaveBeenCalledWith(mockOrganization.id);
 
     // Test enrich button
     const enrichButton = screen.getByRole('button', {

@@ -2,10 +2,10 @@
  * Enhanced logging utility for the application with async support and file logging
  */
 import { Logger, LogLevel, LogOptions, LogFileOptions } from '../types/logger';
-import fs from 'fs';
-import path from 'path';
 import { app } from 'electron';
 import { promisify } from 'util';
+import * as fs from 'fs';
+import * as path from 'path';
 
 const appendFileAsync = promisify(fs.appendFile);
 const mkdirAsync = promisify(fs.mkdir);

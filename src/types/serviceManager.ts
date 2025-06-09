@@ -28,6 +28,8 @@ export interface Services {
   agentManager: any | null;
   contactEnhancementService: any | null;
   companyTrackingService: any | null;
+  gmailService: any | null; // Added Gmail service
+  knowledgeGraphService: any | null; // Added Knowledge Graph service
 }
 
 /**

@@ -19,6 +19,7 @@ import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
 import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
+import { registerGmailHandlers } from './gmailHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -171,6 +172,24 @@ export async function registerAllHandlers(
           ];
         },
         requires: ['knowledgeGraphService'],
+      },
+      {
+        name: 'gmail',
+        register: () => {
+          if (!services.gmailService) {
+            logger.warn('Gmail service not available during handler registration. Gmail handlers will NOT be registered. Check Gmail OAuth config, credentials, or logs for initialization errors.');
+            return [];
+          }
+          logger.info('Registering Gmail handlers with service', {
+            gmailServiceAvailable: !!services.gmailService,
+            gmailServiceType: typeof services.gmailService,
+            gmailServiceConstructor: services.gmailService?.constructor?.name
+          });
+          const handlers = registerGmailHandlers(ipcMain, services);
+          logger.info('Gmail handlers registered', { handlers });
+          return handlers;
+        },
+        requires: ['gmailService'],
       },
     ];
 

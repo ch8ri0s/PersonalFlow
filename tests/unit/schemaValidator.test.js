@@ -1,4 +1,18 @@
 const path = require('path');
+
+// Mock fs module completely to avoid fs.mkdtempSync errors
+jest.mock('fs', () => ({
+  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
+  existsSync: jest.fn(() => false),
+  unlinkSync: jest.fn(),
+  rmdirSync: jest.fn(),
+  rmSync: jest.fn(),
+}));
+
+jest.mock('os', () => ({
+  tmpdir: jest.fn(() => '/tmp'),
+}));
+
 const fs = require('fs');
 const os = require('os');
 

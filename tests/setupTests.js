@@ -1,14 +1,33 @@
-// Jest global setup file
-// Add global mocks or setup code here if needed
+// Jest global setup file - Legacy compatibility layer
+// This file is maintained for backward compatibility with existing tests
+// New tests should use the specific setup files in tests/setup/
 
-// Mock Electron
+// Import required testing utilities
+import '@testing-library/jest-dom';
+
+// Mock Electron for legacy tests
 global.mockElectron = {
   app: {
     getPath: jest.fn().mockReturnValue('/tmp/test'),
+    getName: jest.fn().mockReturnValue('PersonalFlow CRM'),
+    getVersion: jest.fn().mockReturnValue('1.0.0'),
+  },
+  BrowserWindow: jest.fn().mockImplementation(() => ({
+    webContents: {
+      send: jest.fn(),
+    },
+    on: jest.fn(),
+    show: jest.fn(),
+    close: jest.fn(),
+  })),
+  ipcMain: {
+    handle: jest.fn(),
+    on: jest.fn(),
+    removeHandler: jest.fn(),
   },
 };
 
-// Mock DatabaseService as a class with singleton pattern
+// Mock DatabaseService as a class with singleton pattern (legacy)
 const mockDatabaseService = {
   getInstance: jest.fn(),
   resetSingletonForTest: jest.fn(),
@@ -21,8 +40,13 @@ const mockDatabaseService = {
     dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
     dbAll: jest.fn().mockResolvedValue([]),
     dbGet: jest.fn().mockResolvedValue(null),
-    encrypt: jest.fn((data) => `encrypted:${data}`),
-    decrypt: jest.fn((data) => data.replace('encrypted:', '')),
+    encrypt: jest.fn((data) => `encrypted:${data || ''}`),
+    decrypt: jest.fn((data) => {
+      if (!data || typeof data !== 'string' || !data.includes('encrypted:')) {
+        return '';
+      }
+      return data.replace('encrypted:', '');
+    }),
     sqlEscape: jest.fn((str) => str?.replace(/'/g, "''")),
   }
 };
@@ -38,4 +62,28 @@ MockDatabaseService.resetSingletonForTest = mockDatabaseService.resetSingletonFo
 const mockInstance = new MockDatabaseService();
 mockDatabaseService.getInstance.mockResolvedValue(mockInstance);
 
-global.MockDatabaseService = MockDatabaseService; 
+global.MockDatabaseService = MockDatabaseService;
+
+// Add test utilities to global scope for legacy tests
+global.testUtils = {
+  createMockContact: (overrides = {}) => ({
+    id: 'test-id-123',
+    firstName: 'Test',
+    lastName: 'User',
+    email: 'test@example.com',
+    ...overrides,
+  }),
+  createMockEvent: () => ({
+    reply: jest.fn(),
+    sender: { send: jest.fn() },
+  }),
+};
+
+// Set up test environment
+process.env.NODE_ENV = 'test';
+process.env.TESTING = 'true';
+
+// Cleanup function for legacy tests
+afterEach(() => {
+  jest.clearAllMocks();
+});

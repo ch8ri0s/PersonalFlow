@@ -26,8 +26,8 @@ mac:
     - '**/database/migrations/**/*'
   signIgnore:
     - node_modules/better-sqlite3/build/Release/better_sqlite3.node
-    - node_modules/onnxruntime-node/**
-    - '**/node_modules/**/*.node'
+    - node_modules/onnxruntime-node/*
+    - node_modules/*.node
   extendInfo:
     LSMinimumSystemVersion: 10.15.0
     NSCameraUsageDescription: This app does not use the camera.

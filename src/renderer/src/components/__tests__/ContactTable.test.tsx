@@ -3,24 +3,26 @@ import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import ContactTable from '../ContactTable';
-import { Contact } from '../../types';
+import { Contact } from '../../types/contacts';
 
 // Mock window.api
 const mockLog = jest.fn();
-window.api = {
+(window as any).api = {
   log: mockLog,
   // Add other required API methods as needed
-} as any;
+};
 
 describe('ContactTable', () => {
   const mockContacts: Contact[] = [
     {
       id: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
+      user_id: 'test-user',
       first_name: 'John',
       last_name: 'Doe',
       email: 'john@example.com',
-      created_at: Date.now(),
-      updated_at: Date.now()
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      tags: []
     }
   ];
 
@@ -44,6 +46,8 @@ describe('ContactTable', () => {
         contacts={mockContacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -59,6 +63,8 @@ describe('ContactTable', () => {
         contacts={mockContacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -81,7 +87,7 @@ describe('ContactTable', () => {
         '50b966c9-b1e3-4caf-a8b9-3bd866741106',
         expect.objectContaining({
           email: 'toto@aol.com',
-          updated_at: expect.any(Number)
+          updated_at: expect.any(String)
         })
       );
     });
@@ -89,8 +95,7 @@ describe('ContactTable', () => {
     // Verify logging was called
     expect(mockLog).toHaveBeenCalledWith(
       'debug',
-      expect.stringContaining('Updating email for contact'),
-      expect.any(Object)
+      expect.stringContaining('Updating email for contact')
     );
   });
 
@@ -105,6 +110,8 @@ describe('ContactTable', () => {
         contacts={mockContacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -121,8 +128,7 @@ describe('ContactTable', () => {
     await waitFor(() => {
       expect(mockLog).toHaveBeenCalledWith(
         'error',
-        expect.stringContaining('Error updating email'),
-        expect.any(Object)
+        expect.stringContaining('Error updating contact')
       );
     });
 
@@ -138,6 +144,8 @@ describe('ContactTable', () => {
         contacts={mockContacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -164,6 +172,8 @@ describe('ContactTable', () => {
         contacts={mockContacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -189,6 +199,8 @@ describe('ContactTable', () => {
         contacts={[]}
         isLoading={true}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -204,6 +216,8 @@ describe('ContactTable', () => {
         isLoading={false}
         error={errorMessage}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -216,11 +230,13 @@ describe('ContactTable', () => {
       ...mockContacts,
       {
         id: '2',
+        user_id: 'test-user',
         first_name: 'Jane',
         last_name: 'Smith',
         email: 'jane@example.com',
-        created_at: Date.now(),
-        updated_at: Date.now()
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        tags: []
       }
     ];
 
@@ -229,6 +245,8 @@ describe('ContactTable', () => {
         contacts={contacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -243,16 +261,26 @@ describe('ContactTable', () => {
     const user = userEvent.setup();
     const contacts = [
       {
-        ...mockContacts[0],
+        id: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
+        user_id: 'test-user',
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        tags: [],
         phone: '123-456-7890'
       },
       {
         id: '2',
+        user_id: 'test-user',
         first_name: 'Jane',
         last_name: 'Smith',
-        phone: '987-654-3210',
-        created_at: Date.now(),
-        updated_at: Date.now()
+        email: 'jane@example.com',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        tags: [],
+        phone: '987-654-3210'
       }
     ];
 
@@ -261,6 +289,8 @@ describe('ContactTable', () => {
         contacts={contacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -275,16 +305,26 @@ describe('ContactTable', () => {
     const user = userEvent.setup();
     const contacts = [
       {
-        ...mockContacts[0],
+        id: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
+        user_id: 'test-user',
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        tags: [],
         company: 'Acme Inc'
       },
       {
         id: '2',
+        user_id: 'test-user',
         first_name: 'Jane',
         last_name: 'Smith',
-        company: 'TechCorp',
-        created_at: Date.now(),
-        updated_at: Date.now()
+        email: 'jane@example.com',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        tags: [],
+        company: 'TechCorp'
       }
     ];
 
@@ -293,6 +333,8 @@ describe('ContactTable', () => {
         contacts={contacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -314,6 +356,8 @@ describe('ContactTable', () => {
         error={errorMessage}
         onRetry={onRetry}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -330,6 +374,8 @@ describe('ContactTable', () => {
       <ContactTable
         contacts={mockContacts}
         isLoading={false}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -354,6 +400,8 @@ describe('ContactTable', () => {
         contacts={mockContacts}
         isLoading={false}
         onUpdateContact={mockOnUpdateContact}
+        settings={{}}
+        onSettingsChange={() => {}}
       />
     );
 
@@ -374,7 +422,7 @@ describe('ContactTable', () => {
         '50b966c9-b1e3-4caf-a8b9-3bd866741106',
         expect.objectContaining({
           email: 'blur@email.com',
-          updated_at: expect.any(Number)
+          updated_at: expect.any(String)
         })
       );
     });

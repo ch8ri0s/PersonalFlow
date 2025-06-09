@@ -43,6 +43,7 @@ import { ContactEnhancementService } from '../services/ContactEnhancementService
 import { CompanyTrackingService } from '../services/CompanyTrackingService';
 import LinkedInService from '../services/LinkedInService';
 import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
+import { GmailService } from '../main/services/gmailService';
 
 // Global references to service instances
 let db: DatabaseServiceType | null = null;
@@ -63,6 +64,7 @@ let transformersService: TransformersServiceType | null = null;
 let agentManager: AgentManagerType | null = null;
 let contactEnhancementService: ContactEnhancementServiceType | null = null;
 let companyTrackingService: CompanyTrackingService | null = null;
+let gmailService: GmailService | null = null;
 
 // Progress helper for initialization
 const progress = (percent: number, message: string) =>
@@ -349,6 +351,34 @@ export async function initializeServices(): Promise<boolean> {
           await agentManager.initialize();
           logger.info('Agent manager initialized');
         }
+      },
+      {
+        name: 'Gmail Service',
+        progress: 98,
+        init: async () => {
+          try {
+            logger.info('Attempting to initialize Gmail service...');
+            gmailService = new GmailService();
+            logger.info('Gmail service constructor completed successfully');
+            // Test if the service is properly initialized
+            if (gmailService) {
+              logger.info('Gmail service initialized and available');
+            } else {
+              logger.error('Gmail service is null after initialization. Gmail handlers will NOT be registered.');
+              logger.error('Check your Gmail OAuth config, credentials, and logs for errors.');
+            }
+          } catch (error) {
+            const err = error as Error;
+            logger.error('Gmail service initialization error:', { 
+              message: err.message, 
+              stack: err.stack 
+            });
+            logger.error('Gmail service failed to initialize. Gmail handlers will NOT be registered.');
+            logger.error('Check your Gmail OAuth config, credentials, and logs for errors.');
+            // Don't throw - we want the app to continue without Gmail
+            gmailService = null;
+          }
+        }
       }
     ];
 
@@ -418,6 +448,7 @@ export async function shutdownServices(): Promise<boolean> {
     'linkedInScraperService',
     'linkedInCredentialsService',
     'linkedInService',
+    'gmailService',
     'syncService',
     'aiService',
     'knowledgeGraphService',
@@ -453,7 +484,7 @@ export function getServices(): Services {
     throw new Error('Services not properly initialized');
   }
 
-  return {
+  const services = {
     db,
     settingsService,
     contactService,
@@ -470,8 +501,18 @@ export function getServices(): Services {
     transformersService,
     agentManager,
     contactEnhancementService,
-    companyTrackingService
+    companyTrackingService,
+    gmailService
   };
+
+  // Debug logging for Gmail service
+  logger.debug('getServices() called - Gmail service status:', {
+    gmailServiceExists: !!gmailService,
+    gmailServiceType: typeof gmailService,
+    gmailServiceConstructor: gmailService?.constructor.name
+  });
+
+  return services;
 }
 
 export class ServiceManager {
@@ -491,7 +532,8 @@ export class ServiceManager {
     organizationService: null,
     transformersService: null,
     agentManager: null,
-    contactEnhancementService: null
+    contactEnhancementService: null,
+    gmailService: null
   };
 
   async initialize() {

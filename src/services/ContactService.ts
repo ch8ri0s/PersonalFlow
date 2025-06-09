@@ -122,6 +122,16 @@ export default class ContactService implements ContactServiceType {
 
       // Get actual columns from the people table to avoid SQL errors
       const tableInfo = await this.#db.dbAll("PRAGMA table_info(people)");
+      
+      if (!Array.isArray(tableInfo)) {
+        logger.error('tableInfo is not an array, people table may not exist');
+        return {
+          success: false,
+          error: 'People table does not exist or is not accessible',
+          code: 500,
+        };
+      }
+      
       const validColumns = tableInfo.map(col => col.name);
       
       logger.info(`Valid columns for people table: ${validColumns.join(', ')}`);
@@ -184,7 +194,7 @@ export default class ContactService implements ContactServiceType {
       logger.error('Error creating contact:', { error });
       return {
         success: false,
-        error: error.message,
+        error: error?.message || 'Unknown error',
         code: 500,
       };
     }
@@ -288,7 +298,7 @@ export default class ContactService implements ContactServiceType {
       const searchQuery = `%${query}%`;
       const rows = await this.#db.dbAll(
         `SELECT * FROM people 
-         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?`,
+         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR organization LIKE ?`,
         [searchQuery, searchQuery, searchQuery, searchQuery]
       );
       return Promise.all(rows.map(row => this.#mapRowToContact(row)));
@@ -346,7 +356,7 @@ export default class ContactService implements ContactServiceType {
 
       // Build update query only with fields that exist in the people table
       const allowedFields = [
-        'first_name', 'last_name', 'email', 'phone', 'company', 'job_title',
+        'first_name', 'last_name', 'email', 'phone', 'organization', 'job_title',
         'notes', 'linkedin', 'twitter', 'website', 'last_contacted',
         'created_at', 'updated_at', 'user_id', 'org_id'
       ];

@@ -1,9 +1,11 @@
 import { jest, describe, beforeAll, beforeEach, afterEach, it, expect } from '@jest/globals';
 import { MockIpcMain, createMockServices, createMockEvent } from './setup';
+import { ipcMain } from 'electron';
+import { setupTestServices } from '../setup/servicesSetup';
 
 describe('AI Handlers', () => {
   let ipcMain: MockIpcMain;
-  let services: ReturnType<typeof createMockServices>;
+  let services: any;
   let mainWindow: { webContents: { send: jest.MockedFunction<any> } };
   let registerAIHandlers: any;
 
@@ -27,11 +29,19 @@ describe('AI Handlers', () => {
       },
     };
 
+    // Add db service to the services mock
+    services.db = {
+      dbAll: jest.fn(),
+      dbGet: jest.fn(),
+      dbRun: jest.fn(),
+    };
+
     // Debug: Log the services structure
     console.log('Services structure:', {
       hasAiService: !!services.aiService,
       hasTransformersService: !!services.transformersService,
       hasContactService: !!services.contactService,
+      hasDb: !!services.db,
     });
 
     // Register handlers and capture the result
@@ -98,29 +108,31 @@ describe('AI Handlers', () => {
     it('should generate an outreach template successfully', async () => {
       const mockContact = {
         id: '1',
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         email: 'john@example.com',
         company: 'Test Co',
-        jobTitle: 'Developer',
+        job_title: 'Developer',
         notes: 'Great developer',
       };
-      const mockTemplate = {
-        template: 'Hi John, I hope this message finds you well...',
-        tone: 'professional',
-        context: 'follow-up',
-      };
+      const mockTemplate = 'Hi John, I hope this message finds you well...';
+
+      // Mock contactService.getById to return the contact
+      services.contactService.getById.mockResolvedValue(mockContact);
+      // Mock aiService.generateOutreachTemplate to return template (note: takes contact object, not ID)
       services.aiService.generateOutreachTemplate.mockResolvedValue(mockTemplate);
 
       const event = createMockEvent();
       const result = await ipcMain.emit('generate-outreach-template', event, '1', 'follow-up');
 
-      expect(services.aiService.generateOutreachTemplate).toHaveBeenCalledWith('1', 'follow-up');
+      expect(services.contactService.getById).toHaveBeenCalledWith('1');
+      expect(services.aiService.generateOutreachTemplate).toHaveBeenCalledWith(mockContact, 'follow-up');
       expect(result).toEqual({ success: true, data: mockTemplate });
     });
 
     it('should handle non-existent contact', async () => {
-      services.aiService.generateOutreachTemplate.mockRejectedValue(new Error('Contact not found'));
+      // Mock contactService.getById to return null (contact not found)
+      services.contactService.getById.mockResolvedValue(null);
 
       const event = createMockEvent();
       const result = await ipcMain.emit('generate-outreach-template', event, 'non-existent', 'follow-up');
@@ -130,6 +142,16 @@ describe('AI Handlers', () => {
     });
 
     it('should handle AI service errors', async () => {
+      const mockContact = {
+        id: '1',
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+      };
+
+      // Mock contactService.getById to return the contact
+      services.contactService.getById.mockResolvedValue(mockContact);
+      // Mock aiService.generateOutreachTemplate to throw error
       services.aiService.generateOutreachTemplate.mockRejectedValue(new Error('AI service unavailable'));
 
       const event = createMockEvent();
@@ -142,34 +164,67 @@ describe('AI Handlers', () => {
 
   describe('summarize-notes handler', () => {
     it('should summarize notes successfully', async () => {
-      const mockNotes = [
-        { id: '1', content: 'First meeting went well', date: '2023-01-01' },
-        { id: '2', content: 'Follow-up call scheduled', date: '2023-01-02' },
-      ];
-      const mockSummary = {
-        summary: 'Positive initial contact with follow-up planned',
-        keyPoints: ['Meeting went well', 'Follow-up scheduled'],
-        sentiment: 'positive',
+      const mockContact = {
+        id: '1',
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
       };
+      const mockNotes = [
+        { id: '1', content: 'First meeting went well', created_at: '2023-01-01' },
+        { id: '2', content: 'Follow-up call scheduled', created_at: '2023-01-02' },
+      ];
+      const mockSummary = 'Positive initial contact with follow-up planned';
+
+      // Mock contactService.getById to return the contact
+      services.contactService.getById.mockResolvedValue(mockContact);
+      // Mock database query for notes
+      services.db.dbAll.mockResolvedValue(mockNotes);
+      // Mock aiService.summarizeNotes to return summary (note: takes contact object and notes array)
       services.aiService.summarizeNotes.mockResolvedValue(mockSummary);
 
       const event = createMockEvent();
       const result = await ipcMain.emit('summarize-notes', event, '1');
 
-      expect(services.aiService.summarizeNotes).toHaveBeenCalledWith('1');
+      expect(services.contactService.getById).toHaveBeenCalledWith('1');
+      expect(services.aiService.summarizeNotes).toHaveBeenCalledWith(mockContact, mockNotes);
       expect(result).toEqual({ success: true, data: mockSummary });
     });
 
     it('should handle empty notes', async () => {
-      services.aiService.summarizeNotes.mockResolvedValue([]);
+      const mockContact = {
+        id: '1',
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+      };
+
+      // Mock contactService.getById to return the contact
+      services.contactService.getById.mockResolvedValue(mockContact);
+      // Mock database query for notes (empty array)
+      services.db.dbAll.mockResolvedValue([]);
+      // Mock aiService.summarizeNotes to return empty summary
+      services.aiService.summarizeNotes.mockResolvedValue('No notes available');
 
       const event = createMockEvent();
       const result = await ipcMain.emit('summarize-notes', event, '1');
 
-      expect(result).toEqual({ success: true, data: [] });
+      expect(result).toEqual({ success: true, data: 'No notes available' });
     });
 
     it('should handle AI service errors', async () => {
+      const mockContact = {
+        id: '1',
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+      };
+
+      // Mock contactService.getById to return the contact
+      services.contactService.getById.mockResolvedValue(mockContact);
+      // Mock database query for notes
+      services.db.dbAll.mockResolvedValue([]);
+      // Mock aiService.summarizeNotes to throw error
       services.aiService.summarizeNotes.mockRejectedValue(new Error('AI service unavailable'));
 
       const event = createMockEvent();

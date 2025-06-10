@@ -1,12 +1,21 @@
 import { jest } from '@jest/globals';
+
+// Ensure we use REAL better-sqlite3 for integration tests, not mocks
+jest.unmock('better-sqlite3');
+
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 import TestDatabaseService from '../utils/TestDatabaseService';
 
 describe('DatabaseService Integration Tests', () => {
   let dbService: TestDatabaseService;
+  let tempDbPath: string;
 
   beforeEach(async () => {
-    // Use in-memory database for each test (no filesystem operations needed)
-    dbService = new TestDatabaseService(':memory:');
+    // Use temporary file for each test so we can test file operations
+    tempDbPath = path.join(os.tmpdir(), `test-db-${Date.now()}.sqlite`);
+    dbService = new TestDatabaseService(tempDbPath);
     await dbService.initialize();
   });
 
@@ -14,6 +23,10 @@ describe('DatabaseService Integration Tests', () => {
     // Clean up after each test
     if (dbService && dbService.isConnected()) {
       await dbService.shutdown();
+    }
+    // Clean up temp file
+    if (fs.existsSync(tempDbPath)) {
+      fs.unlinkSync(tempDbPath);
     }
   });
 

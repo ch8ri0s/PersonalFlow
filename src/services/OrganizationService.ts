@@ -71,13 +71,27 @@ export default class OrganizationService implements OrganizationServiceType {
 
   async create(orgData: Partial<Organization>): Promise<ServiceResult<Organization>> {
     try {
+      // Validate input data
+      const validation = this.validateOrganizationData(orgData);
+      if (!validation.isValid) {
+        return { success: false, error: validation.error! };
+      }
+
+      // Check for duplicate domain
+      if (orgData.domain) {
+        const existingOrg = await this.db.dbGet('SELECT id FROM organizations WHERE domain = ?', [orgData.domain]);
+        if (existingOrg) {
+          return { success: false, error: 'An organization with this domain already exists' };
+        }
+      }
+
       const id = orgData.id || uuidv4();
       const now = new Date().toISOString();
       
       const org: Organization = {
         id,
         name: orgData.name || '',
-        domain: orgData.domain || null,
+        domain: orgData.domain || undefined,
         description: orgData.description || '',
         industry: orgData.industry || '',
         size: orgData.size || '',
@@ -87,19 +101,20 @@ export default class OrganizationService implements OrganizationServiceType {
         linkedin: orgData.linkedin || '',
         twitter: orgData.twitter || '',
         facebook: orgData.facebook || '',
+        user_id: orgData.user_id || 'default-user',
         created_at: now,
         updated_at: now
       };
 
       const sql = `INSERT INTO organizations (
         id, name, domain, description, industry, size, location, logo,
-        website, linkedin, twitter, facebook, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        website, linkedin, twitter, facebook, user_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
       await this.db.dbRun(sql, [
         org.id, org.name, org.domain, org.description, org.industry,
         org.size, org.location, org.logo, org.website, org.linkedin,
-        org.twitter, org.facebook, org.created_at, org.updated_at
+        org.twitter, org.facebook, org.user_id, org.created_at, org.updated_at
       ]);
 
       return { success: true, data: org };
@@ -115,6 +130,14 @@ export default class OrganizationService implements OrganizationServiceType {
       const org = await this.getById(id);
       if (!org) {
         return { success: false, error: 'Organization not found' };
+      }
+
+      // Validate input data (if provided)
+      if (Object.keys(orgData).length > 0) {
+        const validation = this.validateOrganizationData({ ...org, ...orgData });
+        if (!validation.isValid) {
+          return { success: false, error: validation.error! };
+        }
       }
 
       const updates = {
@@ -139,6 +162,12 @@ export default class OrganizationService implements OrganizationServiceType {
 
   async delete(id: string): Promise<ServiceResult<boolean>> {
     try {
+      // Check if organization exists first
+      const org = await this.getById(id);
+      if (!org) {
+        return { success: false, error: 'Organization not found' };
+      }
+
       const sql = 'DELETE FROM organizations WHERE id = ?';
       const result = await this.db.dbRun(sql, [id]);
       return { success: true, data: result.changes > 0 };
@@ -153,16 +182,81 @@ export default class OrganizationService implements OrganizationServiceType {
     try {
       const sql = `
         SELECT * FROM organizations 
-        WHERE name LIKE ? OR description LIKE ? OR industry LIKE ?
+        WHERE name LIKE ? OR description LIKE ? OR industry LIKE ? OR domain LIKE ?
         ORDER BY name
       `;
       const searchTerm = `%${query}%`;
-      return await this.db.dbAll(sql, [searchTerm, searchTerm, searchTerm]);
+      return await this.db.dbAll(sql, [searchTerm, searchTerm, searchTerm, searchTerm]);
     } catch (error) {
       const err = error as Error;
       logger.error('Failed to search organizations:', { message: err.message });
       throw error;
     }
+  }
+
+  /**
+   * Get organizations by industry
+   */
+  async getByIndustry(industry: string): Promise<Organization[]> {
+    try {
+      const sql = 'SELECT * FROM organizations WHERE industry = ? ORDER BY name';
+      return await this.db.dbAll(sql, [industry]);
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get organizations by industry:', { message: err.message });
+      throw error;
+    }
+  }
+
+  /**
+   * Get organizations by size
+   */
+  async getBySize(size: string): Promise<Organization[]> {
+    try {
+      const sql = 'SELECT * FROM organizations WHERE size = ? ORDER BY name';
+      return await this.db.dbAll(sql, [size]);
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get organizations by size:', { message: err.message });
+      throw error;
+    }
+  }
+
+  /**
+   * Get contacts for an organization
+   */
+  async getContacts(organizationId: string): Promise<any[]> {
+    try {
+      const sql = `
+        SELECT c.* FROM contacts c 
+        WHERE c.organization = ? OR c.org_id = ?
+        ORDER BY c.first_name, c.last_name
+      `;
+      return await this.db.dbAll(sql, [organizationId, organizationId]);
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to get contacts for organization:', { message: err.message });
+      return []; // Return empty array if contacts table doesn't exist
+    }
+  }
+
+  /**
+   * Validate organization data
+   */
+  private validateOrganizationData(data: Partial<Organization>): { isValid: boolean; error?: string } {
+    if (!data.name || data.name.trim().length === 0) {
+      return { isValid: false, error: 'Organization name is required' };
+    }
+
+    if (data.domain && !/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(data.domain)) {
+      return { isValid: false, error: 'Invalid domain format' };
+    }
+
+    if (data.website && data.website.trim() && !/^https?:\/\/.+$/.test(data.website)) {
+      return { isValid: false, error: 'Invalid website URL format (must start with http:// or https://)' };
+    }
+
+    return { isValid: true };
   }
 
   private async ensureOrganizationTable(): Promise<void> {
@@ -179,6 +273,7 @@ export default class OrganizationService implements OrganizationServiceType {
       linkedin TEXT,
       twitter TEXT,
       facebook TEXT,
+      user_id TEXT NOT NULL DEFAULT 'default-user',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`;
@@ -191,7 +286,6 @@ export default class OrganizationService implements OrganizationServiceType {
       role TEXT NOT NULL DEFAULT 'member',
       created_at TEXT NOT NULL,
       PRIMARY KEY (user_id, organization_id),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
     )`;
 

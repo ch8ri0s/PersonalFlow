@@ -321,11 +321,12 @@ describe('ContactService Integration Tests', () => {
       ];
 
       const createPromises = contacts.map(contact => contactService.create(contact));
-      const results = await Promise.allSettled(createPromises);
+      const results = await Promise.all(createPromises);
 
-      expect(results[0].status).toBe('fulfilled');
-      expect(results[1].status).toBe('rejected');
-      expect(results[2].status).toBe('fulfilled');
+      expect(results[0].success).toBe(true);
+      expect(results[1].success).toBe(false);
+      expect(results[1].error).toContain('Invalid email format');
+      expect(results[2].success).toBe(true);
 
       // Verify only valid contacts were created
       const allContacts = await contactService.getAll();

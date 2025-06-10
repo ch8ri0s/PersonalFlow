@@ -8,6 +8,7 @@ import { Contact } from '../types/database';
 import type { ServiceResult, ContactFilter, ContactService as ContactServiceType } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
+import { v4 as uuidv4 } from 'uuid';
 
 // Use Partial<Contact> instead of redefining ContactData
 type ContactData = Partial<Contact>;
@@ -113,13 +114,87 @@ export default class ContactService implements ContactServiceType {
   }
 
   /**
+   * Validate contact data before creation or update
+   */
+  #validateContactData(data: any): { isValid: boolean; error?: string } {
+    // Check required fields
+    if (!data.first_name || data.first_name.trim() === '') {
+      return { isValid: false, error: 'First name is required' };
+    }
+    
+    if (!data.last_name || data.last_name.trim() === '') {
+      return { isValid: false, error: 'Last name is required' };
+    }
+    
+    if (!data.email || data.email.trim() === '') {
+      return { isValid: false, error: 'Email is required' };
+    }
+    
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(data.email.trim())) {
+      return { isValid: false, error: 'Invalid email format' };
+    }
+    
+    return { isValid: true };
+  }
+
+  /**
+   * Check if email already exists for a different contact
+   */
+  async #checkEmailExists(email: string, excludeId?: string): Promise<boolean> {
+    try {
+      const query = excludeId 
+        ? 'SELECT id FROM people WHERE email = ? AND id != ?' 
+        : 'SELECT id FROM people WHERE email = ?';
+      const params = excludeId ? [email, excludeId] : [email];
+      
+      const row = await this.#db.dbGet(query, params);
+      return !!row;
+    } catch (error) {
+      logger.error('Error checking email existence:', { error });
+      return false;
+    }
+  }
+
+  /**
    * Create a new contact
    */
-  async create(data: ContactData = {}): Promise<ServiceResult<Contact>> {
+  async create(data: Partial<Contact>): Promise<ServiceResult<Contact>> {
     try {
-      const now = new Date().toISOString();
-      const id = data.id || crypto.randomUUID();
+      // Validate input data
+      const validation = this.#validateContactData(data);
+      if (!validation.isValid) {
+        return {
+          success: false,
+          error: validation.error!,
+          code: 400
+        };
+      }
 
+      // Check for duplicate email
+      const emailExists = await this.#checkEmailExists(data.email!);
+      if (emailExists) {
+        return {
+          success: false,
+          error: 'Email already exists',
+          code: 409
+        };
+      }
+
+      const id = data.id || uuidv4();
+      const now = new Date().toISOString();
+
+      const contactData = {
+        id,
+        first_name: data.first_name || '',
+        last_name: data.last_name || '',
+        created_at: now,
+        updated_at: now,
+        tags: [],
+        ...data
+      };
+      
       // Get actual columns from the people table to avoid SQL errors
       const tableInfo = await this.#db.dbAll("PRAGMA table_info(people)");
       
@@ -136,17 +211,6 @@ export default class ContactService implements ContactServiceType {
       
       logger.info(`Valid columns for people table: ${validColumns.join(', ')}`);
 
-      // Ensure tags is initialized as an empty array if not provided
-      const contactData = {
-        id,
-        first_name: data.first_name || '',
-        last_name: data.last_name || '',
-        created_at: now,
-        updated_at: now,
-        tags: [],
-        ...data
-      };
-      
       // Add optional fields only if they exist in the schema
       const optionalFields = [
         'email', 'phone', 'job_title', 'company', 'notes', 
@@ -287,7 +351,26 @@ export default class ContactService implements ContactServiceType {
    * Get contacts by organization ID
    */
   async getByOrg(orgId: string): Promise<Contact[]> {
-    return this.getAll({ org_id: orgId });
+    try {
+      const rows = await this.#db.dbAll('SELECT * FROM people WHERE org_id = ?', [orgId]);
+      return Promise.all(rows.map(row => this.#mapRowToContact(row)));
+    } catch (error: any) {
+      logger.error(`Error getting contacts by org ${orgId}:`, { error });
+      return [];
+    }
+  }
+
+  /**
+   * Get contacts by organization name (alias for test compatibility)
+   */
+  async getByOrganization(organizationName: string): Promise<Contact[]> {
+    try {
+      const rows = await this.#db.dbAll('SELECT * FROM people WHERE organization = ?', [organizationName]);
+      return Promise.all(rows.map(row => this.#mapRowToContact(row)));
+    } catch (error: any) {
+      logger.error(`Error getting contacts by organization ${organizationName}:`, { error });
+      return [];
+    }
   }
 
   /**
@@ -315,15 +398,43 @@ export default class ContactService implements ContactServiceType {
    */
   async update(
     id: string,
-    updates: ContactData
+    data: Partial<Contact>
   ): Promise<ServiceResult<Contact>> {
     try {
-      // Validate input
-      if (!id || !updates) {
+      // Get existing contact
+      const contact = await this.getById(id);
+      if (!contact) {
         return {
           success: false,
-          error: 'Invalid input: id and updates are required'
+          error: 'Contact not found',
+          code: 404
         };
+      }
+
+      // If email is being updated, validate it
+      if (data.email) {
+        const emailValidation = this.#validateContactData({ 
+          first_name: 'temp', // These are just for validation
+          last_name: 'temp', 
+          email: data.email 
+        });
+        if (!emailValidation.isValid) {
+          return {
+            success: false,
+            error: emailValidation.error!,
+            code: 400
+          };
+        }
+
+        // Check for duplicate email (excluding current contact)
+        const emailExists = await this.#checkEmailExists(data.email, id);
+        if (emailExists) {
+          return {
+            success: false,
+            error: 'Email already exists',
+            code: 409
+          };
+        }
       }
 
       // Ensure initialization with proper error handling
@@ -338,19 +449,9 @@ export default class ContactService implements ContactServiceType {
         };
       }
 
-      // Get existing contact
-      const contact = await this.getById(id);
-      if (!contact) {
-        return {
-          success: false,
-          error: `Contact with ID ${id} not found`,
-          code: 404
-        };
-      }
-
       // Create update data without tags
       const updatedData = {
-        ...updates,
+        ...data,
         updated_at: new Date().toISOString()
       };
 
@@ -419,7 +520,7 @@ export default class ContactService implements ContactServiceType {
 
     } catch (err) {
       const error = err as Error;
-      logger.error('Error updating contact:', { id, updates, error: error.message });
+      logger.error('Error updating contact:', { id, data, error: error.message });
       return {
         success: false,
         error: error.message || 'Failed to update contact'
@@ -435,12 +536,20 @@ export default class ContactService implements ContactServiceType {
       const result = await this.#db.dbRun(`DELETE FROM people WHERE id = ?`, [
         id,
       ]);
-      const success = result.changes > 0;
-      logger.info(`Deleted contact: ${id}, success: ${success}`);
+      
+      if (result.changes === 0) {
+        return {
+          success: false,
+          error: 'Contact not found',
+          code: 404
+        };
+      }
+      
+      logger.info(`Deleted contact: ${id}, success: true`);
 
       return {
         success: true,
-        data: success,
+        data: true,
       };
     } catch (error: any) {
       logger.error(`Error deleting contact ${id}:`, { error });
@@ -665,7 +774,7 @@ export default class ContactService implements ContactServiceType {
   }
 
   /**
-   * Convert DB row into API-friendly format
+   * Map a database row to a Contact object
    */
   async #mapRowToContact(row: any): Promise<Contact> {
     return {
@@ -676,7 +785,7 @@ export default class ContactService implements ContactServiceType {
       last_name: row.last_name,
       email: row.email,
       phone: row.phone,
-      company: row.company,
+      organization: row.organization,
       job_title: row.job_title,
       notes: row.notes,
       linkedin: row.linkedin,
@@ -864,7 +973,7 @@ export default class ContactService implements ContactServiceType {
       contact.last_name,
       contact.email,
       contact.phone,
-      contact.company,
+      contact.organization,
       contact.job_title,
       contact.linkedin,
       contact.twitter,
@@ -893,7 +1002,7 @@ export default class ContactService implements ContactServiceType {
         `N:${contact.last_name};${contact.first_name};;;`,
         contact.email ? `EMAIL;TYPE=INTERNET:${contact.email}` : '',
         contact.phone ? `TEL;TYPE=CELL:${contact.phone}` : '',
-        contact.company ? `ORG:${contact.company}` : '',
+        contact.organization ? `ORG:${contact.organization}` : '',
         contact.job_title ? `TITLE:${contact.job_title}` : '',
         contact.website ? `URL:${contact.website}` : '',
         'END:VCARD'

@@ -1,5 +1,8 @@
 import { jest } from '@jest/globals';
 
+// Ensure we use REAL better-sqlite3 for integration tests, not mocks
+jest.unmock('better-sqlite3');
+
 // Mock Electron for integration tests
 jest.mock('electron', () => ({
   app: {

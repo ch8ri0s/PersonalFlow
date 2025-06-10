@@ -142,7 +142,11 @@ export default {
       displayName: 'integration',
       testEnvironment: 'node',
       extensionsToTreatAsEsm: ['.ts', '.tsx'],
-      testMatch: ['<rootDir>/tests/integration/**/*.{js,ts}'],
+      testMatch: [
+        '<rootDir>/tests/integration/**/*.{test,spec}.{js,ts}',
+        '!<rootDir>/tests/integration/**/__mocks__/**',
+        '!<rootDir>/tests/integration/setup.ts',
+      ],
       setupFilesAfterEnv: ['<rootDir>/tests/setup/integrationSetup.ts'],
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/src/$1',

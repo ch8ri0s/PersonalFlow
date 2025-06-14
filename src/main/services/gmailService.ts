@@ -469,15 +469,34 @@ export class GmailService {
     await this.ensureConfigLoaded();
     
     try {
-      // Revoke the token
+      // Try to revoke the token, but don't fail if it's already invalid
       if (this.oauth2Client && this.credentials?.access_token) {
-        await this.oauth2Client.revokeToken(this.credentials.access_token);
+        try {
+          await this.oauth2Client.revokeToken(this.credentials.access_token);
+          logger.info('OAuth token revoked successfully');
+        } catch (revokeError) {
+          logger.warn('Failed to revoke OAuth token (may already be invalid)', { 
+            error: revokeError instanceof Error ? revokeError.message : String(revokeError) 
+          });
+          // Continue with disconnect even if revocation fails
+        }
       }
       
-      // Clear stored credentials
-      await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+      // Clear stored credentials with keytar fallback handling
+      try {
+        await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+        logger.info('Credentials removed from keychain');
+      } catch (keytarError) {
+        logger.warn('Failed to delete credentials from keychain (may not exist)', { 
+          error: keytarError instanceof Error ? keytarError.message : String(keytarError) 
+        });
+        // Continue with disconnect even if keytar fails
+      }
+      
+      // Clear in-memory credentials
       this.credentials = null;
       
+      // Reset OAuth client
       if (this.oauth2Client) {
         this.oauth2Client.setCredentials({});
       }

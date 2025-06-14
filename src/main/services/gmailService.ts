@@ -389,8 +389,19 @@ export class GmailService {
         clientIdPrefix: process.env.GOOGLE_CLIENT_ID?.substring(0, 20) + '...'
       });
 
-      // Use manual token exchange to bypass potential google-auth-library RC bug
-      const tokens = await this.manualTokenExchange(code);
+      // Try native getToken() first with stable google-auth-library@10.1.0
+      let tokens: any;
+      try {
+        logger.info('Attempting native OAuth token exchange with stable library');
+        const result = await this.oauth2Client.getToken(code);
+        tokens = result.tokens;
+        logger.info('Native token exchange successful - stable library working correctly');
+      } catch (nativeError) {
+        logger.warn('Native token exchange failed, falling back to manual exchange', {
+          error: nativeError instanceof Error ? nativeError.message : String(nativeError)
+        });
+        tokens = await this.manualTokenExchange(code);
+      }
       
       logger.info('OAuth token exchange successful', { 
         hasAccessToken: !!tokens.access_token,

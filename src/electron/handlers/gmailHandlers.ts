@@ -150,17 +150,23 @@ export function registerGmailHandlers(
   // Sync contact interactions
   ipcMain.handle('gmail:syncContactInteractions', async (_event) => {
     try {
-      await gmailService.syncContactInteractions();
+      const result = await gmailService.syncContactInteractions();
       return {
-        success: true,
-        message: 'Contact interactions synced successfully'
+        success: result.success,
+        message: result.message || 'Contact interactions synced successfully',
+        contactsUpdated: result.contactsUpdated,
+        interactionsCreated: result.interactionsCreated,
+        errors: result.errors
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error syncing contact interactions:', { error: errorMessage });
       return {
         success: false,
-        message: errorMessage
+        message: errorMessage,
+        contactsUpdated: 0,
+        interactionsCreated: 0,
+        errors: [errorMessage]
       };
     }
   });

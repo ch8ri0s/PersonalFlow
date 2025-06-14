@@ -2,9 +2,12 @@ import { google } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { shell } from 'electron';
 import { logger } from '../../utils/logger';
-import * as keytar from 'keytar';
+import keytar from 'keytar';
 import * as http from 'http';
+import * as https from 'https';
 import * as url from 'url';
+import { ContactEmailMatcher, ContactInteraction, SyncResult } from '../../services/ContactEmailMatcher';
+import DatabaseService from '../../services/DatabaseService';
 
 export interface GmailCredentials {
   access_token: string;
@@ -42,6 +45,7 @@ export class GmailService {
   private readonly REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:8080/auth/google/callback';
   private oauthServer: http.Server | null = null;
   private configLoaded = false;
+  private emailMatcher: ContactEmailMatcher | null = null;
 
   constructor() {
     // Initialize the service immediately
@@ -49,11 +53,36 @@ export class GmailService {
     
     // Try to load OAuth config in the background
     this.initializeOAuthConfig();
+    
+    // Initialize ContactEmailMatcher
+    this.initializeEmailMatcher();
+  }
+
+  private async initializeEmailMatcher(): Promise<void> {
+    try {
+      const dbService = DatabaseService.getInstance();
+      this.emailMatcher = new ContactEmailMatcher(dbService);
+      await this.emailMatcher.initialize();
+      logger.info('ContactEmailMatcher initialized for Gmail service');
+    } catch (error) {
+      logger.warn('Failed to initialize ContactEmailMatcher:', { 
+        error: error instanceof Error ? error.message : String(error),
+        message: 'Email contact matching will not be available'
+      });
+      this.emailMatcher = null;
+    }
   }
 
   private async initializeOAuthConfig(): Promise<void> {
     try {
       const config = await this.loadOAuthConfig();
+      
+      logger.info('Initializing OAuth2 client', {
+        clientIdPrefix: config.client_id?.substring(0, 20) + '...',
+        redirectUri: this.REDIRECT_URI,
+        configLoaded: true
+      });
+      
       this.oauth2Client = new google.auth.OAuth2(
         config.client_id,
         config.client_secret,
@@ -126,22 +155,35 @@ export class GmailService {
 
   private async loadCredentials(): Promise<void> {
     try {
-      const credentialsJson = await keytar.getPassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
-      if (credentialsJson && this.oauth2Client) {
-        try {
-          this.credentials = JSON.parse(credentialsJson);
-          if (this.credentials) {
-            this.oauth2Client.setCredentials(this.credentials);
-            logger.info('Gmail credentials loaded from keychain');
+      // Try keytar first
+      try {
+        const credentialsJson = await keytar.getPassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+        if (credentialsJson && this.oauth2Client) {
+          try {
+            this.credentials = JSON.parse(credentialsJson);
+            if (this.credentials) {
+              this.oauth2Client.setCredentials(this.credentials);
+              logger.info('Gmail credentials loaded from keychain');
+            }
+          } catch (parseError) {
+            logger.warn('Failed to parse stored Gmail credentials:', { 
+              error: parseError instanceof Error ? parseError.message : String(parseError) 
+            });
+            // Clear invalid credentials
+            try {
+              await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+            } catch (deleteError) {
+              logger.warn('Failed to delete invalid credentials', { 
+                error: deleteError instanceof Error ? deleteError.message : String(deleteError) 
+              });
+            }
+            this.credentials = null;
           }
-        } catch (parseError) {
-          logger.warn('Failed to parse stored Gmail credentials:', { 
-            error: parseError instanceof Error ? parseError.message : String(parseError) 
-          });
-          // Clear invalid credentials
-          await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
-          this.credentials = null;
         }
+      } catch (keytarError) {
+        logger.warn('Keytar access failed during credential loading', {
+          keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
+        });
       }
     } catch (error) {
       logger.warn('No existing Gmail credentials found or failed to load:', { 
@@ -152,13 +194,26 @@ export class GmailService {
 
   private async saveCredentials(credentials: GmailCredentials): Promise<void> {
     try {
-      await keytar.setPassword(
-        this.KEYCHAIN_SERVICE,
-        this.KEYCHAIN_ACCOUNT,
-        JSON.stringify(credentials)
-      );
+      // Try keytar first
+      try {
+        await keytar.setPassword(
+          this.KEYCHAIN_SERVICE,
+          this.KEYCHAIN_ACCOUNT,
+          JSON.stringify(credentials)
+        );
+        this.credentials = credentials;
+        logger.info('Gmail credentials saved to keychain via keytar');
+        return;
+      } catch (keytarError) {
+        logger.warn('Keytar failed, using fallback credential storage', {
+          keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
+        });
+      }
+      
+      // Fallback: store credentials in memory only for this session
       this.credentials = credentials;
-      logger.info('Gmail credentials saved to keychain');
+      logger.info('Gmail credentials stored in memory (session only)');
+      
     } catch (error) {
       logger.error('Failed to save credentials:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
@@ -191,20 +246,46 @@ export class GmailService {
       this.oauthServer = http.createServer((req, res) => {
         const parsedUrl = url.parse(req.url || '', true);
         
+        logger.info('OAuth callback received', {
+          method: req.method,
+          url: req.url,
+          pathname: parsedUrl.pathname,
+          query: parsedUrl.query,
+          timestamp: new Date().toISOString()
+        });
+        
         if (parsedUrl.pathname === '/auth/google/callback') {
           const code = parsedUrl.query.code as string;
           const error = parsedUrl.query.error as string;
           
+          logger.info('Processing OAuth callback', {
+            hasCode: !!code,
+            codeLength: code?.length,
+            hasError: !!error,
+            error: error,
+            allQueryParams: parsedUrl.query
+          });
+          
           if (code) {
             // Handle successful authorization
+            logger.info('Starting OAuth callback handling', {
+              codeReceived: true,
+              timestamp: new Date().toISOString(),
+              serverUptime: Date.now()
+            });
+            
             this.handleOAuthCallback(code)
               .then(() => {
+                logger.info('OAuth callback handled successfully');
                 res.writeHead(200, { 'Content-Type': 'text/html' });
                 res.end(`
                   <html>
                     <body>
                       <h1>Authorization Successful!</h1>
                       <p>You can close this window.</p>
+                      <script>
+                        console.log('OAuth success at:', new Date().toISOString());
+                      </script>
                     </body>
                   </html>
                 `);
@@ -212,12 +293,22 @@ export class GmailService {
                 resolve('OAuth authorization successful');
               })
               .catch((err) => {
+                logger.error('OAuth callback handling failed', {
+                  error: err.message,
+                  errorCode: err.code || 'unknown',
+                  timestamp: new Date().toISOString()
+                });
+                
                 res.writeHead(500, { 'Content-Type': 'text/html' });
                 res.end(`
                   <html>
                     <body>
                       <h1>Authorization Failed</h1>
                       <p>Error: ${err.message}</p>
+                      <p>Check the application console for detailed logs.</p>
+                      <script>
+                        console.error('OAuth error at:', new Date().toISOString(), '${err.message}');
+                      </script>
                     </body>
                   </html>
                 `);
@@ -258,8 +349,8 @@ export class GmailService {
       });
 
       // Start the server
-      this.oauthServer.listen(8080, '127.0.0.1', () => {
-        logger.info('OAuth callback server started on http://127.0.0.1:8080');
+      this.oauthServer.listen(8080, 'localhost', () => {
+        logger.info('OAuth callback server started on http://localhost:8080');
         
         // Open the authorization URL in the default browser
         shell.openExternal(authUrl).catch((error) => {
@@ -293,10 +384,13 @@ export class GmailService {
       logger.info('Starting OAuth token exchange', { 
         codePrefix: code.substring(0, 20) + '...', 
         timestamp: new Date().toISOString(),
-        systemTime: Date.now()
+        systemTime: Date.now(),
+        redirectUri: this.REDIRECT_URI,
+        clientIdPrefix: process.env.GOOGLE_CLIENT_ID?.substring(0, 20) + '...'
       });
 
-      const { tokens } = await this.oauth2Client.getToken(code);
+      // Use manual token exchange to bypass potential google-auth-library RC bug
+      const tokens = await this.manualTokenExchange(code);
       
       logger.info('OAuth token exchange successful', { 
         hasAccessToken: !!tokens.access_token,
@@ -468,16 +562,317 @@ export class GmailService {
     }
   }
 
-  public async syncContactInteractions(): Promise<void> {
+  public async syncContactInteractions(): Promise<SyncResult> {
     await this.ensureConfigLoaded();
     
     if (!this.oauth2Client || !this.credentials) {
       throw new Error('Not authenticated with Gmail');
     }
 
-    // This would implement syncing email/calendar interactions with contacts
-    // For now, just log that it's not implemented
-    logger.info('Contact interaction syncing not yet implemented');
+    if (!this.emailMatcher) {
+      throw new Error('ContactEmailMatcher not available - cannot sync interactions');
+    }
+
+    const result: SyncResult = {
+      success: false,
+      contactsUpdated: 0,
+      interactionsCreated: 0,
+      errors: []
+    };
+
+    try {
+      logger.info('Starting Gmail contact interaction sync');
+
+      // Sync email interactions
+      const emailResult = await this.syncEmailInteractions();
+      result.contactsUpdated += emailResult.contactsUpdated;
+      result.interactionsCreated += emailResult.interactionsCreated;
+      result.errors.push(...emailResult.errors);
+
+      // Sync calendar interactions
+      const calendarResult = await this.syncCalendarInteractions();
+      result.contactsUpdated += calendarResult.contactsUpdated;
+      result.interactionsCreated += calendarResult.interactionsCreated;
+      result.errors.push(...calendarResult.errors);
+
+      result.success = true;
+      result.message = `Synced ${result.interactionsCreated} interactions for ${result.contactsUpdated} contacts`;
+      
+      logger.info('Gmail contact interaction sync completed successfully', {
+        contactsUpdated: result.contactsUpdated,
+        interactionsCreated: result.interactionsCreated,
+        errors: result.errors.length
+      });
+
+      return result;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      result.errors.push(errorMessage);
+      result.message = `Sync failed: ${errorMessage}`;
+      
+      logger.error('Gmail contact interaction sync failed:', { 
+        error: errorMessage,
+        contactsUpdated: result.contactsUpdated,
+        interactionsCreated: result.interactionsCreated
+      });
+
+      return result;
+    }
+  }
+
+  private async syncEmailInteractions(): Promise<SyncResult> {
+    const result: SyncResult = {
+      success: false,
+      contactsUpdated: 0,
+      interactionsCreated: 0,
+      errors: []
+    };
+
+    try {
+      // Get recent messages (last 30 days)
+      const messages = await this.getRecentMessages(100);
+      logger.debug('Retrieved messages for sync:', { count: messages.length });
+
+      const processedContacts = new Set<string>();
+
+      for (const message of messages) {
+        try {
+          // Extract all email addresses from the message
+          const emailAddresses: string[] = [];
+          
+          if (message.from) emailAddresses.push(message.from);
+          if (message.to) {
+            // Parse multiple recipients
+            const recipients = message.to.split(/[,;]/).map(email => email.trim());
+            emailAddresses.push(...recipients);
+          }
+
+          // Find matching contacts for these emails
+          const contactMatches = await this.emailMatcher!.findContactsByEmail(emailAddresses);
+
+          for (const match of contactMatches) {
+            // Determine interaction type (sent vs received)
+            const userEmail = await this.getUserEmail();
+            const isSent = message.from.toLowerCase().includes(userEmail?.toLowerCase() || '');
+            
+            const interaction: ContactInteraction = {
+              contact_id: match.contact.id,
+              interaction_type: isSent ? 'email_sent' : 'email_received',
+              interaction_date: message.date,
+              metadata: {
+                subject: message.subject,
+                from: message.from,
+                to: message.to,
+                message_id: message.id
+              }
+            };
+
+            const recorded = await this.emailMatcher!.recordInteraction(interaction);
+            if (recorded) {
+              result.interactionsCreated++;
+              processedContacts.add(match.contact.id);
+            }
+          }
+        } catch (error) {
+          const errorMsg = `Failed to process message ${message.id}: ${error instanceof Error ? error.message : String(error)}`;
+          result.errors.push(errorMsg);
+          logger.warn(errorMsg);
+        }
+      }
+
+      result.contactsUpdated = processedContacts.size;
+      result.success = true;
+      
+      logger.debug('Email interaction sync completed:', {
+        messagesProcessed: messages.length,
+        contactsUpdated: result.contactsUpdated,
+        interactionsCreated: result.interactionsCreated
+      });
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      result.errors.push(`Email sync failed: ${errorMessage}`);
+      logger.error('Email interaction sync failed:', { error: errorMessage });
+    }
+
+    return result;
+  }
+
+  private async syncCalendarInteractions(): Promise<SyncResult> {
+    const result: SyncResult = {
+      success: false,
+      contactsUpdated: 0,
+      interactionsCreated: 0,
+      errors: []
+    };
+
+    try {
+      // Get recent calendar events (last 30 days)
+      const events = await this.getRecentCalendarEvents(100);
+      logger.debug('Retrieved calendar events for sync:', { count: events.length });
+
+      const processedContacts = new Set<string>();
+
+      for (const event of events) {
+        try {
+          if (!event.attendees || event.attendees.length === 0) {
+            continue; // Skip events without attendees
+          }
+
+          // Find matching contacts for attendees
+          const contactMatches = await this.emailMatcher!.findContactsByEmail(event.attendees);
+
+          for (const match of contactMatches) {
+            const interaction: ContactInteraction = {
+              contact_id: match.contact.id,
+              interaction_type: 'meeting',
+              interaction_date: event.start,
+              metadata: {
+                event_title: event.summary,
+                attendees: event.attendees
+              }
+            };
+
+            const recorded = await this.emailMatcher!.recordInteraction(interaction);
+            if (recorded) {
+              result.interactionsCreated++;
+              processedContacts.add(match.contact.id);
+            }
+          }
+        } catch (error) {
+          const errorMsg = `Failed to process event ${event.id}: ${error instanceof Error ? error.message : String(error)}`;
+          result.errors.push(errorMsg);
+          logger.warn(errorMsg);
+        }
+      }
+
+      result.contactsUpdated = processedContacts.size;
+      result.success = true;
+      
+      logger.debug('Calendar interaction sync completed:', {
+        eventsProcessed: events.length,
+        contactsUpdated: result.contactsUpdated,
+        interactionsCreated: result.interactionsCreated
+      });
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      result.errors.push(`Calendar sync failed: ${errorMessage}`);
+      logger.error('Calendar interaction sync failed:', { error: errorMessage });
+    }
+
+    return result;
+  }
+
+  /**
+   * Manual token exchange that bypasses google-auth-library potential RC bugs
+   */
+  private async manualTokenExchange(code: string): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const postData = new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID!,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        code: code,
+        grant_type: 'authorization_code',
+        redirect_uri: this.REDIRECT_URI
+      }).toString();
+
+      logger.info('Manual token exchange request', {
+        url: 'https://oauth2.googleapis.com/token',
+        clientIdPrefix: process.env.GOOGLE_CLIENT_ID?.substring(0, 20) + '...',
+        redirectUri: this.REDIRECT_URI,
+        codeLength: code.length,
+        postDataLength: postData.length
+      });
+
+      const options = {
+        hostname: 'oauth2.googleapis.com',
+        path: '/token',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Length': Buffer.byteLength(postData),
+          'User-Agent': 'PersonalFlow-CRM/1.0.5'
+        }
+      };
+
+      const req = https.request(options, (res) => {
+        let data = '';
+
+        logger.info('Token exchange response started', {
+          statusCode: res.statusCode,
+          headers: res.headers
+        });
+
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+
+        res.on('end', () => {
+          try {
+            const response = JSON.parse(data);
+            
+            if (res.statusCode === 200) {
+              logger.info('Manual token exchange successful', {
+                hasAccessToken: !!response.access_token,
+                hasRefreshToken: !!response.refresh_token,
+                expiresIn: response.expires_in,
+                scope: response.scope
+              });
+              
+              resolve({
+                access_token: response.access_token,
+                refresh_token: response.refresh_token,
+                scope: response.scope,
+                token_type: response.token_type || 'Bearer',
+                expiry_date: Date.now() + (response.expires_in * 1000)
+              });
+            } else {
+              logger.error('Manual token exchange failed', {
+                statusCode: res.statusCode,
+                error: response.error,
+                errorDescription: response.error_description,
+                responseBody: data
+              });
+              
+              const error = new Error(response.error || 'Token exchange failed');
+              (error as any).code = res.statusCode;
+              reject(error);
+            }
+          } catch (parseError) {
+            logger.error('Failed to parse token exchange response', {
+              parseError: parseError instanceof Error ? parseError.message : String(parseError),
+              responseBody: data,
+              statusCode: res.statusCode
+            });
+            reject(new Error('Invalid response from Google OAuth'));
+          }
+        });
+      });
+
+      req.on('error', (error) => {
+        logger.error('Token exchange request failed', {
+          error: error.message,
+          code: (error as any).code
+        });
+        reject(error);
+      });
+
+      req.write(postData);
+      req.end();
+    });
+  }
+
+  private async getUserEmail(): Promise<string | null> {
+    try {
+      const profile = await this.gmail.users.getProfile({ userId: 'me' });
+      return profile.data.emailAddress || null;
+    } catch (error) {
+      logger.warn('Failed to get user email for sync:', { 
+        error: error instanceof Error ? error.message : String(error) 
+      });
+      return null;
+    }
   }
 
   public async shutdown(): Promise<void> {
@@ -486,6 +881,12 @@ export class GmailService {
       if (this.oauthServer) {
         this.oauthServer.close();
         this.oauthServer = null;
+      }
+      
+      // Shutdown email matcher
+      if (this.emailMatcher) {
+        await this.emailMatcher.shutdown();
+        this.emailMatcher = null;
       }
       
       logger.info('Gmail service shut down');

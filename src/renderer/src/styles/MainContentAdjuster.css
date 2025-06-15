@@ -1,16 +1,52 @@
 /* MainContentAdjuster.css */
-/* Specific class for the contact details page when enhancement sidebar is open */
-.contact-details-page .main-content-wrapper {
+/* Main content wrapper adjustments for various sidebars */
+.main-content-wrapper {
   transition: margin-right 0.3s ease;
 }
 
+/* Specific class for the contact details page when enhancement sidebar is open */
 .contact-details-page.enhancement-sidebar-open .main-content-wrapper {
   margin-right: 450px; /* Default sidebar width */
 }
 
+/* AI Assistant Panel adjustments for all pages */
+.ai-assistant-open .main-content-wrapper {
+  margin-right: 384px; /* AI panel width (w-96 = 384px) */
+}
+
+/* Both enhancement sidebar and AI assistant open */
+.contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
+  margin-right: 834px; /* 450px (enhancement) + 384px (AI) */
+}
+
 /* Media query for smaller screens */
+@media (max-width: 1400px) {
+  .contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
+    margin-right: 734px; /* 350px (enhancement) + 384px (AI) */
+  }
+}
+
 @media (max-width: 1024px) {
   .contact-details-page.enhancement-sidebar-open .main-content-wrapper {
     margin-right: 350px; /* Smaller width on smaller screens */
+  }
+  
+  .ai-assistant-open .main-content-wrapper {
+    margin-right: 320px; /* Smaller AI panel on smaller screens */
+  }
+  
+  .contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
+    margin-right: 670px; /* 350px (enhancement) + 320px (AI) */
+  }
+}
+
+/* For very small screens, stack panels or hide one */
+@media (max-width: 768px) {
+  .ai-assistant-open .main-content-wrapper {
+    margin-right: 0; /* On mobile, AI panel overlays instead of pushing content */
+  }
+  
+  .contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
+    margin-right: 300px; /* Show only enhancement sidebar on mobile */
   }
 }

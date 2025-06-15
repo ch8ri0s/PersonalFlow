@@ -15,7 +15,8 @@ import {
   LogOut,
   ChevronDown,
   ChevronRight,
-  Laptop
+  Laptop,
+  Brain
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -49,6 +50,8 @@ export interface ToolbarProps {
   showSidebarOpenIcon?: boolean;
   onSidebarOpen?: () => void;
   onNewContact?: () => void;
+  onToggleAiAssistant?: () => void;
+  aiAssistantOpen?: boolean;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -66,6 +69,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   showSidebarOpenIcon = false,
   onSidebarOpen,
   onNewContact,
+  onToggleAiAssistant,
+  aiAssistantOpen = false,
 }) => {
   const { tCommon, tContacts, tNavigation } = useTranslation();
   
@@ -182,6 +187,29 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {onToggleAiAssistant && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={onToggleAiAssistant}
+                    className={cn(
+                      "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200",
+                      aiAssistantOpen && "bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-400"
+                    )}
+                  >
+                    <Brain size={20} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{aiAssistantOpen ? 'Close AI Assistant' : 'Open AI Assistant'}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
 
           <Button
             variant="ghost"

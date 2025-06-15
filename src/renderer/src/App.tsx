@@ -27,6 +27,7 @@ import { Toolbar } from './components/Toolbar/Toolbar';
 import { ContextualDrawer } from './components/Drawer';
 import FeedbackWidget from './components/FeedbackWidget';
 import { AddContactModal } from './components/AddContactModal';
+import AIAssistantPanel from './components/AIAssistant/AIAssistantPanel';
 
 // Styles and utilities
 import './styles/tailwind.css';
@@ -36,13 +37,17 @@ import './styles/MainContentAdjuster.css';
 export const SidebarContext = createContext<{
   detailsSidebarOpen: boolean;
   enhancementSidebarOpen: boolean;
+  aiAssistantOpen: boolean;
   setDetailsSidebarOpen: (open: boolean) => void;
   setEnhancementSidebarOpen: (open: boolean) => void;
+  setAiAssistantOpen: (open: boolean) => void;
 }>({
   detailsSidebarOpen: false,
   enhancementSidebarOpen: false,
+  aiAssistantOpen: false,
   setDetailsSidebarOpen: () => {},
   setEnhancementSidebarOpen: () => {},
+  setAiAssistantOpen: () => {},
 });
 
 /**
@@ -66,8 +71,10 @@ const AppLayout: React.FC<{
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [detailsSidebarOpen, setDetailsSidebarOpen] = useState(false);
   const [enhancementSidebarOpen, setEnhancementSidebarOpen] = useState(false);
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
   const [showGlobalAddModal, setShowGlobalAddModal] = useState(false);
   const [submittingContact, setSubmittingContact] = useState(false);
+  const [selectedData, setSelectedData] = useState<any>(null);
   
   // Check if current page is contact details page
   const isContactDetailPage = location.pathname.startsWith('/contacts/') && 
@@ -100,6 +107,21 @@ const AppLayout: React.FC<{
     } else {
       setDrawerOpen(!drawerOpen);
     }
+  };
+
+  // Toggle AI Assistant Panel
+  const toggleAiAssistant = () => {
+    setAiAssistantOpen(!aiAssistantOpen);
+  };
+
+  // Get current page for AI Assistant context
+  const getCurrentPage = () => {
+    const path = location.pathname;
+    if (path === '/') return 'dashboard';
+    if (path.startsWith('/contacts')) return 'contacts';
+    if (path.startsWith('/organizations')) return 'companies';
+    if (path.startsWith('/settings')) return 'settings';
+    return 'dashboard';
   };
   
   // Handle global add contact modal
@@ -230,13 +252,18 @@ const AppLayout: React.FC<{
   const sidebarContextValue = {
     detailsSidebarOpen,
     enhancementSidebarOpen,
+    aiAssistantOpen,
     setDetailsSidebarOpen,
-    setEnhancementSidebarOpen
+    setEnhancementSidebarOpen,
+    setAiAssistantOpen
   };
   
   return (
     <SidebarContext.Provider value={sidebarContextValue}>
-      <div className={`flex h-screen w-screen bg-white ${isDarkMode ? 'dark' : ''}`}>
+      <div className={`flex h-screen w-screen bg-white ${isDarkMode ? 'dark' : ''} ${
+        isContactDetailPage && enhancementSidebarOpen ? 'contact-details-page enhancement-sidebar-open' : 
+        isContactDetailPage ? 'contact-details-page' : ''
+      } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}>
         <Sidebar
           collapsed={sidebarCollapsed}
           currentPath={location.pathname}
@@ -254,6 +281,8 @@ const AppLayout: React.FC<{
             showSidebarOpenIcon={sidebarCollapsed}
             onSidebarOpen={toggleSidebar}
             onNewContact={() => setShowGlobalAddModal(true)}
+            onToggleAiAssistant={toggleAiAssistant}
+            aiAssistantOpen={aiAssistantOpen}
           />
           
           <main className="flex-1 overflow-auto p-4 bg-white dark:bg-gray-900 dark:text-white main-content-wrapper">
@@ -268,6 +297,14 @@ const AppLayout: React.FC<{
             onClose={() => setDrawerOpen(false)}
           />
         )}
+        
+        {/* AI Assistant Panel */}
+        <AIAssistantPanel
+          isOpen={aiAssistantOpen}
+          onClose={() => setAiAssistantOpen(false)}
+          currentPage={getCurrentPage()}
+          selectedData={selectedData}
+        />
         
         {/* Feedback Widget */}
         <FeedbackWidget />

@@ -1,10 +1,11 @@
-import * as React from 'react';
+import React from 'react';
 import { X, PlusCircle, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Checkbox } from './ui/checkbox';
 import { Badge } from './ui/badge';
 import { Label } from './ui/label';
+import { Textarea } from './ui/textarea';
 import { 
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import {
   DialogFooter,
   DialogDescription
 } from './ui/dialog';
+import { useTranslation } from '../hooks/useTranslation';
 
 function validateEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -53,6 +55,7 @@ type AddContactModalProps = {
 };
 
 export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenChange, onSubmit, loading }) => {
+  const { tContacts, tCommon, tForms } = useTranslation();
   const [form, setForm] = React.useState({ ...initialForm });
   const [emailInput, setEmailInput] = React.useState('');
   const [phoneInput, setPhoneInput] = React.useState('');
@@ -123,52 +126,54 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Contact</DialogTitle>
+          <DialogTitle>{tContacts('modalTitle')}</DialogTitle>
           <DialogDescription>
-            Create a new contact in your personal CRM.
+            {tContacts('modalDescription')}
           </DialogDescription>
         </DialogHeader>
         
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="first_name">First Name *</Label>
+              <Label htmlFor="firstName">{tContacts('firstName')} *</Label>
               <Input
-                id="first_name"
+                id="firstName"
                 value={form.first_name}
                 onChange={(e) => handleChange('first_name', e.target.value)}
-                required
+                placeholder={tContacts('firstName')}
                 className="h-9"
+                required
               />
               {touched.first_name && !form.first_name.trim() && (
-                <p className="text-xs text-error-700 mt-1">Required</p>
+                <p className="text-xs text-red-500">{tForms('required')}</p>
               )}
             </div>
             
             <div className="space-y-1.5">
-              <Label htmlFor="last_name">Last Name *</Label>
+              <Label htmlFor="lastName">{tContacts('lastName')} *</Label>
               <Input
-                id="last_name"
+                id="lastName"
                 value={form.last_name}
                 onChange={(e) => handleChange('last_name', e.target.value)}
-                required
+                placeholder={tContacts('lastName')}
                 className="h-9"
+                required
               />
               {touched.last_name && !form.last_name.trim() && (
-                <p className="text-xs text-error-700 mt-1">Required</p>
+                <p className="text-xs text-red-500">{tForms('required')}</p>
               )}
             </div>
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email Addresses</Label>
+            <Label htmlFor="email">{tContacts('emailAddresses')}</Label>
             <div className="flex gap-2">
               <Input
                 id="email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAddEmail(e)}
-                placeholder="Add an email address"
+                placeholder={tContacts('addEmail')}
                 className="h-9 flex-1"
               />
               <Button
@@ -179,7 +184,7 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
                 disabled={!validateEmail(emailInput) || form.emails.includes(emailInput)}
                 className="h-9 border-gray-300 text-gray-700"
               >
-                Add
+                {tCommon('add')}
               </Button>
             </div>
             
@@ -202,14 +207,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="phone">Phone Numbers</Label>
+            <Label htmlFor="phone">{tContacts('phoneNumbers')}</Label>
             <div className="flex gap-2">
               <Input
                 id="phone"
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleAddPhone(e)}
-                placeholder="Add a phone number"
+                placeholder={tContacts('addPhone')}
                 className="h-9 flex-1"
               />
               <Button
@@ -220,14 +225,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
                 disabled={!validatePhone(phoneInput) || form.phones.includes(phoneInput)}
                 className="h-9 border-gray-300 text-gray-700"
               >
-                Add
+                {tCommon('add')}
               </Button>
             </div>
             
             {form.phones.length > 0 && (
               <div className="flex flex-wrap gap-1 mt-2">
                 {form.phones.map((phone) => (
-                  <Badge key={phone} variant="secondary" className="px-2 py-1 flex items-center gap-1 text-xs">
+                  <Badge key={phone} variant="outline" className="px-2 py-1 flex items-center gap-1 text-xs">
                     {phone}
                     <button 
                       type="button" 
@@ -243,51 +248,49 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="company">Company</Label>
+            <Label htmlFor="company">{tContacts('company')}</Label>
             <Input
               id="company"
               value={form.company}
               onChange={(e) => handleChange('company', e.target.value)}
-              placeholder="Where they work"
+              placeholder={tContacts('whereTheyWork')}
               className="h-9"
             />
           </div>
           
           <div className="space-y-1.5">
-            <Label htmlFor="linkedin">LinkedIn Profile</Label>
+            <Label htmlFor="description">{tContacts('description')}</Label>
+            <Textarea
+              id="description"
+              value={form.description}
+              onChange={(e) => handleChange('description', e.target.value)}
+              placeholder={tContacts('aboutThisPerson')}
+              className="min-h-[80px] resize-none"
+            />
+          </div>
+          
+          <div className="space-y-1.5">
+            <Label htmlFor="linkedin">{tContacts('linkedin')}</Label>
             <Input
               id="linkedin"
               value={form.linkedin_link}
               onChange={(e) => handleChange('linkedin_link', e.target.value)}
-              placeholder="https://www.linkedin.com/in/username"
+              placeholder={tContacts('linkedinProfile')}
               className="h-9"
             />
-            {form.linkedin_link && !linkedInValid && (
-              <p className="text-xs text-error-700 mt-1">
-                Enter a valid LinkedIn profile URL (e.g., https://www.linkedin.com/in/username)
-              </p>
+            {touched.linkedin_link && form.linkedin_link && !linkedInValid && (
+              <p className="text-xs text-red-500">{tForms('invalidLinkedIn')}</p>
             )}
           </div>
           
-          <div className="space-y-1.5">
-            <Label htmlFor="description">Notes</Label>
-            <textarea
-              id="description"
-              className="w-full min-h-[80px] rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:ring-opacity-50"
-              value={form.description}
-              onChange={(e) => handleChange('description', e.target.value)}
-              placeholder="Additional notes about this contact"
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              id="createMore"
+              checked={createMore}
+              onCheckedChange={(checked) => setCreateMore(checked === true)}
             />
-          </div>
-          
-          <div className="flex items-center gap-2 mt-4">
-            <Checkbox 
-              id="create-more" 
-              checked={createMore} 
-              onCheckedChange={() => setCreateMore(!createMore)} 
-            />
-            <Label htmlFor="create-more" className="text-sm text-gray-700 cursor-pointer">
-              Create another contact after this one
+            <Label htmlFor="createMore" className="text-sm">
+              {tContacts('createMore')}
             </Label>
           </div>
           
@@ -299,14 +302,14 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({ open, onOpenCh
               disabled={submitting || loading}
               className="h-9 border-gray-300"
             >
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button
               type="submit"
               className="h-9 bg-brand-600 hover:bg-brand-700"
               disabled={!isValid || submitting || loading}
             >
-              {submitting || loading ? 'Creating...' : 'Create Contact'}
+              {submitting || loading ? tContacts('creating') : tContacts('createContact')}
             </Button>
           </DialogFooter>
         </form>

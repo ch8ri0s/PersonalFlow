@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { Badge } from './ui/badge';
 import { Loader2, Building2, Users, TrendingUp, Zap, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
 import CompaniesTable from './CompaniesTable';
+import { useTranslation } from '../hooks/useTranslation';
 
 interface CompanyStats {
   totalCompanies: number;
@@ -38,6 +39,7 @@ interface Company {
 type ViewMode = 'overview' | 'table';
 
 const CompanyTrackingInterface: React.FC = () => {
+  const { tOrganizations, tCommon } = useTranslation();
   const [viewMode, setViewMode] = useState<ViewMode>('overview');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isClusteringAI, setIsClusteringAI] = useState(false);
@@ -170,17 +172,17 @@ const CompanyTrackingInterface: React.FC = () => {
             className="mb-4 flex items-center gap-2 text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Overview
+            {tOrganizations('backToOverview')}
           </Button>
         )}
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
           <Building2 className="w-8 h-8 text-blue-600 dark:text-blue-400" />
-          {viewMode === 'table' ? 'Companies Table' : 'Company Tracking AI Agent'}
+          {viewMode === 'table' ? tOrganizations('tableTitle') : tOrganizations('title')}
         </h1>
         <p className="text-muted-foreground text-lg">
           {viewMode === 'table' 
-            ? 'Browse and manage all tracked companies in your database.'
-            : 'Automatically extract and organize company information from your contact database using AI-powered analysis.'
+            ? tOrganizations('tableDescription')
+            : tOrganizations('description')
           }
         </p>
       </div>
@@ -197,52 +199,88 @@ const CompanyTrackingInterface: React.FC = () => {
         // Overview Content
         <>
           {/* Stats Overview */}
-          {stats && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Card 
-                className="cursor-pointer hover:shadow-md transition-shadow"
-                onClick={handleViewCompaniesTable}
-              >
+          {viewMode === 'overview' && (
+            <div className="grid gap-6 md:grid-cols-3 mb-8">
+              <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Total Companies</CardTitle>
+                  <CardTitle className="text-sm font-medium">{tOrganizations('totalCompanies')}</CardTitle>
                   <Building2 className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.totalCompanies}</div>
-                  <p className="text-xs text-muted-foreground">
-                    Companies tracked • Click to view table
-                  </p>
+                  <div className="text-2xl font-bold">{stats?.totalCompanies || 0}</div>
                 </CardContent>
               </Card>
               
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Employment Records</CardTitle>
+                  <CardTitle className="text-sm font-medium">{tOrganizations('totalEmployments')}</CardTitle>
                   <Users className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.totalEmployments}</div>
-                  <p className="text-xs text-muted-foreground">
-                    Contact-company relationships
-                  </p>
+                  <div className="text-2xl font-bold">{stats?.totalEmployments || 0}</div>
                 </CardContent>
               </Card>
               
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Industry Sectors</CardTitle>
+                  <CardTitle className="text-sm font-medium">{tOrganizations('sectorBreakdown')}</CardTitle>
                   <TrendingUp className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {stats.sectorBreakdown ? new Set(stats.sectorBreakdown.map(s => s.industry)).size : 0}
+                    {stats?.sectorBreakdown?.length || 0} {tOrganizations('sectors')}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Unique industries identified
-                  </p>
                 </CardContent>
               </Card>
             </div>
+          )}
+
+          {/* Quick Actions */}
+          {viewMode === 'overview' && (
+            <Card className="mb-8">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Zap className="w-5 h-5 text-yellow-600 dark:text-yellow-400" />
+                  {tOrganizations('quickActions')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Button
+                    onClick={handleProcessContacts}
+                    disabled={isProcessing}
+                    className="h-auto p-4 flex flex-col items-start space-y-2"
+                    variant="outline"
+                  >
+                    <div className="flex items-center gap-2 w-full">
+                      {isProcessing ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Zap className="w-4 h-4" />
+                      )}
+                      <span className="font-medium">{tOrganizations('processContacts')}</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground text-left">
+                      {tOrganizations('processContactsDescription')}
+                    </p>
+                  </Button>
+                  
+                  <Button
+                    onClick={handleViewCompaniesTable}
+                    className="h-auto p-4 flex flex-col items-start space-y-2"
+                    variant="outline"
+                  >
+                    <div className="flex items-center gap-2 w-full">
+                      <Building2 className="w-4 h-4" />
+                      <span className="font-medium">{tOrganizations('viewCompaniesTable')}</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground text-left">
+                      {tOrganizations('viewCompaniesTableDescription')}
+                    </p>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {/* Main Actions */}

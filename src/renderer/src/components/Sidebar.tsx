@@ -22,17 +22,19 @@ import {
   DropdownMenuTrigger,
 } from './ui/DropdownMenu';
 import { AboutModal } from './AboutModal';
+import { useTranslation } from '../hooks/useTranslation';
 
 const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse }) => {
   const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
+  const { tNavigation } = useTranslation();
   
   const navItems = [
-    { path: '/dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
-    { path: '/contacts', label: 'Contacts', icon: <Users size={18} /> },
-    { path: '/organizations', label: 'Companies', icon: <Building2 size={18} /> },
-    { path: '/reminders', label: 'Reminders', icon: <Bell size={18} /> },
-    { path: '/reports', label: 'Reports', icon: <BarChart4 size={18} /> },
-    { path: '/settings', label: 'Settings', icon: <Settings size={18} /> },
+    { path: '/dashboard', label: tNavigation('dashboard'), icon: <LayoutDashboard size={18} /> },
+    { path: '/contacts', label: tNavigation('contacts'), icon: <Users size={18} /> },
+    { path: '/organizations', label: tNavigation('companies'), icon: <Building2 size={18} /> },
+    { path: '/reminders', label: tNavigation('reminders'), icon: <Bell size={18} /> },
+    { path: '/reports', label: tNavigation('reports'), icon: <BarChart4 size={18} /> },
+    { path: '/settings', label: tNavigation('settings'), icon: <Settings size={18} /> },
   ];
 
   if (collapsed) {

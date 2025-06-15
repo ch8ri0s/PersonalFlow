@@ -35,6 +35,8 @@ import { cn } from "../utils/Cn";
 import { SettingsProps, AppSettings, AIModel } from '../types';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 import { GmailIntegration } from '../components/GmailIntegration';
+import { useTranslation } from '../hooks/useTranslation';
+import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '../i18n';
 
 interface Message {
   type: 'success' | 'error' | 'info';
@@ -49,6 +51,9 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isLinkedInModalOpen, setIsLinkedInModalOpen] = useState(false);
+
+  // Translation hook
+  const { t, tSettings, tCommon, tContacts, setLanguage, currentLanguage, supportedLanguages } = useTranslation();
 
   // Load settings on component mount
   useEffect(() => {
@@ -281,32 +286,38 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const renderGeneralSettings = () => (
     <div className="space-y-8">
       <div>
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">General Settings</h2>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">{tSettings('general')} {tSettings('title')}</h2>
       
         <div className="grid gap-6">
           <div className="space-y-2">
             <Label htmlFor="language" className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Language
+              {tSettings('language')}
             </Label>
             <Select
-              value={settings.language || 'en'}
-              onValueChange={(value) => 
-                setSettings((prev) => ({ ...prev, language: value }))
-              }
+              value={currentLanguage}
+              onValueChange={async (value: SupportedLanguage) => {
+                // Immediately change the language in i18n
+                await setLanguage(value);
+                // Also update the settings state for persistence
+                setSettings((prev) => ({ ...prev, language: value }));
+              }}
             >
               <SelectTrigger className="w-full" id="language">
-                <SelectValue placeholder="Select a language" />
+                <SelectValue placeholder={t('settings.language')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="en">English</SelectItem>
-                <SelectItem value="fr">French</SelectItem>
+                {Object.entries(supportedLanguages).map(([code, name]) => (
+                  <SelectItem key={code} value={code}>
+                    {name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
           
           <div className="space-y-2">
             <Label htmlFor="contactsPerPage" className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              Contacts Per Page
+              {tContacts('contactsPerPage')}
             </Label>
             <Select
               value={settings.contactsPerPage?.toString() || "20"}
@@ -318,11 +329,11 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                 <SelectValue placeholder="Select page size" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="5">5 contacts</SelectItem>
-                <SelectItem value="10">10 contacts</SelectItem>
-                <SelectItem value="20">20 contacts</SelectItem>
-                <SelectItem value="50">50 contacts</SelectItem>
-                <SelectItem value="100">100 contacts</SelectItem>
+                <SelectItem value="5">5 {tContacts('title').toLowerCase()}</SelectItem>
+                <SelectItem value="10">10 {tContacts('title').toLowerCase()}</SelectItem>
+                <SelectItem value="20">20 {tContacts('title').toLowerCase()}</SelectItem>
+                <SelectItem value="50">50 {tContacts('title').toLowerCase()}</SelectItem>
+                <SelectItem value="100">100 {tContacts('title').toLowerCase()}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -330,7 +341,7 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
             <div className="space-y-0.5">
               <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                Show Company in Contact List
+                {tContacts('showCompanyInContacts')}
               </Label>
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 Display the company name in the contacts table
@@ -347,7 +358,7 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-gray-800">
             <div className="space-y-0.5">
               <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                Show Title in Contact List
+                {tContacts('showTitleInContacts')}
               </Label>
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 Display the job title in the contacts table

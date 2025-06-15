@@ -3,6 +3,11 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ipcRenderer } from 'electron';
 import { Toaster } from 'react-hot-toast';
 
+// i18n setup
+import './i18n';
+import { initializeLanguageFromSettings } from './i18n';
+import { useTranslation } from './hooks/useTranslation';
+
 // Pages
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
@@ -53,6 +58,7 @@ const AppLayout: React.FC<{
   setThemeMode: propSetThemeMode
 }) => {
   const location = useLocation();
+  const { tNavigation, tTooltips } = useTranslation();
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>(propThemeMode || 'system');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -195,29 +201,29 @@ const AppLayout: React.FC<{
   let title = '';
   let infoTooltip = '';
   if (location.pathname.startsWith('/dashboard')) {
-    title = 'Dashboard';
-    infoTooltip = 'Your high-level overview and quick stats';
+    title = tNavigation('dashboard');
+    infoTooltip = tTooltips('dashboard');
   } else if (location.pathname.startsWith('/contacts')) {
-    title = 'Contacts';
-    infoTooltip = 'Every person record in your workspace in one place';
+    title = tNavigation('contacts');
+    infoTooltip = tTooltips('contacts');
   } else if (location.pathname.startsWith('/organizations')) {
-    title = 'Companies';
-    infoTooltip = 'All organizations and companies you track';
+    title = tNavigation('companies');
+    infoTooltip = tTooltips('companies');
   } else if (location.pathname.startsWith('/tasks')) {
-    title = 'Tasks';
-    infoTooltip = 'Your to-dos and follow-ups';
+    title = tNavigation('tasks');
+    infoTooltip = tTooltips('tasks');
   } else if (location.pathname.startsWith('/timeline')) {
-    title = 'Timeline';
-    infoTooltip = 'Chronological view of all interactions';
+    title = tNavigation('timeline');
+    infoTooltip = tTooltips('timeline');
   } else if (location.pathname.startsWith('/reminders')) {
-    title = 'Reminders';
-    infoTooltip = 'Scheduled follow-ups and reminders';
+    title = tNavigation('reminders');
+    infoTooltip = tTooltips('reminders');
   } else if (location.pathname.startsWith('/reports')) {
-    title = 'Reports';
-    infoTooltip = 'Analyze and visualize your data';
+    title = tNavigation('reports');
+    infoTooltip = tTooltips('reports');
   } else if (location.pathname.startsWith('/settings')) {
-    title = 'Settings';
-    infoTooltip = 'Manage your preferences and integrations';
+    title = tNavigation('settings');
+    infoTooltip = tTooltips('settings');
   }
 
   // Sidebar context value
@@ -295,6 +301,11 @@ const App: React.FC = () => {
       // If no saved preference, default to system
       setThemeMode('system');
     }
+  }, []);
+  
+  // Initialize i18n from settings
+  useEffect(() => {
+    initializeLanguageFromSettings();
   }, []);
   
   // Save theme preference to localStorage whenever it changes

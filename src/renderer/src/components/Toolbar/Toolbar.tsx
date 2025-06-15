@@ -32,6 +32,7 @@ import {
   DropdownMenuRadioItem
 } from '../ui/DropdownMenu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
+import { useTranslation } from '../../hooks/useTranslation';
 
 export interface ToolbarProps {
   darkMode: boolean;
@@ -66,6 +67,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onSidebarOpen,
   onNewContact,
 }) => {
+  const { tCommon, tContacts, tNavigation } = useTranslation();
+  
   // Get theme icon based on current mode
   const getThemeIcon = () => {
     switch(themeMode) {
@@ -129,7 +132,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 className="border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white gap-1 dark:bg-gray-800 dark:hover:bg-gray-700"
               >
                 <Plus size={16} className="mr-1" />
-                Create
+                {tCommon('create')}
                 <ChevronDown size={14} />
               </Button>
             </DropdownMenuTrigger>
@@ -139,15 +142,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <UserPlus size={16} className="mr-2" />
-                <span>New Contact</span>
+                <span>{tContacts('newContact')}</span>
               </DropdownMenuItem>
               <DropdownMenuItem className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
                 <Bell size={16} className="mr-2" />
-                <span>New Reminder</span>
+                <span>{tNavigation('reminders')}</span>
               </DropdownMenuItem>
               <DropdownMenuItem className="dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
                 <FileText size={16} className="mr-2" />
-                <span>New Note</span>
+                <span>{tCommon('note')}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

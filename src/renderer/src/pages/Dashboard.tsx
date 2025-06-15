@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
 import { Contact, Organization, Reminder } from '../../../types/database';
+import { useTranslation } from '../hooks/useTranslation';
 
 interface ReminderApiResponse {
   success: boolean;
@@ -17,6 +18,7 @@ interface DashboardMetrics {
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
+  const { tDashboard, tNavigation, tMessages } = useTranslation();
   const [recentContacts, setRecentContacts] = useState<Contact[]>([]);
   const [upcomingReminders, setUpcomingReminders] = useState<Reminder[]>([]);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
@@ -107,12 +109,12 @@ const Dashboard: React.FC = () => {
   return (
     <div className="container mx-auto px-4 pb-8">
       <div className="mb-6">
-        <h2 className="text-2xl font-bold tracking-tight">Dashboard</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{tDashboard('title')}</h2>
       </div>
 
       {isLoading ? (
         <div className="flex h-48 items-center justify-center">
-          <p className="text-muted-foreground">Loading dashboard data...</p>
+          <p className="text-muted-foreground">{tDashboard('loadingData')}</p>
         </div>
       ) : (
         <>
@@ -134,7 +136,7 @@ const Dashboard: React.FC = () => {
               </div>
               <div className="ml-4">
                 <h3 className="text-2xl font-semibold">{metrics.totalContacts}</h3>
-                <p className="text-sm text-muted-foreground">Total Contacts</p>
+                <p className="text-sm text-muted-foreground">{tDashboard('totalContacts')}</p>
               </div>
             </div>
 
@@ -155,7 +157,7 @@ const Dashboard: React.FC = () => {
               </div>
               <div className="ml-4">
                 <h3 className="text-2xl font-semibold">{metrics.totalOrganizations}</h3>
-                <p className="text-sm text-muted-foreground">Companies</p>
+                <p className="text-sm text-muted-foreground">{tNavigation('companies')}</p>
               </div>
             </div>
 
@@ -176,7 +178,7 @@ const Dashboard: React.FC = () => {
               </div>
               <div className="ml-4">
                 <h3 className="text-2xl font-semibold">{metrics.pendingReminders}</h3>
-                <p className="text-sm text-muted-foreground">Pending Reminders</p>
+                <p className="text-sm text-muted-foreground">{tDashboard('upcomingReminders')}</p>
               </div>
             </div>
           </div>
@@ -185,9 +187,9 @@ const Dashboard: React.FC = () => {
             <div>
               <div className="rounded-lg border bg-card shadow-sm">
                 <div className="flex items-center justify-between border-b p-4">
-                  <h3 className="text-lg font-medium">Recent Contacts</h3>
+                  <h3 className="text-lg font-medium">{tDashboard('recentActivity')}</h3>
                   <Link to="/contacts" className="text-sm text-primary hover:underline">
-                    View All
+                    {tNavigation('contacts')}
                   </Link>
                 </div>
 
@@ -214,7 +216,7 @@ const Dashboard: React.FC = () => {
                       );
                     })
                   ) : (
-                    <p className="py-6 text-center text-sm text-muted-foreground">No contacts found</p>
+                    <p className="py-6 text-center text-sm text-muted-foreground">{tMessages('noContactsFound')}</p>
                   )}
                 </div>
               </div>
@@ -223,9 +225,9 @@ const Dashboard: React.FC = () => {
             <div>
               <div className="rounded-lg border bg-card shadow-sm">
                 <div className="flex items-center justify-between border-b p-4">
-                  <h3 className="text-lg font-medium">Upcoming Reminders</h3>
+                  <h3 className="text-lg font-medium">{tDashboard('upcomingReminders')}</h3>
                   <Link to="/reminders" className="text-sm text-primary hover:underline">
-                    View All
+                    {tNavigation('reminders')}
                   </Link>
                 </div>
 
@@ -234,7 +236,7 @@ const Dashboard: React.FC = () => {
                     upcomingReminders.map((reminder) => (
                       <div className="flex items-center border-b p-3" key={reminder.id}>
                         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                          <FaEnvelope className="h-4 w-4" />
+                          <FaBell className="h-4 w-4" />
                         </div>
                         <div className="ml-3">
                           <h4 className="text-sm font-medium">{reminder.title}</h4>
@@ -245,7 +247,7 @@ const Dashboard: React.FC = () => {
                       </div>
                     ))
                   ) : (
-                    <p className="py-6 text-center text-sm text-muted-foreground">No upcoming reminders</p>
+                    <p className="py-6 text-center text-sm text-muted-foreground">{tMessages('noUpcomingReminders')}</p>
                   )}
                 </div>
               </div>

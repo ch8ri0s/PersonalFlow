@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '../components/ui/DropdownMenu';
+import { useTranslation } from '../hooks/useTranslation';
 import '../styles/Contacts.css';
 
 interface ContactsApiResponse {
@@ -32,6 +33,7 @@ const Contacts: React.FC = () => {
   const navigate = useNavigate();
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const { tContacts, tCommon } = useTranslation();
 
   useEffect(() => {
     loadContacts();
@@ -154,9 +156,9 @@ const Contacts: React.FC = () => {
     <div className="px-6 py-5 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">Contacts</h1>
+          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">{tContacts('title')}</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Manage your contacts and keep track of your relationships.
+            {tContacts('description')}
           </p>
         </div>
         <div className="flex items-center space-x-3">
@@ -167,7 +169,7 @@ const Contacts: React.FC = () => {
                 className="h-9 px-3 border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
               >
                 <Download className="h-4 w-4 mr-1.5" />
-                Import / Export
+                {tCommon('import')} / {tCommon('export')}
                 <ChevronDown className="h-4 w-4 ml-1.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -177,14 +179,14 @@ const Contacts: React.FC = () => {
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Upload className="h-4 w-4 mr-2" />
-                Import Contacts
+                {tCommon('import')} {tContacts('title')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => window.api.log('info', 'Export contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Download className="h-4 w-4 mr-2" />
-                Export Contacts
+                {tCommon('export')} {tContacts('title')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -194,7 +196,7 @@ const Contacts: React.FC = () => {
             className="h-9 px-3 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-600 text-white"
           >
             <Plus className="h-4 w-4 mr-1.5" />
-            Add Contact
+            {tCommon('add')} {tContacts('title').slice(0, -1)}
           </Button>
         </div>
       </div>

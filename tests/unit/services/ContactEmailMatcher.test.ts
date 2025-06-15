@@ -349,10 +349,16 @@ describe('ContactEmailMatcher', () => {
       
       await emailMatcher.recordInteraction(mockInteraction);
       
-      // Should call INSERT but not UPDATE for last_contacted
+      // Should call INSERT (always) but not UPDATE for last_contacted (because interaction is older)
       expect(mockDb.dbRun).toHaveBeenCalledTimes(1); // Only the INSERT
       expect(mockDb.dbRun).toHaveBeenCalledWith(
         expect.stringContaining('INSERT OR REPLACE INTO contact_interactions'),
+        expect.any(Array)
+      );
+      
+      // Verify UPDATE was NOT called
+      expect(mockDb.dbRun).not.toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE contacts SET last_contacted'),
         expect.any(Array)
       );
     });

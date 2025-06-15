@@ -212,10 +212,55 @@ export class TestDatabaseService {
       )
     `);
 
+    // Also create a contacts table that maps to people for compatibility
+    await this.dbExec(`
+      CREATE TABLE IF NOT EXISTS contacts (
+        id TEXT PRIMARY KEY,
+        first_name TEXT,
+        last_name TEXT,
+        email TEXT,
+        phone TEXT,
+        organization TEXT,
+        organization_id TEXT,
+        title TEXT,
+        notes TEXT,
+        linkedin_url TEXT,
+        twitter_handle TEXT,
+        website TEXT,
+        address TEXT,
+        city TEXT,
+        state TEXT,
+        country TEXT,
+        zip_code TEXT,
+        last_contacted DATETIME,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        user_id TEXT,
+        org_id TEXT
+      )
+    `);
+
+    // Create contact_interactions table for ContactEmailMatcher tests
+    await this.dbExec(`
+      CREATE TABLE IF NOT EXISTS contact_interactions (
+        id TEXT PRIMARY KEY,
+        contact_id TEXT NOT NULL,
+        interaction_type TEXT NOT NULL,
+        interaction_date DATETIME NOT NULL,
+        metadata TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+      )
+    `);
+
     // Create indexes
     await this.dbExec('CREATE INDEX IF NOT EXISTS idx_people_email ON people(email)');
     await this.dbExec('CREATE INDEX IF NOT EXISTS idx_people_name ON people(first_name, last_name)');
     await this.dbExec('CREATE INDEX IF NOT EXISTS idx_people_org ON people(organization_id)');
+    
+    await this.dbExec('CREATE INDEX IF NOT EXISTS idx_contacts_email ON contacts(email)');
+    await this.dbExec('CREATE INDEX IF NOT EXISTS idx_contacts_name ON contacts(first_name, last_name)');
+    await this.dbExec('CREATE INDEX IF NOT EXISTS idx_contacts_org ON contacts(organization_id)');
   }
 
   async createOrganizationsSchema(): Promise<void> {

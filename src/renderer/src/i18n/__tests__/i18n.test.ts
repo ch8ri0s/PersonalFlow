@@ -1,27 +1,37 @@
-import i18n from '../index';
+import i18n, { changeLanguage, getCurrentLanguage, initializeLanguageFromSettings } from '../index';
 
-// Mock SettingsService - using correct path
-jest.mock('../../../../services/SettingsService');
+// TypeScript interface for window.api
+declare global {
+  interface Window {
+    api?: {
+      saveSettings: (settings: any) => Promise<void>;
+      getSettings: () => Promise<any>;
+    };
+  }
+}
+
+// Mock window.api for Electron context
+const mockWindowApi = {
+  saveSettings: jest.fn(),
+  getSettings: jest.fn()
+};
+
+// Setup global window mock
+Object.defineProperty(window, 'api', {
+  value: mockWindowApi,
+  writable: true
+});
 
 describe('i18n Configuration', () => {
-  let mockSettingsService: any;
-
   beforeEach(() => {
     jest.clearAllMocks();
     
-    // Create mock for SettingsService
-    mockSettingsService = {
-      get: jest.fn(),
-      set: jest.fn()
-    };
-    
-    // Mock the module
-    jest.doMock('../../../../services/SettingsService', () => ({
-      SettingsService: jest.fn().mockImplementation(() => mockSettingsService)
-    }));
-    
     // Reset i18n to initial state
     i18n.changeLanguage('en');
+    
+    // Reset window.api mocks
+    mockWindowApi.saveSettings.mockResolvedValue(undefined);
+    mockWindowApi.getSettings.mockResolvedValue({});
   });
 
   describe('Initialization', () => {
@@ -42,67 +52,77 @@ describe('i18n Configuration', () => {
   });
 
   describe('Language Detection', () => {
-    test('should detect language from settings service', async () => {
-      mockSettingsService.get.mockResolvedValue('fr');
+    test('should detect language from settings via window.api', async () => {
+      mockWindowApi.getSettings.mockResolvedValue({ language: 'fr' });
       
-      // Reinitialize i18n to trigger detection
-      await i18n.init();
+      await initializeLanguageFromSettings();
       
-      expect(mockSettingsService.get).toHaveBeenCalledWith('language');
+      expect(mockWindowApi.getSettings).toHaveBeenCalled();
       expect(i18n.language).toBe('fr');
     });
 
-    test('should fallback to browser language if no setting', async () => {
-      mockSettingsService.get.mockResolvedValue(null);
+    test('should fallback to current language if no setting', async () => {
+      mockWindowApi.getSettings.mockResolvedValue({});
       
-      // Mock navigator.language
-      Object.defineProperty(navigator, 'language', {
-        writable: true,
-        value: 'fr-FR'
-      });
+      const initialLanguage = i18n.language;
+      await initializeLanguageFromSettings();
       
-      await i18n.init();
-      
-      expect(i18n.language).toBe('fr');
+      expect(i18n.language).toBe(initialLanguage);
     });
 
-    test('should fallback to English for unsupported languages', async () => {
-      mockSettingsService.get.mockResolvedValue(null);
+    test('should handle settings service errors gracefully', async () => {
+      mockWindowApi.getSettings.mockRejectedValue(new Error('Settings error'));
       
-      Object.defineProperty(navigator, 'language', {
-        writable: true,
-        value: 'es-ES'
-      });
+      await expect(initializeLanguageFromSettings()).resolves.not.toThrow();
+      expect(i18n.language).toBe('en'); // Should stay at current language
+    });
+
+    test('should ignore invalid language codes', async () => {
+      mockWindowApi.getSettings.mockResolvedValue({ language: 'invalid' });
       
-      await i18n.init();
+      const initialLanguage = i18n.language;
+      await initializeLanguageFromSettings();
       
-      expect(i18n.language).toBe('en');
+      expect(i18n.language).toBe(initialLanguage); // Should not change
     });
   });
 
   describe('Language Switching', () => {
     test('should change language and persist to settings', async () => {
-      await i18n.changeLanguage('fr');
+      const result = await changeLanguage('fr');
       
+      expect(result).toBe(true);
       expect(i18n.language).toBe('fr');
-      expect(mockSettingsService.set).toHaveBeenCalledWith('language', 'fr');
+      expect(mockWindowApi.saveSettings).toHaveBeenCalledWith({ language: 'fr' });
     });
 
     test('should emit language change event', async () => {
       const changeHandler = jest.fn();
       i18n.on('languageChanged', changeHandler);
       
-      await i18n.changeLanguage('fr');
+      await changeLanguage('fr');
       
       expect(changeHandler).toHaveBeenCalledWith('fr');
+      
+      // Clean up event listener
+      i18n.off('languageChanged', changeHandler);
     });
 
     test('should update translations after language change', async () => {
       expect(i18n.t('common.cancel')).toBe('Cancel');
       
-      await i18n.changeLanguage('fr');
+      await changeLanguage('fr');
       
       expect(i18n.t('common.cancel')).toBe('Annuler');
+    });
+
+    test('should handle settings save errors gracefully', async () => {
+      mockWindowApi.saveSettings.mockRejectedValue(new Error('Save error'));
+      
+      const result = await changeLanguage('fr');
+      
+      expect(result).toBe(false); // Should return false on error
+      expect(i18n.language).toBe('fr'); // Language should still change in i18n
     });
   });
 
@@ -125,10 +145,11 @@ describe('i18n Configuration', () => {
       expect(i18n.t('contacts.editContact')).toBe('Edit Contact');
     });
 
-    test('should access forms namespace translations', () => {
-      expect(i18n.t('forms.firstName')).toBe('First Name');
-      expect(i18n.t('forms.lastName')).toBe('Last Name');
-      expect(i18n.t('forms.email')).toBe('Email');
+    test('should access forms and settings translations', () => {
+      expect(i18n.t('contacts.firstName')).toBe('First Name');
+      expect(i18n.t('contacts.lastName')).toBe('Last Name');
+      expect(i18n.t('contacts.email')).toBe('Email');
+      expect(i18n.t('settings.language')).toBe('Language');
     });
   });
 
@@ -139,9 +160,9 @@ describe('i18n Configuration', () => {
     });
 
     test('should fallback to English if French translation missing', async () => {
-      await i18n.changeLanguage('fr');
+      await changeLanguage('fr');
       
-      // Assuming this key exists in English but not French
+      // Test with a key that might not exist in French
       const result = i18n.t('some.missing.french.key');
       
       // Should either return the key or fallback to English
@@ -149,30 +170,31 @@ describe('i18n Configuration', () => {
     });
 
     test('should handle interpolation in translations', () => {
-      const result = i18n.t('messages.welcome', { name: 'John' });
-      expect(result).toContain('John');
+      // Using a translation that supports interpolation
+      const result = i18n.t('contacts.modalDescription');
+      expect(result).toContain('Create');
     });
   });
 
-  describe('Error Handling', () => {
-    test('should handle invalid language codes gracefully', async () => {
-      await expect(i18n.changeLanguage('invalid')).resolves.not.toThrow();
-      // Should fallback to a valid language
-      expect(['en', 'fr']).toContain(i18n.language);
+  describe('getCurrentLanguage helper', () => {
+    test('should return current language', () => {
+      expect(getCurrentLanguage()).toBe('en');
     });
 
-    test('should handle settings service errors gracefully', async () => {
-      mockSettingsService.get.mockRejectedValue(new Error('Settings error'));
-      
-      await expect(i18n.init()).resolves.not.toThrow();
-      expect(i18n.language).toBe('en'); // Should fallback to default
+    test('should return correct language after change', async () => {
+      await changeLanguage('fr');
+      expect(getCurrentLanguage()).toBe('fr');
     });
 
-    test('should handle settings save errors gracefully', async () => {
-      mockSettingsService.set.mockRejectedValue(new Error('Save error'));
-      
-      await expect(i18n.changeLanguage('fr')).resolves.not.toThrow();
-      expect(i18n.language).toBe('fr'); // Language should still change
+    test('should handle language codes with region', async () => {
+      // Simulate browser language with region
+      await i18n.changeLanguage('en-US');
+      expect(getCurrentLanguage()).toBe('en');
+    });
+
+    test('should fallback to en for unsupported languages', async () => {
+      await i18n.changeLanguage('es');
+      expect(getCurrentLanguage()).toBe('en');
     });
   });
 
@@ -185,17 +207,19 @@ describe('i18n Configuration', () => {
         'navigation.dashboard',
         'navigation.contacts',
         'contacts.title',
-        'forms.firstName',
-        'forms.email'
+        'contacts.firstName',
+        'contacts.email',
+        'settings.language'
       ];
 
       requiredKeys.forEach(key => {
         expect(i18n.exists(key)).toBe(true);
+        expect(i18n.t(key)).not.toBe(key); // Should have actual translation
       });
     });
 
     test('should have matching keys in French', async () => {
-      await i18n.changeLanguage('fr');
+      await changeLanguage('fr');
       
       const requiredKeys = [
         'common.save',
@@ -204,8 +228,7 @@ describe('i18n Configuration', () => {
         'navigation.dashboard',
         'navigation.contacts',
         'contacts.title',
-        'forms.firstName',
-        'forms.email'
+        'settings.language'
       ];
 
       requiredKeys.forEach(key => {
@@ -215,19 +238,52 @@ describe('i18n Configuration', () => {
     });
   });
 
-  describe('Integration with Settings', () => {
-    test('should persist language preference', async () => {
-      await i18n.changeLanguage('fr');
+  describe('Integration with Window API', () => {
+    test('should persist language preference via window.api', async () => {
+      await changeLanguage('fr');
       
-      expect(mockSettingsService.set).toHaveBeenCalledWith('language', 'fr');
+      expect(mockWindowApi.saveSettings).toHaveBeenCalledWith({ language: 'fr' });
     });
 
-    test('should restore language preference on init', async () => {
-      mockSettingsService.get.mockResolvedValue('fr');
+    test('should restore language preference from window.api', async () => {
+      mockWindowApi.getSettings.mockResolvedValue({ language: 'fr' });
       
-      await i18n.init();
+      await initializeLanguageFromSettings();
       
       expect(i18n.language).toBe('fr');
+    });
+
+    test('should work without window.api (non-Electron context)', async () => {
+      // Temporarily remove window.api
+      const originalApi = window.api;
+      delete (window as any).api;
+      
+      const result = await changeLanguage('fr');
+      
+      expect(result).toBe(true);
+      expect(i18n.language).toBe('fr');
+      
+      // Restore window.api
+      (window as any).api = originalApi;
+    });
+  });
+
+  describe('Error Handling', () => {
+    test('should handle window.api not available', async () => {
+      const originalApi = window.api;
+      delete (window as any).api;
+      
+      await expect(initializeLanguageFromSettings()).resolves.not.toThrow();
+      await expect(changeLanguage('fr')).resolves.not.toThrow();
+      
+      // Restore window.api
+      (window as any).api = originalApi;
+    });
+
+    test('should handle malformed settings data', async () => {
+      mockWindowApi.getSettings.mockResolvedValue(null);
+      
+      await expect(initializeLanguageFromSettings()).resolves.not.toThrow();
     });
   });
 }); 

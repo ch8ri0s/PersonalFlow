@@ -270,7 +270,7 @@ const AppLayout: React.FC<{
           onCollapse={toggleSidebar}
         />
         
-        <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900">
+        <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900 toolbar-container">
           <Toolbar
             darkMode={isDarkMode}
             themeMode={themeMode}

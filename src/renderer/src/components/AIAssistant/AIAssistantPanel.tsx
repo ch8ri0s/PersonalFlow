@@ -3,12 +3,14 @@ import { X, Brain, MessageCircle, BarChart3, Settings } from 'lucide-react';
 import AIContextBar from './AIContextBar';
 import AIProcessingDashboard from './AIProcessingDashboard';
 import AIContextualChat from './AIContextualChat';
+import ResizeHandle from './ResizeHandle';
 
 interface AIAssistantPanelProps {
   isOpen: boolean;
   onClose: () => void;
   currentPage: string;
   selectedData?: any;
+  onWidthChange?: (width: number) => void;
 }
 
 type AIMode = 'chat' | 'processing' | 'insights';
@@ -17,9 +19,56 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isOpen,
   onClose,
   currentPage,
-  selectedData
+  selectedData,
+  onWidthChange
 }) => {
   const [activeMode, setActiveMode] = React.useState<AIMode>('chat');
+  const [panelWidth, setPanelWidth] = React.useState(384); // Default width (w-96)
+
+  // Load panel width from settings on mount
+  React.useEffect(() => {
+    const loadPanelWidth = async () => {
+      try {
+        const api = window.api as any;
+        if (api && typeof api.getSettings === 'function') {
+          const settings = await api.getSettings();
+          const savedWidth = settings?.aiAssistantPanelWidth;
+          if (savedWidth && typeof savedWidth === 'number') {
+            setPanelWidth(savedWidth);
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to load AI panel width from settings:', error);
+      }
+    };
+
+    if (isOpen) {
+      loadPanelWidth();
+    }
+  }, [isOpen]);
+
+  // Save panel width to settings
+  const savePanelWidth = async (width: number) => {
+    try {
+      const api = window.api as any;
+      if (api && typeof api.saveSettings === 'function') {
+        await api.saveSettings({ aiAssistantPanelWidth: width });
+      }
+    } catch (error) {
+      console.warn('Failed to save AI panel width to settings:', error);
+    }
+  };
+
+  const handleResize = (newWidth: number) => {
+    setPanelWidth(newWidth);
+    onWidthChange?.(newWidth);
+    // Debounce the settings save to avoid too many writes
+    const debounceTimer = setTimeout(() => {
+      savePanelWidth(newWidth);
+    }, 300);
+    
+    return () => clearTimeout(debounceTimer);
+  };
 
   // Determine panel behavior based on current page
   const getPanelConfig = () => {
@@ -146,7 +195,17 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   };
 
   return (
-    <div className="fixed right-0 top-0 h-full w-96 bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-700 shadow-lg z-40 flex flex-col">
+    <div 
+      className="fixed right-0 top-0 h-full bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-700 shadow-lg z-40 flex flex-col"
+      style={{ width: `${panelWidth}px` }}
+    >
+      {/* Resize Handle */}
+      <ResizeHandle
+        onResize={handleResize}
+        minWidth={320}
+        maxWidth={600}
+        initialWidth={panelWidth}
+      />
       {/* Header */}
       <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-700 p-4">
         <div className="flex items-center justify-between mb-3">

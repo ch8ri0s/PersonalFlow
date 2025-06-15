@@ -14,33 +14,28 @@
   margin-right: 450px; /* Default sidebar width */
 }
 
-/* AI Assistant Panel adjustments for all pages */
-.ai-assistant-open .main-content-wrapper {
-  margin-right: 384px; /* AI panel width (w-96 = 384px) */
-}
-
-/* AI Assistant Panel adjustments for toolbar container */
+/* AI Assistant Panel adjustments for toolbar container (includes navbar and main content) */
 .ai-assistant-open .toolbar-container {
-  margin-right: 384px; /* AI panel width (w-96 = 384px) */
+  margin-right: var(--ai-panel-width, 384px); /* Dynamic AI panel width */
 }
 
 /* Both enhancement sidebar and AI assistant open */
 .contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
-  margin-right: 834px; /* 450px (enhancement) + 384px (AI) */
+  margin-right: 450px; /* Only enhancement sidebar affects main content */
 }
 
 .contact-details-page.enhancement-sidebar-open.ai-assistant-open .toolbar-container {
-  margin-right: 834px; /* 450px (enhancement) + 384px (AI) */
+  margin-right: calc(450px + var(--ai-panel-width, 384px)); /* Both sidebars affect toolbar container */
 }
 
 /* Media query for smaller screens */
 @media (max-width: 1400px) {
   .contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
-    margin-right: 734px; /* 350px (enhancement) + 384px (AI) */
+    margin-right: 350px; /* Only enhancement sidebar affects main content */
   }
   
   .contact-details-page.enhancement-sidebar-open.ai-assistant-open .toolbar-container {
-    margin-right: 734px; /* 350px (enhancement) + 384px (AI) */
+    margin-right: calc(350px + var(--ai-panel-width, 384px)); /* Both sidebars affect toolbar container */
   }
 }
 
@@ -49,29 +44,21 @@
     margin-right: 350px; /* Smaller width on smaller screens */
   }
   
-  .ai-assistant-open .main-content-wrapper {
-    margin-right: 320px; /* Smaller AI panel on smaller screens */
-  }
-  
   .ai-assistant-open .toolbar-container {
-    margin-right: 320px; /* Smaller AI panel on smaller screens */
+    margin-right: min(var(--ai-panel-width, 384px), 320px); /* Smaller AI panel on smaller screens */
   }
   
   .contact-details-page.enhancement-sidebar-open.ai-assistant-open .main-content-wrapper {
-    margin-right: 670px; /* 350px (enhancement) + 320px (AI) */
+    margin-right: 350px; /* Only enhancement sidebar affects main content */
   }
   
   .contact-details-page.enhancement-sidebar-open.ai-assistant-open .toolbar-container {
-    margin-right: 670px; /* 350px (enhancement) + 320px (AI) */
+    margin-right: calc(350px + min(var(--ai-panel-width, 384px), 320px)); /* Both sidebars affect toolbar container */
   }
 }
 
 /* For very small screens, stack panels or hide one */
 @media (max-width: 768px) {
-  .ai-assistant-open .main-content-wrapper {
-    margin-right: 0; /* On mobile, AI panel overlays instead of pushing content */
-  }
-  
   .ai-assistant-open .toolbar-container {
     margin-right: 0; /* On mobile, AI panel overlays instead of pushing content */
   }

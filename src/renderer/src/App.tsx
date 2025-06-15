@@ -72,6 +72,7 @@ const AppLayout: React.FC<{
   const [detailsSidebarOpen, setDetailsSidebarOpen] = useState(false);
   const [enhancementSidebarOpen, setEnhancementSidebarOpen] = useState(false);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
+  const [aiAssistantWidth, setAiAssistantWidth] = useState(384); // Default width
   const [showGlobalAddModal, setShowGlobalAddModal] = useState(false);
   const [submittingContact, setSubmittingContact] = useState(false);
   const [selectedData, setSelectedData] = useState<any>(null);
@@ -123,6 +124,15 @@ const AppLayout: React.FC<{
     if (path.startsWith('/settings')) return 'settings';
     return 'dashboard';
   };
+
+  // Update CSS variable when AI assistant width changes
+  React.useEffect(() => {
+    if (aiAssistantOpen) {
+      document.documentElement.style.setProperty('--ai-panel-width', `${aiAssistantWidth}px`);
+    } else {
+      document.documentElement.style.removeProperty('--ai-panel-width');
+    }
+  }, [aiAssistantWidth, aiAssistantOpen]);
   
   // Handle global add contact modal
   const handleAddContact = async (form: any) => {
@@ -304,6 +314,7 @@ const AppLayout: React.FC<{
           onClose={() => setAiAssistantOpen(false)}
           currentPage={getCurrentPage()}
           selectedData={selectedData}
+          onWidthChange={setAiAssistantWidth}
         />
         
         {/* Feedback Widget */}

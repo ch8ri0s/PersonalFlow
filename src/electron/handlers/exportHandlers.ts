@@ -4,7 +4,7 @@
  */
 import { IpcMain, BrowserWindow, dialog, app } from 'electron';
 import { join } from 'path';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import { ContactService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
 
@@ -83,7 +83,7 @@ export function registerExportHandlers(
 
         return { success: true, data: { filePath } } as ExportResult;
       } catch (error) {
-        logger.error('Error exporting contacts:', error);
+        logError('Error exporting contacts:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -126,7 +126,7 @@ export function registerExportHandlers(
 
         return { success: true, data: { filePath } } as ExportResult;
       } catch (error) {
-        logger.error('Error exporting contact details:', error);
+        logError('Error exporting contact details:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),

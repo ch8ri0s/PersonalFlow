@@ -4,7 +4,7 @@
  * Provides IPC handlers for migration-related operations
  */
 import { IpcMain } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 
 /**
@@ -35,7 +35,7 @@ export function registerMigrationHandlers(
       logger.info('IPC: Migrations completed successfully');
       return true;
     } catch (error) {
-      logger.error('IPC: Error running migrations', error);
+      logError('IPC: Error running migrations', error);
       throw error;
     }
   });
@@ -49,8 +49,8 @@ export function registerMigrationHandlers(
       logger.info('IPC: Last migration reverted successfully');
       return true;
     } catch (error) {
-      logger.error('IPC: Error reverting migration', error);
-      throw error;
+      logError('IPC: Error reverting migration', error);
+      return { success: false, error: 'Failed to revert migration' };
     }
   });
   registeredEvents.push('migration:down');
@@ -67,8 +67,8 @@ export function registerMigrationHandlers(
       logger.info(`IPC: Migration created at: ${path}`);
       return path;
     } catch (error) {
-      logger.error('IPC: Error creating migration', error);
-      throw error;
+      logError('IPC: Error creating migration', error);
+      return { success: false, error: 'Failed to create migration' };
     }
   });
   registeredEvents.push('migration:create');
@@ -81,8 +81,8 @@ export function registerMigrationHandlers(
       logger.info(`IPC: Found ${pending.length} pending migrations`);
       return pending;
     } catch (error) {
-      logger.error('IPC: Error getting pending migrations', error);
-      throw error;
+      logError('IPC: Error getting pending migrations', error);
+      return { success: false, error: 'Failed to get pending migrations' };
     }
   });
   registeredEvents.push('migration:pending');
@@ -95,8 +95,8 @@ export function registerMigrationHandlers(
       logger.info(`IPC: Found ${executed.length} executed migrations`);
       return executed;
     } catch (error) {
-      logger.error('IPC: Error getting executed migrations', error);
-      throw error;
+      logError('IPC: Error getting executed migrations', error);
+      return { success: false, error: 'Failed to get executed migrations' };
     }
   });
   registeredEvents.push('migration:executed');

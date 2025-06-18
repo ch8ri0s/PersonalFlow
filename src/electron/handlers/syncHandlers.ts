@@ -3,7 +3,7 @@
  * Handles all IPC requests related to cloud synchronization and subscription management
  */
 import { IpcMain } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import { SyncService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
 
@@ -54,7 +54,7 @@ export function registerSyncHandlers(
         await sync.startSync();
         return { success: true } as SyncResponse;
       } catch (error) {
-        logger.error('Error starting sync:', error);
+        logError('Error starting sync:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -68,7 +68,7 @@ export function registerSyncHandlers(
         const status = await sync.getSyncStatus();
         return { success: true, data: status } as SyncResponse<SyncStatus>;
       } catch (error) {
-        logger.error('Error getting sync status:', error);
+        logError('Error getting sync status:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -94,7 +94,7 @@ export function registerSyncHandlers(
           data: status,
         } as SyncResponse<SubscriptionStatus>;
       } catch (error) {
-        logger.error('Error getting subscription status:', error);
+        logError('Error getting subscription status:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -110,7 +110,7 @@ export function registerSyncHandlers(
           url: string;
         }>;
       } catch (error) {
-        logger.error('Error opening subscription portal:', error);
+        logError('Error opening subscription portal:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -126,7 +126,7 @@ export function registerSyncHandlers(
           url: string;
         }>;
       } catch (error) {
-        logger.error('Error creating checkout session:', error);
+        logError('Error creating checkout session:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -140,7 +140,7 @@ export function registerSyncHandlers(
         const plans = await paymentService.getPlans();
         return { success: true, data: plans } as SyncResponse<any[]>;
       } catch (error) {
-        logger.error('Error getting subscription plans:', error);
+        logError('Error getting subscription plans:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),

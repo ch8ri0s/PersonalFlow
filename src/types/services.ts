@@ -241,6 +241,24 @@ export interface ContactEnhancementService extends BaseService {
   getEnhancementHistory(contactId: string): Promise<EnhancementResult[]>;
 }
 
+// Analytics service types
+export interface AnalyticsService extends BaseService {
+  enableAnalytics(apiKey?: string, host?: string): Promise<ServiceResult<boolean>>;
+  disableAnalytics(): Promise<ServiceResult<boolean>>;
+  track(event: string, properties?: Record<string, any>): Promise<void>;
+  identify(userId?: string, properties?: Record<string, any>): Promise<void>;
+  page(pageName: string, properties?: Record<string, any>): Promise<void>;
+  trackError(errorData: {
+    error: Error;
+    context?: Record<string, any>;
+    userId?: string;
+    service?: string;
+    action?: string;
+  }): Promise<void>;
+  getStatus(): { enabled: boolean; userId: string | null; sessionId: string };
+  flush(): Promise<void>;
+}
+
 export interface Services {
   db: DatabaseService | null;
   settingsService: SettingsService | null;
@@ -258,6 +276,7 @@ export interface Services {
   agentManager: AgentManager | null;
   contactEnhancementService: ContactEnhancementService | null;
   knowledgeGraphService: KnowledgeGraphService | null;
+  analyticsService: AnalyticsService | null;
 }
 
 // Knowledge Graph Service types

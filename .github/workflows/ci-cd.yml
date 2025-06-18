@@ -53,21 +53,30 @@ jobs:
 
       - name: Run TypeScript checks
         run: npx tsc --noEmit
-        continue-on-error: true
 
       - name: Run ESLint
         run: npm run lint
-        continue-on-error: true
 
       - name: Run tests
         run: npm test -- --passWithNoTests --coverage=false
         env:
           CI: true
-        continue-on-error: true
+
+      - name: Run coverage tests
+        run: npm run test:coverage
+        env:
+          CI: true
+
+      - name: Upload coverage to CodeCov
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./coverage/lcov.info
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
 
       - name: Build renderer
         run: npm run build:renderer
-        continue-on-error: true
 
   # Build Job for Release
   build:

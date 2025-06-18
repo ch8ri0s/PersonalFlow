@@ -171,12 +171,28 @@ interface ElectronAPI {
   getEntityByContactId: (contactId: string) => Promise<ServiceResult<any>>;
   getEntityByCompanyId: (companyId: string) => Promise<ServiceResult<any>>;
 
-  // Analytics
+  // Knowledge Graph Analytics
   getEntityStats: () => Promise<ServiceResult<any>>;
   getObservationSummary: (entityId: string) => Promise<ServiceResult<any>>;
 
   // Convenience methods
   createPersonFromContact: (contact: any) => Promise<ServiceResult<any>>;
+
+  // Product Analytics
+  analyticsEnable: (apiKey?: string, host?: string) => Promise<ServiceResult<boolean>>;
+  analyticsDisable: () => Promise<ServiceResult<boolean>>;
+  analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsTrackError: (errorData: {
+    error: { name: string; message: string; stack?: string };
+    context?: Record<string, any>;
+    userId?: string;
+    service?: string;
+    action?: string;
+  }) => Promise<void>;
+  analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
+  analyticsFlush: () => Promise<void>;
 }
 
 // Create the exposed API object
@@ -310,12 +326,28 @@ const api: ElectronAPI = {
   getEntityByContactId: (contactId: string) => ipcRenderer.invoke('kg:getEntityByContactId', contactId),
   getEntityByCompanyId: (companyId: string) => ipcRenderer.invoke('kg:getEntityByCompanyId', companyId),
 
-  // Analytics
+  // Knowledge Graph Analytics
   getEntityStats: () => ipcRenderer.invoke('kg:getEntityStats'),
   getObservationSummary: (entityId: string) => ipcRenderer.invoke('kg:getObservationSummary', entityId),
 
   // Convenience methods
   createPersonFromContact: (contact: any) => ipcRenderer.invoke('kg:createPersonFromContact', contact),
+
+  // Product Analytics
+  analyticsEnable: (apiKey?: string, host?: string) => ipcRenderer.invoke('analytics:enable', apiKey, host),
+  analyticsDisable: () => ipcRenderer.invoke('analytics:disable'),
+  analyticsTrack: (event: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:track', event, properties),
+  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:identify', userId, properties),
+  analyticsPage: (pageName: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:page', pageName, properties),
+  analyticsTrackError: (errorData: {
+    error: { name: string; message: string; stack?: string };
+    context?: Record<string, any>;
+    userId?: string;
+    service?: string;
+    action?: string;
+  }) => ipcRenderer.invoke('analytics:trackError', errorData),
+  analyticsGetStatus: () => ipcRenderer.invoke('analytics:getStatus'),
+  analyticsFlush: () => ipcRenderer.invoke('analytics:flush'),
 };
 
 // Expose the API to the renderer process

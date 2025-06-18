@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
 import { Contact, Organization, Reminder } from '../../../types/database';
 import { useTranslation } from '../hooks/useTranslation';
+import { useAnalytics } from '../hooks/useAnalytics';
 
 interface ReminderApiResponse {
   success: boolean;
@@ -19,6 +20,8 @@ interface DashboardMetrics {
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { tDashboard, tNavigation, tMessages } = useTranslation();
+  // This will automatically track the dashboard page view
+  useAnalytics();
   const [recentContacts, setRecentContacts] = useState<Contact[]>([]);
   const [upcomingReminders, setUpcomingReminders] = useState<Reminder[]>([]);
   const [metrics, setMetrics] = useState<DashboardMetrics>({

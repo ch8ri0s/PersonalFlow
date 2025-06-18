@@ -160,24 +160,52 @@ export class GmailService {
         const credentialsJson = await keytar.getPassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
         if (credentialsJson && this.oauth2Client) {
           try {
-            this.credentials = JSON.parse(credentialsJson);
-            if (this.credentials) {
-              this.oauth2Client.setCredentials(this.credentials);
-              logger.info('Gmail credentials loaded from keychain');
+            const storedData = JSON.parse(credentialsJson);
+            
+            // Validate stored data format and integrity
+            if (!this.isValidStoredCredentials(storedData)) {
+              logger.warn('Invalid stored credential format detected');
+              await this.clearInvalidCredentials();
+              return;
             }
+
+            // Extract credentials (removing metadata)
+            const { saved_at, version, ...credentials } = storedData;
+            
+            // Check if credentials are expired and need refresh
+            if (credentials.expiry_date && credentials.expiry_date <= Date.now()) {
+              logger.info('Stored credentials are expired, attempting refresh');
+              try {
+                const refreshedCredentials = await this.refreshAccessToken(credentials);
+                if (refreshedCredentials) {
+                  this.credentials = refreshedCredentials;
+                  this.oauth2Client.setCredentials(refreshedCredentials);
+                  await this.saveCredentials(refreshedCredentials);
+                  logger.info('Gmail credentials refreshed and loaded successfully');
+                  return;
+                }
+              } catch (refreshError) {
+                logger.warn('Failed to refresh expired credentials:', {
+                  error: refreshError instanceof Error ? refreshError.message : String(refreshError)
+                });
+                await this.clearInvalidCredentials();
+                return;
+              }
+            }
+
+            this.credentials = credentials;
+            this.oauth2Client.setCredentials(credentials);
+            logger.info('Gmail credentials loaded from keychain', {
+              hasAccessToken: !!credentials.access_token,
+              hasRefreshToken: !!credentials.refresh_token,
+              expiryDate: new Date(credentials.expiry_date).toISOString()
+            });
+            
           } catch (parseError) {
             logger.warn('Failed to parse stored Gmail credentials:', { 
               error: parseError instanceof Error ? parseError.message : String(parseError) 
             });
-            // Clear invalid credentials
-            try {
-              await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
-            } catch (deleteError) {
-              logger.warn('Failed to delete invalid credentials', { 
-                error: deleteError instanceof Error ? deleteError.message : String(deleteError) 
-              });
-            }
-            this.credentials = null;
+            await this.clearInvalidCredentials();
           }
         }
       } catch (keytarError) {
@@ -194,25 +222,52 @@ export class GmailService {
 
   private async saveCredentials(credentials: GmailCredentials): Promise<void> {
     try {
-      // Try keytar first
+      // Validate credentials before saving
+      if (!credentials.access_token || !credentials.refresh_token) {
+        throw new Error('Invalid credentials: missing required tokens');
+      }
+
+      // Check token expiry
+      if (credentials.expiry_date && credentials.expiry_date <= Date.now()) {
+        logger.warn('Attempting to save expired credentials');
+      }
+
+      // Try keytar first for secure storage
       try {
+        // Serialize credentials with metadata for integrity checking
+        const credentialsWithMeta = {
+          ...credentials,
+          saved_at: Date.now(),
+          version: '1.0'
+        };
+
         await keytar.setPassword(
           this.KEYCHAIN_SERVICE,
           this.KEYCHAIN_ACCOUNT,
-          JSON.stringify(credentials)
+          JSON.stringify(credentialsWithMeta)
         );
+        
         this.credentials = credentials;
-        logger.info('Gmail credentials saved to keychain via keytar');
+        logger.info('Gmail credentials saved securely to keychain', {
+          hasAccessToken: !!credentials.access_token,
+          hasRefreshToken: !!credentials.refresh_token,
+          expiryDate: new Date(credentials.expiry_date).toISOString(),
+          scope: credentials.scope
+        });
+        
+        // Verify the credentials were saved correctly
+        const verification = await this.verifyStoredCredentials();
+        if (!verification.valid) {
+          throw new Error('Credential verification failed after save');
+        }
+        
         return;
       } catch (keytarError) {
-        logger.warn('Keytar failed, using fallback credential storage', {
+        logger.error('Keytar failed during credential storage', {
           keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
         });
+        throw new Error('Failed to store credentials securely. Keychain access is required for security.');
       }
-      
-      // Fallback: store credentials in memory only for this session
-      this.credentials = credentials;
-      logger.info('Gmail credentials stored in memory (session only)');
       
     } catch (error) {
       logger.error('Failed to save credentials:', { error: error instanceof Error ? error.message : String(error) });
@@ -902,6 +957,125 @@ export class GmailService {
         error: error instanceof Error ? error.message : String(error) 
       });
       return null;
+    }
+  }
+
+  /**
+   * Validate stored credentials format and integrity
+   */
+  private isValidStoredCredentials(data: any): boolean {
+    if (!data || typeof data !== 'object') {
+      return false;
+    }
+    
+    // Check required fields
+    const requiredFields = ['access_token', 'refresh_token', 'token_type', 'expiry_date'];
+    for (const field of requiredFields) {
+      if (!data[field]) {
+        logger.warn(`Missing required credential field: ${field}`);
+        return false;
+      }
+    }
+    
+    // Validate token formats
+    if (typeof data.access_token !== 'string' || data.access_token.length < 10) {
+      logger.warn('Invalid access token format');
+      return false;
+    }
+    
+    if (typeof data.refresh_token !== 'string' || data.refresh_token.length < 10) {
+      logger.warn('Invalid refresh token format');
+      return false;
+    }
+    
+    // Validate expiry date
+    if (typeof data.expiry_date !== 'number' || data.expiry_date <= 0) {
+      logger.warn('Invalid expiry date format');
+      return false;
+    }
+    
+    return true;
+  }
+
+  /**
+   * Refresh access token using refresh token
+   */
+  private async refreshAccessToken(credentials: GmailCredentials): Promise<GmailCredentials | null> {
+    if (!this.oauth2Client || !credentials.refresh_token) {
+      return null;
+    }
+
+    try {
+      logger.info('Refreshing expired access token');
+      
+      // Set the refresh token to get new access token
+      this.oauth2Client.setCredentials({
+        refresh_token: credentials.refresh_token
+      });
+      
+      const { credentials: newCredentials } = await this.oauth2Client.refreshAccessToken();
+      
+      if (!newCredentials.access_token) {
+        throw new Error('Failed to get new access token');
+      }
+      
+      const refreshedCredentials: GmailCredentials = {
+        access_token: newCredentials.access_token,
+        refresh_token: newCredentials.refresh_token || credentials.refresh_token,
+        scope: credentials.scope,
+        token_type: newCredentials.token_type || credentials.token_type,
+        expiry_date: newCredentials.expiry_date || (Date.now() + 3600000) // 1 hour default
+      };
+      
+      logger.info('Access token refreshed successfully');
+      return refreshedCredentials;
+    } catch (error) {
+      logger.error('Failed to refresh access token:', {
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Clear invalid credentials from storage
+   */
+  private async clearInvalidCredentials(): Promise<void> {
+    try {
+      await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+      this.credentials = null;
+      if (this.oauth2Client) {
+        this.oauth2Client.setCredentials({});
+      }
+      logger.info('Invalid credentials cleared from storage');
+    } catch (error) {
+      logger.warn('Failed to clear invalid credentials:', {
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
+  /**
+   * Verify stored credentials integrity
+   */
+  private async verifyStoredCredentials(): Promise<{ valid: boolean; error?: string }> {
+    try {
+      const credentialsJson = await keytar.getPassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+      if (!credentialsJson) {
+        return { valid: false, error: 'No credentials found in storage' };
+      }
+
+      const storedData = JSON.parse(credentialsJson);
+      if (!this.isValidStoredCredentials(storedData)) {
+        return { valid: false, error: 'Invalid credential format' };
+      }
+
+      return { valid: true };
+    } catch (error) {
+      return { 
+        valid: false, 
+        error: error instanceof Error ? error.message : String(error) 
+      };
     }
   }
 

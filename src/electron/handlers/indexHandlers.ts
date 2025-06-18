@@ -20,6 +20,7 @@ import { registerKeychainHandlers } from './keychainHandlers';
 import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
 import { registerGmailHandlers } from './gmailHandlers';
+import { registerAnalyticsHandlers } from './analyticsHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -190,6 +191,20 @@ export async function registerAllHandlers(
           return handlers;
         },
         requires: ['gmailService'],
+      },
+      {
+        name: 'analytics',
+        register: () => {
+          logger.info('Registering Analytics handlers');
+          registerAnalyticsHandlers();
+          logger.info('Analytics handlers registered');
+          return [
+            'analytics:enable', 'analytics:disable', 'analytics:track',
+            'analytics:identify', 'analytics:page', 'analytics:trackError',
+            'analytics:getStatus', 'analytics:flush'
+          ];
+        },
+        requires: [], // Analytics is optional - can work without other services
       },
     ];
 

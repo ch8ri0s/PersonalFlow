@@ -2,7 +2,7 @@
  * IPC handlers for communication between renderer and main processes
  */
 import { ipcMain, IpcMainInvokeEvent } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import * as channels from './channels';
 
 // Types for the services that will be passed to the handlers
@@ -57,7 +57,7 @@ export async function registerAllHandlers(
     logger.info('All IPC handlers registered successfully');
     return true;
   } catch (error) {
-    logger.error('Failed to register IPC handlers:', error);
+    logError('Failed to register IPC handlers:', error);
     return false;
   }
 }
@@ -73,7 +73,7 @@ function registerSystemHandlers(services: Services): void {
       }
       return await services.settingsService.getSetting(key);
     } catch (error) {
-      logger.error(`Error getting setting ${key}:`, error);
+      logError(`Error getting setting ${key}:`, error);
       throw error;
     }
   });
@@ -85,7 +85,7 @@ function registerSystemHandlers(services: Services): void {
       }
       return await services.settingsService.saveSetting(key, value);
     } catch (error) {
-      logger.error(`Error saving setting ${key}:`, error);
+      logError(`Error saving setting ${key}:`, error);
       throw error;
     }
   });
@@ -102,7 +102,7 @@ function registerOrganizationHandlers(organizationService: any): void {
     try {
       return await organizationService.createOrganization(organizationData);
     } catch (error) {
-      logger.error('Error creating organization:', error);
+      logError('Error creating organization:', error);
       throw error;
     }
   });
@@ -112,7 +112,7 @@ function registerOrganizationHandlers(organizationService: any): void {
     try {
       return await organizationService.getAllOrganizations();
     } catch (error) {
-      logger.error('Error getting all organizations:', error);
+      logError('Error getting all organizations:', error);
       throw error;
     }
   });
@@ -129,7 +129,7 @@ function registerContactHandlers(contactService: any): void {
     try {
       return await contactService.createContact(contactData);
     } catch (error) {
-      logger.error('Error creating contact:', error);
+      logError('Error creating contact:', error);
       throw error;
     }
   });
@@ -139,7 +139,7 @@ function registerContactHandlers(contactService: any): void {
     try {
       return await contactService.getAllContacts();
     } catch (error) {
-      logger.error('Error getting all contacts:', error);
+      logError('Error getting all contacts:', error);
       throw error;
     }
   });
@@ -163,7 +163,7 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
     try {
       return await companyTrackingService.processAllContacts();
     } catch (error) {
-      logger.error('Error processing contacts for company tracking:', error);
+      logError('Error processing contacts for company tracking:', error);
       throw error;
     }
   });
@@ -173,7 +173,7 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
     try {
       return await companyTrackingService.batchClusterSectors();
     } catch (error) {
-      logger.error('Error clustering company sectors:', error);
+      logError('Error clustering company sectors:', error);
       throw error;
     }
   });
@@ -198,7 +198,7 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
         sectorBreakdown
       };
     } catch (error) {
-      logger.error('Error getting company stats:', error);
+      logError('Error getting company stats:', error);
       throw error;
     }
   });
@@ -208,7 +208,7 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
     try {
       return await companyTrackingService.trackByDomain(email);
     } catch (error) {
-      logger.error('Error tracking company by domain:', error);
+      logError('Error tracking company by domain:', error);
       throw error;
     }
   });
@@ -218,7 +218,7 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
     try {
       return await companyTrackingService.getContactCompanyHistory(contactId);
     } catch (error) {
-      logger.error('Error getting contact company history:', error);
+      logError('Error getting contact company history:', error);
       throw error;
     }
   });
@@ -232,7 +232,7 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
         data.options
       );
     } catch (error) {
-      logger.error('Error linking contact to company:', error);
+      logError('Error linking contact to company:', error);
       throw error;
     }
   });

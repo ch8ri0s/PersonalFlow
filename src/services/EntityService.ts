@@ -8,7 +8,23 @@ import {
   ActivityTimelineOptions,
   ActivityStats,
 } from '../types/entity';
-import { EntityService as EntityServiceInterface } from '../types/services';
+
+// Define the service interface locally
+interface EntityServiceInterface {
+  createPerson(data: PersonData): Promise<PersonData>;
+  updatePerson(id: string, data: Partial<PersonData>): Promise<PersonData>;
+  getPerson(id: string): Promise<PersonData>;
+  deletePerson(id: string): Promise<boolean>;
+  createCompany(data: CompanyData): Promise<CompanyData>;
+  updateCompany(id: string, data: Partial<CompanyData>): Promise<CompanyData>;
+  getCompany(id: string): Promise<CompanyData>;
+  deleteCompany(id: string): Promise<boolean>;
+  createDeal(data: DealData): Promise<DealData>;
+  updateDeal(id: string, data: Partial<DealData>): Promise<DealData>;
+  getDeal(id: string): Promise<DealData>;
+  deleteDeal(id: string): Promise<boolean>;
+  createActivity(data: ActivityData): Promise<ActivityData>;
+}
 
 // Define an extended DatabaseService interface with the required methods
 interface ExtendedDatabaseService {

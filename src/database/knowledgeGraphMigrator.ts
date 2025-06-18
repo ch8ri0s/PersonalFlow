@@ -6,7 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { logger } from '../utils/logger';
+import { logger, logError } from '../utils/logger';
 import type { DatabaseService as DatabaseServiceType } from '../types/services';
 import type { Contact, Organization } from '../types/database';
 import type { 
@@ -67,7 +67,7 @@ export class KnowledgeGraphMigrator {
       return stats;
 
     } catch (error) {
-      logger.error('Knowledge graph data migration failed:', error);
+      logError('Knowledge graph data migration failed:', error);
       throw error;
     }
   }
@@ -79,7 +79,7 @@ export class KnowledgeGraphMigrator {
     logger.info('Migrating contacts to person entities...');
     
     // Get all existing contacts
-    const contacts = await this.db.dbAll<Contact>('SELECT * FROM people');
+    const contacts = await this.db.dbAll('SELECT * FROM people');
     
     let entities_created = 0;
     let observations_created = 0;
@@ -100,7 +100,7 @@ export class KnowledgeGraphMigrator {
             last_name: contact.last_name
           },
           confidence_score: 1.0,
-          source: 'import'
+          source: 'manual'
         };
 
         await this.createEntity(entityId, entity);
@@ -123,7 +123,7 @@ export class KnowledgeGraphMigrator {
         logger.debug(`Migrated contact: ${fullName} -> Entity: ${entityId}`);
 
       } catch (error) {
-        logger.error(`Failed to migrate contact ${contact.id}:`, error);
+        logError(`Failed to migrate contact ${contact.id}:`, error);
       }
     }
 
@@ -138,7 +138,7 @@ export class KnowledgeGraphMigrator {
     logger.info('Migrating companies to company entities...');
     
     // Get all existing companies
-    const companies = await this.db.dbAll<Organization>('SELECT * FROM companies');
+    const companies = await this.db.dbAll('SELECT * FROM companies');
     
     let entities_created = 0;
     let observations_created = 0;
@@ -158,7 +158,7 @@ export class KnowledgeGraphMigrator {
             website: company.website
           },
           confidence_score: 1.0,
-          source: 'import'
+          source: 'manual'
         };
 
         await this.createEntity(entityId, entity);
@@ -181,7 +181,7 @@ export class KnowledgeGraphMigrator {
         logger.debug(`Migrated company: ${company.name} -> Entity: ${entityId}`);
 
       } catch (error) {
-        logger.error(`Failed to migrate company ${company.id}:`, error);
+        logError(`Failed to migrate company ${company.id}:`, error);
       }
     }
 
@@ -227,14 +227,14 @@ export class KnowledgeGraphMigrator {
             detection_method: employment.detection_method,
             original_people_companies_id: employment.id
           },
-          source: 'company_tracking'
+          source: 'manual'
         };
 
         await this.createEntityRelation(relationId, relation);
         relations_created++;
 
       } catch (error) {
-        logger.error(`Failed to migrate employment relationship ${employment.id}:`, error);
+        logError(`Failed to migrate employment relationship ${employment.id}:`, error);
       }
     }
 
@@ -256,7 +256,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'email',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -267,7 +267,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'phone',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -278,7 +278,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'job_title',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -290,7 +290,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'linkedin_profile',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -301,7 +301,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'twitter_profile',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -312,7 +312,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'website',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -326,7 +326,7 @@ export class KnowledgeGraphMigrator {
             observation_type: 'fact',
             category: 'note',
             confidence_score: 0.8,
-            source: 'import',
+            source: 'manual',
             source_reference: `original_note_${index}`
           });
         }
@@ -349,7 +349,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'fact',
         category: 'industry',
         confidence_score: 0.9,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -360,7 +360,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'fact',
         category: 'company_size',
         confidence_score: 0.8,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -371,7 +371,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'fact',
         category: 'location',
         confidence_score: 0.9,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -382,7 +382,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'fact',
         category: 'description',
         confidence_score: 0.7,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -394,7 +394,7 @@ export class KnowledgeGraphMigrator {
         observation_type: 'identity',
         category: 'linkedin_profile',
         confidence_score: 1.0,
-        source: 'import'
+        source: 'manual'
       });
     }
 
@@ -515,7 +515,7 @@ export class KnowledgeGraphMigrator {
       
       return { is_migrated: false };
     } catch (error) {
-      logger.error('Error checking migration status:', error);
+      logError('Error checking migration status:', error);
       return { is_migrated: false };
     }
   }
@@ -531,7 +531,7 @@ export async function runKnowledgeGraphMigration(databaseService: DatabaseServic
   const status = await migrator.getMigrationStatus();
   if (status.is_migrated) {
     logger.info('Knowledge graph already migrated:', status.stats);
-    logger.info('Last migration date:', status.last_migration_date);
+    logger.info('Last migration date:', { date: status.last_migration_date });
     return;
   }
 

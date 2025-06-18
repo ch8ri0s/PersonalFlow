@@ -170,6 +170,7 @@ export function registerReminderHandlers(
           return {
             success: false,
             message: `Failed to save reminder: ${error.message}`,
+            data: null,
           };
         }
       }

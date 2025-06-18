@@ -21,7 +21,7 @@ export class EnhancedContactOperations {
   ) {}
 
   /**
-   * Create a contact with automatic knowledge graph integration
+   * Create a contact with enhanced knowledge graph integration
    */
   async createContactWithKnowledge(contactData: Partial<Contact>): Promise<ServiceResult<{
     contact: Contact;
@@ -30,14 +30,14 @@ export class EnhancedContactOperations {
   }>> {
     try {
       // 1. Create traditional contact
-      const contactResult = await this.contactService.createContact(contactData);
-      if (!contactResult.success || !contactResult.data) {
+      const contactResult = await this.contactService.create(contactData);
+      if (!contactResult || !contactResult.success || !contactResult.data) {
         return { success: false, error: 'Failed to create contact' };
       }
 
       // 2. Create corresponding knowledge graph entity
       const entityResult = await this.knowledgeGraphService.createPersonFromContact(contactResult.data);
-      if (!entityResult.success || !entityResult.data) {
+      if (!entityResult || !entityResult.success || !entityResult.data) {
         return { 
           success: false, 
           error: 'Contact created but failed to create knowledge graph entity'
@@ -73,8 +73,8 @@ export class EnhancedContactOperations {
   }>> {
     try {
       // 1. Get basic contact info
-      const contactResult = await this.contactService.getContactById(contactId);
-      if (!contactResult.success || !contactResult.data) {
+      const contactResult = await this.contactService.getById(contactId);
+      if (!contactResult || !contactResult.success || !contactResult.data) {
         return { success: false, error: 'Contact not found' };
       }
 
@@ -242,7 +242,12 @@ export class EnhancedContactOperations {
     warningsAndTips: string[];
   }>> {
     try {
-      const participants = [];
+      const participants: Array<{
+        contact: Contact;
+        recentObservations: any[];
+        relationshipContext: string[];
+        suggestedTopics: string[];
+      }> = [];
       const groupDynamics: string[] = [];
       const warningsAndTips: string[] = [];
 

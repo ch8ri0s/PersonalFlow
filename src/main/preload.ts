@@ -130,6 +130,24 @@ interface InvokeAPI {
   invoke: (channel: string, ...args: any[]) => Promise<any>;
 }
 
+// Add Analytics API interface
+interface AnalyticsAPI {
+  analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
+  analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
+  analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsTrackError: (errorData: {
+    error: { name: string; message: string; stack?: string };
+    context?: Record<string, any>;
+    userId?: string;
+    service?: string;
+    action?: string;
+  }) => Promise<void>;
+  analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
+  analyticsFlush: () => Promise<void>;
+}
+
 // Combine all API interfaces
 interface ElectronAPI
   extends ContactAPI,
@@ -146,7 +164,8 @@ interface ElectronAPI
     MigrationAPI,
     LogAPI,
     LinkedInAPI,
-    InvokeAPI {}
+    InvokeAPI,
+    AnalyticsAPI {}
 
 // Declare the API in the window object for TypeScript
 declare global {
@@ -312,4 +331,20 @@ contextBridge.exposeInMainWorld('api', {
 
   // Generic invoke
   invoke: (channel: string, ...args: any[]) => ipcRenderer.invoke(channel, ...args),
+
+  // Analytics methods
+  analyticsEnable: (apiKey?: string, host?: string) => ipcRenderer.invoke('analytics:enable', apiKey, host),
+  analyticsDisable: () => ipcRenderer.invoke('analytics:disable'),
+  analyticsTrack: (event: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:track', event, properties),
+  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:identify', userId, properties),
+  analyticsPage: (pageName: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:page', pageName, properties),
+  analyticsTrackError: (errorData: {
+    error: { name: string; message: string; stack?: string };
+    context?: Record<string, any>;
+    userId?: string;
+    service?: string;
+    action?: string;
+  }) => ipcRenderer.invoke('analytics:trackError', errorData),
+  analyticsGetStatus: () => ipcRenderer.invoke('analytics:getStatus'),
+  analyticsFlush: () => ipcRenderer.invoke('analytics:flush'),
 });

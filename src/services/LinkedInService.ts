@@ -1,4 +1,4 @@
-import { logger } from '../utils/logger';
+import { logger, logError } from '../utils/logger';
 import { LinkedInService as LinkedInServiceType, SettingsService, ContactService } from '../types/services';
 
 export default class LinkedInService implements LinkedInServiceType {
@@ -20,7 +20,7 @@ export default class LinkedInService implements LinkedInServiceType {
       }
       this.initialized = true;
     } catch (error) {
-      logger.error('Failed to initialize LinkedIn service:', error);
+      logError('Failed to initialize LinkedIn service:', error);
       throw error;
     }
   }
@@ -60,7 +60,7 @@ export default class LinkedInService implements LinkedInServiceType {
         }
       };
     } catch (error) {
-      logger.error('Failed to enrich contact from LinkedIn:', error);
+      logError('Failed to enrich contact from LinkedIn:', error);
       throw error;
     }
   }

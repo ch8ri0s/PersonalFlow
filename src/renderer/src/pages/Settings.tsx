@@ -15,7 +15,8 @@ import {
   AlertCircle,
   Loader2,
   Linkedin,
-  Mail
+  Mail,
+  Shield
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch'; // Note: You may need to create this component if it doesn't exist
@@ -35,7 +36,9 @@ import { cn } from "../utils/Cn";
 import { SettingsProps, AppSettings, AIModel } from '../types';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 import { GmailIntegration } from '../components/GmailIntegration';
+import { AnalyticsSettings } from '../components/AnalyticsSettings';
 import { useTranslation } from '../hooks/useTranslation';
+import { useAnalytics } from '../hooks/useAnalytics';
 import { SUPPORTED_LANGUAGES, type SupportedLanguage } from '../i18n';
 
 interface Message {
@@ -54,6 +57,9 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
 
   // Translation hook
   const { t, tSettings, tCommon, tContacts, setLanguage, currentLanguage, supportedLanguages } = useTranslation();
+  
+  // Analytics hook for page tracking
+  const { trackFeatureUsage } = useAnalytics();
 
   // Load settings on component mount
   useEffect(() => {
@@ -277,6 +283,24 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         >
           <Palette className="h-4 w-4" />
           <span>Appearance</span>
+        </button>
+        <button
+          className={cn(
+            "px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center gap-2",
+            activeTab === 'privacy'
+              ? "bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400"
+              : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-300"
+          )}
+          onClick={() => {
+            setActiveTab('privacy');
+            trackFeatureUsage('settings_tab_viewed', { 
+              tab: 'privacy',
+              action: 'privacy_settings_accessed'
+            });
+          }}
+        >
+          <Shield className="h-4 w-4" />
+          <span>Privacy & Analytics</span>
         </button>
       </nav>
     </div>
@@ -796,6 +820,32 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     </div>
   );
 
+  // Render privacy settings tab
+  const renderPrivacySettings = () => (
+    <div className="space-y-8">
+      <div>
+        <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">Privacy & Analytics</h2>
+        <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+          Control how PersonalFlow collects and uses data to improve your experience while maintaining your privacy.
+        </p>
+        
+        <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+          <AnalyticsSettings 
+            onSettingsChange={(enabled) => {
+              // Track when users change analytics settings
+              trackFeatureUsage('analytics_setting_changed', {
+                enabled,
+                source: 'privacy_settings',
+                timestamp: new Date().toISOString()
+              });
+              console.log('Analytics enabled:', enabled);
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+
   // Render integrations settings tab
   const renderIntegrationsSettings = () => (
     <div className="space-y-8">
@@ -848,6 +898,8 @@ const Settings: React.FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         return renderAppearanceSettings();
       case 'integrations':
         return renderIntegrationsSettings();
+      case 'privacy':
+        return renderPrivacySettings();
       default:
         return renderGeneralSettings();
     }

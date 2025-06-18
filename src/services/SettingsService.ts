@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { logger } from '../utils/logger';
+import { logger, logError } from '../utils/logger';
 import {
   SettingsService as ISettingsService,
   ServiceResult,
@@ -78,6 +78,13 @@ interface SettingsData {
   linkedInSettings: {
     useProxy: boolean;
   };
+  analyticsSettings: {
+    enabled: boolean;
+    posthogApiKey?: string;
+    posthogHost?: string;
+    shareErrorData: boolean;
+    shareUsageData: boolean;
+  };
   [key: string]: any;
 }
 
@@ -109,6 +116,12 @@ class SettingsService implements ISettingsService {
     },
     linkedInSettings: {
       useProxy: false
+    },
+    analyticsSettings: {
+      enabled: false,
+      posthogHost: 'https://app.posthog.com',
+      shareErrorData: false,
+      shareUsageData: false
     }
   };
 
@@ -144,7 +157,7 @@ class SettingsService implements ISettingsService {
       logger.info('Settings service initialized successfully');
       return true;
     } catch (error) {
-      logger.error('Error initializing settings service:', { error });
+      logError('Error initializing settings service:', error);
 
       // Set default settings even on error
       this.settings = this.getDefaultSettings();
@@ -153,9 +166,7 @@ class SettingsService implements ISettingsService {
       try {
         this.saveSettingsToFile();
       } catch (fileError) {
-        logger.error('Could not save default settings to file:', {
-          error: fileError,
-        });
+        logError('Could not save default settings to file:', fileError);
       }
 
       this.initialized = true;
@@ -191,7 +202,7 @@ class SettingsService implements ISettingsService {
       logger.info('Settings table exists or was created');
       return true;
     } catch (error) {
-      logger.error('Error ensuring settings table:', { error });
+      logError('Error ensuring settings table:', error);
       throw error;
     }
   }
@@ -223,7 +234,7 @@ class SettingsService implements ISettingsService {
       logger.info('Attempting to load settings from file');
       this.loadSettingsFromFile();
     } catch (error) {
-      logger.error('Error loading settings:', { error });
+      logError('Error loading settings:', error);
       this.settings = this.getDefaultSettings();
     }
   }
@@ -264,9 +275,7 @@ class SettingsService implements ISettingsService {
                 );
               }
             } catch (decryptError) {
-              logger.error(`Error decrypting setting ${entry.key}:`, {
-                error: decryptError,
-              });
+              logError(`Error decrypting setting ${entry.key}:`, decryptError);
               // Use raw value if decryption fails
             }
           }
@@ -300,7 +309,7 @@ class SettingsService implements ISettingsService {
         throw error;
       }
     } catch (error) {
-      logger.error('Error loading settings from database:', { error });
+      logError('Error loading settings from database:', error);
       return null;
     }
   }
@@ -320,7 +329,7 @@ class SettingsService implements ISettingsService {
         this.saveSettingsToFile();
       }
     } catch (error) {
-      logger.error('Error loading settings from file:', { error });
+      logError('Error loading settings from file:', error);
       this.settings = this.getDefaultSettings();
     }
   }
@@ -366,7 +375,7 @@ class SettingsService implements ISettingsService {
 
       return true;
     } catch (error) {
-      logger.error('Error saving settings to database:', { error });
+      logError('Error saving settings to database:', error);
       throw error;
     }
   }
@@ -403,7 +412,7 @@ class SettingsService implements ISettingsService {
 
       return true;
     } catch (error) {
-      logger.error('Error saving settings to file:', { error });
+      logError('Error saving settings to file:', error);
       throw error;
     }
   }
@@ -465,6 +474,12 @@ class SettingsService implements ISettingsService {
       },
       linkedInSettings: {
         useProxy: false
+      },
+      analyticsSettings: {
+        enabled: false,
+        posthogHost: 'https://app.posthog.com',
+        shareErrorData: false,
+        shareUsageData: false
       }
     };
   }
@@ -483,6 +498,8 @@ class SettingsService implements ISettingsService {
       'syncPassword',
       'emailPassword',
       'databasePassword',
+      'posthogApiKey',
+      'analyticsUserId',
     ];
 
     return sensitiveKeys.includes(key);
@@ -560,7 +577,7 @@ class SettingsService implements ISettingsService {
 
       return false;
     } catch (error) {
-      logger.error(`Error deleting setting ${key}:`, { error });
+      logError(`Error deleting setting ${key}:`, error);
       return false;
     }
   }
@@ -587,7 +604,7 @@ class SettingsService implements ISettingsService {
 
       logger.info('SettingsService shut down successfully');
     } catch (error) {
-      logger.error('Error during SettingsService shutdown:', { error });
+      logError('Error during SettingsService shutdown:', error);
     }
   }
 
@@ -616,9 +633,7 @@ class SettingsService implements ISettingsService {
           await this.saveSettingsToDb();
           logger.info('Settings saved to database');
         } catch (dbError) {
-          logger.error('Error saving settings to database:', {
-            error: dbError,
-          });
+          logError('Error saving settings to database:', dbError);
           // If database save fails, we should not proceed with file save
           throw dbError;
         }
@@ -629,15 +644,13 @@ class SettingsService implements ISettingsService {
         this.saveSettingsToFile();
         logger.info('Settings saved to file');
       } catch (fileError) {
-        logger.error('Error saving settings to file:', {
-          error: fileError,
-        });
+        logError('Error saving settings to file:', fileError);
         // File save error shouldn't fail the operation if DB save succeeded
       }
 
       return { success: true, data: true };
     } catch (error: any) {
-      logger.error('Error saving settings:', { error });
+      logError('Error saving settings:', error);
       return { success: false, error: error.message };
     }
   }

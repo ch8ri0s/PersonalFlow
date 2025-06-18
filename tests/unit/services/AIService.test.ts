@@ -1,4 +1,4 @@
-import { AIService } from '../../../src/main/services/aiService';
+import AIService from '../../../src/services/AIService';
 
 // Mock the transformers service
 const mockTransformersService = {
@@ -15,7 +15,7 @@ const mockFetch = jest.fn();
 global.fetch = mockFetch;
 
 // Mock the logger
-jest.mock('../../../src/main/utils/logger', () => ({
+jest.mock('../../../src/utils/logger', () => ({
   logger: {
     info: jest.fn(),
     error: jest.fn(),

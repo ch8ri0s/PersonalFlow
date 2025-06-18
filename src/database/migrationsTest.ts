@@ -55,7 +55,7 @@ async function testMigrations() {
     const tables = db
       .prepare(`SELECT name FROM sqlite_master WHERE type='table'`)
       .all();
-    const tableNames = tables.map((t) => t.name);
+    const tableNames = tables.map((t: any) => (t as any).name);
     console.log('\nTables in database:', tableNames);
 
     const hasRemindersTable = tableNames.includes('reminders');
@@ -65,7 +65,7 @@ async function testMigrations() {
       // Check the structure of the reminders table
       const tableInfo = db.prepare(`PRAGMA table_info(reminders)`).all();
       console.log('\nReminders table structure:');
-      tableInfo.forEach((column) => {
+      tableInfo.forEach((column: any) => {
         console.log(
           `- ${column.name}: ${column.type} ${
             column.notnull ? '(NOT NULL)' : ''
@@ -91,9 +91,9 @@ async function testMigrations() {
       );
 
       // Verify insertion
-      const reminderCount = db
+      const reminderCount = (db
         .prepare(`SELECT COUNT(*) as count FROM reminders`)
-        .get().count;
+        .get() as any).count;
       console.log(
         `\nInserted test reminder. Total reminders: ${reminderCount}`
       );
@@ -107,7 +107,7 @@ async function testMigrations() {
       const tablesAfterRollback = db
         .prepare(`SELECT name FROM sqlite_master WHERE type='table'`)
         .all();
-      const tableNamesAfterRollback = tablesAfterRollback.map((t) => t.name);
+      const tableNamesAfterRollback = tablesAfterRollback.map((t: any) => (t as any).name);
       console.log('\nTables after rollback:', tableNamesAfterRollback);
       console.log(
         `Reminders table exists after rollback: ${tableNamesAfterRollback.includes(

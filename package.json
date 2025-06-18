@@ -145,6 +145,7 @@
     "lucide-react": "^0.507.0",
     "node-fetch": "^2.6.7",
     "onnxruntime-node": "^1.22.0",
+    "posthog-node": "^5.1.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hot-toast": "^2.5.2",

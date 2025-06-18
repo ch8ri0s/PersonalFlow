@@ -5,7 +5,7 @@
  */
 
 import { ipcMain, IpcMainInvokeEvent } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 
 /**
@@ -62,7 +62,7 @@ async function handleCreateEntity(event: IpcMainInvokeEvent, entity: any) {
     const result = await services.knowledgeGraphService.createEntity(entity);
     return result;
   } catch (error) {
-    logger.error('Failed to create entity:', error);
+    logError('Failed to create entity:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -80,7 +80,7 @@ async function handleGetEntity(event: IpcMainInvokeEvent, id: string) {
     const result = await services.knowledgeGraphService.getEntity(id);
     return result;
   } catch (error) {
-    logger.error('Failed to get entity:', error);
+    logError('Failed to get entity:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -98,7 +98,7 @@ async function handleUpdateEntity(event: IpcMainInvokeEvent, id: string, updates
     const result = await services.knowledgeGraphService.updateEntity(id, updates);
     return result;
   } catch (error) {
-    logger.error('Failed to update entity:', error);
+    logError('Failed to update entity:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -116,7 +116,7 @@ async function handleDeleteEntity(event: IpcMainInvokeEvent, id: string) {
     const result = await services.knowledgeGraphService.deleteEntity(id);
     return result;
   } catch (error) {
-    logger.error('Failed to delete entity:', error);
+    logError('Failed to delete entity:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -134,7 +134,7 @@ async function handleSearchEntities(event: IpcMainInvokeEvent, query: any) {
     const result = await services.knowledgeGraphService.searchEntities(query);
     return result;
   } catch (error) {
-    logger.error('Failed to search entities:', error);
+    logError('Failed to search entities:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -153,7 +153,7 @@ async function handleAddObservation(event: IpcMainInvokeEvent, observation: any)
     const result = await services.knowledgeGraphService.addObservation(observation);
     return result;
   } catch (error) {
-    logger.error('Failed to add observation:', error);
+    logError('Failed to add observation:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -171,7 +171,7 @@ async function handleGetObservations(event: IpcMainInvokeEvent, query: any) {
     const result = await services.knowledgeGraphService.getObservations(query);
     return result;
   } catch (error) {
-    logger.error('Failed to get observations:', error);
+    logError('Failed to get observations:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -189,7 +189,7 @@ async function handleUpdateObservation(event: IpcMainInvokeEvent, id: string, up
     const result = await services.knowledgeGraphService.updateObservation(id, updates);
     return result;
   } catch (error) {
-    logger.error('Failed to update observation:', error);
+    logError('Failed to update observation:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -207,7 +207,7 @@ async function handleDeleteObservation(event: IpcMainInvokeEvent, id: string) {
     const result = await services.knowledgeGraphService.deleteObservation(id);
     return result;
   } catch (error) {
-    logger.error('Failed to delete observation:', error);
+    logError('Failed to delete observation:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -226,7 +226,7 @@ async function handleCreateRelation(event: IpcMainInvokeEvent, relation: any) {
     const result = await services.knowledgeGraphService.createRelation(relation);
     return result;
   } catch (error) {
-    logger.error('Failed to create relation:', error);
+    logError('Failed to create relation:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -244,7 +244,7 @@ async function handleGetRelations(event: IpcMainInvokeEvent, query: any) {
     const result = await services.knowledgeGraphService.getRelations(query);
     return result;
   } catch (error) {
-    logger.error('Failed to get relations:', error);
+    logError('Failed to get relations:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -262,7 +262,7 @@ async function handleUpdateRelation(event: IpcMainInvokeEvent, id: string, updat
     const result = await services.knowledgeGraphService.updateRelation(id, updates);
     return result;
   } catch (error) {
-    logger.error('Failed to update relation:', error);
+    logError('Failed to update relation:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -280,7 +280,7 @@ async function handleDeleteRelation(event: IpcMainInvokeEvent, id: string) {
     const result = await services.knowledgeGraphService.deleteRelation(id);
     return result;
   } catch (error) {
-    logger.error('Failed to delete relation:', error);
+    logError('Failed to delete relation:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -299,7 +299,7 @@ async function handleGetEntityNetwork(event: IpcMainInvokeEvent, entityId: strin
     const result = await services.knowledgeGraphService.getEntityNetwork(entityId, degrees);
     return result;
   } catch (error) {
-    logger.error('Failed to get entity network:', error);
+    logError('Failed to get entity network:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -317,7 +317,7 @@ async function handleFindRelationshipPath(event: IpcMainInvokeEvent, fromId: str
     const result = await services.knowledgeGraphService.findRelationshipPath(fromId, toId, maxDegrees);
     return result;
   } catch (error) {
-    logger.error('Failed to find relationship path:', error);
+    logError('Failed to find relationship path:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -336,7 +336,7 @@ async function handleLinkContactToEntity(event: IpcMainInvokeEvent, contactId: s
     const result = await services.knowledgeGraphService.linkContactToEntity(contactId, entityId, isPrimary);
     return result;
   } catch (error) {
-    logger.error('Failed to link contact to entity:', error);
+    logError('Failed to link contact to entity:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -354,7 +354,7 @@ async function handleLinkCompanyToEntity(event: IpcMainInvokeEvent, companyId: s
     const result = await services.knowledgeGraphService.linkCompanyToEntity(companyId, entityId, isPrimary);
     return result;
   } catch (error) {
-    logger.error('Failed to link company to entity:', error);
+    logError('Failed to link company to entity:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -372,7 +372,7 @@ async function handleGetEntityByContactId(event: IpcMainInvokeEvent, contactId: 
     const result = await services.knowledgeGraphService.getEntityByContactId(contactId);
     return result;
   } catch (error) {
-    logger.error('Failed to get entity by contact ID:', error);
+    logError('Failed to get entity by contact ID:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -390,7 +390,7 @@ async function handleGetEntityByCompanyId(event: IpcMainInvokeEvent, companyId: 
     const result = await services.knowledgeGraphService.getEntityByCompanyId(companyId);
     return result;
   } catch (error) {
-    logger.error('Failed to get entity by company ID:', error);
+    logError('Failed to get entity by company ID:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -409,7 +409,7 @@ async function handleGetEntityStats(event: IpcMainInvokeEvent) {
     const result = await services.knowledgeGraphService.getEntityStats();
     return result;
   } catch (error) {
-    logger.error('Failed to get entity stats:', error);
+    logError('Failed to get entity stats:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -427,7 +427,7 @@ async function handleGetObservationSummary(event: IpcMainInvokeEvent, entityId: 
     const result = await services.knowledgeGraphService.getObservationSummary(entityId);
     return result;
   } catch (error) {
-    logger.error('Failed to get observation summary:', error);
+    logError('Failed to get observation summary:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'
@@ -446,7 +446,7 @@ async function handleCreatePersonFromContact(event: IpcMainInvokeEvent, contact:
     const result = await services.knowledgeGraphService.createPersonFromContact(contact);
     return result;
   } catch (error) {
-    logger.error('Failed to create person from contact:', error);
+    logError('Failed to create person from contact:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error'

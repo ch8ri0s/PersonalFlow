@@ -154,6 +154,46 @@ class AppLogger implements Logger {
     }
 
     this.writeToFile(fileMessage);
+
+    // Track error in analytics if available (async, don't block logging)
+    this.trackErrorAnalytics(message, data).catch((analyticsError) => {
+      // Silently ignore analytics errors to avoid infinite loops
+      console.debug('Analytics error tracking failed:', analyticsError.message);
+    });
+  }
+
+  /**
+   * Track error in analytics service asynchronously
+   */
+  private async trackErrorAnalytics(
+    message: string | Error, 
+    data: Record<string, any> = {}
+  ): Promise<void> {
+    try {
+      // Only track in main process (not renderer)
+      if (typeof window !== 'undefined') {
+        return;
+      }
+
+      // Dynamically import to avoid circular dependencies
+      const { getServices } = await import('../electron/serviceManager');
+      const services = getServices();
+      
+      if (!services.analyticsService) {
+        return;
+      }
+
+      const error = message instanceof Error ? message : new Error(message);
+      
+      await services.analyticsService.trackError({
+        error,
+        context: data,
+        service: data.service || 'unknown',
+        action: data.action || 'unknown'
+      });
+    } catch (trackingError) {
+      // Silently ignore - analytics should never break logging
+    }
   }
 
   debug(message: string, data: Record<string, any> = {}): void {
@@ -255,3 +295,30 @@ class AppLogger implements Logger {
 
 // Export singleton instance
 export const logger = new AppLogger();
+
+/**
+ * Utility functions for safe error logging
+ */
+export const logError = (message: string, error: unknown, context?: Record<string, any>): void => {
+  const errorDetails = error instanceof Error 
+    ? { error: error.message, stack: error.stack }
+    : { error: String(error) };
+  
+  logger.error(message, { ...errorDetails, ...context });
+};
+
+export const logWarning = (message: string, error: unknown, context?: Record<string, any>): void => {
+  const errorDetails = error instanceof Error 
+    ? { error: error.message, stack: error.stack }
+    : { error: String(error) };
+  
+  logger.warn(message, { ...errorDetails, ...context });
+};
+
+export const logDebug = (message: string, error: unknown, context?: Record<string, any>): void => {
+  const errorDetails = error instanceof Error 
+    ? { error: error.message, stack: error.stack }
+    : { error: String(error) };
+  
+  logger.debug(message, { ...errorDetails, ...context });
+};

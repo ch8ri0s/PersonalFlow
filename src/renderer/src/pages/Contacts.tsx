@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger
 } from '../components/ui/DropdownMenu';
 import { useTranslation } from '../hooks/useTranslation';
+import { useAnalytics } from '../hooks/useAnalytics';
 import '../styles/Contacts.css';
 
 interface ContactsApiResponse {
@@ -34,6 +35,7 @@ const Contacts: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { tContacts, tCommon } = useTranslation();
+  const { trackFeatureUsage, trackClick } = useAnalytics();
 
   useEffect(() => {
     loadContacts();
@@ -43,6 +45,12 @@ const Contacts: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
+      // Track page view and contacts loading
+      await trackFeatureUsage('contacts_viewed', { 
+        action: 'load_contacts',
+        timestamp: new Date().toISOString()
+      });
+      
       const result = await window.api.getContacts();
       window.api.log('info', 'Contacts API response received');
       
@@ -66,12 +74,23 @@ const Contacts: React.FC = () => {
   };
 
   const handleCreateContact = () => {
+    trackClick('create_contact_button', { 
+      source: 'contacts_page',
+      action: 'navigate_to_new_contact'
+    });
     navigate('/contacts/new');
   };
 
   const handleUpdateContact = async (contactId: string, data: Partial<Contact>): Promise<ContactUpdateResponse> => {
     try {
       window.api.log('debug', `Contacts: Updating contact ${contactId}`, { source: 'renderer' });
+      
+      // Track contact update
+      await trackFeatureUsage('contact_updated', {
+        source: 'contacts_table',
+        contact_id: contactId,
+        fields_updated: Object.keys(data)
+      });
       
       const response = await window.api.updateContact(contactId, data);
       if (!response || !response.success) {
@@ -98,6 +117,14 @@ const Contacts: React.FC = () => {
   const handleAddContact = async (form: any) => {
     setSubmitting(true);
     try {
+      // Track contact creation attempt
+      await trackFeatureUsage('contact_created', {
+        source: 'add_contact_modal',
+        has_email: !!(form.emails && form.emails[0]),
+        has_company: !!form.company,
+        has_phone: !!(form.phones && form.phones[0])
+      });
+      
       window.api.log('info', 'Creating new contact with data: ' + JSON.stringify({
         first_name: form.first_name,
         last_name: form.last_name,

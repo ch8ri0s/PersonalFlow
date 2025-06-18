@@ -1,5 +1,5 @@
 import Stripe from 'stripe';
-import { logger } from '../utils/logger';
+import { logger, logError } from '../utils/logger';
 import path from 'path';
 import fs from 'fs';
 import { app, shell } from 'electron';
@@ -75,7 +75,7 @@ export default class PaymentService implements PaymentServiceType {
       this._initialized = true;
       logger.info('Payment service initialized successfully');
     } catch (error) {
-      logger.error('Failed to initialize payment service:', error);
+      logError('Failed to initialize payment service:', error);
       throw error;
     }
   }
@@ -139,7 +139,7 @@ export default class PaymentService implements PaymentServiceType {
             };
           }
         } catch (stripeError) {
-          logger.error('Error fetching subscription from Stripe:', stripeError);
+          logError('Error fetching subscription from Stripe:', stripeError);
         }
       }
 
@@ -153,7 +153,7 @@ export default class PaymentService implements PaymentServiceType {
           : 'Running in offline mode',
       };
     } catch (error) {
-      logger.error('Error getting subscription status:', error);
+      logError('Error getting subscription status:', error);
       return {
         active: false,
         plan: 'free',
@@ -196,7 +196,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return session.url || '';
     } catch (error) {
-      logger.error('Error creating checkout session:', error);
+      logError('Error creating checkout session:', error);
       throw error;
     }
   }
@@ -229,7 +229,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return session.url;
     } catch (error) {
-      logger.error('Error opening customer portal:', error);
+      logError('Error opening customer portal:', error);
       throw error;
     }
   }
@@ -283,7 +283,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return subscriptionData;
     } catch (error) {
-      logger.error('Error handling subscription success:', error);
+      logError('Error handling subscription success:', error);
       throw error;
     }
   }
@@ -321,7 +321,7 @@ export default class PaymentService implements PaymentServiceType {
         return freeFeatures.includes(featureName);
       }
     } catch (error) {
-      logger.error('Error checking feature availability:', error);
+      logError('Error checking feature availability:', error);
       // Default to basic features on error
       return ['basic_contacts', 'local_storage', 'basic_reminders'].includes(
         featureName
@@ -392,7 +392,7 @@ export default class PaymentService implements PaymentServiceType {
         };
       });
     } catch (error) {
-      logger.error('Error getting subscription plans:', error);
+      logError('Error getting subscription plans:', error);
       // Return basic plan info on error
       return [
         {
@@ -455,7 +455,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return { active: false };
     } catch (error) {
-      logger.error('Error loading subscription data:', error);
+      logError('Error loading subscription data:', error);
       return { active: false };
     }
   }
@@ -472,7 +472,7 @@ export default class PaymentService implements PaymentServiceType {
         'utf8'
       );
     } catch (error) {
-      logger.error('Error saving subscription data:', error);
+      logError('Error saving subscription data:', error);
       throw error;
     }
   }
@@ -498,7 +498,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return subscription;
     } catch (error) {
-      logger.error('Error creating subscription:', error);
+      logError('Error creating subscription:', error);
       throw error;
     }
   }
@@ -526,7 +526,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return subscription;
     } catch (error) {
-      logger.error('Error canceling subscription:', error);
+      logError('Error canceling subscription:', error);
       throw error;
     }
   }
@@ -550,7 +550,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return customer;
     } catch (error) {
-      logger.error('Error creating customer:', error);
+      logError('Error creating customer:', error);
       throw error;
     }
   }
@@ -584,7 +584,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return customer;
     } catch (error) {
-      logger.error('Error updating payment method:', error);
+      logError('Error updating payment method:', error);
       throw error;
     }
   }
@@ -607,7 +607,7 @@ export default class PaymentService implements PaymentServiceType {
 
       return invoices.data;
     } catch (error) {
-      logger.error('Error listing invoices:', error);
+      logError('Error listing invoices:', error);
       throw error;
     }
   }
@@ -634,7 +634,7 @@ export default class PaymentService implements PaymentServiceType {
 
       logger.info('Payment service shut down', {});
     } catch (error) {
-      logger.error('Error shutting down payment service', { error: error instanceof Error ? error.message : String(error) });
+      logError('Error shutting down payment service', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }

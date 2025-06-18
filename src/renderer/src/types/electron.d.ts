@@ -279,6 +279,24 @@ interface InvokeAPI {
   invoke: (channel: string, ...args: any[]) => Promise<any>;
 }
 
+// Add Analytics API interface
+interface AnalyticsAPI {
+  analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
+  analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
+  analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsTrackError: (errorData: {
+    error: { name: string; message: string; stack?: string };
+    context?: Record<string, any>;
+    userId?: string;
+    service?: string;
+    action?: string;
+  }) => Promise<void>;
+  analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
+  analyticsFlush: () => Promise<void>;
+}
+
 interface ElectronAPI extends ContactAPI,
   NotesAPI,
   RemindersAPI,
@@ -294,7 +312,8 @@ interface ElectronAPI extends ContactAPI,
   LogAPI,
   KeychainAPI,
   LinkedInAPI,
-  InvokeAPI {}
+  InvokeAPI,
+  AnalyticsAPI {}
 
 declare global {
   interface Window {
@@ -331,6 +350,22 @@ declare global {
       'linkedin:scrape-profile': (query: string, options?: { debugMode?: boolean; visible?: boolean }) => Promise<{ success: boolean; data?: any; error?: string }>;
       'linkedin:check2FAStatus': () => Promise<{ success: boolean; active2FA: boolean; challenge: any; message: string; browserWindowOpen: boolean; supportedMethods: string[] }>;
       'linkedin:manual-login': () => Promise<{ success: boolean; message?: string }>;
+      
+      // Analytics methods
+      analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
+      analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
+      analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
+      analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
+      analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
+      analyticsTrackError: (errorData: {
+        error: { name: string; message: string; stack?: string };
+        context?: Record<string, any>;
+        userId?: string;
+        service?: string;
+        action?: string;
+      }) => Promise<void>;
+      analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
+      analyticsFlush: () => Promise<void>;
     }
   }
 }

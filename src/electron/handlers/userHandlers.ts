@@ -3,7 +3,7 @@
  * Handles all IPC requests related to user profiles and onboarding
  */
 import { IpcMain } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import { UserService } from '../../types/services';
 import { User } from '../../types/database';
 import { Services } from '../../types/serviceManager';
@@ -16,6 +16,7 @@ interface UserResponse<T = User> {
 
 interface OnboardingStatus {
   completed: boolean;
+  step: number;
   currentStep: string;
   steps: {
     [key: string]: {
@@ -27,11 +28,8 @@ interface OnboardingStatus {
 
 // Extend UserService interface with methods used in handlers
 interface ExtendedUserService extends UserService {
-  getOnboardingStatus(): Promise<OnboardingStatus>;
-  updateOnboardingStatus(
-    step: string,
-    completed: boolean
-  ): Promise<OnboardingStatus>;
+  getOnboardingStatus(): Promise<{ completed: boolean; step: number }>;
+  updateOnboardingStatus(step: number, completed: boolean): Promise<User>;
   updateProfile(profileData: Partial<User>): Promise<User>;
   setProfilePicture(imagePath: string): Promise<{ path: string }>;
 }
@@ -62,7 +60,7 @@ export function registerUserHandlers(
       const user = await userService.getCurrentUser();
       return { success: true, data: user } as UserResponse;
     } catch (error) {
-      logger.error('Error getting current user:', error);
+      logError('Error getting current user:', error);
       return {
         success: false,
         message: error instanceof Error ? error.message : String(error),
@@ -78,7 +76,7 @@ export function registerUserHandlers(
         const user = await userService.updateProfile(profileData);
         return { success: true, data: user } as UserResponse;
       } catch (error) {
-        logger.error('Error updating user profile:', error);
+        logError('Error updating user profile:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
@@ -93,7 +91,7 @@ export function registerUserHandlers(
       const status = await userService.getOnboardingStatus();
       return { success: true, data: status } as UserResponse<OnboardingStatus>;
     } catch (error) {
-      logger.error('Error getting onboarding status:', error);
+      logError('Error getting onboarding status:', error);
       return {
         success: false,
         message: error instanceof Error ? error.message : String(error),
@@ -104,7 +102,7 @@ export function registerUserHandlers(
 
   ipcMain.handle(
     'update-onboarding-status',
-    async (_event, step: string, completed: boolean) => {
+    async (_event, step: number, completed: boolean) => {
       try {
         const status = await userService.updateOnboardingStatus(
           step,
@@ -113,13 +111,13 @@ export function registerUserHandlers(
         return {
           success: true,
           data: status,
-        } as UserResponse<OnboardingStatus>;
+        } as UserResponse<User>;
       } catch (error) {
-        logger.error('Error updating onboarding status:', error);
+        logError('Error updating onboarding status:', error);
         return {
           success: false,
           message: error instanceof Error ? error.message : String(error),
-        } as UserResponse<OnboardingStatus>;
+        } as UserResponse<User>;
       }
     }
   );
@@ -130,7 +128,7 @@ export function registerUserHandlers(
       const result = await userService.setProfilePicture(imagePath);
       return { success: true, data: result } as UserResponse<{ path: string }>;
     } catch (error) {
-      logger.error('Error setting profile picture:', error);
+      logError('Error setting profile picture:', error);
       return {
         success: false,
         message: error instanceof Error ? error.message : String(error),

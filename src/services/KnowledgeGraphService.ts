@@ -96,7 +96,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       this.#initialized = true;
       logger.info('KnowledgeGraphService initialized successfully');
     } catch (error) {
-      logger.error('Failed to initialize KnowledgeGraphService:', error);
+      logger.error('Failed to initialize KnowledgeGraphService:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       throw error;
     }
   }
@@ -127,10 +127,10 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         id,
         name: entity.name,
         type: entity.type,
-        subtype: entity.subtype || null,
+        subtype: entity.subtype || undefined,
         metadata: entity.metadata || {},
         confidence_score: entity.confidence_score || 1.0,
-        source: entity.source || 'manual',
+        source: 'manual',
         created_at: now,
         updated_at: now
       };
@@ -158,7 +158,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: entityData };
 
     } catch (error) {
-      logger.error('Failed to create entity:', error);
+      logger.error('Failed to create entity:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error creating entity' 
@@ -173,7 +173,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     this.#ensureInitialized();
     
     try {
-      const entity = await this.#db.dbGet<Entity>(`
+      const entity = await this.#db.dbGet(`
         SELECT * FROM entities WHERE id = ?
       `, [id]);
 
@@ -194,7 +194,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: entity };
 
     } catch (error) {
-      logger.error(`Failed to get entity ${id}:`, error);
+      logger.error(`Failed to get entity ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error getting entity' 
@@ -247,7 +247,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       updateValues.push(new Date().toISOString());
       updateValues.push(id);
 
-      await this.#db.dbRun(`
+      const result = await this.#db.dbRun(`
         UPDATE entities SET ${updateFields.join(', ')} WHERE id = ?
       `, updateValues);
 
@@ -255,7 +255,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return await this.getEntity(id);
 
     } catch (error) {
-      logger.error(`Failed to update entity ${id}:`, error);
+      logger.error(`Failed to update entity ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error updating entity' 
@@ -286,7 +286,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: true };
 
     } catch (error) {
-      logger.error(`Failed to delete entity ${id}:`, error);
+      logger.error(`Failed to delete entity ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error deleting entity' 
@@ -356,7 +356,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         }
       }
 
-      const entities = await this.#db.dbAll<Entity>(sql, params);
+      const entities = await this.#db.dbAll(sql, params);
       
       // Parse metadata for each entity
       entities.forEach(entity => {
@@ -368,7 +368,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: entities };
 
     } catch (error) {
-      logger.error('Failed to search entities:', error);
+      logger.error('Failed to search entities:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error searching entities' 
@@ -401,13 +401,13 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         entity_id: observation.entity_id,
         content: observation.content,
         observation_type: observation.observation_type,
-        category: observation.category || null,
+        category: observation.category || undefined,
         value_type: observation.value_type || 'text',
         structured_value: observation.structured_value || null,
         confidence_score: observation.confidence_score || 1.0,
-        source: observation.source || 'manual',
-        source_reference: observation.source_reference || null,
-        tags: observation.tags || null,
+        source: 'manual',
+        source_reference: observation.source_reference || undefined,
+        tags: observation.tags || undefined,
         validated_by_user: false,
         created_at: now,
         updated_at: now
@@ -443,7 +443,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: observationData };
 
     } catch (error) {
-      logger.error('Failed to add observation:', error);
+      logger.error('Failed to add observation:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error adding observation' 
@@ -512,7 +512,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         }
       }
 
-      const observations = await this.#db.dbAll<Observation>(sql, params);
+      const observations = await this.#db.dbAll(sql, params);
       
       // Parse structured values
       observations.forEach(obs => {
@@ -524,7 +524,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: observations };
 
     } catch (error) {
-      logger.error('Failed to get observations:', error);
+      logger.error('Failed to get observations:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error getting observations' 
@@ -572,7 +572,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       updateValues.push(id);
 
       const result = await this.#db.dbRun(`
-        UPDATE observations SET ${updateFields.join(', ')} WHERE id = ?
+        UPDATE observations SET ${updateFields.join(', ')} WHERE id = ? RETURNING *
       `, updateValues);
 
       if (result.changes === 0) {
@@ -580,14 +580,14 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       }
 
       // Return updated observation
-      const updated = await this.#db.dbGet<Observation>(`
+      const updated = await this.#db.dbGet(`
         SELECT * FROM observations WHERE id = ?
       `, [id]);
 
       return { success: true, data: updated! };
 
     } catch (error) {
-      logger.error(`Failed to update observation ${id}:`, error);
+      logger.error(`Failed to update observation ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error updating observation' 
@@ -614,7 +614,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: true };
 
     } catch (error) {
-      logger.error(`Failed to delete observation ${id}:`, error);
+      logger.error(`Failed to delete observation ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error deleting observation' 
@@ -649,18 +649,18 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         from_entity_id: relation.from_entity_id,
         to_entity_id: relation.to_entity_id,
         relation_type: relation.relation_type,
-        relation_subtype: relation.relation_subtype || null,
+        relation_subtype: relation.relation_subtype || undefined,
         strength: relation.strength || 1.0,
         confidence_score: relation.confidence_score || 1.0,
         is_bidirectional: relation.is_bidirectional || false,
-        start_date: relation.start_date || null,
-        end_date: relation.end_date || null,
+        start_date: relation.start_date || undefined,
+        end_date: relation.end_date || undefined,
         metadata: relation.metadata || {},
-        source: relation.source || 'manual',
-        source_reference: relation.source_reference || null,
+        source: 'manual',
+        source_reference: relation.source_reference || undefined,
         interaction_count: 0,
-        last_interaction_date: null,
-        tags: relation.tags || null,
+        last_interaction_date: undefined,
+        tags: relation.tags || undefined,
         validated_by_user: false,
         created_at: now,
         updated_at: now
@@ -702,7 +702,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: relationData };
 
     } catch (error) {
-      logger.error('Failed to create relation:', error);
+      logger.error('Failed to create relation:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error creating relation' 
@@ -788,7 +788,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         }
       }
 
-      const relations = await this.#db.dbAll<EntityRelation>(sql, params);
+      const relations = await this.#db.dbAll(sql, params);
       
       // Parse metadata
       relations.forEach(relation => {
@@ -800,7 +800,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: relations };
 
     } catch (error) {
-      logger.error('Failed to get relations:', error);
+      logger.error('Failed to get relations:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error getting relations' 
@@ -848,21 +848,21 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       updateValues.push(id);
 
       const result = await this.#db.dbRun(`
-        UPDATE entity_relations SET ${updateFields.join(', ')} WHERE id = ?
+        UPDATE entity_relations SET ${updateFields.join(', ')} WHERE id = ? RETURNING *
       `, updateValues);
 
       if (result.changes === 0) {
         return { success: false, error: 'Relation not found' };
       }
 
-      const updated = await this.#db.dbGet<EntityRelation>(`
+      const updated = await this.#db.dbGet(`
         SELECT * FROM entity_relations WHERE id = ?
       `, [id]);
 
       return { success: true, data: updated! };
 
     } catch (error) {
-      logger.error(`Failed to update relation ${id}:`, error);
+      logger.error(`Failed to update relation ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error updating relation' 
@@ -887,7 +887,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: true };
 
     } catch (error) {
-      logger.error(`Failed to delete relation ${id}:`, error);
+      logger.error(`Failed to delete relation ${id}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error deleting relation' 
@@ -963,7 +963,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: network };
 
     } catch (error) {
-      logger.error(`Failed to get entity network for ${entityId}:`, error);
+      logger.error(`Failed to get entity network for ${entityId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error getting entity network' 
@@ -1052,7 +1052,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: paths };
 
     } catch (error) {
-      logger.error(`Failed to find relationship path from ${fromId} to ${toId}:`, error);
+      logger.error(`Failed to find relationship path from ${fromId} to ${toId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error finding relationship path' 
@@ -1098,7 +1098,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: linkData };
 
     } catch (error) {
-      logger.error(`Failed to link contact ${contactId} to entity ${entityId}:`, error);
+      logger.error(`Failed to link contact ${contactId} to entity ${entityId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error linking contact to entity' 
@@ -1139,7 +1139,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: linkData };
 
     } catch (error) {
-      logger.error(`Failed to link company ${companyId} to entity ${entityId}:`, error);
+      logger.error(`Failed to link company ${companyId} to entity ${entityId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error linking company to entity' 
@@ -1159,44 +1159,36 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     
     try {
       // Get entity counts by type
-      const entityCounts = await this.#db.dbAll<{type: string, count: number}>(`
-        SELECT type, COUNT(*) as count FROM entities GROUP BY type ORDER BY count DESC
+      const entityCounts = await this.#db.dbAll(`
+        SELECT type, COUNT(*) as count FROM entities GROUP BY type
       `);
 
       // Get observation counts by type
-      const observationCounts = await this.#db.dbAll<{observation_type: string, count: number}>(`
-        SELECT observation_type, COUNT(*) as count FROM observations GROUP BY observation_type ORDER BY count DESC
+      const observationCounts = await this.#db.dbAll(`
+        SELECT observation_type, COUNT(*) as count FROM observations GROUP BY observation_type
       `);
 
       // Get relation counts by type
-      const relationCounts = await this.#db.dbAll<{relation_type: string, count: number}>(`
-        SELECT relation_type, COUNT(*) as count FROM entity_relations GROUP BY relation_type ORDER BY count DESC
+      const relationCounts = await this.#db.dbAll(`
+        SELECT relation_type, COUNT(*) as count FROM entity_relations GROUP BY relation_type
       `);
 
       // Get total counts
-      const totalStats = await this.#db.dbGet<{
-        total_entities: number,
-        total_observations: number,
-        total_relations: number,
-        avg_confidence: number
-      }>(`
+      const totalStats = await this.#db.dbGet(`
         SELECT 
-          (SELECT COUNT(*) FROM entities) as total_entities,
-          (SELECT COUNT(*) FROM observations) as total_observations,
-          (SELECT COUNT(*) FROM entity_relations) as total_relations,
-          (SELECT AVG(confidence_score) FROM entities) as avg_confidence
+          COUNT(DISTINCT id) as total_entities,
+          COUNT(DISTINCT id) FILTER (WHERE type = 'person') as total_persons,
+          COUNT(DISTINCT id) FILTER (WHERE type = 'company') as total_companies,
+          AVG(confidence_score) as avg_confidence
+        FROM entities
       `);
 
       // Get top connected entities
-      const topConnected = await this.#db.dbAll<{entity: Entity, connection_count: number}>(`
-        SELECT 
-          e.*,
-          (
-            SELECT COUNT(*) 
-            FROM entity_relations r 
-            WHERE r.from_entity_id = e.id OR r.to_entity_id = e.id
-          ) as connection_count
+      const topConnected = await this.#db.dbAll(`
+        SELECT e.*, COUNT(r.id) as connection_count
         FROM entities e
+        LEFT JOIN entity_relations r ON (e.id = r.from_entity_id OR e.id = r.to_entity_id)
+        GROUP BY e.id
         ORDER BY connection_count DESC
         LIMIT 10
       `);
@@ -1215,7 +1207,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: stats };
 
     } catch (error) {
-      logger.error('Failed to get entity stats:', error);
+      logger.error('Failed to get entity stats:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error getting entity stats' 
@@ -1257,7 +1249,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return { success: true, data: summary };
 
     } catch (error) {
-      logger.error(`Failed to get observation summary for ${entityId}:`, error);
+      logger.error(`Failed to get observation summary for ${entityId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error getting observation summary' 
@@ -1312,7 +1304,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       const result = await this.getObservations({ entity_id: entityId });
       return result.success && result.data ? result.data : [];
     } catch (error) {
-      logger.error(`Failed to load observations for entity ${entityId}:`, error);
+      logger.error(`Failed to load observations for entity ${entityId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return [];
     }
   }
@@ -1329,7 +1321,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       const result = await this.getRelations(query);
       return result.success && result.data ? result.data : [];
     } catch (error) {
-      logger.error(`Failed to load ${direction} relations for entity ${entityId}:`, error);
+      logger.error(`Failed to load ${direction} relations for entity ${entityId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return [];
     }
   }
@@ -1348,7 +1340,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         ) AS TEXT), datetime('now'))
       `, [key, increment, key]);
     } catch (error) {
-      logger.error(`Failed to update metadata counter ${key}:`, error);
+      logger.error(`Failed to update metadata counter ${key}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
     }
   }
 
@@ -1398,7 +1390,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
             content: obsData.content,
             observation_type: obsData.observation_type,
             category: obsData.category,
-            source: 'import'
+            source: 'manual'
           });
           
           if (obsResult.success && obsResult.data) {
@@ -1419,7 +1411,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       };
 
     } catch (error) {
-      logger.error('Failed to create person from contact:', error);
+      logger.error('Failed to create person from contact:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error creating person from contact' 
@@ -1432,7 +1424,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
    */
   async getEntityByContactId(contactId: string): Promise<ServiceResult<Entity>> {
     try {
-      const link = await this.#db.dbGet<{entity_id: string}>(`
+      const link = await this.#db.dbGet(`
         SELECT entity_id FROM contact_entities WHERE contact_id = ? AND is_primary = 1
       `, [contactId]);
 
@@ -1443,10 +1435,10 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return await this.getEntity(link.entity_id);
 
     } catch (error) {
-      logger.error(`Failed to get entity for contact ${contactId}:`, error);
+      logger.error(`Failed to get entity for contact ${contactId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error getting entity by contact ID' 
+        error: error instanceof Error ? error.message : 'Unknown error getting entity for contact' 
       };
     }
   }
@@ -1456,7 +1448,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
    */
   async getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity>> {
     try {
-      const link = await this.#db.dbGet<{entity_id: string}>(`
+      const link = await this.#db.dbGet(`
         SELECT entity_id FROM company_entities WHERE company_id = ? AND is_primary = 1
       `, [companyId]);
 
@@ -1467,10 +1459,10 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       return await this.getEntity(link.entity_id);
 
     } catch (error) {
-      logger.error(`Failed to get entity for company ${companyId}:`, error);
+      logger.error(`Failed to get entity for company ${companyId}:`, error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
       return { 
         success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error getting entity by company ID' 
+        error: error instanceof Error ? error.message : 'Unknown error getting entity for company' 
       };
     }
   }
@@ -1573,7 +1565,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         email: contact.email,
         phone: contact.phone
       },
-      source: 'contact_sync'
+      source: 'import'
     };
 
     return await this.createEntity(entityData);
@@ -1616,7 +1608,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
    * Find entities by type (wrapper around searchEntities)
    */
   async findEntitiesByType(type: string): Promise<Entity[]> {
-    const result = await this.searchEntities({ type });
+    const result = await this.searchEntities({ type: type as Entity['type'] });
     return result.success ? result.data! : [];
   }
 

@@ -3,7 +3,7 @@
  * Handles all IPC requests related to frontend log forwarding and storage
  */
 import { IpcMain } from 'electron';
-import { logger } from '../../utils/logger';
+import { logger, logError } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import fs from 'fs';
 import path from 'path';
@@ -84,7 +84,7 @@ export function registerLoggerHandlers(
         message: `Processed ${logs.length} frontend logs`,
       };
     } catch (error) {
-      logger.error('Error processing frontend logs:', error);
+      logError('Error processing frontend logs:', error);
       return {
         success: false,
         message: error instanceof Error ? error.message : String(error),
@@ -107,7 +107,7 @@ async function ensureLogDirectories(logDir: string): Promise<void> {
       logger.info(`Created frontend logs directory: ${logDir}`);
     }
   } catch (error) {
-    logger.error('Error creating log directories:', error);
+    logError('Error creating log directories:', error);
   }
 }
 
@@ -150,7 +150,7 @@ async function storeFrontendLogs(
     // Check file size and rotate if needed
     await checkAndRotateLogFiles(options);
   } catch (error) {
-    logger.error('Error storing frontend logs:', error);
+    logError('Error storing frontend logs:', error);
   }
 }
 
@@ -194,6 +194,6 @@ async function checkAndRotateLogFiles(options: LoggerOptions): Promise<void> {
       }
     }
   } catch (error) {
-    logger.error('Error rotating log files:', error);
+    logError('Error rotating log files:', error);
   }
 }

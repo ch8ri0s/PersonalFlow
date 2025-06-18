@@ -3,6 +3,8 @@
  * These types correspond to the knowledge graph database schema
  */
 
+import type { Contact, Organization } from './database';
+
 export interface Entity {
   id: string;
   name: string;
@@ -17,6 +19,7 @@ export interface Entity {
   observations?: Observation[];
   relations_from?: EntityRelation[];
   relations_to?: EntityRelation[];
+  company?: Organization;
 }
 
 export interface Observation {
@@ -79,7 +82,7 @@ export interface CompanyEntity {
   is_primary: boolean;
   created_at: string;
   // Populated via joins
-  company?: Company;
+  company?: Organization;
   entity?: Entity;
 }
 

@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import { join } from 'path';
-import { logger } from '../utils/logger';
+import { logger, logError } from '../utils/logger';
 import { sendProgressUpdate } from './appSetup';
 import { showErrorDialog } from './windowManager';
 import {
@@ -44,6 +44,7 @@ import { CompanyTrackingService } from '../services/CompanyTrackingService';
 import LinkedInService from '../services/LinkedInService';
 import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
 import { GmailService } from '../main/services/gmailService';
+import { AnalyticsService } from '../services/AnalyticsService';
 
 // Global references to service instances
 let db: DatabaseServiceType | null = null;
@@ -65,6 +66,7 @@ let agentManager: AgentManagerType | null = null;
 let contactEnhancementService: ContactEnhancementServiceType | null = null;
 let companyTrackingService: CompanyTrackingService | null = null;
 let gmailService: GmailService | null = null;
+let analyticsService: AnalyticsService | null = null;
 
 // Progress helper for initialization
 const progress = (percent: number, message: string) =>
@@ -102,7 +104,7 @@ export async function initializeServices(): Promise<boolean> {
       logger.info('Database initialized and connected successfully');
     } catch (dbError) {
       const errorMessage = dbError instanceof Error ? dbError.message : String(dbError);
-      logger.error('Database initialization failed:', { error: errorMessage });
+      logError('Database initialization failed:', { error: errorMessage });
       throw new Error(`Database initialization failed: ${errorMessage}`);
     }
 
@@ -118,7 +120,7 @@ export async function initializeServices(): Promise<boolean> {
       logger.info('Settings service initialized');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Settings service initialization failed:', { error: errorMessage });
+      logError('Settings service initialization failed:', { error: errorMessage });
       throw error;
     }
 
@@ -133,7 +135,7 @@ export async function initializeServices(): Promise<boolean> {
       }
       logger.info('User service initialized');
     } catch (error) {
-      logger.error('User service initialization failed:', error);
+      logError('User service initialization failed:', error);
       throw error;
     }
 
@@ -148,7 +150,7 @@ export async function initializeServices(): Promise<boolean> {
       }
       logger.info('Organization service initialized');
     } catch (error) {
-      logger.error('Organization service initialization failed:', error);
+      logError('Organization service initialization failed:', error);
       throw error;
     }
 
@@ -163,7 +165,7 @@ export async function initializeServices(): Promise<boolean> {
       }
       logger.info('Original contact service initialized');
     } catch (error) {
-      logger.error('Original contact service initialization failed:', error);
+      logError('Original contact service initialization failed:', error);
       throw error;
     }
 
@@ -178,7 +180,7 @@ export async function initializeServices(): Promise<boolean> {
       }
       logger.info('Knowledge graph service initialized');
     } catch (error) {
-      logger.error('Knowledge graph service initialization failed:', error);
+      logger.warn('Knowledge graph service initialization failed:', error);
       logger.warn('Knowledge graph tables may not exist yet. Run migrations to enable knowledge graph features.');
       // Don't throw - make it optional so the app can still start
       knowledgeGraphService = null;
@@ -211,7 +213,7 @@ export async function initializeServices(): Promise<boolean> {
       }
       
     } catch (error) {
-      logger.error('Enhanced contact service initialization failed:', error);
+      logError('Enhanced contact service initialization failed:', error);
       
       // Fall back to original contact service if enhanced service fails
       logger.warn('Falling back to original contact service');
@@ -353,6 +355,30 @@ export async function initializeServices(): Promise<boolean> {
         }
       },
       {
+        name: 'Analytics Service',
+        progress: 97,
+        init: async () => {
+          try {
+            if (!settingsService) {
+              logger.warn('Settings service not available for analytics');
+              return;
+            }
+            logger.info('Attempting to initialize Analytics service...');
+            analyticsService = new AnalyticsService(settingsService);
+            await analyticsService.initialize();
+            logger.info('Analytics service initialized successfully');
+          } catch (error) {
+            const err = error as Error;
+            logger.warn('Analytics service initialization failed:', { 
+              message: err.message, 
+              stack: err.stack 
+            });
+            // Don't throw - analytics is optional
+            analyticsService = null;
+          }
+        }
+      },
+      {
         name: 'Gmail Service',
         progress: 98,
         init: async () => {
@@ -449,6 +475,7 @@ export async function shutdownServices(): Promise<boolean> {
     'linkedInCredentialsService',
     'linkedInService',
     'gmailService',
+    'analyticsService',
     'syncService',
     'aiService',
     'knowledgeGraphService',
@@ -502,7 +529,8 @@ export function getServices(): Services {
     agentManager,
     contactEnhancementService,
     companyTrackingService,
-    gmailService
+    gmailService,
+    analyticsService
   };
 
   // Debug logging for Gmail service

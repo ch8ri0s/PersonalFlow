@@ -39,7 +39,7 @@ jobs:
         run: npm ci
 
       - name: Debug environment (macOS only)
-        if: matrix.platform == 'darwin'
+        if: matrix.os == 'macos-latest'
         run: |
           echo "=== Build Environment Debug ==="
           echo "macOS version: $(sw_vers -productVersion)"
@@ -52,28 +52,34 @@ jobs:
           echo "=== End Debug ==="
 
       - name: Run TypeScript checks
-        run: npx tsc --noEmit
+        run: |
+          echo "Running TypeScript checks..."
+          npm run typecheck:main
+          npm run typecheck:renderer
 
       - name: Run ESLint
         run: npm run lint
 
-      - name: Run tests
-        run: npm test -- --passWithNoTests --coverage=false
+      - name: Run unit tests only
+        run: npm run test:ci:unit
         env:
           CI: true
+          NODE_ENV: test
 
-      - name: Run coverage tests
-        run: npm run test:coverage
+      - name: Run coverage tests separately
+        run: npm run test:ci:coverage
         env:
           CI: true
+          NODE_ENV: test
 
       - name: Upload coverage to CodeCov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v4
         with:
           file: ./coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
           fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Build renderer
         run: npm run build:renderer

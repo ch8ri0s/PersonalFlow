@@ -235,8 +235,8 @@ export default {
   coverageDirectory: 'coverage',
 
   // Test execution configuration
-  maxWorkers: '50%',
-  testTimeout: 30000, // Increased for ES module loading
+  maxWorkers: process.env.CI ? 1 : '50%',
+  testTimeout: process.env.CI ? 30000 : 15000,
   slowTestThreshold: 5000,
   
   // Watch mode plugins
@@ -255,7 +255,7 @@ export default {
 
   // Error handling
   errorOnDeprecated: false, // Disable to avoid warnings during migration
-  verbose: false,
+  verbose: process.env.CI ? true : false,
 
   // Test result reporting
   reporters: [
@@ -276,4 +276,8 @@ export default {
   // Global setup and teardown
   globalSetup: '<rootDir>/tests/setup/globalSetup.ts',
   globalTeardown: '<rootDir>/tests/setup/globalTeardown.ts',
+
+  // Detect open handles and force exit on CI
+  detectOpenHandles: process.env.CI ? true : false,
+  forceExit: process.env.CI ? true : false,
 };

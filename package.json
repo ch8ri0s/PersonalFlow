@@ -50,6 +50,8 @@
     "test:coverage:services": "jest --coverage --selectProjects services",
     "test:debug": "node --inspect-brk node_modules/.bin/jest --runInBand",
     "test:ci": "node scripts/rebuild-native.cjs node && jest --ci --coverage --maxWorkers=2",
+    "test:ci:unit": "jest --ci --selectProjects main-process renderer-process services --maxWorkers=1 --detectOpenHandles --forceExit",
+    "test:ci:coverage": "jest --ci --coverage --selectProjects main-process renderer-process services --maxWorkers=1 --detectOpenHandles --forceExit --testTimeout=45000",
     "test:update-snapshots": "jest --updateSnapshot",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",

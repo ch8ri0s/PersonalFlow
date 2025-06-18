@@ -1,6 +1,7 @@
 // Global setup for Jest - uses CommonJS for Jest compatibility
 const { pathToFileURL } = require('url');
 const path = require('path');
+import { setupTestEnvironment } from './testEnvironment';
 
 // ES module compatibility helpers
 const setGlobalESMHelpers = () => {
@@ -16,14 +17,23 @@ const setGlobalESMHelpers = () => {
   }
 };
 
-async function globalSetup() {
-  console.log('🚀 Starting Jest global setup...');
+export default async function globalSetup(): Promise<void> {
+  console.log('🔧 Setting up global test environment...');
   
   // Set up ES module compatibility
   setGlobalESMHelpers();
   
+  // Set up test environment
+  await setupTestEnvironment();
+  
+  // CI specific setup
+  if (process.env.CI) {
+    console.log('🚀 Running in CI environment - optimizing for stability');
+    process.env.NODE_ENV = 'test';
+    process.env.LOG_LEVEL = 'error'; // Reduce log noise in CI
+  }
+  
   // Set global test environment variables
-  process.env.NODE_ENV = 'test';
   process.env.TESTING = 'true';
   process.env.CI = process.env.CI || 'false';
   
@@ -45,7 +55,5 @@ async function globalSetup() {
   }
   
   // Set up any global test resources
-  console.log('✅ Jest global setup complete');
+  console.log('✅ Global test setup complete');
 }
-
-module.exports = globalSetup;

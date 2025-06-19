@@ -1,37 +1,40 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
-import { useAnalytics, withAnalytics, useTrackInteraction } from '../../../../src/renderer/src/hooks/useAnalytics';
-import * as analyticsUtils from '../../../../src/renderer/src/utils/analytics';
 
-// Mock the analytics utils
-jest.mock('../../../../src/renderer/src/utils/analytics', () => ({
-  analytics: {
-    getStatus: jest.fn()
-  },
-  trackEvent: jest.fn(),
-  trackPage: jest.fn(),
+// Mock the analytics utils completely
+const mockAnalytics = {
+  getStatus: jest.fn(),
   trackError: jest.fn()
+};
+
+const mockTrackEvent = jest.fn();
+const mockTrackPage = jest.fn();
+const mockTrackError = jest.fn();
+
+jest.mock('../../../../src/renderer/src/utils/analytics', () => ({
+  analytics: mockAnalytics,
+  trackEvent: mockTrackEvent,
+  trackPage: mockTrackPage,
+  trackError: mockTrackError
 }));
 
 // Mock window.location
-const mockLocation = {
-  pathname: '/contacts',
-  href: 'http://localhost:3003/contacts',
-  search: '',
-  hash: ''
+(global as any).window = {
+  location: {
+    pathname: '/contacts',
+    href: 'http://localhost:3003/contacts',
+    search: '',
+    hash: ''
+  }
 };
 
-Object.defineProperty(window, 'location', {
-  value: mockLocation,
-  writable: true
-});
-
-const mockAnalyticsUtils = analyticsUtils as jest.Mocked<typeof analyticsUtils>;
+// Import after mocking
+import { useAnalytics, withAnalytics, useTrackInteraction } from '../../../../src/renderer/src/hooks/useAnalytics';
 
 describe('useAnalytics', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockAnalyticsUtils.analytics.getStatus.mockResolvedValue({
+    mockAnalytics.getStatus.mockResolvedValue({
       enabled: true,
       userId: 'test-user',
       sessionId: 'test-session'
@@ -45,15 +48,15 @@ describe('useAnalytics', () => {
   it('should track page view on mount', () => {
     renderHook(() => useAnalytics());
 
-    expect(mockAnalyticsUtils.trackPage).toHaveBeenCalledWith('contacts');
+    expect(mockTrackPage).toHaveBeenCalledWith('contacts');
   });
 
   it('should track home page when pathname is empty', () => {
-    mockLocation.pathname = '/';
+    (global as any).window.location.pathname = '/';
     
     renderHook(() => useAnalytics());
 
-    expect(mockAnalyticsUtils.trackPage).toHaveBeenCalledWith('home');
+    expect(mockTrackPage).toHaveBeenCalledWith('home');
   });
 
   it('should provide track function', async () => {
@@ -63,7 +66,7 @@ describe('useAnalytics', () => {
       await result.current.track('test_event', { prop: 'value' });
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('test_event', { prop: 'value' });
+    expect(mockTrackEvent).toHaveBeenCalledWith('test_event', { prop: 'value' });
   });
 
   it('should provide trackClick function', async () => {
@@ -73,7 +76,7 @@ describe('useAnalytics', () => {
       await result.current.trackClick('button', { id: 'save-btn' });
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('click', { 
+    expect(mockTrackEvent).toHaveBeenCalledWith('click', { 
       element: 'button', 
       id: 'save-btn' 
     });
@@ -86,7 +89,7 @@ describe('useAnalytics', () => {
       await result.current.trackFormSubmit('contact-form', { fields: 3 });
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('form_submit', { 
+    expect(mockTrackEvent).toHaveBeenCalledWith('form_submit', { 
       form_name: 'contact-form', 
       fields: 3 
     });
@@ -99,7 +102,7 @@ describe('useAnalytics', () => {
       await result.current.trackFeatureUsage('export', { format: 'csv' });
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('feature_used', { 
+    expect(mockTrackEvent).toHaveBeenCalledWith('feature_used', { 
       feature: 'export', 
       format: 'csv' 
     });
@@ -113,7 +116,7 @@ describe('useAnalytics', () => {
       await result.current.trackError(error, { context: 'test' });
     });
 
-    expect(mockAnalyticsUtils.analytics.trackError).toHaveBeenCalledWith(
+    expect(mockAnalytics.trackError).toHaveBeenCalledWith(
       error, 
       { context: 'test' }, 
       'renderer', 
@@ -133,7 +136,7 @@ describe('useAnalytics', () => {
       });
     });
 
-    expect(mockAnalyticsUtils.analytics.getStatus).toHaveBeenCalled();
+    expect(mockAnalytics.getStatus).toHaveBeenCalled();
   });
 
   it('should memoize tracking functions', () => {
@@ -171,7 +174,7 @@ describe('withAnalytics', () => {
 
     renderHook(() => React.createElement(WrappedComponent));
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('feature_used', {
+    expect(mockTrackEvent).toHaveBeenCalledWith('feature_used', {
       component: 'TestComponent'
     });
   });
@@ -194,7 +197,7 @@ describe('useTrackInteraction', () => {
       );
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
     expect(mockAction).toHaveBeenCalled();
   });
 
@@ -210,7 +213,7 @@ describe('useTrackInteraction', () => {
       );
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
     expect(mockAction).toHaveBeenCalled();
   });
 
@@ -225,8 +228,8 @@ describe('useTrackInteraction', () => {
       ).rejects.toThrow('Action failed');
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
-    expect(mockAnalyticsUtils.analytics.trackError).toHaveBeenCalledWith(
+    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(mockAnalytics.trackError).toHaveBeenCalledWith(
       error,
       { event: 'button_click', button: 'save' }
     );
@@ -243,8 +246,8 @@ describe('useTrackInteraction', () => {
       ).rejects.toThrow('Sync action failed');
     });
 
-    expect(mockAnalyticsUtils.trackEvent).toHaveBeenCalledWith('button_click', undefined);
-    expect(mockAnalyticsUtils.analytics.trackError).toHaveBeenCalledWith(
+    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', undefined);
+    expect(mockAnalytics.trackError).toHaveBeenCalledWith(
       error,
       { event: 'button_click' }
     );

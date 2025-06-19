@@ -1,6 +1,4 @@
-import { Analytics, analytics, trackEvent, trackPage, trackError, trackClick, trackFeature } from '../../../../src/renderer/src/utils/analytics';
-
-// Mock window.api
+// Mock all dependencies before imports
 const mockWindowApi = {
   analyticsEnable: jest.fn(),
   analyticsDisable: jest.fn(),
@@ -12,40 +10,33 @@ const mockWindowApi = {
   analyticsFlush: jest.fn()
 };
 
-// Mock document and window
-Object.defineProperty(window, 'api', {
-  value: mockWindowApi,
-  writable: true
-});
-
-Object.defineProperty(window, 'location', {
-  value: {
+// Mock globals before any imports
+(global as any).window = {
+  api: mockWindowApi,
+  location: {
     pathname: '/contacts',
     href: 'http://localhost:3003/contacts'
-  },
-  writable: true
-});
+  }
+};
 
-Object.defineProperty(document, 'referrer', {
-  value: 'http://localhost:3003/dashboard',
-  writable: true
-});
-
-Object.defineProperty(document, 'title', {
-  value: 'Contacts - PersonalFlow',
-  writable: true
-});
+(global as any).document = {
+  referrer: 'http://localhost:3003/dashboard',
+  title: 'Contacts - PersonalFlow'
+};
 
 // Mock console methods
-const originalConsole = { ...console };
-beforeAll(() => {
-  console.debug = jest.fn();
-  console.error = jest.fn();
+console.debug = jest.fn();
+console.error = jest.fn();
+
+// Setup default mock return values
+mockWindowApi.analyticsGetStatus.mockResolvedValue({
+  enabled: false,
+  userId: null,
+  sessionId: null
 });
 
-afterAll(() => {
-  Object.assign(console, originalConsole);
-});
+// Import after all mocks are set up
+import { Analytics } from '../../../../src/renderer/src/utils/analytics';
 
 describe('Analytics class', () => {
   let analyticsInstance: Analytics;

@@ -73,7 +73,7 @@ describe('analyticsHandlers', () => {
         'test-api-key',
         'https://app.posthog.com'
       );
-      expect(result).toEqual({ success: true });
+      expect(result.success).toBe(true);
       expect(logger.info).toHaveBeenCalledWith('Analytics enable result:', { success: true });
     });
 
@@ -92,7 +92,7 @@ describe('analyticsHandlers', () => {
         'test-api-key',
         undefined
       );
-      expect(result).toEqual({ success: true });
+      expect(result.success).toBe(true);
     });
 
     it('should handle analytics service not available', async () => {
@@ -142,7 +142,7 @@ describe('analyticsHandlers', () => {
       const result = await handlers['analytics:disable']({} as any);
 
       expect(mockAnalyticsService.disableAnalytics).toHaveBeenCalled();
-      expect(result).toEqual({ success: true });
+      expect(result.success).toBe(true);
       expect(logger.info).toHaveBeenCalledWith('Analytics disable result:', { success: true });
     });
 

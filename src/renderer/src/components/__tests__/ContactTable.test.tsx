@@ -3,7 +3,7 @@ import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import ContactTable from '../ContactTable';
-import { Contact } from '../../types/contacts';
+import { Contact } from '../../types/Contacts';
 
 // Mock window.api
 const mockLog = jest.fn();

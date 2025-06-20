@@ -36,6 +36,8 @@ jest.mock('../../src/utils/logger.ts', () => ({
     error: jest.fn(),
     debug: jest.fn(),
   },
+  logError: jest.fn(),
+  logInfo: jest.fn(),
 }));
 
 // Mock path module (Node.js built-in)

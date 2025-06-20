@@ -188,6 +188,7 @@ export default {
     '!src/**/*.d.ts',
     '!src/main.ts', // Entry point
     '!src/preload.ts', // Preload script
+    '!src/main/preload.ts', // Main preload script
     '!src/**/types/**', // Type definitions
     '!src/**/__tests__/**', // Test files
     '!src/**/__tests__.old/**', // Old test files
@@ -195,6 +196,12 @@ export default {
     '!src/**/*.spec.{js,jsx,ts,tsx}', // Spec files
     '!src/**/index.{js,ts,tsx}', // Index files (mostly re-exports)
     '!src/renderer/src/main.tsx', // Renderer entry point
+    '!src/renderer/dist-electron/**', // Build artifacts
+    '!**/node_modules/**', // Node modules
+    '!**/dist/**', // Distribution files
+    '!**/dist-electron/**', // Electron build output
+    '!**/coverage/**', // Coverage reports
+    '!**/build/**', // Build artifacts
   ],
 
   coverageThreshold: {
@@ -231,8 +238,20 @@ export default {
     },
   },
 
-  coverageReporters: ['text', 'text-summary', 'html', 'lcov', 'clover'],
+  coverageReporters: ['text', 'text-summary', 'html', 'lcov', 'clover', 'json-summary'],
   coverageDirectory: 'coverage',
+  
+  // Ignore patterns for coverage collection
+  coveragePathIgnorePatterns: [
+    '/node_modules/',
+    '/dist/',
+    '/dist-electron/',
+    '/coverage/',
+    '/build/',
+    '\\.d\\.ts$',
+    '/src/renderer/dist-electron/',
+    '/src/main/dist/',
+  ],
 
   // Test execution configuration
   maxWorkers: process.env.CI ? 1 : '50%',

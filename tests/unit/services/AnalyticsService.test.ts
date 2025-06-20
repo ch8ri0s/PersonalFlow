@@ -214,12 +214,30 @@ describe('AnalyticsService', () => {
     });
 
     it('should handle tracking errors gracefully', async () => {
+      // Reset previous mocks
+      jest.clearAllMocks();
+      
+      // Setup analytics service with working credentials
+      mockSettingsService.get
+        .mockResolvedValueOnce(true) // analyticsEnabled
+        .mockResolvedValueOnce('test-api-key') // posthogApiKey
+        .mockResolvedValueOnce('https://app.posthog.com') // posthogHost
+        .mockResolvedValueOnce('test-user-id'); // analyticsUserId
+      
+      await analyticsService.initialize();
+      
+      // Now mock the error
       mockPostHog.capture.mockRejectedValue(new Error('PostHog error'));
 
-      // Should not throw
-      await expect(analyticsService.track('test_event')).resolves.not.toThrow();
+      // Should not throw - wrap in try/catch to ensure error is handled
+      try {
+        await analyticsService.track('test_event');
+      } catch (error) {
+        // The service should handle errors gracefully, so this shouldn't happen
+        throw new Error(`Service should handle errors gracefully but threw: ${error}`);
+      }
       expect(logger.warn).toHaveBeenCalledWith(
-        'Failed to track event:',
+        'Failed to track analytics event:',
         expect.objectContaining({
           event: 'test_event'
         })

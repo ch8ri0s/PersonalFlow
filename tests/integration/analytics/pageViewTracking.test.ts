@@ -155,7 +155,18 @@ describe('Page View Tracking Integration', () => {
     });
 
     it('should gracefully handle PostHog errors during page tracking', async () => {
-      // Arrange: Make PostHog throw an error
+      // Arrange: Reset and setup fresh analytics service
+      jest.clearAllMocks();
+      
+      mockSettingsService.get
+        .mockResolvedValueOnce(true) // analyticsEnabled  
+        .mockResolvedValueOnce('test-api-key') // posthogApiKey
+        .mockResolvedValueOnce('https://app.posthog.com') // posthogHost
+        .mockResolvedValueOnce('test-user-id'); // analyticsUserId
+
+      await analyticsService.initialize();
+      
+      // Make PostHog throw an error
       mockPostHog.capture.mockRejectedValue(new Error('PostHog API error'));
 
       // Act & Assert: Should not throw

@@ -286,7 +286,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
 
     // Data completeness
     let completenessFactors = 0;
-    let totalFactors = 5;
+    const totalFactors = 5;
     
     if (contacts.length > 0) completenessFactors++;
     if (observations.length > 0) completenessFactors++;

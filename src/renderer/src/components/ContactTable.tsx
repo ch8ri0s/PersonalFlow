@@ -12,12 +12,15 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  X
+  X,
+  Tag,
+  Building,
+  Filter
 } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
 import { cn } from "../utils/Cn";
 
-import { Contact, ContactUpdateResponse } from '../types/contacts';
+import { Contact, ContactUpdateResponse } from '../types/Contacts';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -44,8 +47,8 @@ interface ContactTableProps {
   contacts: Contact[];
   isLoading: boolean;
   error?: string | null;
-  settings: any;
-  onSettingsChange: (newSettings: any) => void;
+  settings?: any;
+  onSettingsChange?: (newSettings: any) => void;
   onUpdateContact?: (id: string, data: Partial<Contact>) => Promise<ContactUpdateResponse>;
   onRetry?: () => void;
 }
@@ -180,6 +183,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [tagSearchValue, setTagSearchValue] = useState('');
+  const [companySearchValue, setCompanySearchValue] = useState('');
+  const [showCreateNewTag, setShowCreateNewTag] = useState(false);
+  const [newTagName, setNewTagName] = useState('');
   const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>({
     first_name: 'none',
     last_name: 'none',
@@ -212,7 +219,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Save preferences when they change
   useEffect(() => {
-    if (settings) {
+    if (settings && onSettingsChange) {
       onSettingsChange({
         ...settings,
         contactTableSort: {
@@ -230,26 +237,67 @@ const ContactTable: React.FC<ContactTableProps> = ({
     setCurrentPage(1);
   }, [searchValue, selectedTags, selectedCompanies, contactsPerPage]);
 
-  // Get unique tags and companies for filters
+  // Get unique tags with counts for filters
   const uniqueTags = useMemo(() => {
-    const tags = new Set<string>();
+    const tagCounts = new Map<string, number>();
     contacts.forEach(contact => {
       if (contact.tags && Array.isArray(contact.tags)) {
         contact.tags.forEach(tag => {
-          if (tag) tags.add(tag);
+          if (tag) {
+            tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+          }
         });
       }
     });
-    return Array.from(tags).sort();
+    return Array.from(tagCounts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => a.tag.localeCompare(b.tag));
   }, [contacts]);
 
+  // Get unique companies with counts for filters
   const uniqueCompanies = useMemo(() => {
-    const companies = new Set<string>();
+    const companyCounts = new Map<string, number>();
+    let noCompanyCount = 0;
+    
     contacts.forEach(contact => {
-      if (contact.company) companies.add(contact.company);
+      if (contact.company && contact.company.trim()) {
+        const company = contact.company.trim();
+        companyCounts.set(company, (companyCounts.get(company) || 0) + 1);
+      } else {
+        noCompanyCount++;
+      }
     });
-    return Array.from(companies).sort();
+    
+    const companies = Array.from(companyCounts.entries())
+      .map(([company, count]) => ({ company, count }))
+      .sort((a, b) => a.company.localeCompare(b.company));
+    
+    // Add "No company" option if there are contacts without companies
+    if (noCompanyCount > 0) {
+      companies.unshift({ company: '__NO_COMPANY__', count: noCompanyCount });
+    }
+    
+    return companies;
   }, [contacts]);
+
+  // Filtered tags based on search
+  const filteredTags = useMemo(() => {
+    if (!tagSearchValue.trim()) return uniqueTags;
+    const searchLower = tagSearchValue.toLowerCase();
+    return uniqueTags.filter(({ tag }) => 
+      tag.toLowerCase().includes(searchLower)
+    );
+  }, [uniqueTags, tagSearchValue]);
+
+  // Filtered companies based on search  
+  const filteredCompanies = useMemo(() => {
+    if (!companySearchValue.trim()) return uniqueCompanies;
+    const searchLower = companySearchValue.toLowerCase();
+    return uniqueCompanies.filter(({ company }) => {
+      if (company === '__NO_COMPANY__') return 'no company'.includes(searchLower);
+      return company.toLowerCase().includes(searchLower);
+    });
+  }, [uniqueCompanies, companySearchValue]);
 
   // Filter contacts based on search query and filters
   const filteredContacts = useMemo(() => {
@@ -276,8 +324,12 @@ const ContactTable: React.FC<ContactTableProps> = ({
         (contact.tags && Array.isArray(contact.tags) && selectedTags.every(tag => contact.tags!.includes(tag)));
 
       // Company filter
-      const matchesCompany = selectedCompanies.length === 0 ||
-        (contact.company && selectedCompanies.includes(contact.company));
+      const matchesCompany = selectedCompanies.length === 0 || selectedCompanies.some(selectedCompany => {
+        if (selectedCompany === '__NO_COMPANY__') {
+          return !contact.company || !contact.company.trim();
+        }
+        return contact.company && contact.company.trim() === selectedCompany;
+      });
 
       return matchesSearch && matchesTags && matchesCompany;
     });
@@ -791,6 +843,60 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   return (
     <div>
+      {/* Quick Filters Bar */}
+      {(uniqueTags.length > 0 || uniqueCompanies.length > 1) && (
+        <div className="bg-gray-50 dark:bg-gray-800 px-4 py-2 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <Filter className="h-4 w-4 text-gray-400 flex-shrink-0" />
+            <span className="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">Quick filters:</span>
+            
+            {/* Quick filter for contacts without companies */}
+            {uniqueCompanies.some(c => c.company === '__NO_COMPANY__') && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedCompanies(prev => 
+                  prev.includes('__NO_COMPANY__') 
+                    ? prev.filter(c => c !== '__NO_COMPANY__')
+                    : [...prev, '__NO_COMPANY__']
+                )}
+                className={cn(
+                  "text-xs h-6 px-2 whitespace-nowrap",
+                  selectedCompanies.includes('__NO_COMPANY__') && "bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-300"
+                )}
+              >
+                No company
+              </Button>
+            )}
+            
+            {/* Quick filter for most common tags */}
+            {uniqueTags.slice(0, 3).map(({ tag, count }) => (
+              <Button
+                key={tag}
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedTags(prev => 
+                  prev.includes(tag) 
+                    ? prev.filter(t => t !== tag)
+                    : [...prev, tag]
+                )}
+                className={cn(
+                  "text-xs h-6 px-2 whitespace-nowrap",
+                  selectedTags.includes(tag) && "bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-300"
+                )}
+              >
+                {tag} ({count})
+              </Button>
+            ))}
+            
+            {/* Show more tags indicator */}
+            {uniqueTags.length > 3 && (
+              <span className="text-xs text-gray-400">+{uniqueTags.length - 3} more</span>
+            )}
+          </div>
+        </div>
+      )}
+      
       <div className="bg-white dark:bg-gray-900 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center justify-between">
           <div className="relative flex-grow max-w-md">
@@ -806,84 +912,166 @@ const ContactTable: React.FC<ContactTableProps> = ({
             />
           </div>
           <div className="ml-4 flex items-center gap-2">
-            {/* Tags Filter */}
+            {/* Enhanced Tags Filter */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className={cn(
                   "text-xs border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 dark:bg-gray-800",
                   selectedTags.length > 0 && "bg-brand-50 text-brand-600 border-brand-200 dark:bg-brand-900/20 dark:border-brand-800"
                 )}>
+                  <Tag className="h-3 w-3 mr-1" />
                   Tags {selectedTags.length > 0 && `(${selectedTags.length})`}
                   <ChevronDown className="ml-1 h-3 w-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 dark:bg-gray-800 dark:border-gray-700">
-                <DropdownMenuLabel className="text-xs text-gray-500 dark:text-gray-400">
+              <DropdownMenuContent align="end" className="w-64 dark:bg-gray-800 dark:border-gray-700">
+                <DropdownMenuLabel className="text-xs text-gray-500 dark:text-gray-400 flex items-center justify-between">
                   Filter by tags
+                  <span className="text-xs text-gray-400">{uniqueTags.length} tags</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {uniqueTags.map(tag => (
-                  <DropdownMenuItem
-                    key={tag}
-                    onClick={() => setSelectedTags(prev => 
-                      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                    )}
-                    className="text-xs flex items-center justify-between dark:text-gray-300 dark:hover:bg-gray-700"
-                  >
-                    {tag}
-                    {selectedTags.includes(tag) && <Check className="h-3 w-3" />}
-                  </DropdownMenuItem>
-                ))}
+                
+                {/* Search within tags */}
+                <div className="px-2 py-1">
+                  <Input
+                    type="text"
+                    placeholder="Search tags..."
+                    value={tagSearchValue}
+                    onChange={(e) => setTagSearchValue(e.target.value)}
+                    className="h-7 text-xs dark:bg-gray-800 dark:border-gray-700"
+                  />
+                </div>
+                
+                {/* Tag list */}
+                <div className="max-h-48 overflow-y-auto">
+                  {filteredTags.map(({ tag, count }) => (
+                    <DropdownMenuItem
+                      key={tag}
+                      onClick={() => setSelectedTags(prev => 
+                        prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                      )}
+                      className="text-xs flex items-center justify-between dark:text-gray-300 dark:hover:bg-gray-700 px-2 py-1"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span>{tag}</span>
+                        <span className="text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1 rounded">
+                          {count}
+                        </span>
+                      </div>
+                      {selectedTags.includes(tag) && <Check className="h-3 w-3 text-brand-600" />}
+                    </DropdownMenuItem>
+                  ))}
+                  
+                  {filteredTags.length === 0 && tagSearchValue && (
+                    <div className="px-2 py-2 text-xs text-gray-400 text-center">
+                      No tags found matching "{tagSearchValue}"
+                    </div>
+                  )}
+                </div>
+                
+                {/* Create new tag */}
+                {tagSearchValue && filteredTags.length === 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => {
+                        const newTag = tagSearchValue.trim();
+                        if (newTag && !uniqueTags.some(({ tag }) => tag === newTag)) {
+                          setSelectedTags(prev => [...prev, newTag]);
+                          setTagSearchValue('');
+                        }
+                      }}
+                      className="text-xs text-brand-600 dark:text-brand-400 px-2 py-1"
+                    >
+                      <Plus className="h-3 w-3 mr-1" />
+                      Create tag "{tagSearchValue}"
+                    </DropdownMenuItem>
+                  </>
+                )}
+                
                 {selectedTags.length > 0 && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onClick={() => setSelectedTags([])}
-                      className="text-xs text-red-600 dark:text-red-400"
+                      className="text-xs text-red-600 dark:text-red-400 px-2 py-1"
                     >
-                      Clear tags filter
+                      Clear all tags ({selectedTags.length})
                     </DropdownMenuItem>
                   </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Companies Filter */}
+            {/* Enhanced Companies Filter */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className={cn(
                   "text-xs border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 dark:bg-gray-800",
                   selectedCompanies.length > 0 && "bg-brand-50 text-brand-600 border-brand-200 dark:bg-brand-900/20 dark:border-brand-800"
                 )}>
+                  <Building className="h-3 w-3 mr-1" />
                   Companies {selectedCompanies.length > 0 && `(${selectedCompanies.length})`}
                   <ChevronDown className="ml-1 h-3 w-3" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 dark:bg-gray-800 dark:border-gray-700">
-                <DropdownMenuLabel className="text-xs text-gray-500 dark:text-gray-400">
+              <DropdownMenuContent align="end" className="w-64 dark:bg-gray-800 dark:border-gray-700">
+                <DropdownMenuLabel className="text-xs text-gray-500 dark:text-gray-400 flex items-center justify-between">
                   Filter by company
+                  <span className="text-xs text-gray-400">{uniqueCompanies.length} companies</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {uniqueCompanies.map(company => (
-                  <DropdownMenuItem
-                    key={company}
-                    onClick={() => setSelectedCompanies(prev => 
-                      prev.includes(company) ? prev.filter(c => c !== company) : [...prev, company]
-                    )}
-                    className="text-xs flex items-center justify-between dark:text-gray-300 dark:hover:bg-gray-700"
-                  >
-                    {company}
-                    {selectedCompanies.includes(company) && <Check className="h-3 w-3" />}
-                  </DropdownMenuItem>
-                ))}
+                
+                {/* Search within companies */}
+                <div className="px-2 py-1">
+                  <Input
+                    type="text"
+                    placeholder="Search companies..."
+                    value={companySearchValue}
+                    onChange={(e) => setCompanySearchValue(e.target.value)}
+                    className="h-7 text-xs dark:bg-gray-800 dark:border-gray-700"
+                  />
+                </div>
+                
+                {/* Company list */}
+                <div className="max-h-48 overflow-y-auto">
+                  {filteredCompanies.map(({ company, count }) => (
+                    <DropdownMenuItem
+                      key={company}
+                      onClick={() => setSelectedCompanies(prev => 
+                        prev.includes(company) ? prev.filter(c => c !== company) : [...prev, company]
+                      )}
+                      className="text-xs flex items-center justify-between dark:text-gray-300 dark:hover:bg-gray-700 px-2 py-1"
+                    >
+                      <div className="flex items-center gap-2">
+                        {company === '__NO_COMPANY__' ? (
+                          <span className="italic text-gray-500">No company</span>
+                        ) : (
+                          <span>{company}</span>
+                        )}
+                        <span className="text-xs text-gray-400 bg-gray-100 dark:bg-gray-700 px-1 rounded">
+                          {count}
+                        </span>
+                      </div>
+                      {selectedCompanies.includes(company) && <Check className="h-3 w-3 text-brand-600" />}
+                    </DropdownMenuItem>
+                  ))}
+                  
+                  {filteredCompanies.length === 0 && companySearchValue && (
+                    <div className="px-2 py-2 text-xs text-gray-400 text-center">
+                      No companies found matching "{companySearchValue}"
+                    </div>
+                  )}
+                </div>
+                
                 {selectedCompanies.length > 0 && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onClick={() => setSelectedCompanies([])}
-                      className="text-xs text-red-600 dark:text-red-400"
+                      className="text-xs text-red-600 dark:text-red-400 px-2 py-1"
                     >
-                      Clear company filter
+                      Clear all companies ({selectedCompanies.length})
                     </DropdownMenuItem>
                   </>
                 )}
@@ -909,7 +1097,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
               {selectedCompanies.map(company => (
                 <FilterTag 
                   key={company} 
-                  label={company}
+                  label={company === '__NO_COMPANY__' ? 'No company' : company}
                   onRemove={() => setSelectedCompanies(prev => prev.filter(c => c !== company))}
                 />
               ))}

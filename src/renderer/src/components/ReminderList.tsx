@@ -1,23 +1,24 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import '../styles/ReminderList.css';
-import { Reminder } from '../types';
+import { Reminder } from '../types/index';
 
 export interface ReminderListProps {
   reminders: Reminder[];
-  onCompleteReminder?: (id: string) => void;
-  onDeleteReminder?: (id: string) => void;
+  onComplete: (id: string) => void;
+  title?: string;
 }
 
-const ReminderList: React.FC<ReminderListProps> = ({
-  reminders,
-  onCompleteReminder,
-  onDeleteReminder,
-}) => {
+const ReminderList: React.FC<ReminderListProps> = ({ reminders, onComplete, title = 'Reminders' }) => {
+  const handleComplete = (id: string) => {
+    window.api.invoke('reminder:save', { id, completed: 1 });
+    onComplete(id);
+  };
+
   if (!reminders || reminders.length === 0) {
     return (
-      <div className="reminder-list empty">
-        <p>No reminders found</p>
+      <div className="reminder-list-empty">
+        <p>No upcoming reminders.</p>
       </div>
     );
   }
@@ -47,67 +48,36 @@ const ReminderList: React.FC<ReminderListProps> = ({
     return 'upcoming';
   };
 
-  const handleComplete = async (reminderId: string): Promise<void> => {
-    try {
-      await window.api.completeReminder(reminderId);
-      if (onCompleteReminder) {
-        onCompleteReminder(reminderId);
-      }
-    } catch (error) {
-      console.error('Error completing reminder:', error);
-    }
-  };
-
   return (
-    <div className="reminder-list">
-      {reminders.map((reminder) => {
-        const status = getReminderStatus(reminder);
+    <div className="reminder-list-container">
+      <h3 className="reminder-list-title">{title}</h3>
+      <ul className="reminder-list">
+        {reminders.map((reminder) => {
+          const status = getReminderStatus(reminder);
 
-        return (
-          <div key={reminder.id} className={`reminder-card ${status}`}>
-            <div className="reminder-header">
-              <h3>{reminder.title}</h3>
-              <span className="status-badge">{status}</span>
-            </div>
-
-            <div className="reminder-content">
-              <p className="description">{reminder.description}</p>
-
-              <div className="reminder-meta">
-                <p className="due-date">
-                  <i className="fas fa-clock"></i>
-                  {formatDate(reminder.due_date)}
-                </p>
-
+          return (
+            <li key={reminder.id} className="reminder-item">
+              <div className="reminder-details">
+                <p className="reminder-note">{reminder.note}</p>
                 {reminder.contact_id && (
-                  <p className="contact">
-                    <i className="fas fa-user"></i>
-                    <Link to={`/contacts/${reminder.contact_id}`}>
-                      {reminder.contact_name || 'Unknown Contact'}
-                    </Link>
-                  </p>
+                  <Link to={`/contacts/${reminder.contact_id}`} className="reminder-contact-link">
+                    View Contact
+                  </Link>
                 )}
+                <p className="reminder-date">
+                  Due: {new Date(reminder.remind_at).toLocaleDateString()}
+                </p>
               </div>
-            </div>
-
-            <div className="reminder-actions">
-              {!reminder.completed && (
-                <button
-                  className="complete-btn"
-                  onClick={() => handleComplete(reminder.id)}
-                >
-                  <i className="fas fa-check"></i>
-                  Complete
-                </button>
-              )}
-              <Link to={`/reminders/${reminder.id}/edit`} className="edit-btn">
-                <i className="fas fa-edit"></i>
-                Edit
-              </Link>
-            </div>
-          </div>
-        );
-      })}
+              <button
+                onClick={() => handleComplete(reminder.id)}
+                className="reminder-complete-btn"
+              >
+                Complete
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 };

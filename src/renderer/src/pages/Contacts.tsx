@@ -29,153 +29,106 @@ interface ContactsApiResponse {
 
 const Contacts: React.FC = () => {
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const navigate = useNavigate();
+  const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { tContacts, tCommon } = useTranslation();
   const { trackFeatureUsage, trackClick } = useAnalytics();
 
   useEffect(() => {
-    loadContacts();
+    const fetchContacts = async () => {
+      try {
+        setLoading(true);
+        const result = await window.api.invoke('contact:getAll');
+        
+        // Handle ServiceResult format: { success: true, data: [...] }
+        if (result && typeof result === 'object' && 'success' in result) {
+          if (result.success && result.data) {
+            setContacts(Array.isArray(result.data) ? result.data : []);
+          } else {
+            throw new Error(result.message || 'Failed to load contacts');
+          }
+        } else {
+          // Fallback for raw array format
+          setContacts(Array.isArray(result) ? result : []);
+        }
+      } catch (err) {
+        const errorMessage =
+          err instanceof Error ? err.message : 'An unknown error occurred';
+        setError(errorMessage);
+        window.api.invoke('log', 'error', `Error loading contacts: ${errorMessage}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchContacts();
   }, []);
 
-  const loadContacts = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      // Track page view and contacts loading
-      await trackFeatureUsage('contacts_viewed', { 
-        action: 'load_contacts',
-        timestamp: new Date().toISOString()
-      });
-      
-      const result = await window.api.getContacts();
-      window.api.log('info', 'Contacts API response received');
-      
-      let contactsData: Contact[] = [];
-      if (Array.isArray(result)) {
-        contactsData = result;
-      } else if (result && result.success && Array.isArray(result.data)) {
-        contactsData = result.data;
-      } else {
-        throw new Error('Invalid response format');
-      }
-      
-      setContacts(contactsData);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      setError(`Failed to load contacts: ${errorMessage}`);
-      window.api.log('error', `Error loading contacts: ${errorMessage}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCreateContact = () => {
-    trackClick('create_contact_button', { 
-      source: 'contacts_page',
-      action: 'navigate_to_new_contact'
+  useEffect(() => {
+    const lowercasedFilter = searchTerm.toLowerCase();
+    // Ensure contacts is an array before filtering
+    const contactsArray = Array.isArray(contacts) ? contacts : [];
+    const filteredData = contactsArray.filter((item) => {
+      return Object.keys(item).some((key) =>
+        item[key]?.toString().toLowerCase().includes(lowercasedFilter)
+      );
     });
-    navigate('/contacts/new');
-  };
+    setFilteredContacts(filteredData);
+  }, [contacts, searchTerm]);
 
-  const handleUpdateContact = async (contactId: string, data: Partial<Contact>): Promise<ContactUpdateResponse> => {
+  const handleUpdate = async (contactId: string, data: Partial<Contact>) => {
+    window.api.invoke('log', 'debug', `Contacts: Updating contact ${contactId}`, { source: 'renderer' });
     try {
-      window.api.log('debug', `Contacts: Updating contact ${contactId}`, { source: 'renderer' });
-      
-      // Track contact update
-      await trackFeatureUsage('contact_updated', {
-        source: 'contacts_table',
-        contact_id: contactId,
-        fields_updated: Object.keys(data)
-      });
-      
-      const response = await window.api.updateContact(contactId, data);
-      if (!response || !response.success) {
-        const errorMsg = response?.error || 'Update failed';
-        window.api.log('error', `Failed to update contact ${contactId} - ${errorMsg}`, { source: 'renderer' });
-        throw new Error(errorMsg);
+      const response = await window.api.invoke('contact:update', contactId, data);
+      if (!response.success) {
+        const errorMsg = response.error || 'Unknown error';
+        setError(`Failed to update contact ${contactId} - ${errorMsg}`);
+        window.api.invoke('log', 'error', `Failed to update contact ${contactId} - ${errorMsg}`, { source: 'renderer' });
+        return;
       }
-
-      // Refresh the contacts list to show the updated data
-      await loadContacts();
-      
-      return response;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      window.api.log('error', `Error updating contact ${contactId}: ${errorMessage}`, { source: 'renderer' });
-      return {
-        success: false,
-        error: errorMessage,
-        data: null
-      };
+      // Refresh contacts list
+      const updatedResult = await window.api.invoke('contact:getAll');
+      if (updatedResult && updatedResult.success && updatedResult.data) {
+        setContacts(Array.isArray(updatedResult.data) ? updatedResult.data : []);
+      }
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : 'An unknown error occurred';
+      setError(`Error updating contact ${contactId}: ${errorMessage}`);
+      window.api.invoke('log', 'error', `Error updating contact ${contactId}: ${errorMessage}`, { source: 'renderer' });
     }
   };
 
-  const handleAddContact = async (form: any) => {
-    setSubmitting(true);
+  const handleCreate = async (newContact: Partial<Contact>) => {
+    window.api.invoke('log', 'info', 'Creating new contact with data: ' + JSON.stringify({
+        firstName: newContact.first_name,
+        lastName: newContact.last_name,
+        email: newContact.email,
+        phone: newContact.phone
+    }));
+
     try {
-      // Track contact creation attempt
-      await trackFeatureUsage('contact_created', {
-        source: 'add_contact_modal',
-        has_email: !!(form.emails && form.emails[0]),
-        has_company: !!form.company,
-        has_phone: !!(form.phones && form.phones[0])
-      });
-      
-      window.api.log('info', 'Creating new contact with data: ' + JSON.stringify({
-        first_name: form.first_name,
-        last_name: form.last_name,
-        email: form.emails[0] || null,
-        company: form.company || null,
-      }));
-      
-      // Check if API is available in a type-safe way
-      const api = window.api as any;
-      if (!api || typeof api.createContact !== 'function') {
-        throw new Error('Contact API not available - application may still be initializing');
+      const result = await window.api.invoke('contact:create', newContact);
+
+      if (result.success && result.data) {
+        window.api.invoke('log', 'info', `Person created successfully: ${result.data?.id || 'unknown ID'}`);
+        // Refresh list
+        const updatedResult = await window.api.invoke('contact:getAll');
+        if (updatedResult && updatedResult.success && updatedResult.data) {
+          setContacts(Array.isArray(updatedResult.data) ? updatedResult.data : []);
+        }
+        setShowAddModal(false); // Close modal on success
+      } else {
+        throw new Error(result.error || 'Failed to create contact');
       }
-      
-      const newContact = {
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: form.emails[0] || null,
-        emails: form.emails,
-        description: form.description || null,
-        company: form.company || null,
-        phone: form.phones[0] || null,
-        phones: form.phones,
-        linkedin: form.linkedin_link || null,
-        created_at: Date.now(),
-        updated_at: Date.now(),
-      };
-      
-      // Use the API to create the contact
-      const result = await api.createContact(newContact);
-      
-      if (!result) {
-        throw new Error('No response from contact creation API');
-      }
-      
-      if (result.error || !result.success) {
-        throw new Error(result.error?.message || result.message || 'Failed to create contact');
-      }
-      
-      // Log success
-      window.api.log('info', `Person created successfully: ${result.data?.id || 'unknown ID'}`);
-      
-      // Close modal and reload contacts
-      setShowAddModal(false);
-      await loadContacts();
-    } catch (error: any) {
-      console.error('Error creating contact:', error);
-      window.api.log('error', 'Error creating contact: ' + (error.message || String(error)));
-      setError(`Failed to create contact: ${error.message || 'Unknown error'}`);
-      // Keep the modal open so the user can try again
-    } finally {
-      setSubmitting(false);
+    } catch (error) {
+      const err = error as Error
+      setError('Error creating contact: ' + (err.message || String(err)));
+      window.api.invoke('log', 'error', 'Error creating contact: ' + (err.message || String(err)));
     }
   };
 
@@ -202,14 +155,14 @@ const Contacts: React.FC = () => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
               <DropdownMenuItem
-                onClick={() => window.api.log('info', 'Import contacts clicked')}
+                onClick={() => window.api.invoke('log', 'info', 'Import contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Upload className="h-4 w-4 mr-2" />
                 {tCommon('import')} {tContacts('title')}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => window.api.log('info', 'Export contacts clicked')}
+                onClick={() => window.api.invoke('log', 'info', 'Export contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Download className="h-4 w-4 mr-2" />
@@ -230,18 +183,17 @@ const Contacts: React.FC = () => {
 
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm dark:shadow-gray-900/20 overflow-hidden">
         <ContactTable
-          contacts={contacts}
+          contacts={filteredContacts}
           isLoading={loading}
           error={error}
-          onUpdateContact={handleUpdateContact}
-          onRetry={loadContacts}
+          onUpdateContact={handleUpdate}
         />
       </div>
       
       <AddContactModal
         open={showAddModal}
         onOpenChange={setShowAddModal}
-        onSubmit={handleAddContact}
+        onSubmit={handleCreate}
         loading={submitting}
       />
     </div>

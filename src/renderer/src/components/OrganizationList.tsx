@@ -9,7 +9,9 @@ import {
   FaTrash,
 } from 'react-icons/fa';
 import '../styles/OrganizationList.css';
-import { Organization, OrganizationListProps } from '../types';
+import { Organization, OrganizationListProps } from '../types/index';
+import { LoadingSpinner } from './LoadingSpinner';
+import { ErrorMessage } from './ErrorMessage';
 
 const OrganizationList: React.FC<OrganizationListProps> = ({
   organizations = [],
@@ -23,6 +25,24 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [filteredOrgs, setFilteredOrgs] =
     useState<Organization[]>(organizations);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchOrganizations = async () => {
+      try {
+        setLoading(true);
+        const result = await (window.api as any).invoke('organization:getAll');
+        setOrganizations(result);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'An unknown error occurred');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchOrganizations();
+  }, []);
 
   useEffect(() => {
     const filtered = organizations.filter((org) => {
@@ -82,14 +102,8 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
     return sortOrder === 'asc' ? '↑' : '↓';
   };
 
-  if (isLoading) {
-    return (
-      <div className="organization-list loading">
-        <div className="loading-spinner" data-testid="loading-spinner" />
-        <p>Loading organizations...</p>
-      </div>
-    );
-  }
+  if (loading) return <LoadingSpinner />;
+  if (error) return <ErrorMessage message={error} />;
 
   return (
     <div className="organization-list">

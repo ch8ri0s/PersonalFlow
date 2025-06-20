@@ -12,7 +12,7 @@ import {
   User,
   Info
 } from 'lucide-react';
-import { SidebarProps } from '../types';
+import { SidebarProps } from '../types/index';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import {
   DropdownMenu,
@@ -52,7 +52,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
                 <Link
                   to={item.path}
                   className={`h-10 w-10 rounded-md flex items-center justify-center ${
-                    currentPath.startsWith(item.path) 
+                    currentPath?.startsWith(item.path) 
                       ? 'bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400' 
                       : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
                   }`}
@@ -142,7 +142,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
               key={item.path}
               to={item.path}
               className={`h-9 mb-1 px-3 rounded-md flex items-center gap-2.5 ${
-                currentPath.startsWith(item.path) 
+                currentPath?.startsWith(item.path) 
                   ? 'bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400' 
                   : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
               }`}

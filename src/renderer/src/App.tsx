@@ -2,6 +2,14 @@ import React, { useState, useEffect, createContext } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ipcRenderer } from 'electron';
 import { Toaster } from 'react-hot-toast';
+import Dashboard from './pages/Dashboard';
+import Contacts from './pages/Contacts';
+import Organizations from './pages/Organizations';
+import Reminders from './pages/Reminders';
+import Settings from './pages/Settings';
+import { NotFound } from './pages/NotFound';
+import { NewContact } from './pages/NewContact';
+import { EditContactWrapper } from './components/EditContactWrapper';
 
 // i18n setup
 import './i18n';
@@ -9,17 +17,10 @@ import { initializeLanguageFromSettings } from './i18n';
 import { useTranslation } from './hooks/useTranslation';
 
 // Pages
-import Dashboard from './pages/Dashboard';
-import Contacts from './pages/Contacts';
 import ContactDetail from './pages/ContactDetail';
-import CreateContact from './pages/CreateContact';
-import EditContact from './pages/EditContact';
 import Tasks from './pages/Tasks';
 import Timeline from './pages/Timeline';
-import Organizations from './pages/Organizations';
-import Reminders from './pages/Reminders';
 import Reports from './pages/Reports';
-import Settings from './pages/Settings';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -362,102 +363,60 @@ const App: React.FC = () => {
   }, [themeMode]);
   
   return (
-    <>
-      <Toaster position="top-right" />
+    <div className="App">
       <Routes>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        
-        {/* Wrap all routes with AppLayout */}
-        <Route 
-          path="/dashboard" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Dashboard />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/contacts" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Contacts />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/contacts/new" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <CreateContact />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/contacts/:id" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <ContactDetail />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/contacts/:id/edit" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <EditContact />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/tasks" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Tasks />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/timeline" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Timeline />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/organizations" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Organizations />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/reminders" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Reminders />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/reports" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Reports />
-            </AppLayout>
-          } 
-        />
-        <Route 
-          path="/settings" 
-          element={
-            <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-              <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
-            </AppLayout>
-          } 
-        />
+        <Route path="/" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Dashboard />
+          </AppLayout>
+        } />
+        <Route path="/dashboard" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Dashboard />
+          </AppLayout>
+        } />
+        <Route path="/contacts" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Contacts />
+          </AppLayout>
+        } />
+        <Route path="/contacts/new" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <NewContact />
+          </AppLayout>
+        } />
+        <Route path="/contacts/:id" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <ContactDetail />
+          </AppLayout>
+        } />
+        <Route path="/contacts/edit/:id" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <EditContactWrapper />
+          </AppLayout>
+        } />
+        <Route path="/organizations" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Organizations />
+          </AppLayout>
+        } />
+        <Route path="/reminders" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Reminders />
+          </AppLayout>
+        } />
+        <Route path="/settings" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <Settings />
+          </AppLayout>
+        } />
+        <Route path="*" element={
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+            <NotFound />
+          </AppLayout>
+        } />
       </Routes>
-    </>
+    </div>
   );
 };
 

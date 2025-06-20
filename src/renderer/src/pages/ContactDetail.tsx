@@ -31,6 +31,7 @@ import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
+import type { NotesAPI } from '../types/electron';
 
 interface FormData {
   first_name: string;
@@ -71,7 +72,7 @@ const ContactDetail: React.FC = () => {
     const fetchContacts = async () => {
       try {
         console.log('Fetching contacts for navigation...');
-        const result = await window.api.getContacts();
+        const result = await window.api.invoke('contact:getAll');
         console.log('Raw API result:', result);
         console.log('Result type:', typeof result, 'Is array:', Array.isArray(result));
         
@@ -148,13 +149,22 @@ const ContactDetail: React.FC = () => {
       try {
         if (!id) return;
 
-        const contactResult = await window.api.getContactById(id);
-        if (contactResult) {
+        const contactResult = await window.api.invoke('contact:getById', id);
+        
+        // Handle ServiceResult format
+        if (contactResult && typeof contactResult === 'object' && 'success' in contactResult) {
+          if (contactResult.success && contactResult.data) {
+            setContact(mapDBContactToUIContact(contactResult.data));
+          } else {
+            throw new Error(contactResult.message || 'Failed to load contact');
+          }
+        } else if (contactResult) {
+          // Fallback for raw contact data
           setContact(mapDBContactToUIContact(contactResult));
         }
 
-        // Cast window.api to any to avoid type error
-        const notesResult = await (window.api as any).getNotesByContactId(id);
+        // Get notes for this contact
+        const notesResult = await window.api.invoke('get-notes-by-contact-id', id);
         if (Array.isArray(notesResult)) {
           setNotes(notesResult);
         }
@@ -351,7 +361,7 @@ const ContactDetail: React.FC = () => {
       
       try {
         // Send update without tags
-        const result = await window.api.updateContact(contact.id, contactData);
+        const result = await window.api.invoke('contact:update', contact.id, contactData);
         
         if (result && result.success) {
           toast.success('Contact updated successfully');

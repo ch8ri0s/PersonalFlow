@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FaTimes } from 'react-icons/fa';
 import '../styles/OrganizationForm.css';
-import { Organization, OrganizationFormProps } from '../types';
+import { Organization, OrganizationFormProps } from '../types/index';
 
 interface FormData {
   id: string;

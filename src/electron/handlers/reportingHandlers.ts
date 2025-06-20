@@ -5,7 +5,6 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { ReportingService } from '../../types/services';
-import { IPCEvents } from '../../types/ipc';
 
 interface ReportingDateRange {
   startDate?: string;
@@ -32,7 +31,7 @@ export const registerReportingHandlers = (
 
   if (reportingService) {
     ipcMain.handle(
-      IPCEvents.REPORTING_GET_CONTACT_ACTIVITY,
+      'reporting:getContactActivity',
       async (event, { startDate, endDate }: ReportingDateRange = {}) => {
         try {
           const activity = await reportingService.getContactActivity(
@@ -52,10 +51,10 @@ export const registerReportingHandlers = (
         }
       }
     );
-    registeredEvents.push(IPCEvents.REPORTING_GET_CONTACT_ACTIVITY);
+    registeredEvents.push('reporting:getContactActivity');
 
     ipcMain.handle(
-      IPCEvents.REPORTING_GET_NOTES_ACTIVITY,
+      'reporting:getNotesActivity',
       async (event, { startDate, endDate }: ReportingDateRange = {}) => {
         try {
           const activity = await reportingService.getNotesActivity(
@@ -75,10 +74,10 @@ export const registerReportingHandlers = (
         }
       }
     );
-    registeredEvents.push(IPCEvents.REPORTING_GET_NOTES_ACTIVITY);
+    registeredEvents.push('reporting:getNotesActivity');
 
     ipcMain.handle(
-      IPCEvents.REPORTING_GET_REMINDERS_ACTIVITY,
+      'reporting:getRemindersActivity',
       async (event, { startDate, endDate }: ReportingDateRange = {}) => {
         try {
           const activity = await reportingService.getRemindersActivity(
@@ -98,9 +97,9 @@ export const registerReportingHandlers = (
         }
       }
     );
-    registeredEvents.push(IPCEvents.REPORTING_GET_REMINDERS_ACTIVITY);
+    registeredEvents.push('reporting:getRemindersActivity');
 
-    ipcMain.handle(IPCEvents.REPORTING_GET_DASHBOARD_METRICS, async (event) => {
+    ipcMain.handle('reporting:getDashboardMetrics', async (event) => {
       try {
         const metrics = await reportingService.getDashboardMetrics();
         return { success: true, data: metrics } as ServiceResponse<unknown>;
@@ -115,7 +114,7 @@ export const registerReportingHandlers = (
         } as ServiceResponse<unknown>;
       }
     });
-    registeredEvents.push(IPCEvents.REPORTING_GET_DASHBOARD_METRICS);
+    registeredEvents.push('reporting:getDashboardMetrics');
 
     logger.info('Reporting handlers registered successfully');
   } else {

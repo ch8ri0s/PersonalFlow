@@ -73,14 +73,14 @@ export class EnhancedContactService implements ContactServiceType {
             logger.warn(`Failed to create knowledge graph entity for contact ${contact.id}: ${entityResult.error}`);
           }
         } catch (error) {
-          logger.warn('Knowledge graph entity creation failed, continuing:', error);
+          logger.warn('Knowledge graph entity creation failed, continuing:', { error: error instanceof Error ? error.message : String(error) });
         }
       }
 
       return contactResult;
 
     } catch (error) {
-      logger.error('Enhanced contact creation failed:', error);
+      logger.error('Enhanced contact creation failed:', { error: error instanceof Error ? error.message : String(error) });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -153,14 +153,14 @@ export class EnhancedContactService implements ContactServiceType {
             }
           }
         } catch (error) {
-          logger.warn('Knowledge graph entity update failed, continuing:', error);
+          logger.warn('Knowledge graph entity update failed, continuing:', { error: error instanceof Error ? error.message : String(error) });
         }
       }
 
       return contactResult;
 
     } catch (error) {
-      logger.error('Enhanced contact update failed:', error);
+      logger.error('Enhanced contact update failed:', { error: error instanceof Error ? error.message : String(error) });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -183,14 +183,14 @@ export class EnhancedContactService implements ContactServiceType {
             logger.info(`Deleted knowledge graph entity for contact ${contactId}`);
           }
         } catch (error) {
-          logger.warn('Failed to delete knowledge graph entity, continuing with contact deletion:', error);
+          logger.warn('Failed to delete knowledge graph entity, continuing with contact deletion:', { error: error instanceof Error ? error.message : String(error) });
         }
       }
 
       return await this.originalContactService.delete(contactId);
 
     } catch (error) {
-      logger.error('Enhanced contact deletion failed:', error);
+      logger.error('Enhanced contact deletion failed:', { error: error instanceof Error ? error.message : String(error) });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -365,7 +365,7 @@ export class EnhancedContactService implements ContactServiceType {
           }
         }
       } catch (error) {
-        logger.warn('Failed to load knowledge graph enhancements:', error);
+        logger.warn('Failed to load knowledge graph enhancements:', { error: error instanceof Error ? error.message : String(error) });
       }
 
       return {
@@ -379,7 +379,7 @@ export class EnhancedContactService implements ContactServiceType {
       };
 
     } catch (error) {
-      logger.error('Enhanced contact retrieval failed:', error);
+      logger.error('Enhanced contact retrieval failed:', { error: error instanceof Error ? error.message : String(error) });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -418,7 +418,7 @@ export class EnhancedContactService implements ContactServiceType {
       return observationResult;
 
     } catch (error) {
-      logger.error('Failed to add contact insight:', error);
+      logger.error('Failed to add contact insight:', { error: error instanceof Error ? error.message : String(error) });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -483,7 +483,7 @@ export class EnhancedContactService implements ContactServiceType {
 
         } catch (error) {
           failed++;
-          logger.error(`Error processing contact ${contact.id}:`, error);
+          logger.error(`Error processing contact ${contact.id}:`, { error: error instanceof Error ? error.message : String(error) });
         }
       }
 
@@ -499,7 +499,7 @@ export class EnhancedContactService implements ContactServiceType {
       };
 
     } catch (error) {
-      logger.error('Batch migration failed:', error);
+      logger.error('Batch migration failed:', { error: error instanceof Error ? error.message : String(error) });
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'

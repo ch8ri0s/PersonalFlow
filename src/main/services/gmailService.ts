@@ -1,8 +1,8 @@
 import { google } from 'googleapis';
 import { OAuth2Client } from 'google-auth-library';
 import { shell } from 'electron';
-import { logger } from '../../utils/logger';
-import keytar from 'keytar';
+import { logError } from '../../utils/logger';
+import { SecureStorage } from '../../services/secureStorage';
 import * as http from 'http';
 import * as https from 'https';
 import * as url from 'url';
@@ -40,16 +40,23 @@ export class GmailService {
   private gmail: any;
   private calendar: any;
   private credentials: GmailCredentials | null = null;
-  private readonly KEYCHAIN_SERVICE = 'PersonalFlow-Gmail';
-  private readonly KEYCHAIN_ACCOUNT = 'oauth-tokens';
+  private readonly secureStorage: SecureStorage;
   private readonly REDIRECT_URI = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:8080/auth/google/callback';
   private oauthServer: http.Server | null = null;
   private configLoaded = false;
   private emailMatcher: ContactEmailMatcher | null = null;
 
   constructor() {
+    // Initialize secure storage with fallback support
+    this.secureStorage = new SecureStorage({
+      service: 'PersonalFlow-Gmail'
+    });
+    
     // Initialize the service immediately
-    logger.info('Gmail service created - will attempt to load OAuth config asynchronously');
+    logError('Gmail service created - will attempt to load OAuth config asynchronously', new Error('Service initialization'), {
+      context: 'GmailService.constructor',
+      severity: 'info'
+    });
     
     // Try to load OAuth config in the background
     this.initializeOAuthConfig();
@@ -60,13 +67,17 @@ export class GmailService {
 
   private async initializeEmailMatcher(): Promise<void> {
     try {
-      const dbService = DatabaseService.getInstance();
+      const dbService = await DatabaseService.getInstance();
       this.emailMatcher = new ContactEmailMatcher(dbService);
       await this.emailMatcher.initialize();
-      logger.info('ContactEmailMatcher initialized for Gmail service');
+      logError('ContactEmailMatcher initialized for Gmail service', new Error('EmailMatcher initialized'), {
+        context: 'GmailService.initializeEmailMatcher',
+        severity: 'info'
+      });
     } catch (error) {
-      logger.warn('Failed to initialize ContactEmailMatcher:', { 
-        error: error instanceof Error ? error.message : String(error),
+      logError('Failed to initialize ContactEmailMatcher', error, {
+        context: 'GmailService.initializeEmailMatcher',
+        severity: 'warn',
         message: 'Email contact matching will not be available'
       });
       this.emailMatcher = null;
@@ -77,7 +88,9 @@ export class GmailService {
     try {
       const config = await this.loadOAuthConfig();
       
-      logger.info('Initializing OAuth2 client', {
+      logError('Initializing OAuth2 client', new Error('OAuth2 initialization'), {
+        context: 'GmailService.initializeOAuthConfig',
+        severity: 'info',
         clientIdPrefix: config.client_id?.substring(0, 20) + '...',
         redirectUri: this.REDIRECT_URI,
         configLoaded: true
@@ -94,14 +107,21 @@ export class GmailService {
       
       // Load any existing credentials
       this.loadCredentials().catch((error) => {
-        logger.warn('Failed to load existing credentials:', { error: error instanceof Error ? error.message : String(error) });
+        logError('Failed to load existing credentials', error, {
+          context: 'GmailService.loadCredentials',
+          severity: 'warn'
+        });
       });
       
-      logger.info('Gmail service OAuth configuration loaded successfully');
+      logError('Gmail service OAuth configuration loaded successfully', new Error('OAuth config loaded'), {
+        context: 'GmailService.initializeOAuthConfig',
+        severity: 'info'
+      });
       this.configLoaded = true;
     } catch (error) {
-      logger.warn('Gmail OAuth configuration not found or invalid:', { 
-        error: error instanceof Error ? error.message : String(error),
+      logError('Gmail OAuth configuration not found or invalid', error, {
+        context: 'GmailService.initializeOAuthConfig',
+        severity: 'warn',
         message: 'Gmail integration will not be available until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set in .env file'
       });
       this.configLoaded = false;
@@ -143,11 +163,15 @@ export class GmailService {
         redirect_uris: [redirectUri]
       };
 
-      logger.info('Loaded OAuth config from environment variables');
+      logError('Loaded OAuth config from environment variables', new Error('OAuth config loaded'), {
+        context: 'GmailService.loadOAuthConfig',
+        severity: 'info'
+      });
       return config;
     } catch (error) {
-      logger.error('Failed to load OAuth config from environment variables:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logError('Failed to load OAuth config from environment variables', error, {
+        context: 'GmailService.loadOAuthConfig',
+        severity: 'error'
       });
       throw error;
     }
@@ -155,16 +179,19 @@ export class GmailService {
 
   private async loadCredentials(): Promise<void> {
     try {
-      // Try keytar first
+      // Try secure storage first
       try {
-        const credentialsJson = await keytar.getPassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+        const credentialsJson = await this.secureStorage.getCredentials('oauth-tokens');
         if (credentialsJson && this.oauth2Client) {
           try {
             const storedData = JSON.parse(credentialsJson);
             
             // Validate stored data format and integrity
             if (!this.isValidStoredCredentials(storedData)) {
-              logger.warn('Invalid stored credential format detected');
+              logError('Invalid stored credential format detected', new Error('Invalid credential format'), {
+                context: 'GmailService.loadCredentials',
+                severity: 'warn'
+              });
               await this.clearInvalidCredentials();
               return;
             }
@@ -174,19 +201,26 @@ export class GmailService {
             
             // Check if credentials are expired and need refresh
             if (credentials.expiry_date && credentials.expiry_date <= Date.now()) {
-              logger.info('Stored credentials are expired, attempting refresh');
+              logError('Stored credentials are expired, attempting refresh', new Error('Credentials expired'), {
+                context: 'GmailService.loadCredentials',
+                severity: 'info'
+              });
               try {
                 const refreshedCredentials = await this.refreshAccessToken(credentials);
                 if (refreshedCredentials) {
                   this.credentials = refreshedCredentials;
                   this.oauth2Client.setCredentials(refreshedCredentials);
                   await this.saveCredentials(refreshedCredentials);
-                  logger.info('Gmail credentials refreshed and loaded successfully');
+                  logError('Gmail credentials refreshed and loaded successfully', new Error('Credentials refreshed'), {
+                    context: 'GmailService.loadCredentials',
+                    severity: 'info'
+                  });
                   return;
                 }
               } catch (refreshError) {
-                logger.warn('Failed to refresh expired credentials:', {
-                  error: refreshError instanceof Error ? refreshError.message : String(refreshError)
+                logError('Failed to refresh expired credentials', refreshError, {
+                  context: 'GmailService.loadCredentials',
+                  severity: 'warn'
                 });
                 await this.clearInvalidCredentials();
                 return;
@@ -195,27 +229,32 @@ export class GmailService {
 
             this.credentials = credentials;
             this.oauth2Client.setCredentials(credentials);
-            logger.info('Gmail credentials loaded from keychain', {
+            logError('Gmail credentials loaded from secure storage', new Error('Credentials loaded'), {
+              context: 'GmailService.loadCredentials',
+              severity: 'info',
               hasAccessToken: !!credentials.access_token,
               hasRefreshToken: !!credentials.refresh_token,
               expiryDate: new Date(credentials.expiry_date).toISOString()
             });
             
           } catch (parseError) {
-            logger.warn('Failed to parse stored Gmail credentials:', { 
-              error: parseError instanceof Error ? parseError.message : String(parseError) 
+            logError('Failed to parse stored Gmail credentials', parseError, {
+              context: 'GmailService.loadCredentials',
+              severity: 'warn'
             });
             await this.clearInvalidCredentials();
           }
         }
-      } catch (keytarError) {
-        logger.warn('Keytar access failed during credential loading', {
-          keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
+      } catch (secureStorageError) {
+        logError('Secure storage access failed during credential loading', secureStorageError, {
+          context: 'GmailService.loadCredentials',
+          severity: 'warn'
         });
       }
     } catch (error) {
-      logger.warn('No existing Gmail credentials found or failed to load:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logError('No existing Gmail credentials found or failed to load', error, {
+        context: 'GmailService.loadCredentials',
+        severity: 'warn'
       });
     }
   }
@@ -229,10 +268,13 @@ export class GmailService {
 
       // Check token expiry
       if (credentials.expiry_date && credentials.expiry_date <= Date.now()) {
-        logger.warn('Attempting to save expired credentials');
+        logError('Attempting to save expired credentials', new Error('Expired credentials'), {
+          context: 'GmailService.saveCredentials',
+          severity: 'warn'
+        });
       }
 
-      // Try keytar first for secure storage
+      // Try secure storage first for secure storage
       try {
         // Serialize credentials with metadata for integrity checking
         const credentialsWithMeta = {
@@ -241,14 +283,12 @@ export class GmailService {
           version: '1.0'
         };
 
-        await keytar.setPassword(
-          this.KEYCHAIN_SERVICE,
-          this.KEYCHAIN_ACCOUNT,
-          JSON.stringify(credentialsWithMeta)
-        );
+        await this.secureStorage.setCredentials('oauth-tokens', JSON.stringify(credentialsWithMeta));
         
         this.credentials = credentials;
-        logger.info('Gmail credentials saved securely to keychain', {
+        logError('Gmail credentials saved securely to secure storage', new Error('Credentials saved'), {
+          context: 'GmailService.saveCredentials',
+          severity: 'info',
           hasAccessToken: !!credentials.access_token,
           hasRefreshToken: !!credentials.refresh_token,
           expiryDate: new Date(credentials.expiry_date).toISOString(),
@@ -262,15 +302,19 @@ export class GmailService {
         }
         
         return;
-      } catch (keytarError) {
-        logger.error('Keytar failed during credential storage', {
-          keytarError: keytarError instanceof Error ? keytarError.message : String(keytarError)
+      } catch (secureStorageError) {
+        logError('Secure storage failed during credential storage', secureStorageError, {
+          context: 'GmailService.saveCredentials',
+          severity: 'error'
         });
-        throw new Error('Failed to store credentials securely. Keychain access is required for security.');
+        throw new Error('Failed to store credentials securely. Secure storage access is required for security.');
       }
       
     } catch (error) {
-      logger.error('Failed to save credentials:', { error: error instanceof Error ? error.message : String(error) });
+      logError('Failed to save credentials', error, {
+        context: 'GmailService.saveCredentials',
+        severity: 'error'
+      });
       throw error;
     }
   }
@@ -289,11 +333,14 @@ export class GmailService {
       prompt: 'consent' // Force consent screen to get refresh token
     });
 
-    logger.info('Generated OAuth URL', {
+    logError('Generated OAuth URL', {
       redirectUri: this.REDIRECT_URI,
       scopes: ['gmail.readonly', 'calendar.readonly'],
       accessType: 'offline',
       timestamp: new Date().toISOString()
+    }, {
+      context: 'GmailService.startOAuthFlow',
+      severity: 'info'
     });
 
     return new Promise((resolve, reject) => {
@@ -301,37 +348,49 @@ export class GmailService {
       this.oauthServer = http.createServer((req, res) => {
         const parsedUrl = url.parse(req.url || '', true);
         
-        logger.info('OAuth callback received', {
+        logError('OAuth callback received', {
           method: req.method,
           url: req.url,
           pathname: parsedUrl.pathname,
           query: parsedUrl.query,
           timestamp: new Date().toISOString()
+        }, {
+          context: 'GmailService.startOAuthFlow',
+          severity: 'info'
         });
         
         if (parsedUrl.pathname === '/auth/google/callback') {
           const code = parsedUrl.query.code as string;
           const error = parsedUrl.query.error as string;
           
-          logger.info('Processing OAuth callback', {
+          logError('Processing OAuth callback', {
             hasCode: !!code,
             codeLength: code?.length,
             hasError: !!error,
             error: error,
             allQueryParams: parsedUrl.query
+          }, {
+            context: 'GmailService.startOAuthFlow',
+            severity: 'info'
           });
           
           if (code) {
             // Handle successful authorization
-            logger.info('Starting OAuth callback handling', {
+            logError('Starting OAuth callback handling', {
               codeReceived: true,
               timestamp: new Date().toISOString(),
               serverUptime: Date.now()
+            }, {
+              context: 'GmailService.startOAuthFlow',
+              severity: 'info'
             });
             
             this.handleOAuthCallback(code)
               .then(() => {
-                logger.info('OAuth callback handled successfully');
+                logError('OAuth callback handled successfully', null, {
+                  context: 'GmailService.startOAuthFlow',
+                  severity: 'info'
+                });
                 res.writeHead(200, { 'Content-Type': 'text/html' });
                 res.end(`
                   <html>
@@ -348,10 +407,13 @@ export class GmailService {
                 resolve('OAuth authorization successful');
               })
               .catch((err) => {
-                logger.error('OAuth callback handling failed', {
+                logError('OAuth callback handling failed', {
                   error: err.message,
                   errorCode: err.code || 'unknown',
                   timestamp: new Date().toISOString()
+                }, {
+                  context: 'GmailService.startOAuthFlow',
+                  severity: 'error'
                 });
                 
                 res.writeHead(500, { 'Content-Type': 'text/html' });
@@ -405,18 +467,27 @@ export class GmailService {
 
       // Start the server
       this.oauthServer.listen(8080, 'localhost', () => {
-        logger.info('OAuth callback server started on http://localhost:8080');
+        logError('OAuth callback server started on http://localhost:8080', null, {
+          context: 'GmailService.startOAuthFlow',
+          severity: 'info'
+        });
         
         // Open the authorization URL in the default browser
         shell.openExternal(authUrl).catch((error) => {
-          logger.error('Failed to open browser:', { error: error instanceof Error ? error.message : String(error) });
+          logError('Failed to open browser:', { error: error instanceof Error ? error.message : String(error) }, {
+            context: 'GmailService.startOAuthFlow',
+            severity: 'error'
+          });
           this.oauthServer?.close();
           reject(new Error('Failed to open browser for authorization'));
         });
       });
 
       this.oauthServer.on('error', (error) => {
-        logger.error('OAuth server error:', { error: error instanceof Error ? error.message : String(error) });
+        logError('OAuth server error:', { error: error instanceof Error ? error.message : String(error) }, {
+          context: 'GmailService.startOAuthFlow',
+          severity: 'error'
+        });
         reject(error);
       });
 
@@ -436,33 +507,49 @@ export class GmailService {
     }
 
     try {
-      logger.info('Starting OAuth token exchange', { 
+      logError('Starting OAuth token exchange', { 
         codePrefix: code.substring(0, 20) + '...', 
         timestamp: new Date().toISOString(),
         systemTime: Date.now(),
         redirectUri: this.REDIRECT_URI,
         clientIdPrefix: process.env.GOOGLE_CLIENT_ID?.substring(0, 20) + '...'
+      }, {
+        context: 'GmailService.handleOAuthCallback',
+        severity: 'info'
       });
 
       // Try native getToken() first with stable google-auth-library@10.1.0
       let tokens: any;
       try {
-        logger.info('Attempting native OAuth token exchange with stable library');
+        logError('Attempting native OAuth token exchange with stable library', new Error('OAuth token exchange'), {
+          context: 'GmailService.handleOAuthCallback',
+          severity: 'info'
+        });
+
         const result = await this.oauth2Client.getToken(code);
         tokens = result.tokens;
-        logger.info('Native token exchange successful - stable library working correctly');
+        logError('Native token exchange successful - stable library working correctly', new Error('Token exchange success'), {
+          context: 'GmailService.handleOAuthCallback',
+          severity: 'info'
+        });
       } catch (nativeError) {
-        logger.warn('Native token exchange failed, falling back to manual exchange', {
+        logError('Native token exchange failed, falling back to manual exchange', {
           error: nativeError instanceof Error ? nativeError.message : String(nativeError)
+        }, {
+          context: 'GmailService.handleOAuthCallback',
+          severity: 'warn'
         });
         tokens = await this.manualTokenExchange(code);
       }
       
-      logger.info('OAuth token exchange successful', { 
+      logError('OAuth token exchange successful', { 
         hasAccessToken: !!tokens.access_token,
         hasRefreshToken: !!tokens.refresh_token,
         expiryDate: tokens.expiry_date,
         scopes: tokens.scope
+      }, {
+        context: 'GmailService.handleOAuthCallback',
+        severity: 'info'
       });
 
       const credentials: GmailCredentials = {
@@ -480,9 +567,12 @@ export class GmailService {
       await this.saveCredentials(credentials);
       this.credentials = credentials;
       
-      logger.info('Gmail OAuth credentials saved successfully');
+      logError('Gmail OAuth credentials saved successfully', null, {
+        context: 'GmailService.handleOAuthCallback',
+        severity: 'info'
+      });
     } catch (error) {
-      logger.error('OAuth token exchange failed', { 
+      logError('OAuth token exchange failed', { 
         error: error instanceof Error ? error.message : String(error),
         errorCode: error instanceof Error && 'code' in error ? (error as any).code : 'unknown',
         timestamp: new Date().toISOString(),
@@ -490,6 +580,9 @@ export class GmailService {
         suggestion: error instanceof Error && error.message.includes('invalid_grant') 
           ? 'This is often caused by system clock drift. Try: sudo sntp -sS time.apple.com'
           : 'Check Google Cloud Console configuration'
+      }, {
+        context: 'GmailService.handleOAuthCallback',
+        severity: 'error'
       });
       throw error;
     }
@@ -499,7 +592,10 @@ export class GmailService {
     await this.ensureConfigLoaded();
     
     if (!this.oauth2Client) {
-      logger.warn('Gmail OAuth client not initialized - service not properly configured');
+      logError('Gmail OAuth client not initialized - service not properly configured', new Error('OAuth client not initialized'), {
+        context: 'GmailService.getConnectionStatus',
+        severity: 'warn'
+      });
       return { connected: false };
     }
     
@@ -515,7 +611,10 @@ export class GmailService {
         email: response.data.emailAddress 
       };
     } catch (error) {
-      logger.warn('Gmail connection check failed:', { error: error instanceof Error ? error.message : String(error) });
+      logError('Gmail connection check failed', error, {
+        context: 'GmailService.getConnectionStatus',
+        severity: 'warn'
+      });
       return { connected: false };
     }
   }
@@ -528,24 +627,32 @@ export class GmailService {
       if (this.oauth2Client && this.credentials?.access_token) {
         try {
           await this.oauth2Client.revokeToken(this.credentials.access_token);
-          logger.info('OAuth token revoked successfully');
+          logError('OAuth token revoked successfully', new Error('Token revoked'), {
+            context: 'GmailService.disconnect',
+            severity: 'info'
+          });
         } catch (revokeError) {
-          logger.warn('Failed to revoke OAuth token (may already be invalid)', { 
-            error: revokeError instanceof Error ? revokeError.message : String(revokeError) 
+          logError('Failed to revoke OAuth token (may already be invalid)', revokeError, {
+            context: 'GmailService.disconnect',
+            severity: 'warn'
           });
           // Continue with disconnect even if revocation fails
         }
       }
       
-      // Clear stored credentials with keytar fallback handling
+      // Clear stored credentials with secure storage fallback handling
       try {
-        await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
-        logger.info('Credentials removed from keychain');
-      } catch (keytarError) {
-        logger.warn('Failed to delete credentials from keychain (may not exist)', { 
-          error: keytarError instanceof Error ? keytarError.message : String(keytarError) 
+        await this.secureStorage.deleteCredentials('oauth-tokens');
+        logError('Credentials removed from secure storage', new Error('Credentials removed'), {
+          context: 'GmailService.disconnect',
+          severity: 'info'
         });
-        // Continue with disconnect even if keytar fails
+      } catch (secureStorageError) {
+        logError('Failed to delete credentials from secure storage (may not exist)', secureStorageError, {
+          context: 'GmailService.disconnect',
+          severity: 'warn'
+        });
+        // Continue with disconnect even if secure storage fails
       }
       
       // Clear in-memory credentials
@@ -556,9 +663,15 @@ export class GmailService {
         this.oauth2Client.setCredentials({});
       }
       
-      logger.info('Gmail disconnected successfully');
+      logError('Gmail disconnected successfully', new Error('Disconnected'), {
+        context: 'GmailService.disconnect',
+        severity: 'info'
+      });
     } catch (error) {
-      logger.error('Error disconnecting Gmail:', { error: error instanceof Error ? error.message : String(error) });
+      logError('Error disconnecting Gmail', error, {
+        context: 'GmailService.disconnect',
+        severity: 'error'
+      });
       throw error;
     }
   }
@@ -605,13 +718,19 @@ export class GmailService {
             snippet: details.data.snippet || ''
           });
         } catch (error) {
-          logger.warn(`Failed to get details for message ${message.id}:`, { error: error instanceof Error ? error.message : String(error) });
+          logError(`Failed to get details for message ${message.id}:`, { error: error instanceof Error ? error.message : String(error) }, {
+            context: 'GmailService.getRecentMessages',
+            severity: 'warn'
+          });
         }
       }
 
       return detailedMessages;
     } catch (error) {
-      logger.error('Error fetching Gmail messages:', { error: error instanceof Error ? error.message : String(error) });
+      logError('Error fetching Gmail messages:', { error: error instanceof Error ? error.message : String(error) }, {
+        context: 'GmailService.getRecentMessages',
+        severity: 'error'
+      });
       throw error;
     }
   }
@@ -642,31 +761,34 @@ export class GmailService {
         attendees: (event.attendees || []).map((attendee: any) => attendee.email).filter(Boolean)
       }));
     } catch (error) {
-      logger.error('Error fetching calendar events:', { error: error instanceof Error ? error.message : String(error) });
+      logError('Error fetching calendar events:', { error: error instanceof Error ? error.message : String(error) }, {
+        context: 'GmailService.getRecentCalendarEvents',
+        severity: 'error'
+      });
       throw error;
     }
   }
 
   public async syncContactInteractions(): Promise<SyncResult> {
-    await this.ensureConfigLoaded();
-    
-    if (!this.oauth2Client || !this.credentials) {
-      throw new Error('Not authenticated with Gmail');
-    }
-
-    if (!this.emailMatcher) {
-      throw new Error('ContactEmailMatcher not available - cannot sync interactions');
-    }
-
     const result: SyncResult = {
       success: false,
       contactsUpdated: 0,
       interactionsCreated: 0,
-      errors: []
+      errors: [],
+      message: ''
     };
 
+    if (!this.emailMatcher) {
+      result.errors.push('Email matcher not initialized');
+      result.message = 'Contact interaction sync unavailable - email matcher not initialized';
+      return result;
+    }
+
     try {
-      logger.info('Starting Gmail contact interaction sync');
+      logError('Starting Gmail contact interaction sync', new Error('Sync started'), {
+        context: 'GmailService.syncContactInteractions',
+        severity: 'info'
+      });
 
       // Sync email interactions
       const emailResult = await this.syncEmailInteractions();
@@ -683,7 +805,9 @@ export class GmailService {
       result.success = true;
       result.message = `Synced ${result.interactionsCreated} interactions for ${result.contactsUpdated} contacts`;
       
-      logger.info('Gmail contact interaction sync completed successfully', {
+      logError('Gmail contact interaction sync completed successfully', new Error('Sync completed'), {
+        context: 'GmailService.syncContactInteractions',
+        severity: 'info',
         contactsUpdated: result.contactsUpdated,
         interactionsCreated: result.interactionsCreated,
         errors: result.errors.length
@@ -695,8 +819,9 @@ export class GmailService {
       result.errors.push(errorMessage);
       result.message = `Sync failed: ${errorMessage}`;
       
-      logger.error('Gmail contact interaction sync failed:', { 
-        error: errorMessage,
+      logError('Gmail contact interaction sync failed', error, {
+        context: 'GmailService.syncContactInteractions',
+        severity: 'error',
         contactsUpdated: result.contactsUpdated,
         interactionsCreated: result.interactionsCreated
       });
@@ -716,7 +841,10 @@ export class GmailService {
     try {
       // Get recent messages (last 30 days)
       const messages = await this.getRecentMessages(100);
-      logger.debug('Retrieved messages for sync:', { count: messages.length });
+      logError('Retrieved messages for sync:', { count: messages.length }, {
+        context: 'GmailService.syncEmailInteractions',
+        severity: 'debug'
+      });
 
       const processedContacts = new Set<string>();
 
@@ -761,23 +889,32 @@ export class GmailService {
         } catch (error) {
           const errorMsg = `Failed to process message ${message.id}: ${error instanceof Error ? error.message : String(error)}`;
           result.errors.push(errorMsg);
-          logger.warn(errorMsg);
+          logError(errorMsg, null, {
+            context: 'GmailService.syncEmailInteractions',
+            severity: 'warn'
+          });
         }
       }
 
       result.contactsUpdated = processedContacts.size;
       result.success = true;
       
-      logger.debug('Email interaction sync completed:', {
+      logError('Email interaction sync completed:', {
         messagesProcessed: messages.length,
         contactsUpdated: result.contactsUpdated,
         interactionsCreated: result.interactionsCreated
+      }, {
+        context: 'GmailService.syncEmailInteractions',
+        severity: 'debug'
       });
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       result.errors.push(`Email sync failed: ${errorMessage}`);
-      logger.error('Email interaction sync failed:', { error: errorMessage });
+      logError('Email interaction sync failed:', { error: errorMessage }, {
+        context: 'GmailService.syncEmailInteractions',
+        severity: 'error'
+      });
     }
 
     return result;
@@ -794,7 +931,10 @@ export class GmailService {
     try {
       // Get recent calendar events (last 30 days)
       const events = await this.getRecentCalendarEvents(100);
-      logger.debug('Retrieved calendar events for sync:', { count: events.length });
+      logError('Retrieved calendar events for sync:', { count: events.length }, {
+        context: 'GmailService.syncCalendarInteractions',
+        severity: 'debug'
+      });
 
       const processedContacts = new Set<string>();
 
@@ -827,23 +967,32 @@ export class GmailService {
         } catch (error) {
           const errorMsg = `Failed to process event ${event.id}: ${error instanceof Error ? error.message : String(error)}`;
           result.errors.push(errorMsg);
-          logger.warn(errorMsg);
+          logError(errorMsg, null, {
+            context: 'GmailService.syncCalendarInteractions',
+            severity: 'warn'
+          });
         }
       }
 
       result.contactsUpdated = processedContacts.size;
       result.success = true;
       
-      logger.debug('Calendar interaction sync completed:', {
+      logError('Calendar interaction sync completed:', {
         eventsProcessed: events.length,
         contactsUpdated: result.contactsUpdated,
         interactionsCreated: result.interactionsCreated
+      }, {
+        context: 'GmailService.syncCalendarInteractions',
+        severity: 'debug'
       });
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       result.errors.push(`Calendar sync failed: ${errorMessage}`);
-      logger.error('Calendar interaction sync failed:', { error: errorMessage });
+      logError('Calendar interaction sync failed:', { error: errorMessage }, {
+        context: 'GmailService.syncCalendarInteractions',
+        severity: 'error'
+      });
     }
 
     return result;
@@ -862,12 +1011,15 @@ export class GmailService {
         redirect_uri: this.REDIRECT_URI
       }).toString();
 
-      logger.info('Manual token exchange request', {
+      logError('Manual token exchange request', {
         url: 'https://oauth2.googleapis.com/token',
         clientIdPrefix: process.env.GOOGLE_CLIENT_ID?.substring(0, 20) + '...',
         redirectUri: this.REDIRECT_URI,
         codeLength: code.length,
         postDataLength: postData.length
+      }, {
+        context: 'GmailService.manualTokenExchange',
+        severity: 'info'
       });
 
       const options = {
@@ -884,9 +1036,12 @@ export class GmailService {
       const req = https.request(options, (res) => {
         let data = '';
 
-        logger.info('Token exchange response started', {
+        logError('Token exchange response started', {
           statusCode: res.statusCode,
           headers: res.headers
+        }, {
+          context: 'GmailService.manualTokenExchange',
+          severity: 'info'
         });
 
         res.on('data', (chunk) => {
@@ -898,11 +1053,14 @@ export class GmailService {
             const response = JSON.parse(data);
             
             if (res.statusCode === 200) {
-              logger.info('Manual token exchange successful', {
+              logError('Manual token exchange successful', {
                 hasAccessToken: !!response.access_token,
                 hasRefreshToken: !!response.refresh_token,
                 expiresIn: response.expires_in,
                 scope: response.scope
+              }, {
+                context: 'GmailService.manualTokenExchange',
+                severity: 'info'
               });
               
               resolve({
@@ -913,11 +1071,14 @@ export class GmailService {
                 expiry_date: Date.now() + (response.expires_in * 1000)
               });
             } else {
-              logger.error('Manual token exchange failed', {
+              logError('Manual token exchange failed', {
                 statusCode: res.statusCode,
                 error: response.error,
                 errorDescription: response.error_description,
                 responseBody: data
+              }, {
+                context: 'GmailService.manualTokenExchange',
+                severity: 'error'
               });
               
               const error = new Error(response.error || 'Token exchange failed');
@@ -925,10 +1086,13 @@ export class GmailService {
               reject(error);
             }
           } catch (parseError) {
-            logger.error('Failed to parse token exchange response', {
+            logError('Failed to parse token exchange response', {
               parseError: parseError instanceof Error ? parseError.message : String(parseError),
               responseBody: data,
               statusCode: res.statusCode
+            }, {
+              context: 'GmailService.manualTokenExchange',
+              severity: 'error'
             });
             reject(new Error('Invalid response from Google OAuth'));
           }
@@ -936,9 +1100,12 @@ export class GmailService {
       });
 
       req.on('error', (error) => {
-        logger.error('Token exchange request failed', {
+        logError('Token exchange request failed', {
           error: error.message,
           code: (error as any).code
+        }, {
+          context: 'GmailService.manualTokenExchange',
+          severity: 'error'
         });
         reject(error);
       });
@@ -953,8 +1120,11 @@ export class GmailService {
       const profile = await this.gmail.users.getProfile({ userId: 'me' });
       return profile.data.emailAddress || null;
     } catch (error) {
-      logger.warn('Failed to get user email for sync:', { 
+      logError('Failed to get user email for sync:', { 
         error: error instanceof Error ? error.message : String(error) 
+      }, {
+        context: 'GmailService.getUserEmail',
+        severity: 'warn'
       });
       return null;
     }
@@ -972,25 +1142,25 @@ export class GmailService {
     const requiredFields = ['access_token', 'refresh_token', 'token_type', 'expiry_date'];
     for (const field of requiredFields) {
       if (!data[field]) {
-        logger.warn(`Missing required credential field: ${field}`);
+        logError(`Missing required credential field: ${field}`, new Error(`Missing required credential field: ${field}`));
         return false;
       }
     }
     
     // Validate token formats
     if (typeof data.access_token !== 'string' || data.access_token.length < 10) {
-      logger.warn('Invalid access token format');
+      logError('Invalid access token format', new Error('Invalid access token format'));
       return false;
     }
     
     if (typeof data.refresh_token !== 'string' || data.refresh_token.length < 10) {
-      logger.warn('Invalid refresh token format');
+      logError('Invalid refresh token format', new Error('Invalid refresh token format'));
       return false;
     }
     
     // Validate expiry date
     if (typeof data.expiry_date !== 'number' || data.expiry_date <= 0) {
-      logger.warn('Invalid expiry date format');
+      logError('Invalid expiry date format', new Error('Invalid expiry date format'));
       return false;
     }
     
@@ -1006,7 +1176,7 @@ export class GmailService {
     }
 
     try {
-      logger.info('Refreshing expired access token');
+      logError('Refreshing expired access token', new Error('Refreshing expired access token'));
       
       // Set the refresh token to get new access token
       this.oauth2Client.setCredentials({
@@ -1027,11 +1197,14 @@ export class GmailService {
         expiry_date: newCredentials.expiry_date || (Date.now() + 3600000) // 1 hour default
       };
       
-      logger.info('Access token refreshed successfully');
+      logError('Access token refreshed successfully', new Error('Access token refreshed successfully'));
       return refreshedCredentials;
     } catch (error) {
-      logger.error('Failed to refresh access token:', {
+      logError('Failed to refresh access token:', {
         error: error instanceof Error ? error.message : String(error)
+      }, {
+        context: 'GmailService.refreshAccessToken',
+        severity: 'error'
       });
       return null;
     }
@@ -1042,15 +1215,19 @@ export class GmailService {
    */
   private async clearInvalidCredentials(): Promise<void> {
     try {
-      await keytar.deletePassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+      await this.secureStorage.deleteCredentials('oauth-tokens');
       this.credentials = null;
       if (this.oauth2Client) {
         this.oauth2Client.setCredentials({});
       }
-      logger.info('Invalid credentials cleared from storage');
+      logError('Invalid credentials cleared from storage', new Error('Credentials cleared'), {
+        context: 'GmailService.clearInvalidCredentials',
+        severity: 'info'
+      });
     } catch (error) {
-      logger.warn('Failed to clear invalid credentials:', {
-        error: error instanceof Error ? error.message : String(error)
+      logError('Failed to clear invalid credentials', error, {
+        context: 'GmailService.clearInvalidCredentials',
+        severity: 'warn'
       });
     }
   }
@@ -1060,7 +1237,7 @@ export class GmailService {
    */
   private async verifyStoredCredentials(): Promise<{ valid: boolean; error?: string }> {
     try {
-      const credentialsJson = await keytar.getPassword(this.KEYCHAIN_SERVICE, this.KEYCHAIN_ACCOUNT);
+      const credentialsJson = await this.secureStorage.getCredentials('oauth-tokens');
       if (!credentialsJson) {
         return { valid: false, error: 'No credentials found in storage' };
       }
@@ -1081,22 +1258,19 @@ export class GmailService {
 
   public async shutdown(): Promise<void> {
     try {
-      // Close any open HTTP servers
       if (this.oauthServer) {
         this.oauthServer.close();
         this.oauthServer = null;
       }
       
-      // Shutdown email matcher
-      if (this.emailMatcher) {
-        await this.emailMatcher.shutdown();
-        this.emailMatcher = null;
-      }
-      
-      logger.info('Gmail service shut down');
+      logError('Gmail service shut down', new Error('Service shutdown'), {
+        context: 'GmailService.shutdown',
+        severity: 'info'
+      });
     } catch (error) {
-      logger.error('Error shutting down Gmail service:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logError('Error shutting down Gmail service', error, {
+        context: 'GmailService.shutdown',
+        severity: 'error'
       });
     }
   }

@@ -145,8 +145,8 @@ export default class ContactService implements ContactServiceType {
   async #checkEmailExists(email: string, excludeId?: string): Promise<boolean> {
     try {
       const query = excludeId 
-        ? 'SELECT id FROM people WHERE email = ? AND id != ?' 
-        : 'SELECT id FROM people WHERE email = ?';
+        ? 'SELECT id FROM contacts WHERE email = ? AND id != ?' 
+        : 'SELECT id FROM contacts WHERE email = ?';
       const params = excludeId ? [email, excludeId] : [email];
       
       const row = await this.#db.dbGet(query, params);
@@ -195,11 +195,11 @@ export default class ContactService implements ContactServiceType {
         ...data
       };
       
-      // Get actual columns from the people table to avoid SQL errors
-      const tableInfo = await this.#db.dbAll("PRAGMA table_info(people)");
+      // Get actual columns from the contacts table to avoid SQL errors
+      const tableInfo = await this.#db.dbAll("PRAGMA table_info(contacts)");
       
       if (!Array.isArray(tableInfo)) {
-        logger.error('tableInfo is not an array, people table may not exist');
+        logger.error('tableInfo is not an array, contacts table may not exist');
         return {
           success: false,
           error: 'People table does not exist or is not accessible',
@@ -209,7 +209,7 @@ export default class ContactService implements ContactServiceType {
       
       const validColumns = tableInfo.map(col => col.name);
       
-      logger.info(`Valid columns for people table: ${validColumns.join(', ')}`);
+      logger.info(`Valid columns for contacts table: ${validColumns.join(', ')}`);
 
       // Add optional fields only if they exist in the schema
       const optionalFields = [
@@ -232,7 +232,7 @@ export default class ContactService implements ContactServiceType {
       const placeholders = keys.map(() => '?').join(', ');
       const values = Object.values(filteredContact);
 
-      const sql = `INSERT INTO people (${keys.join(', ')}) VALUES (${placeholders})`;
+      const sql = `INSERT INTO contacts (${keys.join(', ')}) VALUES (${placeholders})`;
 
       logger.info(`Creating new contact:`, filteredContact);
       
@@ -269,7 +269,7 @@ export default class ContactService implements ContactServiceType {
    */
   async getById(id: string): Promise<Contact | null> {
     try {
-      const row = await this.#db.dbGet(`SELECT * FROM people WHERE id = ?`, [
+      const row = await this.#db.dbGet(`SELECT * FROM contacts WHERE id = ?`, [
         id,
       ]);
       return row ? this.#mapRowToContact(row) : null;
@@ -286,7 +286,7 @@ export default class ContactService implements ContactServiceType {
     try {
       await this.ensureInitialized();
 
-      let sql = 'SELECT * FROM people WHERE 1=1';
+      let sql = 'SELECT * FROM contacts WHERE 1=1';
       const params: any[] = [];
       
       // Handle known filter fields
@@ -327,11 +327,11 @@ export default class ContactService implements ContactServiceType {
   }
 
   /**
-   * Get valid columns for the people table
+   * Get valid columns for the contacts table
    */
   async #getValidColumns(): Promise<string[]> {
     try {
-      const tableInfo = await this.#db.dbAll("PRAGMA table_info(people)");
+      const tableInfo = await this.#db.dbAll("PRAGMA table_info(contacts)");
       return tableInfo.map(col => col.name);
     } catch (error) {
       const err = error as Error;
@@ -352,7 +352,7 @@ export default class ContactService implements ContactServiceType {
    */
   async getByOrg(orgId: string): Promise<Contact[]> {
     try {
-      const rows = await this.#db.dbAll('SELECT * FROM people WHERE org_id = ?', [orgId]);
+      const rows = await this.#db.dbAll('SELECT * FROM contacts WHERE org_id = ?', [orgId]);
       return Promise.all(rows.map(row => this.#mapRowToContact(row)));
     } catch (error: any) {
       logger.error(`Error getting contacts by org ${orgId}:`, { error });
@@ -365,7 +365,7 @@ export default class ContactService implements ContactServiceType {
    */
   async getByOrganization(organizationName: string): Promise<Contact[]> {
     try {
-      const rows = await this.#db.dbAll('SELECT * FROM people WHERE organization = ?', [organizationName]);
+      const rows = await this.#db.dbAll('SELECT * FROM contacts WHERE company = ?', [organizationName]);
       return Promise.all(rows.map(row => this.#mapRowToContact(row)));
     } catch (error: any) {
       logger.error(`Error getting contacts by organization ${organizationName}:`, { error });
@@ -380,8 +380,8 @@ export default class ContactService implements ContactServiceType {
     try {
       const searchQuery = `%${query}%`;
       const rows = await this.#db.dbAll(
-        `SELECT * FROM people 
-         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR organization LIKE ?`,
+        `SELECT * FROM contacts 
+         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?`,
         [searchQuery, searchQuery, searchQuery, searchQuery]
       );
       return Promise.all(rows.map(row => this.#mapRowToContact(row)));
@@ -455,7 +455,7 @@ export default class ContactService implements ContactServiceType {
         updated_at: new Date().toISOString()
       };
 
-      // Build update query only with fields that exist in the people table
+      // Build update query only with fields that exist in the contacts table
       const allowedFields = [
         'first_name', 'last_name', 'email', 'phone', 'organization', 'job_title',
         'notes', 'linkedin', 'twitter', 'website', 'last_contacted',
@@ -468,7 +468,7 @@ export default class ContactService implements ContactServiceType {
       const values = Object.keys(updatedData)
         .filter(key => allowedFields.includes(key) && updatedData[key] !== undefined)
         .map(key => updatedData[key]);
-      const sql = `UPDATE people SET ${fields} WHERE id = ?`;
+      const sql = `UPDATE contacts SET ${fields} WHERE id = ?`;
       values.push(id);
 
       // Execute update with retry
@@ -533,7 +533,7 @@ export default class ContactService implements ContactServiceType {
    */
   async delete(id: string): Promise<ServiceResult<boolean>> {
     try {
-      const result = await this.#db.dbRun(`DELETE FROM people WHERE id = ?`, [
+      const result = await this.#db.dbRun(`DELETE FROM contacts WHERE id = ?`, [
         id,
       ]);
       
@@ -707,7 +707,7 @@ export default class ContactService implements ContactServiceType {
 
       // Update the contact
       await this.#db.dbRun(
-        `UPDATE people SET last_contacted = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE contacts SET last_contacted = ?, updated_at = ? WHERE id = ?`,
         [lastContactedDate, new Date().toISOString(), contactId]
       );
 
@@ -779,15 +779,15 @@ export default class ContactService implements ContactServiceType {
   async #mapRowToContact(row: any): Promise<Contact> {
     return {
       id: row.id,
-      user_id: row.user_id,
-      org_id: row.org_id,
+      user_id: row.user_id || 'default-user', // Provide default if missing
+      org_id: row.org_id || undefined,
       first_name: row.first_name,
       last_name: row.last_name,
       email: row.email,
       phone: row.phone,
-      organization: row.organization,
+      company: row.company,
       job_title: row.job_title,
-      notes: row.notes,
+      notes: row.notes ? [row.notes] : [], // Convert single note to array if needed
       linkedin: row.linkedin,
       twitter: row.twitter,
       website: row.website,

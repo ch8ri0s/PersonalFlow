@@ -30,6 +30,8 @@ export interface ErrorTrackingData {
   userId?: string;
   service?: string;
   action?: string;
+  level?: 'info' | 'warn' | 'error';
+  message?: string;
 }
 
 /**
@@ -369,7 +371,7 @@ export class AnalyticsService implements BaseService {
       });
     } catch (trackingError) {
       logger.warn('Failed to track error:', { 
-        originalError: error.message,
+        originalError: errorData.error.message,
         trackingError: trackingError instanceof Error ? trackingError.message : String(trackingError)
       });
     }

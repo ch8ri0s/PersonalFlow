@@ -1,276 +1,164 @@
 /**
  * TypeScript definitions for IPC-related types
+ * This file defines the contract between the main and renderer processes.
  */
-import { IpcMainEvent, IpcRendererEvent } from 'electron';
+import {
+  Contact,
+  Note,
+  Organization,
+  Reminder,
+  Settings,
+  User
+} from './database';
 import { ServiceResult } from './services';
-import { Contact, Organization, User } from './database';
 
-// API exposed to renderer through contextBridge
-export interface ElectronAPI {
-  // Contact management
-  getContacts: () => Promise<Contact[]>;
-  getContactById: (id: string) => Promise<Contact>;
-  createContact: (contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact }>;
-  updateContact: (id: string, contactData: Partial<Contact>) => Promise<{ success: boolean; data?: Contact; error?: string }>;
-  deleteContact: (id: string) => Promise<boolean>;
-  
-  // Notes
-  getNotesByContactId: (contactId: string) => Promise<any[]>;
-  saveNote: (note: any) => Promise<any>;
-  
-  // Reminders
-  getUpcomingReminders: () => Promise<any[]>;
-  getReminderById: (id: string) => Promise<any>;
-  getRemindersByContactId: (contactId: string) => Promise<any[]>;
-  saveReminder: (reminder: any) => Promise<any>;
-  
-  // Organizations
-  getOrganizations: () => Promise<Organization[]>;
-  getOrganizationById: (id: string) => Promise<Organization>;
-  createOrganization: (orgData: any) => Promise<any>;
-  updateOrganization: (id: string, orgData: any) => Promise<any>;
-  deleteOrganization: (id: string) => Promise<boolean>;
-  
-  // AI features
-  generateOutreachTemplate: (contactId: string, purpose: string) => Promise<any>;
-  summarizeNotes: (contactId: string) => Promise<string>;
-  getAvailableLocalModels: () => Promise<any[]>;
-  changeLocalModel: (modelId: string) => Promise<boolean>;
-  clearModelCache: () => Promise<boolean>;
-  
-  // User profile
-  getCurrentUser: () => Promise<User>;
-  updateUserProfile: (profileData: any) => Promise<boolean>;
-  getOnboardingStatus: () => Promise<any>;
-  updateOnboardingStatus: (step: string, completed: boolean) => Promise<boolean>;
-  
-  // Migrations
-  runMigrations: () => Promise<boolean>;
-  revertLastMigration: () => Promise<boolean>;
-  createMigration: (name: string) => Promise<string>;
-  getPendingMigrations: () => Promise<string[]>;
-  getExecutedMigrations: () => Promise<string[]>;
-  
-  // Logging
-  log: (level: string, message: string) => void;
-  
-  // Settings
-  getSettings: () => Promise<Record<string, any>>;
-  saveSettings: (settings: Record<string, any>) => Promise<void>;
-  
-  // Database
-  resetDatabase: () => Promise<void>;
-  
-  // Sync
-  startSync: () => Promise<void>;
-  getSyncStatus: () => Promise<any>;
-  
-  // Event handling
-  on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
-  
-  // App info
-  appVersion: string;
-  isDev: boolean;
-}
-
-// Handler function type for IPC operations
-export type IPCHandlerFunction = (
-  event: IpcMainEvent,
-  ...args: any[]
-) => Promise<any>;
-
-// IPC Handler definition
-export interface IPCHandler {
-  name: string;
-  handler: IPCHandlerFunction;
-}
-
-// IPC Events
-export const IPCEvents = {
-  // Contact events
-  CONTACT_ADD_TAG: 'contact:addTag',
-  CONTACT_REMOVE_TAG: 'contact:removeTag',
-  CONTACT_GET_TAGS: 'contact:getTags',
-  CONTACT_UPDATE_TAGS: 'contact:updateTags',
-  CONTACT_UPDATE_LAST_CONTACTED: 'contact:updateLastContacted',
-  CONTACT_UPDATE: 'contact:update',
-  CONTACT_CREATE: 'contact:create',
-  CONTACT_DELETE: 'contact:delete',
-  CONTACT_GET_ALL: 'contact:getAll',
-  CONTACT_GET_BY_ID: 'contact:getById',
-  CONTACT_GET_BY_USER: 'contact:getByUser',
-  CONTACT_GET_BY_ORG: 'contact:getByOrg',
-  CONTACT_SEARCH: 'contact:search',
-  CONTACT_IMPORT: 'contact:import',
-
-  // Organization events
-  ORG_CREATE: 'organization:create',
-  ORG_UPDATE: 'organization:update',
-  ORG_DELETE: 'organization:delete',
-  ORG_GET_ALL: 'organization:getAll',
-  ORG_GET_BY_ID: 'organization:getById',
-  ORG_GET_BY_USER: 'organization:getByUser',
-  ORG_SEARCH: 'organization:search',
-
-  // User events
-  USER_LOGIN: 'user:login',
-  USER_LOGOUT: 'user:logout',
-  USER_REGISTER: 'user:register',
-  USER_UPDATE: 'user:update',
-  USER_DELETE: 'user:delete',
-  USER_GET_CURRENT: 'user:getCurrent',
-  USER_GET_BY_ID: 'user:getById',
-
-  // System events
-  SYSTEM_READY: 'system:ready',
-  SYSTEM_ERROR: 'system:error',
-  SYSTEM_SHUTDOWN: 'system:shutdown',
-  SYSTEM_UPDATE: 'system:update',
-  SYSTEM_BACKUP: 'system:backup',
-  SYSTEM_RESTORE: 'system:restore',
-
-  // Settings events
-  SETTINGS_GET: 'settings:get',
-  SETTINGS_SET: 'settings:set',
-  SETTINGS_RESET: 'settings:reset',
-
-  // Sync events
-  SYNC_START: 'sync:start',
-  SYNC_STOP: 'sync:stop',
-  SYNC_STATUS: 'sync:status',
-  SYNC_ERROR: 'sync:error',
-
-  // Export events
-  EXPORT_CONTACTS: 'export:contacts',
-  EXPORT_ORGANIZATIONS: 'export:organizations',
-  EXPORT_ALL: 'export:all',
-
-  // Import events
-  IMPORT_CONTACTS: 'import:contacts',
-  IMPORT_ORGANIZATIONS: 'import:organizations',
-  IMPORT_ALL: 'import:all',
-
-  // Reminder events
-  REMINDER_CREATE: 'reminder:create',
-  REMINDER_UPDATE: 'reminder:update',
-  REMINDER_DELETE: 'reminder:delete',
-  REMINDER_GET_ALL: 'reminder:getAll',
-  REMINDER_GET_BY_ID: 'reminder:getById',
-  REMINDER_GET_BY_CONTACT: 'reminder:getByContact',
-
-  // Note events
-  NOTE_CREATE: 'note:create',
-  NOTE_UPDATE: 'note:update',
-  NOTE_DELETE: 'note:delete',
-  NOTE_GET_ALL: 'note:getAll',
-  NOTE_GET_BY_ID: 'note:getById',
-  NOTE_GET_BY_CONTACT: 'note:getByContact',
-
-  // Migration events
-  MIGRATION_START: 'migration:start',
-  MIGRATION_COMPLETE: 'migration:complete',
-  MIGRATION_ERROR: 'migration:error',
-  MIGRATION_STATUS: 'migration:status',
-
-  // Reporting events
-  REPORTING_GET_CONTACT_ACTIVITY: 'reporting:getContactActivity',
-  REPORTING_GET_NOTES_ACTIVITY: 'reporting:getNotesActivity',
-  REPORTING_GET_REMINDERS_ACTIVITY: 'reporting:getRemindersActivity',
-  REPORTING_GET_DASHBOARD_METRICS: 'reporting:getDashboardMetrics'
-} as const;
-
-export type IPCEventType = typeof IPCEvents[keyof typeof IPCEvents];
-
-// IPC Request types
-export interface ContactRequest {
-  id?: string;
-  data?: Partial<Contact>;
-  user_id?: string;
-  query?: string;
-}
-
-export interface OrganizationRequest {
-  id?: string;
-  data?: Partial<Organization>;
-  user_id?: string;
-  query?: string;
-}
-
-export interface UserRequest {
-  id?: string;
-  data?: Partial<User>;
-}
-
-export interface SettingsRequest {
-  key?: string;
-  value?: any;
-  encrypt?: boolean;
-}
-
-export interface AIRequest {
-  contactId?: string;
-  purpose?: string;
-  notes?: string;
-}
-
-export interface SyncRequest {
-  force?: boolean;
-  tables?: string[];
-}
-
-// IPC Response types
-export type ContactResponse = ServiceResult<Contact | Contact[] | boolean>;
-export type OrganizationResponse = ServiceResult<
-  Organization | Organization[] | boolean
->;
-export type UserResponse = ServiceResult<User | boolean>;
-export type SettingsResponse = ServiceResult<any>;
-export type AIResponse = ServiceResult<string>;
-export type SyncResponse = ServiceResult<
-  boolean | { status: string; lastSync: number | null }
->;
-
-// API exposed to renderer
-export interface RendererAPI {
-  // Contact methods
-  getContacts(): Promise<Contact[]>;
-  getContactById(id: string): Promise<Contact | null>;
-  createContact(data: Partial<Contact>): Promise<ContactResponse>;
-  updateContact(id: string, contactData: any): Promise<any>;
-  deleteContact(id: string): Promise<ContactResponse>;
-  searchContacts(query: string): Promise<Contact[]>;
-
-  // Organization methods
-  getOrganizations(): Promise<Organization[]>;
-  getOrganizationById(id: string): Promise<Organization | null>;
-  createOrganization(
-    data: Partial<Organization>
-  ): Promise<OrganizationResponse>;
-  updateOrganization(
+/**
+ * Defines the mapping between IPC channel names and their expected command
+ * signatures. This is used for invoke/handle style communication where the
+ * renderer process "invokes" a channel and the main process "handles" it.
+ * This provides strong typing for all IPC calls.
+ */
+export interface IpcCommands {
+  // Contact
+  'contact:getAll': () => Promise<Contact[]>;
+  'contact:getById': (id: string) => Promise<Contact | null>;
+  'contact:create': (
+    contactData: Partial<Contact>
+  ) => Promise<ServiceResult<Contact>>;
+  'contact:update': (
     id: string,
-    data: Partial<Organization>
-  ): Promise<OrganizationResponse>;
-  deleteOrganization(id: string): Promise<OrganizationResponse>;
-  searchOrganizations(query: string): Promise<Organization[]>;
+    contactData: Partial<Contact>
+  ) => Promise<ServiceResult<Contact>>;
+  'contact:delete': (id: string) => Promise<ServiceResult<boolean>>;
+  'contact:search': (query: string) => Promise<Contact[]>;
+  'contact:import': (
+    records: any[],
+    mapping: Record<string, string>
+  ) => Promise<ServiceResult<{ successCount: number; errorCount: number }>>;
+  'contact:addTag': (
+    contactId: string,
+    tagName: string
+  ) => Promise<ServiceResult<boolean>>;
+  'contact:removeTag': (
+    contactId: string,
+    tagName: string
+  ) => Promise<ServiceResult<boolean>>;
 
-  // User methods
-  getCurrentUser(): Promise<User | null>;
-  updateUser(data: Partial<User>): Promise<UserResponse>;
+  // Note
+  'note:getByContactId': (contactId: string) => Promise<Note[]>;
+  'note:save': (note: Partial<Note>) => Promise<ServiceResult<Note>>;
+  'note:delete': (noteId: string) => Promise<ServiceResult<boolean>>;
 
-  // Settings methods
-  getSettings(): Promise<Record<string, any>>;
-  getSetting(key: string): Promise<any>;
-  setSetting(key: string, value: any, encrypt?: boolean): Promise<boolean>;
-  deleteSetting(key: string): Promise<boolean>;
+  // Reminder
+  'reminder:getUpcoming': () => Promise<Reminder[]>;
+  'reminder:getById': (id: string) => Promise<Reminder | null>;
+  'reminder:getByContactId': (contactId: string) => Promise<Reminder[]>;
+  'reminder:save': (
+    reminder: Partial<Reminder>
+  ) => Promise<ServiceResult<Reminder>>;
+  'reminder:delete': (reminderId: string) => Promise<ServiceResult<boolean>>;
 
-  // Sync methods
-  syncNow(force?: boolean): Promise<SyncResponse>;
-  getSyncStatus(): Promise<SyncResponse>;
+  // Organization
+  'organization:getAll': () => Promise<Organization[]>;
+  'organization:getById': (id: string) => Promise<Organization | null>;
+  'organization:create': (
+    orgData: Partial<Organization>
+  ) => Promise<ServiceResult<Organization>>;
+  'organization:update': (
+    id: string,
+    orgData: Partial<Organization>
+  ) => Promise<ServiceResult<Organization>>;
+  'organization:delete': (id: string) => Promise<ServiceResult<boolean>>;
 
-  // AI methods
-  generateOutreachTemplate(contactId: string, purpose: string): Promise<string>;
-  summarizeNotes(notes: string): Promise<string>;
+  // AI
+  'ai:generateOutreach': (contactId: string, purpose: string) => Promise<string>;
+  'ai:summarizeNotes': (contactId: string) => Promise<string>;
+  'ai:getModels': () => Promise<any[]>;
+  'ai:changeModel': (modelId: string) => Promise<boolean>;
+  'ai:clearCache': () => Promise<boolean>;
 
-  // Error handler
-  onError(callback: (error: any) => void): void;
+  // Settings
+  'settings:getAll': () => Promise<Settings>;
+  'settings:save': (settings: Partial<Settings>) => Promise<boolean>;
+
+  // Sync
+  'sync:start': () => Promise<ServiceResult<boolean>>;
+  'sync:getStatus': () => Promise<any>;
+
+  // User
+  'user:getCurrent': () => Promise<User | null>;
+  'user:updateProfile': (profileData: Partial<User>) => Promise<boolean>;
+  'user:getOnboarding': () => Promise<{ step: string; completed: boolean }>;
+  'user:updateOnboarding': (
+    step: string,
+    completed: boolean
+  ) => Promise<boolean>;
+  'user:setProfilePicture': (
+    filePath: string
+  ) => Promise<ServiceResult<{ path: string }>>;
+
+  // Migration
+  'migration:run': () => Promise<boolean>;
+  'migration:revert': () => Promise<boolean>;
+  'migration:create': (name: string) => Promise<string>;
+  'migration:getPending': () => Promise<string[]>;
+  'migration:getExecuted': () => Promise<string[]>;
+
+  // LinkedIn
+  'linkedin:getCredentialStatus': () => Promise<any>;
+  'linkedin:saveCredentials': (credentials: any) => Promise<any>;
+  'linkedin:clearCredentials': () => Promise<any>;
+  'linkedin:testLogin': () => Promise<any>;
+  'linkedin:scrapeProfile': (query: string, options?: any) => Promise<any>;
+  'linkedin:enhanceContact': (contactData: any) => Promise<any>;
+
+  // Analytics
+  'analytics:enable': (
+    apiKey?: string,
+    host?: string
+  ) => Promise<ServiceResult<boolean>>;
+  'analytics:disable': () => Promise<ServiceResult<boolean>>;
+  'analytics:track': (
+    event: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
+
+  // Gmail
+  'gmail:startOAuth': () => Promise<any>;
+  'gmail:disconnect': () => Promise<any>;
+  'gmail:getStatus': () => Promise<any>;
+  'gmail:sync': () => Promise<ServiceResult<boolean>>;
+
+  // System
+  'system:resetDatabase': () => Promise<void>;
+  'system:getAppVersion': () => Promise<string>;
+  'system:isDev': () => Promise<boolean>;
+}
+
+/**
+ * Defines the valid channel names for IPC commands.
+ * This is derived from the keys of the `IpcCommands` interface.
+ */
+export type IpcChannel = keyof IpcCommands;
+
+/**
+ * Defines events that are sent from the main process to the renderer process.
+ * This is for one-way communication (e.g., notifications, progress updates).
+ */
+export interface IpcEvents {
+  'init-progress': (data: { percent: number; message: string }) => void;
+  'sync-status-change': (status: any) => void;
+  'reminder-notification': (reminder: Reminder) => void;
+  'export-complete': (result: {
+    success: boolean;
+    path?: string;
+    error?: string;
+  }) => void;
+  'import-progress': (progress: {
+    processed: number;
+    total: number;
+    message: string;
+  }) => void;
+  'enrich-progress': (progress: any) => void;
+  'linkedin-2fa-required': () => void;
 }

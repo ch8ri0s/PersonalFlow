@@ -66,7 +66,7 @@ export interface UserService extends BaseService {
   getOnboardingStatus(): Promise<{ completed: boolean; step: number }>;
   updateOnboardingStatus(step: number, completed: boolean): Promise<User>;
   updateProfile(profileData: Partial<User>): Promise<User>;
-  setProfilePicture(imagePath: string): Promise<{ path: string }>;
+  setProfilePicture(imagePath: string): Promise<User>;
 }
 
 export interface ContactFilter {
@@ -259,6 +259,23 @@ export interface AnalyticsService extends BaseService {
   flush(): Promise<void>;
 }
 
+// Company Tracking service types
+export interface CompanyTrackingService extends BaseService {
+  trackCompany(companyId: string): Promise<ServiceResult<boolean>>;
+  untrackCompany(companyId: string): Promise<ServiceResult<boolean>>;
+  getTrackedCompanies(): Promise<Organization[]>;
+  getCompanyUpdates(companyId: string, since: Date): Promise<any[]>;
+}
+
+// Gmail service types
+export interface GmailService extends BaseService {
+  startOAuthFlow(): Promise<{ success: boolean; message: string }>;
+  handleOAuthCallback(code: string): Promise<void>;
+  getConnectionStatus(): Promise<{ connected: boolean; email?: string }>;
+  disconnect(): Promise<void>;
+  syncEmails(options?: { maxResults?: number }): Promise<any>;
+}
+
 export interface Services {
   db: DatabaseService | null;
   settingsService: SettingsService | null;
@@ -277,6 +294,8 @@ export interface Services {
   contactEnhancementService: ContactEnhancementService | null;
   knowledgeGraphService: KnowledgeGraphService | null;
   analyticsService: AnalyticsService | null;
+  gmailService: GmailService | null;
+  companyTrackingService: CompanyTrackingService | null;
 }
 
 // Knowledge Graph Service types

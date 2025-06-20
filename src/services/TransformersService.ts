@@ -54,7 +54,7 @@ interface Model {
 export class TransformersService implements TransformersServiceInterface {
   public initialized: boolean;
   public modelId: string;
-  private cacheDir: string;
+  public cacheDir: string;
   private useLocalModels: boolean;
   private model: any = null;
 

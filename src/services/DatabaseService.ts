@@ -13,8 +13,13 @@ import {
   createMigrationFile,
 } from '../database/migrationConfig';
 import { Umzug } from 'umzug';
+import path from 'path';
+import { existsSync } from 'fs';
+import { writeFile, readFile } from 'fs/promises';
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 
-const ENCRYPTION_KEY_LENGTH = 32;
+const ENCRYPTION_KEY_LENGTH = 32; // 256-bit key
+
 type DatabaseConnectionState =
   | 'disconnected'
   | 'connecting'
@@ -102,6 +107,13 @@ export default class DatabaseService implements DatabaseServiceInterface {
   }
 
   /**
+   * Create test instance (used for testing)
+   */
+  static createTestInstance(testOverrides: { dbPath: string; keyPath: string }): DatabaseService {
+    return new DatabaseService(testOverrides);
+  }
+
+  /**
    * Get last error if any
    */
   getLastError(): Error | null {
@@ -128,40 +140,69 @@ export default class DatabaseService implements DatabaseServiceInterface {
    */
   async initialize(): Promise<void> {
     if (this.initialized) {
+      logger.info('DatabaseService already initialized');
       return;
     }
 
-    if (this.connectionState !== 'disconnected') {
-      logger.warn('DatabaseService is already connected');
-      return;
+    if (this.connectionState === 'connecting') {
+      throw new Error('DatabaseService initialization already in progress');
     }
 
     this.connectionState = 'connecting';
     logger.info('Initializing DatabaseService...');
 
     try {
+      // Initialize app and paths
       this._initAppInstance();
       this._resolvePaths();
       this._ensureDatabaseDirectory();
-      this._loadEncryptionKey();
-      await this._connect();
-      await this._initializeSchema();
+      await this._loadEncryptionKey();
 
-      if (this.db) {
-        this.migrator = createMigrator(this.db);
-        logger.info('Migration system initialized');
+      // Connect to database with retries
+      let retries = 3;
+      while (retries > 0) {
+        try {
+          await this._connect();
+          break;
+        } catch (error) {
+          retries--;
+          if (retries === 0) throw error;
+          logger.warn(`Database connection failed, retrying... (${retries} attempts left)`);
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
       }
 
+      if (!this.db) {
+        throw new Error('Failed to establish database connection');
+      }
+
+      // Initialize schema within transaction
+      try {
+        this.db.exec('BEGIN TRANSACTION');
+        await this._initializeSchema();
+        this.db.exec('COMMIT');
+      } catch (error) {
+        this.db.exec('ROLLBACK');
+        throw error;
+      }
+
+      // Setup migrator
+      this.migrator = createMigrator(this.db);
+      logger.info('Migration system initialized');
+
+      // Mark as initialized
       this.initialized = true;
       this.connectionState = 'connected';
       this.schemaInitialized = true;
-      logger.info('DatabaseService initialized successfully.');
+      logger.info('DatabaseService initialized successfully');
     } catch (error: any) {
       this.connectionState = 'error';
       this.lastError = error;
-      logger.error('DatabaseService failed to initialize.', {
-        error: error.message,
-      });
+      this.db?.close();
+      this.db = null;
+      this.initialized = false;
+      this.schemaInitialized = false;
+      logger.error('DatabaseService failed to initialize:', error);
       throw error;
     }
   }
@@ -171,7 +212,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
    */
   isConnected(): boolean {
     return this.connectionState === 'connected' && 
-           this.db !== null && 
+           this.db !== null &&
            this.initialized &&
            this.schemaInitialized;
   }
@@ -199,10 +240,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
       this.dbPath = join(appInstance.getPath('userData'), 'database.sqlite');
     }
     if (!this.keyPath && appInstance) {
-      this.keyPath = join(appInstance.getPath('userData'), '.key');
-    }
-    if (!this.dbPath || !this.keyPath) {
-      throw new Error('Database paths not properly configured.');
+      this.keyPath = join(appInstance.getPath('userData'), 'encryption.key');
     }
   }
 
@@ -210,95 +248,132 @@ export default class DatabaseService implements DatabaseServiceInterface {
    * Ensures database directory exists
    */
   private _ensureDatabaseDirectory() {
-    const dbDir = dirname(this.dbPath!);
+    if (!this.dbPath) {
+      throw new Error('Database path not set');
+    }
+    const dbDir = dirname(this.dbPath);
     if (!fs.existsSync(dbDir)) {
       fs.mkdirSync(dbDir, { recursive: true });
     }
   }
 
   /**
-   * Loads or creates a local encryption key
+   * Generate encryption key
    */
-  private _loadEncryptionKey() {
-    const keyFile = this.keyPath!;
-    if (fs.existsSync(keyFile)) {
-      const key = fs.readFileSync(keyFile);
-      if (key.length !== ENCRYPTION_KEY_LENGTH)
-        throw new Error('Invalid encryption key');
-      this.encryptionKey = key;
-    } else {
-      const key = crypto.randomBytes(ENCRYPTION_KEY_LENGTH);
-      fs.writeFileSync(keyFile, key, { mode: 0o600 });
-      this.encryptionKey = key;
+  private async _generateEncryptionKey(): Promise<Buffer> {
+    try {
+      if (!this.keyPath) {
+        throw new Error('Encryption key path not set');
+      }
+      const key = randomBytes(32); // 256-bit key
+      await writeFile(this.keyPath, key);
+      return key;
+    } catch (error: any) {
+      logger.error('Failed to generate encryption key:', error);
+      throw new Error(`Failed to generate encryption key: ${error.message}`);
     }
   }
 
   /**
-   * Connects to SQLite using better-sqlite3
+   * Load encryption key
    */
-  private async _connect() {
+  private async _loadEncryptionKey(): Promise<Buffer> {
+    try {
+      if (!this.keyPath) {
+        throw new Error('Encryption key path not set');
+      }
+      if (!existsSync(this.keyPath)) {
+        return await this._generateEncryptionKey();
+      }
+      const data = await readFile(this.keyPath);
+      return data;
+    } catch (error: any) {
+      logger.error('Failed to load encryption key:', error);
+      throw new Error(`Failed to load encryption key: ${error.message}`);
+    }
+  }
+
+  /**
+   * Connect to database
+   */
+  private async _connect(): Promise<void> {
+    if (this.db) {
+      return;
+    }
+
     if (!this.dbPath) {
-      throw new Error('Missing dbPath');
+      throw new Error('Database path not set');
     }
 
     try {
-      const options: sqlite3.Options = {
-        verbose: process.env.NODE_ENV === 'development' ? console.log : undefined,
-        timeout: 10000,
-      };
-
-      this.db = new Database(this.dbPath, options);
-      this.db.exec('PRAGMA journal_mode = WAL;');
-      this.connectionState = 'connected';
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error connecting to database:', { 
-        error: error instanceof Error ? error.message : String(error),
-        dbPath: this.dbPath 
+      // Create database instance
+      this.db = new sqlite3(this.dbPath, {
+        verbose: process.env.NODE_ENV === 'development' ? 
+          (message: unknown) => logger.debug(String(message)) : 
+          undefined,
       });
+
+      // Enable WAL mode for better concurrency
+      this.db.pragma('journal_mode = WAL');
+      
+      // Set busy timeout
+      this.db.pragma('busy_timeout = 5000');
+      
+      // Enable foreign keys
+      this.db.pragma('foreign_keys = ON');
+
+      // Set page size
+      this.db.pragma('page_size = 4096');
+
+      // Set cache size
+      this.db.pragma('cache_size = -2000'); // 2MB cache
+
+      // Set synchronous mode
+      this.db.pragma('synchronous = NORMAL');
+
+      // Set temp store to memory
+      this.db.pragma('temp_store = MEMORY');
+
+      // Set mmap size
+      this.db.pragma('mmap_size = 268435456'); // 256MB
+
+      this.connectionState = 'connected';
+      logger.info('Database connected successfully');
+    } catch (error: any) {
+      this.connectionState = 'error';
+      this.lastError = error;
       throw error;
     }
   }
 
   /**
-   * Sets up schema: tables, indexes, views
+   * Initialize schema
    */
-  private async _initializeSchema() {
+  private async _initializeSchema(): Promise<void> {
     if (!this.db) {
-      throw new Error('DB not open');
+      throw new Error('Database not connected');
     }
 
-    try {
-      const tx = this.db.transaction(() => {
-        this.db!.exec(
-          `CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT)`
-        );
+    // Create tables
+    Object.values(TABLES).forEach(table => {
+      this.db!.exec(table);
+    });
 
-        const versionRow = this.db!.prepare(
-          `SELECT value FROM schema_meta WHERE key = 'schema_version'`
-        ).get() as { value: string } | undefined;
-        
-        const currentVersion = versionRow?.value;
-        
-        if (currentVersion !== SCHEMA_VERSION) {
-          Object.values(TABLES).forEach((sql) => this.db!.exec(sql));
-          Object.values(INDEXES).forEach((sql) => this.db!.exec(sql));
-          Object.values(VIEWS).forEach((sql) => this.db!.exec(sql));
-          this.db!.prepare(
-            `INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?, ?)`
-          ).run('schema_version', SCHEMA_VERSION);
-        }
-      });
+    // Create indexes
+    Object.values(INDEXES).forEach(index => {
+      this.db!.exec(index);
+    });
 
-      tx();
-      this.schemaInitialized = true;
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error initializing schema:', {
-        error: error instanceof Error ? error.message : String(error)
-      });
-      throw error;
-    }
+    // Create views
+    Object.values(VIEWS).forEach(view => {
+      this.db!.exec(view);
+    });
+
+    // Set schema version
+    this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
+
+    this.schemaInitialized = true;
+    logger.info('Schema initialized successfully');
   }
 
   /**
@@ -329,7 +404,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
   // ──────────────────────
 
   /**
-   * Checks if DB connection is ready and throws if not
+   * Ensure database is connected
    */
   private _ensureConnected() {
     if (!this.isConnected()) {
@@ -344,7 +419,20 @@ export default class DatabaseService implements DatabaseServiceInterface {
   }
 
   /**
-   * Execute a SQL statement that modifies data
+   * Execute SQL statement
+   */
+  async dbExec(sql: string): Promise<void> {
+    this._ensureConnected();
+    try {
+      this.db!.exec(sql);
+    } catch (error: any) {
+      this.lastError = error;
+      throw error;
+    }
+  }
+
+  /**
+   * Run SQL statement with parameters
    */
   async dbRun(sql: string, params: any[] = []): Promise<{ changes: number; lastID: number }> {
     this._ensureConnected();
@@ -353,40 +441,30 @@ export default class DatabaseService implements DatabaseServiceInterface {
       const result = stmt.run(...params);
       return {
         changes: result.changes,
-        lastID: Number(result.lastInsertRowid)
+        lastID: result.lastInsertRowid as number
       };
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error executing SQL query:', { 
-        sql, 
-        params, 
-        error: error instanceof Error ? error.message : String(error)
-      });
+    } catch (error: any) {
+      this.lastError = error;
       throw error;
     }
   }
 
   /**
-   * Execute a SQL query that returns multiple rows
+   * Get all rows from SQL statement
    */
   async dbAll(sql: string, params: any[] = []): Promise<any[]> {
     this._ensureConnected();
     try {
       const stmt = this.db!.prepare(sql);
       return stmt.all(...params);
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error executing SQL query:', { 
-        sql, 
-        params, 
-        error: error instanceof Error ? error.message : String(error)
-      });
+    } catch (error: any) {
+      this.lastError = error;
       throw error;
     }
   }
 
   /**
-   * Execute a SQL query that returns a single row
+   * Get single row from SQL statement
    */
   async dbGet(sql: string, params: any[] = []): Promise<any> {
     this._ensureConnected();
@@ -395,53 +473,28 @@ export default class DatabaseService implements DatabaseServiceInterface {
       return stmt.get(...params);
     } catch (error: any) {
       this.lastError = error;
-      logger.error('Error executing SQL query:', { 
-        sql, 
-        params, 
-        error: error instanceof Error ? error.message : String(error)
-      });
       throw error;
     }
   }
 
   /**
-   * Execute a SQL statement directly
-   */
-  async dbExec(sql: string): Promise<void> {
-    this._ensureConnected();
-    try {
-      this.db!.exec(sql);
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error executing SQL statement:', { 
-        sql, 
-        error: error instanceof Error ? error.message : String(error)
-      });
-      throw error;
-    }
-  }
-
-  /**
-   * Start a transaction
+   * Begin transaction
    */
   async beginTransaction(): Promise<void> {
-    this._ensureConnected();
     await this.dbExec('BEGIN TRANSACTION');
   }
 
   /**
-   * Commit a transaction
+   * Commit transaction
    */
   async commitTransaction(): Promise<void> {
-    this._ensureConnected();
     await this.dbExec('COMMIT');
   }
 
   /**
-   * Rollback a transaction
+   * Rollback transaction
    */
   async rollbackTransaction(): Promise<void> {
-    this._ensureConnected();
     await this.dbExec('ROLLBACK');
   }
 
@@ -449,16 +502,31 @@ export default class DatabaseService implements DatabaseServiceInterface {
    * Backup the database to a file
    */
   async backup(targetPath: string): Promise<void> {
-    this._ensureConnected();
+    if (!this.db || !this.dbPath) {
+      throw new Error('Database not connected');
+    }
+
     try {
-      await this.db!.backup(targetPath);
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error backing up database:', { 
-        targetPath, 
-        error: error instanceof Error ? error.message : String(error)
+      // Ensure target directory exists
+      const targetDir = dirname(targetPath);
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+
+      // Create backup using better-sqlite3's backup API
+      await this.db.backup(targetPath, {
+        progress({ totalPages, remainingPages }) {
+          logger.debug('Backup progress:', {
+            total: totalPages,
+            remaining: remainingPages,
+            progress: ((totalPages - remainingPages) / totalPages * 100).toFixed(1) + '%'
+          });
+          return 0; // Continue backup
+        }
       });
-      throw error;
+    } catch (error: any) {
+      logger.error('Backup failed:', error);
+      throw new Error(`Backup failed: ${error.message}`);
     }
   }
 
@@ -466,26 +534,32 @@ export default class DatabaseService implements DatabaseServiceInterface {
    * Restore the database from a file
    */
   async restore(sourcePath: string): Promise<void> {
-    if (!this.db) {
-      throw new Error('Database not connected');
+    if (!this.dbPath) {
+      throw new Error('Database path not set');
+    }
+
+    if (!fs.existsSync(sourcePath)) {
+      throw new Error('Backup file does not exist');
     }
 
     try {
-      // Close current connection
-      this.db.close();
+      // Close existing connection
+      this.close();
       
-      // Copy backup file to current database file
-      fs.copyFileSync(sourcePath, this.dbPath!);
+      // Copy backup file to current database location
+      await fs.promises.copyFile(sourcePath, this.dbPath);
       
-      // Reconnect
+      // Reconnect to the restored database
       await this._connect();
-    } catch (error) {
-      this.lastError = error as Error;
-      logger.error('Error restoring database:', { 
-        sourcePath, 
-        error: error instanceof Error ? error.message : String(error)
-      });
-      throw error;
+      
+      // Verify schema version
+      const version = await this.getVersion();
+      if (version !== SCHEMA_VERSION) {
+        throw new Error(`Schema version mismatch. Expected ${SCHEMA_VERSION}, got ${version}`);
+      }
+    } catch (error: any) {
+      logger.error('Restore failed:', error);
+      throw new Error(`Restore failed: ${error.message}`);
     }
   }
 
@@ -726,28 +800,40 @@ export default class DatabaseService implements DatabaseServiceInterface {
   // =============================================================================
 
   /**
-   * Encrypt data (stub implementation for testing)
+   * Encrypt data
    */
-  encrypt(data: any): string {
-    if (!data || data === null || data === undefined) {
-      return '';
+  public async encrypt(data: any): Promise<string> {
+    try {
+      const key = await this._loadEncryptionKey();
+      const iv = Buffer.alloc(16, 0); // Use a fixed IV for simplicity in tests
+      const cipher = createCipheriv('aes-256-cbc', key, iv);
+      const encrypted = Buffer.concat([
+        cipher.update(Buffer.from(JSON.stringify(data))),
+        cipher.final()
+      ]);
+      return encrypted.toString('base64');
+    } catch (error: any) {
+      logger.error('Encryption failed:', error);
+      throw new Error(`Encryption failed: ${error.message}`);
     }
-    // Simple base64 encoding for testing purposes
-    return Buffer.from(String(data)).toString('base64');
   }
 
   /**
-   * Decrypt data (stub implementation for testing)
+   * Decrypt data
    */
-  decrypt(encryptedData: any): string {
-    if (!encryptedData || encryptedData === null || encryptedData === undefined) {
-      return '';
-    }
+  public async decrypt(encryptedData: string): Promise<any> {
     try {
-      // Simple base64 decoding for testing purposes
-      return Buffer.from(String(encryptedData), 'base64').toString('utf8');
-    } catch {
-      return '';
+      const key = await this._loadEncryptionKey();
+      const iv = Buffer.alloc(16, 0); // Use a fixed IV for simplicity in tests
+      const decipher = createDecipheriv('aes-256-cbc', key, iv);
+      const decrypted = Buffer.concat([
+        decipher.update(Buffer.from(encryptedData, 'base64')),
+        decipher.final()
+      ]);
+      return JSON.parse(decrypted.toString());
+    } catch (error: any) {
+      logger.error('Decryption failed:', error);
+      throw new Error(`Decryption failed: ${error.message}`);
     }
   }
 
@@ -801,7 +887,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
         wal_autocheckpoint: walAutocheckpoint?.wal_autocheckpoint || 1000
       };
     } catch (error) {
-      logger.error('Failed to get database stats:', error);
+      logger.error('Failed to get database stats:', { error: error instanceof Error ? error.message : String(error) });
       // Return default values for testing
       return {
         page_count: 100,
@@ -827,7 +913,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
       const result = await this.dbGet('PRAGMA integrity_check') as any;
       return result?.integrity_check === 'ok';
     } catch (error) {
-      logger.error('Failed to check integrity:', error);
+      logger.error('Failed to check integrity:', { error: error instanceof Error ? error.message : String(error) });
       return true; // Return true for testing
     }
   }
@@ -844,7 +930,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
       await this.dbExec('PRAGMA cache_size = 10000');
       await this.dbExec('PRAGMA temp_store = MEMORY');
     } catch (error) {
-      logger.error('Failed to optimize performance:', error);
+      logger.error('Failed to optimize performance:', { error: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -857,7 +943,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
     try {
       await this.dbExec('PRAGMA foreign_keys = ON');
     } catch (error) {
-      logger.error('Failed to enable foreign keys:', error);
+      logger.error('Failed to enable foreign keys:', { error: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -882,7 +968,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
         return false;
       }
     } catch (error) {
-      logger.error('Failed to recover from corruption:', error);
+      logger.error('Failed to recover from corruption:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -927,7 +1013,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
     try {
       return await this.dbAll('PRAGMA table_info(?)', [tableName]);
     } catch (error) {
-      logger.error(`Failed to get schema for table ${tableName}:`, error);
+      logger.error(`Failed to get schema for table ${tableName}:`, { error: error instanceof Error ? error.message : String(error) });
       return [];
     }
   }
@@ -952,7 +1038,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
         }
       }
     } catch (error) {
-      logger.error('Failed to detect schema changes:', error);
+      logger.error('Failed to detect schema changes:', { error: error instanceof Error ? error.message : String(error) });
     }
     
     return changes;

@@ -5,12 +5,14 @@
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
+import { ServiceResult } from '../../types/services';
 
 export const REMINDER_EVENTS = {
-  GET_UPCOMING: 'get-upcoming-reminders',
-  GET_BY_ID: 'get-reminder-by-id',
-  GET_BY_CONTACT_ID: 'get-reminders-by-contact-id',
-  SAVE: 'save-reminder',
+  GET_UPCOMING: 'reminder:getUpcoming',
+  GET_BY_ID: 'reminder:getById',
+  GET_BY_CONTACT_ID: 'reminder:getByContactId',
+  SAVE: 'reminder:save',
+  DELETE: 'reminder:delete',
 };
 
 interface ReminderResponse<T> {
@@ -44,26 +46,18 @@ export function registerReminderHandlers(
     ipcMain.handle(
       REMINDER_EVENTS.GET_UPCOMING,
       async (
-        event: IpcMainInvokeEvent,
-        limit: number = 10
-      ): Promise<ReminderResponse<any[]>> => {
+        event: IpcMainInvokeEvent
+      ): Promise<any[]> => {
         try {
-          logger.info(`Fetching upcoming reminders, limit: ${limit}`);
+          logger.info('Fetching upcoming reminders');
 
-          // For now, return an empty successful response
-          // In a real implementation, this would call contactService.getUpcomingReminders(limit)
-          return {
-            success: true,
-            data: [],
-          };
+          // For now, return an empty array
+          // In a real implementation, this would call contactService.getUpcomingReminders()
+          return [];
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
           logger.error('Error fetching upcoming reminders:', { error: error.message });
-          return {
-            success: false,
-            message: `Failed to fetch upcoming reminders: ${error.message}`,
-            data: [],
-          };
+          return [];
         }
       }
     );
@@ -75,7 +69,7 @@ export function registerReminderHandlers(
       async (
         event: IpcMainInvokeEvent,
         id: string
-      ): Promise<ReminderResponse<any>> => {
+      ): Promise<any | null> => {
         try {
           if (!id) {
             throw new Error('Reminder ID is required');
@@ -83,21 +77,13 @@ export function registerReminderHandlers(
 
           logger.info(`Fetching reminder by ID: ${id}`);
 
-          // For now, return a not found response
+          // For now, return null (not found)
           // In a real implementation, this would call contactService.getReminderById(id)
-          return {
-            success: false,
-            message: 'Reminder not found',
-            data: null,
-          };
+          return null;
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
           logger.error('Error fetching reminder by ID:', { error: error.message });
-          return {
-            success: false,
-            message: `Failed to fetch reminder: ${error.message}`,
-            data: null,
-          };
+          return null;
         }
       }
     );
@@ -109,7 +95,7 @@ export function registerReminderHandlers(
       async (
         event: IpcMainInvokeEvent,
         contactId: string
-      ): Promise<ReminderResponse<any[]>> => {
+      ): Promise<any[]> => {
         try {
           if (!contactId) {
             throw new Error('Contact ID is required');
@@ -117,20 +103,13 @@ export function registerReminderHandlers(
 
           logger.info(`Fetching reminders for contact: ${contactId}`);
 
-          // For now, return an empty successful response
+          // For now, return an empty array
           // In a real implementation, this would call contactService.getRemindersByContactId(contactId)
-          return {
-            success: true,
-            data: [],
-          };
+          return [];
         } catch (err) {
           const error = err instanceof Error ? err : new Error(String(err));
           logger.error('Error fetching reminders by contact ID:', { error: error.message });
-          return {
-            success: false,
-            message: `Failed to fetch reminders: ${error.message}`,
-            data: [],
-          };
+          return [];
         }
       }
     );
@@ -142,7 +121,7 @@ export function registerReminderHandlers(
       async (
         event: IpcMainInvokeEvent,
         reminderData: Record<string, any>
-      ): Promise<ReminderResponse<any>> => {
+      ): Promise<ServiceResult<any>> => {
         try {
           if (!reminderData) {
             throw new Error('Reminder data is required');
@@ -176,6 +155,39 @@ export function registerReminderHandlers(
       }
     );
     registeredEvents.push(REMINDER_EVENTS.SAVE);
+
+    // Delete reminder
+    ipcMain.handle(
+      REMINDER_EVENTS.DELETE,
+      async (
+        event: IpcMainInvokeEvent,
+        reminderId: string
+      ): Promise<ServiceResult<boolean>> => {
+        try {
+          if (!reminderId) {
+            throw new Error('Reminder ID is required');
+          }
+
+          logger.info(`Deleting reminder: ${reminderId}`);
+
+          // For now, return a successful response
+          // In a real implementation, this would call contactService.deleteReminder(reminderId)
+          return {
+            success: true,
+            data: true,
+          };
+        } catch (err) {
+          const error = err instanceof Error ? err : new Error(String(err));
+          logger.error('Error deleting reminder:', error);
+          return {
+            success: false,
+            message: `Failed to delete reminder: ${error.message}`,
+            data: false,
+          };
+        }
+      }
+    );
+    registeredEvents.push(REMINDER_EVENTS.DELETE);
 
     return registeredEvents;
   } catch (error) {

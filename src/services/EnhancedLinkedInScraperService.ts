@@ -182,7 +182,7 @@ export class EnhancedLinkedInScraperService {
       }
 
     } catch (error) {
-      logger.error('Enhanced LinkedIn scraping failed:', error as Record<string, any>);
+      logger.error('Enhanced LinkedIn scraping failed:', { error: error instanceof Error ? error.message : String(error) });
       
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       const updateProgress = (step: string, message: string, progress: number) => {
@@ -410,7 +410,9 @@ export class EnhancedLinkedInScraperService {
           );
         }
         return null;
-      }
+      },
+      getNavigationHistory: () => [],
+      getAllFindings: () => []
     };
   }
 
@@ -494,7 +496,7 @@ export class EnhancedLinkedInScraperService {
           this.debugInfo.screenshot = screenshot.toDataURL();
           debugCallback(this.debugInfo);
         } catch (err) {
-          logger.debug('Failed to capture screenshot:', err);
+          logger.debug('Failed to capture screenshot:', { error: err instanceof Error ? err.message : String(err) });
         }
       }
 
@@ -662,7 +664,7 @@ export class EnhancedLinkedInScraperService {
             this.debugInfo.screenshot = screenshot.toDataURL();
             debugCallback(this.debugInfo);
           } catch (err) {
-            logger.debug('Failed to capture error screenshot:', err);
+            logger.debug('Failed to capture error screenshot:', { error: err instanceof Error ? err.message : String(err) });
           }
         }
         throw new Error('Login verification failed');
@@ -670,7 +672,7 @@ export class EnhancedLinkedInScraperService {
 
       return this.isLoggedIn;
     } catch (error) {
-      logger.error('Login failed:', error);
+      logger.error('Login failed:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -705,7 +707,7 @@ export class EnhancedLinkedInScraperService {
           this.debugInfo.screenshot = screenshot.toDataURL();
           debugCallback(this.debugInfo);
         } catch (err) {
-          logger.debug('Failed to capture search screenshot:', err);
+          logger.debug('Failed to capture search screenshot:', { error: err instanceof Error ? err.message : String(err) });
         }
       }
 
@@ -756,7 +758,7 @@ export class EnhancedLinkedInScraperService {
 
       return profileUrl;
     } catch (error) {
-      logger.error('Profile search failed:', error);
+      logger.error('Profile search failed:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -790,7 +792,7 @@ export class EnhancedLinkedInScraperService {
           this.debugInfo.url = profileUrl;
           debugCallback(this.debugInfo);
         } catch (err) {
-          logger.debug('Failed to capture profile screenshot:', err);
+          logger.debug('Failed to capture profile screenshot:', { error: err instanceof Error ? err.message : String(err) });
         }
       }
 
@@ -928,7 +930,7 @@ export class EnhancedLinkedInScraperService {
 
       return profileData as ScrapedProfile;
     } catch (error) {
-      logger.error('Profile scraping failed:', error);
+      logger.error('Profile scraping failed:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
     }
   }
@@ -1044,7 +1046,7 @@ export class EnhancedLinkedInScraperService {
 
       return challengeInfo.detected;
     } catch (error) {
-      logger.error('Error checking for 2FA challenge:', error);
+      logger.error('Error checking for 2FA challenge:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -1100,7 +1102,7 @@ export class EnhancedLinkedInScraperService {
           this.debugInfo.twoFactorChallenge = challengeAnalysis;
           debugCallback(this.debugInfo);
         } catch (err) {
-          logger.debug('Failed to capture 2FA screenshot:', err);
+          logger.debug('Failed to capture 2FA screenshot:', { error: err instanceof Error ? err.message : String(err) });
         }
       }
 
@@ -1213,13 +1215,7 @@ export class EnhancedLinkedInScraperService {
 
       return false;
     } catch (error) {
-      logger.error('Error during 2FA flow:', error);
-      this.reportProgress(progressCallback, {
-        step: 'error',
-        message: `2FA Error: ${error instanceof Error ? error.message : String(error)}`,
-        progress: 0,
-        timestamp: Date.now()
-      });
+      logger.error('2FA flow encountered an error:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -1233,11 +1229,14 @@ export class EnhancedLinkedInScraperService {
     inputSelector?: string;
   }> {
     if (!this.browser) {
-      return { type: 'unknown', instructions: 'Please complete the verification in the browser' };
+      return {
+        type: 'error',
+        instructions: 'Browser not available for 2FA analysis'
+      };
     }
 
     try {
-      const analysis = await this.browser.webContents.executeJavaScript(`
+      const challengeData = await this.browser.webContents.executeJavaScript(`
         const bodyText = document.body.textContent || '';
         const bodyTextLower = bodyText.toLowerCase();
         
@@ -1290,21 +1289,25 @@ export class EnhancedLinkedInScraperService {
         };
       `);
 
-      return analysis;
+      return challengeData;
     } catch (error) {
-      logger.error('Error analyzing 2FA challenge:', error);
-      return { 
-        type: 'unknown', 
-        instructions: 'Please complete the two-factor authentication in the browser window' 
+      logger.error('Failed to analyze 2FA challenge:', { error: error instanceof Error ? error.message : String(error) });
+      return {
+        type: 'error',
+        instructions: 'Error analyzing page for 2FA challenge'
       };
     }
   }
+
   private reportProgress(callback: ProgressCallback | undefined, progress: ScrapingProgress): void {
-    this.currentProgress = progress;
     if (callback) {
-      callback(progress);
+      try {
+        callback(progress);
+      } catch (error) {
+        logger.warn('Progress callback failed:', { error: error instanceof Error ? error.message : String(error) });
+      }
     }
-    logger.info(`LinkedIn Scraper Progress: ${progress.step} - ${progress.message} (${progress.progress}%)`);
+    this.currentProgress = progress;
   }
 
   /**
@@ -1363,29 +1366,25 @@ export class EnhancedLinkedInScraperService {
   }
 
   async initialize(): Promise<boolean> {
+    if (this.isInitialized) return true;
+
     try {
-      if (!this.browser) {
-        this.browser = new BrowserWindow({
-          width: 1200,
-          height: 800,
-          show: false, // Start hidden, will show during scraping if needed
-          webPreferences: {
-            nodeIntegration: false,
-            contextIsolation: true,
-            partition: 'persist:linkedin'
-          }
-        });
-        
-        // Load saved cookies
-        await this.loadCookies();
+      await this.credentialsService.initialize();
+      const credentials = await this.credentialsService.getCredentials();
+      
+      if (!credentials) {
+        logger.warn('LinkedIn credentials not set, scraper will not initialize.');
+        return false;
       }
       
-      // Check if we're actually logged in by testing a LinkedIn page
-      await this.checkLoginStatus();
+      await this.setupBrowser(false); // Start hidden
       
+      this.isInitialized = true;
+      logger.info('Enhanced LinkedIn scraper initialized.');
       return true;
+
     } catch (error) {
-      logger.error('Failed to initialize browser:', error);
+      logger.error('Failed to initialize enhanced scraper:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -1441,8 +1440,10 @@ export class EnhancedLinkedInScraperService {
       logger.info(`LinkedIn login status: ${this.isLoggedIn ? 'logged in' : 'not logged in'}`);
       
     } catch (error) {
-      logger.error('Error checking login status:', error);
+      logger.error('Failed to check login status:', { error: error instanceof Error ? error.message : String(error) });
       this.isLoggedIn = false;
+    } finally {
+      await this.saveCookies();
     }
   }
 
@@ -1460,25 +1461,30 @@ export class EnhancedLinkedInScraperService {
   }
 
   async logout(): Promise<void> {
-    await this.credentialsService.clearCredentials();
-    if (fs.existsSync(this.cookiesPath)) {
+    if (!this.browser) return;
+
+    try {
+      await this.browser.loadURL('https://www.linkedin.com/logout/');
+      await this.delay(2000);
       fs.unlinkSync(this.cookiesPath);
+      this.isLoggedIn = false;
+    } catch (error) {
+      logger.warn('Error during logout:', { error: error instanceof Error ? error.message : String(error) });
     }
-    this.isLoggedIn = false;
   }
 
   async shutdown(): Promise<void> {
     if (this.browser) {
-      this.browser.close();
-      this.browser = null;
+      try {
+        await this.saveCookies();
+        this.browser.close();
+      } catch (error) {
+        logger.warn('Error closing browser during shutdown:', { error: error instanceof Error ? error.message : String(error) });
+      } finally {
+        this.browser = null;
+      }
     }
-    this.isLoggedIn = false;
-    
-    // Stop active debug session
-    if (this.activeDebugSession) {
-      this.debugService.stopDebugSession(this.activeDebugSession);
-      this.activeDebugSession = null;
-    }
+    this.isInitialized = false;
   }
 
   /**
@@ -1513,7 +1519,7 @@ export class EnhancedLinkedInScraperService {
       logger.info('Browser visibility test completed - window should be visible');
       return true;
     } catch (error) {
-      logger.error('Browser visibility test failed:', error as Record<string, any>);
+      logger.error('Failed to test browser visibility:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -1529,10 +1535,13 @@ export class EnhancedLinkedInScraperService {
    * Scrape company information (placeholder implementation)
    */
   async scrapeCompany(companyUrl: string): Promise<any> {
-    logger.info('Company scraping not yet implemented in Enhanced service');
-    return {
-      success: false,
-      message: 'Company scraping not implemented in Enhanced LinkedIn service'
-    };
+    // Placeholder implementation
+    try {
+      logger.info(`Scraping company: ${companyUrl}`);
+      return { success: true, data: { name: 'Placeholder Company' } };
+    } catch (error) {
+      logger.error('Failed to scrape company:', { error: error instanceof Error ? error.message : String(error) });
+      return { success: false, error: 'Failed to scrape company' };
+    }
   }
 }

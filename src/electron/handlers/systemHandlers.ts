@@ -8,16 +8,75 @@ import { LogLevel } from '../../types/logger';
 import { initializeServices } from '../serviceManager';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult, SettingsService, DatabaseService } from '../../types/services';
-import { exec } from 'child_process';
-import { promisify } from 'util';
-
-const execAsync = promisify(exec);
+import { spawn } from 'child_process';
+import path from 'path';
 
 // Define our own SystemResponse type to avoid conflicts
 interface SystemResponse<T = any> {
   success: boolean;
   message?: string;
   data?: T;
+}
+
+/**
+ * Safely execute a git command with spawn
+ * @param args Git command arguments
+ * @returns Promise<string> Command output
+ */
+async function safeGitCommand(args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    // Validate git arguments
+    const validGitArgs = ['describe', '--tags', '--exact-match', 'HEAD', '--abbrev=0'];
+    if (!args.every(arg => validGitArgs.includes(arg))) {
+      reject(new Error('Invalid git arguments'));
+      return;
+    }
+
+    // Get the git executable path
+    const gitPath = process.platform === 'win32' ? 'git.exe' : 'git';
+
+    // Spawn git process with strict options
+    const gitProcess = spawn(gitPath, args, {
+      cwd: app.getAppPath(), // Use app's root directory
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false, // Disable shell to prevent command injection
+      windowsHide: true,
+      timeout: 5000 // 5 second timeout
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    // Collect stdout
+    gitProcess.stdout.on('data', (data) => {
+      stdout += data.toString();
+    });
+
+    // Collect stderr
+    gitProcess.stderr.on('data', (data) => {
+      stderr += data.toString();
+    });
+
+    // Handle process completion
+    gitProcess.on('close', (code) => {
+      if (code === 0) {
+        resolve(stdout.trim());
+      } else {
+        reject(new Error(`Git command failed: ${stderr}`));
+      }
+    });
+
+    // Handle process errors
+    gitProcess.on('error', (err) => {
+      reject(new Error(`Failed to execute git: ${err.message}`));
+    });
+
+    // Handle timeout
+    setTimeout(() => {
+      gitProcess.kill();
+      reject(new Error('Git command timed out'));
+    }, 5000);
+  });
 }
 
 // Define settings data interface
@@ -197,11 +256,22 @@ export function registerSystemHandlers(
   // Git version handler - gets version from git tags
   ipcMain.handle('get-git-version', async () => {
     try {
-      // Try to get the exact tag for current commit, fallback to latest tag
-      const { stdout } = await execAsync(
-        'git describe --tags --exact-match HEAD 2>/dev/null || git describe --tags --abbrev=0 2>/dev/null'
-      );
-      const gitVersion = stdout.trim();
+      // Try to get the exact tag for current commit
+      let gitVersion = '';
+      try {
+        gitVersion = await safeGitCommand(['describe', '--tags', '--exact-match', 'HEAD']);
+      } catch (exactError) {
+        // If exact match fails, try getting the latest tag
+        try {
+          gitVersion = await safeGitCommand(['describe', '--tags', '--abbrev=0']);
+        } catch (latestError) {
+          logger.warn('Could not get git version, falling back to package.json version:', { 
+            exactError,
+            latestError
+          });
+          return { success: true, data: app.getVersion() } as SystemResponse<string>;
+        }
+      }
       
       if (gitVersion && gitVersion !== 'no-tags') {
         return { success: true, data: gitVersion } as SystemResponse<string>;

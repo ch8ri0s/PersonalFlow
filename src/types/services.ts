@@ -54,6 +54,16 @@ export interface DatabaseService extends BaseService {
   getExecutedMigrations(): Promise<string[]>;
   // Raw database access for special cases
   getRawDatabase(): SqliteDatabase;
+  // Encryption key management methods
+  getEncryptionKeyStatus(): Promise<{
+    isSecureStorageAvailable: boolean;
+    hasSecureKey: boolean;
+    hasLegacyKey: boolean;
+    storageMethod: 'secure' | 'legacy' | 'none';
+  }>;
+  migrateLegacyEncryptionKey(): Promise<boolean>;
+  regenerateEncryptionKey(): Promise<void>;
+  getCurrentEncryptionKey(): Buffer | null;
 }
 
 // User service types

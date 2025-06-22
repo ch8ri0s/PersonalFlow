@@ -17,8 +17,10 @@ import path from 'path';
 import { existsSync } from 'fs';
 import { writeFile, readFile } from 'fs/promises';
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { secureStorage } from './SecureStorageService';
 
 const ENCRYPTION_KEY_LENGTH = 32; // 256-bit key
+const DB_KEY_ID = 'main-database-key'; // Identifier for the main database encryption key
 
 type DatabaseConnectionState =
   | 'disconnected'
@@ -53,8 +55,9 @@ interface DbRunResult {
  * DatabaseService
  *
  * - Singleton: only one connection allowed
- * - Handles: schema management, encryption key handling, connection lifecycle
+ * - Handles: schema management, secure encryption key handling, connection lifecycle
  * - Ready for: testing, production, in-memory databases
+ * - Security: Uses SecureStorageService for encryption key management
  */
 export default class DatabaseService implements DatabaseServiceInterface {
   static _instance: DatabaseService | null = null;
@@ -64,7 +67,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
   private encryptionKey: Buffer | null = null;
   private connectionState: DatabaseConnectionState = 'disconnected';
   private dbPath: string | null = null;
-  private keyPath: string | null = null;
+  private keyPath: string | null = null; // Legacy - kept for migration
   private initialized = false;
   private schemaInitialized = false;
   private migrator: Umzug | null = null;
@@ -149,14 +152,16 @@ export default class DatabaseService implements DatabaseServiceInterface {
     }
 
     this.connectionState = 'connecting';
-    logger.info('Initializing DatabaseService...');
+    logger.info('Initializing DatabaseService with secure key storage...');
 
     try {
       // Initialize app and paths
       this._initAppInstance();
       this._resolvePaths();
       this._ensureDatabaseDirectory();
-      await this._loadEncryptionKey();
+      
+      // Load encryption key from secure storage
+      await this._loadEncryptionKeyFromSecureStorage();
 
       // Connect to database with retries
       let retries = 3;
@@ -194,103 +199,109 @@ export default class DatabaseService implements DatabaseServiceInterface {
       this.initialized = true;
       this.connectionState = 'connected';
       this.schemaInitialized = true;
-      logger.info('DatabaseService initialized successfully');
+      logger.info('DatabaseService initialized successfully with secure key storage');
     } catch (error: any) {
       this.connectionState = 'error';
       this.lastError = error;
-      this.db?.close();
-      this.db = null;
-      this.initialized = false;
-      this.schemaInitialized = false;
-      logger.error('DatabaseService failed to initialize:', error);
+      logger.error('DatabaseService initialization failed:', { error: error.message });
       throw error;
     }
   }
 
   /**
-   * Checks if DB connection is ready
+   * Check if database is connected
    */
   isConnected(): boolean {
     return this.connectionState === 'connected' && 
-           this.db !== null &&
-           this.initialized &&
+           this.db !== null && 
+           this.initialized && 
            this.schemaInitialized;
   }
 
-  /**
-   * Initializes the Electron app instance
-   */
+  // ──────────────────────
+  // Private Initialization Methods
+  // ──────────────────────
+
   private _initAppInstance() {
     if (!appInstance) {
       try {
         appInstance = app;
-      } catch {
-        appInstance = {
-          getPath: () => join(dbServiceDirPath, '..', '..', 'data'),
-        } as unknown as Electron.App;
+      } catch (error) {
+        logger.warn('Electron app instance not available, using fallback paths');
       }
     }
   }
 
-  /**
-   * Resolves default paths if not manually set
-   */
   private _resolvePaths() {
-    if (!this.dbPath && appInstance) {
-      this.dbPath = join(appInstance.getPath('userData'), 'database.sqlite');
-    }
-    if (!this.keyPath && appInstance) {
-      this.keyPath = join(appInstance.getPath('userData'), 'encryption.key');
+    if (!this.dbPath || !this.keyPath) {
+      const userData = appInstance ? appInstance.getPath('userData') : './userData';
+      this.dbPath = this.dbPath || join(userData, 'database.db');
+      this.keyPath = this.keyPath || join(userData, 'encryption.key'); // Legacy path for migration
     }
   }
 
-  /**
-   * Ensures database directory exists
-   */
   private _ensureDatabaseDirectory() {
-    if (!this.dbPath) {
-      throw new Error('Database path not set');
-    }
-    const dbDir = dirname(this.dbPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-  }
-
-  /**
-   * Generate encryption key
-   */
-  private async _generateEncryptionKey(): Promise<Buffer> {
-    try {
-      if (!this.keyPath) {
-        throw new Error('Encryption key path not set');
+    if (this.dbPath) {
+      const dbDir = dirname(this.dbPath);
+      if (!fs.existsSync(dbDir)) {
+        fs.mkdirSync(dbDir, { recursive: true, mode: 0o700 });
       }
-      const key = randomBytes(32); // 256-bit key
-      await writeFile(this.keyPath, key);
-      return key;
-    } catch (error: any) {
-      logger.error('Failed to generate encryption key:', error);
-      throw new Error(`Failed to generate encryption key: ${error.message}`);
     }
   }
 
   /**
-   * Load encryption key
+   * Load encryption key from secure storage with migration support
    */
-  private async _loadEncryptionKey(): Promise<Buffer> {
+  private async _loadEncryptionKeyFromSecureStorage(): Promise<void> {
     try {
-      if (!this.keyPath) {
-        throw new Error('Encryption key path not set');
+      // First, try to get the key from secure storage
+      let key = await secureStorage.getEncryptionKey(DB_KEY_ID);
+      
+      if (!key) {
+        // Check if there's a legacy key file to migrate
+        if (this.keyPath && existsSync(this.keyPath)) {
+          logger.info('Found legacy encryption key, migrating to secure storage...');
+          key = await secureStorage.migrateKeyToSecureStorage(DB_KEY_ID, this.keyPath);
+          if (key) {
+            logger.info('Successfully migrated encryption key to secure storage');
+          }
+        }
       }
-      if (!existsSync(this.keyPath)) {
-        return await this._generateEncryptionKey();
+      
+      if (!key) {
+        // Generate a new key if none exists
+        logger.info('No encryption key found, generating new key...');
+        key = await secureStorage.generateEncryptionKey(DB_KEY_ID);
       }
-      const data = await readFile(this.keyPath);
-      return data;
+      
+      this.encryptionKey = key;
+      logger.info('Encryption key loaded successfully from secure storage');
     } catch (error: any) {
-      logger.error('Failed to load encryption key:', error);
+      logger.error('Failed to load encryption key from secure storage:', { error: error.message });
       throw new Error(`Failed to load encryption key: ${error.message}`);
     }
+  }
+
+  /**
+   * Legacy method - now redirects to secure storage
+   * @deprecated Use _loadEncryptionKeyFromSecureStorage instead
+   */
+  private async _generateEncryptionKey(): Promise<Buffer> {
+    logger.warn('_generateEncryptionKey is deprecated, using secure storage instead');
+    return await secureStorage.generateEncryptionKey(DB_KEY_ID);
+  }
+
+  /**
+   * Legacy method - now redirects to secure storage
+   * @deprecated Use _loadEncryptionKeyFromSecureStorage instead
+   */
+  private async _loadEncryptionKey(): Promise<Buffer> {
+    logger.warn('_loadEncryptionKey is deprecated, using secure storage instead');
+    const key = await secureStorage.getEncryptionKey(DB_KEY_ID);
+    if (!key) {
+      return await secureStorage.generateEncryptionKey(DB_KEY_ID);
+    }
+    return key;
   }
 
   /**
@@ -554,7 +565,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
       
       // Verify schema version
       const version = await this.getVersion();
-      if (version !== SCHEMA_VERSION) {
+      if (parseInt(version) !== SCHEMA_VERSION) {
         throw new Error(`Schema version mismatch. Expected ${SCHEMA_VERSION}, got ${version}`);
       }
     } catch (error: any) {
@@ -1059,4 +1070,93 @@ export default class DatabaseService implements DatabaseServiceInterface {
     // This method exists for testing spies
     logger.debug('Running pending migrations (stub)');
   }
+
+  /**
+   * Get encryption key storage status and diagnostics
+   */
+  async getEncryptionKeyStatus(): Promise<{
+    isSecureStorageAvailable: boolean;
+    hasSecureKey: boolean;
+    hasLegacyKey: boolean;
+    storageMethod: 'secure' | 'legacy' | 'none';
+  }> {
+    const isSecureStorageAvailable = secureStorage.isAvailable();
+    const hasSecureKey = !!(await secureStorage.getEncryptionKey(DB_KEY_ID));
+    const hasLegacyKey = this.keyPath ? existsSync(this.keyPath) : false;
+    
+    let storageMethod: 'secure' | 'legacy' | 'none' = 'none';
+    if (hasSecureKey) {
+      storageMethod = 'secure';
+    } else if (hasLegacyKey) {
+      storageMethod = 'legacy';
+    }
+    
+    return {
+      isSecureStorageAvailable,
+      hasSecureKey,
+      hasLegacyKey,
+      storageMethod
+    };
+  }
+
+  /**
+   * Manually trigger migration of legacy encryption key to secure storage
+   */
+  async migrateLegacyEncryptionKey(): Promise<boolean> {
+    try {
+      if (!this.keyPath || !existsSync(this.keyPath)) {
+        logger.info('No legacy encryption key found to migrate');
+        return false;
+      }
+      
+      const existingSecureKey = await secureStorage.getEncryptionKey(DB_KEY_ID);
+      if (existingSecureKey) {
+        logger.info('Secure encryption key already exists, skipping migration');
+        return false;
+      }
+      
+      logger.info('Migrating legacy encryption key to secure storage...');
+      const migratedKey = await secureStorage.migrateKeyToSecureStorage(DB_KEY_ID, this.keyPath);
+      
+      if (migratedKey) {
+        this.encryptionKey = migratedKey;
+        logger.info('Successfully migrated encryption key to secure storage');
+        return true;
+      }
+      
+      return false;
+    } catch (error: any) {
+      logger.error('Failed to migrate legacy encryption key:', { error: error.message });
+      throw new Error(`Failed to migrate encryption key: ${error.message}`);
+    }
+  }
+
+  /**
+   * Regenerate encryption key (WARNING: This will make existing data inaccessible)
+   */
+  async regenerateEncryptionKey(): Promise<void> {
+    try {
+      logger.warn('Regenerating encryption key - existing data will become inaccessible');
+      
+      // Delete existing key
+      await secureStorage.deleteEncryptionKey(DB_KEY_ID);
+      
+      // Generate new key
+      const newKey = await secureStorage.generateEncryptionKey(DB_KEY_ID);
+      this.encryptionKey = newKey;
+      
+      logger.info('New encryption key generated and stored securely');
+    } catch (error: any) {
+      logger.error('Failed to regenerate encryption key:', { error: error.message });
+      throw new Error(`Failed to regenerate encryption key: ${error.message}`);
+    }
+  }
+
+  /**
+   * Get current encryption key (for testing/debugging purposes only)
+   */
+  getCurrentEncryptionKey(): Buffer | null {
+    return this.encryptionKey;
+  }
 }
+

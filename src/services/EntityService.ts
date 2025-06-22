@@ -61,7 +61,7 @@ class EntityService implements EntityServiceInterface {
     if (data.companies) {
       for (const company of data.companies) {
         await this.db.createRelationship('people_companies', {
-          person_id: id,
+          contact_id: id,
           company_id: company.id,
           role: company.role,
           is_primary: company.is_primary || false,
@@ -87,10 +87,10 @@ class EntityService implements EntityServiceInterface {
 
     // Update company relationships if provided
     if (data.companies) {
-      await this.cleanupRelationships('people_companies', 'person_id', id);
+      await this.cleanupRelationships('people_companies', 'contact_id', id);
       for (const company of data.companies) {
         await this.db.createRelationship('people_companies', {
-          person_id: id,
+          contact_id: id,
           company_id: company.id,
           role: company.role,
           is_primary: company.is_primary || false,

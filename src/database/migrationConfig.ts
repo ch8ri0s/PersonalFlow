@@ -2,7 +2,7 @@ import { Umzug, SequelizeStorage } from 'umzug';
 import path from 'path';
 import fs from 'fs';
 import { Database } from 'better-sqlite3';
-import { logger } from '../utils/logger';
+import { logger } from '../utils/logger.js';
 import { app } from 'electron';
 
 /**

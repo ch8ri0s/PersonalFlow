@@ -1,5 +1,5 @@
-import { Contact } from './contacts';
-import type { ContactUpdateResponse, ContactCreateResponse } from './contacts';
+import { Contact } from './Contacts';
+import type { ContactUpdateResponse, ContactCreateResponse } from './Contacts';
 
 interface ContactAPI {
   getContacts: () => Promise<Contact[]>;
@@ -297,7 +297,8 @@ interface AnalyticsAPI {
   analyticsFlush: () => Promise<void>;
 }
 
-interface ElectronAPI extends ContactAPI,
+interface ElectronAPI extends 
+  ContactAPI,
   NotesAPI,
   RemindersAPI,
   OrganizationAPI,
@@ -313,61 +314,15 @@ interface ElectronAPI extends ContactAPI,
   KeychainAPI,
   LinkedInAPI,
   InvokeAPI,
-  AnalyticsAPI {}
+  AnalyticsAPI {
+    // Add any additional methods that are not covered by the interfaces
+    [key: string]: any;
+}
 
 declare global {
   interface Window {
-    api: {
-      // Contact management
-      getContacts: () => Promise<Contact[]>;
-      getContactById: (id: string) => Promise<Contact>;
-      createContact: (contact: Partial<Contact>) => Promise<ContactCreateResponse>;
-      updateContact: (id: string, contact: Partial<Contact>) => Promise<ContactUpdateResponse>;
-      deleteContact: (id: string) => Promise<boolean>;
-      
-      // Settings management
-      getSettings: () => Promise<Record<string, any>>;
-      saveSettings: (settings: Record<string, any>) => Promise<void>;
-      
-      // Logging
-      log: (level: string, message: string, meta?: any) => void;
-      
-      // Generic invoke for LinkedIn and other integrations
-      invoke: (channel: string, ...args: any[]) => Promise<any>;
-      
-      // Event listeners - FIXED: Added missing event methods
-      on: (channel: string, callback: (...args: any[]) => void) => (() => void) | null;
-      removeListener: (channel: string, callback: (...args: any[]) => void) => void;
-      removeAllListeners: (channel: string) => void;
-      
-      // LinkedIn integration methods
-      'linkedin:getCredentialStatus': () => Promise<{ hasCredentials: boolean; accessible: boolean; isLoggedIn: boolean; lastChecked: string | null; supports2FA: boolean }>;
-      'linkedin:getCredentials': () => Promise<{ email: string; lastValidated: string; hasPassword: boolean; passwordLength: number } | null>;
-      'linkedin:saveCredentials': (credentials: { email: string; password: string }) => Promise<{ success: boolean; message: string; loginValidation?: { success: boolean; requires2FA: boolean; message: string }; requires2FA?: boolean; timestamp?: string }>;
-      'linkedin:clearCredentials': () => Promise<{ success: boolean; message: string; verified: boolean; timestamp?: string }>;
-      'linkedin:clear-credentials': () => Promise<{ success: boolean }>;
-      'linkedin:validateLogin': () => Promise<{ success: boolean; message: string; requires2FA: boolean; timestamp?: string | null }>;
-      'linkedin:scrape-profile': (query: string, options?: { debugMode?: boolean; visible?: boolean }) => Promise<{ success: boolean; data?: any; error?: string }>;
-      'linkedin:check2FAStatus': () => Promise<{ success: boolean; active2FA: boolean; challenge: any; message: string; browserWindowOpen: boolean; supportedMethods: string[] }>;
-      'linkedin:manual-login': () => Promise<{ success: boolean; message?: string }>;
-      
-      // Analytics methods
-      analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
-      analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
-      analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
-      analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
-      analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
-      analyticsTrackError: (errorData: {
-        error: { name: string; message: string; stack?: string };
-        context?: Record<string, any>;
-        userId?: string;
-        service?: string;
-        action?: string;
-      }) => Promise<void>;
-      analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
-      analyticsFlush: () => Promise<void>;
-    }
+    api: ElectronAPI;
   }
 }
 
-export type { ElectronAPI, ContactAPI, NotesAPI, RemindersAPI, OrganizationAPI, AIAPI, SettingsAPI, SyncAPI, UserAPI, UtilityAPI, EventAPI, AppInfoAPI, MigrationAPI, LogAPI }; 
+export type { ElectronAPI, ContactAPI, NotesAPI, RemindersAPI, OrganizationAPI, AIAPI, SettingsAPI, SyncAPI, UserAPI, UtilityAPI, EventAPI, AppInfoAPI, MigrationAPI, LogAPI, LinkedInAPI }; 

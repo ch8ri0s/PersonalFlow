@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dial
 import { X, User, Lock, Check, Loader2, CheckCircle, XCircle, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from './ui/button';
+import type { ElectronAPI } from '../types/electron';
 
 export interface LinkedInCredentialsModalProps {
   isOpen: boolean;
@@ -45,11 +46,11 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
   const checkCredentialStatus = async () => {
     try {
       setIsLoading(true);
-      const status = await (window.api as any)['linkedin:getCredentialStatus']();
+      const status = await window.api['linkedin:getCredentialStatus']();
       setCredentialStatus(status);
       
       if (status.hasCredentials && status.accessible) {
-        const credentials = await (window.api as any)['linkedin:getCredentials']();
+        const credentials = await window.api['linkedin:getCredentials']();
         if (credentials && credentials.email) {
           setEmail(credentials.email);
           setPassword(''); // Don't pre-fill password for security
@@ -105,7 +106,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
       toast('Saving and validating credentials (2FA may be required)...');
 
       // Save credentials with comprehensive validation
-      const result = await (window.api as any)['linkedin:saveCredentials']({
+      const result = await window.api['linkedin:saveCredentials']({
         email,
         password
       });
@@ -161,7 +162,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     try {
       toast('Validating LinkedIn login (2FA may be required)...');
       
-      const result = await (window.api as any)['linkedin:validateLogin']();
+      const result = await window.api['linkedin:validateLogin']();
       
       if (result.success) {
         toast.success('LinkedIn login validated successfully!');
@@ -184,7 +185,7 @@ export function LinkedInCredentialsModal({ isOpen, onClose }: LinkedInCredential
     setIsLoading(true);
     
     try {
-      const result = await (window.api as any)['linkedin:clearCredentials']();
+      const result = await window.api['linkedin:clearCredentials']();
       
       if (result.success && result.verified) {
         toast.success('LinkedIn credentials cleared successfully');

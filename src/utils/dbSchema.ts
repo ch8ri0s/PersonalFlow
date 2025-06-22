@@ -3,7 +3,7 @@
  * Following Attio-style data model with relationships
  */
 
-export const SCHEMA_VERSION = '1.0.1';
+export const SCHEMA_VERSION = 101; // 1.0.1 -> 101 (integer for SQLite pragma)
 
 export interface TableDefinitions {
   [tableName: string]: string;
@@ -14,14 +14,12 @@ export interface ViewDefinitions {
 }
 
 export const TABLES: TableDefinitions = {
-  // People (Contacts)
-  people: `
-    CREATE TABLE IF NOT EXISTS people (
+  // Unified Contacts Table
+  contacts: `
+    CREATE TABLE IF NOT EXISTS contacts (
       id TEXT PRIMARY KEY,
-      first_name TEXT,
-      last_name TEXT,
-      email TEXT,
-      phone TEXT,
+      first_name TEXT NOT NULL,
+      last_name TEXT NOT NULL,
       job_title TEXT,
       linkedin TEXT,
       twitter TEXT,
@@ -33,18 +31,60 @@ export const TABLES: TableDefinitions = {
     )
   `,
 
+  // Multi-Contact Support Tables
+  contact_emails: `
+    CREATE TABLE IF NOT EXISTS contact_emails (
+      id TEXT PRIMARY KEY,
+      contact_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'work',
+      is_primary BOOLEAN DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+    )
+  `,
+
+  contact_phones: `
+    CREATE TABLE IF NOT EXISTS contact_phones (
+      id TEXT PRIMARY KEY,
+      contact_id TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'work',
+      is_whatsapp BOOLEAN DEFAULT 0,
+      is_primary BOOLEAN DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+    )
+  `,
+
+  contact_meeting_ids: `
+    CREATE TABLE IF NOT EXISTS contact_meeting_ids (
+      id TEXT PRIMARY KEY,
+      contact_id TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      meeting_id TEXT NOT NULL,
+      is_primary BOOLEAN DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
+      CHECK (platform IN ('google_meet', 'zoom', 'teams', 'other'))
+    )
+  `,
+
   // Companies/Organizations
   companies: `
     CREATE TABLE IF NOT EXISTS companies (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      domain TEXT,
       industry TEXT,
+      sector TEXT,
       size TEXT,
       location TEXT,
       website TEXT,
       linkedin TEXT,
       description TEXT,
       logo_url TEXT,
+      confidence_score REAL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -119,18 +159,20 @@ export const TABLES: TableDefinitions = {
     )
   `,
 
-  // People-Companies (Employment)
+  // Contact-Companies (Employment)
   people_companies: `
     CREATE TABLE IF NOT EXISTS people_companies (
       id TEXT PRIMARY KEY,
-      person_id TEXT NOT NULL,
+      contact_id TEXT NOT NULL,
       company_id TEXT NOT NULL,
       role TEXT,
       start_date DATE,
       end_date DATE,
       is_primary BOOLEAN DEFAULT 0,
+      confidence_score REAL,
+      detection_method TEXT DEFAULT 'manual',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (person_id) REFERENCES people (id) ON DELETE CASCADE,
+      FOREIGN KEY (contact_id) REFERENCES contacts (id) ON DELETE CASCADE,
       FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE CASCADE
     )
   `,
@@ -224,12 +266,33 @@ export const TABLES: TableDefinitions = {
 
 // Indexes for performance
 export const INDEXES: string[] = [
-  'CREATE INDEX IF NOT EXISTS idx_people_email ON people(email)',
+  // Contact indexes
+  'CREATE INDEX IF NOT EXISTS idx_contacts_name ON contacts(first_name, last_name)',
+  'CREATE INDEX IF NOT EXISTS idx_contacts_created_at ON contacts(created_at)',
+  'CREATE INDEX IF NOT EXISTS idx_contacts_updated_at ON contacts(updated_at)',
+  
+  // Multi-contact data indexes
+  'CREATE INDEX IF NOT EXISTS idx_contact_emails_contact ON contact_emails(contact_id)',
+  'CREATE INDEX IF NOT EXISTS idx_contact_emails_email ON contact_emails(email)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_email ON contact_emails(contact_id) WHERE is_primary = 1',
+  
+  'CREATE INDEX IF NOT EXISTS idx_contact_phones_contact ON contact_phones(contact_id)',
+  'CREATE INDEX IF NOT EXISTS idx_contact_phones_phone ON contact_phones(phone)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_phone ON contact_phones(contact_id) WHERE is_primary = 1',
+  
+  'CREATE INDEX IF NOT EXISTS idx_contact_meeting_ids_contact ON contact_meeting_ids(contact_id)',
+  'CREATE INDEX IF NOT EXISTS idx_contact_meeting_ids_platform ON contact_meeting_ids(platform)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_meeting_platform ON contact_meeting_ids(contact_id, platform) WHERE is_primary = 1',
+  
+  // Other entity indexes
   'CREATE INDEX IF NOT EXISTS idx_companies_name ON companies(name)',
+  'CREATE INDEX IF NOT EXISTS idx_companies_domain ON companies(domain)',
+  'CREATE INDEX IF NOT EXISTS idx_companies_sector ON companies(sector)',
+  'CREATE INDEX IF NOT EXISTS idx_companies_industry ON companies(industry)',
   'CREATE INDEX IF NOT EXISTS idx_deals_stage ON deals(stage)',
   'CREATE INDEX IF NOT EXISTS idx_activities_entity ON activities(entity_type, entity_id)',
   'CREATE INDEX IF NOT EXISTS idx_notes_entity ON notes(entity_type, entity_id)',
-  'CREATE INDEX IF NOT EXISTS idx_people_companies_person ON people_companies(person_id)',
+  'CREATE INDEX IF NOT EXISTS idx_people_companies_contact ON people_companies(contact_id)',
   'CREATE INDEX IF NOT EXISTS idx_people_companies_company ON people_companies(company_id)',
   'CREATE INDEX IF NOT EXISTS idx_deal_participants_deal ON deal_participants(deal_id)',
   'CREATE INDEX IF NOT EXISTS idx_deal_participants_entity ON deal_participants(entity_type, entity_id)',
@@ -239,8 +302,8 @@ export const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_entity_tags_tag ON entity_tags(tag_id)',
   // Company bookmarks for fast lookup
   'CREATE INDEX IF NOT EXISTS idx_company_bookmarks_company ON company_bookmarks(company_id)',
-  // Ensure one primary company per person
-  'CREATE UNIQUE INDEX IF NOT EXISTS idx_people_primary_company ON people_companies(person_id) WHERE is_primary = 1',
+  // Ensure one primary company per contact
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_company ON people_companies(contact_id) WHERE is_primary = 1',
   // For fast LinkedIn-based lookups/enrichments
   'CREATE INDEX IF NOT EXISTS idx_companies_linkedin ON companies(linkedin)',
 
@@ -249,16 +312,20 @@ export const INDEXES: string[] = [
 
 // Views for common queries
 export const VIEWS: ViewDefinitions = {
-  // View for person details with primary company
-  person_details: `
-    CREATE VIEW IF NOT EXISTS person_details AS
+  // View for contact details with primary company
+  contact_details: `
+    CREATE VIEW IF NOT EXISTS contact_details AS
     SELECT 
-      p.*,
-      c.name as company_name,
-      c.id as company_id
-    FROM people p
-    LEFT JOIN people_companies pc ON p.id = pc.person_id AND pc.is_primary = 1
-    LEFT JOIN companies c ON pc.company_id = c.id
+      c.*,
+      co.name as company_name,
+      co.id as company_id,
+      ce.email as primary_email,
+      cp.phone as primary_phone
+    FROM contacts c
+    LEFT JOIN people_companies pc ON c.id = pc.contact_id AND pc.is_primary = 1
+    LEFT JOIN companies co ON pc.company_id = co.id
+    LEFT JOIN contact_emails ce ON c.id = ce.contact_id AND ce.is_primary = 1
+    LEFT JOIN contact_phones cp ON c.id = cp.contact_id AND cp.is_primary = 1
   `,
 
   // View for deal overview with participants
@@ -283,10 +350,10 @@ export const VIEWS: ViewDefinitions = {
     CREATE VIEW IF NOT EXISTS activity_timeline AS
     SELECT 
       a.*,
-      COALESCE(p.first_name || ' ' || p.last_name, c.name) as entity_name
+      COALESCE(c.first_name || ' ' || c.last_name, co.name) as entity_name
     FROM activities a
-    LEFT JOIN people p ON a.entity_type = 'person' AND a.entity_id = p.id
-    LEFT JOIN companies c ON a.entity_type = 'company' AND a.entity_id = c.id
+    LEFT JOIN contacts c ON a.entity_type = 'contact' AND a.entity_id = c.id
+    LEFT JOIN companies co ON a.entity_type = 'company' AND a.entity_id = co.id
     ORDER BY a.created_at DESC
   `,
 
@@ -303,10 +370,10 @@ export const VIEWS: ViewDefinitions = {
     GROUP BY d.id
   `,
 
-  company_contacts: `
-    CREATE VIEW IF NOT EXISTS company_contacts AS
+  company_summary: `
+    CREATE VIEW IF NOT EXISTS company_summary AS
     SELECT c.*,
-           COUNT(DISTINCT pc.person_id) as contact_count,
+           COUNT(DISTINCT pc.contact_id) as contact_count,
            GROUP_CONCAT(DISTINCT t.name) as tags
     FROM companies c
     LEFT JOIN people_companies pc ON c.id = pc.company_id
@@ -315,36 +382,37 @@ export const VIEWS: ViewDefinitions = {
     GROUP BY c.id
   `,
 
-  person_timeline: `
-    CREATE VIEW IF NOT EXISTS person_timeline AS
-    SELECT p.id as person_id,
-           p.first_name,
-           p.last_name,
+  contact_timeline: `
+    CREATE VIEW IF NOT EXISTS contact_timeline AS
+    SELECT c.id as contact_id,
+           c.first_name,
+           c.last_name,
            a.type as activity_type,
            a.title,
            a.description,
            a.created_at
-    FROM people p
-    LEFT JOIN activities a ON p.id = a.entity_id AND a.entity_type = 'person'
+    FROM contacts c
+    LEFT JOIN activities a ON c.id = a.entity_id AND a.entity_type = 'contact'
     ORDER BY a.created_at DESC
   `,
 
-  company_people: `
-    CREATE VIEW IF NOT EXISTS company_people AS
+  company_contacts: `
+    CREATE VIEW IF NOT EXISTS company_contacts AS
     SELECT 
       c.id AS company_id,
       c.name AS company_name,
-      p.id AS person_id,
-      p.first_name,
-      p.last_name,
-      p.email,
+      con.id AS contact_id,
+      con.first_name,
+      con.last_name,
+      ce.email,
       pc.role,
       pc.start_date,
       pc.end_date,
       pc.is_primary
     FROM companies c
     JOIN people_companies pc ON c.id = pc.company_id
-    JOIN people p ON pc.person_id = p.id
-    ORDER BY p.last_name, p.first_name
+    JOIN contacts con ON pc.contact_id = con.id
+    LEFT JOIN contact_emails ce ON con.id = ce.contact_id AND ce.is_primary = 1
+    ORDER BY con.last_name, con.first_name
   `,
 };

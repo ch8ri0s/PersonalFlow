@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import path from 'path';
+import { generateCSP } from './cspConfig';
 
 const isDev = process.env.NODE_ENV !== 'production';
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
@@ -23,14 +24,7 @@ function setupCSP() {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [
-          `default-src 'self' ${isDev ? VITE_DEV_SERVER_URL : ''};`,
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval';",
-          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;",
-          "font-src 'self' https://fonts.gstatic.com data:;",
-          "img-src 'self' data: https:;",
-          "connect-src 'self' https: ws: wss:;"
-        ].join(' ')
+        'Content-Security-Policy': [generateCSP()]
       }
     });
   });

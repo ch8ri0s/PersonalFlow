@@ -25,7 +25,7 @@ export interface Company {
 
 export interface CompanyEmployment {
   id: string;
-  person_id: string;
+  contact_id: string;
   company_id: string;
   role?: string;
   start_date?: string;
@@ -169,7 +169,7 @@ export class CompanyTrackingService {
         company,
         employment: {
           id: '', // Will be set if employment is created
-          person_id: '',
+          contact_id: '',
           company_id: company.id,
           role: undefined,
           start_date: undefined,
@@ -211,7 +211,7 @@ export class CompanyTrackingService {
 
       // Check if employment already exists
       const existing = await this.db.dbGet(
-        'SELECT * FROM people_companies WHERE person_id = ? AND company_id = ?',
+        'SELECT * FROM people_companies WHERE contact_id = ? AND company_id = ?',
         [contactId, companyId]
       );
 
@@ -223,14 +223,14 @@ export class CompanyTrackingService {
       // If setting as primary, unset other primary employments
       if (options.isPrimary) {
         await this.db.dbRun(
-          'UPDATE people_companies SET is_primary = 0 WHERE person_id = ?',
+          'UPDATE people_companies SET is_primary = 0 WHERE contact_id = ?',
           [contactId]
         );
       }
 
       const employment: CompanyEmployment = {
         id: crypto.randomUUID(),
-        person_id: contactId,
+        contact_id: contactId,
         company_id: companyId,
         role: options.role,
         start_date: options.startDate,
@@ -243,11 +243,11 @@ export class CompanyTrackingService {
 
       await this.db.dbRun(
         `INSERT INTO people_companies 
-         (id, person_id, company_id, role, start_date, end_date, is_primary, created_at)
+         (id, contact_id, company_id, role, start_date, end_date, is_primary, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           employment.id,
-          employment.person_id,
+          employment.contact_id,
           employment.company_id,
           employment.role,
           employment.start_date,
@@ -278,7 +278,13 @@ export class CompanyTrackingService {
     try {
       await this.ensureInitialized();
 
-      const contacts = await this.db.dbAll("SELECT * FROM people WHERE email IS NOT NULL AND email != ''");
+      // Get contacts with emails - need to join with contact_emails table since emails are now separate
+      const contacts = await this.db.dbAll(`
+        SELECT DISTINCT c.*, ce.email 
+        FROM contacts c 
+        JOIN contact_emails ce ON c.id = ce.contact_id 
+        WHERE ce.email IS NOT NULL AND ce.email != ''
+      `);
       
       let processed = 0;
       let companiesCreated = 0;
@@ -557,7 +563,7 @@ export class CompanyTrackingService {
   private mapToCompanyEmployment(row: any): CompanyEmployment {
     return {
       id: row.id,
-      person_id: row.person_id,
+      contact_id: row.contact_id,
       company_id: row.company_id,
       role: row.role,
       start_date: row.start_date,
@@ -749,7 +755,7 @@ Respond with industry name only.`;
           c.updated_at as company_updated_at
         FROM people_companies pc
         JOIN companies c ON pc.company_id = c.id
-        WHERE pc.person_id = ?
+        WHERE pc.contact_id = ?
         ORDER BY pc.is_primary DESC, pc.created_at DESC
       `, [contactId]);
 

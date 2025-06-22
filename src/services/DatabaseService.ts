@@ -181,19 +181,36 @@ export default class DatabaseService implements DatabaseServiceInterface {
         throw new Error('Failed to establish database connection');
       }
 
-      // Initialize schema within transaction
-      try {
-        this.db.exec('BEGIN TRANSACTION');
-        await this._initializeSchema();
-        this.db.exec('COMMIT');
-      } catch (error) {
-        this.db.exec('ROLLBACK');
-        throw error;
-      }
-
-      // Setup migrator
+      // Setup migrator FIRST (before any schema operations)
       this.migrator = createMigrator(this.db);
       logger.info('Migration system initialized');
+
+      // Check if this is a new database or needs migration
+      const isNewDatabase = await this._isNewDatabase();
+      
+      if (isNewDatabase) {
+        logger.info('New database detected, initializing schema...');
+        // Initialize schema within transaction for new databases only
+        try {
+          this.db.exec('BEGIN TRANSACTION');
+          await this._initializeSchema();
+          this.db.exec('COMMIT');
+          logger.info('Schema initialized for new database');
+        } catch (error) {
+          this.db.exec('ROLLBACK');
+          throw error;
+        }
+      } else {
+        logger.info('Existing database detected, running migrations...');
+        // Run pending migrations for existing databases
+        try {
+          await this.runMigrations();
+          logger.info('Database migrations completed');
+        } catch (error: any) {
+          logger.error('Migration failed:', { error: error.message });
+          throw error;
+        }
+      }
 
       // Mark as initialized
       this.initialized = true;
@@ -1157,6 +1174,26 @@ export default class DatabaseService implements DatabaseServiceInterface {
    */
   getCurrentEncryptionKey(): Buffer | null {
     return this.encryptionKey;
+  }
+
+  /**
+   * Check if this is a new database
+   */
+  private async _isNewDatabase(): Promise<boolean> {
+    try {
+      // Check if any core tables exist using direct SQL
+      const result = this.db!.prepare(`
+        SELECT name FROM sqlite_master 
+        WHERE type='table' AND name IN ('contacts', 'companies', 'people')
+      `).all();
+      
+      // If no core tables exist, it's a new database
+      return result.length === 0;
+    } catch (error) {
+      // If we can't check tables, assume it's new
+      logger.warn('Could not check existing tables, assuming new database');
+      return true;
+    }
   }
 }
 

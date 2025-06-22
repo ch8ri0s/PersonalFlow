@@ -48,6 +48,8 @@
     "test:watch:unit": "jest --watch --selectProjects main-process renderer-process services",
     "test:coverage": "jest --coverage",
     "test:coverage:services": "jest --coverage --selectProjects services",
+    "test:coverage:check": "npm run test:coverage && node scripts/coverage-check.cjs",
+    "test:performance": "jest --detectOpenHandles --forceExit --maxWorkers=1",
     "test:debug": "node --inspect-brk node_modules/.bin/jest --runInBand",
     "test:ci": "node scripts/rebuild-native.cjs node && jest --ci --coverage --maxWorkers=2",
     "test:ci:unit": "jest --ci --selectProjects main-process renderer-process services --maxWorkers=1 --detectOpenHandles --forceExit",

@@ -1,7 +1,7 @@
 /**
  * Database consistency checker and fixer
- * Ensures that only .sqlite extension is used across the project
- * and migrates any .db files if needed
+ * Ensures that database.db is used as the primary database
+ * and handles any legacy database files
  */
 
 import { app } from 'electron';
@@ -18,39 +18,43 @@ export async function ensureDatabaseConsistency(): Promise<boolean> {
     logger.info(`Checking database consistency in: ${userDataPath}`);
 
     // Define all possible paths
-    const sqliteDbPath = path.join(userDataPath, 'database.sqlite');
-    const legacyDbPath = path.join(userDataPath, 'database.db');
+    const primaryDbPath = path.join(userDataPath, 'database.db');
     const personalflowDbPath = path.join(userDataPath, 'personalflow.db');
+    const sqliteDbPath = path.join(userDataPath, 'database.sqlite');
     const personalflowSqlitePath = path.join(userDataPath, 'personalflow.sqlite');
     
     // Check all possible database locations
-    const sqliteExists = fs.existsSync(sqliteDbPath);
-    const legacyExists = fs.existsSync(legacyDbPath);
+    const primaryExists = fs.existsSync(primaryDbPath);
     const personalflowExists = fs.existsSync(personalflowDbPath);
+    const sqliteExists = fs.existsSync(sqliteDbPath);
     const personalflowSqliteExists = fs.existsSync(personalflowSqlitePath);
 
     logger.info(`Database file check results:
-      - database.sqlite: ${sqliteExists ? 'Exists' : 'Not found'}
-      - database.db: ${legacyExists ? 'Exists' : 'Not found'}
+      - database.db: ${primaryExists ? 'Exists' : 'Not found'}
       - personalflow.db: ${personalflowExists ? 'Exists' : 'Not found'}
+      - database.sqlite: ${sqliteExists ? 'Exists' : 'Not found'}
       - personalflow.sqlite: ${personalflowSqliteExists ? 'Exists' : 'Not found'}
     `);
 
-    // If no databases exist, we're done - a new one will be created
-    if (!legacyExists && !personalflowExists && !sqliteExists && !personalflowSqliteExists) {
-      logger.info('No database files found, will create a new one with .sqlite extension');
-      return true;
-    }
-
-    // If sqlite version already exists, we're good
-    if (sqliteExists) {
-      logger.info('Found database.sqlite, using as primary database');
+    // If primary database exists, we're good
+    if (primaryExists) {
+      logger.info('Found database.db, using as primary database');
       
-      // Backup legacy files if they exist
-      if (legacyExists) {
-        const backupPath = path.join(userDataPath, `database.db.backup-${Date.now()}`);
-        fs.copyFileSync(legacyDbPath, backupPath);
-        logger.info(`Backed up legacy database.db to: ${backupPath}`);
+      // Clean up any empty legacy files
+      if (sqliteExists) {
+        try {
+          const stats = fs.statSync(sqliteDbPath);
+          if (stats.size === 0) {
+            fs.unlinkSync(sqliteDbPath);
+            logger.info('Removed empty database.sqlite file');
+          } else {
+            const backupPath = path.join(userDataPath, `database.sqlite.backup-${Date.now()}`);
+            fs.copyFileSync(sqliteDbPath, backupPath);
+            logger.info(`Backed up database.sqlite to: ${backupPath}`);
+          }
+        } catch (error) {
+          logger.warn('Could not clean up database.sqlite:', { error: error instanceof Error ? error.message : String(error) });
+        }
       }
       
       if (personalflowExists) {
@@ -62,17 +66,17 @@ export async function ensureDatabaseConsistency(): Promise<boolean> {
       return true;
     }
 
-    // Migrate from legacy to .sqlite (prioritize database.db)
-    if (legacyExists) {
-      logger.info('Found legacy database.db, migrating to database.sqlite');
+    // If no primary database, try to migrate from other sources
+    if (personalflowExists) {
+      logger.info('Found legacy personalflow.db, migrating to database.db');
       try {
         // Create a backup first
-        const backupPath = path.join(userDataPath, `database.db.backup-${Date.now()}`);
-        fs.copyFileSync(legacyDbPath, backupPath);
+        const backupPath = path.join(userDataPath, `personalflow.db.backup-${Date.now()}`);
+        fs.copyFileSync(personalflowDbPath, backupPath);
         
-        // Copy to .sqlite file
-        fs.copyFileSync(legacyDbPath, sqliteDbPath);
-        logger.info(`Migration complete. Database.db backed up to: ${backupPath}`);
+        // Copy to primary database file
+        fs.copyFileSync(personalflowDbPath, primaryDbPath);
+        logger.info(`Migration complete. Personalflow.db backed up to: ${backupPath}`);
         return true;
       } catch (copyError: unknown) {
         const errorMessage = copyError instanceof Error 
@@ -83,17 +87,17 @@ export async function ensureDatabaseConsistency(): Promise<boolean> {
       }
     }
 
-    // Try personalflow.db next
-    if (personalflowExists) {
-      logger.info('Found legacy personalflow.db, migrating to database.sqlite');
+    // Try database.sqlite as fallback
+    if (sqliteExists) {
+      logger.info('Found database.sqlite, migrating to database.db');
       try {
         // Create a backup first
-        const backupPath = path.join(userDataPath, `personalflow.db.backup-${Date.now()}`);
-        fs.copyFileSync(personalflowDbPath, backupPath);
+        const backupPath = path.join(userDataPath, `database.sqlite.backup-${Date.now()}`);
+        fs.copyFileSync(sqliteDbPath, backupPath);
         
-        // Copy to .sqlite file
-        fs.copyFileSync(personalflowDbPath, sqliteDbPath);
-        logger.info(`Migration complete. Personalflow.db backed up to: ${backupPath}`);
+        // Copy to primary database file
+        fs.copyFileSync(sqliteDbPath, primaryDbPath);
+        logger.info(`Migration complete. Database.sqlite backed up to: ${backupPath}`);
         return true;
       } catch (copyError: unknown) {
         const errorMessage = copyError instanceof Error 
@@ -106,14 +110,14 @@ export async function ensureDatabaseConsistency(): Promise<boolean> {
 
     // Try personalflow.sqlite as last resort
     if (personalflowSqliteExists) {
-      logger.info('Found personalflow.sqlite, migrating to database.sqlite');
+      logger.info('Found personalflow.sqlite, migrating to database.db');
       try {
         // Create a backup first
         const backupPath = path.join(userDataPath, `personalflow.sqlite.backup-${Date.now()}`);
         fs.copyFileSync(personalflowSqlitePath, backupPath);
         
-        // Copy to standard database.sqlite file
-        fs.copyFileSync(personalflowSqlitePath, sqliteDbPath);
+        // Copy to primary database file
+        fs.copyFileSync(personalflowSqlitePath, primaryDbPath);
         logger.info(`Migration complete. Personalflow.sqlite backed up to: ${backupPath}`);
         return true;
       } catch (copyError: unknown) {
@@ -125,8 +129,9 @@ export async function ensureDatabaseConsistency(): Promise<boolean> {
       }
     }
 
-    logger.warn('No database files found that match expected patterns');
-    return false;
+    // If no databases exist, that's fine - a new one will be created
+    logger.info('No database files found, will create a new database.db');
+    return true;
   } catch (error: any) {
     logger.error('Error ensuring database consistency:', { 
       message: error.message || String(error)

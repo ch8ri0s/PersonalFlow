@@ -78,10 +78,27 @@ process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
 // Store the main window reference
 let mainWindow: BrowserWindow | null = null;
 
+// Initialization state management
+let isAppInitializing = false;
+let appInitializationComplete = false;
+
 /**
  * Initialize the application when Electron is ready
  */
 app.whenReady().then(async () => {
+  // Prevent concurrent initialization
+  if (isAppInitializing) {
+    logger.warn('Application initialization already in progress, ignoring duplicate call');
+    return;
+  }
+
+  // If already initialized, ignore
+  if (appInitializationComplete) {
+    logger.info('Application already initialized, ignoring duplicate call');
+    return;
+  }
+
+  isAppInitializing = true;
   logger.info('Application starting...');
 
   try {
@@ -179,6 +196,7 @@ app.whenReady().then(async () => {
     }
 
     logger.info('Application initialization completed successfully');
+    appInitializationComplete = true;
   } catch (error: any) {
     logger.error('Critical error during app initialization:', error);
     
@@ -198,6 +216,8 @@ app.whenReady().then(async () => {
 
     // Force quit the app after error
     app.quit();
+  } finally {
+    isAppInitializing = false;
   }
 });
 

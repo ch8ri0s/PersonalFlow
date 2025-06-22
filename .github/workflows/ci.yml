@@ -1,42 +1,214 @@
-name: CI
+name: Continuous Integration
 
 on:
   push:
-    branches: [main, dev]
+    branches: [ main, dev ]
   pull_request:
-    branches: [main, dev]
+    branches: [ main, dev ]
 
 jobs:
-  build-and-test:
+  # Test job with matrix strategy for multiple Node.js versions
+  test:
+    name: Test (Node ${{ matrix.node-version }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    
     strategy:
+      fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
-        node-version: [18.x]
-
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node-version: [18.x, 20.x]
+        exclude:
+          # Windows can be flaky, test primarily on Linux/macOS
+          - os: windows-latest
+            node-version: 20.x
+    
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v3
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
+        env:
+          # Speed up installs
+          npm_config_audit: false
+          npm_config_fund: false
 
-      - name: Type check
-        run: npm run type-check
+      - name: Rebuild native modules for current Node.js
+        run: npm run rebuild-node
 
-      - name: Lint
+      - name: TypeScript type checking
+        run: npm run typecheck
+
+      - name: ESLint linting
         run: npm run lint
 
-      - name: Test
-        run: npm test
+      - name: Run unit tests
+        run: npm run test:unit
+        env:
+          CI: true
+          NODE_OPTIONS: --max-old-space-size=4096
 
-      - name: Build
-        if: matrix.os == 'ubuntu-latest'
+      - name: Run integration tests
+        run: npm run test:integration
+        env:
+          CI: true
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Generate test coverage
+        run: npm run test:coverage
+        env:
+          CI: true
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Upload coverage reports to Codecov
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '18.x'
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage/lcov.info
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+
+      - name: Archive test results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-results-${{ matrix.os }}-${{ matrix.node-version }}
+          path: |
+            coverage/
+            junit.xml
+          retention-days: 7
+
+  # Security and quality checks
+  security:
+    name: Security & Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          npm_config_audit: false
+          npm_config_fund: false
+
+      - name: Run npm audit
+        run: npm audit --audit-level moderate
+        continue-on-error: true
+
+  # Build verification
+  build:
+    name: Build Verification
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          npm_config_audit: false
+          npm_config_fund: false
+
+      - name: Rebuild native modules for Electron
+        run: npm run rebuild-electron
+
+      - name: Build application
         run: npm run build
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Verify build artifacts
+        run: |
+          ls -la dist-electron/
+          # Check main process build
+          test -f dist-electron/main/main.js
+          # Check preload build  
+          test -f dist-electron/preload/preload.js || test -f dist-electron/preload/preload.cjs
+          # Check renderer build
+          test -d dist-electron/renderer
+
+      - name: Archive build artifacts
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v3
+        with:
+          name: build-artifacts
+          path: |
+            dist-electron/
+            !dist-electron/node_modules
+          retention-days: 7
+
+  # Deployment readiness check
+  deployment-check:
+    name: Deployment Readiness
+    runs-on: ubuntu-latest
+    needs: [test, security, build]
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 10
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check database migrations
+        run: npm run migration:pending
+
+  # Notification on success/failure
+  notify:
+    name: Notify Results
+    runs-on: ubuntu-latest
+    needs: [test, security, build]
+    if: always() && github.event_name == 'push'
+    
+    steps:
+      - name: Notify success
+        if: needs.test.result == 'success' && needs.security.result == 'success' && needs.build.result == 'success'
+        run: echo "✅ All checks passed! Ready for deployment."
+
+      - name: Notify failure
+        if: needs.test.result == 'failure' || needs.security.result == 'failure' || needs.build.result == 'failure'
+        run: |
+          echo "❌ CI pipeline failed!"
+          echo "Test result: ${{ needs.test.result }}"
+          echo "Security result: ${{ needs.security.result }}"
+          echo "Build result: ${{ needs.build.result }}"

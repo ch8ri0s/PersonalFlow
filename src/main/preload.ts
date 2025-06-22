@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
+import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
 
 // Define types for our API methods
 interface ContactAPI {
@@ -148,24 +149,11 @@ interface AnalyticsAPI {
   analyticsFlush: () => Promise<void>;
 }
 
-// Combine all API interfaces
-interface ElectronAPI
-  extends ContactAPI,
-    NotesAPI,
-    RemindersAPI,
-    OrganizationAPI,
-    AIAPI,
-    SettingsAPI,
-    SyncAPI,
-    UserAPI,
-    UtilityAPI,
-    EventAPI,
-    AppInfoAPI,
-    MigrationAPI,
-    LogAPI,
-    LinkedInAPI,
-    InvokeAPI,
-    AnalyticsAPI {}
+// Define the API for the renderer process
+export interface ElectronAPI {
+  invoke<T extends IpcChannel>(channel: T, ...args: Parameters<IpcCommands[T]>): ReturnType<IpcCommands[T]>;
+  on<T extends keyof IpcEvents>(channel: T, listener: IpcEvents[T]): () => void;
+}
 
 // Declare the API in the window object for TypeScript
 declare global {
@@ -174,177 +162,51 @@ declare global {
   }
 }
 
-// Expose IPC functions to the renderer process
+// Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
-  // Contact management
-  getContacts: () => ipcRenderer.invoke('contact:getAll'),
-  getContactById: (id: string) => ipcRenderer.invoke('contact:getById', id),
-  createContact: (contactData: any) =>
-    ipcRenderer.invoke('contact:create', contactData),
-  updateContact: (id: string, contactData: any) =>
-    ipcRenderer.invoke('contact:update', id, contactData),
-  deleteContact: (id: string) => ipcRenderer.invoke('contact:delete', id),
-
-  // Notes
-  getNotesByContactId: (contactId: string) =>
-    ipcRenderer.invoke('get-notes-by-contact-id', contactId),
-  saveNote: (note: any) => ipcRenderer.invoke('save-note', note),
-
-  // Reminders
-  getUpcomingReminders: () => ipcRenderer.invoke('get-upcoming-reminders'),
-  getReminderById: (id: string) => ipcRenderer.invoke('get-reminder-by-id', id),
-  getRemindersByContactId: (contactId: string) =>
-    ipcRenderer.invoke('get-reminders-by-contact-id', contactId),
-  saveReminder: (reminder: any) =>
-    ipcRenderer.invoke('save-reminder', reminder),
-
-  // Organization Management
-  getOrganizations: () => ipcRenderer.invoke('organization:getAll'),
-  getOrganizationById: (id: string) =>
-    ipcRenderer.invoke('organization:getById', id),
-  createOrganization: (orgData: any) =>
-    ipcRenderer.invoke('organization:create', orgData),
-  updateOrganization: (id: string, orgData: any) =>
-    ipcRenderer.invoke('organization:update', id, orgData),
-  deleteOrganization: (id: string) =>
-    ipcRenderer.invoke('organization:delete', id),
-
-  // AI features
-  generateOutreachTemplate: (contactId: string, purpose: string) =>
-    ipcRenderer.invoke('generate-outreach-template', contactId, purpose),
-  summarizeNotes: (contactId: string) =>
-    ipcRenderer.invoke('summarize-notes', contactId),
-
-  // Local AI models
-  getAvailableLocalModels: () =>
-    ipcRenderer.invoke('get-available-local-models'),
-  changeLocalModel: (modelId: string) =>
-    ipcRenderer.invoke('change-local-model', modelId),
-  clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
-
-  // Settings
-  getSettings: () => ipcRenderer.invoke('get-settings'),
-  saveSettings: (settings: any) =>
-    ipcRenderer.invoke('save-settings', settings),
-
-  // Sync
-  startSync: () => ipcRenderer.invoke('start-sync'),
-  getSyncStatus: () => ipcRenderer.invoke('get-sync-status'),
-
-  // User profile
-  getCurrentUser: () => ipcRenderer.invoke('get-current-user'),
-  updateUserProfile: (profileData: any) =>
-    ipcRenderer.invoke('update-user-profile', profileData),
-  getOnboardingStatus: () => ipcRenderer.invoke('get-onboarding-status'),
-  updateOnboardingStatus: (step: string, completed: boolean) =>
-    ipcRenderer.invoke('update-onboarding-status', step, completed),
-
-  // Event listeners
-  on: (channel: string, callback: (...args: any[]) => void) => {
-    const validChannels = [
-      'sync-status-change',
-      'reminder-notification',
-      'export-complete',
-      'import-progress',
-      'enrich-progress',
-      'org-progress',
-      'services-init-failed',
+  invoke: (channel: IpcChannel, ...args: any[]) => {
+    // Add a whitelist of allowed channels for security
+    const allowedChannels: IpcChannel[] = [
+        'contact:getAll', 'contact:getById', 'contact:getRecent', 'contact:create', 'contact:update', 'contact:delete',
+        'note:getByContactId', 'note:save', 'get-notes-by-contact-id', 'save-note',
+        'reminder:getUpcoming', 'reminder:getById', 'reminder:getByContactId', 'reminder:save',
+        'organization:getAll', 'organization:getById', 'organization:create', 'organization:update', 'organization:delete',
+        'ai:generateOutreach', 'ai:summarizeNotes', 'ai:getModels', 'ai:changeModel', 'ai:clearCache',
+        'settings:getAll', 'settings:save',
+        'sync:start', 'sync:getStatus',
+        'user:getCurrent', 'user:updateProfile', 'user:getOnboarding', 'user:updateOnboarding',
+        'migration:run', 'migration:revert', 'migration:create', 'migration:getPending', 'migration:getExecuted',
+        'linkedin:getCredentialStatus', 'linkedin:saveCredentials', 'linkedin:clearCredentials', 'linkedin:testLogin', 'linkedin:scrapeProfile', 'linkedin:scrapeProfileEnhanced', 'linkedin:enhanceContact',
+        'analytics:enable', 'analytics:disable', 'analytics:track',
+        'gmail:startOAuth', 'gmail:disconnect', 'gmail:getStatus',
+        'company:processAllContacts', 'company:clusterSectors', 'company:resetClassification', 'company:getStats', 'company:getAllCompanies', 'company:getContactsByCompanyId', 'company:trackByDomain', 'company:getHistory', 'company:linkContact', 'company:getBookmarkStatus', 'company:toggleBookmark'
     ];
-
+    if (allowedChannels.includes(channel)) {
+      return ipcRenderer.invoke(channel, ...args);
+    }
+    // Optionally, you could throw an error for disallowed channels
+    console.error(`Channel "${channel}" is not allowed.`);
+    return Promise.reject(new Error(`Channel "${channel}" is not allowed.`));
+  },
+  on: (channel: keyof IpcEvents, listener: (...args: any[]) => void) => {
+    const validChannels: (keyof IpcEvents)[] = [
+        'sync-status-change', 
+        'reminder-notification', 
+        'export-complete', 
+        'import-progress', 
+        'enrich-progress',
+        'init-progress'
+    ];
     if (validChannels.includes(channel)) {
-      // Deliberately strip event as it includes `sender`
-      const subscription = (_event: IpcRendererEvent, ...args: any[]) =>
-        callback(...args);
-      ipcRenderer.on(channel, subscription);
-      return () => {
-        ipcRenderer.removeListener(channel, subscription);
-      };
+        const subscription = (_event: IpcRendererEvent, ...args: any[]) => listener(...args);
+        ipcRenderer.on(channel, subscription);
+
+        return () => {
+            ipcRenderer.removeListener(channel, subscription);
+        };
     }
-
-    return null;
+    
+    console.error(`Channel "${channel}" is not a valid event channel.`);
+    return () => {}; // Return a no-op function for disallowed channels
   },
-
-  // Utilities
-  resetDatabase: (options: any) =>
-    ipcRenderer.invoke('reset-database', options),
-
-  // App information
-  appVersion: process.env.npm_package_version || '0.1.0',
-  isDev:
-    process.env.NODE_ENV !== 'production' ||
-    process.env.ELECTRON_DEV === 'true',
-
-  // Migration methods
-  runMigrations: () => ipcRenderer.invoke('migration:up'),
-  revertLastMigration: () => ipcRenderer.invoke('migration:down'),
-  createMigration: (name: string) =>
-    ipcRenderer.invoke('migration:create', name),
-  getPendingMigrations: () => ipcRenderer.invoke('migration:pending'),
-  getExecutedMigrations: () => ipcRenderer.invoke('migration:executed'),
-
-  // Logger
-  log: (level: string, message: string, data?: Record<string, any>) => 
-    ipcRenderer.invoke('log', level, message, data),
-
-  // LinkedIn integration
-  'linkedin:getCredentialStatus': () => ipcRenderer.invoke('linkedin:getCredentialStatus'),
-  'linkedin:getCredentials': () => ipcRenderer.invoke('linkedin:getCredentials'),
-  'linkedin:saveCredentials': (credentials: { email: string; password: string }) =>
-    ipcRenderer.invoke('linkedin:saveCredentials', credentials),
-  'linkedin:clearCredentials': () => ipcRenderer.invoke('linkedin:clearCredentials'),
-  'linkedin:testLogin': () => ipcRenderer.invoke('linkedin:testLogin'),
-  'linkedin:scrapeProfile': (query: string, options?: any) =>
-    ipcRenderer.invoke('linkedin:scrapeProfile', query, options),
-  'linkedin:scrapeProfileEnhanced': (query: string, options?: any) =>
-    ipcRenderer.invoke('linkedin:scrapeProfileEnhanced', query, options),
-  'linkedin:scrapeProfileDebug': (query: string, options?: any) =>
-    ipcRenderer.invoke('linkedin:scrapeProfileDebug', query, options),
-  'linkedin:manual-login': () => ipcRenderer.invoke('linkedin:manual-login'),
-  'linkedin:test-browser-visibility': () => ipcRenderer.invoke('linkedin:test-browser-visibility'),
-  'linkedin:getScrapingProgress': () => ipcRenderer.invoke('linkedin:getScrapingProgress'),
-  'linkedin:validateOnStartup': () => ipcRenderer.invoke('linkedin:validateOnStartup'),
-  enhanceContact: (contactData: any) => {
-    try {
-      // First try the AI enhancement handler with just the contactId
-      if (typeof contactData === 'string') {
-        console.log('[PRELOAD] Calling AI enhancement with contactId:', contactData);
-        return ipcRenderer.invoke('enhance-contact', contactData);
-      }
-      // If contactData is an object, try the LinkedIn enhancement handler
-      else if (contactData && typeof contactData === 'object' && contactData.id) {
-        console.log('[PRELOAD] Calling LinkedIn enhancement with contact data:', { 
-          id: contactData.id, 
-          hasFirstName: !!contactData.first_name,
-          hasLastName: !!contactData.last_name 
-        });
-        return ipcRenderer.invoke('linkedin:enhanceContact', contactData);
-      }
-      // Fallback to AI handler with the ID if available
-      else {
-        throw new Error('Invalid contact data provided to enhanceContact');
-      }
-    } catch (err) {
-      console.error('[PRELOAD] Error in enhanceContact:', err);
-      throw err;
-    }
-  },
-
-  // Generic invoke
-  invoke: (channel: string, ...args: any[]) => ipcRenderer.invoke(channel, ...args),
-
-  // Analytics methods
-  analyticsEnable: (apiKey?: string, host?: string) => ipcRenderer.invoke('analytics:enable', apiKey, host),
-  analyticsDisable: () => ipcRenderer.invoke('analytics:disable'),
-  analyticsTrack: (event: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:track', event, properties),
-  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:identify', userId, properties),
-  analyticsPage: (pageName: string, properties?: Record<string, any>) => ipcRenderer.invoke('analytics:page', pageName, properties),
-  analyticsTrackError: (errorData: {
-    error: { name: string; message: string; stack?: string };
-    context?: Record<string, any>;
-    userId?: string;
-    service?: string;
-    action?: string;
-  }) => ipcRenderer.invoke('analytics:trackError', errorData),
-  analyticsGetStatus: () => ipcRenderer.invoke('analytics:getStatus'),
-  analyticsFlush: () => ipcRenderer.invoke('analytics:flush'),
 });

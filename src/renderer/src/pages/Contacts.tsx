@@ -59,7 +59,6 @@ const Contacts: React.FC = () => {
         const errorMessage =
           err instanceof Error ? err.message : 'An unknown error occurred';
         setError(errorMessage);
-        window.api.invoke('log', 'error', `Error loading contacts: ${errorMessage}`);
       } finally {
         setLoading(false);
       }
@@ -81,13 +80,11 @@ const Contacts: React.FC = () => {
   }, [contacts, searchTerm]);
 
   const handleUpdate = async (contactId: string, data: Partial<Contact>) => {
-    window.api.invoke('log', 'debug', `Contacts: Updating contact ${contactId}`, { source: 'renderer' });
     try {
       const response = await window.api.invoke('contact:update', contactId, data);
       if (!response.success) {
         const errorMsg = response.error || 'Unknown error';
         setError(`Failed to update contact ${contactId} - ${errorMsg}`);
-        window.api.invoke('log', 'error', `Failed to update contact ${contactId} - ${errorMsg}`, { source: 'renderer' });
         return;
       }
       // Refresh contacts list
@@ -99,23 +96,15 @@ const Contacts: React.FC = () => {
       const errorMessage =
         err instanceof Error ? err.message : 'An unknown error occurred';
       setError(`Error updating contact ${contactId}: ${errorMessage}`);
-      window.api.invoke('log', 'error', `Error updating contact ${contactId}: ${errorMessage}`, { source: 'renderer' });
     }
   };
 
   const handleCreate = async (newContact: Partial<Contact>) => {
-    window.api.invoke('log', 'info', 'Creating new contact with data: ' + JSON.stringify({
-        firstName: newContact.first_name,
-        lastName: newContact.last_name,
-        email: newContact.email,
-        phone: newContact.phone
-    }));
 
     try {
       const result = await window.api.invoke('contact:create', newContact);
 
       if (result.success && result.data) {
-        window.api.invoke('log', 'info', `Person created successfully: ${result.data?.id || 'unknown ID'}`);
         // Refresh list
         const updatedResult = await window.api.invoke('contact:getAll');
         if (updatedResult && updatedResult.success && updatedResult.data) {
@@ -128,7 +117,6 @@ const Contacts: React.FC = () => {
     } catch (error) {
       const err = error as Error
       setError('Error creating contact: ' + (err.message || String(err)));
-      window.api.invoke('log', 'error', 'Error creating contact: ' + (err.message || String(err)));
     }
   };
 
@@ -155,14 +143,14 @@ const Contacts: React.FC = () => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
               <DropdownMenuItem
-                onClick={() => window.api.invoke('log', 'info', 'Import contacts clicked')}
+                onClick={() => console.log('Import contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Upload className="h-4 w-4 mr-2" />
                 {tCommon('import')} {tContacts('title')}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => window.api.invoke('log', 'info', 'Export contacts clicked')}
+                onClick={() => console.log('Export contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Download className="h-4 w-4 mr-2" />

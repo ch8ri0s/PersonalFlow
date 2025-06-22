@@ -1,5 +1,9 @@
 import { chromium, FullConfig } from '@playwright/test';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 /**
  * Global setup for Playwright E2E tests
@@ -15,7 +19,7 @@ async function globalSetup(config: FullConfig) {
   // Build the Electron app if needed
   if (process.env.E2E_BUILD_APP) {
     console.log('📦 Building Electron app for E2E tests...');
-    const { execSync } = require('child_process');
+    const { execSync } = await import('child_process');
     try {
       execSync('npm run build:electron', { stdio: 'inherit' });
       console.log('✅ Electron app built successfully');

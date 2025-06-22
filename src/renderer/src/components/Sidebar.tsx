@@ -40,7 +40,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
   if (collapsed) {
     return (
       <>
-        <div className="w-16 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-screen flex flex-col">
+        <div className="w-16 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-screen flex flex-col" data-testid="sidebar">
           <div className="h-16 border-b border-gray-200 dark:border-gray-700 flex items-center justify-center">
             <div className="w-8 h-8 bg-brand-600 dark:bg-brand-500 rounded-md flex items-center justify-center">
               <span className="text-white font-bold">P</span>
@@ -111,7 +111,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
 
   return (
     <>
-      <div className="w-64 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-screen flex flex-col">
+      <div className="w-64 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 h-screen flex flex-col" data-testid="sidebar">
         <div className="h-16 border-b border-gray-200 dark:border-gray-700 px-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-brand-600 dark:bg-brand-500 rounded-md flex items-center justify-center">

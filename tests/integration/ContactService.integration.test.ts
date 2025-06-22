@@ -57,7 +57,7 @@ describe('ContactService Integration Tests', () => {
 
       // Verify the contact exists in database
       const savedContact = await dbService.dbGet(
-        'SELECT * FROM people WHERE id = ?',
+        'SELECT * FROM contacts WHERE id = ?',
         [result.data.id]
       );
 
@@ -118,7 +118,7 @@ describe('ContactService Integration Tests', () => {
       
       // Verify in database
       const dbContact = await dbService.dbGet(
-        'SELECT * FROM people WHERE id = ?',
+        'SELECT * FROM contacts WHERE id = ?',
         [createResult.data.id]
       );
 
@@ -157,7 +157,7 @@ describe('ContactService Integration Tests', () => {
 
       // Verify in database
       const dbContact = await dbService.dbGet(
-        'SELECT * FROM people WHERE id = ?',
+        'SELECT * FROM contacts WHERE id = ?',
         [createResult.data.id]
       );
       expect(dbContact).toBeNull();
@@ -388,7 +388,7 @@ describe('ContactService Integration Tests', () => {
 
       // Verify in database
       const dbContact = await dbService.dbGet(
-        'SELECT last_contacted FROM people WHERE id = ?',
+        'SELECT last_contacted FROM contacts WHERE id = ?',
         [contactId]
       );
       expect(dbContact.last_contacted).toBe(timestamp);

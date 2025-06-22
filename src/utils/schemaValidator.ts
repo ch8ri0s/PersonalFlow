@@ -146,7 +146,7 @@ export class SchemaValidator {
       this.validateViews();
       return true;
     } catch (error) {
-      logger.error('Schema validation failed', error);
+      logger.error('Schema validation failed', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }
@@ -397,7 +397,7 @@ export class SchemaValidator {
     } catch (error) {
       // Rollback transaction on error
       this.db.exec('ROLLBACK');
-      logger.error('Failed to create/update database schema', error);
+      logger.error('Failed to create or update schema:', { error: error instanceof Error ? error.message : String(error) });
       return false;
     }
   }

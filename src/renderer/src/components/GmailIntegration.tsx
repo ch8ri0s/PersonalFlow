@@ -106,14 +106,87 @@ export const GmailIntegration: React.FC = () => {
         });
         await checkConnectionStatus();
       } else {
-        throw new Error(result.message || 'Failed to connect to Gmail');
+        // Enhanced error handling with detailed information
+        console.error('Gmail OAuth failed:', {
+          message: result.message,
+          debugInfo: result.debugInfo,
+          errorDetails: result.errorDetails
+        });
+        
+        // Show user-friendly error message
+        const errorMessage = result.message || 'Failed to connect to Gmail';
+        let additionalInfo = '';
+        
+        // Add specific guidance based on error type
+        if (result.debugInfo) {
+          switch (result.debugInfo) {
+            case 'Keychain/keytar secure storage error':
+              additionalInfo = ' Please ensure keychain access is enabled for PersonalFlow.';
+              break;
+            case 'Missing or invalid Google OAuth configuration':
+              additionalInfo = ' Please check your Google OAuth configuration in the app settings.';
+              break;
+            case 'Network connectivity issue':
+              additionalInfo = ' Please check your internet connection and try again.';
+              break;
+            case 'Authentication timeout':
+              additionalInfo = ' The authentication process timed out. Please try again.';
+              break;
+            case 'Permission/access denied error':
+              additionalInfo = ' Please check your Google account permissions and try again.';
+              break;
+          }
+        }
+        
+        toast({
+          title: 'Connection Failed',
+          description: errorMessage + additionalInfo,
+          variant: 'destructive',
+        });
+        
+        // Log detailed error information for debugging
+        if (result.errorDetails) {
+          console.group('🔍 Gmail OAuth Error Details');
+          console.log('Error Type:', result.errorDetails.type);
+          console.log('Timestamp:', result.errorDetails.timestamp);
+          console.log('Message:', result.errorDetails.message);
+          if (result.errorDetails.stack) {
+            console.log('Stack Trace:', result.errorDetails.stack);
+          }
+          console.groupEnd();
+        }
+        
+        // Update connection status with error
+        setConnectionStatus({ 
+          connected: false, 
+          error: errorMessage + additionalInfo 
+        });
       }
     } catch (error) {
       console.error('Error connecting Gmail:', error);
+      
+      // Fallback error handling for unexpected errors
+      let errorMessage = 'Failed to connect to Gmail';
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        // Check for specific error patterns
+        if (error.message.includes('keytar') || error.message.includes('keychain')) {
+          errorMessage = 'Unable to access secure storage. Please check your system keychain permissions.';
+        } else if (error.message.includes('network') || error.message.includes('ECONNREFUSED')) {
+          errorMessage = 'Network connection failed. Please check your internet connection.';
+        }
+      }
+      
       toast({
         title: 'Connection Failed',
-        description: error instanceof Error ? error.message : 'Failed to connect to Gmail',
+        description: errorMessage,
         variant: 'destructive',
+      });
+      
+      setConnectionStatus({ 
+        connected: false, 
+        error: errorMessage 
       });
     } finally {
       setIsConnecting(false);

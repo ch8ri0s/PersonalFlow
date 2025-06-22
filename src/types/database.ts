@@ -25,41 +25,83 @@ export interface User {
 export interface Contact {
   id: string;
   first_name: string;
-  last_name?: string;
-  email?: string | null;
-  phone?: string | null;
-  company?: string | null;
+  last_name: string;
+  organization?: string | null;
   job_title?: string | null;
-  notes?: string[] | null;
   linkedin?: string | null;
   twitter?: string | null;
   website?: string | null;
-  description?: string | null;
-  user_id: string;
-  org_id?: string;
+  avatar_url?: string | null;
+  notes?: string | null;
   created_at: string;
   updated_at: string;
+  // Multi-contact data (populated via relations)
+  emails?: ContactEmail[];
+  phones?: ContactPhone[];
+  meeting_ids?: ContactMeetingId[];
+  companies?: ContactCompany[];
   tags?: string[];
   [key: string]: any; // Allow for additional fields
+}
+
+export interface ContactEmail {
+  id: string;
+  contact_id: string;
+  email: string;
+  type: 'work' | 'personal' | 'other';
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface ContactPhone {
+  id: string;
+  contact_id: string;
+  phone: string;
+  type: 'work' | 'mobile' | 'home' | 'other';
+  is_whatsapp: boolean;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface ContactMeetingId {
+  id: string;
+  contact_id: string;
+  platform: 'google_meet' | 'zoom' | 'teams' | 'other';
+  meeting_id: string;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface ContactCompany {
+  id: string;
+  contact_id: string;
+  company_id: string;
+  role?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  is_primary: boolean;
+  created_at: string;
+  // Populated from company table
+  company_name?: string;
+  company_website?: string;
 }
 
 export interface Organization {
   id: string;
   name: string;
-  domain?: string;
-  description?: string;
   industry?: string;
   size?: string;
   location?: string;
-  logo?: string;
   website?: string;
   linkedin?: string;
-  twitter?: string;
-  facebook?: string;
-  user_id: string;
+  description?: string;
+  logo_url?: string;
   created_at: string;
   updated_at: string;
 }
+
+// Alias for consistency with schema
+export type Company = Organization;
 
 export interface DatabaseMetadata {
   key: string;

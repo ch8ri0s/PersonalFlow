@@ -10,10 +10,10 @@
  */
 import { join } from 'path';
 import Database from 'better-sqlite3';
-import { createMigrator, createMigrationFile } from './migrationConfig';
-import { logger } from '../utils/logger';
+import { createMigrator, createMigrationFile } from './migrationConfig.js';
+import { logger } from '../utils/logger.js';
 
-const DB_PATH =
+const dbPath = 
   process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
 
 /**
@@ -32,7 +32,7 @@ async function main() {
   try {
     // Connect to the database directly, without encryption for CLI purposes
     // In production environment, you'd want to use the DatabaseService properly
-    const db = new Database(DB_PATH);
+    const db = new Database(dbPath);
     const migrator = createMigrator(db);
 
     switch (command) {

@@ -27,7 +27,8 @@
     "reset": "Reset",
     "refresh": "Refresh",
     "export": "Export",
-    "import": "Import"
+    "import": "Import",
+    "note": "Note"
   },
   "navigation": {
     "dashboard": "Dashboard",

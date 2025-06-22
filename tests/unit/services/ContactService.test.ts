@@ -346,7 +346,7 @@ describe('ContactService', () => {
       expect(contacts).toHaveLength(2);
       // Check that it uses org_id (not organization) as per the actual implementation
       expect(mockDbService.dbAll).toHaveBeenCalledWith(
-        'SELECT * FROM people WHERE org_id = ?',
+        'SELECT * FROM contacts WHERE org_id = ?',
         [orgId]
       );
     });
@@ -368,7 +368,7 @@ describe('ContactService', () => {
 
       expect(result.success).toBe(true);
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
-        'UPDATE people SET last_contacted = ?, updated_at = ? WHERE id = ?',
+        'UPDATE contacts SET last_contacted = ?, updated_at = ? WHERE id = ?',
         [timestamp, expect.any(String), contactId]
       );
     });

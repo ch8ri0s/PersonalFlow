@@ -2,27 +2,8 @@
  * Common TypeScript interfaces used across the renderer components
  */
 
-export interface Contact {
-  id: string;
-  first_name?: string;
-  last_name?: string;
-  full_name?: string;
-  email?: string;
-  phone?: string;
-  organization?: string;
-  company?: string;
-  job_title?: string;
-  address?: string;
-  website?: string;
-  linkedin?: string;
-  twitter?: string;
-  birthday?: string | number;
-  tags: string[];
-  notes?: string[];
-  created_at: number;
-  updated_at: number;
-  [key: string]: any; // For any additional properties
-}
+import type { Contact } from './Contacts';
+export type { Contact, ContactUpdateResponse, ContactCreateResponse } from './Contacts';
 
 export interface Organization {
   id: string;
@@ -201,19 +182,18 @@ export interface SettingsProps {
   setThemeMode: React.Dispatch<React.SetStateAction<'light' | 'dark' | 'system'>>;
 }
 
-// Export contact-related types
-export type { Contact, ContactUpdateResponse, ContactCreateResponse } from './contacts';
-
 // Export electron-specific types
-export type {
-  ElectronHandler,
-  IpcRendererHandler,
-  IpcMainHandler
-} from './electron';
+// These types are not available in the electron module
+// export type {
+//   ElectronHandler,
+//   IpcRendererHandler,
+//   IpcMainHandler
+// } from './electron';
 
 // Export global types
-export type {
-  Theme,
-  Language,
-  UserPreferences
-} from './global';
+// These types are not available in the global module
+// export type {
+//   Theme,
+//   Language,
+//   UserPreferences
+// } from './global';

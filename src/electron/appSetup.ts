@@ -56,17 +56,21 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
 
   logger.info('Setting up development environment...');
   try {
+    // Temporarily disable electron-reload to fix infinite initialization loop
+    // TODO: Fix electron-reload configuration to prevent multiple restarts
+    logger.info('electron-reload disabled to prevent initialization loops');
+    
     // Use dynamic import for electron-reload
-    const electronReload = await import('electron-reload');
-    // Use the current directory for CommonJS compatibility
-    const __dirname = process.cwd();
+    // const electronReload = await import('electron-reload');
+    // // Use the current directory for CommonJS compatibility
+    // const __dirname = process.cwd();
 
-    electronReload.default(__dirname, {
-      electron: path.join(__dirname, 'node_modules', '.bin', 'electron'),
-      hardResetMethod: 'exit',
-      forceHardReset: false
-    });
-    logger.info('Development hot reload enabled');
+    // electronReload.default(__dirname, {
+    //   electron: path.join(__dirname, 'node_modules', '.bin', 'electron'),
+    //   hardResetMethod: 'exit',
+    //   forceHardReset: false
+    // });
+    // logger.info('Development hot reload enabled');
   } catch (err: any) {
     logger.warn('Failed to set up electron-reload:', err.message);
   }

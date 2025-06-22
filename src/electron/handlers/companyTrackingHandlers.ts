@@ -141,7 +141,7 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
             c.location,
             c.created_at,
             c.updated_at,
-            COUNT(pc.person_id) as contact_count
+            COUNT(pc.contact_id) as contact_count
           FROM companies c
           LEFT JOIN people_companies pc ON c.id = pc.company_id
           GROUP BY c.id, c.name, c.domain, c.industry, c.sector, c.website, c.location, c.created_at, c.updated_at
@@ -169,23 +169,21 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
 
         const contacts = await services.db.dbAll(`
           SELECT 
-            p.id,
-            p.first_name,
-            p.last_name,
-            p.email,
-            p.phone,
-            p.job_title,
-            p.linkedin,
-            p.avatar_url,
+            c.id,
+            c.first_name,
+            c.last_name,
+            c.job_title,
+            c.linkedin,
+            c.avatar_url,
             pc.role,
             pc.start_date,
             pc.end_date,
             pc.is_primary,
             pc.created_at as employment_created_at
-          FROM people p
-          JOIN people_companies pc ON p.id = pc.person_id
+          FROM contacts c
+          JOIN people_companies pc ON c.id = pc.contact_id
           WHERE pc.company_id = ?
-          ORDER BY pc.is_primary DESC, p.last_name ASC, p.first_name ASC
+          ORDER BY pc.is_primary DESC, c.last_name ASC, c.first_name ASC
         `, [companyId]);
         
         logger.info('IPC: Contacts by company ID retrieved', { companyId, count: contacts.length });

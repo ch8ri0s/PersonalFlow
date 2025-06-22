@@ -168,7 +168,7 @@ export class LinkedIn2FAHelper {
         url: challengeInfo.url
       };
     } catch (error) {
-      logger.error('Error detecting 2FA challenge:', error);
+      logger.error('Error detecting 2FA challenge:', { error: error instanceof Error ? error.message : String(error) });
       return {
         type: 'unknown',
         method: 'unknown',
@@ -279,7 +279,7 @@ export class LinkedIn2FAHelper {
         await this.delay(checkInterval);
         elapsedTime += checkInterval;
       } catch (error) {
-        logger.error('Error during 2FA wait:', error);
+        logger.error('Error during 2FA wait:', { error: error instanceof Error ? error.message : String(error) });
         break;
       }
     }
@@ -309,7 +309,7 @@ export class LinkedIn2FAHelper {
       browser.center();
       logger.info('Browser prepared for 2FA interaction');
     } catch (error) {
-      logger.error('Error preparing browser for 2FA:', error);
+      logger.error('Error preparing browser for 2FA:', { error: error instanceof Error ? error.message : String(error) });
     }
   }
 

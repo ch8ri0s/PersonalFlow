@@ -28,39 +28,40 @@ export const defaultTestContact: TestContact = {
 };
 
 /**
- * Launch Electron app with standard test configuration
+ * Launch Electron app - connects to running dev server from global setup
  */
 export const launchElectronApp = async () => {
   try {
+    // The dev server should already be running from global setup
+    // We'll connect to the Electron app that's part of the dev server
+    console.log('Connecting to running Electron dev server...');
+    
+    // In dev mode, the Electron app should be running as part of npm run dev
+    // We need to connect to it instead of launching a new instance
     const electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../../dist-electron/main/index.cjs')],
+      args: ['.'], // Launch from current directory (dev mode)
       env: {
         ...process.env,
-        NODE_ENV: 'test',
+        NODE_ENV: 'development',
         TESTING: 'true',
         // Disable problematic services that might cause startup issues
         DISABLE_AI_SERVICES: 'true',
         DISABLE_KNOWLEDGE_GRAPH: 'true',
-        // Skip database operations that might cause issues
-        SKIP_MIGRATIONS: 'true',
       },
-      timeout: 60000, // Give more time for startup
+      timeout: 30000,
     });
     
-    // Store reference before proceeding
-    (electronApp as any).mainWindow = null;
-    
-    // Try to get first window with more resilient approach
+    // Wait for the main window to be available
     let mainWindow;
     let attempts = 0;
-    const maxAttempts = 30;
+    const maxAttempts = 20;
     
     while (attempts < maxAttempts) {
       try {
         const windows = electronApp.windows();
         
         if (windows.length > 0) {
-          // Try each window to find the main app window
+          // Find the main app window (not DevTools)
           for (const window of windows) {
             try {
               const url = window.url();
@@ -71,9 +72,11 @@ export const launchElectronApp = async () => {
                 continue;
               }
               
-              // This should be our main app window
-              mainWindow = window;
-              break;
+              // Look for localhost URL (dev server) or main app window
+              if (url.includes('localhost') || url.includes('file://') || title.includes('PersonalFlow')) {
+                mainWindow = window;
+                break;
+              }
             } catch (error) {
               // Window might not be ready yet, continue
             }
@@ -81,14 +84,21 @@ export const launchElectronApp = async () => {
           
           if (mainWindow) break;
           
-          // If no suitable window found, take the first one as fallback
-          if (!mainWindow && windows.length > 0) {
-            mainWindow = windows[0];
+          // Fallback: use first non-DevTools window
+          const nonDevToolsWindows = windows.filter(w => {
+            try {
+              return !w.url().includes('devtools://');
+            } catch {
+              return true; // Include if we can't check URL
+            }
+          });
+          
+          if (nonDevToolsWindows.length > 0) {
+            mainWindow = nonDevToolsWindows[0];
             break;
           }
         }
         
-        // Wait and try again
         await new Promise(resolve => setTimeout(resolve, 1000));
         attempts++;
       } catch (error) {
@@ -99,7 +109,14 @@ export const launchElectronApp = async () => {
     }
     
     if (!mainWindow) {
-      throw new Error('Could not find any application window after 30 attempts');
+      // Try to get any available window as last resort
+      const windows = electronApp.windows();
+      if (windows.length > 0) {
+        mainWindow = windows[0];
+        console.warn('Using first available window as fallback');
+      } else {
+        throw new Error('Could not find any application window');
+      }
     }
     
     // Store the main window reference
@@ -107,7 +124,7 @@ export const launchElectronApp = async () => {
     
     return electronApp;
   } catch (error) {
-    console.error('Failed to launch Electron app:', error);
+    console.error('Failed to connect to Electron app:', error);
     throw error;
   }
 };

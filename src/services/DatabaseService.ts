@@ -206,6 +206,9 @@ export default class DatabaseService implements DatabaseServiceInterface {
         try {
           await this.runMigrations();
           logger.info('Database migrations completed');
+
+          // Ensure critical columns exist even if a migration was missed (defensive fix)
+          await this._ensureCriticalColumns();
         } catch (error: any) {
           logger.error('Migration failed:', { error: error.message });
           throw error;
@@ -1184,7 +1187,7 @@ export default class DatabaseService implements DatabaseServiceInterface {
       // Check if any core tables exist using direct SQL
       const result = this.db!.prepare(`
         SELECT name FROM sqlite_master 
-        WHERE type='table' AND name IN ('contacts', 'companies', 'people')
+        WHERE type='table' AND name IN ('contacts', 'companies', 'people_companies')
       `).all();
       
       // If no core tables exist, it's a new database
@@ -1193,6 +1196,21 @@ export default class DatabaseService implements DatabaseServiceInterface {
       // If we can't check tables, assume it's new
       logger.warn('Could not check existing tables, assuming new database');
       return true;
+    }
+  }
+
+  private async _ensureCriticalColumns(): Promise<void> {
+    if (!this.db) return;
+    try {
+      const cols = this.db.prepare('PRAGMA table_info(companies)').all();
+      const hasSector = cols.some((c: any) => c.name === 'sector');
+      if (!hasSector) {
+        logger.warn('Missing "sector" column on companies table – adding it on the fly');
+        this.db.exec('ALTER TABLE companies ADD COLUMN sector TEXT;');
+        this.db.exec('CREATE INDEX IF NOT EXISTS idx_companies_sector ON companies(sector);');
+      }
+    } catch (err: any) {
+      logger.error('Failed ensuring critical columns', { error: err.message });
     }
   }
 }

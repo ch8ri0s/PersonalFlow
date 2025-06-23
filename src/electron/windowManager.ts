@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import path from 'path';
-import { generateCSP } from './cspConfig';
+import { getCSPWithFreshNonce, getCurrentNonce } from './cspConfig';
 
 const isDev = process.env.NODE_ENV !== 'production';
 const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:3003';
@@ -17,17 +17,50 @@ const VITE_DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost
 let mainWindow: BrowserWindow | null = null;
 
 /**
- * Sets up Content Security Policy
+ * Sets up Content Security Policy with fresh nonce for each request
  */
 function setupCSP() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    // Generate fresh CSP with new nonce for each request
+    const cspHeader = getCSPWithFreshNonce();
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [generateCSP()]
+        'Content-Security-Policy': [cspHeader]
       }
     });
   });
+
+  // Also set up request interception to inject nonce into HTML for production builds
+  if (!isDev) {
+    session.defaultSession.protocol.interceptFileProtocol('file', (request, callback) => {
+      const url = request.url.substr(7); // Remove 'file://' prefix
+      
+      // If it's the main HTML file, inject the nonce
+      if (url.endsWith('index.html')) {
+        try {
+          let content = fs.readFileSync(url, 'utf8');
+          const currentNonce = getCurrentNonce();
+          
+          // Inject nonce into any inline scripts
+          content = content.replace(
+            /<script(?!\s+src)([^>]*)>/gi,
+            `<script nonce="${currentNonce}"$1>`
+          );
+          
+          // Create a temporary file with the modified content
+          const tempPath = path.join(app.getPath('temp'), 'index-with-nonce.html');
+          fs.writeFileSync(tempPath, content);
+          callback(tempPath);
+        } catch (error) {
+          logger.error('Error injecting nonce into HTML:', error as Record<string, any>);
+          callback(url);
+        }
+      } else {
+        callback(url);
+      }
+    });
+  }
 }
 
 /**

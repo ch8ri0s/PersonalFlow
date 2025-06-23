@@ -78,11 +78,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const getThemeIcon = () => {
     switch(themeMode) {
       case 'light':
-        return <Sun size={20} />;
+        return <Sun size={16} />;
       case 'dark':
-        return <Moon size={20} />;
+        return <Moon size={16} />;
       case 'system':
-        return <Laptop size={20} />;
+        return <Laptop size={16} />;
     }
   };
   
@@ -95,9 +95,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               variant="ghost"
               size="icon"
               onClick={onSidebarOpen}
-              className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              className="h-11 w-11 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
             >
-              <Menu size={20} />
+              <Menu size={16} />
             </Button>
           )}
           <div className="flex items-center gap-2">
@@ -134,11 +134,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <Button 
                 variant="outline" 
                 size="sm" 
-                className="border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white gap-1 dark:bg-gray-800 dark:hover:bg-gray-700"
+                className="h-10 px-4 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 gap-2 dark:bg-gray-800"
               >
-                <Plus size={16} className="mr-1" />
+                <Plus size={16} />
                 {tCommon('create')}
-                <ChevronDown size={14} />
+                <ChevronDown size={16} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
@@ -165,7 +165,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                className="h-16 w-16 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
               >
                 {getThemeIcon()}
               </Button>
@@ -197,15 +197,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     size="icon"
                     onClick={onToggleAiAssistant}
                     className={cn(
-                      "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200",
-                      aiAssistantOpen && "bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-400"
+                      "h-16 w-16 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200",
+                      aiAssistantOpen && "bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/30 hover:text-brand-600 dark:hover:text-brand-400"
                     )}
                   >
-                    <Brain size={20} />
+                    <Brain size={16} />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>{aiAssistantOpen ? 'Close AI Assistant' : 'Open AI Assistant'}</p>
+                  <p>AI Assistant</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -215,9 +215,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             variant="ghost"
             size="icon"
             onClick={onHelpClick}
-            className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            className="h-16 w-16 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
           >
-            <HelpCircle size={20} />
+            <HelpCircle size={16} />
           </Button>
         </div>
       </div>

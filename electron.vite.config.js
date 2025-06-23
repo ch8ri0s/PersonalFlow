@@ -48,7 +48,21 @@ export default defineConfig({
       strictPort: false,
       host: true
     },
-    plugins: [react()],
+    plugins: [
+      react({
+        // Configure React Fast Refresh to be more lenient
+        fastRefresh: true,
+        // Include additional file extensions for React component detection
+        include: '**/*.{jsx,tsx,ts,js}',
+        // Configure babel to better handle React components
+        babel: {
+          plugins: [
+            // Ensure React Fast Refresh works correctly
+            ['@babel/plugin-transform-react-jsx', { runtime: 'automatic' }]
+          ]
+        }
+      })
+    ],
     resolve: {
       alias: {
         '@renderer': resolve(__dirname, 'src/renderer/src'),

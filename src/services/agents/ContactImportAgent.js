@@ -11,6 +11,14 @@ import vCardParser from 'vcard-parser';
 import { logger } from '../../utils/logger.js';
 import DatabaseService from '../DatabaseService.js';
 import { v4 as uuidv4 } from 'uuid';
+import { 
+  validateContact, 
+  validateCSVData, 
+  validateFileUpload,
+  validateAndFormatPhone,
+  formatToPascalCase,
+  logValidationResult 
+} from '../../utils/validation.js';
 
 class ContactImportAgent {
   /**
@@ -60,6 +68,22 @@ class ContactImportAgent {
     this._updateProgress(0, 'Starting import...');
 
     try {
+      // Validate file before processing
+      const fileStats = await fs.stat(filePath);
+      const fileValidation = validateFileUpload({
+        name: filePath,
+        size: fileStats.size,
+        type: extname(filePath).substring(1)
+      });
+      
+      if (!fileValidation.isValid) {
+        throw new Error(`File validation failed: ${fileValidation.errors.join('; ')}`);
+      }
+      
+      if (fileValidation.warnings.length > 0) {
+        logger.warn('File validation warnings:', fileValidation.warnings);
+      }
+
       const fileExt = extname(filePath).toLowerCase().substring(1);
 
       if (!this.supportedFormats.includes(fileExt)) {
@@ -113,8 +137,24 @@ class ContactImportAgent {
         trim: true,
       });
 
-      this._updateProgress(30, `Found ${records.length} records in CSV`);
-      return records;
+      this._updateProgress(20, `Found ${records.length} records in CSV`);
+      
+      // Validate CSV data for security issues
+      this._updateProgress(25, 'Validating CSV data for security...');
+      const csvValidation = validateCSVData(records);
+      
+      if (!csvValidation.isValid) {
+        throw new Error(`CSV validation failed: ${csvValidation.errors.join('; ')}`);
+      }
+      
+      if (csvValidation.warnings.length > 0) {
+        logger.warn('CSV validation warnings:', csvValidation.warnings);
+      }
+      
+      this._updateProgress(30, `Validated ${records.length} records in CSV`);
+      
+      // Use sanitized data
+      return csvValidation.sanitizedValue || records;
     } catch (error) {
       throw new Error(`Error parsing CSV file: ${error.message}`);
     }
@@ -208,15 +248,265 @@ class ContactImportAgent {
   }
 
   /**
-   * Normalize field names using LLM
-   * @param {Object} rawContact - Raw contact data
-   * @returns {Promise<Object>} - Normalized contact data
+   * Normalize and format field names using centralized validation utilities
+   * @param {Object} rawContact - Raw contact data from CSV/VCF
+   * @returns {Promise<Object>} - Normalized contact with proper formatting
    * @private
    */
   async _normalizeFieldNames(rawContact) {
-    // If local AI is not available, use rule-based approach
+    if (!rawContact || typeof rawContact !== 'object') {
+      return {};
+    }
+
+    // Create a normalized contact object with proper field mapping
+    const normalizedContact = {};
+    const unmappedFields = {};
+    
+    this._updateProgress(35, 'Normalizing and formatting contact fields...');
+
+    // First, try AI-enhanced normalization if available
+    const aiEnhancedContact = await this.useAIForFieldNormalization(rawContact);
+    const sourceContact = aiEnhancedContact || rawContact;
+
+    // Apply rule-based normalization
+    const ruleBasedContact = this._normalizeFieldNamesRuleBased(sourceContact);
+
+    // Apply formatting and validation to normalized fields
+    Object.entries(ruleBasedContact).forEach(([key, value]) => {
+      if (value && typeof value === 'string' && value.trim()) {
+        const trimmedValue = value.trim();
+        
+        switch (key) {
+          case 'first_name':
+          case 'last_name':
+            // Format names to Pascal Case
+            normalizedContact[key] = formatToPascalCase(trimmedValue);
+            break;
+            
+          case 'company':
+          case 'job_title':
+            // Format company and job title to Pascal Case
+            normalizedContact[key] = formatToPascalCase(trimmedValue);
+            break;
+            
+          case 'phone':
+            // Format phone number to international standard
+            try {
+              const phoneResult = validateAndFormatPhone(trimmedValue);
+              if (phoneResult.isValid) {
+                normalizedContact[key] = phoneResult.sanitizedValue;
+                if (phoneResult.warnings.length > 0) {
+                  logger.info(`Phone formatting warnings for contact:`, {
+                    original: trimmedValue,
+                    formatted: phoneResult.sanitizedValue,
+                    warnings: phoneResult.warnings
+                  });
+                }
+              } else {
+                // Keep original if formatting fails but log the issue
+                normalizedContact[key] = trimmedValue;
+                logger.warn(`Phone validation failed:`, {
+                  phone: trimmedValue,
+                  errors: phoneResult.errors
+                });
+              }
+            } catch (error) {
+              normalizedContact[key] = trimmedValue;
+              logger.error(`Phone formatting error:`, { 
+                phone: trimmedValue, 
+                error: error.message 
+              });
+            }
+            break;
+            
+          case 'email':
+            // Keep email lowercase (validation will handle this)
+            normalizedContact[key] = trimmedValue.toLowerCase();
+            break;
+            
+          default:
+            // For other fields, just trim and keep as-is
+            normalizedContact[key] = trimmedValue;
+            break;
+        }
+      } else if (key in ruleBasedContact) {
+        // Preserve null/empty values for valid fields
+        normalizedContact[key] = value;
+      } else {
+        // Track unmapped fields
+        unmappedFields[key] = value;
+      }
+    });
+
+    // Add unmapped fields to notes if they contain useful information
+    const unmappedEntries = Object.entries(unmappedFields).filter(([_, value]) => 
+      value && typeof value === 'string' && value.trim()
+    );
+    
+    if (unmappedEntries.length > 0) {
+      const unmappedInfo = unmappedEntries
+        .map(([key, value]) => `${key}: ${value}`)
+        .join('\n');
+        
+      if (normalizedContact.notes) {
+        normalizedContact.notes += `\n\nImported fields:\n${unmappedInfo}`;
+      } else {
+        normalizedContact.notes = `Imported fields:\n${unmappedInfo}`;
+      }
+      
+      logger.info(`Added unmapped fields to notes:`, {
+        contactName: `${normalizedContact.first_name || ''} ${normalizedContact.last_name || ''}`.trim(),
+        unmappedCount: unmappedEntries.length
+      });
+    }
+
+    return normalizedContact;
+  }
+
+  /**
+   * Rule-based field normalization for common CSV formats
+   * @param {Object} rawContact - Raw contact data
+   * @returns {Object} - Contact with normalized field names
+   * @private
+   */
+  _normalizeFieldNamesRuleBased(rawContact) {
+    const normalizedContact = {};
+
+    // Enhanced field mapping for common formats
+    const fieldMappings = {
+      // Standard name mappings
+      'first name': 'first_name',
+      'first_name': 'first_name',
+      'firstname': 'first_name',
+      'given name': 'first_name',
+      'forename': 'first_name',
+      
+      'last name': 'last_name', 
+      'last_name': 'last_name',
+      'lastname': 'last_name',
+      'surname': 'last_name',
+      'family name': 'last_name',
+      
+      // Email mappings
+      'email': 'email',
+      'email address': 'email',
+      'e-mail': 'email',
+      'email 1': 'email',
+      'primary email': 'email',
+      'work email': 'email',
+      'business email': 'email',
+      
+      // Phone mappings  
+      'phone': 'phone',
+      'phone number': 'phone',
+      'business phone': 'phone',
+      'work phone': 'phone',
+      'office phone': 'phone',
+      'phone 1': 'phone',
+      'primary phone': 'phone',
+      'tel': 'phone',
+      'telephone': 'phone',
+      
+      // Company mappings
+      'company': 'company',
+      'organization': 'company',
+      'employer': 'company',
+      'workplace': 'company',
+      'business': 'company',
+      'company name': 'company',
+      'organization name': 'company',
+      
+      // Job title mappings
+      'job title': 'job_title',
+      'title': 'job_title',
+      'position': 'job_title',
+      'role': 'job_title',
+      'occupation': 'job_title',
+      'department': 'job_title',
+      
+      // Notes mappings
+      'notes': 'notes',
+      'note': 'notes',
+      'description': 'notes',
+      'comments': 'notes',
+      'remarks': 'notes',
+      'memo': 'notes',
+      
+      // Social/Web mappings
+      'linkedin': 'linkedin',
+      'linkedin url': 'linkedin', 
+      'linkedin profile': 'linkedin',
+      'twitter': 'twitter',
+      'website': 'website',
+      'web page': 'website',
+      'url': 'website',
+      'homepage': 'website'
+    };
+
+    // Apply field mappings
+    Object.entries(rawContact).forEach(([key, value]) => {
+      const normalizedKey = key.toLowerCase().trim();
+      const mappedField = fieldMappings[normalizedKey];
+      
+      if (mappedField) {
+        // Use the mapped field name
+        normalizedContact[mappedField] = value;
+      } else {
+        // Keep unmapped fields for potential notes inclusion
+        normalizedContact[key] = value;
+      }
+    });
+
+    return normalizedContact;
+  }
+
+  /**
+   * Enhanced contact validation using centralized validation utilities
+   * @param {Object} contact - Contact data to validate and format
+   * @returns {Object} - Validated and formatted contact data
+   * @throws {Error} - If validation fails
+   * @private
+   */
+  _validateContact(contact) {
+    try {
+      // Use the centralized contact validation utility
+      const validationResult = validateContact(contact);
+      
+      // Log validation result for security monitoring
+      logValidationResult(validationResult, `Contact import validation - ${contact.first_name || ''} ${contact.last_name || ''}`);
+      
+      if (!validationResult.isValid) {
+        throw new Error(`Contact validation failed: ${validationResult.errors.join('; ')}`);
+      }
+      
+      if (validationResult.warnings.length > 0) {
+        logger.warn('Contact validation warnings:', {
+          contact: `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
+          warnings: validationResult.warnings
+        });
+      }
+      
+      // Return sanitized and formatted contact data
+      return validationResult.sanitizedValue;
+    } catch (error) {
+      logger.error('Contact validation error:', {
+        contact: `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
+        error: error.message
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Use AI for enhanced field normalization (optional feature)
+   * @param {Object} rawContact - Raw contact data
+   * @returns {Promise<Object|null>} - AI-normalized contact or null if unavailable
+   * @private
+   */
+  async useAIForFieldNormalization(rawContact) {
+    // If local AI is not available, return null to fallback to rule-based approach
     if (!this.transformersService || !this.transformersService.initialized) {
-      return this._normalizeFieldNamesRuleBased(rawContact);
+      return null;
     }
 
     try {
@@ -228,16 +518,17 @@ Here's the raw contact data:
 ${JSON.stringify(rawContact, null, 2)}
 \`\`\`
 
-Please map these fields to our standard format with these fields:
-- firstName
-- lastName
+Please map these fields to our standard format with these exact field names:
+- first_name
+- last_name
 - email
 - phone
 - company
-- jobTitle
+- job_title
 - notes
-- tags
-- address (with street, city, state, zipCode, country)
+- linkedin
+- twitter
+- website
 
 Return only valid JSON without any additional text.
 `;
@@ -257,163 +548,16 @@ Return only valid JSON without any additional text.
       // Parse the JSON
       const normalizedContact = JSON.parse(jsonMatch[0]);
 
-      // Validate the normalized contact
-      this._validateContact(normalizedContact);
+      logger.info('AI-enhanced field normalization completed:', {
+        originalFields: Object.keys(rawContact).length,
+        normalizedFields: Object.keys(normalizedContact).length
+      });
 
       return normalizedContact;
     } catch (error) {
-      logger.error('Error using LLM for field normalization:', { error: error.message });
-      // Fall back to rule-based approach on error
-      return this._normalizeFieldNamesRuleBased(rawContact);
-    }
-  }
-
-  /**
-   * Rule-based approach to normalize field names
-   * @param {Object} rawContact - Raw contact data
-   * @returns {Object} - Normalized contact data
-   * @private
-   */
-  _normalizeFieldNamesRuleBased(rawContact) {
-    const normalizedContact = {
-      firstName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      company: '',
-      jobTitle: '',
-      notes: '',
-      tags: [],
-      address: {
-        street: '',
-        city: '',
-        state: '',
-        zipCode: '',
-        country: '',
-      },
-    };
-
-    // Map of common field name variations
-    const fieldMappings = {
-      // Name fields
-      'first name': 'firstName',
-      firstname: 'firstName',
-      'given name': 'firstName',
-      'last name': 'lastName',
-      lastname: 'lastName',
-      surname: 'lastName',
-      'family name': 'lastName',
-      name: 'fullName',
-      'full name': 'fullName',
-
-      // Contact info
-      'e-mail': 'email',
-      'email address': 'email',
-      mail: 'email',
-      'phone number': 'phone',
-      telephone: 'phone',
-      mobile: 'phone',
-      cell: 'phone',
-
-      // Professional info
-      organization: 'company',
-      org: 'company',
-      business: 'company',
-      title: 'jobTitle',
-      'job title': 'jobTitle',
-      position: 'jobTitle',
-      role: 'jobTitle',
-
-      // Address fields
-      street: 'address.street',
-      'street address': 'address.street',
-      city: 'address.city',
-      town: 'address.city',
-      state: 'address.state',
-      province: 'address.state',
-      region: 'address.state',
-      zip: 'address.zipCode',
-      'zip code': 'address.zipCode',
-      'postal code': 'address.zipCode',
-      country: 'address.country',
-    };
-
-    // Process each field in the raw contact
-    for (const [key, value] of Object.entries(rawContact)) {
-      if (!value || value === '') continue;
-
-      const lowerKey = key.toLowerCase().trim();
-
-      // Handle direct matches
-      if (fieldMappings[lowerKey]) {
-        const targetField = fieldMappings[lowerKey];
-
-        // Handle nested fields like address.street
-        if (targetField.includes('.')) {
-          const [parent, child] = targetField.split('.');
-          normalizedContact[parent] = normalizedContact[parent] || {};
-          normalizedContact[parent][child] = value;
-        } else {
-          normalizedContact[targetField] = value;
-        }
-        continue;
-      }
-
-      // Handle special case for full name
-      if (
-        lowerKey === 'name' ||
-        lowerKey === 'full name' ||
-        lowerKey === 'fullname'
-      ) {
-        const nameParts = value.split(' ');
-        if (nameParts.length >= 2) {
-          normalizedContact.firstName = nameParts[0];
-          normalizedContact.lastName = nameParts.slice(1).join(' ');
-        } else {
-          normalizedContact.firstName = value;
-        }
-        continue;
-      }
-
-      // For address as a single field
-      if (lowerKey === 'address') {
-        normalizedContact.address.street = value;
-        continue;
-      }
-
-      // For any unmatched fields, add to notes
-      if (normalizedContact.notes) {
-        normalizedContact.notes += `\n${key}: ${value}`;
-      } else {
-        normalizedContact.notes = `${key}: ${value}`;
-      }
-    }
-
-    return normalizedContact;
-  }
-
-  /**
-   * Simple validation for contact data
-   * @param {Object} contact - Contact data to validate
-   * @throws {Error} - If validation fails
-   * @private
-   */
-  _validateContact(contact) {
-    // Ensure we have at least one identifier field
-    if (
-      !contact.firstName &&
-      !contact.lastName &&
-      !contact.email &&
-      !contact.phone
-    ) {
-      throw new Error(
-        'Contact must have at least one identifier (name, email, or phone)'
-      );
-    }
-
-    // If email is provided, validate format
-    if (contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email)) {
-      throw new Error(`Invalid email format: ${contact.email}`);
+      logger.error('Error using AI for field normalization:', { error: error.message });
+      // Return null to fall back to rule-based approach on error
+      return null;
     }
   }
 
@@ -429,6 +573,7 @@ Return only valid JSON without any additional text.
     const results = {
       imported: 0,
       failed: 0,
+      validationErrors: []
     };
 
     for (let i = 0; i < contactsData.length; i++) {
@@ -438,13 +583,21 @@ Return only valid JSON without any additional text.
           contactsData[i]
         );
 
-        // Save to database
-        await this.contactService.addContact(normalizedContact);
+        // Validate and sanitize contact data
+        const validatedContact = this._validateContact(normalizedContact);
+
+        // Save validated contact to database
+        await this.contactService.addContact(validatedContact);
 
         results.imported++;
       } catch (error) {
         logger.error(`Error processing contact ${i + 1}:`, { error: error.message });
         results.failed++;
+        results.validationErrors.push({
+          row: i + 1,
+          error: error.message,
+          data: contactsData[i]
+        });
       }
 
       // Update progress
@@ -453,6 +606,15 @@ Return only valid JSON without any additional text.
         progressPercent,
         `Processed ${i + 1} of ${contactsData.length} contacts...`
       );
+    }
+
+    // Log validation summary
+    if (results.validationErrors.length > 0) {
+      logger.warn('Contact import completed with validation errors:', {
+        imported: results.imported,
+        failed: results.failed,
+        errors: results.validationErrors.slice(0, 10) // Log first 10 errors
+      });
     }
 
     return results;
@@ -487,28 +649,6 @@ Return only valid JSON without any additional text.
     }
     
     return contacts;
-  }
-
-  /**
-   * Use the AI agent to normalize field values and extract missing information
-   * @param {Object} contact - Raw contact data 
-   * @returns {Promise<Object>} Enhanced contact
-   */
-  async useAIForFieldNormalization(contact) {
-    try {
-      // If transformersService not available or contact is empty, return the original
-      if (!this.transformersService || !contact || Object.keys(contact).length === 0) {
-        return contact;
-      }
-      
-      // Implementation will use the local LLM to improve data quality
-      // For now, placeholder that just returns the original contact
-      return contact;
-    } catch (error) {
-      logger.error('Error using LLM for field normalization', { error: error.message });
-      // Fall back to original contact data if AI enhancement fails
-      return contact;
-    }
   }
 
   /**

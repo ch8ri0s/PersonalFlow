@@ -1,14 +1,21 @@
 /**
- * Note management IPC handlers
- * Handles all IPC requests related to notes
+ * Note management IPC handlers - Factory Pattern Implementation
+ * Handles all IPC requests related to notes using the standardized HandlerFactory
  */
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
+import { ServiceResult } from '../../types/services';
+import { HandlerFactory, EntityConfig } from './HandlerFactory';
 
 export const NOTE_EVENTS = {
   GET_BY_CONTACT_ID: 'get-notes-by-contact-id',
   SAVE: 'save-note',
+  CREATE: 'note:create',
+  UPDATE: 'note:update',
+  DELETE: 'note:delete',
+  GET_ALL: 'note:getAll',
+  GET_BY_ID: 'note:getById'
 };
 
 interface NoteResponse<T> {
@@ -17,8 +24,49 @@ interface NoteResponse<T> {
   data: T;
 }
 
+interface Note {
+  id: string;
+  contact_id: string;
+  content: string;
+  ai_summary?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+interface ExtendedNoteService {
+  create(data: Partial<Note>): Promise<ServiceResult<Note>>;
+  update(id: string, data: Partial<Note>): Promise<ServiceResult<Note>>;
+  delete(id: string): Promise<ServiceResult<boolean>>;
+  getById(id: string): Promise<Note | null>;
+  getAll(filters?: any): Promise<Note[]>;
+  getByContactId(contactId: string): Promise<Note[]>;
+  save(noteData: Partial<Note>): Promise<ServiceResult<Note>>;
+}
+
 /**
- * Register all note-related IPC handlers
+ * Note validation functions
+ */
+const validateNoteCreate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // Require at least contact_id and content
+  if (!data.contact_id || typeof data.contact_id !== 'string') return false;
+  if (!data.content || typeof data.content !== 'string') return false;
+  
+  return true;
+};
+
+const validateNoteUpdate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // At least one field must be provided for update
+  const updateableFields = ['contact_id', 'content', 'ai_summary'];
+  
+  return updateableFields.some(field => field in data);
+};
+
+/**
+ * Register all note-related IPC handlers using HandlerFactory pattern
  * @param ipcMain - The Electron IPC main instance
  * @param services - The services container
  * @returns Array of registered event names
@@ -28,86 +76,94 @@ export function registerNoteHandlers(
   services: Services
 ): string[] {
   if (!ipcMain) {
-    throw new Error('ipcMain is required');
-  }
-  if (!services.contactService) {
-    throw new Error('contactService is required');
+    throw new Error('IPC Main is required');
   }
 
-  const contactService = services.contactService;
   const registeredEvents: string[] = [];
 
+  // Check if note service is available
+  if (!services.noteService) {
+    logger.warn('Note service not available, skipping note handlers');
+    return registeredEvents;
+  }
+
+  const noteService = services.noteService as ExtendedNoteService;
+
   try {
-    // Get notes by contact ID
-    ipcMain.handle(
+    // Configuration for note entity
+    const noteConfig: EntityConfig = {
+      entityName: 'Note',
+      eventPrefix: 'note',
+      requiredCreateFields: ['contact_id', 'content'],
+      validateCreate: validateNoteCreate,
+      validateUpdate: validateNoteUpdate
+    };
+
+    // Create standard CRUD handlers
+    const crudEvents = HandlerFactory.createCrudHandlers<Note>(
+      ipcMain,
+      noteService,
+      noteConfig
+    );
+    registeredEvents.push(...crudEvents);
+
+    // Create note-specific custom handlers
+
+    // GET_BY_CONTACT_ID handler (legacy event name)
+    const getByContactIdEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
       NOTE_EVENTS.GET_BY_CONTACT_ID,
-      async (
-        event: IpcMainInvokeEvent,
-        contactId: string
-      ): Promise<NoteResponse<any[]>> => {
-        try {
-          if (!contactId) {
-            throw new Error('Contact ID is required');
-          }
-
-          logger.info(`Fetching notes for contact: ${contactId}`);
-
-          // For now, return an empty successful response
-          // This would call contactService.getNotesByContactId(contactId) if implemented
-          return {
-            success: true,
-            data: [],
-          };
-        } catch (err) {
-          const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error fetching notes by contact ID:', { error: error.message });
-          return {
-            success: false,
-            message: `Failed to fetch notes: ${error.message}`,
-            data: [],
-          };
+      (contactId: string) => {
+        logger.debug('Getting notes by contact ID:', { contactId });
+        return noteService.getByContactId(contactId);
+      },
+      {
+        context: 'Note Handler',
+        operation: 'Get Notes By Contact ID',
+        requiredParams: ['contactId'],
+        validateParams: (args) => {
+          const [contactId] = args;
+          return typeof contactId === 'string' && contactId.length > 0;
         }
       }
     );
-    registeredEvents.push(NOTE_EVENTS.GET_BY_CONTACT_ID);
+    registeredEvents.push(getByContactIdEvent);
 
-    // Save note
-    ipcMain.handle(
+    // SAVE handler (for backwards compatibility)
+    const saveEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
       NOTE_EVENTS.SAVE,
-      async (
-        event: IpcMainInvokeEvent,
-        noteData: any
-      ): Promise<NoteResponse<any>> => {
-        try {
-          if (!noteData) {
-            throw new Error('Note data is required');
-          }
-
-          logger.info('Saving note:', { noteId: noteData.id });
-
-          // For now, return a success response
-          // This would call contactService.saveNote(noteData) if implemented
-          return {
-            success: true,
-            data: noteData,
-          };
-        } catch (err) {
-          const error = err instanceof Error ? err : new Error(String(err));
-          logger.error('Error saving note:', { error: error.message });
-          return {
-            success: false,
-            message: `Failed to save note: ${error.message}`,
-            data: null,
-          };
+      (noteData: Partial<Note>) => {
+        logger.info('Saving note:', noteData);
+        return noteService.save(noteData);
+      },
+      {
+        context: 'Note Handler',
+        operation: 'Save Note',
+        requiredParams: ['noteData'],
+        validateParams: (args) => {
+          const [noteData] = args;
+          return noteData && typeof noteData === 'object';
         }
       }
     );
-    registeredEvents.push(NOTE_EVENTS.SAVE);
+    registeredEvents.push(saveEvent);
+
+    logger.info('Note handlers registered successfully using factory pattern:', {
+      totalEvents: registeredEvents.length,
+      events: registeredEvents
+    });
 
     return registeredEvents;
+
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    logger.error('Error registering note handlers:', { error: errorMessage });
+    const err = error as Error;
+    logger.error('Failed to register note handlers:', { 
+      error: err.message, 
+      stack: err.stack 
+    });
     throw error;
   }
 }
+
+export default registerNoteHandlers;

@@ -1,12 +1,13 @@
 /**
- * User profile IPC handlers
- * Handles all IPC requests related to user profiles and onboarding
+ * User profile IPC handlers - Factory Pattern Implementation
+ * Handles all IPC requests related to user profiles and onboarding using HandlerFactory
  */
 import { IpcMain } from 'electron';
 import { logger, logError } from '../../utils/logger';
 import { UserService } from '../../types/services';
 import { User } from '../../types/database';
 import { Services } from '../../types/serviceManager';
+import { HandlerFactory, EntityConfig } from './HandlerFactory';
 
 interface UserResponse<T = User> {
   success: boolean;
@@ -35,9 +36,48 @@ interface ExtendedUserService extends UserService {
 }
 
 /**
- * Register all user-related IPC handlers
+ * User validation functions
+ */
+const validateUserCreate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // Require at least username and email
+  if (!data.username || typeof data.username !== 'string') return false;
+  if (!data.email || typeof data.email !== 'string') return false;
+  
+  return true;
+};
+
+const validateUserUpdate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // At least one field must be provided for update
+  const updateableFields = [
+    'username', 'email', 'name', 'language', 'avatar_url',
+    'preferences', 'onboarding_completed', 'onboarding_step'
+  ];
+  
+  return updateableFields.some(field => field in data);
+};
+
+export const USER_EVENTS = {
+  CREATE: 'user:create',
+  UPDATE: 'user:update',
+  DELETE: 'user:delete',
+  GET_ALL: 'user:getAll',
+  GET_BY_ID: 'user:getById',
+  GET_CURRENT: 'user:getCurrent',
+  UPDATE_PROFILE: 'user:updateProfile',
+  SET_PROFILE_PICTURE: 'user:setProfilePicture',
+  GET_ONBOARDING_STATUS: 'user:getOnboardingStatus',
+  UPDATE_ONBOARDING_STATUS: 'user:updateOnboardingStatus',
+  UPDATE_PREFERENCES: 'user:updatePreferences'
+};
+
+/**
+ * Register all user-related IPC handlers using HandlerFactory pattern
  * @param ipcMain - The Electron IPC main instance
- * @param userService - The user service instance
+ * @param services - The services instance containing userService
  * @returns Array of registered event names
  */
 export function registerUserHandlers(
@@ -48,95 +88,155 @@ export function registerUserHandlers(
   const registeredEvents: string[] = [];
 
   if (!userService) {
-    logger.warn(
-      'User service not available, skipping user handlers registration'
-    );
-    return registeredEvents;
+    throw new Error('User service is required');
   }
 
-  // User profile handlers
-  ipcMain.handle('get-current-user', async (_event) => {
-    try {
-      const user = await userService.getCurrentUser();
-      return { success: true, data: user } as UserResponse;
-    } catch (error) {
-      logError('Error getting current user:', error);
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : String(error),
-      } as UserResponse;
-    }
-  });
-  registeredEvents.push('get-current-user');
+  try {
+    // Configuration for user entity
+    const userConfig: EntityConfig = {
+      entityName: 'User',
+      eventPrefix: 'user',
+      requiredCreateFields: ['username', 'email'],
+      validateCreate: validateUserCreate,
+      validateUpdate: validateUserUpdate
+    };
 
-  ipcMain.handle(
-    'update-user-profile',
-    async (_event, profileData: Partial<User>) => {
-      try {
-        const user = await userService.updateProfile(profileData);
-        return { success: true, data: user } as UserResponse;
-      } catch (error) {
-        logError('Error updating user profile:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as UserResponse;
+    // Create standard CRUD handlers
+    const crudEvents = HandlerFactory.createCrudHandlers<User>(
+      ipcMain,
+      userService,
+      userConfig
+    );
+    registeredEvents.push(...crudEvents);
+
+    // Create user-specific custom handlers
+
+    // GET_CURRENT handler
+    const getCurrentEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      USER_EVENTS.GET_CURRENT,
+      () => {
+        logger.debug('Getting current user');
+        return userService.getCurrentUser();
+      },
+      {
+        context: 'User Handler',
+        operation: 'Get Current User'
       }
-    }
-  );
-  registeredEvents.push('update-user-profile');
+    );
+    registeredEvents.push(getCurrentEvent);
 
-  ipcMain.handle('get-onboarding-status', async (_event) => {
-    try {
-      const status = await userService.getOnboardingStatus();
-      return { success: true, data: status } as UserResponse<OnboardingStatus>;
-    } catch (error) {
-      logError('Error getting onboarding status:', error);
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : String(error),
-      } as UserResponse<OnboardingStatus>;
-    }
-  });
-  registeredEvents.push('get-onboarding-status');
-
-  ipcMain.handle(
-    'update-onboarding-status',
-    async (_event, step: number, completed: boolean) => {
-      try {
-        const status = await userService.updateOnboardingStatus(
-          step,
-          completed
-        );
-        return {
-          success: true,
-          data: status,
-        } as UserResponse<User>;
-      } catch (error) {
-        logError('Error updating onboarding status:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as UserResponse<User>;
+    // UPDATE_PROFILE handler
+    const updateProfileEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      USER_EVENTS.UPDATE_PROFILE,
+      (profileData: Partial<User>) => {
+        logger.info('Updating user profile:', profileData);
+        return userService.updateProfile(profileData);
+      },
+      {
+        context: 'User Handler',
+        operation: 'Update User Profile',
+        requiredParams: ['profileData'],
+        validateParams: (args) => {
+          const [profileData] = args;
+          return profileData && typeof profileData === 'object';
+        }
       }
-    }
-  );
-  registeredEvents.push('update-onboarding-status');
+    );
+    registeredEvents.push(updateProfileEvent);
 
-  ipcMain.handle('set-profile-picture', async (_event, imagePath: string) => {
-    try {
-      const result = await userService.setProfilePicture(imagePath);
-      return { success: true, data: result } as UserResponse<{ path: string }>;
-    } catch (error) {
-      logError('Error setting profile picture:', error);
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : String(error),
-      } as UserResponse<{ path: string }>;
-    }
-  });
-  registeredEvents.push('set-profile-picture');
+    // SET_PROFILE_PICTURE handler
+    const setProfilePictureEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      USER_EVENTS.SET_PROFILE_PICTURE,
+      (imagePath: string) => {
+        logger.info('Setting profile picture:', { imagePath });
+        return userService.setProfilePicture(imagePath);
+      },
+      {
+        context: 'User Handler',
+        operation: 'Set Profile Picture',
+        requiredParams: ['imagePath'],
+        validateParams: (args) => {
+          const [imagePath] = args;
+          return typeof imagePath === 'string' && imagePath.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(setProfilePictureEvent);
 
-  logger.info('User handlers registered successfully');
-  return registeredEvents;
+    // GET_ONBOARDING_STATUS handler
+    const getOnboardingStatusEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      USER_EVENTS.GET_ONBOARDING_STATUS,
+      () => {
+        logger.debug('Getting onboarding status');
+        return userService.getOnboardingStatus();
+      },
+      {
+        context: 'User Handler',
+        operation: 'Get Onboarding Status'
+      }
+    );
+    registeredEvents.push(getOnboardingStatusEvent);
+
+    // UPDATE_ONBOARDING_STATUS handler
+    const updateOnboardingStatusEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      USER_EVENTS.UPDATE_ONBOARDING_STATUS,
+      (step: number, completed: boolean) => {
+        logger.info('Updating onboarding status:', { step, completed });
+        return userService.updateOnboardingStatus(step, completed);
+      },
+      {
+        context: 'User Handler',
+        operation: 'Update Onboarding Status',
+        requiredParams: ['step', 'completed'],
+        validateParams: (args) => {
+          const [step, completed] = args;
+          return typeof step === 'number' && typeof completed === 'boolean';
+        }
+      }
+    );
+    registeredEvents.push(updateOnboardingStatusEvent);
+
+    // UPDATE_PREFERENCES handler
+    const updatePreferencesEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      USER_EVENTS.UPDATE_PREFERENCES,
+      (preferences: Record<string, any>) => {
+        logger.info('Updating user preferences:', preferences);
+        // Assuming updateProfile can handle preferences update
+        return userService.updateProfile({ preferences });
+      },
+      {
+        context: 'User Handler',
+        operation: 'Update User Preferences',
+        requiredParams: ['preferences'],
+        validateParams: (args) => {
+          const [preferences] = args;
+          return preferences && typeof preferences === 'object';
+        }
+      }
+    );
+    registeredEvents.push(updatePreferencesEvent);
+
+    logger.info('User handlers registered successfully using factory pattern:', {
+      totalEvents: registeredEvents.length,
+      events: registeredEvents
+    });
+
+    return registeredEvents;
+
+  } catch (error) {
+    const err = error as Error;
+    logger.error('Failed to register user handlers:', { 
+      error: err.message, 
+      stack: err.stack 
+    });
+    throw error;
+  }
 }
+
+export default registerUserHandlers;

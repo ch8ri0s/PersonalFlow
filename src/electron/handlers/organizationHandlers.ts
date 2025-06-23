@@ -1,11 +1,41 @@
 /**
- * Organization management IPC handlers
- * Handles all IPC requests related to organizations
+ * Organization management IPC handlers - Factory Pattern Implementation
+ * Handles all IPC requests related to organizations using the standardized HandlerFactory
  */
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { Organization } from '../../types/database';
+import { HandlerFactory, EntityConfig } from './HandlerFactory';
+import { OrganizationService, ServiceResult } from '../../types/services';
+
+interface ExtendedOrganizationService extends OrganizationService {
+  search?: (query: string, filters?: any) => Promise<Organization[]>;
+}
+
+/**
+ * Organization validation functions
+ */
+const validateOrganizationCreate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // Require at least name
+  if (!data.name || typeof data.name !== 'string') return false;
+  
+  return true;
+};
+
+const validateOrganizationUpdate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // At least one field must be provided for update
+  const updateableFields = [
+    'name', 'industry', 'size', 'location', 'website', 
+    'linkedin', 'description'
+  ];
+  
+  return updateableFields.some(field => field in data);
+};
 
 export const ORG_EVENTS = {
   CREATE: 'organization:create',
@@ -18,122 +48,75 @@ export const ORG_EVENTS = {
 };
 
 /**
- * Register organization-related IPC handlers
+ * Register organization-related IPC handlers using HandlerFactory pattern
  */
 export function registerOrganizationHandlers(ipcMain: IpcMain, services: Services): string[] {
   if (!services.organizationService) {
     throw new Error('Organization service not initialized');
   }
 
-  const organizationService = services.organizationService;
+  const organizationService = services.organizationService as ExtendedOrganizationService;
   const registeredEvents: string[] = [];
 
   try {
-    // Create organization
-    ipcMain.handle(ORG_EVENTS.CREATE, async (_, orgData: Partial<Organization>) => {
-      try {
-        const user_id = orgData.user_id;
-        logger.info('Creating new organization:', { user_id });
-        const result = await organizationService.create(orgData);
-        return result.data;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to create organization:', { error: errorMessage });
-        throw error;
-      }
-    });
-    registeredEvents.push(ORG_EVENTS.CREATE);
+    // Configuration for organization entity
+    const organizationConfig: EntityConfig = {
+      entityName: 'Organization',
+      eventPrefix: 'organization',
+      requiredCreateFields: ['name'],
+      validateCreate: validateOrganizationCreate,
+      validateUpdate: validateOrganizationUpdate
+    };
 
-    // Update organization
-    ipcMain.handle(ORG_EVENTS.UPDATE, async (_, id: string, orgData: Partial<Organization>) => {
-      try {
-        const user_id = orgData.user_id;
-        logger.info('Updating organization:', { id, user_id });
-        const result = await organizationService.update(id, orgData);
-        return result.data;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to update organization:', { error: errorMessage });
-        throw error;
-      }
-    });
-    registeredEvents.push(ORG_EVENTS.UPDATE);
+    // Create standard CRUD handlers
+    const crudEvents = HandlerFactory.createCrudHandlers<Organization>(
+      ipcMain,
+      organizationService,
+      organizationConfig
+    );
+    registeredEvents.push(...crudEvents);
 
-    // Delete organization
-    ipcMain.handle(ORG_EVENTS.DELETE, async (_, id: string) => {
-      try {
-        logger.info('Deleting organization:', { id });
-        const result = await organizationService.delete(id);
-        return result.success;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to delete organization:', { error: errorMessage });
-        throw error;
-      }
-    });
-    registeredEvents.push(ORG_EVENTS.DELETE);
+    // Create search handlers if search method is available
+    const searchEvents = HandlerFactory.createSearchHandler(
+      ipcMain,
+      organizationService,
+      organizationConfig
+    );
+    registeredEvents.push(...searchEvents);
 
-    // Get all organizations
-    ipcMain.handle(ORG_EVENTS.GET_ALL, async () => {
-      try {
-        logger.info('Fetching all organizations');
-        const orgs = await organizationService.getAll();
-        return orgs;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to fetch organizations:', { error: errorMessage });
-        throw error;
-      }
-    });
-    registeredEvents.push(ORG_EVENTS.GET_ALL);
+    // Create additional custom handlers for legacy compatibility
 
-    // Get organization by ID
-    ipcMain.handle(ORG_EVENTS.GET_BY_ID, async (_, id: string) => {
-      try {
-        logger.info('Fetching organization by ID:', { id });
-        const org = await organizationService.getById(id);
-        return org;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to fetch organization:', { error: errorMessage });
-        throw error;
+    // GET_BY_USER handler
+    const getByUserEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      ORG_EVENTS.GET_BY_USER,
+      (userId: string, filters?: any) => {
+        const userFilters = { ...filters, user_id: userId };
+        return organizationService.getAll(userFilters);
+      },
+      {
+        context: 'Organization Handler',
+        operation: 'Get Organizations By User',
+        requiredParams: ['userId']
       }
-    });
-    registeredEvents.push(ORG_EVENTS.GET_BY_ID);
+    );
+    registeredEvents.push(getByUserEvent);
 
-    // Get organizations by user
-    ipcMain.handle(ORG_EVENTS.GET_BY_USER, async (_, userId: string) => {
-      try {
-        logger.info('Fetching organizations for user:', { userId });
-        const orgs = await organizationService.getByUser(userId);
-        return orgs;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to fetch user organizations:', { error: errorMessage });
-        throw error;
-      }
+    logger.info('Organization handlers registered successfully using factory pattern:', {
+      totalEvents: registeredEvents.length,
+      events: registeredEvents
     });
-    registeredEvents.push(ORG_EVENTS.GET_BY_USER);
 
-    // Search organizations
-    ipcMain.handle(ORG_EVENTS.SEARCH, async (_, query: string) => {
-      try {
-        logger.info('Searching organizations:', { query });
-        const orgs = await organizationService.search(query);
-        return orgs;
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error('Failed to search organizations:', { error: errorMessage });
-        throw error;
-      }
-    });
-    registeredEvents.push(ORG_EVENTS.SEARCH);
-
-    logger.info('Organization handlers registered:', { events: registeredEvents });
     return registeredEvents;
+
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    logger.error('Failed to register organization handlers:', { error: errorMessage });
+    const err = error as Error;
+    logger.error('Failed to register organization handlers:', { 
+      error: err.message, 
+      stack: err.stack 
+    });
     throw error;
   }
 }
+
+export default registerOrganizationHandlers;

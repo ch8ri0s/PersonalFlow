@@ -1,6 +1,6 @@
 /**
- * Contact management IPC handlers
- * Handles all IPC requests related to contacts, notes, and reminders
+ * Contact management IPC handlers - Factory Pattern Implementation
+ * Handles all IPC requests related to contacts using the standardized HandlerFactory
  */
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
@@ -8,6 +8,7 @@ import { Contact } from '../../types/database';
 import { ContactService, ServiceResult, ContactFilter } from '../../types/services';
 import { IpcEvents } from '../../types/ipc';
 import { Services } from '../../types/serviceManager';
+import { HandlerFactory, ContactHandlerFactory, EntityConfig } from './HandlerFactory';
 import {
   withErrorHandling,
   withServiceCall,
@@ -36,7 +37,6 @@ interface ContactUpdateData {
   [key: string]: any;
 }
 
-
 // Extended ContactService interface to include missing methods
 interface ExtendedContactService extends ContactService {
   addTag: (id: string, tag: string) => Promise<any>;
@@ -48,6 +48,8 @@ interface ExtendedContactService extends ContactService {
   updateContactAddress: (addressId: string, updates: any) => Promise<any>;
   removeContactAddress: (addressId: string) => Promise<any>;
   getContactAddresses: (contactId: string) => Promise<any>;
+  addContactMethod: (contactId: string, method: any) => Promise<ServiceResult<string>>;
+  getContactMethods: (contactId: string, methodType?: string) => Promise<ServiceResult<any[]>>;
 }
 
 // Validate and transform contact data
@@ -113,6 +115,30 @@ function validateAndTransformContactData(data: unknown): Partial<Contact> | null
   }
 }
 
+/**
+ * Contact validation functions
+ */
+const validateContactCreate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // Require at least first_name and last_name
+  if (!data.first_name || typeof data.first_name !== 'string') return false;
+  if (!data.last_name || typeof data.last_name !== 'string') return false;
+  
+  return true;
+};
+
+const validateContactUpdate = (data: any): boolean => {
+  if (!data || typeof data !== 'object') return false;
+  
+  // At least one field must be provided for update
+  const updateableFields = [
+    'first_name', 'last_name', 'email', 'phone', 'company',
+    'job_title', 'notes', 'linkedin', 'twitter', 'website'
+  ];
+  
+  return updateableFields.some(field => field in data);
+};
 
 export const CONTACT_EVENTS = {
   CREATE: 'contact:create',
@@ -131,10 +157,18 @@ export const CONTACT_EVENTS = {
   UPDATE_LAST_CONTACTED: 'contact:updateLastContacted',
   IMPORT: 'contact:import',
   EXPORT: 'contact:export',
+  // Contact method events
+  ADD_CONTACT_METHOD: 'contact:addContactMethod',
+  GET_CONTACT_METHODS: 'contact:getContactMethods',
+  // Address events  
+  ADD_CONTACT_ADDRESS: 'contact:addContactAddress',
+  UPDATE_CONTACT_ADDRESS: 'contact:updateContactAddress',
+  REMOVE_CONTACT_ADDRESS: 'contact:removeContactAddress',
+  GET_CONTACT_ADDRESSES: 'contact:getContactAddresses'
 };
 
 /**
- * Register contact-related IPC handlers
+ * Register contact-related IPC handlers using HandlerFactory pattern
  */
 export function registerContactHandlers(ipcMain: IpcMain, services: Services): string[] {
   const registeredEvents: string[] = [];
@@ -144,346 +178,190 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
     throw new Error('Contact service is required');
   }
 
+  const extendedContactService = contactService as ExtendedContactService;
+
   try {
-    // Create contact
-    ipcMain.handle(CONTACT_EVENTS.CREATE, withErrorHandling(async (event, contactData: Partial<Contact>) => {
-      const validation = validateRequiredParams({ contactData }, ['contactData']);
-      if (validation) return validation;
+    // Configuration for contact entity
+    const contactConfig: EntityConfig = {
+      entityName: 'Contact',
+      eventPrefix: 'contact',
+      requiredCreateFields: ['first_name', 'last_name'],
+      validateCreate: validateContactCreate,
+      validateUpdate: validateContactUpdate
+    };
 
-      logger.info('Creating new contact:', contactData);
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        () => contactService.create(contactData),
-        { operation: 'create contact' }
-      );
-    }, { context: 'Contact Handler', operation: 'Create Contact' }));
-    registeredEvents.push(CONTACT_EVENTS.CREATE);
-
-    // Update contact
-    ipcMain.handle(CONTACT_EVENTS.UPDATE, withErrorHandling(async (event, id: string, contactData: unknown) => {
-      const validation = validateRequiredParams({ id, contactData }, ['id', 'contactData']);
-      if (validation) return validation;
-
-      const typeValidation = validateParamTypes({ id }, { id: 'string' });
-      if (typeValidation) return typeValidation;
-
-      if (typeof contactData !== 'object' || Array.isArray(contactData) || contactData === null) {
-        return createErrorResult(new Error('Contact data must be an object'), IpcErrorCode.VALIDATION_ERROR);
-      }
-        
-      const updateData = contactData as Partial<Contact>;
-      
-      // Ensure updated_at is properly formatted
-      if (!updateData.updated_at) {
-        updateData.updated_at = new Date().toISOString();
-      } else if (typeof updateData.updated_at === 'number') {
-        updateData.updated_at = new Date(updateData.updated_at).toISOString();
-      }
-      
-      logger.debug('Updating contact with data:', {
-        id,
-        fields: Object.keys(updateData)
-      });
-      
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        () => contactService.update(id, updateData),
-        { operation: 'update contact' }
-      );
-    }, { context: 'Contact Handler', operation: 'Update Contact' }));
-    registeredEvents.push(CONTACT_EVENTS.UPDATE);
-
-    // Delete contact
-    ipcMain.handle(CONTACT_EVENTS.DELETE, withErrorHandling(async (event, id: string) => {
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
-
-      logger.info('Deleting contact:', { id });
-      const result = await withServiceCall(
-        'ContactService',
-        contactService,
-        () => contactService.delete(id),
-        { operation: 'delete contact' }
-      );
-      
-      // For backwards compatibility, return just the success value
-      return createSuccessResult(result.data || false);
-    }, { context: 'Contact Handler', operation: 'Delete Contact' }));
-    registeredEvents.push(CONTACT_EVENTS.DELETE);
-
-    // Get all contacts
-    ipcMain.handle(CONTACT_EVENTS.GET_ALL, withErrorHandling(async (event, filters: unknown) => {
-      // Validate and transform filters
-      const validatedFilters: ContactFilter = {};
-      
-      if (filters && typeof filters === 'object' && !Array.isArray(filters)) {
-        const rawFilters = filters as Record<string, unknown>;
-        
-        // Only copy known filter properties with correct types
-        if (typeof rawFilters.user_id === 'string') validatedFilters.user_id = rawFilters.user_id;
-        if (typeof rawFilters.org_id === 'string') validatedFilters.org_id = rawFilters.org_id;
-        if (typeof rawFilters.search === 'string') validatedFilters.search = rawFilters.search;
-        if (typeof rawFilters.sort === 'string') validatedFilters.sort = rawFilters.sort;
-        if (rawFilters.order === 'ASC' || rawFilters.order === 'DESC') validatedFilters.order = rawFilters.order;
-        if (typeof rawFilters.limit === 'number') validatedFilters.limit = rawFilters.limit;
-        if (typeof rawFilters.offset === 'number') validatedFilters.offset = rawFilters.offset;
-      }
-
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const contacts = await contactService.getAll(validatedFilters);
-          return createSuccessResult(contacts);
-        },
-        { operation: 'get all contacts' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get All Contacts' }));
-    registeredEvents.push(CONTACT_EVENTS.GET_ALL);
-
-    // Get recent contacts
-    ipcMain.handle(CONTACT_EVENTS.GET_RECENT, withErrorHandling(async (event, limit?: number) => {
-      const recentLimit = typeof limit === 'number' && limit > 0 ? limit : 10;
-      
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const contacts = await contactService.getAll({
-            sort: 'updated_at',
-            order: 'DESC',
-            limit: recentLimit
-          });
-          return createSuccessResult(contacts);
-        },
-        { operation: 'get recent contacts' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get Recent Contacts' }));
-    registeredEvents.push(CONTACT_EVENTS.GET_RECENT);
-
-    // Get contact by ID
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_ID, withErrorHandling(async (event, id: string) => {
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
-
-      logger.info('Fetching contact by ID:', { id });
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const contact = await contactService.getById(id);
-          return createSuccessResult(contact);
-        },
-        { operation: 'get contact by ID' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get Contact By ID' }));
-    registeredEvents.push(CONTACT_EVENTS.GET_BY_ID);
-
-    // Get contacts by user
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_USER, withErrorHandling(async (event, userId: unknown) => {
-      const typeValidation = validateParamTypes({ userId }, { userId: 'string' });
-      if (typeValidation) return typeValidation;
-
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const contacts = await contactService.getByUser(userId as string);
-          return createSuccessResult(contacts);
-        },
-        { operation: 'get contacts by user' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get Contacts By User' }));
-    registeredEvents.push(CONTACT_EVENTS.GET_BY_USER);
-
-    // Get contacts by organization
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_ORG, withErrorHandling(async (event, orgId: unknown) => {
-      const typeValidation = validateParamTypes({ orgId }, { orgId: 'string' });
-      if (typeValidation) return typeValidation;
-
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const contacts = await contactService.getByOrg(orgId as string);
-          return createSuccessResult(contacts);
-        },
-        { operation: 'get contacts by organization' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get Contacts By Organization' }));
-    registeredEvents.push(CONTACT_EVENTS.GET_BY_ORG);
-
-    // Search contacts
-    ipcMain.handle(CONTACT_EVENTS.SEARCH, withErrorHandling(async (event, query: string) => {
-      const validation = validateRequiredParams({ query }, ['query']);
-      if (validation) return validation;
-
-      logger.info('Searching contacts:', { query });
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const contacts = await contactService.search(query);
-          return createSuccessResult(contacts);
-        },
-        { operation: 'search contacts' }
-      );
-    }, { context: 'Contact Handler', operation: 'Search Contacts' }));
-    registeredEvents.push(CONTACT_EVENTS.SEARCH);
-
-    // Add tag to contact
-    ipcMain.handle(
-      CONTACT_EVENTS.ADD_TAG,
-      withErrorHandling(async (event, id: string, tag: string) => {
-        const validation = validateRequiredParams({ id, tag }, ['id', 'tag']);
-        if (validation) return validation;
-
-        logger.info(`Adding tag "${tag}" to contact: ${id}`);
-        return await withServiceCall(
-          'ContactService',
-          contactService,
-          () => contactService.addTag(id, tag),
-          { operation: 'add tag to contact' }
-        );
-      }, { context: 'Contact Handler', operation: 'Add Tag To Contact' })
+    // Create standard CRUD handlers
+    const crudEvents = HandlerFactory.createCrudHandlers<Contact>(
+      ipcMain,
+      extendedContactService,
+      contactConfig
     );
-    registeredEvents.push(CONTACT_EVENTS.ADD_TAG);
+    registeredEvents.push(...crudEvents);
 
-    // Remove tag from contact
-    ipcMain.handle(
-      CONTACT_EVENTS.REMOVE_TAG,
-      withErrorHandling(async (event, id: string, tag: string) => {
-        const validation = validateRequiredParams({ id, tag }, ['id', 'tag']);
-        if (validation) return validation;
-
-        logger.info(`Removing tag "${tag}" from contact: ${id}`);
-        return await withServiceCall(
-          'ContactService',
-          contactService,
-          () => contactService.removeTag(id, tag),
-          { operation: 'remove tag from contact' }
-        );
-      }, { context: 'Contact Handler', operation: 'Remove Tag From Contact' })
+    // Create tag management handlers
+    const tagEvents = HandlerFactory.createTagHandlers(
+      ipcMain,
+      extendedContactService,
+      contactConfig
     );
-    registeredEvents.push(CONTACT_EVENTS.REMOVE_TAG);
+    registeredEvents.push(...tagEvents);
 
-    // Get tags for contact
-    ipcMain.handle(CONTACT_EVENTS.GET_TAGS, withErrorHandling(async (event, id: string) => {
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
-
-      logger.info(`Getting tags for contact: ${id}`);
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        async () => {
-          const tags = await contactService.getContactTags(id);
-          return createSuccessResult(tags);
-        },
-        { operation: 'get contact tags' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get Contact Tags' }));
-    registeredEvents.push(CONTACT_EVENTS.GET_TAGS);
-
-    // Update last contacted date
-    ipcMain.handle(
-      CONTACT_EVENTS.UPDATE_LAST_CONTACTED,
-      withErrorHandling(async (event, id: string, date?: string) => {
-        const validation = validateRequiredParams({ id }, ['id']);
-        if (validation) return validation;
-
-        logger.info(`Updating last contacted date for contact: ${id}`);
-        return await withServiceCall(
-          'ContactService',
-          contactService,
-          () => contactService.updateLastContacted(id, date),
-          { operation: 'update last contacted date' }
-        );
-      }, { context: 'Contact Handler', operation: 'Update Last Contacted' })
+    // Create search handlers
+    const searchEvents = HandlerFactory.createSearchHandler(
+      ipcMain,
+      extendedContactService,
+      contactConfig
     );
-    registeredEvents.push(CONTACT_EVENTS.UPDATE_LAST_CONTACTED);
+    registeredEvents.push(...searchEvents);
 
-    // ===== ADDRESS MANAGEMENT HANDLERS =====
+    // Create contact-specific handlers
+    const contactSpecificEvents = ContactHandlerFactory.createContactSpecificHandlers(
+      ipcMain,
+      extendedContactService,
+      'contact'
+    );
+    registeredEvents.push(...contactSpecificEvents);
+
+    // Create additional custom handlers for legacy compatibility
     
-    // Add address to contact
-    ipcMain.handle('contact:add-address', withErrorHandling(async (event, contactId: string, addressData: any) => {
-      const validation = validateRequiredParams({ contactId, addressData }, ['contactId', 'addressData']);
-      if (validation) return validation;
-
-      logger.info('Adding address to contact:', { contactId, type: addressData.type });
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        () => (contactService as ExtendedContactService).addContactAddress(contactId, addressData),
-        { operation: 'add contact address' }
-      );
-    }, { context: 'Contact Handler', operation: 'Add Contact Address' }));
-    registeredEvents.push('contact:add-address');
-
-    // Update contact address
-    ipcMain.handle('contact:update-address', withErrorHandling(async (event, addressId: string, updates: any) => {
-      const validation = validateRequiredParams({ addressId, updates }, ['addressId', 'updates']);
-      if (validation) return validation;
-
-      logger.info('Updating contact address:', { addressId });
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        () => (contactService as ExtendedContactService).updateContactAddress(addressId, updates),
-        { operation: 'update contact address' }
-      );
-    }, { context: 'Contact Handler', operation: 'Update Contact Address' }));
-    registeredEvents.push('contact:update-address');
-
-    // Remove contact address
-    ipcMain.handle('contact:remove-address', withErrorHandling(async (event, addressId: string) => {
-      const validation = validateRequiredParams({ addressId }, ['addressId']);
-      if (validation) return validation;
-
-      logger.info('Removing contact address:', { addressId });
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        () => (contactService as ExtendedContactService).removeContactAddress(addressId),
-        { operation: 'remove contact address' }
-      );
-    }, { context: 'Contact Handler', operation: 'Remove Contact Address' }));
-    registeredEvents.push('contact:remove-address');
-
-    // Get contact addresses
-    ipcMain.handle('contact:get-addresses', withErrorHandling(async (event, contactId: string) => {
-      const validation = validateRequiredParams({ contactId }, ['contactId']);
-      if (validation) return validation;
-
-      logger.info('Getting contact addresses:', { contactId });
-      return await withServiceCall(
-        'ContactService',
-        contactService,
-        () => (contactService as ExtendedContactService).getContactAddresses(contactId),
-        { operation: 'get contact addresses' }
-      );
-    }, { context: 'Contact Handler', operation: 'Get Contact Addresses' }));
-    registeredEvents.push('contact:get-addresses');
-
-    logger.info('Contact handlers registered successfully');
-    return registeredEvents;
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    logger.error('Error registering contact handlers:', { error: errorMessage });
-
-    // Clean up any registered handlers
-    registeredEvents.forEach((eventName) => {
-      try {
-        ipcMain.removeHandler(eventName);
-        logger.info(`Removed handler for event: ${eventName}`);
-      } catch (cleanupError) {
-        const cleanupErrorMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-        logger.error(`Error removing handler for ${eventName}:`, { error: cleanupErrorMessage });
+    // GET_BY_USER handler
+    const getByUserEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      CONTACT_EVENTS.GET_BY_USER,
+      (userId: string, filters?: ContactFilter) => {
+        const userFilters = { ...filters, user_id: userId };
+        return extendedContactService.getAll(userFilters);
+      },
+      {
+        context: 'Contact Handler',
+        operation: 'Get Contacts By User',
+        requiredParams: ['userId']
       }
+    );
+    registeredEvents.push(getByUserEvent);
+
+    // GET_BY_ORG handler  
+    const getByOrgEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      CONTACT_EVENTS.GET_BY_ORG,
+      (orgId: string, filters?: ContactFilter) => {
+        const orgFilters = { ...filters, org_id: orgId };
+        return extendedContactService.getAll(orgFilters);
+      },
+      {
+        context: 'Contact Handler',
+        operation: 'Get Contacts By Organization',
+        requiredParams: ['orgId']
+      }
+    );
+    registeredEvents.push(getByOrgEvent);
+
+    // GET_RECENT handler
+    const getRecentEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      CONTACT_EVENTS.GET_RECENT,
+      (limit: number = 10, filters?: ContactFilter) => {
+        const recentFilters: ContactFilter = { 
+          ...filters, 
+          sort: 'updated_at', 
+          order: 'DESC' as const, 
+          limit 
+        };
+        return extendedContactService.getAll(recentFilters);
+      },
+      {
+        context: 'Contact Handler',
+        operation: 'Get Recent Contacts'
+      }
+    );
+    registeredEvents.push(getRecentEvent);
+
+    // IMPORT handler - Custom implementation for bulk operations
+    ipcMain.handle(CONTACT_EVENTS.IMPORT, withErrorHandling(async (event, contactsData: Partial<Contact>[]) => {
+      const validation = validateRequiredParams({ contactsData }, ['contactsData']);
+      if (validation) return validation;
+
+      if (!Array.isArray(contactsData)) {
+        return createErrorResult(
+          'contactsData must be an array',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Import'
+        );
+      }
+
+      logger.info(`Importing ${contactsData.length} contacts`);
+
+      const results: any[] = [];
+      const errors: string[] = [];
+
+      for (let i = 0; i < contactsData.length; i++) {
+        try {
+          const contactData = validateAndTransformContactData(contactsData[i]);
+          if (!contactData) {
+            errors.push(`Invalid contact data at index ${i}`);
+            continue;
+          }
+
+          if (!validateContactCreate(contactData)) {
+            errors.push(`Contact at index ${i} missing required fields (first_name, last_name)`);
+            continue;
+          }
+
+          const result = await extendedContactService.create(contactData);
+          if (result.success) {
+            results.push(result.data);
+          } else {
+            errors.push(`Failed to create contact at index ${i}: ${result.error}`);
+          }
+        } catch (error) {
+          const err = error as Error;
+          errors.push(`Error importing contact at index ${i}: ${err.message}`);
+        }
+      }
+
+      return createSuccessResult({
+        imported: results,
+        errors: errors,
+        total: contactsData.length,
+        successful: results.length,
+        failed: errors.length
+      });
+    }, { 
+      context: 'Contact Handler', 
+      operation: 'Import Contacts' 
+    }));
+    registeredEvents.push(CONTACT_EVENTS.IMPORT);
+
+    // EXPORT handler
+    const exportEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      CONTACT_EVENTS.EXPORT,
+      (filters?: ContactFilter, format: string = 'json') => {
+        logger.info('Exporting contacts', { filters, format });
+        return extendedContactService.getAll(filters);
+      },
+      {
+        context: 'Contact Handler',
+        operation: 'Export Contacts'
+      }
+    );
+    registeredEvents.push(exportEvent);
+
+    logger.info('Contact handlers registered successfully using factory pattern:', {
+      totalEvents: registeredEvents.length,
+      events: registeredEvents
     });
 
+    return registeredEvents;
+
+  } catch (error) {
+    const err = error as Error;
+    logger.error('Failed to register contact handlers:', { 
+      error: err.message, 
+      stack: err.stack 
+    });
     throw error;
   }
 }
+
+export default registerContactHandlers;

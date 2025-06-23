@@ -399,4 +399,3 @@ export async function down(db: Database): Promise<void> {
 
     console.log('Contact data model rollback completed');
   }
-}

@@ -26,20 +26,21 @@ export interface Contact {
   id: string;
   first_name: string;
   last_name: string;
+  notes?: string | null;
+  last_contacted?: string | null;
+  created_at: string;
+  updated_at: string;
+  // Backward compatibility fields (populated from contact_methods)
+  email?: string | null;
+  phone?: string | null;
+  company?: string | null;
   organization?: string | null;
-  company?: string | null;      // Direct company field
   job_title?: string | null;
   linkedin?: string | null;
   twitter?: string | null;
   website?: string | null;
   avatar_url?: string | null;
-  notes?: string | null;
-  created_at: string;
-  updated_at: string;
-  // Single email and phone fields (direct database columns)
-  email?: string | null;
-  phone?: string | null;
-  // Multi-contact data (populated via relations)
+  // Multi-contact data (populated via contact_methods and relations)
   emails?: ContactEmail[];
   phones?: ContactPhone[];
   meeting_ids?: ContactMeetingId[];
@@ -55,6 +56,50 @@ export interface ContactEmail {
   email: string;
   type: 'work' | 'personal' | 'other';
   is_primary: boolean;
+  created_at: string;
+}
+
+// Graph-first contact method interface
+export interface ContactMethod {
+  id: string;
+  contact_id: string;
+  method_type: 'email' | 'phone' | 'meeting' | 'address' | 'social';
+  subtype?: string | null;
+  value: string;
+  is_primary: boolean;
+  metadata?: any;
+  created_at: string;
+  updated_at: string;
+}
+
+// Graph entities
+export interface Entity {
+  id: string;
+  type: string;
+  name: string;
+  description?: string | null;
+  properties?: any;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Observation {
+  id: string;
+  entity_id: string;
+  type: string;
+  content: string;
+  confidence: number;
+  source?: string | null;
+  created_at: string;
+}
+
+export interface Relation {
+  id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  type: string;
+  properties?: any;
+  confidence: number;
   created_at: string;
 }
 
@@ -120,6 +165,13 @@ export interface Organization {
 
 // Alias for consistency with schema
 export type Company = Organization;
+
+// Graph-first company (entity)
+export interface CompanyEntity extends Entity {
+  type: 'Company';
+  // Company-specific properties in the properties JSON field:
+  // domain, industry, sector, size, location, website, linkedin, logo_url, confidence_score
+}
 
 export interface DatabaseMetadata {
   key: string;

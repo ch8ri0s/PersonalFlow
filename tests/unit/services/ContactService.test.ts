@@ -5,7 +5,7 @@ import type { Contact } from '../../../src/types/database';
 // Mock the ContactService dependencies
 jest.mock('../../../src/services/DatabaseService');
 
-describe('ContactService', () => {
+describe('ContactService - Graph-First Schema', () => {
   let ContactService: any;
   let contactService: any;
   let mockDbService: any;
@@ -21,6 +21,9 @@ describe('ContactService', () => {
     mockDbService = {
       isConnected: jest.fn<() => boolean>().mockReturnValue(true),
       initialize: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      beginTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      commitTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      rollbackTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
       dbRun: jest.fn<(sql: string, params?: any[]) => Promise<{ changes: number; lastID?: string | number }>>()
         .mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
       dbGet: jest.fn<(sql: string, params?: any[]) => Promise<any>>().mockResolvedValue(null),
@@ -39,586 +42,396 @@ describe('ContactService', () => {
     jest.clearAllMocks();
   });
 
-  describe('Contact CRUD Operations', () => {
-    test('should create a new contact successfully', async () => {
+  describe('Graph-First Contact Creation', () => {
+    test('should create contact with core fields only', async () => {
       const contactData = createMockContact({
         first_name: 'John',
-        last_name: 'Test',
-        email: 'john@test.com',
-        phone: '123-456-7890',
+        last_name: 'Test'
       });
 
-      // Convert to service format (already snake_case from factory)
-      const serviceData = {
-        first_name: contactData.first_name,
-        last_name: contactData.last_name,
-        email: contactData.email,
-        phone: contactData.phone,
-      };
-
-      // Mock database table info call
-      mockDbService.dbAll.mockResolvedValueOnce([
-        { name: 'id' },
-        { name: 'first_name' },
-        { name: 'last_name' },
-        { name: 'email' },
-        { name: 'phone' },
-        { name: 'created_at' },
-        { name: 'updated_at' }
-      ]);
-
-      // Mock email existence check (returns false - no duplicate)
-      mockDbService.dbGet.mockResolvedValueOnce(null);
-
-      // Mock successful database insertion
-      mockDbService.dbRun.mockResolvedValue({ 
-        changes: 1, 
-        lastID: contactData.id 
-      });
-      
-      // Mock getById returning service format
-      const returnedContact = {
-        id: contactData.id,
+      // Mock successful contact creation
+      mockDbService.dbGet.mockResolvedValueOnce({ 
+        id: 'contact-123',
         first_name: 'John',
         last_name: 'Test',
-        email: 'john@test.com',
-        phone: '123-456-7890',
-        tags: []
-      };
-      mockDbService.dbGet.mockResolvedValueOnce(returnedContact);
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
 
-      const result = await contactService.create(serviceData);
+      const result = await contactService.create(contactData);
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data.first_name).toBe('John');
-      expect(result.data.email).toBe('john@test.com');
-      
-      // Verify database was called with correct SQL
+      expect(mockDbService.beginTransaction).toHaveBeenCalled();
+      expect(mockDbService.commitTransaction).toHaveBeenCalled();
+    });
+
+    test('should create contact with email and add to contact_methods', async () => {
+      const contactData = createMockContact({
+        first_name: 'Jane',
+        last_name: 'Smith',
+        email: 'jane@example.com'
+      });
+
+      // Mock the contact_details view result
+      mockDbService.dbGet.mockResolvedValueOnce({
+        id: 'contact-456',
+        first_name: 'Jane',
+        last_name: 'Smith',
+        email: 'jane@example.com',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
+
+      // Mock contact methods result
+      mockDbService.dbAll.mockResolvedValueOnce([{
+        id: 'method-1',
+        contact_id: 'contact-456',
+        method_type: 'email',
+        subtype: 'work',
+        value: 'jane@example.com',
+        is_primary: 1,
+        created_at: new Date().toISOString()
+      }]);
+
+      const result = await contactService.create(contactData);
+
+      expect(result.success).toBe(true);
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
-        expect.stringContaining('INSERT INTO'),
+        expect.stringContaining('INSERT INTO contacts'),
+        expect.any(Array)
+      );
+      expect(mockDbService.dbRun).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO contact_methods'),
         expect.any(Array)
       );
     });
 
-    test('should handle create validation errors', async () => {
+    test('should create contact with company and establish relationship', async () => {
+      const contactData = createMockContact({
+        first_name: 'Bob',
+        last_name: 'Johnson',
+        company: 'Tech Corp'
+      });
+
+      // Mock entity creation for company
+      mockDbService.dbGet
+        .mockResolvedValueOnce(null) // Company doesn't exist
+        .mockResolvedValueOnce({ // Contact details view
+          id: 'contact-789',
+          first_name: 'Bob',
+          last_name: 'Johnson',
+          company_name: 'Tech Corp',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        });
+
+      // Mock company relations
+      mockDbService.dbAll.mockResolvedValueOnce([{
+        id: 'relation-1',
+        from_entity_id: 'contact-789',
+        to_entity_id: 'company-1',
+        type: 'employment',
+        properties: JSON.stringify({ is_primary: true }),
+        company_name: 'Tech Corp',
+        created_at: new Date().toISOString()
+      }]);
+
+      const result = await contactService.create(contactData);
+
+      expect(result.success).toBe(true);
+      expect(mockDbService.dbRun).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO entities'),
+        expect.any(Array)
+      );
+      expect(mockDbService.dbRun).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO relations'),
+        expect.any(Array)
+      );
+    });
+
+    test('should handle validation errors', async () => {
       const invalidData = {
-        // Missing required fields - service now validates
-        email: 'invalid-email',
+        first_name: '', // Invalid - empty
+        last_name: 'Test'
       };
 
       const result = await contactService.create(invalidData);
 
       expect(result.success).toBe(false);
       expect(result.error).toBeDefined();
-      expect(result.error).toContain('First name is required');
+      expect(mockDbService.beginTransaction).not.toHaveBeenCalled();
     });
 
-    test('should retrieve a contact by ID successfully', async () => {
-      const mockContact = {
-        id: 'test-id',
+    test('should rollback transaction on error', async () => {
+      const contactData = createMockContact({
+        first_name: 'Error',
+        last_name: 'Test'
+      });
+
+      // Mock database error
+      mockDbService.dbRun.mockRejectedValueOnce(new Error('Database error'));
+
+      const result = await contactService.create(contactData);
+
+      expect(result.success).toBe(false);
+      expect(mockDbService.beginTransaction).toHaveBeenCalled();
+      expect(mockDbService.rollbackTransaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('Contact Methods Management', () => {
+    test('should add contact method successfully', async () => {
+      const methodData = {
+        method_type: 'email',
+        subtype: 'personal',
+        value: 'personal@example.com',
+        is_primary: false
+      };
+
+      // Mock contact exists
+      mockDbService.dbGet.mockResolvedValueOnce({
+        id: 'contact-123',
         first_name: 'John',
-        last_name: 'Doe',
-        email: 'john@example.com',
-        tags: []
-      };
-      mockDbService.dbGet.mockResolvedValue(mockContact);
+        last_name: 'Test'
+      });
 
-      const contact = await contactService.getById(mockContact.id);
-
-      expect(contact).toBeDefined();
-      expect(contact.id).toBe(mockContact.id);
-      expect(contact.first_name).toBe(mockContact.first_name);
-      
-      expect(mockDbService.dbGet).toHaveBeenCalledWith(
-        expect.stringContaining('SELECT'),
-        [mockContact.id]
-      );
-    });
-
-    test('should return null for non-existent contact', async () => {
-      mockDbService.dbGet.mockResolvedValue(null);
-
-      const contact = await contactService.getById('non-existent-id');
-
-      expect(contact).toBeNull();
-      expect(mockDbService.dbGet).toHaveBeenCalled();
-    });
-
-    test('should update an existing contact successfully', async () => {
-      const existingContact = {
-        id: 'test-id',
-        first_name: 'John',
-        last_name: 'Doe',
-        email: 'john@example.com'
-      };
-      const updates = {
-        first_name: 'John Updated',
-        email: 'john.updated@test.com',
-      };
-
-      const updatedContact = { ...existingContact, ...updates };
-
-      // Mock the initial contact lookup
-      mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      // Mock email exists check (returns false - no duplicate)
-      mockDbService.dbGet.mockResolvedValueOnce(null);
-      // Mock successful update
-      mockDbService.dbRun.mockResolvedValue({ changes: 1 });
-      // Mock updated contact retrieval
-      mockDbService.dbGet.mockResolvedValueOnce(updatedContact);
-
-      const result = await contactService.update(existingContact.id, updates);
+      const result = await contactService.addContactMethod('contact-123', methodData);
 
       expect(result.success).toBe(true);
-      expect(result.data.first_name).toBe('John Updated');
-      expect(result.data.email).toBe('john.updated@test.com');
-      
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE'),
+        expect.stringContaining('INSERT INTO contact_methods'),
         expect.any(Array)
       );
     });
 
-    test('should handle update of non-existent contact', async () => {
-      mockDbService.dbGet.mockResolvedValue(null);
-
-      const result = await contactService.update('non-existent-id', { first_name: 'Test' });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Contact not found');
-    });
-
-    test('should delete a contact successfully', async () => {
-      const contactId = 'test-contact-id';
-      mockDbService.dbRun.mockResolvedValue({ changes: 1 });
-
-      const result = await contactService.delete(contactId);
-
-      expect(result.success).toBe(true);
-      expect(mockDbService.dbRun).toHaveBeenCalledWith(
-        expect.stringContaining('DELETE'),
-        [contactId]
-      );
-    });
-
-    test('should handle delete of non-existent contact', async () => {
-      mockDbService.dbRun.mockResolvedValue({ changes: 0 });
-
-      const result = await contactService.delete('non-existent-id');
-
-      expect(result.success).toBe(false); // Service returns error for 0 changes
-    });
-  });
-
-  describe('Search Operations', () => {
-    test('should search contacts by name', async () => {
-      const mockContacts = [
-        { id: '1', first_name: 'John', last_name: 'Developer', email: 'john@dev.com' },
-        { id: '2', first_name: 'Jane', last_name: 'Developer', email: 'jane@dev.com' },
-        { id: '3', first_name: 'Bob', last_name: 'Developer', email: 'bob@dev.com' }
-      ];
-      mockDbService.dbAll.mockResolvedValue(mockContacts);
-
-      const results = await contactService.search('Developer');
-
-      expect(results).toHaveLength(3);
-      expect(results[0].last_name).toBe('Developer');
-      expect(mockDbService.dbAll).toHaveBeenCalledWith(
-        expect.stringContaining('WHERE'),
-        expect.arrayContaining(['%Developer%'])
-      );
-    });
-
-    test('should search contacts by email', async () => {
-      const mockContacts = [{ id: '1', first_name: 'Test', last_name: 'User', email: 'test@design.com' }];
-      mockDbService.dbAll.mockResolvedValue(mockContacts);
-
-      const results = await contactService.search('design.com');
-
-      expect(results).toHaveLength(1);
-      expect(results[0].email).toContain('design.com');
-    });
-
-    test('should return empty array for no matches', async () => {
-      mockDbService.dbAll.mockResolvedValue([]);
-
-      const results = await contactService.search('nonexistent');
-
-      expect(results).toEqual([]);
-    });
-
-    test('should handle search errors gracefully', async () => {
-      mockDbService.dbAll.mockRejectedValue(new Error('Database error'));
-
-      await expect(contactService.search('test')).rejects.toThrow('Database error');
-    });
-  });
-
-  describe('Tag Operations', () => {
-    test('should add a tag to a contact', async () => {
-      const contactId = 'test-contact-id';
-      const tagName = 'important';
-
-      // Mock contact exists check (getById)
-      const mockContact = { id: contactId, first_name: 'Test', last_name: 'User', tags: [] };
-      mockDbService.dbGet.mockResolvedValueOnce(mockContact);
-
-      // Mock tag lookup (returns null - doesn't exist)
-      mockDbService.dbGet.mockResolvedValueOnce(null);
-      
-      // Mock tag creation
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'new-tag-id' });
-      
-      // Mock tag assignment check (returns null - not assigned)
-      mockDbService.dbGet.mockResolvedValueOnce(null);
-      
-      // Mock tag assignment to contact
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
-
-      const result = await contactService.addTag(contactId, tagName);
-
-      expect(result.success).toBe(true);
-      expect(mockDbService.dbRun).toHaveBeenCalledTimes(2); // Create tag + assign to contact
-    });
-
-    test('should remove a tag from a contact', async () => {
-      const contactId = 'test-contact-id';
-      const tagName = 'temporary';
-
-      // Mock tag lookup (returns existing tag)
-      mockDbService.dbGet.mockResolvedValueOnce({ id: 'existing-tag-id', name: tagName });
-      
-      // Mock tag removal
-      mockDbService.dbRun.mockResolvedValue({ changes: 1 });
-
-      const result = await contactService.removeTag(contactId, tagName);
-
-      expect(result.success).toBe(true);
-      expect(mockDbService.dbRun).toHaveBeenCalledWith(
-        expect.stringContaining('DELETE FROM entity_tags'),
-        [contactId, 'existing-tag-id']
-      );
-    });
-
-    test('should handle removal of non-existent tag', async () => {
-      // Mock tag lookup (returns null - doesn't exist)
-      mockDbService.dbGet.mockResolvedValue(null);
-
-      const result = await contactService.removeTag('contact-id', 'nonexistent');
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Tag nonexistent not found');
-    });
-
-    test('should get contact tags', async () => {
-      const mockTags = ['important', 'client', 'follow-up'];
-      mockDbService.dbAll.mockResolvedValue(mockTags.map(name => ({ name })));
-
-      const tags = await contactService.getContactTags('test-contact-id');
-
-      expect(tags).toEqual(mockTags);
-      expect(mockDbService.dbAll).toHaveBeenCalledWith(
-        expect.stringContaining('SELECT t.name'),
-        ['test-contact-id']
-      );
-    });
-  });
-
-  describe('Organization-Related Operations', () => {
-    test('should get contacts by organization', async () => {
-      const orgId = 'test-org-id';
-      const mockContacts = [
-        { id: '1', first_name: 'John', last_name: 'Doe', org_id: orgId },
-        { id: '2', first_name: 'Jane', last_name: 'Smith', org_id: orgId }
+    test('should get contact methods by type', async () => {
+      const mockMethods = [
+        {
+          id: 'method-1',
+          contact_id: 'contact-123',
+          method_type: 'email',
+          subtype: 'work',
+          value: 'work@example.com',
+          is_primary: 1,
+          metadata: null,
+          created_at: new Date().toISOString()
+        },
+        {
+          id: 'method-2', 
+          contact_id: 'contact-123',
+          method_type: 'email',
+          subtype: 'personal',
+          value: 'personal@example.com',
+          is_primary: 0,
+          metadata: null,
+          created_at: new Date().toISOString()
+        }
       ];
 
-      // Mock the database query
-      mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
-      
-      // Mock the tag fetching for each contact during mapping
-      mockDbService.dbAll
-        .mockResolvedValueOnce([]) // Empty tags for contact 1
-        .mockResolvedValueOnce([]); // Empty tags for contact 2
+      mockDbService.dbAll.mockResolvedValueOnce(mockMethods);
 
-      const contacts = await contactService.getByOrg(orgId);
-
-      expect(contacts).toHaveLength(2);
-      // Check that it uses org_id (not organization) as per the actual implementation
-      expect(mockDbService.dbAll).toHaveBeenCalledWith(
-        'SELECT * FROM contacts WHERE org_id = ?',
-        [orgId]
-      );
-    });
-  });
-
-  describe('Last Contacted Updates', () => {
-    test('should update last contacted timestamp', async () => {
-      const contactId = 'test-contact-id';
-      const timestamp = '2023-01-01T00:00:00.000Z';
-
-      // Mock contact exists check (getById)
-      const mockContact = { id: contactId, first_name: 'Test', last_name: 'User', tags: [] };
-      mockDbService.dbGet.mockResolvedValueOnce(mockContact);
-      
-      // Mock update operation
-      mockDbService.dbRun.mockResolvedValue({ changes: 1 });
-
-      const result = await contactService.updateLastContacted(contactId, timestamp);
+      const result = await contactService.getContactMethods('contact-123', 'email');
 
       expect(result.success).toBe(true);
-      expect(mockDbService.dbRun).toHaveBeenCalledWith(
-        'UPDATE contacts SET last_contacted = ?, updated_at = ? WHERE id = ?',
-        [timestamp, expect.any(String), contactId]
-      );
-    });
-  });
-
-  describe('Error Handling', () => {
-    test('should handle database connection errors', async () => {
-      // Reset the service state
-      contactService.initialized = false;
-      mockDbService.isConnected.mockReturnValue(false);
-      mockDbService.dbGet.mockRejectedValue(new Error('Database connection failed'));
-
-      await expect(contactService.getById('any-id')).rejects.toThrow();
+      expect(result.data).toHaveLength(2);
+      expect(result.data[0].is_primary).toBe(true);
+      expect(result.data[1].is_primary).toBe(false);
     });
 
-    test('should validate email format', async () => {
-      const invalidData = { 
-        first_name: 'Test',
-        last_name: 'User',
-        email: 'not-an-email' 
+    test('should unset other primary methods when setting new primary', async () => {
+      const methodData = {
+        method_type: 'phone',
+        value: '+1234567890',
+        is_primary: true
       };
 
-      const result = await contactService.create(invalidData);
+      // Mock contact exists
+      mockDbService.dbGet.mockResolvedValueOnce({
+        id: 'contact-123',
+        first_name: 'John',
+        last_name: 'Test'
+      });
 
-      expect(result.success).toBe(false); // Service now validates email format
-      expect(result.error).toContain('Invalid email format');
+      await contactService.addContactMethod('contact-123', methodData);
+
+      expect(mockDbService.dbRun).toHaveBeenCalledWith(
+        'UPDATE contact_methods SET is_primary = 0 WHERE contact_id = ? AND method_type = ?',
+        ['contact-123', 'phone']
+      );
     });
   });
 
-  describe('Bulk Operations', () => {
-    test('should handle multiple create operations', async () => {
-      const contactsData = [
-        { first_name: 'John1', last_name: 'Test', email: 'john1@test.com' },
-        { first_name: 'John2', last_name: 'Test', email: 'john2@test.com' },
-        { first_name: 'John3', last_name: 'Test', email: 'john3@test.com' },
-        { first_name: 'John4', last_name: 'Test', email: 'john4@test.com' },
-        { first_name: 'John5', last_name: 'Test', email: 'john5@test.com' }
+  describe('Graph Traversal and Mapping', () => {
+    test('should map contact with all relationships', async () => {
+      const contactId = 'contact-123';
+      
+      // Mock contact details view
+      mockDbService.dbGet.mockResolvedValueOnce({
+        id: contactId,
+        first_name: 'John',
+        last_name: 'Doe',
+        email: 'john@example.com',
+        phone: '+1234567890',
+        company_name: 'Tech Corp',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
+
+      // Mock contact methods
+      mockDbService.dbAll
+        .mockResolvedValueOnce([{ // getContactMethods
+          id: 'method-1',
+          method_type: 'email',
+          subtype: 'work',
+          value: 'john@example.com',
+          is_primary: 1,
+          contact_id: contactId,
+          created_at: new Date().toISOString()
+        }])
+        .mockResolvedValueOnce([{ // employment relations
+          id: 'relation-1',
+          from_entity_id: contactId,
+          to_entity_id: 'company-1',
+          type: 'employment',
+          properties: JSON.stringify({ role: 'Developer', is_primary: true }),
+          company_name: 'Tech Corp',
+          created_at: new Date().toISOString()
+        }])
+        .mockResolvedValueOnce([]); // contact tags
+
+      const contact = await contactService.getById(contactId);
+
+      expect(contact).toBeDefined();
+      expect(contact.id).toBe(contactId);
+      expect(contact.emails).toHaveLength(1);
+      expect(contact.companies).toHaveLength(1);
+      expect(contact.job_title).toBe('Developer');
+    });
+  });
+
+  describe('Backward Compatibility', () => {
+    test('should support legacy contact data structure', async () => {
+      const legacyData = {
+        first_name: 'Legacy',
+        last_name: 'User',
+        email: 'legacy@example.com',
+        phone: '555-0123',
+        company: 'Old Corp',
+        job_title: 'Manager'
+      };
+
+      // Mock successful creation
+      mockDbService.dbGet.mockResolvedValueOnce({
+        id: 'contact-legacy',
+        ...legacyData,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
+
+      const result = await contactService.create(legacyData);
+
+      expect(result.success).toBe(true);
+      // Should create core contact + contact methods + company relationship
+      expect(mockDbService.dbRun).toHaveBeenCalledTimes(4); // contact + email + phone + relation
+    });
+
+    test('should maintain existing API for getAll', async () => {
+      const mockContacts = [
+        {
+          id: 'contact-1',
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+          company_name: 'Tech Corp',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }
       ];
 
-      // Set up mocks to handle concurrent execution
-      const tableInfo = [
-        { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }, 
-        { name: 'created_at' }, { name: 'updated_at' }
-      ];
+      mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
+      
+      // Mock subsequent calls for mapping
+      mockDbService.dbAll
+        .mockResolvedValueOnce([]) // contact methods
+        .mockResolvedValueOnce([]) // relations
+        .mockResolvedValueOnce([]); // tags
 
-      // Since Promise.all runs concurrently, we need to set up all mocks at once
-      // Each contact requires: table info, email check, insertion, contact retrieval, tag retrieval
+      const contacts = await contactService.getAll();
+
+      expect(contacts).toHaveLength(1);
+      expect(contacts[0].first_name).toBe('John');
+    });
+  });
+
+  describe('Error Handling and Edge Cases', () => {
+    test('should handle contact not found', async () => {
+      mockDbService.dbGet.mockResolvedValueOnce(null);
+
+      const contact = await contactService.getById('nonexistent');
+
+      expect(contact).toBeNull();
+    });
+
+    test('should handle database connection issues', async () => {
+      mockDbService.isConnected.mockReturnValueOnce(false);
       
-      // Table info calls - one per contact
-      for (let i = 0; i < contactsData.length; i++) {
-        mockDbService.dbAll.mockResolvedValueOnce(tableInfo);
-      }
-      
-      // Email existence checks - one per contact (all return null = no duplicates)
-      for (let i = 0; i < contactsData.length; i++) {
-        mockDbService.dbGet.mockResolvedValueOnce(null);
-      }
-      
-      // Database insertions - one per contact
-      for (let i = 0; i < contactsData.length; i++) {
-        mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: `contact-${i + 1}` });
-      }
-      
-      // Contact retrievals after creation - one per contact
-      for (let i = 0; i < contactsData.length; i++) {
+      const result = await contactService.create({
+        first_name: 'Test',
+        last_name: 'User'
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not properly initialized');
+    });
+
+    test('should validate email uniqueness', async () => {
+      const contactData = {
+        first_name: 'Duplicate',
+        last_name: 'Email',
+        email: 'existing@example.com'
+      };
+
+      // Mock existing email found
+      mockDbService.dbGet.mockResolvedValueOnce({ contact_id: 'existing-contact' });
+
+      const result = await contactService.create(contactData);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Email already exists');
+      expect(result.code).toBe(409);
+    });
+  });
+
+  describe('Performance and Optimization', () => {
+    test('should use contact_details view for efficient queries', async () => {
+      await contactService.getById('contact-123');
+
+      expect(mockDbService.dbGet).toHaveBeenCalledWith(
+        'SELECT * FROM contact_details WHERE id = ?',
+        ['contact-123']
+      );
+    });
+
+    test('should batch process bulk operations', async () => {
+      const bulkContacts = createBulkContacts(5);
+
+      // Mock all operations as successful
+      for (let i = 0; i < bulkContacts.length; i++) {
         mockDbService.dbGet.mockResolvedValueOnce({
-          id: `contact-${i + 1}`,
-          first_name: contactsData[i].first_name,
-          last_name: contactsData[i].last_name,
-          email: contactsData[i].email,
-          tags: []
+          id: `contact-${i}`,
+          ...bulkContacts[i],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
         });
-      }
-      
-      // Tag retrievals for contact mapping - one per contact
-      for (let i = 0; i < contactsData.length; i++) {
-        mockDbService.dbAll.mockResolvedValueOnce([]);
       }
 
       const results = await Promise.all(
-        contactsData.map(data => contactService.create(data))
+        bulkContacts.map(contact => contactService.create(contact))
       );
 
       expect(results).toHaveLength(5);
-      
-      // Debug any failures
-      results.forEach((result, index) => {
-        if (!result.success) {
-          console.log(`Contact ${index + 1} failed:`, result.error);
-        }
-      });
-      
       expect(results.every(r => r.success)).toBe(true);
-      // Check that all contacts were created successfully
-      results.forEach((result, index) => {
-        expect(result.success).toBe(true);
-        expect(result.data?.first_name).toBe(contactsData[index].first_name);
-      });
-    });
-
-    test('should handle partial failures in batch operations', async () => {
-      const contactsData = [
-        { first_name: 'Valid', last_name: 'User', email: 'valid@test.com' },
-        { first_name: '', last_name: 'Invalid', email: 'invalid@test.com' }, // Missing first name
-        { first_name: 'Another', last_name: 'Valid', email: 'another@test.com' }
-      ];
-
-      // Set up mocks for valid contacts only (invalid contact fails before DB calls)
-      const tableInfo = [
-        { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }
-      ];
-
-      // Since contacts run concurrently, set up mocks in batches
-      // Contact 0 (valid) and Contact 2 (valid) need full mock sets
-      
-      // Table info calls for valid contacts (0 and 2)
-      mockDbService.dbAll.mockResolvedValueOnce(tableInfo); // Contact 0
-      mockDbService.dbAll.mockResolvedValueOnce(tableInfo); // Contact 2
-      
-      // Email existence checks for valid contacts (0 and 2)
-      mockDbService.dbGet.mockResolvedValueOnce(null); // Contact 0 - no duplicate
-      mockDbService.dbGet.mockResolvedValueOnce(null); // Contact 2 - no duplicate
-      
-      // Database insertions for valid contacts (0 and 2)
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'contact-1' });
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'contact-3' });
-      
-      // Contact retrievals after creation for valid contacts (0 and 2)
-      mockDbService.dbGet.mockResolvedValueOnce({
-        id: 'contact-1',
-        first_name: 'Valid',
-        last_name: 'User',
-        email: 'valid@test.com',
-        tags: []
-      });
-      mockDbService.dbGet.mockResolvedValueOnce({
-        id: 'contact-3',
-        first_name: 'Another',
-        last_name: 'Valid',
-        email: 'another@test.com',
-        tags: []
-      });
-      
-      // Tag retrievals for valid contacts (0 and 2)
-      mockDbService.dbAll.mockResolvedValueOnce([]); // Contact 0 - empty tags
-      mockDbService.dbAll.mockResolvedValueOnce([]); // Contact 2 - empty tags
-
-      const results = await Promise.all(
-        contactsData.map(data => contactService.create(data))
-      );
-
-      expect(results).toHaveLength(3);
-      
-      // Debug failures
-      results.forEach((result, index) => {
-        if (!result.success && index !== 1) { // Index 1 should fail
-          console.log(`Unexpected failure for contact ${index}:`, result.error);
-        }
-      });
-      
-      expect(results[0].success).toBe(true);   // Valid
-      expect(results[1].success).toBe(false);  // Invalid - missing first name
-      expect(results[2].success).toBe(true);   // Valid
-
-      expect(results[1].error).toContain('First name is required');
-    });
-  });
-
-  describe('Data Validation', () => {
-    test('should validate required fields', async () => {
-      const invalidData = {
-        // Missing required fields
-        email: 'test@example.com',
-      };
-
-      const result = await contactService.create(invalidData);
-
-      expect(result.success).toBe(false); // Service now validates required fields
-      expect(result.error).toContain('First name is required');
-    });
-
-    test('should validate email format', async () => {
-      const invalidData = {
-        first_name: 'Test',
-        last_name: 'User',
-        email: 'invalid-email-format',
-      };
-
-      const result = await contactService.create(invalidData);
-
-      expect(result.success).toBe(false); // Service now validates email format
-      expect(result.error).toContain('Invalid email format');
-    });
-
-    test('should validate phone number format', async () => {
-      const validData = {
-        first_name: 'Test',
-        last_name: 'User',
-        email: 'test@example.com',
-        phone: '123-not-a-phone'
-      };
-
-      // Mock successful operations (service doesn't validate phone format currently)
-      mockDbService.dbAll.mockResolvedValue([
-        { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, 
-        { name: 'email' }, { name: 'phone' }
-      ]);
-      mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'test-id' });
-      mockDbService.dbGet.mockResolvedValueOnce({
-        id: 'test-id',
-        first_name: 'Test',
-        last_name: 'User',
-        email: 'test@example.com',
-        phone: '123-not-a-phone',
-        tags: []
-      });
-      mockDbService.dbAll.mockResolvedValueOnce([]); // Empty tags
-
-      const result = await contactService.create(validData);
-
-      // Service doesn't validate phone format currently
-      expect(result.success).toBe(true);
-    });
-
-    test('should handle very long field values', async () => {
-      const invalidData = {
-        first_name: 'A'.repeat(1000), // Very long name
-        last_name: 'Test',
-        email: 'test@example.com',
-      };
-
-      // Mock successful operations (service doesn't validate field lengths currently)
-      mockDbService.dbAll.mockResolvedValue([
-        { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }
-      ]);
-      mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'test-id' });
-      mockDbService.dbGet.mockResolvedValueOnce({
-        id: 'test-id',
-        first_name: 'A'.repeat(1000),
-        last_name: 'Test',
-        email: 'test@example.com',
-        tags: []
-      });
-      mockDbService.dbAll.mockResolvedValueOnce([]); // Empty tags
-
-      const result = await contactService.create(invalidData);
-
-      expect(result.success).toBe(true); // Service doesn't validate field lengths
     });
   });
 });

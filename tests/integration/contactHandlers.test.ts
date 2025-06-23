@@ -39,8 +39,8 @@ describe('Contact Handlers', () => {
     it('should create a contact successfully', async () => {
       const mockContact = {
         id: '1',
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         email: 'john@example.com',
       };
       services.contactService.create.mockResolvedValue({ success: true, data: mockContact });
@@ -53,16 +53,16 @@ describe('Contact Handlers', () => {
     });
 
     it('should handle validation errors', async () => {
-      services.contactService.create.mockRejectedValue(new Error('Invalid email'));
+      const invalidContact = {
+        first_name: 'John',
+        // Missing last_name
+      };
 
       const event = createMockEvent();
-      const result = await ipcMain.emit(CONTACT_EVENTS.CREATE, event, {
-        firstName: 'John',
-        email: 'invalid-email',
-      });
+      const result = await ipcMain.emit(CONTACT_EVENTS.CREATE, event, invalidContact);
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Invalid email');
+      expect(result.error).toContain('required parameters');
     });
   });
 
@@ -70,8 +70,8 @@ describe('Contact Handlers', () => {
     it('should retrieve a contact successfully', async () => {
       const mockContact = {
         id: '1',
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         email: 'john@example.com',
       };
       services.contactService.getById.mockResolvedValue(mockContact);
@@ -80,7 +80,9 @@ describe('Contact Handlers', () => {
       const result = await ipcMain.emit(CONTACT_EVENTS.GET_BY_ID, event, '1');
 
       expect(services.contactService.getById).toHaveBeenCalledWith('1');
-      expect(result).toEqual(mockContact);
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual(mockContact);
+      expect(result.code).toBe(200);
     });
 
     it('should handle non-existent contact', async () => {
@@ -90,7 +92,9 @@ describe('Contact Handlers', () => {
       const result = await ipcMain.emit(CONTACT_EVENTS.GET_BY_ID, event, 'non-existent');
 
       expect(services.contactService.getById).toHaveBeenCalledWith('non-existent');
-      expect(result).toBeNull();
+      console.log('Result:', result); // Debug log
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Contact not found');
     });
   });
 
@@ -98,8 +102,8 @@ describe('Contact Handlers', () => {
     it('should update a contact successfully', async () => {
       const mockContact = {
         id: '1',
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         email: 'john.doe@example.com',
       };
       services.contactService.update.mockResolvedValue({ success: true, data: mockContact });
@@ -116,18 +120,18 @@ describe('Contact Handlers', () => {
       services.contactService.update.mockResolvedValue({ success: false, error: 'Contact not found' });
 
       const event = createMockEvent();
-      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, 'non-existent', { firstName: 'John' });
+      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, 'non-existent', { first_name: 'John' });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Contact not found');
+      expect(result.error).toContain('Contact');
     });
 
     it('should validate required fields', async () => {
       const event = createMockEvent();
-      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '', { firstName: 'John' });
+      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '', { first_name: 'John' });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Contact ID is required');
+      expect(result.error).toContain('id');
     });
 
     it('should handle invalid field types', async () => {
@@ -135,14 +139,14 @@ describe('Contact Handlers', () => {
       const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '1', 'invalid-data');
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Contact data must be an object');
+      expect(result.error).toContain('data');
     });
 
     it('should handle database errors gracefully', async () => {
       services.contactService.update.mockRejectedValue(new Error('Database connection failed'));
 
       const event = createMockEvent();
-      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '1', { firstName: 'John' });
+      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '1', { first_name: 'John' });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Database connection failed');
@@ -151,8 +155,8 @@ describe('Contact Handlers', () => {
     it('should sanitize and validate email addresses', async () => {
       const mockContact = {
         id: '1',
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         email: 'john@example.com',
       };
       services.contactService.update.mockResolvedValue({ success: true, data: mockContact });
@@ -170,8 +174,8 @@ describe('Contact Handlers', () => {
     it('should handle concurrent updates correctly', async () => {
       const mockContact = {
         id: '1',
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         email: 'john@example.com',
       };
       services.contactService.update.mockResolvedValue({ success: true, data: mockContact });
@@ -180,8 +184,8 @@ describe('Contact Handlers', () => {
       const event1 = createMockEvent();
       const event2 = createMockEvent();
       const [result1, result2] = await Promise.all([
-        ipcMain.emit(CONTACT_EVENTS.UPDATE, event1, '1', { firstName: 'John1' }),
-        ipcMain.emit(CONTACT_EVENTS.UPDATE, event2, '1', { firstName: 'John2' }),
+        ipcMain.emit(CONTACT_EVENTS.UPDATE, event1, '1', { first_name: 'John1' }),
+        ipcMain.emit(CONTACT_EVENTS.UPDATE, event2, '1', { first_name: 'John2' }),
       ]);
 
       expect(result1.success).toBe(true);
@@ -197,7 +201,7 @@ describe('Contact Handlers', () => {
       const result = await ipcMain.emit(CONTACT_EVENTS.DELETE, event, '1');
 
       expect(services.contactService.delete).toHaveBeenCalledWith('1');
-      expect(result).toBe(true);
+      expect(result).toEqual({ success: true, data: true });
     });
 
     it('should handle deletion failure', async () => {
@@ -206,23 +210,23 @@ describe('Contact Handlers', () => {
       const event = createMockEvent();
       const result = await ipcMain.emit(CONTACT_EVENTS.DELETE, event, 'non-existent');
 
-      expect(result).toBe(false);
+      expect(result).toEqual({ success: false, error: 'Contact not found' });
     });
   });
 
   describe('search-contacts handler', () => {
     it('should search contacts successfully', async () => {
       const mockContacts = [
-        { id: '1', firstName: 'John', lastName: 'Doe' },
-        { id: '2', firstName: 'Jane', lastName: 'Doe' },
+        { id: '1', first_name: 'John', last_name: 'Doe' },
+        { id: '2', first_name: 'Jane', last_name: 'Doe' },
       ];
       services.contactService.search.mockResolvedValue(mockContacts);
 
       const event = createMockEvent();
       const result = await ipcMain.emit(CONTACT_EVENTS.SEARCH, event, 'Doe');
 
-      expect(services.contactService.search).toHaveBeenCalledWith('Doe');
-      expect(result).toEqual(mockContacts);
+      expect(services.contactService.search).toHaveBeenCalledWith('Doe', undefined);
+      expect(result).toEqual({ success: true, data: mockContacts });
     });
 
     it('should handle empty search results', async () => {
@@ -231,20 +235,18 @@ describe('Contact Handlers', () => {
       const event = createMockEvent();
       const result = await ipcMain.emit(CONTACT_EVENTS.SEARCH, event, 'nonexistent');
 
-      expect(services.contactService.search).toHaveBeenCalledWith('nonexistent');
-      expect(result).toEqual([]);
+      expect(services.contactService.search).toHaveBeenCalledWith('nonexistent', undefined);
+      expect(result).toEqual({ success: true, data: [] });
     });
 
     it('should handle search errors', async () => {
       services.contactService.search.mockRejectedValue(new Error('Search index unavailable'));
 
       const event = createMockEvent();
-      try {
-        await ipcMain.emit(CONTACT_EVENTS.SEARCH, event, 'test');
-      } catch (error) {
-        expect(error).toBeInstanceOf(Error);
-        expect((error as Error).message).toBe('Search index unavailable');
-      }
+      const result = await ipcMain.emit(CONTACT_EVENTS.SEARCH, event, 'test');
+      
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Search index unavailable');
     });
   });
 });

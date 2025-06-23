@@ -20,12 +20,16 @@ export const TABLES: TableDefinitions = {
       id TEXT PRIMARY KEY,
       first_name TEXT NOT NULL,
       last_name TEXT NOT NULL,
+      email TEXT,
+      phone TEXT,
+      company TEXT,
       job_title TEXT,
       linkedin TEXT,
       twitter TEXT,
       website TEXT,
       avatar_url TEXT,
       notes TEXT,
+      last_contacted DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
@@ -67,6 +71,23 @@ export const TABLES: TableDefinitions = {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
       CHECK (platform IN ('google_meet', 'zoom', 'teams', 'other'))
+    )
+  `,
+
+  contact_addresses: `
+    CREATE TABLE IF NOT EXISTS contact_addresses (
+      id TEXT PRIMARY KEY,
+      contact_id TEXT NOT NULL,
+      street TEXT,
+      city TEXT,
+      state TEXT,
+      postal_code TEXT,
+      country TEXT,
+      type TEXT NOT NULL DEFAULT 'work',
+      is_primary BOOLEAN DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
+      CHECK (type IN ('work', 'home', 'mailing', 'other'))
     )
   `,
 
@@ -283,6 +304,10 @@ export const INDEXES: string[] = [
   'CREATE INDEX IF NOT EXISTS idx_contact_meeting_ids_contact ON contact_meeting_ids(contact_id)',
   'CREATE INDEX IF NOT EXISTS idx_contact_meeting_ids_platform ON contact_meeting_ids(platform)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_meeting_platform ON contact_meeting_ids(contact_id, platform) WHERE is_primary = 1',
+  
+  'CREATE INDEX IF NOT EXISTS idx_contact_addresses_contact ON contact_addresses(contact_id)',
+  'CREATE INDEX IF NOT EXISTS idx_contact_addresses_type ON contact_addresses(type)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_address ON contact_addresses(contact_id) WHERE is_primary = 1',
   
   // Other entity indexes
   'CREATE INDEX IF NOT EXISTS idx_companies_name ON companies(name)',

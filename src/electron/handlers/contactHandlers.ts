@@ -44,6 +44,10 @@ interface ExtendedContactService extends ContactService {
   getContactTags: (id: string) => Promise<string[]>;
   updateLastContacted: (id: string, date?: string) => Promise<any>;
   update: (id: string, data: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+  addContactAddress: (contactId: string, addressData: any) => Promise<any>;
+  updateContactAddress: (addressId: string, updates: any) => Promise<any>;
+  removeContactAddress: (addressId: string) => Promise<any>;
+  getContactAddresses: (contactId: string) => Promise<any>;
 }
 
 // Validate and transform contact data
@@ -400,6 +404,68 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       }, { context: 'Contact Handler', operation: 'Update Last Contacted' })
     );
     registeredEvents.push(CONTACT_EVENTS.UPDATE_LAST_CONTACTED);
+
+    // ===== ADDRESS MANAGEMENT HANDLERS =====
+    
+    // Add address to contact
+    ipcMain.handle('contact:add-address', withErrorHandling(async (event, contactId: string, addressData: any) => {
+      const validation = validateRequiredParams({ contactId, addressData }, ['contactId', 'addressData']);
+      if (validation) return validation;
+
+      logger.info('Adding address to contact:', { contactId, type: addressData.type });
+      return await withServiceCall(
+        'ContactService',
+        contactService,
+        () => (contactService as ExtendedContactService).addContactAddress(contactId, addressData),
+        { operation: 'add contact address' }
+      );
+    }, { context: 'Contact Handler', operation: 'Add Contact Address' }));
+    registeredEvents.push('contact:add-address');
+
+    // Update contact address
+    ipcMain.handle('contact:update-address', withErrorHandling(async (event, addressId: string, updates: any) => {
+      const validation = validateRequiredParams({ addressId, updates }, ['addressId', 'updates']);
+      if (validation) return validation;
+
+      logger.info('Updating contact address:', { addressId });
+      return await withServiceCall(
+        'ContactService',
+        contactService,
+        () => (contactService as ExtendedContactService).updateContactAddress(addressId, updates),
+        { operation: 'update contact address' }
+      );
+    }, { context: 'Contact Handler', operation: 'Update Contact Address' }));
+    registeredEvents.push('contact:update-address');
+
+    // Remove contact address
+    ipcMain.handle('contact:remove-address', withErrorHandling(async (event, addressId: string) => {
+      const validation = validateRequiredParams({ addressId }, ['addressId']);
+      if (validation) return validation;
+
+      logger.info('Removing contact address:', { addressId });
+      return await withServiceCall(
+        'ContactService',
+        contactService,
+        () => (contactService as ExtendedContactService).removeContactAddress(addressId),
+        { operation: 'remove contact address' }
+      );
+    }, { context: 'Contact Handler', operation: 'Remove Contact Address' }));
+    registeredEvents.push('contact:remove-address');
+
+    // Get contact addresses
+    ipcMain.handle('contact:get-addresses', withErrorHandling(async (event, contactId: string) => {
+      const validation = validateRequiredParams({ contactId }, ['contactId']);
+      if (validation) return validation;
+
+      logger.info('Getting contact addresses:', { contactId });
+      return await withServiceCall(
+        'ContactService',
+        contactService,
+        () => (contactService as ExtendedContactService).getContactAddresses(contactId),
+        { operation: 'get contact addresses' }
+      );
+    }, { context: 'Contact Handler', operation: 'Get Contact Addresses' }));
+    registeredEvents.push('contact:get-addresses');
 
     logger.info('Contact handlers registered successfully');
     return registeredEvents;

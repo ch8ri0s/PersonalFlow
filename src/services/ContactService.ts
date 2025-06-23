@@ -4,6 +4,15 @@ import path from 'path';
 import crypto from 'crypto';
 import { app } from 'electron';
 import { logger } from '../utils/logger';
+import { 
+  validateEmail, 
+  validateAndFormatPhone, 
+  validateURL, 
+  validateTextField,
+  validateContact,
+  formatToPascalCase,
+  type ValidationResult 
+} from '../utils/validation';
 import { Contact } from '../types/database';
 import type { ServiceResult, ContactFilter, ContactService as ContactServiceType } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
@@ -114,30 +123,179 @@ export default class ContactService implements ContactServiceType {
   }
 
   /**
-   * Validate contact data before creation or update
+   * Comprehensive contact data validation with security checks and formatting
    */
-  #validateContactData(data: any): { isValid: boolean; error?: string } {
-    // Check required fields
-    if (!data.first_name || data.first_name.trim() === '') {
-      return { isValid: false, error: 'First name is required' };
+  #validateContactData(data: any): { isValid: boolean; error?: string; sanitizedData?: any } {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const sanitizedData: any = {};
+    
+    if (!data || typeof data !== 'object') {
+      return {
+        isValid: false,
+        error: 'Contact data must be an object'
+      };
+    }
+
+    // Validate required fields with comprehensive validation
+    const firstNameResult = validateTextField(data.first_name, 'First name', {
+      required: true,
+      minLength: 1,
+      maxLength: 100,
+      pattern: /^[a-zA-Z\s\-\u00C0-\u024F\u1E00-\u1EFF]+$/,
+      sanitize: true
+    });
+    
+    if (!firstNameResult.isValid) {
+      errors.push(...firstNameResult.errors);
+    } else {
+      sanitizedData.first_name = formatToPascalCase(firstNameResult.sanitizedValue || '');
+    }
+
+    const lastNameResult = validateTextField(data.last_name, 'Last name', {
+      required: true,
+      minLength: 1,
+      maxLength: 100,
+      pattern: /^[a-zA-Z\s\-\u00C0-\u024F\u1E00-\u1EFF]+$/,
+      sanitize: true
+    });
+    
+    if (!lastNameResult.isValid) {
+      errors.push(...lastNameResult.errors);
+    } else {
+      sanitizedData.last_name = formatToPascalCase(lastNameResult.sanitizedValue || '');
+    }
+
+    // Validate optional email field
+    if (data.email && typeof data.email === 'string' && data.email.trim().length > 0) {
+      const emailResult = validateEmail(data.email);
+      if (!emailResult.isValid) {
+        errors.push(...emailResult.errors);
+      } else {
+        sanitizedData.email = emailResult.sanitizedValue; // Already lowercase from validation
+      }
+      warnings.push(...emailResult.warnings);
+    } else {
+      sanitizedData.email = null;
+    }
+
+    // Validate optional phone field with international formatting
+    if (data.phone && typeof data.phone === 'string' && data.phone.trim().length > 0) {
+      const phoneResult = validateAndFormatPhone(data.phone);
+      if (!phoneResult.isValid) {
+        errors.push(...phoneResult.errors);
+      } else {
+        sanitizedData.phone = phoneResult.sanitizedValue;
+      }
+      warnings.push(...phoneResult.warnings);
+    } else {
+      sanitizedData.phone = null;
+    }
+
+    // Validate optional company field with Pascal Case formatting
+    if (data.company && typeof data.company === 'string' && data.company.trim().length > 0) {
+      const companyResult = validateTextField(data.company, 'Company', {
+        required: false,
+        maxLength: 200,
+        sanitize: true
+      });
+      if (!companyResult.isValid) {
+        errors.push(...companyResult.errors);
+      } else {
+        sanitizedData.company = formatToPascalCase(companyResult.sanitizedValue || '');
+      }
+    } else {
+      sanitizedData.company = null;
+    }
+
+    // Validate optional job title field with Pascal Case formatting
+    if (data.job_title && typeof data.job_title === 'string' && data.job_title.trim().length > 0) {
+      const jobTitleResult = validateTextField(data.job_title, 'Job title', {
+        required: false,
+        maxLength: 150,
+        sanitize: true
+      });
+      if (!jobTitleResult.isValid) {
+        errors.push(...jobTitleResult.errors);
+      } else {
+        sanitizedData.job_title = formatToPascalCase(jobTitleResult.sanitizedValue || '');
+      }
+    } else {
+      sanitizedData.job_title = null;
+    }
+
+    // Validate optional notes field
+    if (data.notes && typeof data.notes === 'string' && data.notes.trim().length > 0) {
+      const notesResult = validateTextField(data.notes, 'Notes', {
+        required: false,
+        maxLength: 10000,
+        sanitize: true,
+        allowHtml: false
+      });
+      if (!notesResult.isValid) {
+        errors.push(...notesResult.errors);
+      } else {
+        sanitizedData.notes = notesResult.sanitizedValue;
+      }
+    } else {
+      sanitizedData.notes = null;
+    }
+
+    // Validate LinkedIn URL
+    if (data.linkedin && typeof data.linkedin === 'string' && data.linkedin.trim().length > 0) {
+      const linkedinResult = validateURL(data.linkedin, 'LinkedIn URL');
+      if (!linkedinResult.isValid) {
+        errors.push(...linkedinResult.errors);
+      } else {
+        sanitizedData.linkedin = linkedinResult.sanitizedValue;
+      }
+    } else {
+      sanitizedData.linkedin = null;
+    }
+
+    // Validate Twitter URL
+    if (data.twitter && typeof data.twitter === 'string' && data.twitter.trim().length > 0) {
+      const twitterResult = validateURL(data.twitter, 'Twitter URL');
+      if (!twitterResult.isValid) {
+        errors.push(...twitterResult.errors);
+      } else {
+        sanitizedData.twitter = twitterResult.sanitizedValue;
+      }
+    } else {
+      sanitizedData.twitter = null;
+    }
+
+    // Validate Website URL
+    if (data.website && typeof data.website === 'string' && data.website.trim().length > 0) {
+      const websiteResult = validateURL(data.website, 'Website URL');
+      if (!websiteResult.isValid) {
+        errors.push(...websiteResult.errors);
+      } else {
+        sanitizedData.website = websiteResult.sanitizedValue;
+      }
+    } else {
+      sanitizedData.website = null;
+    }
+
+    // Log warnings if any
+    if (warnings.length > 0) {
+      logger.warn('Contact validation warnings:', { warnings });
+    }
+
+    // Return validation result
+    if (errors.length > 0) {
+      return { 
+        isValid: false, 
+        error: errors.join('; ') 
+      };
     }
     
-    if (!data.last_name || data.last_name.trim() === '') {
-      return { isValid: false, error: 'Last name is required' };
-    }
-    
-    if (!data.email || data.email.trim() === '') {
-      return { isValid: false, error: 'Email is required' };
-    }
-    
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(data.email.trim())) {
-      return { isValid: false, error: 'Invalid email format' };
-    }
-    
-    return { isValid: true };
+    return { 
+      isValid: true, 
+      sanitizedData 
+    };
   }
+  
 
   /**
    * Check if email already exists for a different contact
@@ -172,27 +330,31 @@ export default class ContactService implements ContactServiceType {
         };
       }
 
-      // Check for duplicate email
-      const emailExists = await this.#checkEmailExists(data.email!);
-      if (emailExists) {
-        return {
-          success: false,
-          error: 'Email already exists',
-          code: 409
-        };
+      // Check for duplicate email using sanitized data
+      const sanitizedEmail = validation.sanitizedData?.email;
+      if (sanitizedEmail) {
+        const emailExists = await this.#checkEmailExists(sanitizedEmail);
+        if (emailExists) {
+          return {
+            success: false,
+            error: 'Email already exists',
+            code: 409
+          };
+        }
       }
 
       const id = data.id || uuidv4();
       const now = new Date().toISOString();
 
+      // Use sanitized data for contact creation
       const contactData = {
         id,
-        first_name: data.first_name || '',
-        last_name: data.last_name || '',
+        first_name: validation.sanitizedData?.first_name || '',
+        last_name: validation.sanitizedData?.last_name || '',
         created_at: now,
         updated_at: now,
         tags: [],
-        ...data
+        ...validation.sanitizedData
       };
       
       // Get actual columns from the contacts table to avoid SQL errors
@@ -411,30 +573,34 @@ export default class ContactService implements ContactServiceType {
         };
       }
 
-      // If email is being updated, validate it
-      if (data.email) {
-        const emailValidation = this.#validateContactData({ 
-          first_name: 'temp', // These are just for validation
-          last_name: 'temp', 
-          email: data.email 
-        });
-        if (!emailValidation.isValid) {
+      // Validate update data using comprehensive validation
+      if (Object.keys(data).length > 0) {
+        // Merge with existing contact data for complete validation
+        const mergedData = { ...contact, ...data };
+        const validation = this.#validateContactData(mergedData);
+        
+        if (!validation.isValid) {
           return {
             success: false,
-            error: emailValidation.error!,
+            error: validation.error!,
             code: 400
           };
         }
 
-        // Check for duplicate email (excluding current contact)
-        const emailExists = await this.#checkEmailExists(data.email, id);
-        if (emailExists) {
-          return {
-            success: false,
-            error: 'Email already exists',
-            code: 409
-          };
+        // If email is being updated, check for duplicates using sanitized email
+        if (data.email && validation.sanitizedData?.email) {
+          const emailExists = await this.#checkEmailExists(validation.sanitizedData.email, id);
+          if (emailExists) {
+            return {
+              success: false,
+              error: 'Email already exists',
+              code: 409
+            };
+          }
         }
+
+        // Use sanitized data for update
+        data = validation.sanitizedData;
       }
 
       // Ensure initialization with proper error handling
@@ -777,25 +943,37 @@ export default class ContactService implements ContactServiceType {
    * Map a database row to a Contact object
    */
   async #mapRowToContact(row: any): Promise<Contact> {
-    return {
+    const contact: Contact = {
       id: row.id,
-      user_id: row.user_id || 'default-user', // Provide default if missing
-      org_id: row.org_id || undefined,
       first_name: row.first_name,
       last_name: row.last_name,
-      email: row.email,
-      phone: row.phone,
-      company: row.company,
+      organization: row.company, // Map company to organization for consistency
+      company: row.company,      // Also include company field for direct access
       job_title: row.job_title,
-      notes: row.notes ? [row.notes] : [], // Convert single note to array if needed
       linkedin: row.linkedin,
       twitter: row.twitter,
       website: row.website,
-      last_contacted: row.last_contacted,
+      avatar_url: row.avatar_url,
+      notes: row.notes || '',
       created_at: row.created_at,
       updated_at: row.updated_at,
-      tags: await this.getContactTags(row.id) // Get tags for the contact
+      // Add email, phone, and other fields that might exist
+      email: row.email,
+      phone: row.phone,
+      tags: await this.getContactTags(row.id), // Get tags for the contact
+      addresses: [] // Initialize addresses array
     };
+
+    // Fetch additional contact data (addresses, emails, phones)
+    try {
+      const addressesResult = await this.getContactAddresses(row.id);
+      contact.addresses = addressesResult.success ? addressesResult.data : [];
+    } catch (error) {
+      logger.warn('Failed to fetch addresses for contact:', { contactId: row.id, error });
+      contact.addresses = [];
+    }
+
+    return contact;
   }
 
   /**
@@ -978,7 +1156,7 @@ export default class ContactService implements ContactServiceType {
       contact.linkedin,
       contact.twitter,
       contact.website,
-      contact.notes?.join('\n'),
+      contact.notes,
       contact.created_at,
       contact.updated_at
     ]);
@@ -1010,5 +1188,206 @@ export default class ContactService implements ContactServiceType {
     }).join('\r\n');
 
     await fs.writeFile(filePath, vCards);
+  }
+
+  // ===== ADDRESS MANAGEMENT METHODS =====
+  
+  /**
+   * Add a new address to a contact
+   */
+  async addContactAddress(contactId: string, addressData: {
+    street?: string;
+    city?: string;
+    state?: string;
+    postal_code?: string;
+    country?: string;
+    type: 'work' | 'home' | 'mailing' | 'other';
+    is_primary?: boolean;
+  }): Promise<ServiceResult<{ id: string }>> {
+    try {
+      await this.ensureInitialized();
+
+      // Check if contact exists
+      const contact = await this.getById(contactId);
+      if (!contact) {
+        return {
+          success: false,
+          error: 'Contact not found',
+          code: 404
+        };
+      }
+
+      // If this is set as primary, unset any existing primary addresses
+      if (addressData.is_primary) {
+        await this.#db.dbRun(
+          'UPDATE contact_addresses SET is_primary = 0 WHERE contact_id = ?',
+          [contactId]
+        );
+      }
+
+      const addressId = uuidv4();
+      const now = new Date().toISOString();
+
+      await this.#db.dbRun(
+        `INSERT INTO contact_addresses 
+         (id, contact_id, street, city, state, postal_code, country, type, is_primary, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          addressId,
+          contactId,
+          addressData.street || null,
+          addressData.city || null,
+          addressData.state || null,
+          addressData.postal_code || null,
+          addressData.country || null,
+          addressData.type,
+          addressData.is_primary ? 1 : 0,
+          now
+        ]
+      );
+
+      logger.info('Added address to contact:', { contactId, addressId, type: addressData.type });
+
+      return {
+        success: true,
+        data: { id: addressId }
+      };
+    } catch (error: any) {
+      logger.error('Error adding contact address:', { error: error.message, contactId });
+      return {
+        success: false,
+        error: 'Failed to add address',
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Update a contact address
+   */
+  async updateContactAddress(addressId: string, updates: {
+    street?: string;
+    city?: string;
+    state?: string;
+    postal_code?: string;
+    country?: string;
+    type?: 'work' | 'home' | 'mailing' | 'other';
+    is_primary?: boolean;
+  }): Promise<ServiceResult<void>> {
+    try {
+      await this.ensureInitialized();
+
+      // Check if address exists
+      const existingAddress = await this.#db.dbGet(
+        'SELECT * FROM contact_addresses WHERE id = ?',
+        [addressId]
+      );
+
+      if (!existingAddress) {
+        return {
+          success: false,
+          error: 'Address not found',
+          code: 404
+        };
+      }
+
+      // If setting as primary, unset other primary addresses for this contact
+      if (updates.is_primary) {
+        await this.#db.dbRun(
+          'UPDATE contact_addresses SET is_primary = 0 WHERE contact_id = ? AND id != ?',
+          [existingAddress.contact_id, addressId]
+        );
+      }
+
+      // Build update query dynamically
+      const updateFields: string[] = [];
+      const updateValues: any[] = [];
+
+      for (const [key, value] of Object.entries(updates)) {
+        if (value !== undefined) {
+          updateFields.push(`${key} = ?`);
+          updateValues.push(key === 'is_primary' ? (value ? 1 : 0) : value);
+        }
+      }
+
+      if (updateFields.length > 0) {
+        updateValues.push(addressId);
+        
+        await this.#db.dbRun(
+          `UPDATE contact_addresses SET ${updateFields.join(', ')} WHERE id = ?`,
+          updateValues
+        );
+      }
+
+      logger.info('Updated contact address:', { addressId, updates });
+
+      return { success: true };
+    } catch (error: any) {
+      logger.error('Error updating contact address:', { error: error.message, addressId });
+      return {
+        success: false,
+        error: 'Failed to update address',
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Remove a contact address
+   */
+  async removeContactAddress(addressId: string): Promise<ServiceResult<void>> {
+    try {
+      await this.ensureInitialized();
+
+      const result = await this.#db.dbRun(
+        'DELETE FROM contact_addresses WHERE id = ?',
+        [addressId]
+      );
+
+      if (result.changes === 0) {
+        return {
+          success: false,
+          error: 'Address not found',
+          code: 404
+        };
+      }
+
+      logger.info('Removed contact address:', { addressId });
+
+      return { success: true };
+    } catch (error: any) {
+      logger.error('Error removing contact address:', { error: error.message, addressId });
+      return {
+        success: false,
+        error: 'Failed to remove address',
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Get all addresses for a contact
+   */
+  async getContactAddresses(contactId: string): Promise<ServiceResult<any[]>> {
+    try {
+      await this.ensureInitialized();
+
+      const addresses = await this.#db.dbAll(
+        'SELECT * FROM contact_addresses WHERE contact_id = ? ORDER BY is_primary DESC, created_at ASC',
+        [contactId]
+      );
+
+      return {
+        success: true,
+        data: addresses
+      };
+    } catch (error: any) {
+      logger.error('Error getting contact addresses:', { error: error.message, contactId });
+      return {
+        success: false,
+        error: 'Failed to get addresses',
+        code: 500
+      };
+    }
   }
 }

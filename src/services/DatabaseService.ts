@@ -1202,12 +1202,56 @@ export default class DatabaseService implements DatabaseServiceInterface {
   private async _ensureCriticalColumns(): Promise<void> {
     if (!this.db) return;
     try {
-      const cols = this.db.prepare('PRAGMA table_info(companies)').all();
-      const hasSector = cols.some((c: any) => c.name === 'sector');
+      // Check companies table for sector column
+      const companyCols = this.db.prepare('PRAGMA table_info(companies)').all();
+      const hasSector = companyCols.some((c: any) => c.name === 'sector');
       if (!hasSector) {
         logger.warn('Missing "sector" column on companies table – adding it on the fly');
         this.db.exec('ALTER TABLE companies ADD COLUMN sector TEXT;');
         this.db.exec('CREATE INDEX IF NOT EXISTS idx_companies_sector ON companies(sector);');
+      }
+
+      // Check contacts table for critical columns
+      const contactCols = this.db.prepare('PRAGMA table_info(contacts)').all();
+      const existingContactColumns = new Set(contactCols.map((c: any) => c.name));
+      
+      const criticalContactColumns = [
+        { name: 'email', type: 'TEXT' },
+        { name: 'phone', type: 'TEXT' },
+        { name: 'company', type: 'TEXT' },
+        { name: 'last_contacted', type: 'DATETIME' }
+      ];
+
+      for (const column of criticalContactColumns) {
+        if (!existingContactColumns.has(column.name)) {
+          logger.warn(`Missing "${column.name}" column on contacts table – adding it on the fly`);
+          this.db.exec(`ALTER TABLE contacts ADD COLUMN ${column.name} ${column.type};`);
+        }
+      }
+
+      // Check for contact_addresses table
+      const tables = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='contact_addresses'").all();
+      if (tables.length === 0) {
+        logger.warn('Missing contact_addresses table – creating it on the fly');
+        this.db.exec(`
+          CREATE TABLE contact_addresses (
+            id TEXT PRIMARY KEY,
+            contact_id TEXT NOT NULL,
+            street TEXT,
+            city TEXT,
+            state TEXT,
+            postal_code TEXT,
+            country TEXT,
+            type TEXT NOT NULL DEFAULT 'work',
+            is_primary BOOLEAN DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
+            CHECK (type IN ('work', 'home', 'mailing', 'other'))
+          );
+          CREATE INDEX IF NOT EXISTS idx_contact_addresses_contact ON contact_addresses(contact_id);
+          CREATE INDEX IF NOT EXISTS idx_contact_addresses_type ON contact_addresses(type);
+          CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_primary_address ON contact_addresses(contact_id) WHERE is_primary = 1;
+        `);
       }
     } catch (err: any) {
       logger.error('Failed ensuring critical columns', { error: err.message });

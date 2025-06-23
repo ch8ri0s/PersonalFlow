@@ -27,6 +27,7 @@ export interface Contact {
   first_name: string;
   last_name: string;
   organization?: string | null;
+  company?: string | null;      // Direct company field
   job_title?: string | null;
   linkedin?: string | null;
   twitter?: string | null;
@@ -35,12 +36,16 @@ export interface Contact {
   notes?: string | null;
   created_at: string;
   updated_at: string;
+  // Single email and phone fields (direct database columns)
+  email?: string | null;
+  phone?: string | null;
   // Multi-contact data (populated via relations)
   emails?: ContactEmail[];
   phones?: ContactPhone[];
   meeting_ids?: ContactMeetingId[];
   companies?: ContactCompany[];
   tags?: string[];
+  addresses?: ContactAddress[];
   [key: string]: any; // Allow for additional fields
 }
 
@@ -59,6 +64,19 @@ export interface ContactPhone {
   phone: string;
   type: 'work' | 'mobile' | 'home' | 'other';
   is_whatsapp: boolean;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface ContactAddress {
+  id: string;
+  contact_id: string;
+  street?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
+  type: 'work' | 'home' | 'mailing' | 'other';
   is_primary: boolean;
   created_at: string;
 }

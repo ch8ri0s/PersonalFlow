@@ -7,7 +7,7 @@ export default defineConfig({
     build: {
       outDir: 'dist-electron/main',
       rollupOptions: {
-        external: ['better-sqlite3', 'onnxruntime-node', '@xenova/transformers', 'googleapis', 'google-auth-library', 'gcp-metadata']
+        external: ['better-sqlite3', 'onnxruntime-node', '@xenova/transformers', 'googleapis', 'google-auth-library', 'gcp-metadata', 'dompurify']
       }
     },
     resolve: {
@@ -21,7 +21,7 @@ export default defineConfig({
       outDir: 'dist-electron/preload',
       rollupOptions: {
         input: {
-          preload: resolve(__dirname, 'src/main/preload.ts')
+          preload: resolve(__dirname, 'src/preload.ts')
         },
         output: {
           format: 'cjs',

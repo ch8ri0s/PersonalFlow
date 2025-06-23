@@ -140,25 +140,33 @@ const AppLayout: React.FC<{
     setSubmittingContact(true);
     try {
       const api = window.api as any;
-      if (!api || typeof api.createContact !== 'function') {
-        throw new Error('Contact API not available - application may still be initializing');
+      
+      // Add debugging to see what API methods are available
+      console.log('Available window.api methods:', api ? Object.keys(api) : 'window.api is null/undefined');
+      console.log('createContact available:', !!(api && typeof api.createContact === 'function'));
+      
+      if (!api) {
+        throw new Error('Window API not available - electron context not ready');
+      }
+      
+      if (typeof api.createContact !== 'function') {
+        console.error('createContact method not found on API. Available methods:', Object.keys(api));
+        throw new Error('createContact API method not available');
       }
       
       const newContact = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.emails[0] || null,
-        emails: form.emails,
-        description: form.description || null,
+        notes: form.description || null,
         company: form.company || null,
         phone: form.phones[0] || null,
-        phones: form.phones,
         linkedin: form.linkedin_link || null,
-        created_at: Date.now(),
-        updated_at: Date.now(),
       };
       
+      console.log('Creating contact with data:', newContact);
       const result = await api.createContact(newContact);
+      console.log('Contact creation result:', result);
       
       if (!result || result.error || !result.success) {
         throw new Error(result?.error?.message || result?.message || 'Failed to create contact');

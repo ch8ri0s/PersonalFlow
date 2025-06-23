@@ -102,7 +102,8 @@ const developmentDirectives = {
     "'sha256-HJpGyDMV/J9okNmZJpoZYLgwBMEO+sGO03d6+ZOwd6o='", // ContactDetailPage.css
     "'sha256-JYEykw6BDED45DzGjaY9SUJSL2eUbTOv9Dc5dt4WHAU='", // tailwind.css
     "'sha256-y3LbHvrQthrPmfROJZiA9aFIhkoo4KhV+8v1HEGwXqY='", // MainContentAdjuster.css
-    "'sha256-MQdKobwcSXm5bDehDV1D1GLK9Wd/CXn3Hds2SWoUpMY='" // index.css
+    "'sha256-MQdKobwcSXm5bDehDV1D1GLK9Wd/CXn3Hds2SWoUpMY='", // index.css
+    "'sha256-nzTgYzXYDNe6BAHiiI7NNlfK8n/auuOAhh2t92YvuXo='" // Modal/UI library inline styles
   ],
   'font-src': [
     "'self'",
@@ -148,15 +149,44 @@ const developmentDirectives = {
   'upgrade-insecure-requests': []
 };
 
-// Production CSP directives (strict security)
+// Production CSP directives (STRICT - no unsafe directives allowed)
 const productionDirectives = {
   'default-src': ["'self'"],
-  'script-src': ["'self'", () => `'nonce-${currentNonce}'`],
-  'script-src-elem': ["'self'", () => `'nonce-${currentNonce}'`],
-  'style-src': ["'self'", () => `'nonce-${currentNonce}'`, 'https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com', 'https://rsms.me'],
-  'style-src-elem': ["'self'", 'https://fonts.googleapis.com', 'https://cdnjs.cloudflare.com', 'https://rsms.me'],
-  'font-src': ["'self'", 'https://fonts.gstatic.com', 'https://cdnjs.cloudflare.com', 'https://rsms.me'],
-  'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com', 'https://*.linkedin.com'],
+  'script-src': [
+    "'self'",
+    // Use nonce for controlled inline scripts only
+    () => `'nonce-${currentNonce}'`
+    // NO unsafe-eval in production - completely removed for security
+  ],
+  'script-src-elem': [
+    "'self'", 
+    () => `'nonce-${currentNonce}'`
+  ],
+  'style-src': [
+    "'self'",
+    () => `'nonce-${currentNonce}'`,
+    'https://fonts.googleapis.com',
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me'
+  ],
+  'style-src-elem': [
+    "'self'",
+    'https://fonts.googleapis.com',
+    'https://cdnjs.cloudflare.com', 
+    'https://rsms.me'
+  ],
+  'font-src': [
+    "'self'",
+    'https://fonts.gstatic.com',
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me'
+  ],
+  'img-src': [
+    "'self'",
+    'data:',
+    'https://*.googleusercontent.com',
+    'https://*.linkedin.com'
+  ],
   'connect-src': [
     "'self'",
     'https://api.posthog.com',
@@ -177,7 +207,7 @@ const productionDirectives = {
   'base-uri': ["'self'"],
   'form-action': ["'self'"],
   'frame-ancestors': ["'none'"],
-  'upgrade-insecure-requests': []
+  'upgrade-insecure-requests': true
 };
 
 // Export the appropriate directives based on environment
@@ -189,21 +219,23 @@ export const cspDirectives = isDevelopment ? developmentDirectives : productionD
 export function generateCSP(): string {
   const csp = Object.entries(cspDirectives)
     .map(([key, values]) => {
-      // Skip empty directives
-      if (values.length === 0) {
-        return key;
+      // Handle boolean directives (like upgrade-insecure-requests)
+      if (typeof values === 'boolean') {
+        return values ? key : null;
       }
       
-      // Process values that might be functions (for nonce generation)
-      const processedValues = values.map(value => {
-        if (typeof value === 'function') {
-          return value();
-        }
-        return value;
-      });
+      // Handle array directives
+      if (!Array.isArray(values) || values.length === 0) {
+        return null;
+      }
       
-      return `${key} ${processedValues.join(' ')}`;
+      const resolvedValues = values.map(value => 
+        typeof value === 'function' ? value() : value
+      ).join(' ');
+      
+      return `${key} ${resolvedValues}`;
     })
+    .filter(Boolean)
     .join('; ');
 
   // Log the CSP being applied for debugging

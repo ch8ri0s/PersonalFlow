@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [macos-latest, windows-latest]
         node-version: [18.x]
     
     steps:
@@ -32,11 +32,17 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          # Clear npm cache to avoid corruption issues
+          npm cache clean --force || true
+          # Install with verbose logging for debugging
+          npm ci --verbose
         env:
-          # Speed up installs
+          # Speed up installs  
           npm_config_audit: false
           npm_config_fund: false
+          # Prevent Python/build issues on Linux
+          npm_config_python: python3
 
       - name: Rebuild native modules for current Node.js
         run: npm run rebuild-node
@@ -83,7 +89,7 @@ jobs:
           echo "Note: Some checks are set to continue-on-error during development phase" >> $GITHUB_STEP_SUMMARY
 
       - name: Upload coverage reports to Codecov
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '18.x'
+        if: matrix.os == 'macos-latest' && matrix.node-version == '18.x'
         uses: codecov/codecov-action@v3
         with:
           files: ./coverage/lcov.info
@@ -104,7 +110,7 @@ jobs:
   # Security and quality checks
   security:
     name: Security & Quality
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 15
 
     steps:
@@ -118,10 +124,13 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm cache clean --force || true
+          npm ci --verbose
         env:
           npm_config_audit: false
           npm_config_fund: false
+          npm_config_python: python3
 
       - name: Run npm audit
         run: npm audit --audit-level moderate
@@ -136,7 +145,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [macos-latest, windows-latest]
     
     steps:
       - name: Checkout code
@@ -149,10 +158,13 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: |
+          npm cache clean --force || true
+          npm ci --verbose
         env:
           npm_config_audit: false
           npm_config_fund: false
+          npm_config_python: python3
 
       - name: Rebuild native modules for Electron
         run: npm run rebuild-electron
@@ -173,7 +185,7 @@ jobs:
           test -d dist-electron/renderer
 
       - name: Archive build artifacts
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'macos-latest'
         uses: actions/upload-artifact@v3
         with:
           name: build-artifacts
@@ -185,7 +197,7 @@ jobs:
   # Deployment readiness check
   deployment-check:
     name: Deployment Readiness
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     needs: [test, security, build]
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 10
@@ -209,7 +221,7 @@ jobs:
   # Notification on success/failure
   notify:
     name: Notify Results
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     needs: [test, security, build]
     if: always() && github.event_name == 'push'
     

@@ -534,6 +534,15 @@ export default class UserService {
     }
   }
 
+  /**
+   * Get all users (simplified implementation)
+   * @returns Array of users
+   */
+  async getAll(): Promise<User[]> {
+    const currentUser = await this.getCurrentUser();
+    return [currentUser];
+  }
+
   private ensureInitialized(): void {
     if (!this.initialized) {
       throw new Error('User service not initialized');

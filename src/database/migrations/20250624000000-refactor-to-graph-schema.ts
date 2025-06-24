@@ -481,7 +481,7 @@ export const up = async (db: DatabaseService): Promise<void> => {
   } catch (error) {
     // Rollback on error
     await db.rollbackTransaction();
-    logger.error('Graph-first schema refactor failed:', error);
+    logger.error('Graph-first schema refactor failed:', error as Error);
     throw error;
   }
 };
@@ -568,7 +568,7 @@ export const down = async (db: DatabaseService): Promise<void> => {
 
   } catch (error) {
     await db.rollbackTransaction();
-    logger.error('Rollback failed:', error);
+    logger.error('Rollback failed:', error as Error);
     throw error;
   }
 };

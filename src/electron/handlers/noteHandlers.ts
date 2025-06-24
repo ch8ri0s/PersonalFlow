@@ -81,13 +81,9 @@ export function registerNoteHandlers(
 
   const registeredEvents: string[] = [];
 
-  // Check if note service is available
-  if (!services.noteService) {
-    logger.warn('Note service not available, skipping note handlers');
-    return registeredEvents;
-  }
-
-  const noteService = services.noteService as ExtendedNoteService;
+  // Note service is not implemented yet - return early
+  logger.warn('Note service not implemented, skipping note handlers');
+  return registeredEvents;
 
   try {
     // Configuration for note entity

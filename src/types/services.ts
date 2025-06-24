@@ -76,7 +76,8 @@ export interface UserService extends BaseService {
   getOnboardingStatus(): Promise<{ completed: boolean; step: number }>;
   updateOnboardingStatus(step: number, completed: boolean): Promise<User>;
   updateProfile(profileData: Partial<User>): Promise<User>;
-  setProfilePicture(imagePath: string): Promise<User>;
+  setProfilePicture(imagePath: string): Promise<{ path: string }>;
+  getAll(): Promise<User[]>;
 }
 
 export interface ContactFilter {
@@ -123,7 +124,7 @@ export interface ContactService extends BaseService {
 
 // Organization service types
 export interface OrganizationService extends BaseService {
-  getAll(): Promise<Organization[]>;
+  getAll(filters?: any): Promise<Organization[]>;
   getById(id: string): Promise<Organization | null>;
   getByUser(userId: string): Promise<Organization[]>;
   create(orgData: Partial<Organization>): Promise<ServiceResult<Organization>>;
@@ -132,7 +133,7 @@ export interface OrganizationService extends BaseService {
     orgData: Partial<Organization>
   ): Promise<ServiceResult<Organization>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
-  search(query: string): Promise<Organization[]>;
+  search(query: string, filters?: any): Promise<Organization[]>;
 }
 
 // Settings service types
@@ -175,10 +176,10 @@ export interface TransformersService {
   clearCache(): Promise<boolean>;
   ensureModelLoaded(): Promise<void>;
   cacheDir: string;
-  useLocalModels: boolean;
   model: any;
   initializeModule(): Promise<void>;
   loadModel(modelId: string): Promise<void>;
+  pipeline(task: string, ...args: any[]): Promise<any>;
 }
 
 // LinkedIn service types
@@ -223,8 +224,8 @@ export interface LinkedInCredentialsService extends BaseService {
 // Payment service types
 export interface PaymentService extends BaseService {
   getSubscriptionStatus(): Promise<Record<string, any>>;
-  createSubscription(planId: string): Promise<Record<string, any>>;
-  cancelSubscription(): Promise<boolean>;
+  createSubscription(customerId: string, priceId: string): Promise<any>;
+  cancelSubscription(subscriptionId: string): Promise<any>;
 }
 
 // Reporting service types

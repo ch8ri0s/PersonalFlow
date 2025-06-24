@@ -205,7 +205,7 @@ export class SchemaValidator {
         return;
       }
 
-      if (versionRow.value !== SCHEMA_VERSION) {
+      if (parseInt(versionRow.value) !== SCHEMA_VERSION) {
         throw new DatabaseError('Schema version mismatch', {
           currentVersion: versionRow.value,
           requiredVersion: SCHEMA_VERSION,

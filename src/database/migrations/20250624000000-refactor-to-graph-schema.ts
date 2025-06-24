@@ -328,11 +328,11 @@ export const up = async (db: DatabaseService): Promise<void> => {
         relationship.contact_id,
         relationship.company_id,
         JSON.stringify({
-          role: relationship.role,
-          start_date: relationship.start_date,
-          end_date: relationship.end_date,
-          is_primary: relationship.is_primary,
-          detection_method: relationship.detection_method,
+          role: (relationship as any).role,
+          start_date: (relationship as any).start_date,
+          end_date: (relationship as any).end_date,
+          is_primary: (relationship as any).is_primary,
+          detection_method: (relationship as any).detection_method,
           original_table: 'people_companies'
         }),
         relationship.confidence_score || 1.0,
@@ -473,9 +473,9 @@ export const up = async (db: DatabaseService): Promise<void> => {
     const contactMethodCount = await db.dbGet(`SELECT COUNT(*) as count FROM contact_methods`);
 
     logger.info('Migration statistics:', {
-      entities_created: entityCount.count,
-      relations_created: relationCount.count,
-      contact_methods_created: contactMethodCount.count
+      entities_created: (entityCount as any).count,
+      relations_created: (relationCount as any).count,
+      contact_methods_created: (contactMethodCount as any).count
     });
 
   } catch (error) {

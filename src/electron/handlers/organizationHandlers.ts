@@ -10,7 +10,7 @@ import { HandlerFactory, EntityConfig } from './HandlerFactory';
 import { OrganizationService, ServiceResult } from '../../types/services';
 
 interface ExtendedOrganizationService extends OrganizationService {
-  search?: (query: string, filters?: any) => Promise<Organization[]>;
+  search(query: string, filters?: any): Promise<Organization[]>;
 }
 
 /**

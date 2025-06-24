@@ -84,13 +84,9 @@ export function registerReminderHandlers(
 ): string[] {
   const registeredEvents: string[] = [];
 
-  // Check if reminder service is available
-  if (!services.reminderService) {
-    logger.warn('Reminder service not available, skipping reminder handlers');
-    return registeredEvents;
-  }
-
-  const reminderService = services.reminderService as ExtendedReminderService;
+  // Reminder service is not implemented yet - return early
+  logger.warn('Reminder service not implemented, skipping reminder handlers');
+  return registeredEvents;
 
   try {
     // Configuration for reminder entity

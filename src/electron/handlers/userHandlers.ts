@@ -27,12 +27,13 @@ interface OnboardingStatus {
   };
 }
 
-// Extend UserService interface with methods used in handlers
+// Extend UserService interface with methods used in handlers  
 interface ExtendedUserService extends UserService {
   getOnboardingStatus(): Promise<{ completed: boolean; step: number }>;
   updateOnboardingStatus(step: number, completed: boolean): Promise<User>;
   updateProfile(profileData: Partial<User>): Promise<User>;
   setProfilePicture(imagePath: string): Promise<{ path: string }>;
+  getAll(): Promise<User[]>;
 }
 
 /**

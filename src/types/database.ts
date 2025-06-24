@@ -152,13 +152,20 @@ export interface ContactCompany {
 export interface Organization {
   id: string;
   name: string;
+  domain?: string;
   industry?: string;
+  sector?: string;
   size?: string;
   location?: string;
   website?: string;
   linkedin?: string;
   description?: string;
   logo_url?: string;
+  logo?: string;
+  twitter?: string;
+  facebook?: string;
+  user_id?: string;
+  confidence_score?: number;
   created_at: string;
   updated_at: string;
 }

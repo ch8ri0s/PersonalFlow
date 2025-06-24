@@ -5,7 +5,7 @@ export async function up({ context }: { context: Database }) {
   const db = context;
   
   // Check if columns exist before adding them
-  const tableInfo = db.pragma('table_info(contacts)');
+  const tableInfo = db.pragma('table_info(contacts)') as any[];
   const existingColumns = new Set(tableInfo.map((col: any) => col.name));
   
   console.log('Existing columns in contacts table:', Array.from(existingColumns));

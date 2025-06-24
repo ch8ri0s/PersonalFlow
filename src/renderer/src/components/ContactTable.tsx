@@ -40,8 +40,59 @@ import {
   TableContainer,
   FilterTag,
   TableFooter,
-  TableColumn
+  TableColumn,
+  Table
 } from './ui/TableShared';
+
+// Storage key for persisting column calculations (moved to TableShared for consistency)
+const CALCULATIONS_STORAGE_KEY = 'personalflow-contacts-calculations';
+
+/**
+ * Get stored calculation preferences
+ */
+function getStoredCalculations(): { [key: string]: string } {
+  try {
+    const calculationsJson = localStorage.getItem(CALCULATIONS_STORAGE_KEY);
+    if (!calculationsJson) {
+      return {
+        first_name: 'none',
+        last_name: 'none',
+        email: 'none',
+        phone: 'none',
+        company: 'none',
+      };
+    }
+    
+    const calculations = JSON.parse(calculationsJson);
+    return calculations || {
+      first_name: 'none',
+      last_name: 'none',
+      email: 'none',
+      phone: 'none',
+      company: 'none',
+    };
+  } catch (e) {
+    console.error('Error reading calculation preferences', e);
+    return {
+      first_name: 'none',
+      last_name: 'none',
+      email: 'none',
+      phone: 'none',
+      company: 'none',
+    };
+  }
+}
+
+/**
+ * Store calculation preferences
+ */
+function storeCalculations(calculations: { [key: string]: string }): void {
+  try {
+    localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
+  } catch (e) {
+    console.error('Error storing calculation preferences', e);
+  }
+}
 
 interface ContactTableProps {
   contacts: Contact[];
@@ -187,21 +238,13 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [companySearchValue, setCompanySearchValue] = useState('');
   const [showCreateNewTag, setShowCreateNewTag] = useState(false);
   const [newTagName, setNewTagName] = useState('');
-  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>({
-    first_name: 'none',
-    last_name: 'none',
-    email: 'none',
-    phone: 'none',
-    organization: 'none',
-    job_title: 'none',
-    last_contacted: 'none',
-    tags: 'none',
-    notes_count: 'none'
-  });
+  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>(() => 
+    getStoredCalculations()
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [contactsPerPage, setContactsPerPage] = useState(settings?.contactsPerPage || 20);
   
-  // Update local state when settings change
+  // Update local state when settings change (excluding calculations - now handled by localStorage)
   useEffect(() => {
     if (settings) {
       if (settings.contactsPerPage) {
@@ -211,13 +254,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
         setSortField(settings.contactTableSort.field || 'last_name');
         setSortDirection(settings.contactTableSort.direction || 'asc');
       }
-      if (settings.contactTableCalculations) {
-        setColumnCalculations(settings.contactTableCalculations);
-      }
     }
   }, [settings]);
 
-  // Save preferences when they change
+  // Save preferences when they change (excluding calculations - now handled by localStorage)
   useEffect(() => {
     if (settings && onSettingsChange) {
       onSettingsChange({
@@ -226,11 +266,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
           field: sortField,
           direction: sortDirection
         },
-        contactTableCalculations: columnCalculations,
         contactsPerPage
       });
     }
-  }, [sortField, sortDirection, columnCalculations, contactsPerPage, settings, onSettingsChange]);
+  }, [sortField, sortDirection, contactsPerPage, settings, onSettingsChange]);
 
   // Reset to first page when filters change
   useEffect(() => {
@@ -431,38 +470,6 @@ const ContactTable: React.FC<ContactTableProps> = ({
     }
   };
 
-  const getCalculationValue = (columnId: string): string => {
-    const calculation = columnCalculations[columnId];
-    if (!calculation) return '';
-
-    switch (calculation) {
-      case 'countEmpty':
-        return `${sortedContacts.filter(contact => !contact[columnId as keyof Contact]).length} empty`;
-      case 'countFilled':
-        return `${sortedContacts.filter(contact => !!contact[columnId as keyof Contact]).length} filled`;
-      case 'percentEmpty': {
-        const emptyCount = sortedContacts.filter(contact => !contact[columnId as keyof Contact]).length;
-        const emptyPercentage = sortedContacts.length > 0 ? Math.round((emptyCount / sortedContacts.length) * 100) : 0;
-        return `${emptyPercentage}% empty`;
-      }
-      case 'percentFilled': {
-        const filledCount = sortedContacts.filter(contact => !!contact[columnId as keyof Contact]).length;
-        const filledPercentage = sortedContacts.length > 0 ? Math.round((filledCount / sortedContacts.length) * 100) : 0;
-        return `${filledPercentage}% filled`;
-      }
-      case 'none':
-      default:
-        return '';
-    }
-  };
-
-  const handleCalculationChange = (columnId: string, calculationType: string) => {
-    setColumnCalculations(prev => ({
-      ...prev,
-      [columnId]: calculationType
-    }));
-  };
-
   // Get paginated contacts
   const paginatedContacts = useMemo(() => {
     const startIndex = (currentPage - 1) * contactsPerPage;
@@ -474,6 +481,18 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   const handlePageChange = (page: number) => {
     setCurrentPage(Math.min(Math.max(1, page), totalPages));
+  };
+
+  const handleCalculationChange = (columnId: string, calculationType: string) => {
+    const newCalculations = {
+      ...columnCalculations,
+      [columnId]: calculationType
+    };
+    
+    setColumnCalculations(newCalculations);
+    
+    // Persist to localStorage
+    storeCalculations(newCalculations);
   };
 
   // Render loading, error or empty states
@@ -544,7 +563,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
     return (
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
+        <Table>
           <thead className="bg-gray-50 dark:bg-gray-800">
             <tr>
               <th className="w-10 py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700">
@@ -748,7 +767,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
             totalCount={sortedContacts.length}
             showCheckbox={true}
           />
-        </table>
+        </Table>
       </div>
     );
   };

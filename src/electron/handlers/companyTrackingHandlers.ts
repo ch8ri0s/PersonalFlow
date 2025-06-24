@@ -130,21 +130,36 @@ export function registerCompanyTrackingHandlers(ipcMain: IpcMain, services: Serv
           throw new Error('Database service not available');
         }
 
+        // First check which columns exist in the companies table
+        const tableInfo = await services.db.dbAll(`PRAGMA table_info(companies)`);
+        const existingColumns = tableInfo.map((col: any) => col.name);
+        
+        // Build the SELECT clause dynamically based on existing columns
+        const baseColumns = ['c.id', 'c.name', 'c.created_at', 'c.updated_at'];
+        const optionalColumns = [
+          'c.domain',
+          'c.industry', 
+          'c.sector',
+          'c.website',
+          'c.location'
+        ];
+        
+        // Only include columns that actually exist
+        const selectColumns = [
+          ...baseColumns,
+          ...optionalColumns.filter(col => {
+            const columnName = col.split('.')[1]; // Remove 'c.' prefix
+            return existingColumns.includes(columnName);
+          })
+        ];
+
         const companies = await services.db.dbAll(`
           SELECT 
-            c.id,
-            c.name,
-            c.domain,
-            c.industry,
-            c.sector,
-            c.website,
-            c.location,
-            c.created_at,
-            c.updated_at,
+            ${selectColumns.join(', ')},
             COUNT(pc.contact_id) as contact_count
           FROM companies c
           LEFT JOIN people_companies pc ON c.id = pc.company_id
-          GROUP BY c.id, c.name, c.domain, c.industry, c.sector, c.website, c.location, c.created_at, c.updated_at
+          GROUP BY ${selectColumns.join(', ')}
           ORDER BY contact_count DESC, c.name ASC
         `);
         

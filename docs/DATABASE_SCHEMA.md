@@ -2,47 +2,47 @@
 
 ## Overview
 
-PersonalFlow CRM uses a SQLite database with AES-256 encryption for secure local data storage. The schema follows a modern CRM design pattern inspired by Attio, with support for:
+PersonalFlow CRM uses a SQLite database with AES-256 encryption for secure local data storage. The schema has evolved from a traditional relational model to a **hybrid graph-relational architecture** for maximum flexibility and relationship modeling.
 
-- **Multi-contact data** (multiple emails, phones per contact)
-- **Relationship mapping** (people-to-companies, deals, partnerships)
+### Key Features:
+- **Graph-first data model** with entities, observations, and relations
+- **Unified contact methods** (emails, phones, addresses, social media)
+- **Flexible relationship mapping** between any entities
 - **Timeline activities** and notes
-- **Flexible tagging system**
-- **Data validation and integrity constraints**
+- **AI-enhanced data** with confidence scores
+- **Comprehensive security** and data validation
 
 ## Database Configuration
 
 - **Engine**: SQLite 3.x with better-sqlite3
 - **Encryption**: AES-256 with keys stored in system keychain
 - **Location**: `~/Library/Application Support/personalflow/database.db` (macOS)
-- **Schema Version**: 1.0.1 (stored as integer 101)
+- **Schema Version**: Latest (managed through Umzug migrations)
 - **WAL Mode**: Enabled for concurrent read/write performance
+- **Architecture**: Hybrid graph-relational with backward compatibility views
 
 ## Core Entity Models
 
-### 1. Contacts (Primary Entity)
+### 1. Contacts (Streamlined Core Entity)
 
-The central entity representing people in your CRM.
+The central entity representing people, streamlined for the graph-first architecture.
 
 ```sql
 CREATE TABLE contacts (
   id TEXT PRIMARY KEY,                    -- UUID v4
   first_name TEXT NOT NULL,               -- Pascal Case formatted (e.g., "John Paul")
   last_name TEXT NOT NULL,                -- Pascal Case formatted (e.g., "Smith Jones")
-  email TEXT,                            -- Primary email (lowercase, validated)
-  phone TEXT,                            -- Primary phone (E.164 format, e.g., "+15551234567")
-  company TEXT,                          -- Primary company name (Pascal Case)
-  job_title TEXT,                        -- Job title (Pascal Case, e.g., "Senior Software Engineer")
-  linkedin TEXT,                         -- LinkedIn profile URL (validated)
-  twitter TEXT,                          -- Twitter profile URL (validated)
-  website TEXT,                          -- Personal website URL (validated)
-  avatar_url TEXT,                       -- Profile image URL
   notes TEXT,                            -- Free-form notes (XSS sanitized)
   last_contacted DATETIME,               -- ISO 8601 timestamp
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 ```
+
+**Key Changes:**
+- **Streamlined design**: Multi-value fields moved to `contact_methods` table
+- **Graph integration**: Contacts can be linked to graph entities
+- **Backward compatibility**: Views provide access to old structure
 
 **Key Features:**
 - **Input Validation**: Names use pattern `/^[a-zA-Z\s\-\u00C0-\u024F\u1E00-\u1EFF]+$/` (supports international characters)
@@ -52,88 +52,120 @@ CREATE TABLE contacts (
 - **XSS Protection**: All text fields sanitized against script injection
 - **Unicode Support**: Full support for international names and characters
 
-### 2. Multi-Contact Data Tables
+### 2. Contact Methods (Unified Multi-Value Table)
 
-#### Contact Emails
+Unified table for all contact methods (emails, phones, addresses, social media, etc.).
+
 ```sql
-CREATE TABLE contact_emails (
+CREATE TABLE contact_methods (
   id TEXT PRIMARY KEY,
   contact_id TEXT NOT NULL,
-  email TEXT NOT NULL,                   -- Validated and lowercase
-  type TEXT NOT NULL DEFAULT 'work',     -- 'work', 'personal', 'other'
-  is_primary BOOLEAN DEFAULT 0,          -- Only one primary per contact
+  method_type TEXT NOT NULL,              -- 'email', 'phone', 'meeting', 'address', 'social'
+  subtype TEXT,                          -- Type-specific subtype (e.g., 'work', 'personal', 'linkedin')
+  value TEXT NOT NULL,                   -- The actual contact method value
+  is_primary BOOLEAN DEFAULT 0,          -- Primary method per type per contact
+  metadata JSON,                         -- Additional structured data
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
-);
-```
-
-#### Contact Phones
-```sql
-CREATE TABLE contact_phones (
-  id TEXT PRIMARY KEY,
-  contact_id TEXT NOT NULL,
-  phone TEXT NOT NULL,                   -- E.164 format
-  type TEXT NOT NULL DEFAULT 'work',     -- 'work', 'mobile', 'home', 'other'
-  is_whatsapp BOOLEAN DEFAULT 0,         -- WhatsApp support flag
-  is_primary BOOLEAN DEFAULT 0,          -- Only one primary per contact
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
-);
-```
-
-#### Contact Meeting IDs
-```sql
-CREATE TABLE contact_meeting_ids (
-  id TEXT PRIMARY KEY,
-  contact_id TEXT NOT NULL,
-  platform TEXT NOT NULL,               -- 'google_meet', 'zoom', 'teams', 'other'
-  meeting_id TEXT NOT NULL,              -- Platform-specific meeting ID
-  is_primary BOOLEAN DEFAULT 0,          -- Primary meeting platform per contact
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
-  CHECK (platform IN ('google_meet', 'zoom', 'teams', 'other'))
+  CHECK (method_type IN ('email', 'phone', 'meeting', 'address', 'social'))
 );
 ```
 
-### 3. Companies/Organizations
+**Examples:**
+- **Email**: `method_type='email'`, `subtype='work'`, `value='john@company.com'`
+- **Phone**: `method_type='phone'`, `subtype='mobile'`, `value='+15551234567'`, `metadata='{"is_whatsapp": true}'`
+- **Address**: `method_type='address'`, `subtype='work'`, `value='123 Main St, City, State'`, `metadata='{"street": "123 Main St", "city": "City"}'`
+- **Social**: `method_type='social'`, `subtype='linkedin'`, `value='https://linkedin.com/in/john'`
+- **Meeting**: `method_type='meeting'`, `subtype='zoom'`, `value='john.doe.zoom'`
 
+### 3. Graph Entity Model
+
+The core of the graph-first architecture - entities can represent companies, people, projects, events, etc.
+
+#### Entities (Graph Nodes)
 ```sql
-CREATE TABLE companies (
+CREATE TABLE entities (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,                    -- Pascal Case formatted
-  domain TEXT,                           -- Primary domain (e.g., "company.com")
-  industry TEXT,                         -- Industry classification
-  sector TEXT,                           -- Business sector
-  size TEXT,                             -- Company size (e.g., "1-10", "50-100")
-  location TEXT,                         -- Primary location
-  website TEXT,                          -- Company website (validated URL)
-  linkedin TEXT,                         -- LinkedIn company page (validated URL)
-  description TEXT,                      -- Company description (XSS sanitized)
-  logo_url TEXT,                         -- Company logo URL
-  confidence_score REAL,                 -- AI confidence score (0.0-1.0)
+  type TEXT NOT NULL,                    -- Entity type (e.g., 'Company', 'Person', 'Project')
+  name TEXT NOT NULL,                    -- Entity name
+  description TEXT,                      -- Entity description
+  properties JSON,                       -- Flexible properties storage
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 ```
 
-### 4. People-Company Relationships
+**Example Company Entity:**
+```json
+{
+  "id": "company-123",
+  "type": "Company",
+  "name": "TechCorp Inc",
+  "description": "Leading technology company",
+  "properties": {
+    "domain": "techcorp.com",
+    "industry": "Technology",
+    "sector": "Software",
+    "size": "100-500",
+    "location": "San Francisco, CA",
+    "website": "https://techcorp.com",
+    "linkedin": "https://linkedin.com/company/techcorp",
+    "logo_url": "https://techcorp.com/logo.png",
+    "confidence_score": 0.95
+  }
+}
+```
 
-Links contacts to companies with employment history.
+### 4. Graph Relationships
+
+#### Relations (Graph Edges)
+Flexible relationships between any entities in the graph.
 
 ```sql
-CREATE TABLE people_companies (
+CREATE TABLE relations (
   id TEXT PRIMARY KEY,
-  contact_id TEXT NOT NULL,
-  company_id TEXT NOT NULL,
-  role TEXT,                             -- Job role/title at company
-  start_date DATE,                       -- Employment start date
-  end_date DATE,                         -- Employment end date (NULL if current)
-  is_primary BOOLEAN DEFAULT 0,          -- Primary company for contact
-  confidence_score REAL,                 -- AI detection confidence
-  detection_method TEXT DEFAULT 'manual', -- 'manual', 'linkedin', 'email_domain'
+  from_entity_id TEXT NOT NULL,          -- Source entity
+  to_entity_id TEXT NOT NULL,            -- Target entity
+  type TEXT NOT NULL,                    -- Relationship type
+  properties JSON,                       -- Relationship properties
+  confidence REAL DEFAULT 1.0,          -- Confidence score (0.0-1.0)
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
-  FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE
+  FOREIGN KEY (from_entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+  FOREIGN KEY (to_entity_id) REFERENCES entities(id) ON DELETE CASCADE
+);
+```
+
+**Example Employment Relationship:**
+```json
+{
+  "from_entity_id": "contact-123",
+  "to_entity_id": "company-456",
+  "type": "employment",
+  "properties": {
+    "role": "Senior Software Engineer",
+    "start_date": "2022-01-15",
+    "end_date": null,
+    "is_primary": true,
+    "detection_method": "linkedin"
+  },
+  "confidence": 0.92
+}
+```
+
+#### Observations (Entity Attributes)
+Flexible attributes and facts about entities.
+
+```sql
+CREATE TABLE observations (
+  id TEXT PRIMARY KEY,
+  entity_id TEXT NOT NULL,
+  type TEXT NOT NULL,                    -- Observation type
+  content TEXT NOT NULL,                 -- Observation content
+  confidence REAL DEFAULT 1.0,          -- Confidence score
+  source TEXT,                           -- Data source
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
 );
 ```
 
@@ -363,33 +395,40 @@ CREATE TABLE relations (
 
 ## Performance Indexes
 
-Critical indexes for query performance:
+Critical indexes for query performance in the graph-first architecture:
 
 ```sql
 -- Contact indexes
 CREATE INDEX idx_contacts_name ON contacts(first_name, last_name);
+CREATE INDEX idx_contacts_last_contacted ON contacts(last_contacted);
 CREATE INDEX idx_contacts_created_at ON contacts(created_at);
-CREATE INDEX idx_contacts_updated_at ON contacts(updated_at);
 
--- Multi-contact data indexes
-CREATE INDEX idx_contact_emails_contact ON contact_emails(contact_id);
-CREATE INDEX idx_contact_emails_email ON contact_emails(email);
-CREATE UNIQUE INDEX idx_contact_primary_email ON contact_emails(contact_id) WHERE is_primary = 1;
+-- Contact methods indexes (unified table)
+CREATE INDEX idx_contact_methods_contact_id ON contact_methods(contact_id);
+CREATE INDEX idx_contact_methods_method_type ON contact_methods(method_type);
+CREATE INDEX idx_contact_methods_value ON contact_methods(value);
+CREATE INDEX idx_contact_methods_primary ON contact_methods(method_type, is_primary);
+CREATE INDEX idx_contact_methods_type_subtype ON contact_methods(method_type, subtype);
+CREATE UNIQUE INDEX idx_contact_methods_primary_per_type ON contact_methods(contact_id, method_type) WHERE is_primary = 1;
 
-CREATE INDEX idx_contact_phones_contact ON contact_phones(contact_id);
-CREATE INDEX idx_contact_phones_phone ON contact_phones(phone);
-CREATE UNIQUE INDEX idx_contact_primary_phone ON contact_phones(contact_id) WHERE is_primary = 1;
+-- Graph entity indexes
+CREATE INDEX idx_entities_type ON entities(type);
+CREATE INDEX idx_entities_name ON entities(name);
+CREATE INDEX idx_entities_created_at ON entities(created_at);
 
--- Company indexes
-CREATE INDEX idx_companies_name ON companies(name);
-CREATE INDEX idx_companies_domain ON companies(domain);
-CREATE INDEX idx_companies_sector ON companies(sector);
-CREATE INDEX idx_companies_linkedin ON companies(linkedin);
+-- Graph observation indexes
+CREATE INDEX idx_observations_entity_id ON observations(entity_id);
+CREATE INDEX idx_observations_type ON observations(type);
+CREATE INDEX idx_observations_confidence ON observations(confidence);
+CREATE INDEX idx_observations_entity_type ON observations(entity_id, type);
 
--- Relationship indexes
-CREATE INDEX idx_people_companies_contact ON people_companies(contact_id);
-CREATE INDEX idx_people_companies_company ON people_companies(company_id);
-CREATE UNIQUE INDEX idx_contact_primary_company ON people_companies(contact_id) WHERE is_primary = 1;
+-- Graph relation indexes (critical for traversals)
+CREATE INDEX idx_relations_from_entity ON relations(from_entity_id);
+CREATE INDEX idx_relations_to_entity ON relations(to_entity_id);
+CREATE INDEX idx_relations_type ON relations(type);
+CREATE INDEX idx_relations_confidence ON relations(confidence);
+CREATE INDEX idx_relations_from_to ON relations(from_entity_id, to_entity_id);
+CREATE INDEX idx_relations_type_confidence ON relations(type, confidence);
 
 -- Activity indexes
 CREATE INDEX idx_activities_entity ON activities(entity_type, entity_id);
@@ -402,33 +441,53 @@ CREATE INDEX idx_entity_tags_tag ON entity_tags(tag_id);
 
 ## Useful Views
 
-### Contact Details View
+### Contact Details View (Graph-Based)
 ```sql
 CREATE VIEW contact_details AS
 SELECT 
   c.*,
-  co.name as company_name,
-  co.id as company_id,
-  ce.email as primary_email,
-  cp.phone as primary_phone
+  primary_email.value as email,
+  primary_phone.value as phone,
+  primary_company.name as company_name,
+  primary_company.id as company_id
 FROM contacts c
-LEFT JOIN people_companies pc ON c.id = pc.contact_id AND pc.is_primary = 1
-LEFT JOIN companies co ON pc.company_id = co.id
-LEFT JOIN contact_emails ce ON c.id = ce.contact_id AND ce.is_primary = 1
-LEFT JOIN contact_phones cp ON c.id = cp.contact_id AND cp.is_primary = 1;
+LEFT JOIN contact_methods primary_email ON c.id = primary_email.contact_id 
+  AND primary_email.method_type = 'email' AND primary_email.is_primary = 1
+LEFT JOIN contact_methods primary_phone ON c.id = primary_phone.contact_id 
+  AND primary_phone.method_type = 'phone' AND primary_phone.is_primary = 1
+LEFT JOIN relations employment ON c.id = employment.from_entity_id 
+  AND employment.type = 'employment' 
+  AND JSON_EXTRACT(employment.properties, '$.is_primary') = 1
+LEFT JOIN entities primary_company ON employment.to_entity_id = primary_company.id 
+  AND primary_company.type = 'Company';
 ```
 
-### Company Summary View
+### Company Details View (Graph-Based)
 ```sql
-CREATE VIEW company_summary AS
-SELECT c.*,
-       COUNT(DISTINCT pc.contact_id) as contact_count,
-       GROUP_CONCAT(DISTINCT t.name) as tags
-FROM companies c
-LEFT JOIN people_companies pc ON c.id = pc.company_id
-LEFT JOIN entity_tags et ON c.id = et.entity_id AND et.entity_type = 'company'
-LEFT JOIN tags t ON et.tag_id = t.id
-GROUP BY c.id;
+CREATE VIEW company_details AS
+SELECT 
+  e.*,
+  COUNT(DISTINCT employment.from_entity_id) as contact_count
+FROM entities e
+LEFT JOIN relations employment ON e.id = employment.to_entity_id 
+  AND employment.type = 'employment'
+WHERE e.type = 'Company'
+GROUP BY e.id;
+```
+
+### Contact Methods Summary View
+```sql
+CREATE VIEW contact_methods_summary AS
+SELECT 
+  contact_id,
+  GROUP_CONCAT(CASE WHEN method_type = 'email' AND is_primary = 1 THEN value END) as primary_email,
+  GROUP_CONCAT(CASE WHEN method_type = 'phone' AND is_primary = 1 THEN value END) as primary_phone,
+  COUNT(CASE WHEN method_type = 'email' THEN 1 END) as email_count,
+  COUNT(CASE WHEN method_type = 'phone' THEN 1 END) as phone_count,
+  COUNT(CASE WHEN method_type = 'address' THEN 1 END) as address_count,
+  COUNT(CASE WHEN method_type = 'social' THEN 1 END) as social_count
+FROM contact_methods
+GROUP BY contact_id;
 ```
 
 ### Activity Timeline View
@@ -436,10 +495,10 @@ GROUP BY c.id;
 CREATE VIEW activity_timeline AS
 SELECT 
   a.*,
-  COALESCE(c.first_name || ' ' || c.last_name, co.name) as entity_name
+  COALESCE(c.first_name || ' ' || c.last_name, e.name) as entity_name
 FROM activities a
 LEFT JOIN contacts c ON a.entity_type = 'contact' AND a.entity_id = c.id
-LEFT JOIN companies co ON a.entity_type = 'company' AND a.entity_id = co.id
+LEFT JOIN entities e ON a.entity_type != 'contact' AND a.entity_id = e.id
 ORDER BY a.created_at DESC;
 ```
 
@@ -477,34 +536,105 @@ The database evolves through timestamped migrations:
 7. **20250620000000**: Unify contact data model
 8. **20250622000000**: Add missing companies columns
 9. **20250623000000**: Add missing contact fields
-10. **20250701000000**: Add sector column to companies
+10. **20250624000000**: Add contact addresses table
+11. **🔄 20250624000000**: **Refactor to Graph Schema** (Major architectural change)
+12. **20250701000000**: Add sector column to companies
 
 ## Usage Patterns
 
-### Common Queries
+### Common Queries (Graph-Based)
 
-**Find contacts by company:**
+**Find contacts by company (graph-based):**
 ```sql
-SELECT c.*, co.name as company_name
+SELECT c.*, e.name as company_name
 FROM contacts c
-JOIN people_companies pc ON c.id = pc.contact_id AND pc.is_primary = 1
-JOIN companies co ON pc.company_id = co.id
-WHERE co.name LIKE '%TechCorp%';
+JOIN relations r ON c.id = r.from_entity_id 
+  AND r.type = 'employment'
+  AND JSON_EXTRACT(r.properties, '$.is_primary') = 1
+JOIN entities e ON r.to_entity_id = e.id AND e.type = 'Company'
+WHERE e.name LIKE '%TechCorp%';
 ```
 
-**Get contact timeline:**
+**Get all contact methods for a contact:**
 ```sql
-SELECT * FROM activity_timeline
-WHERE entity_type = 'contact' AND entity_id = ?
-ORDER BY created_at DESC;
+SELECT 
+  method_type,
+  subtype,
+  value,
+  is_primary,
+  metadata
+FROM contact_methods
+WHERE contact_id = ?
+ORDER BY method_type, is_primary DESC;
 ```
 
-**Find contacts by tag:**
+**Find entities by relationship type:**
 ```sql
-SELECT c.* FROM contacts c
-JOIN entity_tags et ON c.id = et.entity_id AND et.entity_type = 'contact'
-JOIN tags t ON et.tag_id = t.id
-WHERE t.name = 'VIP';
+SELECT 
+  from_e.name as from_entity,
+  to_e.name as to_entity,
+  r.type as relationship_type,
+  r.properties,
+  r.confidence
+FROM relations r
+JOIN entities from_e ON r.from_entity_id = from_e.id
+JOIN entities to_e ON r.to_entity_id = to_e.id
+WHERE r.type = 'employment'
+  AND r.confidence > 0.8
+ORDER BY r.confidence DESC;
 ```
 
-This schema provides a robust foundation for a modern CRM system with strong data validation, security, and performance characteristics.
+**Graph traversal - find connections:**
+```sql
+-- Find all companies connected to a contact through any relationship
+WITH RECURSIVE entity_connections AS (
+  SELECT 
+    ? as start_entity,
+    to_entity_id as connected_entity,
+    type as connection_type,
+    1 as depth
+  FROM relations 
+  WHERE from_entity_id = ?
+  
+  UNION ALL
+  
+  SELECT 
+    ec.start_entity,
+    r.to_entity_id,
+    r.type,
+    ec.depth + 1
+  FROM entity_connections ec
+  JOIN relations r ON ec.connected_entity = r.from_entity_id
+  WHERE ec.depth < 3  -- Limit traversal depth
+)
+SELECT 
+  e.name,
+  e.type,
+  ec.connection_type,
+  ec.depth
+FROM entity_connections ec
+JOIN entities e ON ec.connected_entity = e.id
+WHERE e.type = 'Company';
+```
+
+## Architecture Benefits
+
+### Graph-First Advantages
+1. **Flexible Relationships**: Model complex connections between any entities
+2. **AI-Enhanced Data**: Built-in confidence scores and source tracking
+3. **Scalable Structure**: Easy to add new entity types and relationship types
+4. **Rich Metadata**: JSON properties allow for flexible data storage
+5. **Graph Traversals**: Powerful relationship queries and network analysis
+
+### Backward Compatibility
+- **Views**: Maintain compatibility with existing application code
+- **Migration Safety**: Comprehensive data migration with rollback support
+- **Gradual Adoption**: Legacy code can use views while new features use graph tables
+
+### Security & Performance
+- **Comprehensive Indexing**: Optimized for both relational and graph queries
+- **Data Validation**: Strong constraints and input sanitization
+- **Encryption**: AES-256 database encryption with keychain integration
+- **Transaction Safety**: All migrations are atomic with rollback support
+
+This hybrid graph-relational schema provides a robust, flexible foundation for a modern CRM system that can evolve with changing business needs while maintaining strong data integrity and performance characteristics.

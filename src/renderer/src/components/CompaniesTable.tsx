@@ -38,6 +38,53 @@ import {
   TableFooter
 } from './ui/TableShared';
 
+// Storage key for persisting column calculations
+const CALCULATIONS_STORAGE_KEY = 'personalflow-companies-calculations';
+
+/**
+ * Get stored calculation preferences
+ */
+function getStoredCalculations(): { [key: string]: string } {
+  try {
+    const calculationsJson = localStorage.getItem(CALCULATIONS_STORAGE_KEY);
+    if (!calculationsJson) {
+      return {
+        name: 'none',
+        industry: 'none',
+        contact_count: 'none',
+        website: 'none',
+      };
+    }
+    
+    const calculations = JSON.parse(calculationsJson);
+    return calculations || {
+      name: 'none',
+      industry: 'none',
+      contact_count: 'none',
+      website: 'none',
+    };
+  } catch (e) {
+    console.error('Error reading calculation preferences', e);
+    return {
+      name: 'none',
+      industry: 'none',
+      contact_count: 'none',
+      website: 'none',
+    };
+  }
+}
+
+/**
+ * Store calculation preferences
+ */
+function storeCalculations(calculations: { [key: string]: string }): void {
+  try {
+    localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
+  } catch (e) {
+    console.error('Error storing calculation preferences', e);
+  }
+}
+
 interface Company {
   id: string;
   name: string;
@@ -76,13 +123,10 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   // New state for detailed company view
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
   
-  // Column calculations state
-  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>({
-    name: 'none',
-    industry: 'none',
-    contact_count: 'none',
-    website: 'none',
-  });
+  // Column calculations state - load from localStorage on initialization
+  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>(() => 
+    getStoredCalculations()
+  );
 
   // Define table columns
   const columns: TableColumn[] = [
@@ -161,10 +205,15 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   };
 
   const handleCalculationChange = (columnId: string, calculationType: string) => {
-    setColumnCalculations(prev => ({
-      ...prev,
+    const newCalculations = {
+      ...columnCalculations,
       [columnId]: calculationType
-    }));
+    };
+    
+    setColumnCalculations(newCalculations);
+    
+    // Persist to localStorage
+    storeCalculations(newCalculations);
   };
 
   const handlePageChange = (page: number) => {
@@ -192,8 +241,8 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
     if (contactTooltips[companyId]) return; // Already loaded
 
     try {
-      if (window.api && window.api.invoke) {
-        const contacts = await window.api.invoke('company:getContactsByCompanyId', companyId);
+      if (window.api && typeof (window.api as any).invoke === 'function') {
+        const contacts = await (window.api as any).invoke('company:getContactsByCompanyId', companyId);
         const contactNames = contacts.map((contact: any) => 
           `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'
         );

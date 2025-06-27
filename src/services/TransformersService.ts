@@ -27,7 +27,7 @@ type AllTasks = {
 };
 
 interface TransformersModule {
-  pipeline: (task: string, ...args: any[]) => Promise<any>;
+  pipeline: (task: PipelineType, model?: string, options?: PretrainedOptions) => Promise<any>;
   env: {
     cacheDir: string;
     [key: string]: any;
@@ -55,8 +55,8 @@ export class TransformersService implements TransformersServiceInterface {
   public initialized: boolean;
   public modelId: string;
   public cacheDir: string;
-  private useLocalModels: boolean;
-  private model: any = null;
+  public useLocalModels: boolean;
+  public model: any = null;
 
   constructor(options?: TransformersOptions) {
     this.initialized = false;
@@ -86,24 +86,30 @@ export class TransformersService implements TransformersServiceInterface {
     }
   }
 
+  public async shutdown(): Promise<void> {
+    // No-op for now
+  }
+
   /**
    * Dynamically import the transformers module
    */
-  private async initializeModule(): Promise<void> {
+  public async initializeModule(): Promise<void> {
     try {
       // Use dynamic import to handle ESM module
       const module = await import('@xenova/transformers');
       transformers = {
-        pipeline: module.pipeline,
+        pipeline: module.pipeline as (task: PipelineType, model?: string, options?: PretrainedOptions) => Promise<any>,
         env: module.env,
       };
 
       // Configure cache directory from options
-      transformers.env.cacheDir = this.cacheDir;
-      logger.info('Transformers module initialized with cache directory:', this.cacheDir);
+      if (transformers) {
+        transformers.env.cacheDir = this.cacheDir;
+        logger.info('Transformers module initialized with cache directory:', { cacheDir: this.cacheDir });
 
-      // Load the default model
-      await this.loadModel(this.modelId);
+        // Load the default model
+        await this.loadModel(this.modelId);
+      }
     } catch (error) {
       logger.error('Error importing @xenova/transformers:', { error });
       throw error;
@@ -114,7 +120,7 @@ export class TransformersService implements TransformersServiceInterface {
    * Load a specific model
    * @param modelId - The model identifier
    */
-  private async loadModel(modelId: string): Promise<void> {
+  public async loadModel(modelId: string): Promise<void> {
     try {
       if (!transformers) {
         throw new Error('Transformers module not initialized');
@@ -131,6 +137,13 @@ export class TransformersService implements TransformersServiceInterface {
       logger.error(`Error loading model ${modelId}:`, { error });
       throw error;
     }
+  }
+
+  public async pipeline(task: PipelineType, model?: string, options?: PretrainedOptions): Promise<any> {
+    if (!transformers) {
+      throw new Error('Transformers module not initialized');
+    }
+    return transformers.pipeline(task, model, options);
   }
 
   /**

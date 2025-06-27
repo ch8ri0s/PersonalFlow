@@ -694,7 +694,7 @@ Name: ${contact.first_name} ${contact.last_name}
 Email: ${contact.email || 'N/A'}
 Company: ${contact.company || 'N/A'}
 Job Title: ${contact.job_title || 'N/A'}
-Notes: ${contact.notes?.join('\n') || 'N/A'}
+Notes: ${contact.notes || 'N/A'}
 
 Please suggest:
 1. Additional professional details

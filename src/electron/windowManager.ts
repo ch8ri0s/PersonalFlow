@@ -18,8 +18,16 @@ let mainWindow: BrowserWindow | null = null;
 
 /**
  * Sets up Content Security Policy with fresh nonce for each request
+ * DEVELOPMENT: CSP completely disabled for dev builds
  */
 function setupCSP() {
+  // Skip CSP entirely in development mode
+  if (isDev) {
+    logger.info('Development mode: Skipping CSP setup for easier development');
+    return;
+  }
+
+  // Only apply CSP in production
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     // Generate fresh CSP with new nonce for each request
     const cspHeader = getCSPWithFreshNonce();
@@ -32,35 +40,33 @@ function setupCSP() {
   });
 
   // Also set up request interception to inject nonce into HTML for production builds
-  if (!isDev) {
-    session.defaultSession.protocol.interceptFileProtocol('file', (request, callback) => {
-      const url = request.url.substr(7); // Remove 'file://' prefix
-      
-      // If it's the main HTML file, inject the nonce
-      if (url.endsWith('index.html')) {
-        try {
-          let content = fs.readFileSync(url, 'utf8');
-          const currentNonce = getCurrentNonce();
-          
-          // Inject nonce into any inline scripts
-          content = content.replace(
-            /<script(?!\s+src)([^>]*)>/gi,
-            `<script nonce="${currentNonce}"$1>`
-          );
-          
-          // Create a temporary file with the modified content
-          const tempPath = path.join(app.getPath('temp'), 'index-with-nonce.html');
-          fs.writeFileSync(tempPath, content);
-          callback(tempPath);
-        } catch (error) {
-          logger.error('Error injecting nonce into HTML:', error as Record<string, any>);
-          callback(url);
-        }
-      } else {
+  session.defaultSession.protocol.interceptFileProtocol('file', (request, callback) => {
+    const url = request.url.substr(7); // Remove 'file://' prefix
+    
+    // If it's the main HTML file, inject the nonce
+    if (url.endsWith('index.html')) {
+      try {
+        let content = fs.readFileSync(url, 'utf8');
+        const currentNonce = getCurrentNonce();
+        
+        // Inject nonce into any inline scripts
+        content = content.replace(
+          /<script(?!\s+src)([^>]*)>/gi,
+          `<script nonce="${currentNonce}"$1>`
+        );
+        
+        // Create a temporary file with the modified content
+        const tempPath = path.join(app.getPath('temp'), 'index-with-nonce.html');
+        fs.writeFileSync(tempPath, content);
+        callback(tempPath);
+      } catch (error) {
+        logger.error('Error injecting nonce into HTML:', error as Record<string, any>);
         callback(url);
       }
-    });
-  }
+    } else {
+      callback(url);
+    }
+  });
 }
 
 /**

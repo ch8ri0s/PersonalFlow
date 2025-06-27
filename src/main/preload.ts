@@ -165,23 +165,24 @@ declare global {
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
   invoke: (channel: IpcChannel, ...args: any[]) => {
-    // Add a whitelist of allowed channels for security
-    const allowedChannels: IpcChannel[] = [
-        'contact:getAll', 'contact:getById', 'contact:getRecent', 'contact:create', 'contact:update', 'contact:delete',
-        'note:getByContactId', 'note:save', 'get-notes-by-contact-id', 'save-note',
-        'reminder:getUpcoming', 'reminder:getById', 'reminder:getByContactId', 'reminder:save',
+    // Register all valid channels for security
+    const validChannels = [
+        'contact:getAll', 'contact:getById', 'contact:create', 'contact:update', 'contact:delete', 'contact:search',
+        'contact:import', 'contact:addTag', 'contact:removeTag',
+        'note:getByContactId', 'note:save', 'note:delete',
+        'reminder:getUpcoming', 'reminder:getById', 'reminder:getByContactId', 'reminder:save', 'reminder:delete',
         'organization:getAll', 'organization:getById', 'organization:create', 'organization:update', 'organization:delete',
         'ai:generateOutreach', 'ai:summarizeNotes', 'ai:getModels', 'ai:changeModel', 'ai:clearCache',
         'settings:getAll', 'settings:save',
         'sync:start', 'sync:getStatus',
-        'user:getCurrent', 'user:updateProfile', 'user:getOnboarding', 'user:updateOnboarding',
-        'migration:run', 'migration:revert', 'migration:create', 'migration:getPending', 'migration:getExecuted',
-        'linkedin:getCredentialStatus', 'linkedin:saveCredentials', 'linkedin:clearCredentials', 'linkedin:testLogin', 'linkedin:scrapeProfile', 'linkedin:scrapeProfileEnhanced', 'linkedin:enhanceContact',
+        'user:getCurrent', 'user:updateProfile', 'user:getOnboarding', 'user:updateOnboarding', 'user:setProfilePicture',
+        'linkedin:getCredentialStatus', 'linkedin:saveCredentials', 'linkedin:clearCredentials', 'linkedin:testLogin', 'linkedin:scrapeProfile', 'linkedin:enhanceContact',
         'analytics:enable', 'analytics:disable', 'analytics:track',
-        'gmail:startOAuth', 'gmail:disconnect', 'gmail:getStatus',
-        'company:processAllContacts', 'company:clusterSectors', 'company:resetClassification', 'company:getStats', 'company:getAllCompanies', 'company:getContactsByCompanyId', 'company:trackByDomain', 'company:getHistory', 'company:linkContact', 'company:getBookmarkStatus', 'company:toggleBookmark'
-    ];
-    if (allowedChannels.includes(channel)) {
+        'gmail:startOAuth', 'gmail:disconnect', 'gmail:getStatus', 'gmail:sync',
+        'migration:run', 'migration:revert', 'migration:create', 'migration:getPending', 'migration:getExecuted',
+        'system:resetDatabase', 'system:getAppVersion', 'system:isDev'
+    ] as const;
+    if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args);
     }
     // Optionally, you could throw an error for disallowed channels

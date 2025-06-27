@@ -160,12 +160,12 @@ async function main(): Promise<void> {
           logger.info('Fixed database file permissions');
         } catch (error) {
           const err = error as Error;
-          logger.error('Failed to fix permissions:', err.message);
+          logger.error('Failed to fix permissions:', { error: err.message });
         }
       }
     } catch (error) {
       const err = error as Error;
-      logger.error('Error checking database file:', err.message);
+      logger.error('Error checking database file:', { error: err.message });
     }
   } else {
     logger.info('Database file does not exist yet. Will be created.');
@@ -186,7 +186,7 @@ async function main(): Promise<void> {
       logger.info('Generated new encryption key');
     } catch (error) {
       const err = error as Error;
-      logger.error('Error creating encryption key:', err.message);
+      logger.error('Error creating encryption key:', { error: err.message });
     }
   }
 
@@ -200,7 +200,7 @@ async function main(): Promise<void> {
     logger.info('Database connection closed');
   } catch (error) {
     const err = error as Error;
-    logger.error('Error with database operations:', err.message);
+    logger.error('Error with database operations:', { error: err.message });
     process.exit(1);
   }
 }

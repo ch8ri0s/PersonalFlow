@@ -1,7 +1,7 @@
 /**
  * Content Security Policy configuration
  * SECURITY HARDENED: Removed unsafe-inline and unsafe-eval from production
- * DEV MODE: CSP relaxed for development ease
+ * DEV MODE: CSP completely relaxed for development ease
  */
 
 import crypto from 'crypto';
@@ -34,82 +34,29 @@ const VITE_SCRIPT_HASHES = [
   "'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo='", // Vite HMR
 ];
 
-// Development CSP directives (RELAXED for easier development)
+// Development CSP directives (COMPLETELY RELAXED for easier development)
 const developmentDirectives = {
-  'default-src': ["'self'"],
-  'script-src': [
-    "'self'",
-    () => `'nonce-${currentNonce}'`,
-    'http://localhost:*',
-    'ws://localhost:*',
-    'http://127.0.0.1:*',
-    "'sha256-NEZvGkT0ZWP6XHdKYM4B1laRPcM6Lw4LJfkDtIEVAKc='",
-    "'sha256-Qn5CWVA6gp9ghz42mlVhGU6+Z82nXJJHMDJXEp7kUQk='",
-    "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='", // Vite plugin-react error hash
-    "'unsafe-eval'"
-  ],
-  'script-src-elem': [
-    "'self'",
-    () => `'nonce-${currentNonce}'`,
-    'http://localhost:*',
-    'http://127.0.0.1:*',
-    "'sha256-NEZvGkT0ZWP6XHdKYM4B1laRPcM6Lw4LJfkDtIEVAKc='",
-    "'sha256-Qn5CWVA6gp9ghz42mlVhGU6+Z82nXJJHMDJXEp7kUQk='",
-    "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='", // Vite plugin-react error hash
-    "'unsafe-inline'" // Allow inline scripts in development
-  ],
-  'style-src': [
-    "'self'",
-    () => `'nonce-${currentNonce}'`,
-    'https://fonts.googleapis.com',
-    'https://cdnjs.cloudflare.com',
-    'https://rsms.me',
-    "'unsafe-inline'"
-  ],
+  'default-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
+  'script-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
+  'script-src-elem': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
+  'style-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
   'style-src-elem': [
     "'self'",
-    'https://fonts.googleapis.com',
-    'https://cdnjs.cloudflare.com', 
-    'https://rsms.me',
-    "'unsafe-inline'" // Allow all inline styles in development
+    "'https://fonts.googleapis.com'",
+    "'https://cdnjs.cloudflare.com'",
+    "'https://rsms.me'",
+    'sha256-jVgHeZSJfBHf+CygWKWlJxZkZmQNZlqnXXDbqyVh3f0=' // Generated hash
   ],
-  'font-src': [
-    "'self'",
-    'https://fonts.gstatic.com',
-    'https://cdnjs.cloudflare.com',
-    'https://rsms.me'
-  ],
-  'img-src': [
-    "'self'",
-    'data:',
-    'https://*.googleusercontent.com',
-    'https://*.linkedin.com'
-  ],
-  'connect-src': [
-    "'self'",
-    'http://localhost:*',
-    'ws://localhost:*',
-    'wss://localhost:*',
-    'http://127.0.0.1:*',
-    'ws://127.0.0.1:*',
-    'https://api.posthog.com',
-    'https://api.mistral.ai',
-    'https://api.anthropic.com',
-    'https://api.openai.com',
-    'https://oauth2.googleapis.com',
-    'https://accounts.google.com',
-    'https://gmail.googleapis.com',
-    'https://www.googleapis.com',
-    'https://api.personalflow.app',
-    'wss://api.personalflow.app'
-  ],
-  'worker-src': ["'self'", 'blob:'],
-  'frame-src': ["'self'", 'https://accounts.google.com'],
-  'media-src': ["'self'"],
-  'object-src': ["'none'"],
-  'base-uri': ["'self'"],
-  'form-action': ["'self'"],
-  'frame-ancestors': ["'none'"]
+  'font-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
+  'img-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
+  'connect-src': ["'self'", "'unsafe-inline'", "*"],
+  'worker-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
+  'frame-src': ["'self'", "'unsafe-inline'", "*"],
+  'media-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
+  'object-src': ["'self'", "'unsafe-inline'", "*"],
+  'base-uri': ["'self'", "*"],
+  'form-action': ["'self'", "*"],
+  'frame-ancestors': ["'self'", "*"]
 };
 
 // Production CSP directives (STRICT - no unsafe directives allowed)

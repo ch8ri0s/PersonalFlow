@@ -473,7 +473,12 @@ export default class ContactService implements ContactServiceType {
         );
 
         // Handle contact methods (email, phone, etc.)
-        const contactMethods = [];
+        const contactMethods: Array<{
+          method_type: string;
+          subtype: string;
+          value: string;
+          is_primary: boolean;
+        }> = [];
 
         // Add email if provided
         if (data.email) {
@@ -1206,7 +1211,7 @@ export default class ContactService implements ContactServiceType {
     try {
       // Get all contact methods
       const methodsResult = await this.getContactMethods(row.id);
-      if (methodsResult.success) {
+      if (methodsResult.success && methodsResult.data) {
         const methods = methodsResult.data;
         
         // Populate method arrays

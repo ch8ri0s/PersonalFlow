@@ -36,7 +36,7 @@ async function main() {
     const migrator = createMigrator(db);
 
     switch (command) {
-      case 'create':
+      case 'create': {
         if (args.length === 0) {
           console.error('Migration name is required');
           printUsage();
@@ -46,8 +46,9 @@ async function main() {
         const migrationPath = createMigrationFile(name);
         console.log(`Created migration: ${migrationPath}`);
         break;
+      }
 
-      case 'up':
+      case 'up': {
         console.log('Running pending migrations...');
         const results = await migrator.up();
         if (results.length === 0) {
@@ -57,8 +58,9 @@ async function main() {
           results.forEach((migration) => console.log(`- ${migration.name}`));
         }
         break;
+      }
 
-      case 'down':
+      case 'down': {
         console.log('Reverting last migration...');
         const downResult = await migrator.down();
         if (downResult.length === 0) {
@@ -67,8 +69,9 @@ async function main() {
           console.log(`Reverted: ${downResult[0].name}`);
         }
         break;
+      }
 
-      case 'pending':
+      case 'pending': {
         console.log('Pending migrations:');
         const pending = await migrator.pending();
         if (pending.length === 0) {
@@ -77,8 +80,9 @@ async function main() {
           pending.forEach((migration) => console.log(`- ${migration.name}`));
         }
         break;
+      }
 
-      case 'executed':
+      case 'executed': {
         console.log('Executed migrations:');
         const executed = await migrator.executed();
         if (executed.length === 0) {
@@ -87,6 +91,7 @@ async function main() {
           executed.forEach((name) => console.log(`- ${name}`));
         }
         break;
+      }
 
       default:
         console.error(`Unknown command: ${command}`);

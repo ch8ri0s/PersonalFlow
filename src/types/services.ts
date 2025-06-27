@@ -13,6 +13,57 @@ export interface ServiceResult<T> {
   code?: number;
 }
 
+// Settings data type
+interface SettingsData {
+  theme: string;
+  language: string;
+  syncEnabled: boolean;
+  syncFrequency: string;
+  syncLastRun: string | null;
+  aiEnabled: boolean;
+  aiModel: 'local' | 'openai' | 'anthropic' | 'mistral';
+  notificationsEnabled: boolean;
+  reminderNotifications: boolean;
+  contactsPerPage: number;
+  defaultView: string;
+  startMinimized: boolean;
+  minimizeToTray: boolean;
+  devMode: boolean;
+  verboseLogging: boolean;
+  openaiApiKey?: string;
+  anthropicApiKey?: string;
+  mistralApiKey?: string;
+  syncCredentials?: Record<string, any>;
+  syncPassword?: string;
+  emailPassword?: string;
+  databasePassword?: string;
+  linkedinApiKey?: string;
+  contactTableSort: {
+    field: string;
+    direction: string;
+  };
+  contactTableCalculations: Record<string, any>;
+  aiSettings: {
+    model: string;
+    useLocalModels: boolean;
+  };
+  syncSettings: {
+    autoSync: boolean;
+    syncInterval: number;
+  };
+  linkedInSettings: {
+    useProxy: boolean;
+  };
+  analyticsSettings: {
+    enabled: boolean;
+    posthogApiKey?: string;
+    posthogHost?: string;
+    shareErrorData: boolean;
+    shareUsageData: boolean;
+  };
+  [key: string]: any;
+}
+
 // Base service interface
 export interface BaseService {
   initialize(): Promise<boolean | void>;
@@ -33,6 +84,7 @@ export interface DatabaseService extends BaseService {
   dbAll(sql: string, params?: any[]): Promise<any[]>;
   dbRun(sql: string, params?: any[]): Promise<{ changes: number; lastID: number }>;
   dbExec(sql: string): Promise<void>;
+  prepare(sql: string): any;
   beginTransaction(): Promise<void>;
   commitTransaction(): Promise<void>;
   rollbackTransaction(): Promise<void>;
@@ -138,10 +190,28 @@ export interface OrganizationService extends BaseService {
 
 // Settings service types
 export interface SettingsService extends BaseService {
+  db: DatabaseService | null;
+  settings: SettingsData | null;
+  userDataPath: string;
+  settingsPath: string;
+  initialized: boolean;
+  initializing: boolean;
   getAll(): Promise<Record<string, any>>;
-  get(key: string): Promise<any>;
+  get(key: string, defaultValue?: any): Promise<any>;
   set(key: string, value: any, encrypt?: boolean): Promise<boolean>;
   delete(key: string): Promise<boolean>;
+  resetSettings(): Promise<ServiceResult<boolean>>;
+  getSettings(): Promise<Record<string, any>>;
+  saveSettings(newSettings: Partial<SettingsData>): Promise<ServiceResult<boolean>>;
+  ensureSettingsTable(): Promise<boolean>;
+  loadSettings(): Promise<void>;
+  loadSettingsFromDb(): Promise<Record<string, any> | null>;
+  loadSettingsFromFile(): void;
+  saveSettingsToDb(): Promise<boolean>;
+  saveSettingsToFile(): boolean;
+  getDefaultSettings(): Record<string, any>;
+  shouldEncryptSetting(key: string): boolean;
+  defaultSettings: Record<string, any>;
 }
 
 // AI service types
@@ -168,15 +238,17 @@ export interface SyncService extends BaseService {
   disableAutoSync(): void;
 }
 
-export interface TransformersService {
+export interface TransformersService extends BaseService {
   initialized: boolean;
   modelId: string;
+  cacheDir: string;
+  useLocalModels: boolean;
+  model: any;
   initialize(): Promise<void>;
+  shutdown(): Promise<void>;
   generateText(prompt: string, options?: any): Promise<string>;
   clearCache(): Promise<boolean>;
   ensureModelLoaded(): Promise<void>;
-  cacheDir: string;
-  model: any;
   initializeModule(): Promise<void>;
   loadModel(modelId: string): Promise<void>;
   pipeline(task: string, ...args: any[]): Promise<any>;
@@ -202,7 +274,7 @@ export interface LinkedInScraperService extends BaseService {
   scrapeCompany(companyUrl: string): Promise<any>;
   logout(): Promise<void>;
   shutdown(): Promise<void>;
-  isInitialized(): boolean;
+  isInitialized: boolean;
   getCredentials(): Promise<any>;
   testBrowserVisibility(): Promise<boolean>;
 }

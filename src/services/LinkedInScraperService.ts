@@ -3,10 +3,9 @@ import { app, session, BrowserWindow } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../utils/logger';
-import { SettingsService } from '../types/services';
-import { LinkedInScraperService as LinkedInScraperServiceType } from '../types/services';
+import { LinkedInScraperService as LinkedInScraperServiceType, DatabaseService } from '../types/services';
 import { LinkedInCredentialsService } from './LinkedInCredentialsService';
-import { Database } from 'better-sqlite3';
+import SettingsService from './SettingsService';
 
 interface LinkedInCredentials {
   email: string;
@@ -36,12 +35,13 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
   private cookiesPath: string;
   private isLoggedIn: boolean = false;
   private browser: BrowserWindow | null = null;
-  private _initialized: boolean = false;
   private userAgent: string = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+  public isInitialized: boolean = false;
+  private _initialized: boolean = false;
   
-  constructor(settingsService: SettingsService, db: Database) {
+  constructor(settingsService: SettingsService, db: DatabaseService) {
     this.settingsService = settingsService;
-    this.credentialsService = new LinkedInCredentialsService(db);
+    this.credentialsService = new LinkedInCredentialsService(this.settingsService, db);
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
     this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
     
@@ -104,7 +104,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       return this.isLoggedIn;
     } catch (error) {
       this.logError('Failed to initialize LinkedIn scraper service:', error);
-      this._initialized = true; // Mark as initialized even on error
+      this.isInitialized = true; // Mark as initialized even on error
       return false;
     }
   }
@@ -239,7 +239,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       
       // Add console logging from the browser
       this.browser.webContents.on('console-message', (event, level, message) => {
-        logger.info(`Browser console [${level}]:`, message);
+        logger.info(`Browser console [${level}]:`, { message });
       });
       
       logger.info('LinkedIn login window opened - please complete authentication including 2FA if required');
@@ -252,7 +252,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       await new Promise(resolve => setTimeout(resolve, 3000));
       
       const currentUrl = this.browser.webContents.getURL();
-      logger.info('Current URL after navigation:', currentUrl);
+      logger.info('Current URL after navigation:', { currentUrl });
       
       // Check if we're already logged in
       if (currentUrl.includes('feed')) {
@@ -383,7 +383,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
             }
           }
         } catch (error) {
-          logger.error('Error while waiting for manual login:', error);
+          logger.error('Error while waiting for manual login:', { error });
           break;
         }
       }
@@ -1428,10 +1428,6 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       this.logError('Failed to scrape LinkedIn company:', error);
       throw error;
     }
-  }
-
-  isInitialized(): boolean {
-    return this._initialized;
   }
 
   /**

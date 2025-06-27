@@ -2,7 +2,6 @@ import { app } from 'electron';
 import fs from 'fs';
 import { join } from 'path';
 import crypto from 'crypto';
-import fetch from 'node-fetch';
 import { logger } from '../utils/logger';
 import { SyncService as ISyncService, ServiceResult } from '../types/services';
 import { DatabaseService, SettingsService } from '../types/services';

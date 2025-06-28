@@ -148,7 +148,6 @@
     "keytar": "^7.9.0",
     "langchain": "^0.3.19",
     "lucide-react": "^0.507.0",
-    "node-fetch": "^2.6.7",
     "onnxruntime-node": "^1.22.0",
     "posthog-node": "^5.1.1",
     "react": "^18.2.0",
@@ -178,6 +177,7 @@
     "@types/better-sqlite3": "^7.6.13",
     "@types/jest": "^29.5.14",
     "@types/node": "^20.9.0",
+    "@types/node-fetch": "^2.6.12",
     "@types/react": "^18.2.37",
     "@types/react-dom": "^18.2.15",
     "@types/react-router-dom": "^5.3.3",
@@ -211,6 +211,9 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.2.2",
     "vite": "^6.2.2"
+  },
+  "overrides": {
+    "node-fetch": "3.3.2"
   },
   "build": {
     "appId": "com.personalflow.crm",

@@ -175,9 +175,11 @@ body,
   width: 100%;
   @apply font-sans;
   font-size: 16px;
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--text-color);
   background-color: var(--bg-color);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Error boundary styling */
@@ -241,10 +243,12 @@ body,
 a {
   color: var(--primary-color);
   text-decoration: none;
+  transition: color 0.15s ease;
 }
 
 a:hover {
   text-decoration: underline;
+  color: var(--primary-hover);
 }
 
 button,
@@ -255,26 +259,57 @@ button,
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
+  outline: none;
+}
+
+button:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 
 .btn-primary {
   background-color: var(--primary-color);
   color: white;
+  box-shadow: 0 1px 2px 0 rgba(59, 130, 246, 0.15);
 }
 
 .btn-primary:hover {
   background-color: var(--primary-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px 0 rgba(59, 130, 246, 0.2);
+}
+
+.btn-primary:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 2px 0 rgba(59, 130, 246, 0.15);
 }
 
 .btn-secondary {
-  background-color: var(--secondary-color);
-  color: white;
+  background-color: var(--bg-color);
+  color: var(--secondary-color);
+  border-color: var(--border-color);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.btn-secondary:hover {
+  background-color: var(--bg-light);
+  border-color: var(--secondary-color);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.1);
 }
 
 .btn-danger {
   background-color: var(--danger-color);
   color: white;
+  box-shadow: 0 1px 2px 0 rgba(239, 68, 68, 0.15);
+}
+
+.btn-danger:hover {
+  background-color: #dc2626;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 8px 0 rgba(239, 68, 68, 0.2);
 }
 
 /* Layout utilities */
@@ -309,15 +344,23 @@ button,
   gap: 1rem;
 }
 
-/* Form elements */
+/* Enhanced form elements */
 input,
 select,
 textarea {
-  padding: 0.5rem;
+  padding: 0.75rem 0.75rem;
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
   font-size: 1rem;
   width: 100%;
+  transition: all 0.15s ease;
+  background-color: var(--bg-color);
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--text-light);
 }
 
 input:focus,
@@ -325,7 +368,14 @@ select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  background-color: var(--bg-color);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-light);
+  opacity: 0.7;
 }
 
 /* Form layout */
@@ -337,12 +387,81 @@ textarea:focus {
   display: block;
   margin-bottom: 0.5rem;
   font-weight: 500;
+  color: var(--text-color);
+  font-size: 0.875rem;
 }
 
-/* Card component */
+/* Enhanced card component */
 .card {
   background-color: var(--bg-color);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 1rem;
+  border: 1px solid var(--border-color);
+  transition: box-shadow 0.2s ease;
+}
+
+.card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* Modern scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-light);
+}
+
+/* Selection styling */
+::selection {
+  background: rgba(59, 130, 246, 0.15);
+  color: var(--text-color);
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.loading {
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Improved table styling (if you use tables) */
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th, td {
+  text-align: left;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+th {
+  font-weight: 600;
+  color: var(--text-color);
+  background-color: var(--bg-light);
+}
+
+tr:hover {
+  background-color: rgba(59, 130, 246, 0.04);
 }

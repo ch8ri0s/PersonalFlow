@@ -9,8 +9,12 @@ interface LinkedInCredentials {
   lastValidated?: string;
 }
 
+import SettingsService from './SettingsService';
+import { DatabaseService } from '../types/services';
+
 export class LinkedInCredentialsService {
-  private db: Database;
+  private db: DatabaseService;
+  private settingsService: SettingsService;
   private keychain = keychain;
   private readonly KEYCHAIN_SERVICE = 'PersonalFlow-LinkedIn';
   private readonly KEYCHAIN_ACCOUNT = 'default';
@@ -20,8 +24,17 @@ export class LinkedInCredentialsService {
   private readonly IV_LENGTH = 12;
   private readonly ITERATIONS = 100000;
 
-  constructor(db: Database) {
+  constructor(settingsService: SettingsService, db: DatabaseService) {
+    this.settingsService = settingsService;
     this.db = db;
+  }
+
+  async initialize(): Promise<void> {
+    logger.info('LinkedInCredentialsService initialized.');
+  }
+
+  async shutdown(): Promise<void> {
+    logger.info('LinkedInCredentialsService shut down.');
   }
 
   /**
@@ -80,14 +93,14 @@ export class LinkedInCredentialsService {
       const now = Date.now();
 
       // Save to database with integrity check
-      const result = this.db.prepare(`
+      const result = await this.db.dbRun(`
         INSERT OR REPLACE INTO linkedin_credentials (
           id, email, encrypted_password, iv, salt,
           last_validated, created_at, updated_at
         ) VALUES (
           'default', ?, ?, ?, ?, ?, ?, ?
         )
-      `).run(
+      `, [
         credentials.email,
         encryptedPassword,
         iv,
@@ -95,7 +108,7 @@ export class LinkedInCredentialsService {
         credentials.lastValidated || null,
         now,
         now
-      );
+      ]);
 
       // Verify the data was actually saved by attempting to read it back
       const verification = await this.verifyCredentialsIntegrity(credentials.email);
@@ -105,7 +118,7 @@ export class LinkedInCredentialsService {
 
       logger.info('LinkedIn credentials saved and verified successfully', { 
         changes: result.changes,
-        lastInsertRowid: result.lastInsertRowid,
+        lastInsertRowid: result.lastID,
         integrityCheck: verification.valid
       });
     } catch (error: any) {
@@ -121,11 +134,11 @@ export class LinkedInCredentialsService {
     try {
       logger.info('Attempting to retrieve LinkedIn credentials from database');
       
-      const row = this.db.prepare(`
+      const row = await this.db.dbGet(`
         SELECT email, encrypted_password, iv, salt, last_validated
         FROM linkedin_credentials
         WHERE id = 'default'
-      `).get() as {
+      `) as {
         email: string;
         encrypted_password: Buffer;
         iv: Buffer;
@@ -272,10 +285,10 @@ export class LinkedInCredentialsService {
       logger.info('Clearing LinkedIn credentials');
       
       // Remove from database
-      const result = this.db.prepare(`
+      const result = await this.db.dbRun(`
         DELETE FROM linkedin_credentials
         WHERE id = 'default'
-      `).run();
+      `);
 
       // Remove encryption key from keychain
       try {
@@ -289,9 +302,9 @@ export class LinkedInCredentialsService {
       }
 
       // Verify credentials were actually removed
-      const verificationRow = this.db.prepare(`
+      const verificationRow = await this.db.dbGet(`
         SELECT COUNT(*) as count FROM linkedin_credentials WHERE id = 'default'
-      `).get() as { count: number };
+      `) as { count: number };
       
       if (verificationRow.count > 0) {
         throw new Error('Failed to completely remove credentials from database');
@@ -314,11 +327,11 @@ export class LinkedInCredentialsService {
     try {
       const validationTime = timestamp || new Date().toISOString();
       
-      const result = this.db.prepare(`
+      const result = await this.db.dbRun(`
         UPDATE linkedin_credentials
         SET last_validated = ?, updated_at = ?
         WHERE id = 'default'
-      `).run(validationTime, Date.now());
+      `, [validationTime, Date.now()]);
       
       if (result.changes === 0) {
         throw new Error('No credentials found to update');

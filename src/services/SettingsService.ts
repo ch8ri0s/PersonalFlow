@@ -92,13 +92,13 @@ interface SettingsData {
  * SettingsService manages user settings and preferences
  */
 class SettingsService implements ISettingsService {
-  private db: DatabaseService | null;
-  private settings: SettingsData | null;
-  private userDataPath: string;
-  private settingsPath: string;
-  private initialized: boolean;
-  private initializing: boolean;
-  private defaultSettings = {
+  public db: DatabaseService | null;
+  public settings: SettingsData | null;
+  public userDataPath: string;
+  public settingsPath: string;
+  public initialized: boolean;
+  public initializing: boolean;
+  public defaultSettings = {
     theme: 'system',
     contactTableSort: {
       field: 'last_name',
@@ -180,7 +180,7 @@ class SettingsService implements ISettingsService {
   /**
    * Ensure settings table exists
    */
-  private async ensureSettingsTable(): Promise<boolean> {
+  public async ensureSettingsTable(): Promise<boolean> {
     try {
       // Only proceed if db is available
       if (!this.db || !this.db.isConnected()) {
@@ -210,7 +210,7 @@ class SettingsService implements ISettingsService {
   /**
    * Load settings from database or file
    */
-  private async loadSettings(): Promise<void> {
+  public async loadSettings(): Promise<void> {
     try {
       // Try to load from database first
       if (this.db && this.db.isConnected()) {
@@ -243,7 +243,7 @@ class SettingsService implements ISettingsService {
    * Load settings from database
    * @returns {Promise<SettingsData|null>} - Settings object or null if not found
    */
-  private async loadSettingsFromDb(): Promise<SettingsData | null> {
+  public async loadSettingsFromDb(): Promise<SettingsData | null> {
     try {
       if (!this.db || !this.db.isConnected()) {
         return null;
@@ -317,7 +317,7 @@ class SettingsService implements ISettingsService {
   /**
    * Load settings from file
    */
-  private loadSettingsFromFile(): void {
+  public loadSettingsFromFile(): void {
     try {
       if (fs.existsSync(this.settingsPath)) {
         const settingsData = fs.readFileSync(this.settingsPath, 'utf8');
@@ -337,7 +337,7 @@ class SettingsService implements ISettingsService {
   /**
    * Save settings to database
    */
-  private async saveSettingsToDb(): Promise<boolean> {
+  public async saveSettingsToDb(): Promise<boolean> {
     try {
       if (!this.db || !this.db.isConnected() || !this.settings) {
         throw new Error('Database not available or settings not initialized');
@@ -383,7 +383,7 @@ class SettingsService implements ISettingsService {
   /**
    * Save settings to file
    */
-  private saveSettingsToFile(): boolean {
+  public saveSettingsToFile(): boolean {
     try {
       if (!this.settings) {
         throw new Error('Settings not initialized');
@@ -433,7 +433,7 @@ class SettingsService implements ISettingsService {
    * Get default settings
    * @returns {SettingsData} - Default settings object
    */
-  private getDefaultSettings(): SettingsData {
+  public getDefaultSettings(): SettingsData {
     const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
     
     return {
@@ -489,7 +489,7 @@ class SettingsService implements ISettingsService {
    * @param {string} key - Setting key
    * @returns {boolean} - Whether the setting should be encrypted
    */
-  private shouldEncryptSetting(key: string): boolean {
+  public shouldEncryptSetting(key: string): boolean {
     const sensitiveKeys = [
       'openaiApiKey',
       'anthropicApiKey',

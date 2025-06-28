@@ -3,10 +3,10 @@ import { app, session, BrowserWindow } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../utils/logger';
-import { SettingsService } from '../types/services';
+import { DatabaseService } from '../types/services';
 import { LinkedInCredentialsService } from './LinkedInCredentialsService';
 import { LinkedInScrapingDebugService, ProfileCandidate, DebugControls } from './LinkedInScrapingDebugService';
-import { Database } from 'better-sqlite3';
+import SettingsService from './SettingsService';
 
 export interface ScrapingProgress {
   step: string;
@@ -24,6 +24,7 @@ export interface ScrapingDebugInfo {
   networkRequests?: string[];
   errors?: string[];
   twoFactorInfo?: any;
+  twoFactorChallenge?: any;
   profileCandidates?: ProfileCandidate[];
   selectedProfile?: ProfileCandidate;
 }
@@ -81,9 +82,9 @@ export class EnhancedLinkedInScraperService {
   private currentProgress: ScrapingProgress | null = null;
   private activeDebugSession: string | null = null;
   
-  constructor(settingsService: SettingsService, db: Database) {
+  constructor(settingsService: SettingsService, db: DatabaseService) {
     this.settingsService = settingsService;
-    this.credentialsService = new LinkedInCredentialsService(db);
+    this.credentialsService = new LinkedInCredentialsService(this.settingsService, db);
     this.debugService = new LinkedInScrapingDebugService();
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
     this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
@@ -1332,7 +1333,7 @@ export class EnhancedLinkedInScraperService {
       const cookies = await ses.cookies.get({});
       fs.writeFileSync(this.cookiesPath, JSON.stringify(cookies));
     } catch (error) {
-      logger.error('Error saving LinkedIn cookies:', error);
+      logger.error('Error saving LinkedIn cookies:', error instanceof Error ? error : { error: String(error) });
     }
   }
   
@@ -1348,7 +1349,7 @@ export class EnhancedLinkedInScraperService {
         }
       }
     } catch (error) {
-      logger.error('Error loading LinkedIn cookies:', error);
+      logger.error('Error loading LinkedIn cookies:', error instanceof Error ? error : { error: String(error) });
     }
   }
 
@@ -1456,7 +1457,7 @@ export class EnhancedLinkedInScraperService {
     return success;
   }
 
-  async scrapeProfile(query: string): Promise<ScrapedProfile | null> {
+  async scrapeProfile(query: string): Promise<Record<string, any>> {
     return await this.scrapeProfileEnhanced(query);
   }
 
@@ -1524,12 +1525,7 @@ export class EnhancedLinkedInScraperService {
     }
   }
 
-  /**
-   * Check if service is initialized
-   */
-  get isInitialized(): boolean {
-    return this.browser !== null;
-  }
+  public isInitialized: boolean = false;
 
   /**
    * Scrape company information (placeholder implementation)

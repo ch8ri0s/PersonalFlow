@@ -83,23 +83,24 @@ async function checkAndFixDatabase(): Promise<boolean> {
     try {
       // Import the database service module
       const databaseModule = await import('../services/DatabaseService');
-      // The getInstance method might be a default export or a named export
-      const getInstance =
-        databaseModule.getInstance || databaseModule.default?.getInstance;
+      const DatabaseServiceClass = databaseModule.default;
 
-      if (!getInstance) {
+      if (!DatabaseServiceClass) {
         throw new Error(
-          'getInstance method not found in DatabaseService module'
+          'DatabaseService class not found in module'
         );
       }
 
-      db = getInstance(dbPath, encryptionKeyPath);
+      // Get the singleton instance
+      db = await DatabaseServiceClass.getInstance();
+      // Initialize the database if not already initialized
+      if (!db.isConnected()) {
+        await db.initialize();
+      }
 
       // Import the schema validator module
       const validatorModule = await import('./schemaValidator');
-      const ValidatorClass =
-        validatorModule.SchemaValidator ||
-        validatorModule.default?.SchemaValidator;
+      const ValidatorClass = validatorModule.SchemaValidator || validatorModule.default;
 
       if (!ValidatorClass) {
         throw new Error(
@@ -107,7 +108,7 @@ async function checkAndFixDatabase(): Promise<boolean> {
         );
       }
 
-      validator = new ValidatorClass(db);
+      validator = new ValidatorClass(db.getRawDatabase());
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
@@ -254,7 +255,7 @@ async function fixSchemaIssues(
       // Use the schema initialization code in DatabaseService
       switch (table) {
         case 'settings':
-          await db.executeQuery(`
+          await db.dbExec(`
             CREATE TABLE IF NOT EXISTS settings (
               key TEXT PRIMARY KEY,
               value TEXT,
@@ -266,7 +267,7 @@ async function fixSchemaIssues(
           break;
 
         case 'contacts':
-          await db.executeQuery(`
+          await db.dbExec(`
             CREATE TABLE IF NOT EXISTS contacts (
               id TEXT PRIMARY KEY,
               first_name TEXT,
@@ -286,7 +287,7 @@ async function fixSchemaIssues(
           break;
 
         case 'reminders':
-          await db.executeQuery(`
+          await db.dbExec(`
             CREATE TABLE IF NOT EXISTS reminders (
               id TEXT PRIMARY KEY,
               contact_id TEXT,
@@ -302,7 +303,7 @@ async function fixSchemaIssues(
           break;
 
         case 'notes':
-          await db.executeQuery(`
+          await db.dbExec(`
             CREATE TABLE IF NOT EXISTS notes (
               id TEXT PRIMARY KEY,
               contact_id TEXT,
@@ -315,7 +316,7 @@ async function fixSchemaIssues(
           break;
 
         case 'attachments':
-          await db.executeQuery(`
+          await db.dbExec(`
             CREATE TABLE IF NOT EXISTS attachments (
               id TEXT PRIMARY KEY,
               contact_id TEXT,

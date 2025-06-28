@@ -463,6 +463,21 @@ export default class DatabaseService implements DatabaseServiceInterface {
   }
 
   /**
+   * Prepares a SQL statement for execution.
+   * @param sql The SQL query string.
+   * @returns A prepared statement object.
+   */
+  public prepare(sql: string): any {
+    this._ensureConnected();
+    try {
+      return this.db!.prepare(sql);
+    } catch (error: any) {
+      this.lastError = error;
+      throw error;
+    }
+  }
+
+  /**
    * Run SQL statement with parameters
    */
   async dbRun(sql: string, params: any[] = []): Promise<{ changes: number; lastID: number }> {

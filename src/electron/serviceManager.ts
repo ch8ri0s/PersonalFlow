@@ -227,7 +227,6 @@ export async function initializeServices(): Promise<boolean> {
               // @ts-expect-error - Potential null check suppression
               services.settingsService, services.contactService
           );
-          // @ts-expect-error - Temporary interface mismatch suppression
           services.knowledgeGraphService = new KnowledgeGraphService(
               // @ts-expect-error - Potential null check suppression
               services.db, services.contactService

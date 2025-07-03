@@ -1,7 +1,5 @@
 import React, { useState, useEffect, createContext } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { ipcRenderer } from 'electron';
-import { Toaster } from 'react-hot-toast';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import Organizations from './pages/Organizations';
@@ -15,12 +13,10 @@ import { EditContactWrapper } from './components/EditContactWrapper';
 import './i18n';
 import { initializeLanguageFromSettings } from './i18n';
 import { useTranslation } from './hooks/useTranslation';
+import { logger } from './utils/logger';
 
 // Pages
 import ContactDetail from './pages/ContactDetail';
-import Tasks from './pages/Tasks';
-import Timeline from './pages/Timeline';
-import Reports from './pages/Reports';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -142,34 +138,89 @@ const AppLayout: React.FC<{
       const api = window.api as any;
       
       // Add debugging to see what API methods are available
-      console.log('Available window.api methods:', api ? Object.keys(api) : 'window.api is null/undefined');
-      console.log('createContact available:', !!(api && typeof api.createContact === 'function'));
+      logger.debug('Available window.api methods:', { 
+        methods: api ? Object.keys(api) : 'window.api is null/undefined',
+        createContactAvailable: !!(api && typeof api.createContact === 'function')
+      });
       
       if (!api) {
         throw new Error('Window API not available - electron context not ready');
       }
       
       if (typeof api.createContact !== 'function') {
-        console.error('createContact method not found on API. Available methods:', Object.keys(api));
+        logger.error('createContact method not found on API', { availableMethods: Object.keys(api) });
         throw new Error('createContact API method not available');
       }
       
+      // Create basic contact first
       const newContact = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
-        email: form.emails[0] || null,
+        email: form.emails[0] || null, // Primary email for backward compatibility
         notes: form.description || null,
         company: form.company || null,
-        phone: form.phones[0] || null,
+        phone: form.phones[0] || null, // Primary phone for backward compatibility
         linkedin: form.linkedin_link || null,
       };
       
-      console.log('Creating contact with data:', newContact);
+      logger.debug('Creating contact with data:', { newContact });
       const result = await api.createContact(newContact);
-      console.log('Contact creation result:', result);
+      logger.debug('Contact creation result:', { result });
       
       if (!result || result.error || !result.success) {
         throw new Error(result?.error?.message || result?.message || 'Failed to create contact');
+      }
+      
+      const contactId = result.data?.id;
+      if (!contactId) {
+        throw new Error('No contact ID returned from creation');
+      }
+      
+      try {
+        // Add all emails as contact methods
+        if (form.emails && form.emails.length > 0) {
+          for (let i = 0; i < form.emails.length; i++) {
+            const email = form.emails[i];
+            await window.api.invoke('contact:addContactMethod', contactId, {
+              method_type: 'email',
+              subtype: 'work',
+              value: email,
+              is_primary: i === 0 // First email is primary
+            });
+          }
+        }
+        
+        // Add all phones as contact methods
+        if (form.phones && form.phones.length > 0) {
+          for (let i = 0; i < form.phones.length; i++) {
+            const phone = form.phones[i];
+            await window.api.invoke('contact:addContactMethod', contactId, {
+              method_type: 'phone',
+              subtype: 'work',
+              value: phone,
+              is_primary: i === 0 // First phone is primary
+            });
+          }
+        }
+        
+        // Add all meeting IDs as contact methods
+        if (form.meeting_ids && form.meeting_ids.length > 0) {
+          for (let i = 0; i < form.meeting_ids.length; i++) {
+            const meeting = form.meeting_ids[i];
+            await window.api.invoke('contact:addContactMethod', contactId, {
+              method_type: 'meeting',
+              subtype: meeting.platform,
+              value: meeting.meeting_id,
+              is_primary: i === 0 // First meeting is primary
+            });
+          }
+        }
+        
+        logger.debug('Successfully added all contact methods for contact:', { contactId });
+      } catch (methodError) {
+        logger.error('Error adding contact methods during creation:', { contactId, methodError });
+        // Don't fail the entire creation if contact methods fail
+        // The basic contact was still created successfully
       }
       
       // Close modal
@@ -178,7 +229,7 @@ const AppLayout: React.FC<{
       // Optionally trigger a refresh or navigate to contacts
       // For now, we'll just close the modal
     } catch (error: any) {
-      console.error('Error creating contact:', error);
+      logger.error('Error creating contact:', { error });
       // Keep the modal open so the user can try again
       throw error; // Re-throw to let the modal handle the error display
     } finally {
@@ -250,18 +301,6 @@ const AppLayout: React.FC<{
   } else if (location.pathname.startsWith('/organizations')) {
     title = tNavigation('companies');
     infoTooltip = tTooltips('companies');
-  } else if (location.pathname.startsWith('/tasks')) {
-    title = tNavigation('tasks');
-    infoTooltip = tTooltips('tasks');
-  } else if (location.pathname.startsWith('/timeline')) {
-    title = tNavigation('timeline');
-    infoTooltip = tTooltips('timeline');
-  } else if (location.pathname.startsWith('/reminders')) {
-    title = tNavigation('reminders');
-    infoTooltip = tTooltips('reminders');
-  } else if (location.pathname.startsWith('/reports')) {
-    title = tNavigation('reports');
-    infoTooltip = tTooltips('reports');
   } else if (location.pathname.startsWith('/settings')) {
     title = tNavigation('settings');
     infoTooltip = tTooltips('settings');

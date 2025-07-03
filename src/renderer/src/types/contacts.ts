@@ -1,4 +1,4 @@
-import type { Contact as DBContact } from '../../../types/database';
+import type { Contact as DBContact, ContactEmail, ContactPhone, ContactMeetingId, ContactAddress } from '../../../types/database';
 
 export interface Contact {
   id: string;
@@ -8,7 +8,7 @@ export interface Contact {
   phone?: string | null;
   company?: string | null;
   job_title?: string | null;
-  notes?: string[] | null;
+  notes?: string | null;
   linkedin?: string | null;
   twitter?: string | null;
   website?: string | null;
@@ -18,6 +18,11 @@ export interface Contact {
   created_at: string;
   updated_at: string;
   tags?: string[];
+  // Multi-field support
+  emails?: ContactEmail[];
+  phones?: ContactPhone[];
+  meeting_ids?: ContactMeetingId[];
+  addresses?: ContactAddress[];
   [key: string]: any; // Allow for additional fields
 }
 
@@ -47,6 +52,13 @@ export function mapDBContactToUIContact(dbContact: DBContact): Contact {
     description: dbContact.description ?? undefined,
     org_id: dbContact.org_id ?? undefined,
     last_name: dbContact.last_name ?? undefined,
+    // Preserve multi-field arrays
+    emails: dbContact.emails || [],
+    phones: dbContact.phones || [],
+    meeting_ids: dbContact.meeting_ids || [],
+    addresses: dbContact.addresses || [],
+    // Ensure required fields are preserved
+    user_id: dbContact.user_id,
     // Add any other fields as needed
   };
 }

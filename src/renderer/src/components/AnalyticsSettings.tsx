@@ -65,8 +65,8 @@ export const AnalyticsSettings: React.FC<AnalyticsSettingsProps> = ({ onSettings
       <div className="flex items-center justify-between">
         <div className="flex-1">
           <h3 className="text-lg font-medium">Product Analytics</h3>
-          <p className="text-sm text-gray-600 mt-1">
-            Help improve PersonalFlow by sharing anonymous usage data and error reports
+          <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+            We&apos;ll use this data to provide insights into your communication patterns and help optimize your outreach efforts.
           </p>
         </div>
         
@@ -111,7 +111,7 @@ export const AnalyticsSettings: React.FC<AnalyticsSettingsProps> = ({ onSettings
               <li>Error reports for debugging</li>
               <li>Performance metrics</li>
             </ul>
-            <p className="mt-2"><strong>What we DON'T collect:</strong></p>
+            <p className="mt-2"><strong>What we DON&apos;T collect:</strong></p>
             <ul className="list-disc list-inside ml-2 space-y-1">
               <li>Personal contact information</li>
               <li>Email content or calendar data</li>

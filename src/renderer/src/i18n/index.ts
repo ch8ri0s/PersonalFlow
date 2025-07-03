@@ -71,7 +71,9 @@ export const changeLanguage = async (language: SupportedLanguage) => {
     
     // Persist to settings if window.api is available (Electron context)
     if (typeof window !== 'undefined' && window.api?.saveSettings) {
-      await window.api.saveSettings({ language });
+      // Only save primitive values to prevent SQLite binding errors
+      const sanitizedSettings = { language };
+      await window.api.saveSettings(sanitizedSettings);
     }
     
     return true;

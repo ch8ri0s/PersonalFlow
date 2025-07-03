@@ -492,6 +492,10 @@ const NetworkAnalytics: React.FC<NetworkAnalyticsProps> = ({
                 </p>
               </div>
             )}
+
+            <p className="text-sm text-muted-foreground">
+              Don&apos;t see a connection? Add them manually or wait for more data.
+            </p>
           </div>
         </CardContent>
       </Card>

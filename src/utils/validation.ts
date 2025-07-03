@@ -74,9 +74,9 @@ const SECURITY_LIMITS = {
 
 // Dangerous patterns for CSV injection prevention
 const CSV_INJECTION_PATTERNS = [
-  /^[=@+\-]/,  // Starts with formula characters
-  /\x00-\x1f/, // Control characters
-  /\x7f-\x9f/, // Extended control characters
+  /^[=@+-]/,  // Starts with formula characters
+  new RegExp('[\x00-\x1F]'),  // Control characters (0-31)
+  new RegExp('[\x7F-\x9F]'),  // Extended control characters (127-159)
 ];
 
 // Common XSS patterns
@@ -94,68 +94,12 @@ const XSS_PATTERNS = [
 /**
  * Comprehensive email validation with security checks
  */
-export function validateEmail(email: string): ValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  // Handle empty/null emails - they're optional
-  if (!email || typeof email !== 'string' || email.trim().length === 0) {
-    return { isValid: true, errors: [], warnings: [], sanitizedValue: '' };
-  }
-
-  const trimmedEmail = email.trim().toLowerCase();
-
-  // Length validation
-  if (trimmedEmail.length > SECURITY_LIMITS.MAX_EMAIL_LENGTH) {
-    errors.push(`Email exceeds maximum length of ${SECURITY_LIMITS.MAX_EMAIL_LENGTH} characters`);
-  }
-
-  // Basic domain validation first
-  if (!trimmedEmail.includes('@')) {
-    errors.push('Invalid email format');
-    return { isValid: false, errors, warnings, sanitizedValue: trimmedEmail };
-  }
-
-  const parts = trimmedEmail.split('@');
-  if (parts.length !== 2 || parts[0].length === 0 || parts[1].length === 0) {
-    errors.push('Invalid email format');
-    return { isValid: false, errors, warnings, sanitizedValue: trimmedEmail };
-  }
-
-  // Domain part validation
-  const domain = parts[1];
-  if (!domain.includes('.') || domain.startsWith('.') || domain.endsWith('.')) {
-    errors.push('Invalid email format');
-    return { isValid: false, errors, warnings, sanitizedValue: trimmedEmail };
-  }
-
-  // RFC 5322 compliant email regex (simplified but secure)
-  const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+export function validateEmail(email: string): boolean {
+  if (!email || typeof email !== 'string') return false;
   
-  if (!emailRegex.test(trimmedEmail)) {
-    errors.push('Invalid email format');
-  }
-
-  // Security checks
-  if (trimmedEmail.includes('..')) {
-    errors.push('Email contains consecutive dots');
-  }
-
-  if (trimmedEmail.includes(' ')) {
-    errors.push('Email contains spaces');
-  }
-
-  // Check for suspicious characters
-  if (/[<>\"'\\]/.test(trimmedEmail)) {
-    errors.push('Email contains potentially dangerous characters');
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors,
-    warnings,
-    sanitizedValue: trimmedEmail
-  };
+  // More permissive email regex without unnecessary escapes
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  return emailRegex.test(email.trim());
 }
 
 /**
@@ -181,7 +125,7 @@ export function formatPhoneNumber(phone: string, defaultCountryCode: string = '+
   if (!phone || typeof phone !== 'string') return '';
   
   // Remove all non-digit characters except +
-  let cleaned = phone.replace(/[^\d+]/g, '');
+  const cleaned = phone.replace(/[^\d+]/g, '');
   
   // If it starts with +, it's already international format
   if (cleaned.startsWith('+')) {
@@ -415,8 +359,9 @@ export function validateTextField(
     }
   }
 
-  // Check for control characters
-  if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/.test(sanitizedValue)) {
+  // Check for control characters using string constructor
+  const controlCharRegex = new RegExp('[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]', 'g');
+  if (controlCharRegex.test(sanitizedValue)) {
     errors.push(`${fieldName} contains invalid control characters`);
   }
 
@@ -486,12 +431,28 @@ export const CONTACT_VALIDATION_SCHEMA: ContactValidationSchema = {
   email: {
     required: false,
     maxLength: SECURITY_LIMITS.MAX_EMAIL_LENGTH,
-    customValidator: validateEmail
+    customValidator: (value: string): ValidationResult => {
+      const isValid = validateEmail(value);
+      return {
+        isValid,
+        errors: isValid ? [] : ['Invalid email format'],
+        warnings: [],
+        sanitizedValue: value
+      };
+    }
   },
   phone: {
     required: false,
     maxLength: SECURITY_LIMITS.MAX_PHONE_LENGTH,
-    customValidator: validatePhone
+    customValidator: (value: string): ValidationResult => {
+      const phoneResult = validateAndFormatPhone(value);
+      return {
+        isValid: phoneResult.isValid,
+        errors: phoneResult.isValid ? [] : ['Invalid phone format'],
+        warnings: [],
+        sanitizedValue: phoneResult.sanitizedValue || value
+      };
+    }
   },
   company: {
     required: false,
@@ -719,4 +680,51 @@ export function logValidationResult(result: ValidationResult, context: string): 
       warnings: result.warnings
     });
   }
+}
+
+export function validatePhoneNumber(phone: string): boolean {
+  if (!phone || typeof phone !== 'string') return false;
+  
+  // Remove all non-digit characters for validation
+  const digitsOnly = phone.replace(/\D/g, '');
+  
+  // Check for reasonable phone number length (7-15 digits)
+  return digitsOnly.length >= 7 && digitsOnly.length <= 15;
+}
+
+export function sanitizeInput(input: string): string {
+  if (!input || typeof input !== 'string') return '';
+  
+  // Remove control characters (but allow common whitespace) using string constructor
+  const controlCharRegex = new RegExp('[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', 'g');
+  const cleaned = input.replace(controlCharRegex, '');
+  
+  return cleaned.trim();
+}
+
+export function sanitizeFileName(fileName: string): string {
+  if (!fileName || typeof fileName !== 'string') return '';
+  
+  // Remove or replace problematic characters
+  const controlCharRegex = new RegExp('[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', 'g');
+  const cleaned = fileName
+    .replace(/[<>:"/\\|?*]/g, '_')
+    .replace(controlCharRegex, '')  // Remove control chars using RegExp constructor
+    .replace(/\s+/g, '_')  // Replace spaces with underscores
+    .substring(0, 255);  // Limit length
+  
+  return cleaned || 'untitled';
+}
+
+export function validateSQLInput(input: string): boolean {
+  if (!input || typeof input !== 'string') return false;
+  
+  // Check for potential SQL injection patterns
+  const sqlInjectionPatterns = [
+    /(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|UNION)\b)/i,
+    /(--|\/\*|\*\/)/,
+    /[';]/
+  ];
+  
+  return !sqlInjectionPatterns.some(pattern => pattern.test(input));
 } 

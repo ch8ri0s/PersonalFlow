@@ -711,16 +711,15 @@ const ContactTable: React.FC<ContactTableProps> = ({
               </tr>
             ))}
           </tbody>
+          <TableFooter
+            columns={tableColumns}
+            data={sortedContacts}
+            columnCalculations={columnCalculations}
+            onCalculationChange={handleCalculationChange}
+            totalCount={sortedContacts.length}
+            showCheckbox={true}
+          />
         </Table>
-
-        <TableFooter
-          columns={tableColumns}
-          data={sortedContacts}
-          columnCalculations={columnCalculations}
-          onCalculationChange={handleCalculationChange}
-          totalCount={sortedContacts.length}
-          showCheckbox={true}
-        />
 
         <TablePagination
           currentPage={currentPage}

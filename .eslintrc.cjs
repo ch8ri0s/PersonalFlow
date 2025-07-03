@@ -1,7 +1,7 @@
 module.exports = {
   parser: '@typescript-eslint/parser',
   parserOptions: {
-    project: ['./tsconfig.main.json', './tsconfig.renderer.json'],
+    project: ['./tsconfig.eslint.json'],
     ecmaVersion: 2020,
     sourceType: 'module',
     ecmaFeatures: {

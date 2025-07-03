@@ -1,6 +1,4 @@
-import React, { FC, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { FaMoon, FaSun, FaBars, FaSync, FaPlus } from 'react-icons/fa';
+import React, { useState } from 'react';
 import '../styles/Header.css';
 import { HeaderProps } from '../types/index';
 import { Bell, Search } from 'lucide-react';

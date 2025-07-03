@@ -149,6 +149,9 @@ class SettingsService implements ISettingsService {
       // Ensure settings table exists
       await this.ensureSettingsTable();
 
+      // Clean up any corrupted settings from the database
+      await this.cleanupCorruptedSettings();
+
       // Load settings from database or file
       await this.loadSettings();
 
@@ -174,6 +177,94 @@ class SettingsService implements ISettingsService {
 
       logger.info('Settings service initialized with defaults due to error');
       return true;
+    }
+  }
+
+  /**
+   * Clean up corrupted or invalid settings from the database
+   */
+  private async cleanupCorruptedSettings(): Promise<void> {
+    try {
+      if (!this.db || !this.db.isConnected()) {
+        return;
+      }
+
+      // Get all settings from database
+      const allSettings = (await this.db.dbAll(
+        'SELECT key, value FROM settings'
+      )) as { key: string; value: string }[];
+
+      const allowedKeys = [
+        'theme',
+        'language', 
+        'syncEnabled',
+        'syncFrequency',
+        'syncLastRun',
+        'aiEnabled',
+        'aiModel',
+        'notificationsEnabled',
+        'reminderNotifications',
+        'contactsPerPage',
+        'defaultView',
+        'startMinimized',
+        'minimizeToTray',
+        'devMode',
+        'verboseLogging',
+        'openaiApiKey',
+        'anthropicApiKey', 
+        'mistralApiKey',
+        'syncCredentials',
+        'syncPassword',
+        'emailPassword',
+        'databasePassword',
+        'linkedinApiKey',
+        'contactTableSort',
+        'contactTableCalculations',
+        'aiSettings',
+        'syncSettings',
+        'linkedInSettings',
+        'analyticsSettings',
+        'colorScheme',
+        'remindersEnabled',
+        'reminderAdvanceNotice',
+        'aiAssistantPanelWidth'
+      ];
+
+      // Identify keys to delete
+      const keysToDelete: string[] = [];
+      
+      for (const setting of allSettings) {
+        // Delete unknown keys
+        if (!allowedKeys.includes(setting.key)) {
+          keysToDelete.push(setting.key);
+          continue;
+        }
+
+        // Delete keys that look like error objects or corrupted data
+        if (setting.key === 'success' || 
+            setting.key === 'message' || 
+            setting.key === 'error' ||
+            setting.key.includes('undefined') ||
+            setting.key.includes('function') ||
+            setting.key.length > 100) {
+          keysToDelete.push(setting.key);
+        }
+      }
+
+      // Delete corrupted settings
+      if (keysToDelete.length > 0) {
+        logger.info(`Cleaning up ${keysToDelete.length} corrupted settings:`, keysToDelete);
+        
+        for (const key of keysToDelete) {
+          await this.db.dbRun('DELETE FROM settings WHERE key = ?', [key]);
+        }
+        
+        logger.info('Corrupted settings cleanup completed');
+      }
+
+    } catch (error) {
+      logError('Error cleaning up corrupted settings:', error);
+      // Don't throw here - this is a cleanup operation
     }
   }
 
@@ -624,8 +715,12 @@ class SettingsService implements ISettingsService {
   async saveSettings(newSettings: Partial<SettingsData>): Promise<ServiceResult<boolean>> {
     try {
       const existingSettings = this.settings || this.getDefaultSettings();
+      
+      // Sanitize new settings to ensure only valid values are saved
+      const sanitizedNewSettings = this.sanitizeSettingsForDatabase(newSettings);
+      
       // Merge with existing settings
-      this.settings = { ...existingSettings, ...newSettings };
+      this.settings = { ...existingSettings, ...sanitizedNewSettings };
 
       // Save to database if available
       if (this.db && this.db.isConnected()) {
@@ -653,6 +748,107 @@ class SettingsService implements ISettingsService {
       logError('Error saving settings:', error);
       return { success: false, error: error.message };
     }
+  }
+
+  /**
+   * Sanitize settings data before saving to database
+   * @param {Partial<SettingsData>} settings - Raw settings data
+   * @returns {Partial<SettingsData>} - Sanitized settings data
+   */
+  private sanitizeSettingsForDatabase(settings: Partial<SettingsData>): Partial<SettingsData> {
+    const sanitized: Partial<SettingsData> = {};
+    
+    // Define allowed setting keys to prevent random data from being saved
+    const allowedKeys = [
+      'theme',
+      'language', 
+      'syncEnabled',
+      'syncFrequency',
+      'syncLastRun',
+      'aiEnabled',
+      'aiModel',
+      'notificationsEnabled',
+      'reminderNotifications',
+      'contactsPerPage',
+      'defaultView',
+      'startMinimized',
+      'minimizeToTray',
+      'devMode',
+      'verboseLogging',
+      'openaiApiKey',
+      'anthropicApiKey', 
+      'mistralApiKey',
+      'syncCredentials',
+      'syncPassword',
+      'emailPassword',
+      'databasePassword',
+      'linkedinApiKey',
+      'contactTableSort',
+      'contactTableCalculations',
+      'aiSettings',
+      'syncSettings',
+      'linkedInSettings',
+      'analyticsSettings',
+      'colorScheme',
+      'remindersEnabled',
+      'reminderAdvanceNotice'
+    ];
+
+    // Only process allowed keys
+    Object.keys(settings).forEach(key => {
+      if (allowedKeys.includes(key)) {
+        const value = settings[key];
+        
+        // Only save primitive values and valid objects
+        if (this.isValidSettingValue(value)) {
+          sanitized[key] = value;
+        } else {
+          logger.warn(`Skipping invalid setting value for key '${key}':`, { 
+            type: typeof value, 
+            value: value 
+          });
+        }
+      } else {
+        logger.warn(`Skipping unknown setting key: '${key}'`);
+      }
+    });
+
+    logger.debug('Settings sanitized for database:', {
+      originalKeys: Object.keys(settings),
+      sanitizedKeys: Object.keys(sanitized),
+      skippedKeys: Object.keys(settings).filter(k => !Object.keys(sanitized).includes(k))
+    });
+
+    return sanitized;
+  }
+
+  /**
+   * Check if a value is valid for database storage
+   * @param {any} value - Value to check
+   * @returns {boolean} - Whether the value is valid
+   */
+  private isValidSettingValue(value: any): boolean {
+    // Allow null and undefined
+    if (value === null || value === undefined) {
+      return true;
+    }
+    
+    // Allow primitive types
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      return true;
+    }
+    
+    // Allow plain objects (not functions, dates, etc.)
+    if (typeof value === 'object' && value.constructor === Object) {
+      return true;
+    }
+    
+    // Allow arrays
+    if (Array.isArray(value)) {
+      return true;
+    }
+    
+    return false;
   }
 }
 

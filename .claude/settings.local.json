@@ -4,7 +4,9 @@
       "Bash(ls:*)",
       "Bash(rg:*)",
       "Bash(grep:*)",
-      "Bash(sqlite3:*)"
+      "Bash(sqlite3:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(npm run typecheck:*)"
     ],
     "deny": []
   }

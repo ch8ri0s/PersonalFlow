@@ -20,11 +20,6 @@ interface PretrainedOptions {
 }
 
 type PipelineType = 'text-generation' | 'feature-extraction' | 'text-classification';
-type AllTasks = {
-  'text-generation': any;
-  'feature-extraction': any;
-  'text-classification': any;
-};
 
 interface TransformersModule {
   pipeline: (task: PipelineType, model?: string, options?: PretrainedOptions) => Promise<any>;

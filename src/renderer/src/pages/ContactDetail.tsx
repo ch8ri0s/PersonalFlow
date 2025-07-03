@@ -13,7 +13,9 @@ import {
   UserCircle,
   MapPin,
   Tag,
-  Linkedin
+  Linkedin,
+  Video,
+  Calendar
 } from 'lucide-react';
 import type { Contact, Note, EnhancementResult, Relationship } from '../types/Contacts';
 import { mapDBContactToUIContact } from '../types/Contacts';
@@ -32,6 +34,12 @@ import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
 import type { NotesAPI } from '../types/electron';
+import { logger } from '../utils/logger';
+
+interface MeetingID {
+  meeting_id: string;
+  platform: 'google_meet' | 'zoom' | 'teams' | 'other';
+}
 
 interface FormData {
   first_name: string;
@@ -42,7 +50,107 @@ interface FormData {
   phones?: string[];
   company?: string;
   job_title?: string;
+  meeting_ids?: MeetingID[];
 }
+
+// Helper function to synchronize contact methods
+const syncContactMethods = async (
+  contactId: string, 
+  methodType: string, 
+  newValues: string[], 
+  defaultSubtype: string
+) => {
+  try {
+    // Get existing contact methods of this type
+    const existingResult = await window.api.invoke('contact:getContactMethods', contactId, methodType);
+    const existingMethods = existingResult?.success ? existingResult.data : [];
+
+    // Remove contact methods that are no longer in the new values
+    for (const existing of existingMethods) {
+      if (!newValues.includes(existing.value)) {
+        await window.api.invoke('contact:removeContactMethod', existing.id);
+      }
+    }
+
+    // Add new contact methods that don't exist yet
+    for (let i = 0; i < newValues.length; i++) {
+      const value = newValues[i];
+      const exists = existingMethods.some((existing: any) => existing.value === value);
+      
+      if (!exists) {
+        await window.api.invoke('contact:addContactMethod', contactId, {
+          method_type: methodType,
+          subtype: defaultSubtype,
+          value: value,
+          is_primary: i === 0 // First item is primary
+        });
+      } else {
+        // Update primary status if needed
+        const existingMethod = existingMethods.find((existing: any) => existing.value === value);
+        const shouldBePrimary = i === 0;
+        
+        if (existingMethod && existingMethod.is_primary !== shouldBePrimary) {
+          await window.api.invoke('contact:updateContactMethod', existingMethod.id, {
+            is_primary: shouldBePrimary
+          });
+        }
+      }
+    }
+  } catch (error) {
+    logger.error(`Error syncing ${methodType} methods:`, { error });
+    throw error;
+  }
+};
+
+// Helper function for contact methods with custom subtypes (like meetings)
+const syncContactMethodsWithSubtype = async (
+  contactId: string, 
+  methodType: string, 
+  newValues: Array<{ value: string; subtype: string }>
+) => {
+  try {
+    // Get existing contact methods of this type
+    const existingResult = await window.api.invoke('contact:getContactMethods', contactId, methodType);
+    const existingMethods = existingResult?.success ? existingResult.data : [];
+
+    // Remove contact methods that are no longer in the new values
+    for (const existing of existingMethods) {
+      const stillExists = newValues.some(nv => nv.value === existing.value);
+      if (!stillExists) {
+        await window.api.invoke('contact:removeContactMethod', existing.id);
+      }
+    }
+
+    // Add new contact methods that don't exist yet
+    for (let i = 0; i < newValues.length; i++) {
+      const { value, subtype } = newValues[i];
+      const exists = existingMethods.some((existing: any) => existing.value === value);
+      
+      if (!exists) {
+        await window.api.invoke('contact:addContactMethod', contactId, {
+          method_type: methodType,
+          subtype: subtype,
+          value: value,
+          is_primary: i === 0 // First item is primary
+        });
+      } else {
+        // Update existing method if needed
+        const existingMethod = existingMethods.find((existing: any) => existing.value === value);
+        const shouldBePrimary = i === 0;
+        
+        if (existingMethod && (existingMethod.is_primary !== shouldBePrimary || existingMethod.subtype !== subtype)) {
+          await window.api.invoke('contact:updateContactMethod', existingMethod.id, {
+            is_primary: shouldBePrimary,
+            subtype: subtype
+          });
+        }
+      }
+    }
+  } catch (error) {
+    logger.error(`Error syncing ${methodType} methods with subtype:`, { error });
+    throw error;
+  }
+};
 
 const ContactDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -71,10 +179,9 @@ const ContactDetail: React.FC = () => {
   useEffect(() => {
     const fetchContacts = async () => {
       try {
-        console.log('Fetching contacts for navigation...');
+        logger.debug('Fetching contacts for navigation...');
         const result = await window.api.invoke('contact:getAll');
-        console.log('Raw API result:', result);
-        console.log('Result type:', typeof result, 'Is array:', Array.isArray(result));
+        logger.debug('Raw API result:', { result, type: typeof result, isArray: Array.isArray(result) });
         
         let contactsArray: any[] = [];
         
@@ -82,50 +189,51 @@ const ContactDetail: React.FC = () => {
         if (Array.isArray(result)) {
           // Direct array response
           contactsArray = result;
-          console.log('Using direct array format');
+          logger.debug('Using direct array format');
         } else if (result && typeof result === 'object' && 'success' in result) {
           // SystemResponse format
           const systemResponse = result as { success: boolean; data?: any; message?: string };
           if (systemResponse.success && Array.isArray(systemResponse.data)) {
             contactsArray = systemResponse.data;
-            console.log('Using SystemResponse format');
+            logger.debug('Using SystemResponse format');
           } else {
-            console.error('API returned error:', systemResponse.message);
+            logger.error('API returned error:', { message: systemResponse.message });
             return;
           }
         } else if (result && typeof result === 'object' && 'contacts' in result) {
           // Legacy format with contacts property
           contactsArray = (result as any).contacts || [];
-          console.log('Using legacy format');
+          logger.debug('Using legacy format');
         } else {
-          console.error('Unexpected API response format:', result);
+          logger.error('Unexpected API response format:', { result });
           return;
         }
         
-        console.log('Extracted contacts array:', contactsArray);
-        console.log('Contacts array length:', contactsArray.length);
+        logger.debug('Extracted contacts array:', { contactsArray, length: contactsArray.length });
         
         if (contactsArray.length === 0) {
-          console.warn('No contacts found in API response');
+          logger.warn('No contacts found in API response');
           setContacts([]);
           return;
         }
         
         const mappedContacts = contactsArray.map(mapDBContactToUIContact);
-        console.log('Mapped contacts:', mappedContacts);
+        logger.debug('Mapped contacts:', { mappedContacts });
         setContacts(mappedContacts);
         
-        console.log('Contacts loaded:', { count: mappedContacts.length, currentId: id });
+        logger.debug('Contacts loaded:', { count: mappedContacts.length, currentId: id });
         
         // Set current contact index after contacts are loaded
         if (id && mappedContacts.length > 0) {
           const index = mappedContacts.findIndex((c: Contact) => c.id === id);
-          console.log('Setting current contact index:', { id, index, found: index !== -1 });
+          logger.debug('Setting current contact index:', { id, index, found: index !== -1 });
           setCurrentContactIndex(index);
         }
       } catch (error) {
-        console.error("Error loading contacts:", error);
-        console.error("Error details:", error instanceof Error ? error.message : String(error));
+        logger.error('Error loading contacts:', { 
+          error: error instanceof Error ? error.message : String(error),
+          stack: error instanceof Error ? error.stack : undefined
+        });
       }
     };
     fetchContacts();
@@ -136,7 +244,7 @@ const ContactDetail: React.FC = () => {
     if (contacts.length > 0 && id) {
       const index = contacts.findIndex(c => c.id === id);
       if (index !== currentContactIndex) {
-        console.log('Updating contact index:', { id, oldIndex: currentContactIndex, newIndex: index });
+        logger.debug('Updating contact index:', { id, oldIndex: currentContactIndex, newIndex: index });
         setCurrentContactIndex(index);
       }
     }
@@ -169,7 +277,7 @@ const ContactDetail: React.FC = () => {
           setNotes(notesResult);
         }
       } catch (error) {
-        console.error("Error loading contact details:", error);
+        logger.error('Error loading contact details:', { error });
       } finally {
         setIsLoading(false);
       }
@@ -183,7 +291,7 @@ const ContactDetail: React.FC = () => {
   // Navigate between contacts
   const navigateToContact = useCallback((direction: 'prev' | 'next') => {
     if (contacts.length <= 1 || currentContactIndex === -1) {
-      console.log('Navigation disabled:', { contactsLength: contacts.length, currentIndex: currentContactIndex });
+      logger.debug('Navigation disabled:', { contactsLength: contacts.length, currentIndex: currentContactIndex });
       return;
     }
 
@@ -196,10 +304,10 @@ const ContactDetail: React.FC = () => {
     
     const nextContact = contacts[newIndex];
     if (nextContact && nextContact.id) {
-      console.log(`Navigating ${direction} from index ${currentContactIndex} to ${newIndex}, contact:`, nextContact.id);
+      logger.debug('Navigating contact', { direction, from: currentContactIndex, to: newIndex, contactId: nextContact.id });
       navigate(`/contacts/${nextContact.id}`);
     } else {
-      console.error('Invalid contact at index:', newIndex);
+      logger.error('Invalid contact at index:', { index: newIndex });
     }
   }, [contacts, currentContactIndex, navigate]);
 
@@ -234,17 +342,18 @@ const ContactDetail: React.FC = () => {
     setEnhancementSidebarOpen(true);
     
     try {
-      console.log('[DEBUG] Starting LinkedIn enhancement...');
-      console.log('[DEBUG] window.api available:', !!window.api);
-      console.log('[DEBUG] window.api.invoke available:', typeof window.api.invoke);
+      logger.debug('Starting LinkedIn enhancement...', {
+        windowApiAvailable: !!window.api,
+        invokeAvailable: typeof window.api.invoke
+      });
       
       // Check if LinkedIn credentials are set
       const credentialsSet = await LinkedInEnhancementService.areCredentialsSet();
-      console.log('[DEBUG] Credentials set:', credentialsSet);
+      logger.debug('Credentials set:', { credentialsSet });
       
       // If credentials not set, show the credential modal
       if (!credentialsSet) {
-        console.log('[DEBUG] Opening credentials modal');
+        logger.debug('Opening credentials modal');
         setIsLinkedInModalOpen(true);
         toast('LinkedIn enhancement requires credentials. Please set up your LinkedIn credentials first.', {
           icon: 'ℹ️',
@@ -256,10 +365,10 @@ const ContactDetail: React.FC = () => {
 
       // Build search query from contact information
       const searchQuery = `${contact.first_name || ''} ${contact.last_name || ''} ${contact.company || ''}`.trim();
-      console.log('[DEBUG] Search query:', searchQuery);
+      logger.debug('Search query:', { searchQuery });
       
       // Call enhanced LinkedIn scraping
-      console.log('[DEBUG] Calling enhanced LinkedIn scraping...');
+      logger.debug('Calling enhanced LinkedIn scraping...');
       const result = await window.api.invoke('linkedin:scrapeProfileEnhanced', {
         query: searchQuery,
         options: {
@@ -268,7 +377,7 @@ const ContactDetail: React.FC = () => {
         }
       });
 
-      console.log('[DEBUG] LinkedIn scraping result:', result);
+      logger.debug('LinkedIn scraping result:', { result });
 
       if (result.success && result.data) {
         // Transform LinkedIn data to enhancement results
@@ -308,7 +417,7 @@ const ContactDetail: React.FC = () => {
 
       } else {
         // Fallback to basic enhancement if LinkedIn scraping fails
-        console.log('LinkedIn scraping failed, falling back to basic enhancement');
+        logger.info('LinkedIn scraping failed, falling back to basic enhancement');
         const basicResult = await enhanceContact(contact.id, contact);
         
         if (basicResult.success) {
@@ -324,7 +433,7 @@ const ContactDetail: React.FC = () => {
       }
       
     } catch (error) {
-      console.error('Error enhancing contact:', error);
+      logger.error('Error enhancing contact:', { error });
       const errorMessage = error instanceof Error ? error.message : String(error);
       toast.error(`Enhancement failed: ${errorMessage}`);
     } finally {
@@ -345,6 +454,9 @@ const ContactDetail: React.FC = () => {
         last_name: formData.last_name || undefined,
         email: formData.email || formData.emails?.[0] || undefined,
         phone: formData.phone || formData.phones?.[0] || undefined,
+        emails: formData.emails || [],
+        phones: formData.phones || [],
+        meeting_ids: formData.meeting_ids || [],
         company: formData.company || undefined,
         job_title: formData.job_title || undefined,
         updated_at: new Date().toISOString(),
@@ -360,31 +472,62 @@ const ContactDetail: React.FC = () => {
       setIsEditModalOpen(false);
       
       try {
-        // Send update without tags
+        // Send update for core contact data
         const result = await window.api.invoke('contact:update', contact.id, contactData);
         
         if (result && result.success) {
+          try {
+            // Synchronize all contact methods in order
+            await syncContactMethods(contact.id, 'email', formData.emails || [], 'work');
+            await syncContactMethods(contact.id, 'phone', formData.phones || [], 'work');
+            
+            if (formData.meeting_ids && formData.meeting_ids.length > 0) {
+              const meetingValues = formData.meeting_ids.map(m => ({
+                value: m.meeting_id,
+                subtype: m.platform
+              }));
+              await syncContactMethodsWithSubtype(contact.id, 'meeting', meetingValues);
+            } else {
+              await syncContactMethods(contact.id, 'meeting', [], 'zoom');
+            }
+          } catch (syncError) {
+            logger.error('Error syncing contact methods:', { syncError });
+            toast.error('Failed to update contact methods. Please try again.');
+            
+            // Reload contact to revert optimistic updates
+            const reloadResult = await window.api.invoke('contact:getById', contact.id);
+            if (reloadResult?.success && reloadResult.data) {
+              setContact(mapDBContactToUIContact(reloadResult.data));
+            }
+            return;
+          }
+          
           toast.success('Contact updated successfully');
-          // Update the contact with the returned data
-          if (result.data) {
-            setContact(result.data);
+          
+          // Small delay to ensure database operations are committed
+          await new Promise(resolve => setTimeout(resolve, 100));
+          
+          // Reload the contact to get the latest data
+          const updatedContactResult = await window.api.invoke('contact:getById', contact.id);
+          if (updatedContactResult?.success && updatedContactResult.data) {
+            setContact(mapDBContactToUIContact(updatedContactResult.data));
             // Update the contacts list
             if (contacts.length > 0) {
               setContacts(prevContacts => prevContacts.map(c => 
-                c.id === contact.id ? result.data! : c
+                c.id === contact.id ? mapDBContactToUIContact(updatedContactResult.data!) : c
               ));
             }
           }
         } else {
-          console.error('API returned error:', result);
+          logger.error('API returned error:', { result });
           toast.error('Failed to update contact');
         }
       } catch (apiError) {
-        console.error('API error:', apiError);
+        logger.error('API error:', { error: apiError });
         toast.error('Error updating contact');
       }
     } catch (error) {
-      console.error('Error updating contact:', error);
+      logger.error('Error updating contact:', { error });
       toast.error('Error updating contact');
     }
   };
@@ -453,7 +596,7 @@ const ContactDetail: React.FC = () => {
               variant="outline" 
               size="sm"
               onClick={() => {
-                console.log('Prev button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
+                logger.debug('Prev button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
                 navigateToContact('prev');
               }}
               disabled={contacts.length <= 1 || currentContactIndex === -1}
@@ -481,7 +624,7 @@ const ContactDetail: React.FC = () => {
               variant="outline" 
               size="sm"
               onClick={() => {
-                console.log('Next button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
+                logger.debug('Next button clicked:', { contacts: contacts.length, currentIndex: currentContactIndex });
                 navigateToContact('next');
               }}
               disabled={contacts.length <= 1 || currentContactIndex === -1}
@@ -551,26 +694,128 @@ const ContactDetail: React.FC = () => {
               <div className="contact-field">
                 <div className="contact-field-label">
                   <Mail size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                  <span>Email</span>
+                  <span>Email{contact.emails && contact.emails.length > 1 ? 's' : ''}</span>
                 </div>
-                <a 
-                  href={`mailto:${contact.email}`} 
-                  className="contact-field-value email"
-                >
-                  {contact.email || 'No email'}
-                </a>
+                <div className="contact-field-value">
+                  {contact.emails && contact.emails.length > 0 ? (
+                    <div className="space-y-1">
+                      {contact.emails.map((emailObj, index) => (
+                        <div key={emailObj.id || index} className="flex items-center gap-2">
+                          <a 
+                            href={`mailto:${emailObj.email}`} 
+                            className="contact-field-value email text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                          >
+                            {emailObj.email}
+                          </a>
+                          {emailObj.is_primary && (
+                            <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
+                              Primary
+                            </span>
+                          )}
+                          {emailObj.type && emailObj.type !== 'other' && (
+                            <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded-full capitalize">
+                              {emailObj.type}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    contact.email ? (
+                      <a 
+                        href={`mailto:${contact.email}`} 
+                        className="contact-field-value email text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                      >
+                        {contact.email}
+                      </a>
+                    ) : (
+                      <span className="text-gray-500 dark:text-gray-400">No email</span>
+                    )
+                  )}
+                </div>
               </div>
               
               {/* Phone field */}
               <div className="contact-field">
                 <div className="contact-field-label">
                   <Phone size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
-                  <span>Work phone</span>
+                  <span>Phone{contact.phones && contact.phones.length > 1 ? 's' : ''}</span>
                 </div>
-                <div className="contact-field-value phone">
-                  {contact.phone || 'No phone'}
+                <div className="contact-field-value">
+                  {contact.phones && contact.phones.length > 0 ? (
+                    <div className="space-y-1">
+                      {contact.phones.map((phoneObj, index) => (
+                        <div key={phoneObj.id || index} className="flex items-center gap-2">
+                          <a 
+                            href={`tel:${phoneObj.phone}`} 
+                            className="contact-field-value phone text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                          >
+                            {phoneObj.phone}
+                          </a>
+                          {phoneObj.is_primary && (
+                            <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
+                              Primary
+                            </span>
+                          )}
+                          {phoneObj.type && phoneObj.type !== 'other' && (
+                            <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 rounded-full capitalize">
+                              {phoneObj.type}
+                            </span>
+                          )}
+                          {phoneObj.is_whatsapp && (
+                            <span className="px-2 py-0.5 text-xs bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded-full">
+                              WhatsApp
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    contact.phone ? (
+                      <a 
+                        href={`tel:${contact.phone}`} 
+                        className="contact-field-value phone text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                      >
+                        {contact.phone}
+                      </a>
+                    ) : (
+                      <span className="text-gray-500 dark:text-gray-400">No phone</span>
+                    )
+                  )}
                 </div>
               </div>
+              
+              {/* Meeting IDs field */}
+              {contact.meeting_ids && contact.meeting_ids.length > 0 && (
+                <div className="contact-field col-span-2">
+                  <div className="contact-field-label">
+                    <Video size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
+                    <span>Meeting{contact.meeting_ids.length > 1 ? 's' : ''}</span>
+                  </div>
+                  <div className="contact-field-value">
+                    <div className="space-y-1">
+                      {contact.meeting_ids.map((meetingObj, index) => (
+                        <div key={meetingObj.id || index} className="flex items-center gap-2">
+                          <div className="flex items-center gap-2">
+                            <Calendar size={12} className="text-gray-400" />
+                            <span className="font-mono text-sm">
+                              {meetingObj.meeting_id}
+                            </span>
+                          </div>
+                          {meetingObj.is_primary && (
+                            <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
+                              Primary
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 text-xs bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 rounded-full capitalize">
+                            {meetingObj.platform}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
               
               {/* Company field */}
               <div className="contact-field">
@@ -683,7 +928,7 @@ const ContactDetail: React.FC = () => {
           setEnhancementSidebarOpen(false);
         }}
         onViewGraph={() => {
-          console.log('View graph clicked');
+          logger.debug('View graph clicked');
           toast.success('Opening relationship graph...');
         }}
         onSaveRelationship={(id) => toast.success(`Saved relationship: ${id}`)}

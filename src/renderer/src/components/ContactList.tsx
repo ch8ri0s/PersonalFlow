@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FaSearch, FaPlus, FaTrash, FaEdit, FaEnvelope, FaPhone, FaStickyNote } from 'react-icons/fa';
-import { Contact, ContactListProps } from '../types';
+import { FaSearch, FaPlus, FaTrash, FaEdit, FaEnvelope, FaPhone, FaStickyNote, FaVideo } from 'react-icons/fa';
+import { Contact } from '../types/Contacts';
+
+interface ContactListProps {
+  contacts?: Contact[];
+  showActions?: boolean;
+  onContactClick?: (contact: Contact) => void;
+  onCreateContact?: () => void;
+  onDeleteContact?: (contactId: string) => void;
+}
 
 const ContactList: React.FC<ContactListProps> = ({
   contacts = [],
@@ -41,24 +49,86 @@ const ContactList: React.FC<ContactListProps> = ({
           </div>
 
           <div className="space-y-1">
-            {contact.email && (
+            {/* Email display with multi-field support */}
+            {(contact.emails && contact.emails.length > 0) || contact.email ? (
               <p className="flex items-center text-sm">
                 <span className="mr-2 inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
                   <FaEnvelope className="h-3.5 w-3.5" />
                 </span>
-                <a href={`mailto:${contact.email}`} className="text-primary hover:underline">
-                  {contact.email}
-                </a>
+                {contact.emails && contact.emails.length > 0 ? (
+                  <div className="flex items-center gap-2">
+                    <a 
+                      href={`mailto:${contact.emails.find(e => e.is_primary)?.email || contact.emails[0]?.email}`} 
+                      className="text-primary hover:underline"
+                    >
+                      {contact.emails.find(e => e.is_primary)?.email || contact.emails[0]?.email}
+                    </a>
+                    {contact.emails.length > 1 && (
+                      <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 rounded-full">
+                        +{contact.emails.length - 1} more
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <a href={`mailto:${contact.email}`} className="text-primary hover:underline">
+                    {contact.email}
+                  </a>
+                )}
               </p>
-            )}
-            {contact.phone && (
+            ) : null}
+            
+            {/* Phone display with multi-field support */}
+            {(contact.phones && contact.phones.length > 0) || contact.phone ? (
               <p className="flex items-center text-sm">
                 <span className="mr-2 inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
                   <FaPhone className="h-3.5 w-3.5" />
                 </span>
-                <a href={`tel:${contact.phone}`} className="hover:underline">
-                  {contact.phone}
-                </a>
+                {contact.phones && contact.phones.length > 0 ? (
+                  <div className="flex items-center gap-2">
+                    <a 
+                      href={`tel:${contact.phones.find(p => p.is_primary)?.phone || contact.phones[0]?.phone}`} 
+                      className="hover:underline"
+                    >
+                      {contact.phones.find(p => p.is_primary)?.phone || contact.phones[0]?.phone}
+                    </a>
+                    {contact.phones.length > 1 && (
+                      <span className="px-2 py-0.5 text-xs bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded-full">
+                        +{contact.phones.length - 1} more
+                      </span>
+                    )}
+                    {contact.phones.some(p => p.is_whatsapp) && (
+                      <span className="px-2 py-0.5 text-xs bg-green-200 text-green-800 dark:bg-green-800 dark:text-green-200 rounded-full">
+                        WhatsApp
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <a href={`tel:${contact.phone}`} className="hover:underline">
+                    {contact.phone}
+                  </a>
+                )}
+              </p>
+            ) : null}
+            
+            {/* Meeting IDs display */}
+            {contact.meeting_ids && contact.meeting_ids.length > 0 && (
+              <p className="flex items-center text-sm">
+                <span className="mr-2 inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
+                  <FaVideo className="h-3.5 w-3.5" />
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs">
+                    {contact.meeting_ids.find(m => m.is_primary)?.meeting_id || contact.meeting_ids[0]?.meeting_id}
+                  </span>
+                  <span className="px-2 py-0.5 text-xs bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 rounded-full">
+                    {contact.meeting_ids.find(m => m.is_primary)?.platform || contact.meeting_ids[0]?.platform}
+                  </span>
+                  {contact.meeting_ids.length > 1 && (
+                    <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 rounded-full">
+                      +{contact.meeting_ids.length - 1} more
+                    </span>
+                  )}
+                </div>
               </p>
             )}
           </div>

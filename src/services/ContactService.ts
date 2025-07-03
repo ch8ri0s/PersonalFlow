@@ -13,8 +13,8 @@ import {
   formatToPascalCase,
   type ValidationResult 
 } from '../utils/validation';
-import { Contact } from '../types/database';
-import type { ServiceResult, ContactFilter, ContactService as ContactServiceType } from '../types/services';
+import { Contact, ContactEmail, ContactPhone, ContactMeetingId, ContactMethod } from '../types/database';
+import type { ServiceResult, ContactFilter, ContactService as ContactServiceInterface } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
 import { v4 as uuidv4 } from 'uuid';
@@ -25,7 +25,7 @@ type ContactData = Partial<Contact>;
 /**
  * ContactService – focused solely on contacts CRUD logic
  */
-export default class ContactService implements ContactServiceType {
+export default class ContactService implements ContactServiceInterface {
   #db: DatabaseServiceType;
   private initialized = false;
 
@@ -230,18 +230,18 @@ export default class ContactService implements ContactServiceType {
 
     // Validate value based on method type
     if (method.method_type === 'email') {
-      const emailResult = validateEmail(method.value);
-      if (!emailResult.isValid) {
-        errors.push(...emailResult.errors);
+      const isValidEmail = validateEmail(method.value);
+      if (!isValidEmail) {
+        errors.push('Invalid email format');
       } else {
-        sanitizedData.value = emailResult.sanitizedValue;
+        sanitizedData.value = method.value;
       }
     } else if (method.method_type === 'phone') {
       const phoneResult = validateAndFormatPhone(method.value);
       if (!phoneResult.isValid) {
-        errors.push(...phoneResult.errors);
+        errors.push('Invalid phone format');
       } else {
-        sanitizedData.value = phoneResult.sanitizedValue;
+        sanitizedData.value = phoneResult.sanitizedValue || method.value;
       }
     } else if (method.value) {
       const valueResult = validateTextField(method.value, 'Contact method value', {
@@ -858,16 +858,19 @@ export default class ContactService implements ContactServiceType {
         };
       }
 
-      // Create update data without tags
+      // Separate contact methods from core contact data
+      const { email, phone, emails, phones, linkedin, twitter, website, ...coreData } = data;
+      
+      // Create update data without tags and contact methods
       const updatedData = {
-        ...data,
+        ...coreData,
         updated_at: new Date().toISOString()
       };
 
       // Build update query only with fields that exist in the contacts table
       const allowedFields = [
-        'first_name', 'last_name', 'email', 'phone', 'organization', 'job_title',
-        'notes', 'linkedin', 'twitter', 'website', 'last_contacted',
+        'first_name', 'last_name', 'organization', 'job_title',
+        'notes', 'last_contacted',
         'created_at', 'updated_at', 'user_id', 'org_id'
       ];
       const fields = Object.keys(updatedData)
@@ -911,6 +914,77 @@ export default class ContactService implements ContactServiceType {
           success: false,
           error: 'Contact not found or no changes made'
         };
+      }
+
+      // Handle contact methods updates (emails, phones, social media)
+      try {
+        // Handle email update if provided
+        if (email !== undefined) {
+          // Remove existing primary email
+          await this.#db.dbRun(
+            'DELETE FROM contact_methods WHERE contact_id = ? AND method_type = "email" AND is_primary = 1',
+            [id]
+          );
+          
+          // Add new primary email if provided
+          if (email) {
+            await this.addContactMethod(id, {
+              method_type: 'email',
+              subtype: 'work',
+              value: email,
+              is_primary: true
+            });
+          }
+        }
+
+        // Handle phone update if provided
+        if (phone !== undefined) {
+          // Remove existing primary phone
+          await this.#db.dbRun(
+            'DELETE FROM contact_methods WHERE contact_id = ? AND method_type = "phone" AND is_primary = 1',
+            [id]
+          );
+          
+          // Add new primary phone if provided
+          if (phone) {
+            await this.addContactMethod(id, {
+              method_type: 'phone',
+              subtype: 'work',
+              value: phone,
+              is_primary: true
+            });
+          }
+        }
+
+        // Handle social media updates
+        const socialUpdates = [
+          { field: linkedin, type: 'linkedin' },
+          { field: twitter, type: 'twitter' }, 
+          { field: website, type: 'website' }
+        ];
+
+        for (const { field, type } of socialUpdates) {
+          if (field !== undefined) {
+            // Remove existing social media entry of this type
+            await this.#db.dbRun(
+              'DELETE FROM contact_methods WHERE contact_id = ? AND method_type = "social" AND subtype = ?',
+              [id, type]
+            );
+            
+            // Add new entry if provided
+            if (field) {
+              await this.addContactMethod(id, {
+                method_type: 'social',
+                subtype: type,
+                value: field,
+                is_primary: true
+              });
+            }
+          }
+        }
+      } catch (methodError) {
+        logger.warn('Error updating contact methods during contact update:', { id, methodError });
+        // Don't fail the entire update if contact methods fail
       }
 
       // Get updated contact

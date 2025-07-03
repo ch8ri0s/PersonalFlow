@@ -1,19 +1,28 @@
 import React, { useState, useEffect } from 'react';
+import { Contact } from '../../types/Contacts';
 import { SidePanel } from '../SidePanel/SidePanel';
-import type { Contact } from '../../../types/database';
 import { ChangeHighlighter } from './ChangeHighlighter';
-import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
-import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
-import './EnhancementSidebar-updated.css';
-import './EnhancementProgress.css';
+import { EnhancementProgress } from './EnhancementProgress';
+import { RelationshipDiscovery } from './RelationshipDiscovery';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
+import './EnhancementSidebar-updated.css';
+import './EnhancementProgress.css';
+import { logger } from '../../../utils/logger';
 
 interface EnhancementResult {
   field: string;
   oldValue: string | null;
   newValue: string | null;
+  confidence: number;
+}
+
+interface Relationship {
+  id: string;
+  name: string;
+  company: string;
+  title: string;
   confidence: number;
 }
 
@@ -155,6 +164,36 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
     });
     
     onAccept && onAccept(merged);
+  };
+
+  // Log when component receives contact
+  useEffect(() => {
+    if (contact) {
+      console.log('EnhancementSidebar: Contact loaded', { contactId: contact.id });
+    }
+  }, [contact]);
+
+  // Enhanced debugging for enrichment process
+  useEffect(() => {
+    if (enhancementResult) {
+      logger.info('EnhancementSidebar: Enhancement result received', { 
+        resultKeys: Object.keys(enhancementResult) 
+      });
+    }
+  }, [enhancementResult]);
+
+  // Log when enhancement is triggered
+  useEffect(() => {
+    if (isEnhancing) {
+      logger.info('EnhancementSidebar: Enhancement process started');
+    }
+  }, [isEnhancing]);
+
+  const handleAcceptChanges = () => {
+    const merged = { ...contact, ...enhancementResults };
+    if (onAccept) {
+      onAccept(merged);
+    }
   };
 
   if (!open) return null;

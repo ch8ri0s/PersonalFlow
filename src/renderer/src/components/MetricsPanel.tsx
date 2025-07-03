@@ -1,4 +1,4 @@
-import React, { FC } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { FaUsers, FaBuilding, FaCalendarCheck } from 'react-icons/fa';
 import '../styles/MetricsPanel.css';

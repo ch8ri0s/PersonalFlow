@@ -39,15 +39,15 @@ export interface Reminder {
   id: string;
   contact_id: string;
   contact_name?: string;
-  title: string;
-  description?: string;
   remind_at: number;
-  due_date: number; // Timestamp of when the reminder is due
-  reminder_date?: number; // Alias for due_date
   note?: string;
   completed: boolean;
-  created_at?: number;
-  updated_at?: number;
+  created_at: number;
+  updated_at: number;
+  title?: string;
+  description?: string;
+  due_date?: number;
+  reminder_date?: number;
 }
 
 export interface Interaction {
@@ -74,8 +74,6 @@ export interface AIModel {
 export interface AppSettings {
   language?: string;
   contactsPerPage?: number;
-  showCompanyInContacts?: boolean;
-  showTitleInContacts?: boolean;
   syncEnabled?: boolean;
   syncFrequency?: number;
   syncLastRun?: number;

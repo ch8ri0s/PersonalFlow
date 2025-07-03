@@ -75,8 +75,8 @@ const CompanyEnhancementModal: React.FC<CompanyEnhancementModalProps> = ({
             <div className="text-center py-8">
               <Sparkles className="h-12 w-12 mx-auto mb-4 text-blue-500" />
               <h3 className="text-lg font-semibold mb-2">Ready to Enhance</h3>
-              <p className="text-muted-foreground mb-6">
-                We'll gather additional information about {company.name} from various sources
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                We couldn&apos;t find any additional information for this company.
               </p>
             </div>
           )}

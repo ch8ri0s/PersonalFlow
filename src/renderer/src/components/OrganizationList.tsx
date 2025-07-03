@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FaSearch,
@@ -9,7 +9,7 @@ import {
   FaTrash,
 } from 'react-icons/fa';
 import '../styles/OrganizationList.css';
-import { Organization, OrganizationListProps } from '../types/index';
+import { Organization } from '../types/Organization';
 import { LoadingSpinner } from './LoadingSpinner';
 import { ErrorMessage } from './ErrorMessage';
 

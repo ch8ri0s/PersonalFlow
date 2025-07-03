@@ -5,6 +5,7 @@
  */
 
 import crypto from 'crypto';
+import { logger } from '../utils/logger';
 
 // Check if we're in development mode - be more explicit about detection
 const isDevelopment = process.env.NODE_ENV === 'development' || process.env.NODE_ENV !== 'production';
@@ -45,7 +46,7 @@ const developmentDirectives = {
     "'https://fonts.googleapis.com'",
     "'https://cdnjs.cloudflare.com'",
     "'https://rsms.me'",
-    'sha256-jVgHeZSJfBHf+CygWKWlJxZkZmQNZlqnXXDbqyVh3f0=' // Generated hash
+    'sha256-PUc3YVauLdlBiyz9Pzocue6wioVRm3SkYQK0tOeo45U=' // Generated hash
   ],
   'font-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
   'img-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
@@ -149,9 +150,11 @@ export function generateCSP(): string {
     .join('; ');
 
   // Log the CSP being applied for debugging
-  console.log(`[CSP] Environment: ${isDevelopment ? 'development' : 'production'}`);
-  console.log(`[CSP] Applied policy: ${csp}`);
-  console.log(`[CSP] Current nonce: ${currentNonce}`);
+  logger.info('[CSP] Configuration', {
+    environment: isDevelopment ? 'development' : 'production',
+    policy: csp,
+    currentNonce
+  });
   
   return csp;
 }

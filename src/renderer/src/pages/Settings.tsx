@@ -20,7 +20,6 @@ import {
   Key,
   Database,
   Download,
-  Upload,
   Trash2
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
@@ -642,7 +641,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Data Encryption */}
+              {/* Data Encryption - Read-only status */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="space-y-1">
@@ -651,12 +650,12 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                       Local Data Encryption
                     </Label>
                     <p className="text-sm text-muted-foreground">
-                      All your data is encrypted with AES-256 encryption and stored securely on your device
+                      All your data is automatically encrypted with AES-256 encryption and stored securely on your device
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="h-4 w-4 text-green-500" />
-                    <span className="text-sm font-medium text-green-500">Enabled</span>
+                    <span className="text-sm font-medium text-green-500">Always Active</span>
                   </div>
                 </div>
               </div>
@@ -702,24 +701,6 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                 </div>
               </div>
 
-              {/* Data Import */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="flex items-center gap-2">
-                      <Upload className="h-4 w-4" />
-                      Import Data
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      Import contacts from CSV, vCard, or JSON files
-                    </p>
-                  </div>
-                  <Button variant="outline" size="sm">
-                    Import File
-                  </Button>
-                </div>
-              </div>
-
               {/* Clear Data */}
               <div className="space-y-4 pt-4 border-t">
                 <div className="flex items-center justify-between">
@@ -743,7 +724,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                 <Info className="h-4 w-4" />
                 <AlertDescription>
                   PersonalFlow respects your privacy. We never collect, store, or transmit your personal data without your explicit consent. 
-                  All data remains on your device unless you choose to enable cloud sync.
+                  All data remains encrypted on your device unless you choose to enable cloud sync.
                 </AlertDescription>
               </Alert>
             </CardContent>

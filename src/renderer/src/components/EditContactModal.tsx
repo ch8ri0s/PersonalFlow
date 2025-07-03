@@ -1,10 +1,18 @@
 import React from 'react';
-import { X, Video } from 'lucide-react';
+import { X, Video, Mail, Phone, Briefcase, Building, User, Globe, Hash, FileText } from 'lucide-react';
 import { PlusCircle, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Badge } from './ui/badge';
 import { Label } from './ui/label';
+import { Textarea } from './ui/textarea';
+import { 
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from './ui/select';
 import { 
   Dialog,
   DialogContent,
@@ -13,6 +21,7 @@ import {
   DialogFooter,
   DialogDescription
 } from './ui/dialog';
+import { Separator } from './ui/separator';
 import { Contact } from '../types/Contacts';
 
 // Types for both prop interfaces to support backward compatibility
@@ -194,244 +203,314 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
 
   return (
     <Dialog open={isModalOpen} onOpenChange={onOpenChange || (() => handleClose())}>
-      <DialogContent className="max-w-md dark:bg-gray-900 dark:border-gray-700">
+      <DialogContent className="max-w-3xl dark:bg-gray-900 dark:border-gray-700">
         <DialogHeader>
-          <DialogTitle className="dark:text-gray-100">Edit Contact</DialogTitle>
+          <DialogTitle className="text-xl font-semibold dark:text-gray-100">
+            {contact ? 'Edit Contact' : 'Add New Contact'}
+          </DialogTitle>
           <DialogDescription className="dark:text-gray-400">
-            Update contact information in your personal CRM.
+            {contact ? 'Update contact information in your personal CRM.' : 'Add a new contact to your personal CRM.'}
           </DialogDescription>
         </DialogHeader>
         
-        <form onSubmit={handleSubmit} className="space-y-4 py-2">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="first_name" className="dark:text-gray-200">First Name *</Label>
-              <Input
-                id="first_name"
-                value={form.first_name}
-                onChange={(e) => handleChange('first_name', e.target.value)}
-                required
-                className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
-              />
-              {touched.first_name && !form.first_name.trim() && (
-                <p className="text-xs text-error-700 dark:text-red-400 mt-1">Required</p>
-              )}
-            </div>
-            
-            <div className="space-y-1.5">
-              <Label htmlFor="last_name" className="dark:text-gray-200">Last Name *</Label>
-              <Input
-                id="last_name"
-                value={form.last_name}
-                onChange={(e) => handleChange('last_name', e.target.value)}
-                required
-                className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
-              />
-              {touched.last_name && !form.last_name.trim() && (
-                <p className="text-xs text-error-700 dark:text-red-400 mt-1">Required</p>
-              )}
-            </div>
-          </div>
-          
-          <div className="space-y-1.5">
-            <Label htmlFor="email" className="dark:text-gray-200">Email Addresses</Label>
-            <div className="flex gap-2">
-              <Input
-                id="email"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddEmail(e)}
-                placeholder="Add an email address"
-                className="h-9 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleAddEmail}
-                disabled={!validateEmail(emailInput) || form.emails.includes(emailInput)}
-                className="h-9 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-              >
-                Add
-              </Button>
-            </div>
-            
-            {form.emails.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-2">
-                {form.emails.map((email) => (
-                  <Badge key={email} variant="primary" className="px-2 py-1 flex items-center gap-1 text-xs">
-                    {email}
-                    <button 
-                      type="button" 
-                      onClick={() => handleRemoveEmail(email)} 
-                      className="ml-1 p-0.5 rounded-full hover:bg-brand-200 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
+        <form onSubmit={handleSubmit} className="mt-6">
+          <div className="grid grid-cols-2 gap-6">
+            {/* Left Column */}
+            <div className="space-y-6">
+              {/* Personal Information Section */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <User className="h-4 w-4" />
+                  <span>Personal Information</span>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="first_name" className="text-sm font-medium dark:text-gray-200">
+                      First Name <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="first_name"
+                      value={form.first_name}
+                      onChange={(e) => handleChange('first_name', e.target.value)}
+                      required
+                      placeholder="John"
+                      className="h-10 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
+                    />
+                    {touched.first_name && !form.first_name.trim() && (
+                      <p className="text-xs text-red-600 dark:text-red-400">Required</p>
+                    )}
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <Label htmlFor="last_name" className="text-sm font-medium dark:text-gray-200">
+                      Last Name <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="last_name"
+                      value={form.last_name}
+                      onChange={(e) => handleChange('last_name', e.target.value)}
+                      required
+                      placeholder="Doe"
+                      className="h-10 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
+                    />
+                    {touched.last_name && !form.last_name.trim() && (
+                      <p className="text-xs text-red-600 dark:text-red-400">Required</p>
+                    )}
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-          
-          <div className="space-y-1.5">
-            <Label htmlFor="phone" className="dark:text-gray-200">Phone Numbers</Label>
-            <div className="flex gap-2">
-              <Input
-                id="phone"
-                value={phoneInput}
-                onChange={(e) => setPhoneInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddPhone(e)}
-                placeholder="Add a phone number"
-                className="h-9 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleAddPhone}
-                disabled={!validatePhone(phoneInput) || form.phones.includes(phoneInput)}
-                className="h-9 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-              >
-                Add
-              </Button>
+              
+              {/* Contact Methods Section */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <Mail className="h-4 w-4" />
+                  <span>Contact Methods</span>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="email" className="text-sm font-medium dark:text-gray-200">Email Addresses</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="email"
+                      type="email"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddEmail(e)}
+                      placeholder="email@example.com"
+                      className="h-10 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                    />
+                    <Button
+                      type="button"
+                      size="default"
+                      variant="outline"
+                      onClick={handleAddEmail}
+                      disabled={!validateEmail(emailInput) || form.emails.includes(emailInput)}
+                      className="h-10 px-4 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      Add
+                    </Button>
+                  </div>
+                  
+                  {form.emails.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {form.emails.map((email) => (
+                        <Badge key={email} variant="default" className="px-3 py-1.5 flex items-center gap-2">
+                          <Mail className="h-3 w-3" />
+                          {email}
+                          <button 
+                            type="button" 
+                            onClick={() => handleRemoveEmail(email)} 
+                            className="ml-1 hover:text-red-600 transition-colors"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="phone" className="text-sm font-medium dark:text-gray-200">Phone Numbers</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="phone"
+                      type="tel"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddPhone(e)}
+                      placeholder="+1 (555) 123-4567"
+                      className="h-10 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                    />
+                    <Button
+                      type="button"
+                      size="default"
+                      variant="outline"
+                      onClick={handleAddPhone}
+                      disabled={!validatePhone(phoneInput) || form.phones.includes(phoneInput)}
+                      className="h-10 px-4 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      Add
+                    </Button>
+                  </div>
+                  
+                  {form.phones.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {form.phones.map((phone) => (
+                        <Badge key={phone} variant="default" className="px-3 py-1.5 flex items-center gap-2">
+                          <Phone className="h-3 w-3" />
+                          {phone}
+                          <button 
+                            type="button" 
+                            onClick={() => handleRemovePhone(phone)} 
+                            className="ml-1 hover:text-red-600 transition-colors"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              
+              {/* Social & Meeting Section */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <Globe className="h-4 w-4" />
+                  <span>Social & Meetings</span>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="linkedin" className="text-sm font-medium dark:text-gray-200">LinkedIn Profile</Label>
+                  <Input
+                    id="linkedin"
+                    value={form.linkedin_link}
+                    onChange={(e) => handleChange('linkedin_link', e.target.value)}
+                    placeholder="https://www.linkedin.com/in/username"
+                    className="h-10 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                  />
+                  {form.linkedin_link && !linkedInValid && (
+                    <p className="text-xs text-red-600 dark:text-red-400">
+                      Enter a valid LinkedIn profile URL
+                    </p>
+                  )}
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="meeting" className="text-sm font-medium dark:text-gray-200">Meeting IDs</Label>
+                  <div className="flex gap-2">
+                    <Select value={meetingPlatform} onValueChange={(value) => setMeetingPlatform(value as 'google_meet' | 'zoom' | 'teams' | 'other')}>
+                      <SelectTrigger className="w-[140px] h-10 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100">
+                        <SelectValue placeholder="Platform" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="zoom">Zoom</SelectItem>
+                        <SelectItem value="google_meet">Google Meet</SelectItem>
+                        <SelectItem value="teams">Teams</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      id="meeting"
+                      value={meetingInput}
+                      onChange={(e) => setMeetingInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddMeeting(e)}
+                      placeholder="Meeting ID or URL"
+                      className="h-10 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                    />
+                    <Button
+                      type="button"
+                      size="default"
+                      variant="outline"
+                      onClick={handleAddMeeting}
+                      disabled={!meetingInput.trim() || form.meeting_ids.some(m => m.meeting_id === meetingInput.trim())}
+                      className="h-10 px-4 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      <Video className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  
+                  {form.meeting_ids.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {form.meeting_ids.map((meeting, index) => (
+                        <Badge key={`${meeting.platform}-${meeting.meeting_id}`} variant="default" className="px-3 py-1.5 flex items-center gap-2">
+                          <Video className="h-3 w-3" />
+                          <span className="capitalize">{meeting.platform}:</span>
+                          <span className="font-mono text-xs">{meeting.meeting_id}</span>
+                          <button 
+                            type="button" 
+                            onClick={() => handleRemoveMeeting(meeting.meeting_id)} 
+                            className="ml-1 hover:text-red-600 transition-colors"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
             
-            {form.phones.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-2">
-                {form.phones.map((phone) => (
-                  <Badge key={phone} variant="primary" className="px-2 py-1 flex items-center gap-1 text-xs">
-                    {phone}
-                    <button 
-                      type="button" 
-                      onClick={() => handleRemovePhone(phone)} 
-                      className="ml-1 p-0.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-          
-          <div className="space-y-1.5">
-            <Label htmlFor="meeting" className="dark:text-gray-200">Meeting IDs</Label>
-            <div className="flex gap-2">
-              <select
-                value={meetingPlatform}
-                onChange={(e) => setMeetingPlatform(e.target.value as 'google_meet' | 'zoom' | 'teams' | 'other')}
-                className="h-9 px-3 rounded-md border border-gray-300 bg-white text-sm dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"
-              >
-                <option value="zoom">Zoom</option>
-                <option value="google_meet">Google Meet</option>
-                <option value="teams">Teams</option>
-                <option value="other">Other</option>
-              </select>
-              <Input
-                id="meeting"
-                value={meetingInput}
-                onChange={(e) => setMeetingInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddMeeting(e)}
-                placeholder="Meeting ID or URL"
-                className="h-9 flex-1 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-              />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleAddMeeting}
-                disabled={!meetingInput.trim() || form.meeting_ids.some(m => m.meeting_id === meetingInput.trim())}
-                className="h-9 border-gray-300 text-gray-700 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-              >
-                <Video className="h-4 w-4" />
-              </Button>
-            </div>
-            
-            {form.meeting_ids.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-2">
-                {form.meeting_ids.map((meeting, index) => (
-                  <Badge key={`${meeting.platform}-${meeting.meeting_id}`} variant="primary" className="px-2 py-1 flex items-center gap-1 text-xs">
-                    <span className="capitalize">{meeting.platform}</span>
-                    <span className="font-mono">{meeting.meeting_id}</span>
-                    <button 
-                      type="button" 
-                      onClick={() => handleRemoveMeeting(meeting.meeting_id)} 
-                      className="ml-1 p-0.5 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-          
-          <div className="space-y-1.5">
-            <Label htmlFor="company" className="dark:text-gray-200">Company</Label>
-            <Input
-              id="company"
-              value={form.company}
-              onChange={(e) => handleChange('company', e.target.value)}
-              placeholder="Where they work"
-              className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-            />
-          </div>
+            {/* Right Column */}
+            <div className="space-y-6">
+              {/* Professional Information Section */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <Briefcase className="h-4 w-4" />
+                  <span>Professional Information</span>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="company" className="text-sm font-medium dark:text-gray-200">Company</Label>
+                  <div className="relative">
+                    <Building className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      id="company"
+                      value={form.company}
+                      onChange={(e) => handleChange('company', e.target.value)}
+                      placeholder="Acme Corporation"
+                      className="h-10 pl-10 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                    />
+                  </div>
+                </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="job_title" className="dark:text-gray-200">Job Title</Label>
-            <Input
-              id="job_title"
-              value={form.job_title}
-              onChange={(e) => handleChange('job_title', e.target.value)}
-              placeholder="Position at the company"
-              className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-            />
+                <div className="space-y-2">
+                  <Label htmlFor="job_title" className="text-sm font-medium dark:text-gray-200">Job Title</Label>
+                  <div className="relative">
+                    <Briefcase className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      id="job_title"
+                      value={form.job_title}
+                      onChange={(e) => handleChange('job_title', e.target.value)}
+                      placeholder="Senior Software Engineer"
+                      className="h-10 pl-10 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                    />
+                  </div>
+                </div>
+              </div>
+              
+              {/* Notes Section */}
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+                  <FileText className="h-4 w-4" />
+                  <span>Additional Information</span>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="description" className="text-sm font-medium dark:text-gray-200">Notes</Label>
+                  <Textarea
+                    id="description"
+                    value={form.description}
+                    onChange={(e) => handleChange('description', e.target.value)}
+                    placeholder="Add any additional notes about this contact..."
+                    className="min-h-[120px] resize-none dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
           
-          <div className="space-y-1.5">
-            <Label htmlFor="linkedin" className="dark:text-gray-200">LinkedIn Profile</Label>
-            <Input
-              id="linkedin"
-              value={form.linkedin_link}
-              onChange={(e) => handleChange('linkedin_link', e.target.value)}
-              placeholder="https://www.linkedin.com/in/username"
-              className="h-9 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-            />
-            {form.linkedin_link && !linkedInValid && (
-              <p className="text-xs text-error-700 dark:text-red-400 mt-1">
-                Enter a valid LinkedIn profile URL (e.g., https://www.linkedin.com/in/username)
-              </p>
-            )}
-          </div>
+          <Separator className="my-6" />
           
-          <div className="space-y-1.5">
-            <Label htmlFor="description" className="dark:text-gray-200">Notes</Label>
-            <textarea
-              id="description"
-              className="w-full min-h-[80px] rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:ring-opacity-50 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
-              value={form.description}
-              onChange={(e) => handleChange('description', e.target.value)}
-              placeholder="Additional notes about this contact"
-            />
-          </div>
-          
-          <DialogFooter className="pt-4 gap-2">
+          <DialogFooter className="gap-3">
             <Button
               type="button"
               variant="outline"
               onClick={() => handleClose()}
               disabled={submitting || loading}
-              className="h-9 border-gray-300 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              className="h-10 px-6 border-gray-300 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              className="h-9 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-800"
+              className="h-10 px-6 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-800"
               disabled={!isValid || submitting || loading}
             >
-              {submitting || loading ? 'Saving...' : 'Save Changes'}
+              {submitting || loading ? 'Saving...' : contact ? 'Save Changes' : 'Add Contact'}
             </Button>
           </DialogFooter>
         </form>

@@ -48,7 +48,7 @@ export const GmailIntegration: React.FC = () => {
     checkConnectionStatus();
   }, []);
 
-  const checkConnectionStatus = async () => {
+  const checkConnectionStatus = async (retryCount = 0) => {
     try {
       setIsLoading(true);
       const api = window.api as any;
@@ -58,9 +58,23 @@ export const GmailIntegration: React.FC = () => {
       if (status.connected) {
         // Load recent data
         await loadRecentData();
+      } else if (retryCount < 2) {
+        // If not connected and we haven't retried too many times, 
+        // wait a bit and try again (credentials might still be saving)
+        setTimeout(() => {
+          checkConnectionStatus(retryCount + 1);
+        }, 1000);
+        return;
       }
     } catch (error) {
       console.error('Error checking Gmail connection status:', error);
+      if (retryCount < 2) {
+        // Retry on error too
+        setTimeout(() => {
+          checkConnectionStatus(retryCount + 1);
+        }, 1000);
+        return;
+      }
       toast({
         title: 'Error',
         description: 'Failed to check Gmail connection status',
@@ -104,7 +118,11 @@ export const GmailIntegration: React.FC = () => {
           title: 'Success',
           description: 'Gmail connected successfully!',
         });
-        await checkConnectionStatus();
+        
+        // Wait a moment for credentials to be fully saved before checking status
+        setTimeout(async () => {
+          await checkConnectionStatus();
+        }, 500);
       } else {
         // Enhanced error handling with detailed information
         console.error('Gmail OAuth failed:', {

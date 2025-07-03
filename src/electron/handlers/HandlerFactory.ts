@@ -256,7 +256,22 @@ export class HandlerFactory {
     ipcMain.handle(eventName, withErrorHandling(async (event: IpcMainInvokeEvent, ...args: TParams) => {
       // Validate required parameters if specified
       if (options.requiredParams && args.length > 0) {
-        const paramObj = Array.isArray(args[0]) ? args[0] : args[0] as any;
+        let paramObj: Record<string, any>;
+        
+        // Handle different parameter patterns
+        if (args.length === 1 && typeof args[0] === 'object' && !Array.isArray(args[0])) {
+          // Single object parameter
+          paramObj = args[0] as any;
+        } else {
+          // Multiple separate parameters - map them to expected names
+          paramObj = {};
+          options.requiredParams.forEach((paramName, index) => {
+            if (index < args.length) {
+              paramObj[paramName] = args[index];
+            }
+          });
+        }
+        
         const validation = validateRequiredParams(paramObj, options.requiredParams);
         if (validation) return validation;
       }

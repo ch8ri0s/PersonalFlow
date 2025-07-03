@@ -8,7 +8,8 @@
 import dotenv from 'dotenv';
 import https from 'https';
 
-dotenv.config();
+dotenv.config({ path: '.env' });
+dotenv.config({ path: '.env.local', override: true });
 
 const clientId = process.env.GOOGLE_CLIENT_ID;
 const redirectUri = process.env.GOOGLE_REDIRECT_URI;

@@ -9,7 +9,8 @@ import dotenv from 'dotenv';
 import https from 'https';
 import { URLSearchParams } from 'url';
 
-dotenv.config();
+dotenv.config({ path: '.env' });
+dotenv.config({ path: '.env.local', override: true });
 
 console.log('🔍 OAuth Credential Configuration Checker\n');
 

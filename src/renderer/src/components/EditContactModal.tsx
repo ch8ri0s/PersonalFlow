@@ -88,20 +88,24 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
     if (onOpenChange) onOpenChange(false);
     if (onClose) onClose();
   }, [onOpenChange, onClose]);
-  const initialForm = React.useMemo(() => ({
-    first_name: contact?.first_name || '',
-    last_name: contact?.last_name || '',
-    emails: contact?.emails?.map(e => e.email) || (contact?.email ? [contact.email] : []),
-    description: contact?.notes || '',
-    company: contact?.company || '',
-    job_title: contact?.job_title || '',
-    phones: contact?.phones?.map(p => p.phone) || (contact?.phone ? [contact.phone] : []),
-    linkedin_link: contact?.linkedin || '',
-    meeting_ids: contact?.meeting_ids ? contact.meeting_ids.map(m => ({
-      meeting_id: m.meeting_id,
-      platform: m.platform
-    })) : [],
-  }), [contact]);
+  const initialForm = React.useMemo(() => {
+    const form = {
+      first_name: contact?.first_name || '',
+      last_name: contact?.last_name || '',
+      emails: contact?.emails?.map(e => e.email) || (contact?.email ? [contact.email] : []),
+      description: contact?.notes || '',
+      company: contact?.company || '',
+      job_title: contact?.job_title || '',
+      phones: contact?.phones?.map(p => p.phone) || (contact?.phone ? [contact.phone] : []),
+      linkedin_link: contact?.linkedin || '',
+      meeting_ids: contact?.meeting_ids ? contact.meeting_ids.map(m => ({
+        meeting_id: m.meeting_id,
+        platform: m.platform
+      })) : [],
+    };
+    console.log('EditContactModal - initializing form with:', { contact, form });
+    return form;
+  }, [contact]);
 
   const [form, setForm] = React.useState<FormData>(initialForm);
   const [emailInput, setEmailInput] = React.useState('');

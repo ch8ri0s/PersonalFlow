@@ -6,8 +6,9 @@ import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
 import path from 'path';
 import dotenv from 'dotenv';
 
-// Load environment variables from .env file
-dotenv.config();
+// Load environment variables from .env files
+dotenv.config({ path: '.env' });
+dotenv.config({ path: '.env.local', override: true });
 import {
   createWindow,
   ensureWindow,

@@ -452,6 +452,34 @@ export class ContactHandlerFactory extends HandlerFactory {
       registeredEvents.push(getMethodsEvent);
     }
 
+    if (typeof service.updateContactMethod === 'function') {
+      const updateMethodEvent = this.createCustomHandler(
+        ipcMain,
+        `${eventPrefix}:updateContactMethod`,
+        (methodId: string, updates: any) => service.updateContactMethod(methodId, updates),
+        {
+          context: 'Contact Method Handler',
+          operation: 'Update Contact Method',
+          requiredParams: ['methodId', 'updates']
+        }
+      );
+      registeredEvents.push(updateMethodEvent);
+    }
+
+    if (typeof service.removeContactMethod === 'function') {
+      const removeMethodEvent = this.createCustomHandler(
+        ipcMain,
+        `${eventPrefix}:removeContactMethod`,
+        (methodId: string) => service.removeContactMethod(methodId),
+        {
+          context: 'Contact Method Handler',
+          operation: 'Remove Contact Method',
+          requiredParams: ['methodId']
+        }
+      );
+      registeredEvents.push(removeMethodEvent);
+    }
+
     // Address handlers
     if (typeof service.addContactAddress === 'function') {
       const addAddressEvent = this.createCustomHandler(

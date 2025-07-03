@@ -403,6 +403,96 @@ export default class ContactService implements ContactServiceInterface {
   
 
   /**
+   * Update a contact method
+   */
+  async updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>> {
+    try {
+      await this.ensureInitialized();
+
+      const now = new Date().toISOString();
+      const allowedFields = ['subtype', 'value', 'is_primary', 'metadata'];
+      const fields = Object.keys(updates)
+        .filter(key => allowedFields.includes(key))
+        .map(key => `${key} = ?`)
+        .join(', ');
+      
+      if (!fields) {
+        return {
+          success: false,
+          error: 'No valid fields to update',
+          code: 400
+        };
+      }
+
+      const values = Object.keys(updates)
+        .filter(key => allowedFields.includes(key))
+        .map(key => {
+          if (key === 'metadata' && typeof updates[key] === 'object') {
+            return JSON.stringify(updates[key]);
+          }
+          if (key === 'is_primary') {
+            return updates[key] ? 1 : 0;
+          }
+          return updates[key];
+        });
+      
+      values.push(now); // updated_at
+      values.push(methodId); // WHERE id = ?
+
+      await this.#db.dbRun(
+        `UPDATE contact_methods SET ${fields}, updated_at = ? WHERE id = ?`,
+        values
+      );
+
+      return {
+        success: true,
+        data: true
+      };
+    } catch (error: any) {
+      logger.error('Error updating contact method:', { methodId, updates, error });
+      return {
+        success: false,
+        error: error.message || 'Failed to update contact method',
+        code: 500
+      };
+    }
+  }
+
+  /**
+   * Remove a contact method
+   */
+  async removeContactMethod(methodId: string): Promise<ServiceResult<boolean>> {
+    try {
+      await this.ensureInitialized();
+
+      const result = await this.#db.dbRun(
+        'DELETE FROM contact_methods WHERE id = ?',
+        [methodId]
+      );
+
+      if (result.changes === 0) {
+        return {
+          success: false,
+          error: 'Contact method not found',
+          code: 404
+        };
+      }
+
+      return {
+        success: true,
+        data: true
+      };
+    } catch (error: any) {
+      logger.error('Error removing contact method:', { methodId, error });
+      return {
+        success: false,
+        error: error.message || 'Failed to remove contact method',
+        code: 500
+      };
+    }
+  }
+
+  /**
    * Check if email already exists for a different contact
    */
   async #checkEmailExists(email: string, excludeId?: string): Promise<boolean> {

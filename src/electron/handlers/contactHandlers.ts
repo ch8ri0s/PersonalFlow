@@ -50,6 +50,8 @@ interface ExtendedContactService extends ContactService {
   getContactAddresses: (contactId: string) => Promise<any>;
   addContactMethod: (contactId: string, method: any) => Promise<ServiceResult<string>>;
   getContactMethods: (contactId: string, methodType?: string) => Promise<ServiceResult<any[]>>;
+  updateContactMethod: (methodId: string, updates: any) => Promise<ServiceResult<boolean>>;
+  removeContactMethod: (methodId: string) => Promise<ServiceResult<boolean>>;
 }
 
 // Validate and transform contact data
@@ -160,6 +162,8 @@ export const CONTACT_EVENTS = {
   // Contact method events
   ADD_CONTACT_METHOD: 'contact:addContactMethod',
   GET_CONTACT_METHODS: 'contact:getContactMethods',
+  UPDATE_CONTACT_METHOD: 'contact:updateContactMethod',
+  REMOVE_CONTACT_METHOD: 'contact:removeContactMethod',
   // Address events  
   ADD_CONTACT_ADDRESS: 'contact:addContactAddress',
   UPDATE_CONTACT_ADDRESS: 'contact:updateContactAddress',

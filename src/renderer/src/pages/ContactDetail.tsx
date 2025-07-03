@@ -62,12 +62,15 @@ const syncContactMethods = async (
 ) => {
   try {
     // Get existing contact methods of this type
+    logger.info(`Getting existing ${methodType} methods for contact ${contactId}`);
     const existingResult = await window.api.invoke('contact:getContactMethods', contactId, methodType);
+    logger.info(`Existing ${methodType} methods result:`, existingResult);
     const existingMethods = existingResult?.success ? existingResult.data : [];
 
     // Remove contact methods that are no longer in the new values
     for (const existing of existingMethods) {
       if (!newValues.includes(existing.value)) {
+        logger.info(`Removing ${methodType} method:`, existing);
         await window.api.invoke('contact:removeContactMethod', existing.id);
       }
     }
@@ -78,21 +81,25 @@ const syncContactMethods = async (
       const exists = existingMethods.some((existing: any) => existing.value === value);
       
       if (!exists) {
-        await window.api.invoke('contact:addContactMethod', contactId, {
+        logger.info(`Adding new ${methodType}:`, { value, is_primary: i === 0 });
+        const addResult = await window.api.invoke('contact:addContactMethod', contactId, {
           method_type: methodType,
           subtype: defaultSubtype,
           value: value,
           is_primary: i === 0 // First item is primary
         });
+        logger.info(`Add ${methodType} result:`, addResult);
       } else {
         // Update primary status if needed
         const existingMethod = existingMethods.find((existing: any) => existing.value === value);
         const shouldBePrimary = i === 0;
         
         if (existingMethod && existingMethod.is_primary !== shouldBePrimary) {
-          await window.api.invoke('contact:updateContactMethod', existingMethod.id, {
+          logger.info(`Updating ${methodType} primary status:`, { id: existingMethod.id, is_primary: shouldBePrimary });
+          const updateResult = await window.api.invoke('contact:updateContactMethod', existingMethod.id, {
             is_primary: shouldBePrimary
           });
+          logger.info(`Update ${methodType} result:`, updateResult);
         }
       }
     }
@@ -262,13 +269,23 @@ const ContactDetail: React.FC = () => {
         // Handle ServiceResult format
         if (contactResult && typeof contactResult === 'object' && 'success' in contactResult) {
           if (contactResult.success && contactResult.data) {
-            setContact(mapDBContactToUIContact(contactResult.data));
+            const mappedContact = mapDBContactToUIContact(contactResult.data);
+            logger.info('Contact loaded:', { 
+              id, 
+              rawData: contactResult.data, 
+              mappedContact,
+              emails: mappedContact.emails,
+              email: mappedContact.email 
+            });
+            setContact(mappedContact);
           } else {
             throw new Error(contactResult.message || 'Failed to load contact');
           }
         } else if (contactResult) {
           // Fallback for raw contact data
-          setContact(mapDBContactToUIContact(contactResult));
+          const mappedContact = mapDBContactToUIContact(contactResult);
+          logger.info('Contact loaded (fallback):', { id, mappedContact });
+          setContact(mappedContact);
         }
 
         // Get notes for this contact
@@ -472,11 +489,21 @@ const ContactDetail: React.FC = () => {
       setIsEditModalOpen(false);
       
       try {
+        // Log the data being sent
+        logger.info('Updating contact with data:', { contactId: contact.id, formData, contactData });
+        
         // Send update for core contact data
         const result = await window.api.invoke('contact:update', contact.id, contactData);
         
         if (result && result.success) {
           try {
+            // Log before syncing contact methods
+            logger.info('Syncing contact methods:', { 
+              emails: formData.emails, 
+              phones: formData.phones,
+              meetings: formData.meeting_ids 
+            });
+            
             // Synchronize all contact methods in order
             await syncContactMethods(contact.id, 'email', formData.emails || [], 'work');
             await syncContactMethods(contact.id, 'phone', formData.phones || [], 'work');

@@ -1,9 +1,273 @@
 import React from 'react';
-import { X, Brain, MessageCircle, BarChart3, Settings } from 'lucide-react';
+import { X, Brain, MessageCircle, BarChart3, Settings, Mail, CheckCircle, XCircle, Loader2, Calendar, Users } from 'lucide-react';
 import AIContextBar from './AIContextBar';
 import AIProcessingDashboard from './AIProcessingDashboard';
 import AIContextualChat from './AIContextualChat';
 import ResizeHandle from './ResizeHandle';
+import { Button } from '../ui/button';
+import { Badge } from '../ui/badge';
+import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
+import ContactIntelligencePanel from '../ContactIntelligence/ContactIntelligencePanel';
+import { logger } from '../../utils/logger';
+
+interface GmailConnectionStatus {
+  connected: boolean;
+  email?: string;
+  lastSync?: Date;
+  error?: string;
+}
+
+interface GmailMessage {
+  id: string;
+  from: string;
+  subject: string;
+  date: Date;
+  snippet: string;
+}
+
+interface GmailEvent {
+  id: string;
+  summary: string;
+  start: Date;
+  end: Date;
+  attendees: string[];
+}
+
+const GmailSyncPanel: React.FC = () => {
+  const [connectionStatus, setConnectionStatus] = React.useState<GmailConnectionStatus>({ connected: false });
+  const [isLoading, setIsLoading] = React.useState(true);
+  const [recentMessages, setRecentMessages] = React.useState<GmailMessage[]>([]);
+  const [recentEvents, setRecentEvents] = React.useState<GmailEvent[]>([]);
+  const [isSyncing, setIsSyncing] = React.useState(false);
+
+  React.useEffect(() => {
+    checkConnectionStatus();
+  }, []);
+
+  const checkConnectionStatus = async () => {
+    try {
+      setIsLoading(true);
+      const api = window.api as any;
+      const response = await api.invoke('gmail:getConnectionStatus');
+      
+      // Handle the wrapped response format
+      if (response.success && response.data) {
+        setConnectionStatus(response.data);
+        
+        if (response.data.connected) {
+          await loadRecentData();
+        }
+      } else {
+        // Handle error response
+        setConnectionStatus({ 
+          connected: false, 
+          error: response.error || 'Failed to get connection status' 
+        });
+      }
+    } catch (error) {
+      logger.error('Error checking Gmail connection status:', error);
+      setConnectionStatus({ 
+        connected: false, 
+        error: 'Failed to check Gmail connection status' 
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loadRecentData = async () => {
+    try {
+      const api = window.api as any;
+      const response = await api.invoke('gmail:getSyncData', 10);
+      
+      // Handle the wrapped response format
+      if (response.success && response.data) {
+        const data = response.data;
+        setRecentMessages(data.recentMessages || []);
+        setRecentEvents(data.recentEvents || []);
+        setConnectionStatus(data.connectionStatus);
+      } else {
+        logger.error('Failed to load Gmail sync data:', response.error);
+      }
+    } catch (error) {
+      logger.error('Error loading recent Gmail data:', error);
+    }
+  };
+
+  const handleSync = async () => {
+    try {
+      setIsSyncing(true);
+      const api = window.api as any;
+      const response = await api.invoke('gmail:getSyncData', 10);
+      
+      // Handle the wrapped response format
+      if (response.success && response.data) {
+        const data = response.data;
+        setRecentMessages(data.recentMessages || []);
+        setRecentEvents(data.recentEvents || []);
+        setConnectionStatus(data.connectionStatus);
+        logger.info('[Gmail Sync] Manual sync completed successfully');
+      } else {
+        logger.error('Manual sync failed:', response.error);
+      }
+    } catch (error) {
+      logger.error('Error during manual sync:', error);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const formatDate = (date: Date | string) => {
+    const d = new Date(date);
+    return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center p-6">
+        <Loader2 className="h-6 w-6 animate-spin mr-2" />
+        <span>Loading Gmail integration...</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4 space-y-4 overflow-y-auto">
+      {/* Connection Status */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Mail className="h-5 w-5" />
+          <span className="font-medium">Gmail Integration</span>
+          {connectionStatus.connected ? (
+            <Badge variant="default" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+              <CheckCircle className="h-3 w-3 mr-1" />
+              Connected
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200">
+              <XCircle className="h-3 w-3 mr-1" />
+              Disconnected
+            </Badge>
+          )}
+        </div>
+        
+        {connectionStatus.connected && (
+          <Button 
+            onClick={handleSync} 
+            disabled={isSyncing}
+            size="sm"
+          >
+            {isSyncing ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                Syncing...
+              </>
+            ) : (
+              'Sync Now'
+            )}
+          </Button>
+        )}
+      </div>
+
+      {connectionStatus.connected ? (
+        <div className="space-y-4">
+          {connectionStatus.email && (
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Connected as: <span className="font-medium">{connectionStatus.email}</span>
+            </p>
+          )}
+          
+          {/* Recent Messages */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Mail className="h-4 w-4" />
+                Recent Messages ({recentMessages.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {recentMessages.length > 0 ? (
+                <div className="space-y-3 max-h-40 overflow-y-auto">
+                  {recentMessages.slice(0, 5).map((message) => (
+                    <div key={message.id} className="border-b border-gray-200 dark:border-gray-700 pb-2 last:border-b-0">
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                        {message.from}
+                      </p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 truncate">
+                        {message.subject}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-500">
+                        {formatDate(message.date)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  No recent messages found
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Recent Calendar Events */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Calendar className="h-4 w-4" />
+                Recent Events ({recentEvents.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {recentEvents.length > 0 ? (
+                <div className="space-y-3 max-h-40 overflow-y-auto">
+                  {recentEvents.slice(0, 5).map((event) => (
+                    <div key={event.id} className="border-b border-gray-200 dark:border-gray-700 pb-2 last:border-b-0">
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                        {event.summary}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-500">
+                        {formatDate(event.start)}
+                      </p>
+                      {event.attendees.length > 0 && (
+                        <p className="text-xs text-gray-500 dark:text-gray-500">
+                          {event.attendees.length} attendee{event.attendees.length !== 1 ? 's' : ''}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  No recent events found
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <div className="text-center p-6 space-y-4">
+          <XCircle className="h-12 w-12 mx-auto text-gray-400" />
+          <div>
+            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              Gmail Not Connected
+            </p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Go to Settings → Integrations → Gmail to connect your account
+            </p>
+          </div>
+          {connectionStatus.error && (
+            <div className="bg-red-50 dark:bg-red-950 p-3 rounded-lg">
+              <p className="text-sm text-red-700 dark:text-red-300">
+                {connectionStatus.error}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface AIAssistantPanelProps {
   isOpen: boolean;
@@ -13,7 +277,7 @@ interface AIAssistantPanelProps {
   onWidthChange?: (width: number) => void;
 }
 
-type AIMode = 'chat' | 'processing' | 'insights';
+type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence';
 
 const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isOpen,
@@ -38,7 +302,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           }
         }
       } catch (error) {
-        console.warn('Failed to load AI panel width from settings:', error);
+        logger.warn('Failed to load AI panel width from settings:', error);
       }
     };
 
@@ -55,7 +319,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         await api.saveSettings({ aiAssistantPanelWidth: width });
       }
     } catch (error) {
-      console.warn('Failed to save AI panel width to settings:', error);
+      logger.warn('Failed to save AI panel width to settings:', error);
     }
   };
 
@@ -85,10 +349,10 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       case 'contacts':
         return {
           title: 'Contact Intelligence',
-          subtitle: selectedData ? `Analysis for ${selectedData.name}` : 'Select a contact for AI insights',
+          subtitle: selectedData ? `Analysis for ${selectedData.name}` : 'Duplicate detection and Gmail suggestions',
           icon: Brain,
-          defaultMode: 'processing' as AIMode,
-          availableModes: ['processing', 'chat', 'insights'] as AIMode[]
+          defaultMode: 'contact-intelligence' as AIMode,
+          availableModes: ['contact-intelligence', 'processing', 'chat', 'insights'] as AIMode[]
         };
       case 'companies':
         return {
@@ -101,10 +365,10 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       case 'settings':
         return {
           title: 'AI Configuration',
-          subtitle: 'Configure AI settings and preferences',
+          subtitle: 'Configure AI settings and Gmail sync',
           icon: Settings,
-          defaultMode: 'chat' as AIMode,
-          availableModes: ['chat'] as AIMode[]
+          defaultMode: 'gmail-sync' as AIMode,
+          availableModes: ['gmail-sync', 'chat'] as AIMode[]
         };
       default:
         return {
@@ -132,6 +396,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   const renderModeButtons = () => {
     const modes = [
+      { key: 'contact-intelligence', label: 'Intelligence', icon: Users },
+      { key: 'gmail-sync', label: 'Gmail Sync', icon: Mail },
       { key: 'chat', label: 'Chat', icon: MessageCircle },
       { key: 'processing', label: 'Processing', icon: Brain },
       { key: 'insights', label: 'Insights', icon: BarChart3 }
@@ -166,6 +432,14 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   const renderContent = () => {
     switch (activeMode) {
+      case 'contact-intelligence':
+        return (
+          <ContactIntelligencePanel
+            selectedContactId={selectedData?.id}
+          />
+        );
+      case 'gmail-sync':
+        return <GmailSyncPanel />;
       case 'chat':
         return (
           <AIContextualChat

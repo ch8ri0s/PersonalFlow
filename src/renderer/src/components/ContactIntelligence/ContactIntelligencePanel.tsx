@@ -1,0 +1,475 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Users, 
+  Mail, 
+  Merge, 
+  Search, 
+  CheckCircle, 
+  XCircle, 
+  AlertTriangle,
+  Loader2,
+  UserPlus,
+  Eye,
+  MoreHorizontal,
+  RefreshCw
+} from 'lucide-react';
+import { Button } from '../ui/button';
+import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Separator } from '../ui/separator';
+import { Alert, AlertDescription } from '../ui/alert';
+import DuplicateMergeModal from './DuplicateMergeModal';
+import GmailContactModal from './GmailContactModal';
+
+interface DuplicateContact {
+  id: string;
+  name: string;
+  email: string;
+  company?: string;
+  confidence: number;
+  conflictFields: string[];
+  mergePreview: {
+    primaryContact: any;
+    duplicateContact: any;
+    suggestedMerge: any;
+  };
+}
+
+interface GmailContactSuggestion {
+  id: string;
+  name: string;
+  email: string;
+  frequency: number;
+  lastContact: Date;
+  source: 'gmail' | 'calendar';
+  additionalData?: {
+    company?: string;
+    title?: string;
+    phone?: string;
+  };
+}
+
+interface ContactIntelligencePanelProps {
+  selectedContactId?: string;
+}
+
+const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
+  selectedContactId
+}) => {
+  const [duplicates, setDuplicates] = useState<DuplicateContact[]>([]);
+  const [gmailSuggestions, setGmailSuggestions] = useState<GmailContactSuggestion[]>([]);
+  const [isLoadingDuplicates, setIsLoadingDuplicates] = useState(true);
+  const [isLoadingGmail, setIsLoadingGmail] = useState(true);
+  const [isScanning, setIsScanning] = useState(false);
+  const [mergeInProgress, setMergeInProgress] = useState<string | null>(null);
+  
+  // Modal states
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [selectedMergeData, setSelectedMergeData] = useState<any>(null);
+  const [gmailModalOpen, setGmailModalOpen] = useState(false);
+  const [selectedGmailContactId, setSelectedGmailContactId] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadDuplicates();
+    loadGmailSuggestions();
+  }, [selectedContactId]);
+
+  const loadDuplicates = async () => {
+    try {
+      setIsLoadingDuplicates(true);
+      const api = window.api as any;
+      const response = await api.invoke('contact:findDuplicates', selectedContactId);
+      
+      if (response.success) {
+        setDuplicates(response.data || []);
+      }
+    } catch (error) {
+      console.error('Error loading duplicates:', error);
+    } finally {
+      setIsLoadingDuplicates(false);
+    }
+  };
+
+  const loadGmailSuggestions = async () => {
+    try {
+      setIsLoadingGmail(true);
+      const api = window.api as any;
+      const response = await api.invoke('gmail:getContactSuggestions');
+      
+      if (response.success) {
+        setGmailSuggestions(response.data || []);
+      }
+    } catch (error) {
+      console.error('Error loading Gmail suggestions:', error);
+    } finally {
+      setIsLoadingGmail(false);
+    }
+  };
+
+  const scanForDuplicates = async () => {
+    try {
+      setIsScanning(true);
+      const api = window.api as any;
+      const response = await api.invoke('contact:scanDuplicates');
+      
+      if (response.success) {
+        setDuplicates(response.data || []);
+      }
+    } catch (error) {
+      console.error('Error scanning for duplicates:', error);
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
+  const mergeDuplicate = async (duplicateId: string) => {
+    try {
+      setMergeInProgress(duplicateId);
+      const api = window.api as any;
+      const response = await api.invoke('contact:mergeDuplicate', duplicateId);
+      
+      if (response.success) {
+        // Remove merged duplicate from list
+        setDuplicates(prev => prev.filter(d => d.id !== duplicateId));
+      }
+    } catch (error) {
+      console.error('Error merging duplicate:', error);
+    } finally {
+      setMergeInProgress(null);
+    }
+  };
+
+  const addGmailContact = async (contactData: any) => {
+    try {
+      const api = window.api as any;
+      const response = await api.invoke('contact:create', contactData);
+      
+      if (response.success) {
+        // Remove from suggestions
+        setGmailSuggestions(prev => prev.filter(s => s.id !== selectedGmailContactId));
+        setGmailModalOpen(false);
+        setSelectedGmailContactId(null);
+      }
+    } catch (error) {
+      console.error('Error adding Gmail contact:', error);
+    }
+  };
+
+  const showMergePreview = async (duplicateId: string) => {
+    try {
+      const api = window.api as any;
+      const response = await api.invoke('contact:getMergePreview', duplicateId);
+      
+      if (response.success) {
+        setSelectedMergeData(response.data);
+        setMergeModalOpen(true);
+      }
+    } catch (error) {
+      console.error('Error loading merge preview:', error);
+    }
+  };
+
+  const showGmailContactDetail = (suggestion: GmailContactSuggestion) => {
+    setSelectedGmailContactId(suggestion.id);
+    setGmailModalOpen(true);
+  };
+
+  const handleConfirmMerge = async (mergeData: any, customMerge?: any) => {
+    try {
+      setMergeInProgress(mergeData.id);
+      const api = window.api as any;
+      const response = await api.invoke('contact:mergeDuplicate', {
+        duplicateId: mergeData.id,
+        customMerge
+      });
+      
+      if (response.success) {
+        // Remove merged duplicate from list
+        setDuplicates(prev => prev.filter(d => d.id !== mergeData.id));
+        setMergeModalOpen(false);
+        setSelectedMergeData(null);
+      }
+    } catch (error) {
+      console.error('Error merging duplicate:', error);
+    } finally {
+      setMergeInProgress(null);
+    }
+  };
+
+  const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 90) return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
+    if (confidence >= 75) return 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200';
+    return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200';
+  };
+
+  const getFrequencyBadge = (frequency: number) => {
+    if (frequency >= 10) return { label: 'High', variant: 'default' as const };
+    if (frequency >= 5) return { label: 'Medium', variant: 'secondary' as const };
+    return { label: 'Low', variant: 'outline' as const };
+  };
+
+  const formatLastContact = (date: Date) => {
+    const now = new Date();
+    const diff = now.getTime() - new Date(date).getTime();
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+    return `${Math.floor(days / 30)} months ago`;
+  };
+
+  return (
+    <div className="p-4 space-y-4 overflow-y-auto h-full">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Users className="h-5 w-5" />
+          <span className="font-medium">Contact Intelligence</span>
+        </div>
+        <Button 
+          onClick={scanForDuplicates}
+          disabled={isScanning}
+          size="sm"
+          variant="outline"
+        >
+          {isScanning ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              Scanning...
+            </>
+          ) : (
+            <>
+              <RefreshCw className="h-4 w-4 mr-2" />
+              Rescan
+            </>
+          )}
+        </Button>
+      </div>
+
+      <Tabs defaultValue="duplicates" className="w-full">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="duplicates" className="flex items-center gap-2">
+            <Merge className="h-4 w-4" />
+            Duplicates ({duplicates.length})
+          </TabsTrigger>
+          <TabsTrigger value="gmail" className="flex items-center gap-2">
+            <Mail className="h-4 w-4" />
+            Gmail Suggestions ({gmailSuggestions.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="duplicates" className="space-y-4">
+          {isLoadingDuplicates ? (
+            <div className="flex items-center justify-center p-6">
+              <Loader2 className="h-6 w-6 animate-spin mr-2" />
+              <span>Scanning for duplicates...</span>
+            </div>
+          ) : duplicates.length === 0 ? (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <CheckCircle className="h-12 w-12 mx-auto text-green-500 mb-4" />
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                  No Duplicates Found
+                </p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Your contact database looks clean!
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {duplicates.map((duplicate) => (
+                <Card key={duplicate.id} className="border-l-4 border-l-orange-500">
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-2">
+                          <h4 className="font-medium text-gray-900 dark:text-gray-100">
+                            {duplicate.name}
+                          </h4>
+                          <Badge className={getConfidenceColor(duplicate.confidence)}>
+                            {duplicate.confidence}% match
+                          </Badge>
+                        </div>
+                        
+                        <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                          {duplicate.email}
+                        </p>
+                        
+                        {duplicate.company && (
+                          <p className="text-sm text-gray-500 dark:text-gray-500 mb-2">
+                            {duplicate.company}
+                          </p>
+                        )}
+                        
+                        {duplicate.conflictFields.length > 0 && (
+                          <div className="mb-3">
+                            <p className="text-xs text-gray-500 dark:text-gray-500 mb-1">
+                              Conflicting fields:
+                            </p>
+                            <div className="flex flex-wrap gap-1">
+                              {duplicate.conflictFields.map((field) => (
+                                <Badge key={field} variant="outline" className="text-xs">
+                                  {field}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <div className="flex gap-2 ml-4">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => showMergePreview(duplicate.id)}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => mergeDuplicate(duplicate.id)}
+                          disabled={mergeInProgress === duplicate.id}
+                        >
+                          {mergeInProgress === duplicate.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Merge className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="gmail" className="space-y-4">
+          {isLoadingGmail ? (
+            <div className="flex items-center justify-center p-6">
+              <Loader2 className="h-6 w-6 animate-spin mr-2" />
+              <span>Loading Gmail suggestions...</span>
+            </div>
+          ) : gmailSuggestions.length === 0 ? (
+            <Card>
+              <CardContent className="p-6 text-center">
+                <Mail className="h-12 w-12 mx-auto text-gray-400 mb-4" />
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                  No New Contacts Found
+                </p>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  We'll suggest new contacts as you receive emails
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {gmailSuggestions.map((suggestion) => {
+                const frequencyBadge = getFrequencyBadge(suggestion.frequency);
+                return (
+                  <Card key={suggestion.id}>
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start gap-3 flex-1">
+                          <Avatar className="h-10 w-10">
+                            <AvatarImage src={`https://www.gravatar.com/avatar/${btoa(suggestion.email)}?d=identicon&s=40`} />
+                            <AvatarFallback>
+                              {suggestion.name.split(' ').map(n => n[0]).join('').toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h4 className="font-medium text-gray-900 dark:text-gray-100">
+                                {suggestion.name}
+                              </h4>
+                              <Badge variant={frequencyBadge.variant}>
+                                {frequencyBadge.label}
+                              </Badge>
+                              <Badge variant="outline" className="text-xs">
+                                {suggestion.source}
+                              </Badge>
+                            </div>
+                            
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
+                              {suggestion.email}
+                            </p>
+                            
+                            {suggestion.additionalData?.company && (
+                              <p className="text-sm text-gray-500 dark:text-gray-500 mb-1">
+                                {suggestion.additionalData.company}
+                              </p>
+                            )}
+                            
+                            <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-500">
+                              <span>{suggestion.frequency} interactions</span>
+                              <span>Last: {formatLastContact(suggestion.lastContact)}</span>
+                            </div>
+                          </div>
+                        </div>
+                        
+                        <div className="flex gap-2 ml-4">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => showGmailContactDetail(suggestion)}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => showGmailContactDetail(suggestion)}
+                          >
+                            <UserPlus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {(duplicates.length > 0 || gmailSuggestions.length > 0) && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            {duplicates.length > 0 && (
+              <span>Found {duplicates.length} potential duplicate{duplicates.length !== 1 ? 's' : ''}. </span>
+            )}
+            {gmailSuggestions.length > 0 && (
+              <span>Found {gmailSuggestions.length} new contact suggestion{gmailSuggestions.length !== 1 ? 's' : ''} from Gmail.</span>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Modals */}
+      <DuplicateMergeModal
+        open={mergeModalOpen}
+        onOpenChange={setMergeModalOpen}
+        mergeData={selectedMergeData}
+        onConfirmMerge={handleConfirmMerge}
+        loading={mergeInProgress !== null}
+      />
+
+      <GmailContactModal
+        open={gmailModalOpen}
+        onOpenChange={setGmailModalOpen}
+        contactId={selectedGmailContactId}
+        onAddContact={addGmailContact}
+        loading={false}
+      />
+    </div>
+  );
+};
+
+export default ContactIntelligencePanel;

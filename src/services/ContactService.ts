@@ -137,7 +137,7 @@ export default class ContactService implements ContactServiceInterface {
   /**
    * Ensure contact_methods table and contact_details view exist
    */
-  private async #ensureTablesExist(): Promise<void> {
+  async #ensureTablesExist(): Promise<void> {
     try {
       // Check if contact_methods table exists
       const tableExists = await this.#db.dbGet(
@@ -221,7 +221,7 @@ export default class ContactService implements ContactServiceInterface {
   /**
    * Migrate data from legacy contact tables to contact_methods if they exist
    */
-  private async #migrateLegacyData(): Promise<void> {
+  async #migrateLegacyData(): Promise<void> {
     try {
       // Check if legacy tables exist and have data
       const legacyTables = ['contact_emails', 'contact_phones'];
@@ -2091,7 +2091,11 @@ export default class ContactService implements ContactServiceInterface {
       };
     }
 
-    return result as ServiceResult<{ id: string }>;
+    return {
+      success: false,
+      error: result.error,
+      code: result.code
+    };
   }
 
   /**

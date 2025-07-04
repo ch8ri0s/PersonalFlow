@@ -348,11 +348,11 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         };
       case 'contacts':
         return {
-          title: 'Contact Intelligence',
-          subtitle: selectedData ? `Analysis for ${selectedData.name}` : 'Duplicate detection and Gmail suggestions',
-          icon: Brain,
+          title: 'Contact Management',
+          subtitle: selectedData ? `Managing ${selectedData.name}` : 'Contact management tools',
+          icon: Users,
           defaultMode: 'contact-intelligence' as AIMode,
-          availableModes: ['contact-intelligence', 'processing', 'chat', 'insights'] as AIMode[]
+          availableModes: ['contact-intelligence'] as AIMode[]
         };
       case 'companies':
         return {
@@ -482,7 +482,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       />
       {/* Header */}
       <div className="flex-shrink-0 border-b border-gray-200 dark:border-gray-700 p-4">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <config.icon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
@@ -496,21 +496,26 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
-        
-        <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
-          {config.subtitle}
-        </p>
 
         {/* Mode Selection */}
-        {config.availableModes.length > 1 && renderModeButtons()}
+        {config.availableModes.length > 1 && (
+          <>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3 mt-3">
+              {config.subtitle}
+            </p>
+            {renderModeButtons()}
+          </>
+        )}
       </div>
 
       {/* Context Bar */}
-      <AIContextBar
-        currentPage={currentPage}
-        selectedData={selectedData}
-        activeMode={activeMode}
-      />
+      {activeMode !== 'contact-intelligence' && (
+        <AIContextBar
+          currentPage={currentPage}
+          selectedData={selectedData}
+          activeMode={activeMode}
+        />
+      )}
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">

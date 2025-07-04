@@ -223,34 +223,9 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   };
 
   return (
-    <div className="p-4 space-y-4 overflow-y-auto h-full">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Users className="h-5 w-5" />
-          <span className="font-medium">Contact Intelligence</span>
-        </div>
-        <Button 
-          onClick={scanForDuplicates}
-          disabled={isScanning}
-          size="sm"
-          variant="outline"
-        >
-          {isScanning ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              Scanning...
-            </>
-          ) : (
-            <>
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Rescan
-            </>
-          )}
-        </Button>
-      </div>
-
-      <Tabs defaultValue="duplicates" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
+    <div className="h-full flex flex-col">
+      <Tabs defaultValue="duplicates" className="w-full flex flex-col h-full">
+        <TabsList className="grid w-full grid-cols-2 m-4 mb-0">
           <TabsTrigger value="duplicates" className="flex items-center gap-2">
             <Merge className="h-4 w-4" />
             Duplicates ({duplicates.length})
@@ -261,25 +236,50 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="duplicates" className="space-y-4">
-          {isLoadingDuplicates ? (
-            <div className="flex items-center justify-center p-6">
-              <Loader2 className="h-6 w-6 animate-spin mr-2" />
-              <span>Scanning for duplicates...</span>
-            </div>
-          ) : duplicates.length === 0 ? (
-            <Card>
-              <CardContent className="p-6 text-center">
-                <CheckCircle className="h-12 w-12 mx-auto text-green-500 mb-4" />
-                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                  No Duplicates Found
-                </p>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  Your contact database looks clean!
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
+        <TabsContent value="duplicates" className="flex-1 flex flex-col">
+          <div className="flex items-center justify-between p-4 pb-2">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              Duplicate Detection
+            </h3>
+            <Button 
+              onClick={scanForDuplicates}
+              disabled={isScanning}
+              size="sm"
+              variant="outline"
+            >
+              {isScanning ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Scanning...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Rescan
+                </>
+              )}
+            </Button>
+          </div>
+          
+          <div className="flex-1 overflow-y-auto px-4 pb-4">
+            {isLoadingDuplicates ? (
+              <div className="flex items-center justify-center p-6">
+                <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                <span>Scanning for duplicates...</span>
+              </div>
+            ) : duplicates.length === 0 ? (
+              <Card>
+                <CardContent className="p-6 text-center">
+                  <CheckCircle className="h-12 w-12 mx-auto text-green-500 mb-4" />
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                    No Duplicates Found
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Your contact database looks clean!
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
             <div className="space-y-3">
               {duplicates.map((duplicate) => (
                 <Card key={duplicate.id} className="border-l-4 border-l-orange-500">
@@ -347,27 +347,53 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
               ))}
             </div>
           )}
+          </div>
         </TabsContent>
 
-        <TabsContent value="gmail" className="space-y-4">
-          {isLoadingGmail ? (
-            <div className="flex items-center justify-center p-6">
-              <Loader2 className="h-6 w-6 animate-spin mr-2" />
-              <span>Loading Gmail suggestions...</span>
-            </div>
-          ) : gmailSuggestions.length === 0 ? (
-            <Card>
-              <CardContent className="p-6 text-center">
-                <Mail className="h-12 w-12 mx-auto text-gray-400 mb-4" />
-                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                  No New Contacts Found
-                </p>
-                <p className="text-sm text-gray-600 dark:text-gray-400">
-                  We'll suggest new contacts as you receive emails
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
+        <TabsContent value="gmail" className="flex-1 flex flex-col">
+          <div className="flex items-center justify-between p-4 pb-2">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              Gmail Contact Suggestions
+            </h3>
+            <Button 
+              onClick={loadGmailSuggestions}
+              disabled={isLoadingGmail}
+              size="sm"
+              variant="outline"
+            >
+              {isLoadingGmail ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Loading...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Refresh
+                </>
+              )}
+            </Button>
+          </div>
+          
+          <div className="flex-1 overflow-y-auto px-4 pb-4">
+            {isLoadingGmail ? (
+              <div className="flex items-center justify-center p-6">
+                <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                <span>Loading Gmail suggestions...</span>
+              </div>
+            ) : gmailSuggestions.length === 0 ? (
+              <Card>
+                <CardContent className="p-6 text-center">
+                  <Mail className="h-12 w-12 mx-auto text-gray-400 mb-4" />
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                    No New Contacts Found
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    We'll suggest new contacts as you receive emails
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
             <div className="space-y-3">
               {gmailSuggestions.map((suggestion) => {
                 const frequencyBadge = getFrequencyBadge(suggestion.frequency);
@@ -435,6 +461,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
               })}
             </div>
           )}
+          </div>
         </TabsContent>
       </Tabs>
 

@@ -1,4 +1,4 @@
-// src/services/ContactService.mjs
+// src/services/ContactService.ts
 
 import path from 'path';
 import crypto from 'crypto';
@@ -13,7 +13,7 @@ import {
   formatToPascalCase,
   type ValidationResult 
 } from '../utils/validation';
-import { Contact, ContactEmail, ContactPhone, ContactMeetingId, ContactMethod } from '../types/database';
+import { Contact, ContactMethod } from '../types/database';
 import type { ServiceResult, ContactFilter, ContactService as ContactServiceInterface } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
@@ -21,6 +21,17 @@ import { v4 as uuidv4 } from 'uuid';
 
 // Use Partial<Contact> instead of redefining ContactData
 type ContactData = Partial<Contact>;
+
+// Contact method types
+type ContactMethodType = 'email' | 'phone' | 'meeting' | 'address' | 'social';
+
+interface ContactMethodData {
+  method_type: ContactMethodType;
+  subtype?: string;
+  value: string;
+  is_primary?: boolean;
+  metadata?: any;
+}
 
 /**
  * ContactService – focused solely on contacts CRUD logic
@@ -37,6 +48,18 @@ export default class ContactService implements ContactServiceInterface {
     'last_contacted',
     'created_at',
     'updated_at',
+  ];
+
+  #contactMethodsFields = [
+    'id',
+    'contact_id', 
+    'method_type',
+    'subtype',
+    'value',
+    'is_primary',
+    'metadata',
+    'created_at',
+    'updated_at'
   ];
 
   constructor(db: DatabaseServiceType) {
@@ -105,6 +128,201 @@ export default class ContactService implements ContactServiceInterface {
     // Double check initialization and connection
     if (!this.initialized || !this.#db.isConnected()) {
       throw new Error('ContactService not properly initialized');
+    }
+
+    // Ensure required tables exist
+    await this.#ensureTablesExist();
+  }
+
+  /**
+   * Ensure contact_methods table and contact_details view exist
+   */
+  private async #ensureTablesExist(): Promise<void> {
+    try {
+      // Check if contact_methods table exists
+      const tableExists = await this.#db.dbGet(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='contact_methods'"
+      );
+
+      if (!tableExists) {
+        logger.info('Creating contact_methods table...');
+        
+        // Create contact_methods table
+        await this.#db.dbRun(`
+          CREATE TABLE contact_methods (
+            id TEXT PRIMARY KEY,
+            contact_id TEXT NOT NULL,
+            method_type TEXT NOT NULL,
+            subtype TEXT,
+            value TEXT NOT NULL,
+            is_primary BOOLEAN DEFAULT 0,
+            metadata JSON,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE,
+            CHECK (method_type IN ('email', 'phone', 'meeting', 'address', 'social'))
+          )
+        `);
+
+        // Create indexes
+        await this.#db.dbRun('CREATE INDEX idx_contact_methods_contact_id ON contact_methods(contact_id)');
+        await this.#db.dbRun('CREATE INDEX idx_contact_methods_method_type ON contact_methods(method_type)');
+        await this.#db.dbRun('CREATE INDEX idx_contact_methods_value ON contact_methods(value)');
+        await this.#db.dbRun('CREATE INDEX idx_contact_methods_primary ON contact_methods(method_type, is_primary)');
+        await this.#db.dbRun('CREATE UNIQUE INDEX idx_contact_methods_primary_per_type ON contact_methods(contact_id, method_type) WHERE is_primary = 1');
+
+        logger.info('Created contact_methods table with indexes');
+      }
+
+      // Drop and recreate contact_details view to ensure correct schema
+      logger.info('Recreating contact_details view to use contact_methods data...');
+      
+      try {
+        await this.#db.dbRun('DROP VIEW IF EXISTS contact_details');
+      } catch (error) {
+        // View might not exist, continue
+      }
+      
+      // Create contact_details view - explicitly select columns to avoid conflicts
+      await this.#db.dbRun(`
+        CREATE VIEW contact_details AS
+        SELECT 
+          c.id,
+          c.first_name,
+          c.last_name,
+          c.notes,
+          c.last_contacted,
+          c.created_at,
+          c.updated_at,
+          primary_email.value as email,
+          primary_phone.value as phone,
+          GROUP_CONCAT(CASE WHEN cm.method_type = 'email' THEN cm.value END, '; ') as all_emails,
+          GROUP_CONCAT(CASE WHEN cm.method_type = 'phone' THEN cm.value END, '; ') as all_phones
+        FROM contacts c
+        LEFT JOIN contact_methods primary_email ON c.id = primary_email.contact_id 
+          AND primary_email.method_type = 'email' AND primary_email.is_primary = 1
+        LEFT JOIN contact_methods primary_phone ON c.id = primary_phone.contact_id 
+          AND primary_phone.method_type = 'phone' AND primary_phone.is_primary = 1
+        LEFT JOIN contact_methods cm ON c.id = cm.contact_id
+        GROUP BY c.id
+      `);
+
+      logger.info('Recreated contact_details view with correct schema');
+
+      // Migrate existing legacy data if needed
+      await this.#migrateLegacyData();
+
+    } catch (error: any) {
+      logger.error('Error ensuring tables exist:', { error: error.message });
+      throw error;
+    }
+  }
+
+  /**
+   * Migrate data from legacy contact tables to contact_methods if they exist
+   */
+  private async #migrateLegacyData(): Promise<void> {
+    try {
+      // Check if legacy tables exist and have data
+      const legacyTables = ['contact_emails', 'contact_phones'];
+      
+      for (const tableName of legacyTables) {
+        const tableExists = await this.#db.dbGet(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+          [tableName]
+        );
+
+        if (tableExists) {
+          const hasData = await this.#db.dbGet(`SELECT COUNT(*) as count FROM ${tableName}`);
+          
+          if (hasData?.count > 0) {
+            logger.info(`Migrating data from ${tableName} to contact_methods...`);
+            
+            if (tableName === 'contact_emails') {
+              await this.#db.dbRun(`
+                INSERT OR IGNORE INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
+                SELECT 
+                  id,
+                  contact_id,
+                  'email' as method_type,
+                  COALESCE(type, 'work') as subtype,
+                  email as value,
+                  COALESCE(is_primary, 0) as is_primary,
+                  created_at,
+                  CURRENT_TIMESTAMP as updated_at
+                FROM contact_emails
+              `);
+            } else if (tableName === 'contact_phones') {
+              await this.#db.dbRun(`
+                INSERT OR IGNORE INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
+                SELECT 
+                  id,
+                  contact_id,
+                  'phone' as method_type,
+                  COALESCE(type, 'work') as subtype,
+                  phone as value,
+                  COALESCE(is_primary, 0) as is_primary,
+                  created_at,
+                  CURRENT_TIMESTAMP as updated_at
+                FROM contact_phones
+              `);
+            }
+
+            logger.info(`Migrated data from ${tableName}`);
+          }
+        }
+      }
+
+      // Also migrate from contacts table if it has email/phone columns
+      const contactsColumns = await this.#db.dbAll("PRAGMA table_info(contacts)");
+      const hasEmailColumn = contactsColumns.some(col => col.name === 'email');
+      const hasPhoneColumn = contactsColumns.some(col => col.name === 'phone');
+
+      if (hasEmailColumn || hasPhoneColumn) {
+        logger.info('Migrating contact email/phone fields to contact_methods...');
+        
+        const contacts = await this.#db.dbAll('SELECT id, email, phone FROM contacts WHERE email IS NOT NULL OR phone IS NOT NULL');
+        
+        for (const contact of contacts) {
+          if (contact.email) {
+            // Check if email already exists in contact_methods
+            const emailExists = await this.#db.dbGet(
+              'SELECT id FROM contact_methods WHERE contact_id = ? AND method_type = "email" AND value = ?',
+              [contact.id, contact.email]
+            );
+            
+            if (!emailExists) {
+              await this.#db.dbRun(
+                `INSERT INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
+                 VALUES (?, ?, 'email', 'work', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [uuidv4(), contact.id, contact.email]
+              );
+            }
+          }
+          
+          if (contact.phone) {
+            // Check if phone already exists in contact_methods
+            const phoneExists = await this.#db.dbGet(
+              'SELECT id FROM contact_methods WHERE contact_id = ? AND method_type = "phone" AND value = ?',
+              [contact.id, contact.phone]
+            );
+            
+            if (!phoneExists) {
+              await this.#db.dbRun(
+                `INSERT INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
+                 VALUES (?, ?, 'phone', 'work', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+                [uuidv4(), contact.id, contact.phone]
+              );
+            }
+          }
+        }
+
+        logger.info('Migrated contact email/phone fields');
+      }
+
+    } catch (error: any) {
+      logger.error('Error migrating legacy data:', { error: error.message });
+      // Don't throw - migration is best effort
     }
   }
 
@@ -1487,20 +1705,14 @@ export default class ContactService implements ContactServiceInterface {
     };
 
     try {
-      // Get all contact methods from unified table
+      // Use unified contact_methods table
       const contactMethods = await this.#db.dbAll(
-        'SELECT * FROM contact_methods WHERE contact_id = ? ORDER BY method_type ASC, is_primary DESC, created_at ASC',
+        'SELECT * FROM contact_methods WHERE contact_id = ? ORDER BY method_type, is_primary DESC, created_at ASC',
         [row.id]
       );
 
-      // Separate methods by type for backward compatibility
+      // Process emails from contact_methods
       const emailMethods = contactMethods.filter(m => m.method_type === 'email');
-      const phoneMethods = contactMethods.filter(m => m.method_type === 'phone');
-      const meetingMethods = contactMethods.filter(m => m.method_type === 'meeting');
-      const addressMethods = contactMethods.filter(m => m.method_type === 'address');
-      const socialMethods = contactMethods.filter(m => m.method_type === 'social');
-
-      // Map emails for backward compatibility
       contact.emails = emailMethods.map(e => ({
         id: e.id,
         contact_id: e.contact_id,
@@ -1510,7 +1722,8 @@ export default class ContactService implements ContactServiceInterface {
         created_at: e.created_at
       }));
 
-      // Map phones for backward compatibility
+      // Process phones from contact_methods  
+      const phoneMethods = contactMethods.filter(m => m.method_type === 'phone');
       contact.phones = phoneMethods.map(p => {
         const metadata = p.metadata ? JSON.parse(p.metadata) : {};
         return {
@@ -1524,23 +1737,27 @@ export default class ContactService implements ContactServiceInterface {
         };
       });
 
-      // Map meeting IDs for backward compatibility
-      contact.meeting_ids = meetingMethods.map(m => ({
-        id: m.id,
-        contact_id: m.contact_id,
-        platform: m.subtype || 'other',
-        meeting_id: m.value,
-        is_primary: Boolean(m.is_primary),
-        created_at: m.created_at
-      }));
+      // Process meeting IDs from contact_methods
+      const meetingMethods = contactMethods.filter(m => m.method_type === 'meeting');
+      contact.meeting_ids = meetingMethods.map(m => {
+        return {
+          id: m.id,
+          contact_id: m.contact_id,
+          platform: m.subtype || 'other',
+          meeting_id: m.value,
+          is_primary: Boolean(m.is_primary),
+          created_at: m.created_at
+        };
+      });
 
-      // Map addresses for backward compatibility
+      // Process addresses from contact_methods
+      const addressMethods = contactMethods.filter(m => m.method_type === 'address');
       contact.addresses = addressMethods.map(a => {
         const metadata = a.metadata ? JSON.parse(a.metadata) : {};
         return {
           id: a.id,
           contact_id: a.contact_id,
-          street: metadata.street || '',
+          street: metadata.street || a.value,
           city: metadata.city || '',
           state: metadata.state || '',
           postal_code: metadata.postal_code || '',
@@ -1551,10 +1768,17 @@ export default class ContactService implements ContactServiceInterface {
         };
       });
 
-      // Extract social media links from contact methods
-      contact.linkedin = socialMethods.find(s => s.subtype === 'linkedin')?.value || null;
-      contact.twitter = socialMethods.find(s => s.subtype === 'twitter')?.value || null;
-      contact.website = socialMethods.find(s => s.subtype === 'website')?.value || null;
+      // Process social media from contact_methods
+      const socialMethods = contactMethods.filter(m => m.method_type === 'social');
+      socialMethods.forEach(s => {
+        if (s.subtype === 'linkedin') {
+          contact.linkedin = s.value;
+        } else if (s.subtype === 'twitter') {
+          contact.twitter = s.value;
+        } else if (s.subtype === 'website') {
+          contact.website = s.value;
+        }
+      });
     } catch (error: any) {
       logger.error('Error loading contact methods:', { contactId: row.id, error });
       // Continue with empty arrays if contact methods fail to load

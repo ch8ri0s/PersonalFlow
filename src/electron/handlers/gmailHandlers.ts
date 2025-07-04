@@ -157,6 +157,38 @@ export function registerGmailHandlers(
   }, { context: 'Gmail Handler', operation: 'Get Gmail Sync Data' }));
   registeredEvents.push('gmail:getSyncData');
 
+  // Get contact suggestions from Gmail interactions
+  ipcMain.handle('gmail:getContactSuggestions', withErrorHandling(async (_event) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const suggestions = await gmailService.getContactSuggestions();
+        return createSuccessResult(suggestions || []);
+      },
+      { operation: 'get contact suggestions' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Get Contact Suggestions' }));
+  registeredEvents.push('gmail:getContactSuggestions');
+
+  // Get detailed contact information from Gmail
+  ipcMain.handle('gmail:getContactDetail', withErrorHandling(async (_event, contactId: string) => {
+    if (!contactId) {
+      return createErrorResult('Contact ID is required', IpcErrorCode.VALIDATION_ERROR, 'Get Contact Detail');
+    }
+
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const detail = await gmailService.getContactDetail(contactId);
+        return createSuccessResult(detail);
+      },
+      { operation: 'get contact detail' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Get Contact Detail' }));
+  registeredEvents.push('gmail:getContactDetail');
+
   logger.info('Gmail IPC handlers registered successfully', {
     registeredCount: registeredEvents.length,
     events: registeredEvents

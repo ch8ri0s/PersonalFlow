@@ -505,6 +505,70 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
     );
     registeredEvents.push(exportEvent);
 
+    // DUPLICATE DETECTION handlers
+    // Find duplicates for a specific contact or all contacts
+    ipcMain.handle('contact:findDuplicates', withErrorHandling(async (event, contactId?: string) => {
+      return await withServiceCall(
+        'ContactService',
+        extendedContactService,
+        async () => {
+          // Mock implementation - in real app this would use AI/fuzzy matching
+          const duplicates = await findDuplicateContacts(extendedContactService, contactId);
+          return createSuccessResult(duplicates);
+        },
+        { operation: 'find duplicate contacts' }
+      );
+    }, { context: 'Contact Handler', operation: 'Find Duplicates' }));
+    registeredEvents.push('contact:findDuplicates');
+
+    // Scan all contacts for duplicates
+    ipcMain.handle('contact:scanDuplicates', withErrorHandling(async (_event) => {
+      return await withServiceCall(
+        'ContactService',
+        extendedContactService,
+        async () => {
+          const duplicates = await scanAllDuplicates(extendedContactService);
+          return createSuccessResult(duplicates);
+        },
+        { operation: 'scan all duplicates' }
+      );
+    }, { context: 'Contact Handler', operation: 'Scan Duplicates' }));
+    registeredEvents.push('contact:scanDuplicates');
+
+    // Get merge preview for duplicate contacts
+    ipcMain.handle('contact:getMergePreview', withErrorHandling(async (event, duplicateId: string) => {
+      const validation = validateRequiredParams({ duplicateId }, ['duplicateId']);
+      if (validation) return validation;
+
+      return await withServiceCall(
+        'ContactService',
+        extendedContactService,
+        async () => {
+          const mergeData = await getMergePreview(extendedContactService, duplicateId);
+          return createSuccessResult(mergeData);
+        },
+        { operation: 'get merge preview' }
+      );
+    }, { context: 'Contact Handler', operation: 'Get Merge Preview' }));
+    registeredEvents.push('contact:getMergePreview');
+
+    // Merge duplicate contacts
+    ipcMain.handle('contact:mergeDuplicate', withErrorHandling(async (event, data: { duplicateId: string, customMerge?: any }) => {
+      const validation = validateRequiredParams(data, ['duplicateId']);
+      if (validation) return validation;
+
+      return await withServiceCall(
+        'ContactService',
+        extendedContactService,
+        async () => {
+          const result = await mergeDuplicateContacts(extendedContactService, data.duplicateId, data.customMerge);
+          return createSuccessResult(result);
+        },
+        { operation: 'merge duplicate contacts' }
+      );
+    }, { context: 'Contact Handler', operation: 'Merge Duplicate' }));
+    registeredEvents.push('contact:mergeDuplicate');
+
     logger.info('Contact handlers registered successfully using factory pattern:', {
       totalEvents: registeredEvents.length,
       events: registeredEvents
@@ -518,6 +582,134 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       error: err.message, 
       stack: err.stack 
     });
+    throw error;
+  }
+}
+
+// Helper functions for duplicate detection
+async function findDuplicateContacts(contactService: ExtendedContactService, contactId?: string) {
+  try {
+    // Mock implementation - generates sample duplicate data
+    const duplicates = [
+      {
+        id: 'dup-1',
+        name: 'John Doe',
+        email: 'john.doe@example.com',
+        company: 'Example Corp',
+        confidence: 95,
+        conflictFields: ['phone', 'company'],
+        mergePreview: {
+          primaryContact: {
+            id: 'contact-1',
+            name: 'John Doe',
+            email: 'john.doe@example.com',
+            phone: '+1-555-0123',
+            company: 'Example Corp',
+            created_at: '2023-01-01T00:00:00Z',
+            updated_at: '2023-06-01T00:00:00Z'
+          },
+          duplicateContact: {
+            id: 'contact-2',
+            name: 'John Doe',
+            email: 'john.doe@example.com',
+            phone: '+1-555-0124',
+            company: 'Example Corporation',
+            created_at: '2023-03-01T00:00:00Z',
+            updated_at: '2023-07-01T00:00:00Z'
+          },
+          suggestedMerge: {
+            name: 'John Doe',
+            email: 'john.doe@example.com',
+            phone: '+1-555-0123',
+            company: 'Example Corporation',
+            keepHistory: true
+          }
+        }
+      }
+    ];
+
+    // Filter by contactId if provided
+    if (contactId) {
+      return duplicates.filter(dup => 
+        dup.mergePreview.primaryContact.id === contactId || 
+        dup.mergePreview.duplicateContact.id === contactId
+      );
+    }
+
+    return duplicates;
+  } catch (error) {
+    logger.error('Error finding duplicate contacts:', error);
+    return [];
+  }
+}
+
+async function scanAllDuplicates(contactService: ExtendedContactService) {
+  try {
+    // This would implement a full duplicate scan algorithm
+    // For now, return the same mock data
+    return await findDuplicateContacts(contactService);
+  } catch (error) {
+    logger.error('Error scanning for duplicates:', error);
+    return [];
+  }
+}
+
+async function getMergePreview(contactService: ExtendedContactService, duplicateId: string) {
+  try {
+    // Find the duplicate by ID
+    const duplicates = await findDuplicateContacts(contactService);
+    const duplicate = duplicates.find(dup => dup.id === duplicateId);
+    
+    if (!duplicate) {
+      throw new Error(`Duplicate with ID ${duplicateId} not found`);
+    }
+
+    return {
+      id: duplicate.id,
+      primaryContact: duplicate.mergePreview.primaryContact,
+      duplicateContact: duplicate.mergePreview.duplicateContact,
+      suggestedMerge: duplicate.mergePreview.suggestedMerge,
+      conflictFields: duplicate.conflictFields,
+      confidence: duplicate.confidence
+    };
+  } catch (error) {
+    logger.error('Error getting merge preview:', error);
+    throw error;
+  }
+}
+
+async function mergeDuplicateContacts(contactService: ExtendedContactService, duplicateId: string, customMerge?: any) {
+  try {
+    // Get the merge preview
+    const mergeData = await getMergePreview(contactService, duplicateId);
+    
+    // Use custom merge data if provided, otherwise use suggested merge
+    const finalMergeData = customMerge || mergeData.suggestedMerge;
+    
+    // Update the primary contact with merged data
+    const updateResult = await contactService.update(mergeData.primaryContact.id, finalMergeData);
+    
+    if (!updateResult.success) {
+      throw new Error(`Failed to update primary contact: ${updateResult.error}`);
+    }
+
+    // Delete the duplicate contact
+    const deleteResult = await contactService.delete(mergeData.duplicateContact.id);
+    
+    if (!deleteResult.success) {
+      throw new Error(`Failed to delete duplicate contact: ${deleteResult.error}`);
+    }
+
+    logger.info(`Successfully merged contacts ${mergeData.primaryContact.id} and ${mergeData.duplicateContact.id}`);
+    
+    return {
+      success: true,
+      primaryContactId: mergeData.primaryContact.id,
+      deletedContactId: mergeData.duplicateContact.id,
+      mergedData: finalMergeData
+    };
+  } catch (error) {
+    logger.error('Error merging duplicate contacts:', error);
     throw error;
   }
 }

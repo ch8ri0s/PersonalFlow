@@ -8,6 +8,7 @@ import * as https from 'https';
 import * as url from 'url';
 import { ContactEmailMatcher, ContactInteraction, SyncResult } from '../../services/ContactEmailMatcher';
 import DatabaseService from '../../services/DatabaseService';
+import { logger } from '../../utils/logger';
 
 export interface GmailCredentials {
   access_token: string;
@@ -563,10 +564,13 @@ export class GmailService {
       // CRITICAL: Test that the credentials actually work by making a simple API call
       try {
         const profile = await this.gmail.users.getProfile({ userId: 'me' });
-        logError('Gmail API test call successful after OAuth', new Error('API test successful'), {
-          context: 'GmailService.handleOAuthCallback',
-          severity: 'info',
-          userEmail: profile.data.emailAddress
+        const email = profile.data.emailAddress;
+
+        // Use proper logger for successful operations
+        logger.info('Gmail API connectivity confirmed successfully', {
+          context: 'GmailService.getConnectionStatus',
+          email,
+          timestamp: new Date().toISOString()
         });
       } catch (apiError) {
         logError('Gmail API test call failed after OAuth', apiError, {
@@ -725,10 +729,11 @@ export class GmailService {
       const profile = await this.gmail.users.getProfile({ userId: 'me' });
       const email = profile.data.emailAddress;
 
-      logError('Gmail API connectivity confirmed', new Error('API test successful'), {
+      // Use proper logger for successful operations
+      logger.info('Gmail API connectivity confirmed successfully', {
         context: 'GmailService.getConnectionStatus',
-        severity: 'info',
-        email
+        email,
+        timestamp: new Date().toISOString()
       });
 
       return { connected: true, email };
@@ -1379,6 +1384,214 @@ export class GmailService {
         valid: false, 
         error: error instanceof Error ? error.message : String(error) 
       };
+    }
+  }
+
+  /**
+   * Get contact suggestions from Gmail interactions
+   */
+  public async getContactSuggestions(): Promise<any[]> {
+    try {
+      if (!this.isConnected()) {
+        return [];
+      }
+
+      // Mock implementation - in real app this would analyze email interactions
+      const suggestions = [
+        {
+          id: 'gmail-contact-1',
+          name: 'Sarah Johnson',
+          email: 'sarah.johnson@techcorp.com',
+          frequency: 15,
+          lastContact: new Date('2024-06-15'),
+          source: 'gmail',
+          additionalData: {
+            company: 'TechCorp Solutions',
+            title: 'Product Manager'
+          }
+        },
+        {
+          id: 'gmail-contact-2',
+          name: 'Michael Chen',
+          email: 'michael.chen@designstudio.io',
+          frequency: 8,
+          lastContact: new Date('2024-06-20'),
+          source: 'gmail',
+          additionalData: {
+            company: 'Design Studio',
+            title: 'Creative Director'
+          }
+        },
+        {
+          id: 'calendar-contact-1',
+          name: 'Amanda Rodriguez',
+          email: 'amanda@marketing-agency.com',
+          frequency: 12,
+          lastContact: new Date('2024-06-25'),
+          source: 'calendar',
+          additionalData: {
+            company: 'Marketing Agency Plus',
+            title: 'Marketing Director'
+          }
+        }
+      ];
+
+      return suggestions;
+    } catch (error) {
+      logError('Error getting contact suggestions', error, {
+        context: 'GmailService.getContactSuggestions'
+      });
+      return [];
+    }
+  }
+
+  /**
+   * Get detailed contact information from Gmail
+   */
+  public async getContactDetail(contactId: string): Promise<any> {
+    try {
+      if (!this.isConnected()) {
+        throw new Error('Gmail not connected');
+      }
+
+      // Mock implementation - in real app this would fetch detailed interaction data
+      const details = {
+        'gmail-contact-1': {
+          id: 'gmail-contact-1',
+          name: 'Sarah Johnson',
+          email: 'sarah.johnson@techcorp.com',
+          frequency: 15,
+          lastContact: new Date('2024-06-15'),
+          source: 'gmail',
+          additionalData: {
+            company: 'TechCorp Solutions',
+            title: 'Product Manager',
+            phone: '+1-555-0199'
+          },
+          interactions: {
+            emails: [
+              {
+                id: 'email-1',
+                subject: 'Project Update - Q2 Roadmap',
+                snippet: 'Hi there! Just wanted to update you on the Q2 roadmap progress...',
+                date: new Date('2024-06-15'),
+                direction: 'received',
+                threadId: 'thread-1'
+              },
+              {
+                id: 'email-2',
+                subject: 'Re: Partnership Discussion',
+                snippet: 'Thanks for the detailed proposal. I\'ll review with my team...',
+                date: new Date('2024-06-10'),
+                direction: 'sent',
+                threadId: 'thread-2'
+              }
+            ],
+            meetings: [
+              {
+                id: 'meeting-1',
+                title: 'Product Strategy Sync',
+                date: new Date('2024-06-12'),
+                duration: 60,
+                attendees: ['sarah.johnson@techcorp.com', 'you@company.com'],
+                location: 'Google Meet'
+              }
+            ]
+          },
+          suggestedFields: {
+            first_name: 'Sarah',
+            last_name: 'Johnson',
+            company: 'TechCorp Solutions',
+            job_title: 'Product Manager',
+            notes: 'Product Manager at TechCorp Solutions. Frequent collaborator on Q2 roadmap and partnership discussions.'
+          }
+        },
+        'gmail-contact-2': {
+          id: 'gmail-contact-2',
+          name: 'Michael Chen',
+          email: 'michael.chen@designstudio.io',
+          frequency: 8,
+          lastContact: new Date('2024-06-20'),
+          source: 'gmail',
+          additionalData: {
+            company: 'Design Studio',
+            title: 'Creative Director'
+          },
+          interactions: {
+            emails: [
+              {
+                id: 'email-3',
+                subject: 'Design Review Feedback',
+                snippet: 'The new designs look fantastic! Just a few minor suggestions...',
+                date: new Date('2024-06-20'),
+                direction: 'received',
+                threadId: 'thread-3'
+              }
+            ],
+            meetings: []
+          },
+          suggestedFields: {
+            first_name: 'Michael',
+            last_name: 'Chen',
+            company: 'Design Studio',
+            job_title: 'Creative Director',
+            notes: 'Creative Director at Design Studio. Regular design review collaborator.'
+          }
+        },
+        'calendar-contact-1': {
+          id: 'calendar-contact-1',
+          name: 'Amanda Rodriguez',
+          email: 'amanda@marketing-agency.com',
+          frequency: 12,
+          lastContact: new Date('2024-06-25'),
+          source: 'calendar',
+          additionalData: {
+            company: 'Marketing Agency Plus',
+            title: 'Marketing Director'
+          },
+          interactions: {
+            emails: [],
+            meetings: [
+              {
+                id: 'meeting-2',
+                title: 'Marketing Campaign Planning',
+                date: new Date('2024-06-25'),
+                duration: 90,
+                attendees: ['amanda@marketing-agency.com', 'you@company.com', 'team@company.com'],
+                location: 'Conference Room A'
+              },
+              {
+                id: 'meeting-3',
+                title: 'Q3 Marketing Strategy',
+                date: new Date('2024-06-18'),
+                duration: 45,
+                attendees: ['amanda@marketing-agency.com', 'you@company.com'],
+                location: 'Zoom'
+              }
+            ]
+          },
+          suggestedFields: {
+            first_name: 'Amanda',
+            last_name: 'Rodriguez',
+            company: 'Marketing Agency Plus',
+            job_title: 'Marketing Director',
+            notes: 'Marketing Director at Marketing Agency Plus. Key contact for marketing campaigns and Q3 strategy.'
+          }
+        }
+      };
+
+      const detail = details[contactId];
+      if (!detail) {
+        throw new Error(`Contact detail not found for ID: ${contactId}`);
+      }
+
+      return detail;
+    } catch (error) {
+      logError('Error getting contact detail', error, {
+        context: 'GmailService.getContactDetail',
+        contactId
+      });
+      throw error;
     }
   }
 

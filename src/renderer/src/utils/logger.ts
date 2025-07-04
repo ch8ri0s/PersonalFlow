@@ -5,11 +5,19 @@
 import { frontendLogger } from '../../services/FrontendLogger';
 
 // LogLevel types: 'debug' | 'info' | 'warn' | 'error'
+type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+interface LoggerOptions {
+  level: LogLevel;
+  timestamp: boolean;
+  console: boolean;
+  sendToMain: boolean;
+}
 
 // Determine if we're in development mode
 const isDevelopment =
   process.env.NODE_ENV === 'development' ||
-  window.location.hostname === 'localhost';
+  (typeof window !== 'undefined' && window.location.hostname === 'localhost');
 
 /**
  * Logger wrapper that provides compatibility with the simpler logger API
@@ -28,7 +36,7 @@ class RendererLogger {
   /**
    * Format log message with timestamp (for legacy compatibility)
    */
-  formatLogMessage(level, message, data) {
+  formatLogMessage(level: string, message: string, data: Record<string, any> = {}): string {
     const timestamp = `[${new Date().toISOString()}] `;
     const dataStr =
       data && Object.keys(data).length > 0 ? JSON.stringify(data) : '';
@@ -40,35 +48,35 @@ class RendererLogger {
   /**
    * Log info message
    */
-  info(message, data = {}) {
+  info(message: string, data: Record<string, any> = {}): void {
     frontendLogger.info(message, data);
   }
 
   /**
    * Log warning message
    */
-  warn(message, data = {}) {
+  warn(message: string, data: Record<string, any> = {}): void {
     frontendLogger.warn(message, data);
   }
 
   /**
    * Log error message
    */
-  error(message, data = {}) {
+  error(message: string | Error, data: Record<string, any> = {}): void {
     frontendLogger.error(message, data);
   }
 
   /**
    * Log debug message
    */
-  debug(message, data = {}) {
+  debug(message: string, data: Record<string, any> = {}): void {
     frontendLogger.debug(message, data);
   }
 
   /**
    * Set logger options
    */
-  setOptions(options) {
+  setOptions(options: Partial<LoggerOptions>): void {
     // Map simple options to FrontendLogger options
     const mappedOptions = {
       level: options.level,
@@ -82,13 +90,14 @@ class RendererLogger {
   /**
    * Get current logger options
    */
-  getOptions() {
-    // This is a simplified version since the actual options are in the FrontendLogger
+  getOptions(): LoggerOptions {
+    // Return default options since we can't access private properties
+    // This maintains API compatibility but uses sensible defaults
     return {
-      level: frontendLogger.options?.level || 'info',
+      level: isDevelopment ? 'debug' : 'info',
       timestamp: true,
-      console: frontendLogger.options?.consoleOutput || true,
-      sendToMain: frontendLogger.options?.forwardToBackend || true,
+      console: true,
+      sendToMain: true,
     };
   }
 }
@@ -97,4 +106,4 @@ class RendererLogger {
 export const logger = new RendererLogger();
 
 // Also export as default for ESM compatibility
-export default logger;
+export default logger; 

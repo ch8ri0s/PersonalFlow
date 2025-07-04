@@ -40,6 +40,7 @@ import { cn } from '../utils/Cn';
 import useTranslation from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { GmailIntegration } from '../components/GmailIntegration';
+import AIAgents from '../components/AIAgents';
 import type { AppSettings } from '../types';
 
 interface SettingsProps {
@@ -595,7 +596,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               <CardDescription>Configure AI assistants and models</CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-muted-foreground">AI settings will be configured here.</p>
+              <AIAgents />
             </CardContent>
           </Card>
         </TabsContent>

@@ -51,7 +51,7 @@ const ContactList: React.FC<ContactListProps> = ({
           <div className="space-y-1">
             {/* Email display with multi-field support */}
             {(contact.emails && contact.emails.length > 0) || contact.email ? (
-              <p className="flex items-center text-sm">
+              <div className="flex items-center text-sm">
                 <span className="mr-2 inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
                   <FaEnvelope className="h-3.5 w-3.5" />
                 </span>
@@ -74,12 +74,12 @@ const ContactList: React.FC<ContactListProps> = ({
                     {contact.email}
                   </a>
                 )}
-              </p>
+              </div>
             ) : null}
             
             {/* Phone display with multi-field support */}
             {(contact.phones && contact.phones.length > 0) || contact.phone ? (
-              <p className="flex items-center text-sm">
+              <div className="flex items-center text-sm">
                 <span className="mr-2 inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
                   <FaPhone className="h-3.5 w-3.5" />
                 </span>
@@ -107,12 +107,12 @@ const ContactList: React.FC<ContactListProps> = ({
                     {contact.phone}
                   </a>
                 )}
-              </p>
+              </div>
             ) : null}
             
             {/* Meeting IDs display */}
             {contact.meeting_ids && contact.meeting_ids.length > 0 && (
-              <p className="flex items-center text-sm">
+              <div className="flex items-center text-sm">
                 <span className="mr-2 inline-flex h-5 w-5 items-center justify-center text-muted-foreground">
                   <FaVideo className="h-3.5 w-3.5" />
                 </span>
@@ -129,7 +129,7 @@ const ContactList: React.FC<ContactListProps> = ({
                     </span>
                   )}
                 </div>
-              </p>
+              </div>
             )}
           </div>
 

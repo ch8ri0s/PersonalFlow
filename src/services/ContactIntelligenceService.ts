@@ -51,7 +51,7 @@ export class ContactIntelligenceService {
             const contact2 = contacts[j];
             
             // Create a unique pair identifier
-            const pairId = [contact1.id, contact2.id].sort().join('-');
+            const pairId = [contact1.id, contact2.id].sort().join('___');
             if (processedPairs.has(pairId)) continue;
             processedPairs.add(pairId);
 
@@ -96,7 +96,7 @@ export class ContactIntelligenceService {
       const similarity = this.calculateContactSimilarity(targetContact, contact);
       if (similarity.confidence >= 75) {
         duplicates.push({
-          id: `dup-${targetContact.id}-${contact.id}`,
+          id: `dup-${targetContact.id}___${contact.id}`,
           name: targetContact.first_name + ' ' + targetContact.last_name,
           email: targetContact.email || 'No email',
           company: targetContact.company || '',
@@ -289,12 +289,22 @@ export class ContactIntelligenceService {
       logger.info('Starting contact merge process', { duplicateId, hasCustomMerge: !!customMerge });
 
       // Parse duplicate ID to get contact IDs
-      const match = duplicateId.match(/^dup-(.+)-(.+)$/);
+      // Format is: dup-contact1-contact2
+      const match = duplicateId.match(/^dup-(.+)$/);
       if (!match) {
         throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
       }
 
-      const [, primaryId, duplicateContactId] = match;
+      const pairId = match[1];
+      // Split the pairId back to get individual contact IDs
+      // The pairId was created as [contact1.id, contact2.id].sort().join('___')
+      const contactIds = pairId.split('___');
+      
+      if (contactIds.length !== 2) {
+        throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+      }
+
+      const [primaryId, duplicateContactId] = contactIds;
 
       // Get both contacts
       const primaryResult = await this.#contactService.getById(primaryId);
@@ -345,12 +355,22 @@ export class ContactIntelligenceService {
   async getMergePreview(duplicateId: string): Promise<any> {
     try {
       // Parse duplicate ID
-      const match = duplicateId.match(/^dup-(.+)-(.+)$/);
+      // Format is: dup-contact1-contact2
+      const match = duplicateId.match(/^dup-(.+)$/);
       if (!match) {
         throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
       }
 
-      const [, primaryId, duplicateContactId] = match;
+      const pairId = match[1];
+      // Split the pairId back to get individual contact IDs
+      // The pairId was created as [contact1.id, contact2.id].sort().join('___')
+      const contactIds = pairId.split('___');
+      
+      if (contactIds.length !== 2) {
+        throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+      }
+
+      const [primaryId, duplicateContactId] = contactIds;
 
       // Get both contacts
       const primaryResult = await this.#contactService.getById(primaryId);

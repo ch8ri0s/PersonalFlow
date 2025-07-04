@@ -64,6 +64,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   const [isLoadingGmail, setIsLoadingGmail] = useState(true);
   const [isScanning, setIsScanning] = useState(false);
   const [mergeInProgress, setMergeInProgress] = useState<string | null>(null);
+  const [scannedContactsCount, setScannedContactsCount] = useState<number | null>(null);
   
   // Modal states
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
@@ -112,10 +113,17 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     try {
       setIsScanning(true);
       const api = window.api as any;
+      
+      // Get total contact count first
+      const contactsResponse = await api.invoke('contact:getAll');
+      const totalContacts = contactsResponse.success ? (contactsResponse.data || []).length : 0;
+      
+      // Then scan for duplicates
       const response = await api.invoke('contact:scanDuplicates');
       
       if (response.success) {
         setDuplicates(response.data || []);
+        setScannedContactsCount(totalContacts);
       }
     } catch (error) {
       console.error('Error scanning for duplicates:', error);
@@ -238,9 +246,16 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
         <TabsContent value="duplicates" className="flex-1 flex flex-col">
           <div className="flex items-center justify-between p-4 pb-2">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-              Duplicate Detection
-            </h3>
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                Duplicate Detection
+              </h3>
+              {scannedContactsCount !== null && (
+                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                  Scanned {scannedContactsCount} contacts
+                </p>
+              )}
+            </div>
             <Button 
               onClick={scanForDuplicates}
               disabled={isScanning}

@@ -44,28 +44,6 @@ interface OrganizationResult {
   };
 }
 
-interface GmailSyncData {
-  connectionStatus: {
-    connected: boolean;
-    email?: string;
-  };
-  recentMessages: Array<{
-    id: string;
-    from: string;
-    subject: string;
-    date: string;
-    snippet: string;
-  }>;
-  recentEvents: Array<{
-    id: string;
-    summary: string;
-    start: string;
-    end: string;
-    attendees: string[];
-  }>;
-  lastSync: string;
-}
-
 interface ImportFile {
   name: string;
   path: string;
@@ -83,10 +61,8 @@ const AIAgents: React.FC = () => {
   const [enrichResults, setEnrichResults] = useState<EnrichResults | null>(
     null
   );
-  const [domain, setDomain] = useState<string>('');
   const [orgResults, setOrgResults] = useState<OrganizationResult | null>(null);
-  const [gmailSyncData, setGmailSyncData] = useState<GmailSyncData | null>(null);
-  const [isGmailSyncing, setIsGmailSyncing] = useState<boolean>(false);
+  const [domain, setDomain] = useState('');
   const [progress, setProgress] = useState<Progress>({
     percent: 0,
     message: '',
@@ -248,43 +224,6 @@ const AIAgents: React.FC = () => {
     }
   };
 
-  // Handle Gmail sync and data loading
-  const handleGmailSync = async () => {
-    setIsGmailSyncing(true);
-    setProgress({ percent: 0, message: 'Checking Gmail connection...' });
-
-    try {
-      const api = window.api as any;
-      
-      // Get Gmail sync data
-      setProgress({ percent: 25, message: 'Fetching Gmail data...' });
-      const response = await api.invoke('gmail:getSyncData', 10);
-
-      if (response.success) {
-        setGmailSyncData(response.data);
-        setProgress({ percent: 100, message: 'Gmail sync completed successfully' });
-      } else {
-        throw new Error(response.message || 'Failed to sync Gmail data');
-      }
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('Gmail sync error:', errorMessage);
-      setGmailSyncData({
-        connectionStatus: { connected: false },
-        recentMessages: [],
-        recentEvents: [],
-        lastSync: new Date().toISOString()
-      });
-      setProgress({ percent: 0, message: `Gmail sync failed: ${errorMessage}` });
-    } finally {
-      setIsGmailSyncing(false);
-      // Clear progress after 3 seconds
-      setTimeout(() => {
-        setProgress({ percent: 0, message: '' });
-      }, 3000);
-    }
-  };
-
   // Render agent availability status
   const renderAgentStatus = () => {
     if (!agentStatus) return <p>No agent information available</p>;
@@ -401,12 +340,6 @@ const AIAgents: React.FC = () => {
           onClick={() => setActiveTab('organization')}
         >
           Create Organization
-        </button>
-        <button
-          className={`tab-button ${activeTab === 'gmail' ? 'active' : ''}`}
-          onClick={() => setActiveTab('gmail')}
-        >
-          Gmail Sync
         </button>
       </div>
 
@@ -607,110 +540,6 @@ const AIAgents: React.FC = () => {
                     )}
                   </div>
                 )}
-              </div>
-            )}
-
-            {activeTab === 'gmail' && (
-              <div className="gmail-tab">
-                <h3>Gmail Integration & Sync</h3>
-                <p>Test Gmail connectivity and sync recent messages and calendar events.</p>
-
-                <div className="gmail-sync-form">
-                  <div className="sync-controls">
-                    <button
-                      className="btn btn-primary"
-                      onClick={handleGmailSync}
-                      disabled={isGmailSyncing}
-                    >
-                      {isGmailSyncing ? 'Syncing...' : 'Sync Gmail Data'}
-                    </button>
-                    
-                    {gmailSyncData?.lastSync && (
-                      <p className="last-sync">
-                        Last sync: {new Date(gmailSyncData.lastSync).toLocaleString()}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Connection Status */}
-                  {gmailSyncData && (
-                    <div className="connection-status">
-                      <h4>Connection Status</h4>
-                      <div className={`status-indicator ${gmailSyncData.connectionStatus.connected ? 'connected' : 'disconnected'}`}>
-                        <span className="status-icon">
-                          {gmailSyncData.connectionStatus.connected ? '✅' : '❌'}
-                        </span>
-                        <span className="status-text">
-                          {gmailSyncData.connectionStatus.connected 
-                            ? `Connected as ${gmailSyncData.connectionStatus.email || 'Unknown'}` 
-                            : 'Not connected'}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Recent Messages */}
-                  {gmailSyncData?.recentMessages && gmailSyncData.recentMessages.length > 0 && (
-                    <div className="recent-messages">
-                      <h4>Recent Messages ({gmailSyncData.recentMessages.length})</h4>
-                      <div className="messages-list">
-                        {gmailSyncData.recentMessages.slice(0, 10).map((message, index) => (
-                          <div key={message.id} className="message-item">
-                            <div className="message-header">
-                              <span className="message-from">{message.from}</span>
-                              <span className="message-date">
-                                {new Date(message.date).toLocaleDateString()}
-                              </span>
-                            </div>
-                            <div className="message-subject">{message.subject}</div>
-                            <div className="message-snippet">{message.snippet}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Recent Calendar Events */}
-                  {gmailSyncData?.recentEvents && gmailSyncData.recentEvents.length > 0 && (
-                    <div className="recent-events">
-                      <h4>Recent Calendar Events ({gmailSyncData.recentEvents.length})</h4>
-                      <div className="events-list">
-                        {gmailSyncData.recentEvents.slice(0, 10).map((event, index) => (
-                          <div key={event.id} className="event-item">
-                            <div className="event-header">
-                              <span className="event-summary">{event.summary}</span>
-                              <span className="event-date">
-                                {new Date(event.start).toLocaleDateString()}
-                              </span>
-                            </div>
-                            <div className="event-time">
-                              {new Date(event.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - 
-                              {new Date(event.end).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </div>
-                            {event.attendees && event.attendees.length > 0 && (
-                              <div className="event-attendees">
-                                Attendees: {event.attendees.slice(0, 3).join(', ')}
-                                {event.attendees.length > 3 && ` +${event.attendees.length - 3} more`}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* No Data Message */}
-                  {gmailSyncData && 
-                   (!gmailSyncData.recentMessages || gmailSyncData.recentMessages.length === 0) &&
-                   (!gmailSyncData.recentEvents || gmailSyncData.recentEvents.length === 0) && (
-                    <div className="no-data-message">
-                      <p>No recent Gmail messages or calendar events found.</p>
-                      {!gmailSyncData.connectionStatus.connected && (
-                        <p>Please check your Gmail connection in the Integrations settings.</p>
-                      )}
-                    </div>
-                  )}
-                </div>
               </div>
             )}
           </>

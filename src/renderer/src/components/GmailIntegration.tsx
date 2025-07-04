@@ -3,14 +3,12 @@ import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Loader2, Mail, Calendar, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { logger } from '../utils/logger';
 
-// Simple toast hook for now (can be replaced with proper toast implementation)
-const useToast = () => ({
-  toast: ({ title, description, variant }: { title: string; description: string; variant?: string }) => {
-    console.log(`${variant === 'destructive' ? 'Error' : 'Info'}: ${title} - ${description}`);
-    // You can replace this with actual toast implementation
-  }
-});
+// Mock toast function since we're not importing it properly
+const toast = ({ title, description, variant = 'default' }: any) => {
+  logger.info(`${variant === 'destructive' ? 'Error' : 'Info'}: ${title} - ${description}`);
+};
 
 interface GmailConnectionStatus {
   connected: boolean;
@@ -42,7 +40,6 @@ export const GmailIntegration: React.FC = () => {
   const [recentMessages, setRecentMessages] = useState<GmailMessage[]>([]);
   const [recentEvents, setRecentEvents] = useState<GmailEvent[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
-  const { toast } = useToast();
 
   useEffect(() => {
     checkConnectionStatus();
@@ -52,19 +49,29 @@ export const GmailIntegration: React.FC = () => {
     try {
       setIsLoading(true);
       const api = window.api as any;
-      const status = await api.invoke('gmail:getConnectionStatus');
-      setConnectionStatus(status);
+      const response = await api.invoke('gmail:getConnectionStatus');
       
-      if (status.connected) {
-        // Load recent data
-        await loadRecentData();
-      } else if (retryCount < 2) {
-        // If not connected and we haven't retried too many times, 
-        // wait a bit and try again (credentials might still be saving)
-        setTimeout(() => {
-          checkConnectionStatus(retryCount + 1);
-        }, 1000);
-        return;
+      // Handle the wrapped response format
+      if (response.success && response.data) {
+        setConnectionStatus(response.data);
+        
+        if (response.data.connected) {
+          // Load recent data
+          await loadRecentData();
+        } else if (retryCount < 2) {
+          // If not connected and we haven't retried too many times, 
+          // wait a bit and try again (credentials might still be saving)
+          setTimeout(() => {
+            checkConnectionStatus(retryCount + 1);
+          }, 1000);
+          return;
+        }
+      } else {
+        // Handle error response
+        setConnectionStatus({ 
+          connected: false, 
+          error: response.error || 'Failed to get connection status' 
+        });
       }
     } catch (error) {
       console.error('Error checking Gmail connection status:', error);
@@ -125,11 +132,20 @@ export const GmailIntegration: React.FC = () => {
         }, 500);
       } else {
         // Enhanced error handling with detailed information
-        console.error('Gmail OAuth failed:', {
+        logger.error('Gmail OAuth failed:', {
           message: result.message,
           debugInfo: result.debugInfo,
           errorDetails: result.errorDetails
         });
+        
+        if (result.errorDetails) {
+          logger.info('Error Type:', result.errorDetails.type);
+          logger.info('Timestamp:', result.errorDetails.timestamp);
+          logger.info('Message:', result.errorDetails.message);
+          if (result.errorDetails.stack) {
+            logger.info('Stack Trace:', result.errorDetails.stack);
+          }
+        }
         
         // Show user-friendly error message
         const errorMessage = result.message || 'Failed to connect to Gmail';
@@ -161,18 +177,6 @@ export const GmailIntegration: React.FC = () => {
           description: errorMessage + additionalInfo,
           variant: 'destructive',
         });
-        
-        // Log detailed error information for debugging
-        if (result.errorDetails) {
-          console.group('🔍 Gmail OAuth Error Details');
-          console.log('Error Type:', result.errorDetails.type);
-          console.log('Timestamp:', result.errorDetails.timestamp);
-          console.log('Message:', result.errorDetails.message);
-          if (result.errorDetails.stack) {
-            console.log('Stack Trace:', result.errorDetails.stack);
-          }
-          console.groupEnd();
-        }
         
         // Update connection status with error
         setConnectionStatus({ 

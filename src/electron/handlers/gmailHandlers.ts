@@ -133,6 +133,30 @@ export function registerGmailHandlers(
   }, { context: 'Gmail Handler', operation: 'Sync Contact Interactions' }));
   registeredEvents.push('gmail:syncContactInteractions');
 
+  // Get Gmail sync data for AI configuration
+  ipcMain.handle('gmail:getSyncData', withErrorHandling(async (_event, maxEntries = 10) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const [status, messages, events] = await Promise.all([
+          gmailService.getConnectionStatus(),
+          gmailService.getRecentMessages(maxEntries),
+          gmailService.getRecentCalendarEvents(maxEntries)
+        ]);
+        
+        return createSuccessResult({
+          connectionStatus: status,
+          recentMessages: messages || [],
+          recentEvents: events || [],
+          lastSync: new Date().toISOString()
+        });
+      },
+      { operation: 'get Gmail sync data' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Get Gmail Sync Data' }));
+  registeredEvents.push('gmail:getSyncData');
+
   logger.info('Gmail IPC handlers registered successfully', {
     registeredCount: registeredEvents.length,
     events: registeredEvents

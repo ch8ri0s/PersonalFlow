@@ -292,7 +292,7 @@ export default class ContactService implements ContactServiceInterface {
   }
 
   /**
-   * Add contact method (email, phone, address, etc.)
+   * Add contact method (email, phone, address, etc.) - Unified schema
    */
   async addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>> {
     try {
@@ -320,37 +320,41 @@ export default class ContactService implements ContactServiceInterface {
 
       const methodId = uuidv4();
       const now = new Date().toISOString();
+      const methodType = validation.sanitizedData.method_type;
+      const value = validation.sanitizedData.value;
+      const isPrimary = validation.sanitizedData.is_primary ? 1 : 0;
+      const subtype = validation.sanitizedData.subtype || 'work';
+      const metadata = validation.sanitizedData.metadata || null;
 
-      // If this is primary, unset other primary methods of same type
-      if (validation.sanitizedData.is_primary) {
+      // Begin transaction for atomic operation
+      await this.#db.beginTransaction();
+
+      try {
+        // If this is primary, unset other primary methods of the same type
+        if (isPrimary) {
+          await this.#db.dbRun(
+            'UPDATE contact_methods SET is_primary = 0 WHERE contact_id = ? AND method_type = ?',
+            [contactId, methodType]
+          );
+        }
+        
+        // Insert into unified contact_methods table
         await this.#db.dbRun(
-          'UPDATE contact_methods SET is_primary = 0 WHERE contact_id = ? AND method_type = ?',
-          [contactId, validation.sanitizedData.method_type]
+          `INSERT INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, metadata, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [methodId, contactId, methodType, subtype, value, isPrimary, JSON.stringify(metadata), now, now]
         );
+
+        await this.#db.commitTransaction();
+
+        return {
+          success: true,
+          data: methodId
+        };
+      } catch (error) {
+        await this.#db.rollbackTransaction();
+        throw error;
       }
-
-      // Insert new contact method
-      await this.#db.dbRun(
-        `INSERT INTO contact_methods 
-         (id, contact_id, method_type, subtype, value, is_primary, metadata, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          methodId,
-          contactId,
-          validation.sanitizedData.method_type,
-          validation.sanitizedData.subtype || null,
-          validation.sanitizedData.value,
-          validation.sanitizedData.is_primary ? 1 : 0,
-          validation.sanitizedData.metadata ? JSON.stringify(validation.sanitizedData.metadata) : null,
-          now,
-          now
-        ]
-      );
-
-      return {
-        success: true,
-        data: methodId
-      };
     } catch (error: any) {
       logger.error('Error adding contact method:', { contactId, method, error });
       return {
@@ -362,34 +366,41 @@ export default class ContactService implements ContactServiceInterface {
   }
 
   /**
-   * Get contact methods for a contact
+   * Get contact methods for a contact - Unified schema
    */
   async getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<any[]>> {
     try {
       await this.ensureInitialized();
 
-      let sql = 'SELECT * FROM contact_methods WHERE contact_id = ?';
+      let query = 'SELECT * FROM contact_methods WHERE contact_id = ?';
       const params: any[] = [contactId];
 
+      // Filter by method type if specified
       if (methodType) {
-        sql += ' AND method_type = ?';
+        query += ' AND method_type = ?';
         params.push(methodType);
       }
 
-      sql += ' ORDER BY is_primary DESC, created_at ASC';
+      query += ' ORDER BY is_primary DESC, method_type ASC, created_at ASC';
 
-      const methods = await this.#db.dbAll(sql, params);
+      const methods = await this.#db.dbAll(query, params);
 
-      // Parse metadata JSON
-      const parsedMethods = methods.map(method => ({
-        ...method,
+      // Parse metadata for each method
+      const formattedMethods = methods.map(method => ({
+        id: method.id,
+        contact_id: method.contact_id,
+        method_type: method.method_type,
+        subtype: method.subtype,
+        value: method.value,
+        is_primary: Boolean(method.is_primary),
         metadata: method.metadata ? JSON.parse(method.metadata) : null,
-        is_primary: Boolean(method.is_primary)
+        created_at: method.created_at,
+        updated_at: method.updated_at
       }));
 
       return {
         success: true,
-        data: parsedMethods
+        data: formattedMethods
       };
     } catch (error: any) {
       logger.error('Error getting contact methods:', { contactId, methodType, error });
@@ -403,20 +414,45 @@ export default class ContactService implements ContactServiceInterface {
   
 
   /**
-   * Update a contact method
+   * Update a contact method - Unified schema
    */
   async updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>> {
     try {
       await this.ensureInitialized();
 
-      const now = new Date().toISOString();
+      // Check if method exists
+      const existingMethod = await this.#db.dbGet(
+        'SELECT id, contact_id, method_type FROM contact_methods WHERE id = ?',
+        [methodId]
+      );
+
+      if (!existingMethod) {
+        return {
+          success: false,
+          error: 'Contact method not found',
+          code: 404
+        };
+      }
+
+      // Build update fields and values
       const allowedFields = ['subtype', 'value', 'is_primary', 'metadata'];
-      const fields = Object.keys(updates)
-        .filter(key => allowedFields.includes(key))
-        .map(key => `${key} = ?`)
-        .join(', ');
-      
-      if (!fields) {
+      const updateFields: string[] = [];
+      const updateValues: any[] = [];
+
+      for (const [key, value] of Object.entries(updates)) {
+        if (allowedFields.includes(key) && value !== undefined) {
+          updateFields.push(`${key} = ?`);
+          if (key === 'is_primary') {
+            updateValues.push(value ? 1 : 0);
+          } else if (key === 'metadata') {
+            updateValues.push(JSON.stringify(value));
+          } else {
+            updateValues.push(value);
+          }
+        }
+      }
+
+      if (updateFields.length === 0) {
         return {
           success: false,
           error: 'No valid fields to update',
@@ -424,30 +460,39 @@ export default class ContactService implements ContactServiceInterface {
         };
       }
 
-      const values = Object.keys(updates)
-        .filter(key => allowedFields.includes(key))
-        .map(key => {
-          if (key === 'metadata' && typeof updates[key] === 'object') {
-            return JSON.stringify(updates[key]);
-          }
-          if (key === 'is_primary') {
-            return updates[key] ? 1 : 0;
-          }
-          return updates[key];
-        });
-      
-      values.push(now); // updated_at
-      values.push(methodId); // WHERE id = ?
+      // Add updated_at timestamp
+      updateFields.push('updated_at = ?');
+      updateValues.push(new Date().toISOString());
+      updateValues.push(methodId); // WHERE id = ?
 
-      await this.#db.dbRun(
-        `UPDATE contact_methods SET ${fields}, updated_at = ? WHERE id = ?`,
-        values
-      );
+      // Begin transaction for atomic operation
+      await this.#db.beginTransaction();
 
-      return {
-        success: true,
-        data: true
-      };
+      try {
+        // If setting as primary, first unset other primary methods of the same type
+        if (updates.is_primary) {
+          await this.#db.dbRun(
+            'UPDATE contact_methods SET is_primary = 0 WHERE contact_id = ? AND method_type = ? AND id != ?',
+            [existingMethod.contact_id, existingMethod.method_type, methodId]
+          );
+        }
+
+        // Update the method
+        await this.#db.dbRun(
+          `UPDATE contact_methods SET ${updateFields.join(', ')} WHERE id = ?`,
+          updateValues
+        );
+
+        await this.#db.commitTransaction();
+
+        return {
+          success: true,
+          data: true
+        };
+      } catch (error) {
+        await this.#db.rollbackTransaction();
+        throw error;
+      }
     } catch (error: any) {
       logger.error('Error updating contact method:', { methodId, updates, error });
       return {
@@ -459,7 +504,7 @@ export default class ContactService implements ContactServiceInterface {
   }
 
   /**
-   * Remove a contact method
+   * Remove a contact method - Unified schema
    */
   async removeContactMethod(methodId: string): Promise<ServiceResult<boolean>> {
     try {
@@ -1007,6 +1052,9 @@ export default class ContactService implements ContactServiceInterface {
       }
 
       // Handle contact methods updates (emails, phones, social media)
+      // Use transaction to ensure atomicity
+      await this.#db.beginTransaction();
+      
       try {
         // Handle email update if provided
         if (email !== undefined) {
@@ -1018,12 +1066,15 @@ export default class ContactService implements ContactServiceInterface {
           
           // Add new primary email if provided
           if (email) {
-            await this.addContactMethod(id, {
+            const emailResult = await this.addContactMethod(id, {
               method_type: 'email',
               subtype: 'work',
               value: email,
               is_primary: true
             });
+            if (!emailResult.success) {
+              throw new Error(`Failed to add email: ${emailResult.error}`);
+            }
           }
         }
 
@@ -1037,12 +1088,15 @@ export default class ContactService implements ContactServiceInterface {
           
           // Add new primary phone if provided
           if (phone) {
-            await this.addContactMethod(id, {
+            const phoneResult = await this.addContactMethod(id, {
               method_type: 'phone',
               subtype: 'work',
               value: phone,
               is_primary: true
             });
+            if (!phoneResult.success) {
+              throw new Error(`Failed to add phone: ${phoneResult.error}`);
+            }
           }
         }
 
@@ -1063,18 +1117,28 @@ export default class ContactService implements ContactServiceInterface {
             
             // Add new entry if provided
             if (field) {
-              await this.addContactMethod(id, {
+              const socialResult = await this.addContactMethod(id, {
                 method_type: 'social',
                 subtype: type,
                 value: field,
                 is_primary: true
               });
+              if (!socialResult.success) {
+                throw new Error(`Failed to add ${type}: ${socialResult.error}`);
+              }
             }
           }
         }
+
+        await this.#db.commitTransaction();
       } catch (methodError) {
-        logger.warn('Error updating contact methods during contact update:', { id, methodError });
-        // Don't fail the entire update if contact methods fail
+        await this.#db.rollbackTransaction();
+        logger.error('Error updating contact methods during contact update:', { id, methodError });
+        return {
+          success: false,
+          error: `Failed to update contact methods: ${methodError}`,
+          code: 500
+        };
       }
 
       // Get updated contact
@@ -1102,28 +1166,78 @@ export default class ContactService implements ContactServiceInterface {
   }
 
   /**
-   * Delete a contact by ID
+   * Delete a contact by ID with proper cascade validation
    */
   async delete(id: string): Promise<ServiceResult<boolean>> {
     try {
-      const result = await this.#db.dbRun(`DELETE FROM contacts WHERE id = ?`, [
-        id,
-      ]);
-      
-      if (result.changes === 0) {
+      await this.ensureInitialized();
+
+      // Check if contact exists
+      const contact = await this.getById(id);
+      if (!contact) {
         return {
           success: false,
           error: 'Contact not found',
           code: 404
         };
       }
-      
-      logger.info(`Deleted contact: ${id}, success: true`);
 
-      return {
-        success: true,
-        data: true,
-      };
+      // Begin transaction for atomic deletion
+      await this.#db.beginTransaction();
+
+      try {
+        // Get count of contact methods before deletion for verification
+        const methodsCountBefore = await this.#db.dbGet(
+          'SELECT COUNT(*) as count FROM contact_methods WHERE contact_id = ?',
+          [id]
+        );
+
+        // Delete the contact (should cascade to contact_methods due to foreign key)
+        const result = await this.#db.dbRun('DELETE FROM contacts WHERE id = ?', [id]);
+        
+        if (result.changes === 0) {
+          await this.#db.rollbackTransaction();
+          return {
+            success: false,
+            error: 'Contact not found',
+            code: 404
+          };
+        }
+
+        // Verify that contact methods were properly cascaded
+        const methodsCountAfter = await this.#db.dbGet(
+          'SELECT COUNT(*) as count FROM contact_methods WHERE contact_id = ?',
+          [id]
+        );
+
+        if ((methodsCountAfter as any).count > 0) {
+          // Foreign key cascade didn't work - manually clean up
+          logger.warn('Foreign key cascade failed, manually cleaning contact methods', {
+            contactId: id,
+            methodsRemaining: (methodsCountAfter as any).count
+          });
+          
+          await this.#db.dbRun('DELETE FROM contact_methods WHERE contact_id = ?', [id]);
+        }
+
+        // Also clean up any related data
+        await this.#db.dbRun('DELETE FROM entity_tags WHERE entity_id = ? AND entity_type = "contact"', [id]);
+        await this.#db.dbRun('DELETE FROM relations WHERE from_entity_id = ? OR to_entity_id = ?', [id, id]);
+        
+        await this.#db.commitTransaction();
+        
+        logger.info(`Deleted contact: ${id}`, {
+          methodsDeletedCount: (methodsCountBefore as any).count
+        });
+
+        return {
+          success: true,
+          data: true,
+        };
+      } catch (error) {
+        await this.#db.rollbackTransaction();
+        throw error;
+      }
     } catch (error: any) {
       logger.error(`Error deleting contact ${id}:`, { error });
       return {
@@ -1373,74 +1487,80 @@ export default class ContactService implements ContactServiceInterface {
     };
 
     try {
-      // Get all contact methods
-      const methodsResult = await this.getContactMethods(row.id);
-      if (methodsResult.success && methodsResult.data) {
-        const methods = methodsResult.data;
-        
-        // Populate method arrays
-        contact.emails = methods
-          .filter(m => m.method_type === 'email')
-          .map(m => ({
-            id: m.id,
-            contact_id: m.contact_id,
-            email: m.value,
-            type: m.subtype || 'work',
-            is_primary: m.is_primary,
-            created_at: m.created_at
-          }));
+      // Get all contact methods from unified table
+      const contactMethods = await this.#db.dbAll(
+        'SELECT * FROM contact_methods WHERE contact_id = ? ORDER BY method_type ASC, is_primary DESC, created_at ASC',
+        [row.id]
+      );
 
-        contact.phones = methods
-          .filter(m => m.method_type === 'phone')
-          .map(m => ({
-            id: m.id,
-            contact_id: m.contact_id,
-            phone: m.value,
-            type: m.subtype || 'work',
-            is_whatsapp: m.metadata?.is_whatsapp || false,
-            is_primary: m.is_primary,
-            created_at: m.created_at
-          }));
+      // Separate methods by type for backward compatibility
+      const emailMethods = contactMethods.filter(m => m.method_type === 'email');
+      const phoneMethods = contactMethods.filter(m => m.method_type === 'phone');
+      const meetingMethods = contactMethods.filter(m => m.method_type === 'meeting');
+      const addressMethods = contactMethods.filter(m => m.method_type === 'address');
+      const socialMethods = contactMethods.filter(m => m.method_type === 'social');
 
-        contact.meeting_ids = methods
-          .filter(m => m.method_type === 'meeting')
-          .map(m => ({
-            id: m.id,
-            contact_id: m.contact_id,
-            platform: m.subtype || 'other',
-            meeting_id: m.value,
-            is_primary: m.is_primary,
-            created_at: m.created_at
-          }));
+      // Map emails for backward compatibility
+      contact.emails = emailMethods.map(e => ({
+        id: e.id,
+        contact_id: e.contact_id,
+        email: e.value,
+        type: e.subtype || 'work',
+        is_primary: Boolean(e.is_primary),
+        created_at: e.created_at
+      }));
 
-        contact.addresses = methods
-          .filter(m => m.method_type === 'address')
-          .map(m => ({
-            id: m.id,
-            contact_id: m.contact_id,
-            street: m.metadata?.street,
-            city: m.metadata?.city,
-            state: m.metadata?.state,
-            postal_code: m.metadata?.postal_code,
-            country: m.metadata?.country,
-            type: m.subtype || 'work',
-            is_primary: m.is_primary,
-            created_at: m.created_at
-          }));
+      // Map phones for backward compatibility
+      contact.phones = phoneMethods.map(p => {
+        const metadata = p.metadata ? JSON.parse(p.metadata) : {};
+        return {
+          id: p.id,
+          contact_id: p.contact_id,
+          phone: p.value,
+          type: p.subtype || 'work',
+          is_whatsapp: Boolean(metadata.is_whatsapp),
+          is_primary: Boolean(p.is_primary),
+          created_at: p.created_at
+        };
+      });
 
-        // Extract social media URLs
-        const socialMethods = methods.filter(m => m.method_type === 'social');
-        for (const social of socialMethods) {
-          if (social.subtype === 'linkedin') {
-            contact.linkedin = social.value;
-          } else if (social.subtype === 'twitter') {
-            contact.twitter = social.value;
-          } else if (social.subtype === 'website') {
-            contact.website = social.value;
-          }
-        }
-      }
+      // Map meeting IDs for backward compatibility
+      contact.meeting_ids = meetingMethods.map(m => ({
+        id: m.id,
+        contact_id: m.contact_id,
+        platform: m.subtype || 'other',
+        meeting_id: m.value,
+        is_primary: Boolean(m.is_primary),
+        created_at: m.created_at
+      }));
 
+      // Map addresses for backward compatibility
+      contact.addresses = addressMethods.map(a => {
+        const metadata = a.metadata ? JSON.parse(a.metadata) : {};
+        return {
+          id: a.id,
+          contact_id: a.contact_id,
+          street: metadata.street || '',
+          city: metadata.city || '',
+          state: metadata.state || '',
+          postal_code: metadata.postal_code || '',
+          country: metadata.country || '',
+          type: a.subtype || 'work',
+          is_primary: Boolean(a.is_primary),
+          created_at: a.created_at
+        };
+      });
+
+      // Extract social media links from contact methods
+      contact.linkedin = socialMethods.find(s => s.subtype === 'linkedin')?.value || null;
+      contact.twitter = socialMethods.find(s => s.subtype === 'twitter')?.value || null;
+      contact.website = socialMethods.find(s => s.subtype === 'website')?.value || null;
+    } catch (error: any) {
+      logger.error('Error loading contact methods:', { contactId: row.id, error });
+      // Continue with empty arrays if contact methods fail to load
+    }
+
+    try {
       // Get employment relationships for companies array
       const relations = await this.#db.dbAll(
         `SELECT r.*, e.name as company_name, e.properties
@@ -1698,9 +1818,11 @@ export default class ContactService implements ContactServiceInterface {
   }
 
   // ===== ADDRESS MANAGEMENT METHODS =====
+  // Note: Address management now uses the unified contact_methods table
+  // Use addContactMethod, updateContactMethod, removeContactMethod with method_type='address'
   
   /**
-   * Add a new address to a contact
+   * Add a new address to a contact using unified contact methods
    */
   async addContactAddress(contactId: string, addressData: {
     street?: string;
@@ -1711,66 +1833,45 @@ export default class ContactService implements ContactServiceInterface {
     type: 'work' | 'home' | 'mailing' | 'other';
     is_primary?: boolean;
   }): Promise<ServiceResult<{ id: string }>> {
-    try {
-      await this.ensureInitialized();
+    // Format address as a single value
+    const addressValue = [addressData.street, addressData.city, addressData.state, addressData.postal_code, addressData.country]
+      .filter(Boolean)
+      .join(', ');
 
-      // Check if contact exists
-      const contact = await this.getById(contactId);
-      if (!contact) {
-        return {
-          success: false,
-          error: 'Contact not found',
-          code: 404
-        };
-      }
-
-      // If this is set as primary, unset any existing primary addresses
-      if (addressData.is_primary) {
-        await this.#db.dbRun(
-          'UPDATE contact_addresses SET is_primary = 0 WHERE contact_id = ?',
-          [contactId]
-        );
-      }
-
-      const addressId = uuidv4();
-      const now = new Date().toISOString();
-
-      await this.#db.dbRun(
-        `INSERT INTO contact_addresses 
-         (id, contact_id, street, city, state, postal_code, country, type, is_primary, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          addressId,
-          contactId,
-          addressData.street || null,
-          addressData.city || null,
-          addressData.state || null,
-          addressData.postal_code || null,
-          addressData.country || null,
-          addressData.type,
-          addressData.is_primary ? 1 : 0,
-          now
-        ]
-      );
-
-      logger.info('Added address to contact:', { contactId, addressId, type: addressData.type });
-
-      return {
-        success: true,
-        data: { id: addressId }
-      };
-    } catch (error: any) {
-      logger.error('Error adding contact address:', { error: error.message, contactId });
+    if (!addressValue) {
       return {
         success: false,
-        error: 'Failed to add address',
-        code: 500
+        error: 'Address value is required',
+        code: 400
       };
     }
+
+    const result = await this.addContactMethod(contactId, {
+      method_type: 'address',
+      subtype: addressData.type,
+      value: addressValue,
+      is_primary: addressData.is_primary,
+      metadata: {
+        street: addressData.street,
+        city: addressData.city,
+        state: addressData.state,
+        postal_code: addressData.postal_code,
+        country: addressData.country
+      }
+    });
+
+    if (result.success) {
+      return {
+        success: true,
+        data: { id: result.data! }
+      };
+    }
+
+    return result as ServiceResult<{ id: string }>;
   }
 
   /**
-   * Update a contact address
+   * Update a contact address using unified contact methods
    */
   async updateContactAddress(addressId: string, updates: {
     street?: string;
@@ -1781,120 +1882,81 @@ export default class ContactService implements ContactServiceInterface {
     type?: 'work' | 'home' | 'mailing' | 'other';
     is_primary?: boolean;
   }): Promise<ServiceResult<void>> {
-    try {
-      await this.ensureInitialized();
+    // Get current address to merge updates
+    const current = await this.#db.dbGet(
+      'SELECT * FROM contact_methods WHERE id = ? AND method_type = "address"',
+      [addressId]
+    );
 
-      // Check if address exists
-      const existingAddress = await this.#db.dbGet(
-        'SELECT * FROM contact_addresses WHERE id = ?',
-        [addressId]
-      );
-
-      if (!existingAddress) {
-        return {
-          success: false,
-          error: 'Address not found',
-          code: 404
-        };
-      }
-
-      // If setting as primary, unset other primary addresses for this contact
-      if (updates.is_primary) {
-        await this.#db.dbRun(
-          'UPDATE contact_addresses SET is_primary = 0 WHERE contact_id = ? AND id != ?',
-          [existingAddress.contact_id, addressId]
-        );
-      }
-
-      // Build update query dynamically
-      const updateFields: string[] = [];
-      const updateValues: any[] = [];
-
-      for (const [key, value] of Object.entries(updates)) {
-        if (value !== undefined) {
-          updateFields.push(`${key} = ?`);
-          updateValues.push(key === 'is_primary' ? (value ? 1 : 0) : value);
-        }
-      }
-
-      if (updateFields.length > 0) {
-        updateValues.push(addressId);
-        
-        await this.#db.dbRun(
-          `UPDATE contact_addresses SET ${updateFields.join(', ')} WHERE id = ?`,
-          updateValues
-        );
-      }
-
-      logger.info('Updated contact address:', { addressId, updates });
-
-      return { success: true };
-    } catch (error: any) {
-      logger.error('Error updating contact address:', { error: error.message, addressId });
+    if (!current) {
       return {
         success: false,
-        error: 'Failed to update address',
-        code: 500
+        error: 'Address not found',
+        code: 404
       };
     }
+
+    const currentMetadata = current.metadata ? JSON.parse(current.metadata) : {};
+    const mergedData = {
+      street: updates.street !== undefined ? updates.street : currentMetadata.street,
+      city: updates.city !== undefined ? updates.city : currentMetadata.city,
+      state: updates.state !== undefined ? updates.state : currentMetadata.state,
+      postal_code: updates.postal_code !== undefined ? updates.postal_code : currentMetadata.postal_code,
+      country: updates.country !== undefined ? updates.country : currentMetadata.country
+    };
+
+    const newValue = [mergedData.street, mergedData.city, mergedData.state, mergedData.postal_code, mergedData.country]
+      .filter(Boolean)
+      .join(', ');
+
+    const updateData: any = {};
+    if (newValue) updateData.value = newValue;
+    if (updates.type !== undefined) updateData.subtype = updates.type;
+    if (updates.is_primary !== undefined) updateData.is_primary = updates.is_primary;
+    updateData.metadata = mergedData;
+
+    const result = await this.updateContactMethod(addressId, updateData);
+    return result as ServiceResult<void>;
   }
 
   /**
-   * Remove a contact address
+   * Remove a contact address using unified contact methods
    */
   async removeContactAddress(addressId: string): Promise<ServiceResult<void>> {
-    try {
-      await this.ensureInitialized();
-
-      const result = await this.#db.dbRun(
-        'DELETE FROM contact_addresses WHERE id = ?',
-        [addressId]
-      );
-
-      if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Address not found',
-          code: 404
-        };
-      }
-
-      logger.info('Removed contact address:', { addressId });
-
-      return { success: true };
-    } catch (error: any) {
-      logger.error('Error removing contact address:', { error: error.message, addressId });
-      return {
-        success: false,
-        error: 'Failed to remove address',
-        code: 500
-      };
-    }
+    const result = await this.removeContactMethod(addressId);
+    return result as ServiceResult<void>;
   }
 
   /**
-   * Get all addresses for a contact
+   * Get all addresses for a contact using unified contact methods
    */
   async getContactAddresses(contactId: string): Promise<ServiceResult<any[]>> {
-    try {
-      await this.ensureInitialized();
-
-      const addresses = await this.#db.dbAll(
-        'SELECT * FROM contact_addresses WHERE contact_id = ? ORDER BY is_primary DESC, created_at ASC',
-        [contactId]
-      );
-
+    const result = await this.getContactMethods(contactId, 'address');
+    
+    if (result.success) {
+      // Transform back to legacy address format for compatibility
+      const addresses = result.data!.map(method => {
+        const metadata = method.metadata || {};
+        return {
+          id: method.id,
+          contact_id: method.contact_id,
+          street: metadata.street || '',
+          city: metadata.city || '',
+          state: metadata.state || '',
+          postal_code: metadata.postal_code || '',
+          country: metadata.country || '',
+          type: method.subtype || 'work',
+          is_primary: method.is_primary,
+          created_at: method.created_at
+        };
+      });
+      
       return {
         success: true,
         data: addresses
       };
-    } catch (error: any) {
-      logger.error('Error getting contact addresses:', { error: error.message, contactId });
-      return {
-        success: false,
-        error: 'Failed to get addresses',
-        code: 500
-      };
     }
+    
+    return result;
   }
 }

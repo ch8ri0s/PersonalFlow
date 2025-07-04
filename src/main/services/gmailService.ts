@@ -507,49 +507,24 @@ export class GmailService {
     }
 
     try {
-      logError('Starting OAuth token exchange', { 
-        codePrefix: code.substring(0, 20) + '...', 
-        timestamp: new Date().toISOString(),
-        systemTime: Date.now(),
-        redirectUri: this.REDIRECT_URI,
-        clientIdPrefix: process.env.GOOGLE_CLIENT_ID?.substring(0, 20) + '...'
-      }, {
+      logError('Processing OAuth callback with authorization code', new Error('OAuth callback processing'), {
         context: 'GmailService.handleOAuthCallback',
-        severity: 'info'
+        severity: 'info',
+        codeLength: code.length
       });
 
-      // Try native getToken() first with stable google-auth-library@10.1.0
-      let tokens: any;
-      try {
-        logError('Attempting native OAuth token exchange with stable library', new Error('OAuth token exchange'), {
-          context: 'GmailService.handleOAuthCallback',
-          severity: 'info'
-        });
-
-        const result = await this.oauth2Client.getToken(code);
-        tokens = result.tokens;
-        logError('Native token exchange successful - stable library working correctly', new Error('Token exchange success'), {
-          context: 'GmailService.handleOAuthCallback',
-          severity: 'info'
-        });
-      } catch (nativeError) {
-        logError('Native token exchange failed, falling back to manual exchange', {
-          error: nativeError instanceof Error ? nativeError.message : String(nativeError)
-        }, {
-          context: 'GmailService.handleOAuthCallback',
-          severity: 'warn'
-        });
-        tokens = await this.manualTokenExchange(code);
-      }
+      const { tokens } = await this.oauth2Client.getToken(code);
       
-      logError('OAuth token exchange successful', { 
+      if (!tokens.access_token || !tokens.refresh_token) {
+        throw new Error('Invalid tokens received: missing required access_token or refresh_token');
+      }
+
+      logError('OAuth tokens received successfully', new Error('Tokens received'), {
+        context: 'GmailService.handleOAuthCallback',
+        severity: 'info',
         hasAccessToken: !!tokens.access_token,
         hasRefreshToken: !!tokens.refresh_token,
-        expiryDate: tokens.expiry_date,
-        scopes: tokens.scope
-      }, {
-        context: 'GmailService.handleOAuthCallback',
-        severity: 'info'
+        expiryDate: tokens.expiry_date ? new Date(tokens.expiry_date).toISOString() : 'none'
       });
 
       const credentials: GmailCredentials = {
@@ -560,14 +535,49 @@ export class GmailService {
         expiry_date: tokens.expiry_date!
       };
 
-      // Set credentials in OAuth client
+      // CRITICAL: Set credentials in OAuth client FIRST
       this.oauth2Client.setCredentials(tokens);
       
-      // Save credentials securely
-      await this.saveCredentials(credentials);
+      // CRITICAL: Set in-memory credentials BEFORE saving to storage
       this.credentials = credentials;
       
-      logError('Gmail OAuth credentials saved successfully', null, {
+      logError('Credentials set in OAuth client and memory', new Error('Credentials set'), {
+        context: 'GmailService.handleOAuthCallback',
+        severity: 'info'
+      });
+      
+      // Save credentials to persistent storage with verification
+      await this.saveCredentials(credentials);
+      
+      // CRITICAL: Double-check that credentials are properly saved and accessible
+      const verificationResult = await this.verifyStoredCredentials();
+      if (!verificationResult.valid) {
+        logError('Credential verification failed after save', new Error('Verification failed'), {
+          context: 'GmailService.handleOAuthCallback',
+          severity: 'error',
+          verificationError: verificationResult.error
+        });
+        throw new Error(`Credential verification failed: ${verificationResult.error}`);
+      }
+      
+      // CRITICAL: Test that the credentials actually work by making a simple API call
+      try {
+        const profile = await this.gmail.users.getProfile({ userId: 'me' });
+        logError('Gmail API test call successful after OAuth', new Error('API test successful'), {
+          context: 'GmailService.handleOAuthCallback',
+          severity: 'info',
+          userEmail: profile.data.emailAddress
+        });
+      } catch (apiError) {
+        logError('Gmail API test call failed after OAuth', apiError, {
+          context: 'GmailService.handleOAuthCallback',
+          severity: 'warn',
+          message: 'Credentials saved but API test failed - may indicate token issue'
+        });
+        // Don't throw here - the credentials might still be valid, just API might be temporarily unavailable
+      }
+      
+      logError('Gmail OAuth credentials saved and verified successfully', new Error('OAuth complete'), {
         context: 'GmailService.handleOAuthCallback',
         severity: 'info'
       });
@@ -599,14 +609,14 @@ export class GmailService {
       return { connected: false };
     }
     
+    // First check: Do we have credentials in memory?
     if (!this.credentials) {
-      logError('No credentials available in memory', new Error('No credentials'), {
+      logError('No credentials available in memory, attempting to load from storage', new Error('No credentials in memory'), {
         context: 'GmailService.getConnectionStatus',
-        severity: 'info',
-        message: 'Attempting to load credentials from storage'
+        severity: 'info'
       });
       
-      // Try to load credentials from storage before returning false
+      // Try to load credentials from storage
       try {
         await this.loadCredentials();
         if (!this.credentials) {
@@ -616,6 +626,10 @@ export class GmailService {
           });
           return { connected: false };
         }
+        logError('Credentials successfully loaded from storage', new Error('Credentials loaded'), {
+          context: 'GmailService.getConnectionStatus',
+          severity: 'info'
+        });
       } catch (error) {
         logError('Failed to load credentials from storage', error, {
           context: 'GmailService.getConnectionStatus',
@@ -625,7 +639,7 @@ export class GmailService {
       }
     }
 
-    // First check: Do we have valid-looking credentials in memory?
+    // Second check: Validate credential structure
     if (!this.credentials.access_token || !this.credentials.refresh_token) {
       logError('Credentials exist but are missing required tokens', new Error('Invalid credentials'), {
         context: 'GmailService.getConnectionStatus',
@@ -636,7 +650,7 @@ export class GmailService {
       return { connected: false };
     }
 
-    // Second check: Are the credentials expired?
+    // Third check: Handle expired credentials with refresh
     if (this.credentials.expiry_date && this.credentials.expiry_date <= Date.now()) {
       logError('Credentials are expired, attempting refresh', new Error('Credentials expired'), {
         context: 'GmailService.getConnectionStatus',
@@ -655,10 +669,11 @@ export class GmailService {
             severity: 'info'
           });
         } else {
-          logError('Failed to refresh expired credentials', new Error('Refresh failed'), {
+          logError('Failed to refresh expired credentials - clearing invalid credentials', new Error('Refresh failed'), {
             context: 'GmailService.getConnectionStatus',
             severity: 'warn'
           });
+          await this.clearInvalidCredentials();
           return { connected: false };
         }
       } catch (refreshError) {
@@ -666,41 +681,80 @@ export class GmailService {
           context: 'GmailService.getConnectionStatus',
           severity: 'warn'
         });
+        await this.clearInvalidCredentials();
         return { connected: false };
       }
     }
 
+    // Fourth check: Verify credentials work with a simple API call (with timeout)
     try {
-      // Third check: Verify the token works by making an API call
-      logError('Verifying Gmail connection with API call', new Error('API verification'), {
+      logError('Testing Gmail API connection with current credentials', new Error('API test'), {
         context: 'GmailService.getConnectionStatus',
         severity: 'info'
       });
       
-      const response = await this.gmail.users.getProfile({ userId: 'me' });
+      // Set a reasonable timeout for the API call
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('API call timeout')), 10000); // 10 second timeout
+      });
       
-      logError('Gmail API verification successful', new Error('API verification success'), {
+      const apiCallPromise = this.gmail.users.getProfile({ userId: 'me' });
+      
+      const profile = await Promise.race([apiCallPromise, timeoutPromise]) as any;
+      
+      const email = profile.data.emailAddress;
+      logError('Gmail API connection successful', new Error('API connection successful'), {
         context: 'GmailService.getConnectionStatus',
         severity: 'info',
-        email: response.data.emailAddress
+        email: email
       });
       
       return { 
         connected: true, 
-        email: response.data.emailAddress 
+        email: email 
       };
-    } catch (error) {
-      logError('Gmail API verification failed - but credentials exist, treating as connected', error, {
+    } catch (apiError) {
+      logError('Gmail API call failed during connection status check', apiError, {
         context: 'GmailService.getConnectionStatus',
         severity: 'warn',
-        errorMessage: error instanceof Error ? error.message : String(error),
-        fallbackBehavior: 'returning connected: true based on credential existence'
+        errorMessage: apiError instanceof Error ? apiError.message : String(apiError)
       });
       
-      // If we have credentials but the API call fails, it might be a temporary network issue
-      // or rate limiting. We'll return connected: true but without the email.
-      // The user can try refreshing or the next API call might succeed.
-      return { connected: true };
+      // API call failed, but credentials might still be valid
+      // Check if it's a network issue vs credential issue
+      if (apiError instanceof Error) {
+        if (apiError.message.includes('invalid_grant') || 
+            apiError.message.includes('401') || 
+            apiError.message.includes('unauthorized')) {
+          // Credential issue - clear invalid credentials
+          logError('API error indicates invalid credentials - clearing', new Error('Invalid credentials detected'), {
+            context: 'GmailService.getConnectionStatus',
+            severity: 'warn'
+          });
+          await this.clearInvalidCredentials();
+          return { connected: false };
+        } else if (apiError.message.includes('timeout') || 
+                   apiError.message.includes('network') || 
+                   apiError.message.includes('ENOTFOUND') ||
+                   apiError.message.includes('ECONNREFUSED')) {
+          // Network issue - credentials might be fine
+          logError('API call failed due to network issue, assuming credentials are valid', new Error('Network issue'), {
+            context: 'GmailService.getConnectionStatus',
+            severity: 'info'
+          });
+          return { 
+            connected: true,
+            email: 'unknown@gmail.com' // Fallback when we can't get email due to network
+          };
+        }
+      }
+      
+      // Unknown error - assume not connected for safety
+      logError('Unknown API error, assuming not connected', new Error('Unknown API error'), {
+        context: 'GmailService.getConnectionStatus',
+        severity: 'warn'
+      });
+      return { connected: false };
     }
   }
 

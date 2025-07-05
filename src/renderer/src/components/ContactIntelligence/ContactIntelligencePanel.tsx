@@ -48,6 +48,8 @@ interface GmailContactSuggestion {
     company?: string;
     title?: string;
     phone?: string;
+    suggestedFirstName?: string;
+    suggestedLastName?: string;
   };
 }
 
@@ -110,25 +112,83 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   };
 
   const scanForDuplicates = async () => {
+    const startTime = Date.now();
+    console.log('🔄 [UI] Starting duplicate scan process', { 
+      timestamp: new Date().toISOString(),
+      selectedContactId 
+    });
+    
     try {
       setIsScanning(true);
       const api = window.api as any;
       
+      console.log('📊 [UI] Getting total contact count...');
       // Get total contact count first
       const contactsResponse = await api.invoke('contact:getAll');
       const totalContacts = contactsResponse.success ? (contactsResponse.data || []).length : 0;
       
+      console.log('📈 [UI] Contact count retrieved', { 
+        success: contactsResponse.success,
+        totalContacts,
+        hasError: !contactsResponse.success ? contactsResponse.error : null
+      });
+      
+      console.log('🔍 [UI] Invoking duplicate scan backend service...');
       // Then scan for duplicates
       const response = await api.invoke('contact:scanDuplicates');
       
+      const endTime = Date.now();
+      const executionTime = endTime - startTime;
+      
+      console.log('📊 [UI] Duplicate scan response received', {
+        success: response.success,
+        duplicatesFound: response.success ? (response.data || []).length : 0,
+        executionTimeMs: executionTime,
+        executionTimeSec: (executionTime / 1000).toFixed(2),
+        error: !response.success ? response.error : null
+      });
+      
       if (response.success) {
-        setDuplicates(response.data || []);
+        const duplicatesData = response.data || [];
+        setDuplicates(duplicatesData);
         setScannedContactsCount(totalContacts);
+        
+        console.log('✅ [UI] Duplicate detection completed successfully', {
+          duplicatesFound: duplicatesData.length,
+          scannedContacts: totalContacts,
+          duplicatesList: duplicatesData.map(d => ({
+            id: d.id,
+            name: d.name,
+            confidence: d.confidence,
+            conflicts: d.conflictFields
+          }))
+        });
+      } else {
+        console.error('❌ [UI] Duplicate scan failed', { 
+          error: response.error,
+          code: response.code 
+        });
+        
+        // Reset state on failure
+        setDuplicates([]);
+        setScannedContactsCount(null);
       }
     } catch (error) {
-      console.error('Error scanning for duplicates:', error);
+      const endTime = Date.now();
+      const executionTime = endTime - startTime;
+      
+      console.error('❌ [UI] Error during duplicate scan process', { 
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+        executionTimeMs: executionTime
+      });
+      
+      // Reset state on error
+      setDuplicates([]);
+      setScannedContactsCount(null);
     } finally {
       setIsScanning(false);
+      console.log('🏁 [UI] Duplicate scan process finished');
     }
   };
 
@@ -218,16 +278,55 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     return { label: 'Low', variant: 'outline' as const };
   };
 
-  const formatLastContact = (date: Date) => {
+  const formatLastContact = (date: Date): string => {
     const now = new Date();
-    const diff = now.getTime() - new Date(date).getTime();
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const diffTime = Math.abs(now.getTime() - date.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     
-    if (days === 0) return 'Today';
-    if (days === 1) return 'Yesterday';
-    if (days < 7) return `${days} days ago`;
-    if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
-    return `${Math.floor(days / 30)} months ago`;
+    if (diffDays === 1) return 'yesterday';
+    if (diffDays < 7) return `${diffDays} days ago`;
+    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
+    return `${Math.floor(diffDays / 30)} months ago`;
+  };
+
+  // Add reject suggestion function
+  const rejectGmailSuggestion = async (suggestionId: string) => {
+    try {
+      // Remove from the list locally
+      setGmailSuggestions(prev => prev.filter(s => s.id !== suggestionId));
+      
+      // Optional: Call backend to track rejected suggestions
+      const api = window.api as any;
+      await api.invoke('gmail:rejectSuggestion', suggestionId);
+    } catch (error) {
+      console.error('Error rejecting Gmail suggestion:', error);
+    }
+  };
+
+  // Add direct contact creation without modal
+  const addGmailContactDirect = async (suggestion: GmailContactSuggestion) => {
+    try {
+      const api = window.api as any;
+      
+      // Create contact data from suggestion
+      const contactData = {
+        first_name: suggestion.additionalData?.suggestedFirstName || suggestion.name.split(' ')[0],
+        last_name: suggestion.additionalData?.suggestedLastName || suggestion.name.split(' ').slice(1).join(' '),
+        email: suggestion.email,
+        company: suggestion.additionalData?.company,
+        notes: `Added from Gmail suggestions. ${suggestion.frequency} interactions, last contact: ${formatLastContact(suggestion.lastContact)}`
+      };
+      
+      const response = await api.invoke('contact:create', contactData);
+      
+      if (response.success) {
+        // Remove from suggestions list
+        setGmailSuggestions(prev => prev.filter(s => s.id !== suggestion.id));
+        // Show success feedback could be added here
+      }
+    } catch (error) {
+      console.error('Error adding Gmail contact:', error);
+    }
   };
 
   return (
@@ -404,69 +503,68 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                     No New Contacts Found
                   </p>
                   <p className="text-sm text-gray-600 dark:text-gray-400">
-                    We'll suggest new contacts as you receive emails
+                    We&apos;ll suggest new contacts as you receive emails
                   </p>
                 </CardContent>
               </Card>
             ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {gmailSuggestions.map((suggestion) => {
                 const frequencyBadge = getFrequencyBadge(suggestion.frequency);
                 return (
-                  <Card key={suggestion.id}>
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-start gap-3 flex-1">
-                          <Avatar className="h-10 w-10">
-                            <AvatarImage src={`https://www.gravatar.com/avatar/${btoa(suggestion.email)}?d=identicon&s=40`} />
-                            <AvatarFallback>
+                  <Card key={suggestion.id} className="border-l-4 border-l-blue-500">
+                    <CardContent className="p-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <Avatar className="h-8 w-8 flex-shrink-0">
+                            <AvatarImage src={`https://www.gravatar.com/avatar/${btoa(suggestion.email)}?d=identicon&s=32`} />
+                            <AvatarFallback className="text-xs">
                               {suggestion.name.split(' ').map(n => n[0]).join('').toUpperCase()}
                             </AvatarFallback>
                           </Avatar>
                           
-                          <div className="flex-1">
+                          <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
-                              <h4 className="font-medium text-gray-900 dark:text-gray-100">
+                              <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
                                 {suggestion.name}
                               </h4>
-                              <Badge variant={frequencyBadge.variant}>
+                              <Badge variant={frequencyBadge.variant as "default" | "outline" | "success" | "warning" | "info" | "primary" | "error"} className="text-xs">
                                 {frequencyBadge.label}
-                              </Badge>
-                              <Badge variant="outline" className="text-xs">
-                                {suggestion.source}
                               </Badge>
                             </div>
                             
-                            <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">
+                            <p className="text-xs text-gray-600 dark:text-gray-400 truncate mb-1">
                               {suggestion.email}
                             </p>
                             
-                            {suggestion.additionalData?.company && (
-                              <p className="text-sm text-gray-500 dark:text-gray-500 mb-1">
-                                {suggestion.additionalData.company}
-                              </p>
-                            )}
-                            
-                            <div className="flex items-center gap-4 text-xs text-gray-500 dark:text-gray-500">
-                              <span>{suggestion.frequency} interactions</span>
+                            <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-500">
+                              <span>{suggestion.frequency} emails</span>
                               <span>Last: {formatLastContact(suggestion.lastContact)}</span>
+                              {suggestion.additionalData?.company && (
+                                <span className="truncate">at {suggestion.additionalData.company}</span>
+                              )}
                             </div>
                           </div>
                         </div>
                         
-                        <div className="flex gap-2 ml-4">
+                        <div className="flex gap-1 ml-3 flex-shrink-0">
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => showGmailContactDetail(suggestion)}
+                            onClick={() => rejectGmailSuggestion(suggestion.id)}
+                            className="h-7 w-7 p-0"
+                            title="Reject and remove from list"
                           >
-                            <Eye className="h-4 w-4" />
+                            <XCircle className="h-3 w-3" />
                           </Button>
                           <Button
                             size="sm"
-                            onClick={() => showGmailContactDetail(suggestion)}
+                            onClick={() => addGmailContactDirect(suggestion)}
+                            className="h-7 px-2 text-xs"
+                            title="Add to contacts"
                           >
-                            <UserPlus className="h-4 w-4" />
+                            <UserPlus className="h-3 w-3 mr-1" />
+                            Add
                           </Button>
                         </div>
                       </div>

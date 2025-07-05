@@ -189,6 +189,36 @@ export function registerGmailHandlers(
   }, { context: 'Gmail Handler', operation: 'Get Contact Detail' }));
   registeredEvents.push('gmail:getContactDetail');
 
+  // Reject contact suggestion
+  ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string) => {
+    if (!suggestionId) {
+      return createErrorResult('Suggestion ID is required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
+    }
+
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        // Log the rejection for tracking purposes
+        logger.info('Gmail contact suggestion rejected', {
+          suggestionId,
+          timestamp: new Date().toISOString(),
+          context: 'Gmail Handler'
+        });
+        
+        // In a full implementation, you might want to:
+        // 1. Store rejected suggestions in a database table
+        // 2. Track rejection patterns for ML improvement
+        // 3. Add them to an exclusion list
+        
+        // For now, just acknowledge the rejection
+        return createSuccessResult({ rejected: true }, 'Contact suggestion rejected successfully');
+      },
+      { operation: 'reject contact suggestion' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Reject Contact Suggestion' }));
+  registeredEvents.push('gmail:rejectSuggestion');
+
   logger.info('Gmail IPC handlers registered successfully', {
     registeredCount: registeredEvents.length,
     events: registeredEvents

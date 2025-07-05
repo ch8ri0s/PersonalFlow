@@ -515,15 +515,29 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
     // DUPLICATE DETECTION handlers
     // Find duplicates for a specific contact or all contacts
     ipcMain.handle('contact:findDuplicates', withErrorHandling(async (event, contactId?: string) => {
+      logger.info('🔍 [HANDLER] Received findDuplicates request', { 
+        contactId, 
+        hasIntelligenceService: !!contactIntelligenceService,
+        timestamp: new Date().toISOString()
+      });
+      
       return await withServiceCall(
         'ContactService',
         extendedContactService,
         async () => {
           if (!contactIntelligenceService) {
-            logger.warn('ContactIntelligenceService not available, using fallback');
+            logger.warn('⚠️ [HANDLER] ContactIntelligenceService not available, using fallback');
             return createSuccessResult([]);
           }
+          
+          logger.info('🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates', { contactId });
           const duplicates = await contactIntelligenceService.findDuplicates(contactId);
+          
+          logger.info('✅ [HANDLER] ContactIntelligenceService.findDuplicates completed', { 
+            duplicatesFound: duplicates.length,
+            contactId 
+          });
+          
           return createSuccessResult(duplicates);
         },
         { operation: 'find duplicate contacts' }
@@ -533,15 +547,31 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
 
     // Scan all contacts for duplicates
     ipcMain.handle('contact:scanDuplicates', withErrorHandling(async (_event) => {
+      logger.info('🔄 [HANDLER] Received scanDuplicates request (full database scan)', { 
+        hasIntelligenceService: !!contactIntelligenceService,
+        timestamp: new Date().toISOString()
+      });
+      
       return await withServiceCall(
         'ContactService',
         extendedContactService,
         async () => {
           if (!contactIntelligenceService) {
-            logger.warn('ContactIntelligenceService not available, using fallback');
+            logger.warn('⚠️ [HANDLER] ContactIntelligenceService not available for scan, using fallback');
             return createSuccessResult([]);
           }
+          
+          logger.info('🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates for full scan');
+          const startTime = Date.now();
           const duplicates = await contactIntelligenceService.findDuplicates();
+          const endTime = Date.now();
+          
+          logger.info('✅ [HANDLER] Full duplicate scan completed', { 
+            duplicatesFound: duplicates.length,
+            executionTimeMs: endTime - startTime,
+            executionTimeSec: ((endTime - startTime) / 1000).toFixed(2)
+          });
+          
           return createSuccessResult(duplicates);
         },
         { operation: 'scan all duplicates' }
@@ -609,11 +639,31 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
 // Initialize Contact Intelligence Service
 async function initializeContactIntelligenceService(contactService: ExtendedContactService): Promise<void> {
   try {
+    logger.info('🔧 [HANDLER] Initializing ContactIntelligenceService', {
+      hasContactService: !!contactService,
+      contactServiceMethods: contactService ? Object.getOwnPropertyNames(Object.getPrototypeOf(contactService)) : [],
+      timestamp: new Date().toISOString()
+    });
+    
     const db = await DatabaseService.getInstance();
+    logger.info('🔧 [HANDLER] DatabaseService obtained', {
+      hasDb: !!db,
+      dbMethods: db ? Object.getOwnPropertyNames(Object.getPrototypeOf(db)) : []
+    });
+    
     contactIntelligenceService = new ContactIntelligenceService(db, contactService);
-    logger.info('ContactIntelligenceService initialized successfully');
+    
+    logger.info('✅ [HANDLER] ContactIntelligenceService initialized successfully', {
+      hasIntelligenceService: !!contactIntelligenceService,
+      serviceConstructor: contactIntelligenceService.constructor.name
+    });
   } catch (error) {
-    logger.error('Failed to initialize ContactIntelligenceService:', error);
+    logger.error('❌ [HANDLER] Failed to initialize ContactIntelligenceService', {
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+      hasContactService: !!contactService,
+      hasDb: !!DatabaseService.getInstance
+    });
     contactIntelligenceService = null;
   }
 }

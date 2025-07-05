@@ -223,6 +223,15 @@ export default class ContactService implements ContactServiceInterface {
    */
   async #migrateLegacyData(): Promise<void> {
     try {
+      // Check if contact_methods table has any data
+      const methodsCount = await this.#db.dbGet('SELECT COUNT(*) as count FROM contact_methods');
+      
+      // If contact_methods already has data, skip migration to avoid duplicates
+      if (methodsCount?.count > 0) {
+        logger.debug('Contact methods table already has data, skipping legacy migration');
+        return;
+      }
+
       // Check if legacy tables exist and have data
       const legacyTables = ['contact_emails', 'contact_phones'];
       
@@ -273,52 +282,11 @@ export default class ContactService implements ContactServiceInterface {
         }
       }
 
-      // Also migrate from contacts table if it has email/phone columns
-      const contactsColumns = await this.#db.dbAll("PRAGMA table_info(contacts)");
-      const hasEmailColumn = contactsColumns.some(col => col.name === 'email');
-      const hasPhoneColumn = contactsColumns.some(col => col.name === 'phone');
-
-      if (hasEmailColumn || hasPhoneColumn) {
-        logger.info('Migrating contact email/phone fields to contact_methods...');
-        
-        const contacts = await this.#db.dbAll('SELECT id, email, phone FROM contacts WHERE email IS NOT NULL OR phone IS NOT NULL');
-        
-        for (const contact of contacts) {
-          if (contact.email) {
-            // Check if email already exists in contact_methods
-            const emailExists = await this.#db.dbGet(
-              'SELECT id FROM contact_methods WHERE contact_id = ? AND method_type = "email" AND value = ?',
-              [contact.id, contact.email]
-            );
-            
-            if (!emailExists) {
-              await this.#db.dbRun(
-                `INSERT INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
-                 VALUES (?, ?, 'email', 'work', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-                [uuidv4(), contact.id, contact.email]
-              );
-            }
-          }
-          
-          if (contact.phone) {
-            // Check if phone already exists in contact_methods
-            const phoneExists = await this.#db.dbGet(
-              'SELECT id FROM contact_methods WHERE contact_id = ? AND method_type = "phone" AND value = ?',
-              [contact.id, contact.phone]
-            );
-            
-            if (!phoneExists) {
-              await this.#db.dbRun(
-                `INSERT INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
-                 VALUES (?, ?, 'phone', 'work', ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-                [uuidv4(), contact.id, contact.phone]
-              );
-            }
-          }
-        }
-
-        logger.info('Migrated contact email/phone fields');
-      }
+      // REMOVED the problematic contacts table email/phone column migration
+      // This was causing the "no such column: email" errors since those columns
+      // were already removed by previous migrations
+      
+      logger.info('Legacy data migration completed');
 
     } catch (error: any) {
       logger.error('Error migrating legacy data:', { error: error.message });

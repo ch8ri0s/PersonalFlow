@@ -1,8 +1,8 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 
-// Database path
-const dbPath = path.join(__dirname, '..', 'src', 'database', 'PersonalFlow.db');
+// Database path - Point to production database
+const dbPath = path.join(__dirname, '..', 'userData', 'database.db');
 
 console.log('Database path:', dbPath);
 

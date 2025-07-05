@@ -298,10 +298,7 @@ describe('ContactIntelligenceService', () => {
     ];
 
     beforeEach(() => {
-      mockContactService.getAll.mockResolvedValue({
-        success: true,
-        data: mockContacts
-      });
+      mockContactService.getAll.mockResolvedValue(mockContacts);
     });
 
     it('should find duplicates with high confidence', async () => {
@@ -338,20 +335,14 @@ describe('ContactIntelligenceService', () => {
         })
       ];
 
-      mockContactService.getAll.mockResolvedValue({
-        success: true,
-        data: lowSimilarityContacts
-      });
+      mockContactService.getAll.mockResolvedValue(lowSimilarityContacts);
 
       const duplicates = await service.findDuplicates();
       expect(duplicates).toHaveLength(0);
     });
 
     it('should handle contact service errors gracefully', async () => {
-      mockContactService.getAll.mockResolvedValue({
-        success: false,
-        error: 'Database error'
-      });
+      mockContactService.getAll.mockRejectedValue(new Error('Database error'));
 
       await expect(service.findDuplicates()).rejects.toThrow('Failed to fetch contacts for duplicate analysis');
     });
@@ -555,10 +546,7 @@ describe('ContactIntelligenceService', () => {
         })
       ];
 
-      mockContactService.getAll.mockResolvedValue({
-        success: true,
-        data: lowSimilarityContacts
-      });
+      mockContactService.getAll.mockResolvedValue(lowSimilarityContacts);
 
       const duplicates = await service.findDuplicates();
       expect(duplicates).toHaveLength(0);

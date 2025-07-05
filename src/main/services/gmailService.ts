@@ -8,6 +8,7 @@ import * as https from 'https';
 import * as url from 'url';
 import { ContactEmailMatcher, ContactInteraction, SyncResult } from '../../services/ContactEmailMatcher';
 import DatabaseService from '../../services/DatabaseService';
+import ContactService from '../../services/ContactService';
 import { logger } from '../../utils/logger';
 
 export interface GmailCredentials {
@@ -46,6 +47,7 @@ export class GmailService {
   private oauthServer: http.Server | null = null;
   private configLoaded = false;
   private emailMatcher: ContactEmailMatcher | null = null;
+  private cachedUserEmail: string | null = null;
 
   constructor() {
     // Initialize secure storage with fallback support
@@ -1392,57 +1394,459 @@ export class GmailService {
    */
   public async getContactSuggestions(): Promise<any[]> {
     try {
-      if (!this.isConnected()) {
-        return [];
-      }
-
-      // Mock implementation - in real app this would analyze email interactions
-      const suggestions = [
-        {
-          id: 'gmail-contact-1',
-          name: 'Sarah Johnson',
-          email: 'sarah.johnson@techcorp.com',
-          frequency: 15,
-          lastContact: new Date('2024-06-15'),
-          source: 'gmail',
-          additionalData: {
-            company: 'TechCorp Solutions',
-            title: 'Product Manager'
-          }
-        },
-        {
-          id: 'gmail-contact-2',
-          name: 'Michael Chen',
-          email: 'michael.chen@designstudio.io',
-          frequency: 8,
-          lastContact: new Date('2024-06-20'),
-          source: 'gmail',
-          additionalData: {
-            company: 'Design Studio',
-            title: 'Creative Director'
-          }
-        },
-        {
-          id: 'calendar-contact-1',
-          name: 'Amanda Rodriguez',
-          email: 'amanda@marketing-agency.com',
-          frequency: 12,
-          lastContact: new Date('2024-06-25'),
-          source: 'calendar',
-          additionalData: {
-            company: 'Marketing Agency Plus',
-            title: 'Marketing Director'
-          }
-        }
-      ];
-
-      return suggestions;
+      // Add timeout to prevent infinite loading
+      const suggestionPromise = this._getContactSuggestionsInternal();
+      const timeoutPromise = new Promise<any[]>((_, reject) => 
+        setTimeout(() => reject(new Error('Gmail suggestions timeout')), 15000) // 15 second timeout
+      );
+      
+      return await Promise.race([suggestionPromise, timeoutPromise]);
     } catch (error) {
       logError('Error getting contact suggestions', error, {
         context: 'GmailService.getContactSuggestions'
       });
+      return []; // Always return empty array on error to prevent UI hanging
+    }
+  }
+
+  /**
+   * Internal implementation of contact suggestions
+   */
+  private async _getContactSuggestionsInternal(): Promise<any[]> {
+    // Check if Gmail is connected using the correct method
+    const connectionStatus = await this.getConnectionStatus();
+    if (!connectionStatus.connected) {
+      logger.info('Gmail not connected, returning empty suggestions');
       return [];
     }
+
+    // Pre-cache user email to avoid repeated API calls
+    await this.cacheUserEmail();
+
+    // Get existing contacts from database to filter them out from suggestions
+    const dbService = await DatabaseService.getInstance();
+    const contactService = new ContactService(dbService);
+    await contactService.initialize();
+    
+    const existingContacts = await contactService.getAll();
+    const existingEmails = new Set<string>(
+      existingContacts
+        .map(contact => contact.email)
+        .filter((email): email is string => !!email)
+        .map(email => email.toLowerCase())
+    );
+
+    // Get recent messages to analyze for new contacts (limit to prevent timeout)
+    const recentMessages = await this.getRecentMessages(50); // Reduced from 100
+    const recentEvents = await this.getRecentCalendarEvents(25); // Reduced from 50
+
+    // Extract unique email addresses from messages and events
+    const emailFrequency = new Map<string, { 
+      count: number; 
+      lastContact: Date; 
+      name?: string; 
+      company?: string; 
+      source: 'gmail' | 'calendar';
+    }>();
+
+    // Process email messages (remove await from loop to prevent hangs)
+    for (const message of recentMessages) {
+      try {
+        this.processEmailForSuggestionsSync(message, emailFrequency, existingEmails);
+      } catch (error) {
+        // Log error but continue processing other messages
+        logError(`Error processing message ${message.id}:`, error, {
+          context: 'GmailService.getContactSuggestions',
+          severity: 'warn'
+        });
+      }
+    }
+
+    // Process calendar events (remove await from loop)
+    for (const event of recentEvents) {
+      try {
+        this.processEventForSuggestionsSync(event, emailFrequency, existingEmails);
+      } catch (error) {
+        // Log error but continue processing other events
+        logError(`Error processing event ${event.id}:`, error, {
+          context: 'GmailService.getContactSuggestions',
+          severity: 'warn'
+        });
+      }
+    }
+
+    // Convert to suggestions format and sort by frequency
+    const suggestions = Array.from(emailFrequency.entries())
+      .filter(([email, data]) => data.count >= 2) // Only suggest contacts with 2+ interactions
+      .sort((a, b) => b[1].count - a[1].count) // Sort by frequency
+      .slice(0, 10) // Limit to top 10 suggestions
+      .map(([email, data]) => ({
+        id: `gmail-suggestion-${Buffer.from(email).toString('base64')}`,
+        name: data.name || this.extractNameFromEmail(email),
+        email,
+        frequency: data.count,
+        lastContact: data.lastContact,
+        source: data.source,
+        additionalData: {
+          company: data.company,
+          suggestedFirstName: data.name ? data.name.split(' ')[0] : this.extractNameFromEmail(email).split(' ')[0],
+          suggestedLastName: data.name ? data.name.split(' ').slice(1).join(' ') : this.extractNameFromEmail(email).split(' ').slice(1).join(' ')
+        }
+      }));
+
+    logger.info(`Found ${suggestions.length} Gmail contact suggestions`, {
+      context: 'GmailService.getContactSuggestions',
+      suggestionsCount: suggestions.length,
+      processedMessages: recentMessages.length,
+      processedEvents: recentEvents.length
+    });
+
+    return suggestions;
+  }
+
+  /**
+   * Cache user email to avoid repeated API calls
+   */
+  private async cacheUserEmail(): Promise<void> {
+    if (!this.cachedUserEmail) {
+      try {
+        this.cachedUserEmail = await this.getUserEmail();
+      } catch (error) {
+        logError('Failed to cache user email', error, {
+          context: 'GmailService.cacheUserEmail',
+          severity: 'warn'
+        });
+        // Set to empty string to prevent further attempts during this session
+        this.cachedUserEmail = '';
+      }
+    }
+  }
+
+  /**
+   * Synchronous version of processEmailForSuggestions (no await calls)
+   */
+  private processEmailForSuggestionsSync(
+    message: GmailMessage, 
+    emailFrequency: Map<string, any>, 
+    existingEmails: Set<string>
+  ): void {
+    const emailsToProcess = [];
+    
+    // Add sender email (if it's not from user) - use cached email check
+    if (message.from && !this.isUserEmailSync(message.from)) {
+      emailsToProcess.push(message.from);
+    }
+    
+    // Add recipient emails (if message is sent by user)
+    if (message.to && this.isUserEmailSync(message.from)) {
+      const recipients = message.to.split(/[,;]/).map(email => email.trim());
+      emailsToProcess.push(...recipients);
+    }
+
+    for (const emailString of emailsToProcess) {
+      const cleanEmail = this.extractCleanEmail(emailString);
+      if (!cleanEmail || existingEmails.has(cleanEmail.toLowerCase()) || this.isExcludedEmail(cleanEmail)) {
+        continue; // Skip if email is already in contacts or is excluded
+      }
+
+      const existing = emailFrequency.get(cleanEmail) || { 
+        count: 0, 
+        lastContact: new Date(0), 
+        source: 'gmail' as const 
+      };
+      
+      emailFrequency.set(cleanEmail, {
+        ...existing,
+        count: existing.count + 1,
+        lastContact: message.date > existing.lastContact ? message.date : existing.lastContact,
+        name: existing.name || this.extractNameFromEmailString(emailString),
+        company: existing.company || this.extractCompanyFromEmail(cleanEmail)
+      });
+    }
+  }
+
+  /**
+   * Synchronous version of processEventForSuggestions (no await calls)
+   */
+  private processEventForSuggestionsSync(
+    event: GmailEvent, 
+    emailFrequency: Map<string, any>, 
+    existingEmails: Set<string>
+  ): void {
+    for (const attendeeEmail of event.attendees) {
+      const cleanEmail = this.extractCleanEmail(attendeeEmail);
+      if (!cleanEmail || existingEmails.has(cleanEmail.toLowerCase()) || this.isUserEmailSync(attendeeEmail) || this.isExcludedEmail(cleanEmail)) {
+        continue; // Skip if email is already in contacts, is user's email, or is excluded
+      }
+
+      const existing = emailFrequency.get(cleanEmail) || { 
+        count: 0, 
+        lastContact: new Date(0), 
+        source: 'calendar' as const 
+      };
+      
+      emailFrequency.set(cleanEmail, {
+        ...existing,
+        count: existing.count + 1,
+        lastContact: event.start > existing.lastContact ? event.start : existing.lastContact,
+        name: existing.name || this.extractNameFromEmailString(attendeeEmail),
+        company: existing.company || this.extractCompanyFromEmail(cleanEmail)
+      });
+    }
+  }
+
+  /**
+   * Synchronous version of isUserEmail using cached value
+   */
+  private isUserEmailSync(email: string): boolean {
+    if (!this.cachedUserEmail) {
+      return false; // If no cached email, assume it's not user email
+    }
+    return email.toLowerCase().includes(this.cachedUserEmail.toLowerCase());
+  }
+
+  /**
+   * Extract clean email address from email string
+   */
+  private extractCleanEmail(emailString: string): string | null {
+    const emailMatch = emailString.match(/<([^>]+)>/) || emailString.match(/([^\s<>]+@[^\s<>]+)/);
+    return emailMatch ? emailMatch[1].toLowerCase().trim() : null;
+  }
+
+  /**
+   * Extract name from email string like "John Doe <john@example.com>"
+   */
+  private extractNameFromEmailString(emailString: string): string | undefined {
+    const nameMatch = emailString.match(/^([^<]+)</);
+    if (nameMatch) {
+      return nameMatch[1].trim().replace(/['"]/g, '');
+    }
+    return undefined;
+  }
+
+  /**
+   * Extract potential name from email address
+   */
+  private extractNameFromEmail(email: string): string {
+    const localPart = email.split('@')[0];
+    // Convert common patterns: john.doe -> John Doe, jdoe -> J Doe
+    return localPart
+      .replace(/[._-]/g, ' ')
+      .split(' ')
+      .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+      .join(' ');
+  }
+
+  /**
+   * Extract company from email domain
+   */
+  private extractCompanyFromEmail(email: string): string | undefined {
+    const domain = email.split('@')[1];
+    if (!domain) return undefined;
+    
+    // Skip common email providers
+    const commonProviders = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'me.com'];
+    if (commonProviders.includes(domain.toLowerCase())) {
+      return undefined;
+    }
+    
+    // Convert domain to company name: example.com -> Example
+    return domain.split('.')[0].charAt(0).toUpperCase() + domain.split('.')[0].slice(1).toLowerCase();
+  }
+
+  /**
+   * Check if an email should be excluded from contact suggestions
+   */
+  private isExcludedEmail(email: string): boolean {
+    const lowercaseEmail = email.toLowerCase();
+    
+    // Check against exclude patterns
+    const excludePatterns = [
+      // No-reply patterns
+      /^noreply@/,
+      /^no-reply@/,
+      /^donotreply@/,
+      /^do-not-reply@/,
+      /^noreplies@/,
+      /^no-replys@/,
+      
+      // Automated/system emails
+      /^admin@/,
+      /^support@/,
+      /^help@/,
+      /^info@/,
+      /^notification@/,
+      /^notifications@/,
+      /^alerts@/,
+      /^bounces@/,
+      /^bounce@/,
+      /^postmaster@/,
+      /^webmaster@/,
+      /^security@/,
+      /^automated@/,
+      /^auto@/,
+      /^system@/,
+      /^daemon@/,
+      /^robot@/,
+      /^mailer@/,
+      /^mail@/,
+      
+      // Newsletter and marketing
+      /^newsletter@/,
+      /^marketing@/,
+      /^promo@/,
+      /^promotions@/,
+      /^offers@/,
+      /^deals@/,
+      /^updates@/,
+      /^news@/,
+      /^campaign@/,
+      /^email@/,
+      /^hello@/,
+      /^hi@/,
+      
+      // Generic/catch-all addresses
+      /^contact@/,
+      /^sales@/,
+      /^billing@/,
+      /^invoice@/,
+      /^invoices@/,
+      /^accounts@/,
+      /^accounting@/,
+      /^finance@/,
+      /^hr@/,
+      /^legal@/,
+      /^compliance@/,
+      /^privacy@/,
+    ];
+    
+    // Check if email matches any exclude pattern
+    if (excludePatterns.some(pattern => pattern.test(lowercaseEmail))) {
+      return true;
+    }
+    
+    // Check against specific newsletter/service domains
+    const excludeDomains = [
+      // Newsletter services
+      'mailchimp.com',
+      'constantcontact.com',
+      'aweber.com',
+      'getresponse.com',
+      'convertkit.com',
+      'mailerlite.com',
+      'sendinblue.com',
+      'klaviyo.com',
+      'drip.com',
+      'activecampaign.com',
+      'campaignmonitor.com',
+      'emma.com',
+      'pardot.com',
+      'marketo.com',
+      'hubspot.com',
+      'salesforce.com',
+      
+      // Notification services
+      'sendgrid.net',
+      'mailgun.org',
+      'amazonses.com',
+      'mandrill.com',
+      'postmarkapp.com',
+      'sparkpost.com',
+      
+      // Social media notifications
+      'facebookmail.com',
+      'twitter.com',
+      'linkedin.com',
+      'instagram.com',
+      'youtube.com',
+      'pinterest.com',
+      'snapchat.com',
+      'tiktok.com',
+      
+      // E-commerce platforms
+      'shopify.com',
+      'stripe.com',
+      'paypal.com',
+      'square.com',
+      'amazon.com',
+      'ebay.com',
+      
+      // Developer/hosting services
+      'github.com',
+      'gitlab.com',
+      'bitbucket.org',
+      'atlassian.com',
+      'jira.com',
+      'confluence.atlassian.com',
+      'heroku.com',
+      'aws.amazon.com',
+      'digitalocean.com',
+      'cloudflare.com',
+      
+      // Calendar/meeting services
+      'calendly.com',
+      'zoom.us',
+      'webex.com',
+      'gotomeeting.com',
+      'meet.google.com',
+      
+      // Common automated services
+      'typeform.com',
+      'surveymonkey.com',
+      'eventbrite.com',
+      'meetup.com',
+      'slack.com',
+      'discord.com',
+      'telegram.org',
+      'whatsapp.com',
+      
+      // Backup/security services
+      'dropbox.com',
+      'google.com',
+      'microsoft.com',
+      'apple.com',
+      'icloud.com',
+      '1password.com',
+      'lastpass.com',
+      'dashlane.com'
+    ];
+    
+    const domain = email.split('@')[1];
+    if (domain && excludeDomains.includes(domain.toLowerCase())) {
+      return true;
+    }
+    
+    // Check for common automated patterns in the local part
+    const localPart = email.split('@')[0].toLowerCase();
+    const automatedPatterns = [
+      /^do_not_reply/,
+      /^donot_reply/,
+      /^automated/,
+      /^automatic/,
+      /^no_reply/,
+      /^notification/,
+      /^alert/,
+      /^newsletter/,
+      /^marketing/,
+      /^campaign/,
+      /^bulk/,
+      /^mass/,
+      /^blast/,
+      /^digest/,
+      /^update/,
+      /^announcement/,
+      /^promo/,
+      /^offer/,
+      /^deal/,
+      /^\d+$/, // Pure numeric addresses
+      /^[a-f0-9]{8,}$/, // Long hex strings (often automated)
+    ];
+    
+    if (automatedPatterns.some(pattern => pattern.test(localPart))) {
+      return true;
+    }
+    
+    return false;
   }
 
   /**
@@ -1450,7 +1854,9 @@ export class GmailService {
    */
   public async getContactDetail(contactId: string): Promise<any> {
     try {
-      if (!this.isConnected()) {
+      // Check connection status first
+      const connectionStatus = await this.getConnectionStatus();
+      if (!connectionStatus.connected) {
         throw new Error('Gmail not connected');
       }
 

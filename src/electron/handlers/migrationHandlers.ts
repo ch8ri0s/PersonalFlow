@@ -1,14 +1,61 @@
 /**
  * IPC Handlers for Database Migrations
  *
- * Provides IPC handlers for migration-related operations
+ * Provides IPC handlers for migration-related operations using HandlerFactory pattern
  */
 import { IpcMain } from 'electron';
-import { logger, logError } from '../../utils/logger';
+import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
+import { HandlerFactory } from './HandlerFactory';
 
 /**
- * Register migration-related IPC handlers
+ * Migration service wrapper for HandlerFactory
+ */
+class MigrationService {
+  constructor(private db: any) {}
+
+  async runMigrations(): Promise<boolean> {
+    logger.info('IPC: Running migrations');
+    await this.db.runMigrations();
+    logger.info('IPC: Migrations completed successfully');
+    return true;
+  }
+
+  async revertLastMigration(): Promise<{ success: boolean; error?: string }> {
+    logger.info('IPC: Reverting last migration');
+    await this.db.revertLastMigration();
+    logger.info('IPC: Last migration reverted successfully');
+    return { success: true };
+  }
+
+  async createMigration(name: string): Promise<string> {
+    if (!name || typeof name !== 'string') {
+      throw new Error('Migration name is required');
+    }
+
+    logger.info(`IPC: Creating migration: ${name}`);
+    const path = this.db.createMigration(name);
+    logger.info(`IPC: Migration created at: ${path}`);
+    return path;
+  }
+
+  async getPendingMigrations(): Promise<any[]> {
+    logger.info('IPC: Getting pending migrations');
+    const pending = await this.db.getPendingMigrations();
+    logger.info(`IPC: Found ${pending.length} pending migrations`);
+    return pending;
+  }
+
+  async getExecutedMigrations(): Promise<any[]> {
+    logger.info('IPC: Getting executed migrations');
+    const executed = await this.db.getExecutedMigrations();
+    logger.info(`IPC: Found ${executed.length} executed migrations`);
+    return executed;
+  }
+}
+
+/**
+ * Register migration-related IPC handlers using HandlerFactory pattern
  *
  * @param ipcMain Electron's IPC main instance
  * @param services Service container
@@ -27,80 +74,72 @@ export function registerMigrationHandlers(
     return registeredEvents;
   }
 
-  // Run pending migrations
-  ipcMain.handle('migration:up', async () => {
-    try {
-      logger.info('IPC: Running migrations');
-      await db.runMigrations();
-      logger.info('IPC: Migrations completed successfully');
-      return true;
-    } catch (error) {
-      logError('IPC: Error running migrations', error);
-      throw error;
-    }
-  });
-  registeredEvents.push('migration:up');
+  const migrationService = new MigrationService(db);
 
-  // Revert last migration
-  ipcMain.handle('migration:down', async () => {
-    try {
-      logger.info('IPC: Reverting last migration');
-      await db.revertLastMigration();
-      logger.info('IPC: Last migration reverted successfully');
-      return true;
-    } catch (error) {
-      logError('IPC: Error reverting migration', error);
-      return { success: false, error: 'Failed to revert migration' };
+  // Register migration handlers using HandlerFactory
+  const upEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'migration:up',
+    () => migrationService.runMigrations(),
+    {
+      context: 'Migration Handler',
+      operation: 'Run Migrations'
     }
-  });
-  registeredEvents.push('migration:down');
+  );
+  registeredEvents.push(upEvent);
 
-  // Create a new migration
-  ipcMain.handle('migration:create', async (_, name: string) => {
-    try {
-      if (!name || typeof name !== 'string') {
-        throw new Error('Migration name is required');
+  const downEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'migration:down',
+    () => migrationService.revertLastMigration(),
+    {
+      context: 'Migration Handler',
+      operation: 'Revert Migration'
+    }
+  );
+  registeredEvents.push(downEvent);
+
+  const createEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'migration:create',
+    (name: string) => migrationService.createMigration(name),
+    {
+      context: 'Migration Handler',
+      operation: 'Create Migration',
+      requiredParams: ['name'],
+      validateParams: (args) => {
+        const [name] = args;
+        return typeof name === 'string' && name.trim().length > 0;
       }
-
-      logger.info(`IPC: Creating migration: ${name}`);
-      const path = db.createMigration(name);
-      logger.info(`IPC: Migration created at: ${path}`);
-      return path;
-    } catch (error) {
-      logError('IPC: Error creating migration', error);
-      return { success: false, error: 'Failed to create migration' };
     }
-  });
-  registeredEvents.push('migration:create');
+  );
+  registeredEvents.push(createEvent);
 
-  // Get pending migrations
-  ipcMain.handle('migration:pending', async () => {
-    try {
-      logger.info('IPC: Getting pending migrations');
-      const pending = await db.getPendingMigrations();
-      logger.info(`IPC: Found ${pending.length} pending migrations`);
-      return pending;
-    } catch (error) {
-      logError('IPC: Error getting pending migrations', error);
-      return { success: false, error: 'Failed to get pending migrations' };
+  const pendingEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'migration:pending',
+    () => migrationService.getPendingMigrations(),
+    {
+      context: 'Migration Handler',
+      operation: 'Get Pending Migrations'
     }
-  });
-  registeredEvents.push('migration:pending');
+  );
+  registeredEvents.push(pendingEvent);
 
-  // Get executed migrations
-  ipcMain.handle('migration:executed', async () => {
-    try {
-      logger.info('IPC: Getting executed migrations');
-      const executed = await db.getExecutedMigrations();
-      logger.info(`IPC: Found ${executed.length} executed migrations`);
-      return executed;
-    } catch (error) {
-      logError('IPC: Error getting executed migrations', error);
-      return { success: false, error: 'Failed to get executed migrations' };
+  const executedEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'migration:executed',
+    () => migrationService.getExecutedMigrations(),
+    {
+      context: 'Migration Handler',
+      operation: 'Get Executed Migrations'
     }
-  });
-  registeredEvents.push('migration:executed');
+  );
+  registeredEvents.push(executedEvent);
 
-  logger.info('Migration IPC handlers registered');
+  logger.info('Migration handlers registered successfully using HandlerFactory:', {
+    events: registeredEvents
+  });
+
   return registeredEvents;
 }

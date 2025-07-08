@@ -1,12 +1,13 @@
 /**
  * Export IPC handlers
- * Handles all IPC requests related to data exports (CSV, PDF, etc.)
+ * Handles all IPC requests related to data exports (CSV, PDF, etc.) using HandlerFactory pattern
  */
 import { IpcMain, BrowserWindow, dialog, app } from 'electron';
 import { join } from 'path';
 import { logger, logError } from '../../utils/logger';
 import { ContactService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
+import { HandlerFactory } from './HandlerFactory';
 
 interface ExportContactsOptions {
   format?: 'csv' | 'json' | 'vcf';
@@ -36,7 +37,70 @@ interface ContactServiceWithExport extends ContactService {
 }
 
 /**
- * Register all export related IPC handlers
+ * Export service wrapper for HandlerFactory
+ */
+class ExportServiceWrapper {
+  constructor(
+    private contactService: ContactServiceWithExport,
+    private mainWindow: BrowserWindow
+  ) {}
+
+  async exportContacts(options: ExportContactsOptions = {}): Promise<ExportResult> {
+    const format = options.format || 'csv';
+
+    // Ask user where to save the file
+    const { canceled, filePath } = await dialog.showSaveDialog(this.mainWindow, {
+      title: 'Export Contacts',
+      defaultPath: join(app.getPath('documents'), `contacts.${format}`),
+      filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    });
+
+    if (canceled || !filePath) {
+      return {
+        success: false,
+        message: 'Export canceled by user',
+      } as ExportResult;
+    }
+
+    // Execute the export
+    await this.contactService.exportContacts(filePath, format);
+
+    return { success: true, data: { filePath } } as ExportResult;
+  }
+
+  async exportContactDetails(options: ExportContactDetailsOptions): Promise<ExportResult> {
+    const { contactId, format = 'pdf' } = options;
+
+    if (!contactId) {
+      throw new Error('Contact ID is required');
+    }
+
+    // Ask user where to save the file
+    const { canceled, filePath } = await dialog.showSaveDialog(this.mainWindow, {
+      title: 'Export Contact Details',
+      defaultPath: join(
+        app.getPath('documents'),
+        `contact_${contactId}.${format}`
+      ),
+      filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    });
+
+    if (canceled || !filePath) {
+      return {
+        success: false,
+        message: 'Export canceled by user',
+      } as ExportResult;
+    }
+
+    // Execute the export
+    await this.contactService.exportContactDetails(contactId, filePath, format);
+
+    return { success: true, data: { filePath } } as ExportResult;
+  }
+}
+
+/**
+ * Register all export related IPC handlers using HandlerFactory pattern
  * @param ipcMain - The Electron IPC main instance
  * @param services - The services container
  * @param mainWindow - The main application window
@@ -57,85 +121,47 @@ export function registerExportHandlers(
     return registeredEvents;
   }
 
+  const wrapper = new ExportServiceWrapper(contactService, mainWindow);
+
   // Export all contacts
-  ipcMain.handle(
+  const exportContactsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
     'export-contacts',
-    async (event, options: ExportContactsOptions = {}) => {
-      try {
-        const format = options.format || 'csv';
-
-        // Ask user where to save the file
-        const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-          title: 'Export Contacts',
-          defaultPath: join(app.getPath('documents'), `contacts.${format}`),
-          filters: [{ name: format.toUpperCase(), extensions: [format] }],
-        });
-
-        if (canceled || !filePath) {
-          return {
-            success: false,
-            message: 'Export canceled by user',
-          } as ExportResult;
-        }
-
-        // Execute the export
-        await contactService.exportContacts(filePath, format);
-
-        return { success: true, data: { filePath } } as ExportResult;
-      } catch (error) {
-        logError('Error exporting contacts:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as ExportResult;
+    (options: ExportContactsOptions) => wrapper.exportContacts(options),
+    {
+      context: 'Export Handler',
+      operation: 'Export Contacts',
+      validateParams: (args) => {
+        const [options] = args;
+        // Allow empty options or valid format
+        return !options || (typeof options === 'object' && 
+          (!options.format || ['csv', 'json', 'vcf'].includes(options.format)));
       }
     }
   );
-  registeredEvents.push('export-contacts');
+  registeredEvents.push(exportContactsEvent);
 
   // Export single contact details
-  ipcMain.handle(
+  const exportContactDetailsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
     'export-contact-details',
-    async (event, options: ExportContactDetailsOptions) => {
-      try {
-        const { contactId, format = 'pdf' } = options;
-
-        if (!contactId) {
-          throw new Error('Contact ID is required');
-        }
-
-        // Ask user where to save the file
-        const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-          title: 'Export Contact Details',
-          defaultPath: join(
-            app.getPath('documents'),
-            `contact_${contactId}.${format}`
-          ),
-          filters: [{ name: format.toUpperCase(), extensions: [format] }],
-        });
-
-        if (canceled || !filePath) {
-          return {
-            success: false,
-            message: 'Export canceled by user',
-          } as ExportResult;
-        }
-
-        // Execute the export
-        await contactService.exportContactDetails(contactId, filePath, format);
-
-        return { success: true, data: { filePath } } as ExportResult;
-      } catch (error) {
-        logError('Error exporting contact details:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as ExportResult;
+    (options: ExportContactDetailsOptions) => wrapper.exportContactDetails(options),
+    {
+      context: 'Export Handler',
+      operation: 'Export Contact Details',
+      requiredParams: ['options'],
+      validateParams: (args) => {
+        const [options] = args;
+        return options && typeof options === 'object' &&
+               typeof options.contactId === 'string' && options.contactId.length > 0 &&
+               (!options.format || ['pdf', 'html'].includes(options.format));
       }
     }
   );
-  registeredEvents.push('export-contact-details');
+  registeredEvents.push(exportContactDetailsEvent);
 
-  logger.info('Export handlers registered successfully');
+  logger.info('Export handlers registered successfully using HandlerFactory:', {
+    events: registeredEvents
+  });
   return registeredEvents;
 }

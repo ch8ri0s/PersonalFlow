@@ -161,16 +161,7 @@ export async function registerAllHandlers(
             return [];
           }
           logger.info('Registering knowledge graph handlers');
-          registerKnowledgeGraphHandlers();
-          // Return list of registered events for logging
-          return [
-            'kg:createEntity', 'kg:getEntity', 'kg:updateEntity', 'kg:deleteEntity', 'kg:searchEntities',
-            'kg:addObservation', 'kg:getObservations', 'kg:updateObservation', 'kg:deleteObservation',
-            'kg:createRelation', 'kg:getRelations', 'kg:updateRelation', 'kg:deleteRelation',
-            'kg:getEntityNetwork', 'kg:findRelationshipPath',
-            'kg:linkContactToEntity', 'kg:linkCompanyToEntity', 'kg:getEntityByContactId', 'kg:getEntityByCompanyId',
-            'kg:getEntityStats', 'kg:getObservationSummary', 'kg:createPersonFromContact'
-          ];
+          return registerKnowledgeGraphHandlers();
         },
         requires: ['knowledgeGraphService'],
       },

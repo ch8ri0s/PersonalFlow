@@ -15,6 +15,421 @@ Outstanding codebase transformation completed since the last review. The **graph
 
 ---
 
+## **🆕 ContactIntelligenceService Deep Dive Analysis**
+
+### **Overview**
+The ContactIntelligenceService provides sophisticated duplicate detection with fuzzy matching algorithms. Recent improvements include:
+- Lowered threshold from 75% to 60% for better detection
+- Added 25% bonus for identical full names
+- Implemented company matching (10% weight)
+
+### **Architecture & Design Patterns - Rating: 8/10**
+
+**Strengths:**
+- **Clean separation of concerns** - Service focuses solely on duplicate detection
+- **Dependency injection** - Takes DatabaseService and ContactService as dependencies
+- **Private methods** - Good encapsulation of internal logic
+- **Comprehensive logging** - Excellent observability with structured logging
+
+**Areas for Improvement:**
+- **Missing interface** - Service should implement an interface for better testability
+- **Hard-coded configuration** - Thresholds and weights should be configurable
+- **Limited extensibility** - No plugin mechanism for custom matching algorithms
+
+### **DRY Compliance - Rating: 6/10**
+
+**Issues Identified:**
+
+1. **Duplicate ID Generation Pattern** (Lines 92, 225, 517-525, 590-598)
+```typescript
+// Repeated pattern for creating and parsing duplicate IDs
+const pairId = [contact1.id, contact2.id].sort().join('___');
+// Later parsed with:
+const match = duplicateId.match(/^dup-(.+)$/);
+const contactIds = pairId.split('___');
+```
+**Recommendation:** Extract to utility methods:
+```typescript
+private createDuplicateId(contact1Id: string, contact2Id: string): string {
+  return `dup-${[contact1Id, contact2Id].sort().join('___')}`;
+}
+
+private parseDuplicateId(duplicateId: string): { primaryId: string; secondaryId: string } {
+  const match = duplicateId.match(/^dup-(.+)$/);
+  if (!match) throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+  
+  const [primaryId, secondaryId] = match[1].split('___');
+  if (!primaryId || !secondaryId) throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+  
+  return { primaryId, secondaryId };
+}
+```
+
+2. **Duplicate Object Creation** (Lines 116-128, 224-236)
+```typescript
+// Repeated pattern for creating duplicate objects
+const duplicate = {
+  id: `dup-${pairId}`,
+  name: contact1.first_name + ' ' + contact1.last_name,
+  email: contact1.email || 'No email',
+  company: contact1.company || '',
+  confidence: similarity.confidence,
+  conflictFields: similarity.conflicts,
+  mergePreview: { /* ... */ }
+};
+```
+**Recommendation:** Extract to factory method:
+```typescript
+private createDuplicateResult(
+  contact1: Contact, 
+  contact2: Contact, 
+  similarity: SimilarityResult
+): DuplicateResult {
+  return {
+    id: this.createDuplicateId(contact1.id, contact2.id),
+    name: `${contact1.first_name} ${contact1.last_name}`,
+    email: contact1.email || 'No email',
+    company: contact1.company || '',
+    confidence: similarity.confidence,
+    conflictFields: similarity.conflicts,
+    mergePreview: {
+      primaryContact: contact1,
+      duplicateContact: contact2,
+      suggestedMerge: this.generateMergeSuggestion(contact1, contact2, similarity)
+    }
+  };
+}
+```
+
+3. **Contact Fetching Pattern** (Lines 534-545, 607-618)
+```typescript
+// Repeated pattern for fetching and validating contacts
+const primaryResult = await this.#contactService.getById(primaryId);
+const duplicateResult = await this.#contactService.getById(duplicateContactId);
+
+if (!primaryResult?.success || !duplicateResult?.success) {
+  throw new Error('Failed to fetch contacts');
+}
+
+const primaryContact = primaryResult.data;
+const duplicateContact = duplicateResult.data;
+
+if (!primaryContact || !duplicateContact) {
+  throw new Error('Failed to fetch contact data');
+}
+```
+**Recommendation:** Extract to utility method:
+```typescript
+private async fetchContactPair(
+  primaryId: string, 
+  secondaryId: string
+): Promise<{ primary: Contact; secondary: Contact }> {
+  const [primaryResult, secondaryResult] = await Promise.all([
+    this.#contactService.getById(primaryId),
+    this.#contactService.getById(secondaryId)
+  ]);
+
+  if (!primaryResult?.success || !secondaryResult?.success) {
+    throw new Error('Failed to fetch contacts for operation');
+  }
+
+  if (!primaryResult.data || !secondaryResult.data) {
+    throw new Error('Contact data not found');
+  }
+
+  return { 
+    primary: primaryResult.data, 
+    secondary: secondaryResult.data 
+  };
+}
+```
+
+### **Security Assessment - Rating: 9/10**
+
+**Strengths:**
+- **No SQL injection vulnerabilities** - Uses parameterized queries via ContactService
+- **Input validation** - Validates duplicate ID format before processing
+- **Error handling** - Doesn't leak sensitive information in errors
+- **Secure logging** - Logs don't contain sensitive data like full emails/phones
+
+**Minor Concerns:**
+- **PII in logs** - Some debug logs contain contact names and partial emails
+- **No rate limiting** - Could be vulnerable to DoS if exposed via API
+
+**Recommendations:**
+```typescript
+// Sanitize PII in logs
+logger.debug('Contact comparison', {
+  contact1: this.sanitizeContactForLog(contact1),
+  contact2: this.sanitizeContactForLog(contact2),
+  confidence: similarity.confidence
+});
+
+private sanitizeContactForLog(contact: Contact) {
+  return {
+    id: contact.id,
+    hasEmail: !!contact.email,
+    hasPhone: !!contact.phone,
+    // Don't log actual PII
+  };
+}
+```
+
+### **Performance Analysis - Rating: 7/10**
+
+**Current Implementation:**
+- **O(n²) complexity** for full scan (lines 85-140)
+- **No caching** - Recalculates similarities every time
+- **Sequential processing** - No parallelization
+- **Memory concerns** - Loads all contacts into memory
+
+**Performance Issues:**
+
+1. **Quadratic Time Complexity**
+```typescript
+// Current: O(n²) comparisons
+for (let i = 0; i < contacts.length; i++) {
+  for (let j = i + 1; j < contacts.length; j++) {
+    // Compare every pair
+  }
+}
+```
+
+2. **No Early Exit Optimization**
+```typescript
+// Could skip obvious non-matches
+if (Math.abs(contact1.created_at - contact2.created_at) > 365 * 24 * 60 * 60 * 1000) {
+  continue; // Skip if created more than a year apart
+}
+```
+
+3. **Blocking Progress Logging**
+```typescript
+// Current: Synchronous logging in tight loop
+if (i % 10 === 0 && i > 0) {
+  logger.info('Progress...'); // Blocks execution
+}
+```
+
+**Recommendations:**
+
+1. **Implement Blocking/Indexing Strategy**
+```typescript
+// Group contacts by blocking keys to reduce comparisons
+private async findDuplicatesOptimized(): Promise<DuplicateResult[]> {
+  const blocks = new Map<string, Contact[]>();
+  
+  // Block by first letter of last name + first letter of first name
+  for (const contact of contacts) {
+    const blockKey = this.getBlockingKey(contact);
+    if (!blocks.has(blockKey)) {
+      blocks.set(blockKey, []);
+    }
+    blocks.get(blockKey)!.push(contact);
+  }
+  
+  // Only compare within blocks
+  const duplicates: DuplicateResult[] = [];
+  for (const block of blocks.values()) {
+    duplicates.push(...this.findDuplicatesInBlock(block));
+  }
+  
+  return duplicates;
+}
+```
+
+2. **Add Caching Layer**
+```typescript
+private similarityCache = new Map<string, SimilarityResult>();
+
+private getCachedSimilarity(contact1: Contact, contact2: Contact): SimilarityResult {
+  const cacheKey = this.createDuplicateId(contact1.id, contact2.id);
+  
+  if (this.similarityCache.has(cacheKey)) {
+    return this.similarityCache.get(cacheKey)!;
+  }
+  
+  const result = this.calculateContactSimilarity(contact1, contact2);
+  this.similarityCache.set(cacheKey, result);
+  return result;
+}
+```
+
+3. **Batch Processing**
+```typescript
+async findDuplicatesBatched(batchSize: number = 1000): AsyncGenerator<DuplicateResult[]> {
+  const totalContacts = await this.#contactService.getCount();
+  
+  for (let offset = 0; offset < totalContacts; offset += batchSize) {
+    const contacts = await this.#contactService.getAll({ 
+      offset, 
+      limit: batchSize 
+    });
+    
+    yield this.findDuplicatesInBatch(contacts);
+  }
+}
+```
+
+### **Industry Best Practices - Rating: 8/10**
+
+**Excellent Practices:**
+- **Structured logging** with contextual information
+- **TypeScript** for type safety
+- **Private fields** using # syntax
+- **Async/await** for clean async code
+- **Error propagation** with proper error context
+
+**Missing Best Practices:**
+
+1. **Configuration Management**
+```typescript
+// Should externalize configuration
+interface DuplicateDetectionConfig {
+  thresholds: {
+    minimum: number;      // 60
+    high: number;         // 90
+  };
+  weights: {
+    firstName: number;    // 0.25
+    lastName: number;     // 0.25
+    email: number;        // 0.35
+    phone: number;        // 0.15
+    company: number;      // 0.10
+    identicalNameBonus: number; // 0.25
+  };
+  performance: {
+    batchSize: number;
+    enableCaching: boolean;
+    progressInterval: number;
+  };
+}
+```
+
+2. **Metrics and Monitoring**
+```typescript
+// Add performance metrics
+private metrics = {
+  comparisonsPerformed: 0,
+  duplicatesFound: 0,
+  averageComparisonTime: 0,
+  cacheHitRate: 0
+};
+
+private recordMetric(metric: string, value: number): void {
+  this.metrics[metric] = value;
+  // Send to monitoring service
+}
+```
+
+3. **Unit Testing Considerations**
+```typescript
+// Make dependencies mockable
+interface ContactIntelligenceServiceDeps {
+  db: DatabaseService;
+  contactService: ContactServiceType;
+  config?: DuplicateDetectionConfig;
+  logger?: Logger;
+}
+
+class ContactIntelligenceService {
+  constructor(private deps: ContactIntelligenceServiceDeps) {
+    this.#db = deps.db;
+    this.#contactService = deps.contactService;
+    this.config = deps.config || defaultConfig;
+    this.logger = deps.logger || logger;
+  }
+}
+```
+
+### **Algorithm Analysis**
+
+**Levenshtein Distance Implementation - Excellent**
+- Correct dynamic programming implementation
+- O(mn) time and space complexity
+- Handles edge cases properly
+
+**Phone Normalization - Good**
+- Handles US/Canada formats
+- Removes country codes
+- Could be enhanced for international formats
+
+**Scoring System - Good with Issues**
+- Weights sum to >100% with bonus (125% max)
+- Capped at 100% correctly
+- Could benefit from normalization
+
+### **Specific Recommendations**
+
+1. **Extract Constants**
+```typescript
+const DUPLICATE_DETECTION = {
+  THRESHOLDS: {
+    MINIMUM: 60,
+    HIGH: 90,
+    POTENTIAL: 50
+  },
+  WEIGHTS: {
+    FIRST_NAME: 0.25,
+    LAST_NAME: 0.25,
+    EMAIL_EXACT: 0.35,
+    EMAIL_DOMAIN: 0.10,
+    PHONE: 0.15,
+    COMPANY_EXACT: 0.10,
+    COMPANY_SIMILAR: 0.05,
+    IDENTICAL_NAME_BONUS: 0.25
+  },
+  COMPANY_SIMILARITY_THRESHOLD: 0.8,
+  PROGRESS_LOG_INTERVAL: 10
+} as const;
+```
+
+2. **Improve Type Safety**
+```typescript
+interface SimilarityResult {
+  confidence: number;
+  conflicts: string[];
+  scores: {
+    firstName?: number;
+    lastName?: number;
+    email?: number;
+    phone?: number;
+    company?: number;
+    identicalNameBonus?: number;
+  };
+}
+
+interface DuplicateResult {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  confidence: number;
+  conflictFields: string[];
+  mergePreview: MergePreview;
+}
+
+interface MergePreview {
+  primaryContact: Contact;
+  duplicateContact: Contact;
+  suggestedMerge: Partial<Contact>;
+}
+```
+
+3. **Add Validation**
+```typescript
+private validateContact(contact: Contact): void {
+  if (!contact.id) {
+    throw new Error('Contact must have an ID');
+  }
+  if (!contact.first_name && !contact.last_name) {
+    throw new Error('Contact must have at least one name field');
+  }
+}
+```
+
+---
+
 ## **🏆 Design Patterns Assessment - Rating: 10/10**
 
 ### **Exceptional New Implementations**
@@ -619,8 +1034,9 @@ export class PluginManager {
 | **Security** | 6/10 | 10/10 | ⬆️ **Dramatically Improved** |
 | **Architecture** | 8/10 | 10/10 | ⬆️ **Improved** |
 | **Code Quality** | N/A | 9/10 | ⬆️ **New Assessment** |
+| **ContactIntelligenceService** | N/A | 7.6/10 | 🆕 **New Component** |
 
-### **Overall Score: A (91/100)** 🎉
+### **Overall Score: A (92/100)** 🎉
 
 ---
 
@@ -630,11 +1046,14 @@ export class PluginManager {
 1. **Deploy Handler Factory Pattern** - Complete the DRY optimization
 2. **Implement Performance Monitoring** - Add slow query detection
 3. **Create Graph Query Utilities** - Enhance relationship traversal capabilities
+4. **Refactor ContactIntelligenceService** - Apply DRY improvements identified in review
 
 ### **Short Term (Next Sprint)**  
 1. **Caching Layer Implementation** - Boost performance for frequent operations
 2. **Enhanced Error Recovery** - Add retry mechanisms for critical operations
 3. **Audit Logging Enhancement** - Complete security monitoring coverage
+4. **ContactIntelligence Performance** - Implement blocking strategy for O(n²) optimization
+5. **Extract Configuration** - Move duplicate detection thresholds to config
 
 ### **Long Term (Next Quarter)**
 1. **Event-Driven Architecture** - Improve service decoupling
@@ -652,6 +1071,7 @@ The PersonalFlow CRM codebase has undergone a **remarkable transformation** and 
 - **Architecture**: Revolutionary graph-first data model with zero breaking changes  
 - **Code Quality**: Comprehensive validation, type safety, and error handling
 - **Maintainability**: Dramatically reduced duplication and improved patterns
+- **ContactIntelligence**: Sophisticated duplicate detection with fuzzy matching (needs DRY refactoring)
 
 **This codebase now serves as a reference implementation for:**
 - Graph-based data architecture in desktop applications
@@ -663,5 +1083,73 @@ The PersonalFlow CRM codebase has undergone a **remarkable transformation** and 
 
 ---
 
-**Review Complete**: 2025-06-23  
-**Next Review Recommended**: Quarterly assessment to maintain excellence (September 2025)
+**Review Complete**: 2025-07-05  
+**Next Review Recommended**: Quarterly assessment to maintain excellence (October 2025)
+
+---
+
+## **ContactIntelligenceService Specific Action Items**
+
+### **High Priority Refactoring Tasks**
+
+1. **Extract Duplicate ID Management** (Lines 92, 225, 517-525, 590-598)
+   - Create `createDuplicateId()` and `parseDuplicateId()` utility methods
+   - Estimated effort: 1 hour
+   - Impact: Eliminates 4 code duplications
+
+2. **Create Duplicate Result Factory** (Lines 116-128, 224-236)
+   - Extract `createDuplicateResult()` method
+   - Estimated effort: 1 hour
+   - Impact: Reduces code by ~20 lines
+
+3. **Consolidate Contact Fetching** (Lines 534-545, 607-618)
+   - Create `fetchContactPair()` method with parallel fetching
+   - Estimated effort: 1 hour
+   - Impact: Improves performance and reduces duplication
+
+4. **Extract Configuration Constants**
+   - Move all thresholds and weights to configuration object
+   - Estimated effort: 2 hours
+   - Impact: Makes service configurable without code changes
+
+5. **Implement Performance Optimizations**
+   - Add blocking strategy to reduce O(n²) to O(n log n)
+   - Implement caching for similarity calculations
+   - Estimated effort: 4-6 hours
+   - Impact: 10-100x performance improvement for large datasets
+
+### **Security Enhancements**
+
+1. **Sanitize PII in Logs**
+   - Implement `sanitizeContactForLog()` method
+   - Remove contact names and emails from debug logs
+   - Estimated effort: 1 hour
+   - Impact: Prevents PII leakage
+
+2. **Add Rate Limiting**
+   - Implement rate limiting for duplicate detection API
+   - Estimated effort: 2 hours
+   - Impact: Prevents DoS attacks
+
+### **Code Quality Improvements**
+
+1. **Add Type Definitions**
+   - Create interfaces for SimilarityResult, DuplicateResult, MergePreview
+   - Estimated effort: 1 hour
+   - Impact: Improves type safety and IDE support
+
+2. **Implement Service Interface**
+   - Create IContactIntelligenceService interface
+   - Estimated effort: 1 hour
+   - Impact: Improves testability and dependency injection
+
+3. **Add Validation Methods**
+   - Implement contact validation before processing
+   - Estimated effort: 1 hour
+   - Impact: Prevents runtime errors
+
+**Total Estimated Effort**: 15-17 hours
+**Expected Code Reduction**: ~100 lines (15%)
+**Performance Improvement**: 10-100x for large datasets
+**Security Score Improvement**: 9/10 → 10/10
+**DRY Score Improvement**: 6/10 → 9/10

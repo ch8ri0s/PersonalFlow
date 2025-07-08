@@ -1,11 +1,23 @@
 import { jest, describe, beforeAll, beforeEach, afterEach, it, expect } from '@jest/globals';
 import { MockIpcMain, createMockServices, createMockEvent, mockDialog, path } from './setup';
+import { HandlerFactory } from '../../src/electron/handlers/HandlerFactory';
+
+// Mock HandlerFactory
+jest.mock('../../src/electron/handlers/HandlerFactory', () => ({
+  HandlerFactory: {
+    createCustomHandler: jest.fn((ipcMain, eventName, handler, options) => {
+      ipcMain.handle(eventName, handler);
+      return eventName;
+    })
+  }
+}));
 
 describe('Export Handlers', () => {
   let ipcMain: MockIpcMain;
   let services: ReturnType<typeof createMockServices>;
   let mainWindow: { webContents: { send: jest.MockedFunction<any> } };
   let registerExportHandlers: any;
+  let mockContactService: any;
 
   beforeAll(async () => {
     // Import the handler after our mocks are set up
@@ -23,6 +35,17 @@ describe('Export Handlers', () => {
       },
     };
 
+    // Create enhanced mock for contact service with export methods
+    mockContactService = {
+      ...services.contactService,
+      exportContacts: jest.fn(),
+      exportContactDetails: jest.fn()
+    };
+    services.contactService = mockContactService;
+
+    // Clear HandlerFactory mock
+    jest.clearAllMocks();
+
     // Register handlers
     registerExportHandlers(ipcMain as any, services, mainWindow as any);
   });
@@ -33,6 +56,34 @@ describe('Export Handlers', () => {
     jest.clearAllMocks();
   });
 
+  describe('HandlerFactory Integration', () => {
+    it('should register handlers using HandlerFactory', () => {
+      expect(HandlerFactory.createCustomHandler).toHaveBeenCalledTimes(2);
+      
+      // Verify export-contacts handler registration
+      expect(HandlerFactory.createCustomHandler).toHaveBeenCalledWith(
+        ipcMain,
+        'export-contacts',
+        expect.any(Function),
+        expect.objectContaining({
+          context: 'Export Handler',
+          operation: 'Export Contacts'
+        })
+      );
+      
+      // Verify export-contact-details handler registration
+      expect(HandlerFactory.createCustomHandler).toHaveBeenCalledWith(
+        ipcMain,
+        'export-contact-details',
+        expect.any(Function),
+        expect.objectContaining({
+          context: 'Export Handler',
+          operation: 'Export Contact Details'
+        })
+      );
+    });
+  });
+
   describe('export-contacts handler', () => {
     it('should handle successful CSV export', async () => {
       // Setup mocks
@@ -40,7 +91,7 @@ describe('Export Handlers', () => {
         canceled: false,
         filePath: '/mock/documents/contacts.csv',
       });
-      services.contactService.exportContacts.mockResolvedValue(undefined);
+      mockContactService.exportContacts.mockResolvedValue(undefined);
 
       // Trigger the handler
       const event = createMockEvent();
@@ -54,7 +105,7 @@ describe('Export Handlers', () => {
       });
 
       // Verify service was called
-      expect(services.contactService.exportContacts).toHaveBeenCalledWith(
+      expect(mockContactService.exportContacts).toHaveBeenCalledWith(
         '/mock/documents/contacts.csv',
         'csv'
       );
@@ -81,7 +132,7 @@ describe('Export Handlers', () => {
       expect(mockDialog.showSaveDialog).toHaveBeenCalled();
 
       // Verify export service was NOT called
-      expect(services.contactService.exportContacts).not.toHaveBeenCalled();
+      expect(mockContactService.exportContacts).not.toHaveBeenCalled();
 
       // Verify result
       expect(result).toEqual({
@@ -97,7 +148,7 @@ describe('Export Handlers', () => {
         filePath: '/mock/documents/contacts.csv',
       });
       const mockError = new Error('Failed to export contacts');
-      services.contactService.exportContacts.mockRejectedValue(mockError);
+      mockContactService.exportContacts.mockRejectedValue(mockError);
 
       // Trigger the handler
       const event = createMockEvent();
@@ -118,7 +169,7 @@ describe('Export Handlers', () => {
         canceled: false,
         filePath: '/mock/documents/contact_123.pdf',
       });
-      services.contactService.exportContactDetails.mockResolvedValue(undefined);
+      mockContactService.exportContactDetails.mockResolvedValue(undefined);
 
       // Trigger the handler
       const event = createMockEvent();
@@ -138,7 +189,7 @@ describe('Export Handlers', () => {
       });
 
       // Verify service was called
-      expect(services.contactService.exportContactDetails).toHaveBeenCalledWith(
+      expect(mockContactService.exportContactDetails).toHaveBeenCalledWith(
         '123',
         '/mock/documents/contact_123.pdf',
         'pdf'
@@ -164,7 +215,7 @@ describe('Export Handlers', () => {
 
       // Verify dialog and service were NOT called
       expect(mockDialog.showSaveDialog).not.toHaveBeenCalled();
-      expect(services.contactService.exportContactDetails).not.toHaveBeenCalled();
+      expect(mockContactService.exportContactDetails).not.toHaveBeenCalled();
     });
 
     it('should handle export cancellation', async () => {
@@ -185,7 +236,7 @@ describe('Export Handlers', () => {
       expect(mockDialog.showSaveDialog).toHaveBeenCalled();
 
       // Verify service was NOT called
-      expect(services.contactService.exportContactDetails).not.toHaveBeenCalled();
+      expect(mockContactService.exportContactDetails).not.toHaveBeenCalled();
 
       // Verify result
       expect(result).toEqual({
@@ -201,7 +252,7 @@ describe('Export Handlers', () => {
         filePath: '/mock/documents/contact_123.pdf',
       });
       const mockError = new Error('Failed to export contact details');
-      services.contactService.exportContactDetails.mockRejectedValue(mockError);
+      mockContactService.exportContactDetails.mockRejectedValue(mockError);
 
       // Trigger the handler
       const event = createMockEvent();

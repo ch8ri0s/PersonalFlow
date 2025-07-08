@@ -1,455 +1,477 @@
 /**
  * Knowledge Graph IPC Handlers
  * 
- * Electron IPC handlers for knowledge graph operations
+ * Electron IPC handlers for knowledge graph operations using HandlerFactory pattern
  */
 
 import { ipcMain, IpcMainInvokeEvent } from 'electron';
 import { logger, logError } from '../../utils/logger';
 import { getServices } from '../serviceManager';
+import { HandlerFactory } from './HandlerFactory';
 
 /**
- * Register all knowledge graph IPC handlers
+ * Knowledge Graph service wrapper for HandlerFactory
  */
-export function registerKnowledgeGraphHandlers(): void {
-  logger.info('Registering knowledge graph IPC handlers');
+class KnowledgeGraphServiceWrapper {
+  private knowledgeGraphService: any;
+
+  constructor() {
+    const services = getServices();
+    this.knowledgeGraphService = services.knowledgeGraphService;
+    if (!this.knowledgeGraphService) {
+      throw new Error('Knowledge graph service not available');
+    }
+  }
 
   // Entity operations
-  ipcMain.handle('kg:createEntity', handleCreateEntity);
-  ipcMain.handle('kg:getEntity', handleGetEntity);
-  ipcMain.handle('kg:updateEntity', handleUpdateEntity);
-  ipcMain.handle('kg:deleteEntity', handleDeleteEntity);
-  ipcMain.handle('kg:searchEntities', handleSearchEntities);
+  async createEntity(entity: any) {
+    return await this.knowledgeGraphService.createEntity(entity);
+  }
+
+  async getEntity(id: string) {
+    return await this.knowledgeGraphService.getEntity(id);
+  }
+
+  async updateEntity(id: string, updates: any) {
+    return await this.knowledgeGraphService.updateEntity(id, updates);
+  }
+
+  async deleteEntity(id: string) {
+    return await this.knowledgeGraphService.deleteEntity(id);
+  }
+
+  async searchEntities(query: any) {
+    return await this.knowledgeGraphService.searchEntities(query);
+  }
 
   // Observation operations
-  ipcMain.handle('kg:addObservation', handleAddObservation);
-  ipcMain.handle('kg:getObservations', handleGetObservations);
-  ipcMain.handle('kg:updateObservation', handleUpdateObservation);
-  ipcMain.handle('kg:deleteObservation', handleDeleteObservation);
+  async addObservation(observation: any) {
+    return await this.knowledgeGraphService.addObservation(observation);
+  }
+
+  async getObservations(query: any) {
+    return await this.knowledgeGraphService.getObservations(query);
+  }
+
+  async updateObservation(id: string, updates: any) {
+    return await this.knowledgeGraphService.updateObservation(id, updates);
+  }
+
+  async deleteObservation(id: string) {
+    return await this.knowledgeGraphService.deleteObservation(id);
+  }
 
   // Relationship operations
-  ipcMain.handle('kg:createRelation', handleCreateRelation);
-  ipcMain.handle('kg:getRelations', handleGetRelations);
-  ipcMain.handle('kg:updateRelation', handleUpdateRelation);
-  ipcMain.handle('kg:deleteRelation', handleDeleteRelation);
+  async createRelation(relation: any) {
+    return await this.knowledgeGraphService.createRelation(relation);
+  }
+
+  async getRelations(query: any) {
+    return await this.knowledgeGraphService.getRelations(query);
+  }
+
+  async updateRelation(id: string, updates: any) {
+    return await this.knowledgeGraphService.updateRelation(id, updates);
+  }
+
+  async deleteRelation(id: string) {
+    return await this.knowledgeGraphService.deleteRelation(id);
+  }
 
   // Network analysis
-  ipcMain.handle('kg:getEntityNetwork', handleGetEntityNetwork);
-  ipcMain.handle('kg:findRelationshipPath', handleFindRelationshipPath);
+  async getEntityNetwork(entityId: string, degrees?: number) {
+    return await this.knowledgeGraphService.getEntityNetwork(entityId, degrees);
+  }
+
+  async findRelationshipPath(fromId: string, toId: string, maxDegrees?: number) {
+    return await this.knowledgeGraphService.findRelationshipPath(fromId, toId, maxDegrees);
+  }
 
   // Integration
-  ipcMain.handle('kg:linkContactToEntity', handleLinkContactToEntity);
-  ipcMain.handle('kg:linkCompanyToEntity', handleLinkCompanyToEntity);
-  ipcMain.handle('kg:getEntityByContactId', handleGetEntityByContactId);
-  ipcMain.handle('kg:getEntityByCompanyId', handleGetEntityByCompanyId);
+  async linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean) {
+    return await this.knowledgeGraphService.linkContactToEntity(contactId, entityId, isPrimary);
+  }
+
+  async linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean) {
+    return await this.knowledgeGraphService.linkCompanyToEntity(companyId, entityId, isPrimary);
+  }
+
+  async getEntityByContactId(contactId: string) {
+    return await this.knowledgeGraphService.getEntityByContactId(contactId);
+  }
+
+  async getEntityByCompanyId(companyId: string) {
+    return await this.knowledgeGraphService.getEntityByCompanyId(companyId);
+  }
 
   // Analytics
-  ipcMain.handle('kg:getEntityStats', handleGetEntityStats);
-  ipcMain.handle('kg:getObservationSummary', handleGetObservationSummary);
+  async getEntityStats() {
+    return await this.knowledgeGraphService.getEntityStats();
+  }
+
+  async getObservationSummary(entityId: string) {
+    return await this.knowledgeGraphService.getObservationSummary(entityId);
+  }
 
   // Convenience methods
-  ipcMain.handle('kg:createPersonFromContact', handleCreatePersonFromContact);
-}
-
-// Entity handlers
-async function handleCreateEntity(event: IpcMainInvokeEvent, entity: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.createEntity(entity);
-    return result;
-  } catch (error) {
-    logError('Failed to create entity:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
+  async createPersonFromContact(contact: any) {
+    return await this.knowledgeGraphService.createPersonFromContact(contact);
   }
 }
 
-async function handleGetEntity(event: IpcMainInvokeEvent, id: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
+/**
+ * Register all knowledge graph IPC handlers using HandlerFactory pattern
+ */
+export function registerKnowledgeGraphHandlers(): string[] {
+  logger.info('Registering knowledge graph IPC handlers using HandlerFactory');
+  const registeredEvents: string[] = [];
 
-    const result = await services.knowledgeGraphService.getEntity(id);
-    return result;
+  try {
+    const wrapper = new KnowledgeGraphServiceWrapper();
+
+    // Entity operations
+    const createEntityEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:createEntity',
+      (entity: any) => wrapper.createEntity(entity),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Create Entity',
+        requiredParams: ['entity']
+      }
+    );
+    registeredEvents.push(createEntityEvent);
+
+    const getEntityEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getEntity',
+      (id: string) => wrapper.getEntity(id),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Entity',
+        requiredParams: ['id'],
+        validateParams: (args) => {
+          const [id] = args;
+          return typeof id === 'string' && id.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(getEntityEvent);
+
+    const updateEntityEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:updateEntity',
+      (id: string, updates: any) => wrapper.updateEntity(id, updates),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Update Entity',
+        requiredParams: ['id', 'updates'],
+        validateParams: (args) => {
+          const [id, updates] = args;
+          return typeof id === 'string' && id.length > 0 && typeof updates === 'object';
+        }
+      }
+    );
+    registeredEvents.push(updateEntityEvent);
+
+    const deleteEntityEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:deleteEntity',
+      (id: string) => wrapper.deleteEntity(id),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Delete Entity',
+        requiredParams: ['id'],
+        validateParams: (args) => {
+          const [id] = args;
+          return typeof id === 'string' && id.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(deleteEntityEvent);
+
+    const searchEntitiesEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:searchEntities',
+      (query: any) => wrapper.searchEntities(query),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Search Entities',
+        requiredParams: ['query']
+      }
+    );
+    registeredEvents.push(searchEntitiesEvent);
+
+    // Observation operations
+    const addObservationEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:addObservation',
+      (observation: any) => wrapper.addObservation(observation),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Add Observation',
+        requiredParams: ['observation']
+      }
+    );
+    registeredEvents.push(addObservationEvent);
+
+    const getObservationsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getObservations',
+      (query: any) => wrapper.getObservations(query),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Observations',
+        requiredParams: ['query']
+      }
+    );
+    registeredEvents.push(getObservationsEvent);
+
+    const updateObservationEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:updateObservation',
+      (id: string, updates: any) => wrapper.updateObservation(id, updates),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Update Observation',
+        requiredParams: ['id', 'updates'],
+        validateParams: (args) => {
+          const [id, updates] = args;
+          return typeof id === 'string' && id.length > 0 && typeof updates === 'object';
+        }
+      }
+    );
+    registeredEvents.push(updateObservationEvent);
+
+    const deleteObservationEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:deleteObservation',
+      (id: string) => wrapper.deleteObservation(id),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Delete Observation',
+        requiredParams: ['id'],
+        validateParams: (args) => {
+          const [id] = args;
+          return typeof id === 'string' && id.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(deleteObservationEvent);
+
+    // Relationship operations
+    const createRelationEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:createRelation',
+      (relation: any) => wrapper.createRelation(relation),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Create Relation',
+        requiredParams: ['relation']
+      }
+    );
+    registeredEvents.push(createRelationEvent);
+
+    const getRelationsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getRelations',
+      (query: any) => wrapper.getRelations(query),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Relations',
+        requiredParams: ['query']
+      }
+    );
+    registeredEvents.push(getRelationsEvent);
+
+    const updateRelationEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:updateRelation',
+      (id: string, updates: any) => wrapper.updateRelation(id, updates),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Update Relation',
+        requiredParams: ['id', 'updates'],
+        validateParams: (args) => {
+          const [id, updates] = args;
+          return typeof id === 'string' && id.length > 0 && typeof updates === 'object';
+        }
+      }
+    );
+    registeredEvents.push(updateRelationEvent);
+
+    const deleteRelationEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:deleteRelation',
+      (id: string) => wrapper.deleteRelation(id),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Delete Relation',
+        requiredParams: ['id'],
+        validateParams: (args) => {
+          const [id] = args;
+          return typeof id === 'string' && id.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(deleteRelationEvent);
+
+    // Network analysis
+    const getEntityNetworkEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getEntityNetwork',
+      (entityId: string, degrees?: number) => wrapper.getEntityNetwork(entityId, degrees),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Entity Network',
+        requiredParams: ['entityId'],
+        validateParams: (args) => {
+          const [entityId, degrees] = args;
+          return typeof entityId === 'string' && entityId.length > 0 &&
+                 (!degrees || typeof degrees === 'number');
+        }
+      }
+    );
+    registeredEvents.push(getEntityNetworkEvent);
+
+    const findRelationshipPathEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:findRelationshipPath',
+      (fromId: string, toId: string, maxDegrees?: number) => wrapper.findRelationshipPath(fromId, toId, maxDegrees),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Find Relationship Path',
+        requiredParams: ['fromId', 'toId'],
+        validateParams: (args) => {
+          const [fromId, toId, maxDegrees] = args;
+          return typeof fromId === 'string' && fromId.length > 0 &&
+                 typeof toId === 'string' && toId.length > 0 &&
+                 (!maxDegrees || typeof maxDegrees === 'number');
+        }
+      }
+    );
+    registeredEvents.push(findRelationshipPathEvent);
+
+    // Integration
+    const linkContactToEntityEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:linkContactToEntity',
+      (contactId: string, entityId: string, isPrimary?: boolean) => wrapper.linkContactToEntity(contactId, entityId, isPrimary),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Link Contact to Entity',
+        requiredParams: ['contactId', 'entityId'],
+        validateParams: (args) => {
+          const [contactId, entityId, isPrimary] = args;
+          return typeof contactId === 'string' && contactId.length > 0 &&
+                 typeof entityId === 'string' && entityId.length > 0 &&
+                 (!isPrimary || typeof isPrimary === 'boolean');
+        }
+      }
+    );
+    registeredEvents.push(linkContactToEntityEvent);
+
+    const linkCompanyToEntityEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:linkCompanyToEntity',
+      (companyId: string, entityId: string, isPrimary?: boolean) => wrapper.linkCompanyToEntity(companyId, entityId, isPrimary),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Link Company to Entity',
+        requiredParams: ['companyId', 'entityId'],
+        validateParams: (args) => {
+          const [companyId, entityId, isPrimary] = args;
+          return typeof companyId === 'string' && companyId.length > 0 &&
+                 typeof entityId === 'string' && entityId.length > 0 &&
+                 (!isPrimary || typeof isPrimary === 'boolean');
+        }
+      }
+    );
+    registeredEvents.push(linkCompanyToEntityEvent);
+
+    const getEntityByContactIdEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getEntityByContactId',
+      (contactId: string) => wrapper.getEntityByContactId(contactId),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Entity by Contact ID',
+        requiredParams: ['contactId'],
+        validateParams: (args) => {
+          const [contactId] = args;
+          return typeof contactId === 'string' && contactId.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(getEntityByContactIdEvent);
+
+    const getEntityByCompanyIdEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getEntityByCompanyId',
+      (companyId: string) => wrapper.getEntityByCompanyId(companyId),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Entity by Company ID',
+        requiredParams: ['companyId'],
+        validateParams: (args) => {
+          const [companyId] = args;
+          return typeof companyId === 'string' && companyId.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(getEntityByCompanyIdEvent);
+
+    // Analytics
+    const getEntityStatsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getEntityStats',
+      () => wrapper.getEntityStats(),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Entity Stats'
+      }
+    );
+    registeredEvents.push(getEntityStatsEvent);
+
+    const getObservationSummaryEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:getObservationSummary',
+      (entityId: string) => wrapper.getObservationSummary(entityId),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Get Observation Summary',
+        requiredParams: ['entityId'],
+        validateParams: (args) => {
+          const [entityId] = args;
+          return typeof entityId === 'string' && entityId.length > 0;
+        }
+      }
+    );
+    registeredEvents.push(getObservationSummaryEvent);
+
+    // Convenience methods
+    const createPersonFromContactEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:createPersonFromContact',
+      (contact: any) => wrapper.createPersonFromContact(contact),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Create Person from Contact',
+        requiredParams: ['contact']
+      }
+    );
+    registeredEvents.push(createPersonFromContactEvent);
+
+    logger.info('Knowledge graph handlers registered successfully using HandlerFactory:', {
+      events: registeredEvents
+    });
+
+    return registeredEvents;
   } catch (error) {
-    logError('Failed to get entity:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
+    logger.warn('Knowledge graph service not available, skipping handlers registration:', {
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return [];
   }
 }
 
-async function handleUpdateEntity(event: IpcMainInvokeEvent, id: string, updates: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.updateEntity(id, updates);
-    return result;
-  } catch (error) {
-    logError('Failed to update entity:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleDeleteEntity(event: IpcMainInvokeEvent, id: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.deleteEntity(id);
-    return result;
-  } catch (error) {
-    logError('Failed to delete entity:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleSearchEntities(event: IpcMainInvokeEvent, query: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.searchEntities(query);
-    return result;
-  } catch (error) {
-    logError('Failed to search entities:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-// Observation handlers
-async function handleAddObservation(event: IpcMainInvokeEvent, observation: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.addObservation(observation);
-    return result;
-  } catch (error) {
-    logError('Failed to add observation:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleGetObservations(event: IpcMainInvokeEvent, query: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getObservations(query);
-    return result;
-  } catch (error) {
-    logError('Failed to get observations:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleUpdateObservation(event: IpcMainInvokeEvent, id: string, updates: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.updateObservation(id, updates);
-    return result;
-  } catch (error) {
-    logError('Failed to update observation:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleDeleteObservation(event: IpcMainInvokeEvent, id: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.deleteObservation(id);
-    return result;
-  } catch (error) {
-    logError('Failed to delete observation:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-// Relation handlers
-async function handleCreateRelation(event: IpcMainInvokeEvent, relation: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.createRelation(relation);
-    return result;
-  } catch (error) {
-    logError('Failed to create relation:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleGetRelations(event: IpcMainInvokeEvent, query: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getRelations(query);
-    return result;
-  } catch (error) {
-    logError('Failed to get relations:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleUpdateRelation(event: IpcMainInvokeEvent, id: string, updates: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.updateRelation(id, updates);
-    return result;
-  } catch (error) {
-    logError('Failed to update relation:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleDeleteRelation(event: IpcMainInvokeEvent, id: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.deleteRelation(id);
-    return result;
-  } catch (error) {
-    logError('Failed to delete relation:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-// Network analysis handlers
-async function handleGetEntityNetwork(event: IpcMainInvokeEvent, entityId: string, degrees?: number) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getEntityNetwork(entityId, degrees);
-    return result;
-  } catch (error) {
-    logError('Failed to get entity network:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleFindRelationshipPath(event: IpcMainInvokeEvent, fromId: string, toId: string, maxDegrees?: number) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.findRelationshipPath(fromId, toId, maxDegrees);
-    return result;
-  } catch (error) {
-    logError('Failed to find relationship path:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-// Integration handlers
-async function handleLinkContactToEntity(event: IpcMainInvokeEvent, contactId: string, entityId: string, isPrimary?: boolean) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.linkContactToEntity(contactId, entityId, isPrimary);
-    return result;
-  } catch (error) {
-    logError('Failed to link contact to entity:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleLinkCompanyToEntity(event: IpcMainInvokeEvent, companyId: string, entityId: string, isPrimary?: boolean) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.linkCompanyToEntity(companyId, entityId, isPrimary);
-    return result;
-  } catch (error) {
-    logError('Failed to link company to entity:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleGetEntityByContactId(event: IpcMainInvokeEvent, contactId: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getEntityByContactId(contactId);
-    return result;
-  } catch (error) {
-    logError('Failed to get entity by contact ID:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleGetEntityByCompanyId(event: IpcMainInvokeEvent, companyId: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getEntityByCompanyId(companyId);
-    return result;
-  } catch (error) {
-    logError('Failed to get entity by company ID:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-// Analytics handlers
-async function handleGetEntityStats(event: IpcMainInvokeEvent) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getEntityStats();
-    return result;
-  } catch (error) {
-    logError('Failed to get entity stats:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-async function handleGetObservationSummary(event: IpcMainInvokeEvent, entityId: string) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.getObservationSummary(entityId);
-    return result;
-  } catch (error) {
-    logError('Failed to get observation summary:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}
-
-// Convenience handlers
-async function handleCreatePersonFromContact(event: IpcMainInvokeEvent, contact: any) {
-  try {
-    const services = getServices();
-    if (!services.knowledgeGraphService) {
-      throw new Error('Knowledge graph service not available');
-    }
-
-    const result = await services.knowledgeGraphService.createPersonFromContact(contact);
-    return result;
-  } catch (error) {
-    logError('Failed to create person from contact:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
-    };
-  }
-}

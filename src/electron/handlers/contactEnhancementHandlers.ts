@@ -2,40 +2,58 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
+import { HandlerFactory } from './HandlerFactory';
 
 /**
- * Register contact enhancement IPC handlers
+ * Contact enhancement service wrapper for HandlerFactory
+ */
+class ContactEnhancementServiceWrapper {
+  constructor(private contactEnhancementService: any) {}
+
+  async enhanceContact(contactId: string): Promise<ServiceResult<any>> {
+    logger.info(`Enhancing contact: ${contactId}`);
+    const result = await this.contactEnhancementService.enhanceContact(contactId);
+    
+    if (!result.success) {
+      logger.warn('Contact enhancement failed:', { error: result.message });
+    } else {
+      logger.info(`Successfully enhanced contact: ${contactId}`);
+    }
+    
+    return result;
+  }
+}
+
+/**
+ * Register contact enhancement IPC handlers using HandlerFactory pattern
  */
 export function registerContactEnhancementHandlers(ipcMain: IpcMain, services: Services): string[] {
   if (!services.contactEnhancementService) {
     throw new Error('Contact enhancement service not initialized');
   }
 
-  const registeredEvents = ['contact:enhance'];
+  const registeredEvents: string[] = [];
+  const wrapper = new ContactEnhancementServiceWrapper(services.contactEnhancementService);
 
   // Enhance a contact using AI and LinkedIn data
-  ipcMain.handle('contact:enhance', async (_, contactId: string) => {
-    try {
-      logger.info(`Enhancing contact: ${contactId}`);
-      const result = await services.contactEnhancementService!.enhanceContact(contactId);
-      
-      if (!result.success) {
-        logger.warn('Contact enhancement failed:', { error: result.message });
-      } else {
-        logger.info(`Successfully enhanced contact: ${contactId}`);
+  const enhanceContactEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contact:enhance',
+    (contactId: string) => wrapper.enhanceContact(contactId),
+    {
+      context: 'Contact Enhancement Handler',
+      operation: 'Enhance Contact',
+      requiredParams: ['contactId'],
+      validateParams: (args) => {
+        const [contactId] = args;
+        return typeof contactId === 'string' && contactId.length > 0;
       }
-      
-      return result;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error enhancing contact:', { error: errorMessage });
-      return {
-        success: false,
-        message: 'Failed to enhance contact',
-        error: errorMessage
-      } as ServiceResult<any>;
     }
-  });
+  );
+  registeredEvents.push(enhanceContactEvent);
 
+  logger.info('Contact enhancement handlers registered successfully using HandlerFactory:', {
+    events: registeredEvents
+  });
   return registeredEvents;
 } 

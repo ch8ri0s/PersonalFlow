@@ -1,6 +1,6 @@
 /**
  * System and settings IPC handlers
- * Handles all IPC requests related to app settings, database management, and system information
+ * Handles all IPC requests related to app settings, database management, and system information using HandlerFactory pattern
  */
 import { IpcMain, app, shell } from 'electron';
 import { logger } from '../../utils/logger';
@@ -10,6 +10,7 @@ import { Services } from '../../types/serviceManager';
 import { ServiceResult, SettingsService, DatabaseService } from '../../types/services';
 import { spawn } from 'child_process';
 import path from 'path';
+import { HandlerFactory } from './HandlerFactory';
 
 // Define our own SystemResponse type to avoid conflicts
 interface SystemResponse<T = any> {
@@ -138,123 +139,75 @@ interface ExtendedDatabaseService extends DatabaseService {
 }
 
 /**
- * Register all system and settings related IPC handlers
- * @param ipcMain - The Electron IPC main instance
- * @param services - The services container
- * @returns Array of registered event names
+ * System service wrapper for HandlerFactory
  */
-export function registerSystemHandlers(
-  ipcMain: IpcMain,
-  services: Services
-): string[] {
-  const registeredEvents: string[] = [];
-  const { db, settingsService } = services;
+class SystemServiceWrapper {
+  constructor(
+    private services: Services,
+    private settingsService?: ExtendedSettingsService,
+    private databaseService?: ExtendedDatabaseService
+  ) {}
 
-  // Settings handlers
-  if (settingsService) {
-    const settings = settingsService as ExtendedSettingsService;
-
-    ipcMain.handle(
-      'save-settings',
-      async (_event, settingsData: unknown) => {
-        try {
-          const typedSettings = settingsData as Partial<SettingsData>;
-          const result = await settings.saveSettings(typedSettings);
-          if (!result.success) {
-            throw new Error(result.error || 'Failed to save settings');
-          }
-          return { success: true } as SystemResponse;
-        } catch (error: any) {
-          logger.error('Error saving settings:', { error: error?.message || String(error) });
-          throw error;
-        }
-      }
-    );
-    registeredEvents.push('save-settings');
-
-    ipcMain.handle('get-settings', async () => {
-      try {
-        if (!services.settingsService) {
-          throw new Error('Settings service not available');
-        }
-        return await services.settingsService.getAll();
-      } catch (error: any) {
-        logger.error('Error getting settings:', { error: error?.message || String(error) });
-        throw error;
-      }
-    });
-    registeredEvents.push('get-settings');
-
-    logger.info('Settings handlers registered successfully');
-  } else {
-    logger.warn(
-      'Settings service not available, skipping settings handlers registration'
-    );
+  async saveSettings(settingsData: unknown): Promise<SystemResponse> {
+    if (!this.settingsService) {
+      throw new Error('Settings service not available');
+    }
+    
+    const typedSettings = settingsData as Partial<SettingsData>;
+    const result = await this.settingsService.saveSettings(typedSettings);
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to save settings');
+    }
+    return { success: true } as SystemResponse;
   }
 
-  // Database management handlers
-  if (db) {
-    const database = db as ExtendedDatabaseService;
-
-    ipcMain.handle(
-      'reset-database',
-      async (
-        _event,
-        options: DatabaseResetOptions = { backup: true, confirmationCode: '' }
-      ) => {
-        try {
-          const { backup = true, confirmationCode } = options;
-
-          // This is a destructive operation, require confirmation code
-          if (confirmationCode !== 'RESET_DB_CONFIRM') {
-            return {
-              success: false,
-              message: 'Invalid confirmation code',
-            } as SystemResponse;
-          }
-
-          logger.warn('Database reset requested by user');
-
-          await database.resetDatabase(backup);
-
-          // Create the basic tables again and reinitialize services
-          const servicesInitialized = await initializeServices();
-
-          if (!servicesInitialized) {
-            return {
-              success: false,
-              message:
-                'Database reset was successful but services failed to initialize',
-            } as SystemResponse;
-          }
-
-          return {
-            success: true,
-            message: 'Database reset successful',
-          } as SystemResponse;
-        } catch (error: any) {
-          logger.error('Error resetting database:', { error: error?.message || String(error) });
-          throw error;
-        }
-      }
-    );
-    registeredEvents.push('reset-database');
-
-    logger.info('Database handlers registered successfully');
-  } else {
-    logger.warn(
-      'Database service not available, skipping database handlers registration'
-    );
+  async getSettings() {
+    if (!this.services.settingsService) {
+      throw new Error('Settings service not available');
+    }
+    return await this.services.settingsService.getAll();
   }
 
-  // App information handlers
-  ipcMain.handle('get-app-version', () => {
+  async resetDatabase(options: DatabaseResetOptions = { backup: true, confirmationCode: '' }): Promise<SystemResponse> {
+    if (!this.databaseService) {
+      throw new Error('Database service not available');
+    }
+
+    const { backup = true, confirmationCode } = options;
+
+    // This is a destructive operation, require confirmation code
+    if (confirmationCode !== 'RESET_DB_CONFIRM') {
+      return {
+        success: false,
+        message: 'Invalid confirmation code',
+      } as SystemResponse;
+    }
+
+    logger.warn('Database reset requested by user');
+
+    await this.databaseService.resetDatabase(backup);
+
+    // Create the basic tables again and reinitialize services
+    const servicesInitialized = await initializeServices();
+
+    if (!servicesInitialized) {
+      return {
+        success: false,
+        message: 'Database reset was successful but services failed to initialize',
+      } as SystemResponse;
+    }
+
+    return {
+      success: true,
+      message: 'Database reset successful',
+    } as SystemResponse;
+  }
+
+  async getAppVersion(): Promise<SystemResponse<string>> {
     return { success: true, data: app.getVersion() } as SystemResponse<string>;
-  });
-  registeredEvents.push('get-app-version');
+  }
 
-  // Git version handler - gets version from git tags
-  ipcMain.handle('get-git-version', async () => {
+  async getGitVersion(): Promise<SystemResponse<string>> {
     try {
       // Try to get the exact tag for current commit
       let gitVersion = '';
@@ -286,109 +239,237 @@ export function registerSystemHandlers(
       // Fallback to package.json version
       return { success: true, data: app.getVersion() } as SystemResponse<string>;
     }
-  });
-  registeredEvents.push('get-git-version');
+  }
+
+  async logFromRenderer(level: LogLevel, message: string, data: Record<string, any> = {}) {
+    try {
+      // Add source information
+      const logData = {
+        ...data,
+        source: 'renderer',
+      };
+
+      // Use the appropriate logger method based on the level
+      switch (level) {
+        case 'info':
+          logger.info(message, logData);
+          break;
+        case 'warn':
+          logger.warn(message, logData);
+          break;
+        case 'error':
+          logger.error(message, logData);
+          break;
+        case 'debug':
+          logger.debug(message, logData);
+          break;
+        default:
+          logger.info(message, logData);
+      }
+
+      return { success: true };
+    } catch (error) {
+      // Use an alternative approach to avoid console.error while still capturing the error
+      process.stderr.write(
+        `Error in logging handler: ${
+          error instanceof Error ? error.message : String(error)
+        }\n`
+      );
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  async executeSQL(sql: string) {
+    if (!this.services.db) {
+      throw new Error('Database service not available');
+    }
+    
+    // Only allow specific table creation SQL for security
+    if (!sql.toLowerCase().includes('create table if not exists linkedin_credentials')) {
+      throw new Error('Only LinkedIn credentials table creation is allowed');
+    }
+    
+    logger.info('Executing SQL:', { sql });
+    await this.services.db.dbExec(sql);
+    logger.info('SQL executed successfully');
+    return { success: true };
+  }
+
+  async openExternalURL(url: string): Promise<SystemResponse> {
+    // Validate URL to prevent security issues
+    if (typeof url !== 'string' || !url.trim()) {
+      throw new Error('Invalid URL provided');
+    }
+
+    // Only allow http/https URLs for security
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      throw new Error('Only HTTP and HTTPS URLs are allowed');
+    }
+
+    logger.info('Opening external URL:', { url });
+    await shell.openExternal(url);
+    return { success: true } as SystemResponse;
+  }
+}
+
+/**
+ * Register all system and settings related IPC handlers using HandlerFactory pattern
+ * @param ipcMain - The Electron IPC main instance
+ * @param services - The services container
+ * @returns Array of registered event names
+ */
+export function registerSystemHandlers(
+  ipcMain: IpcMain,
+  services: Services
+): string[] {
+  const registeredEvents: string[] = [];
+  const { db, settingsService } = services;
+
+  const wrapper = new SystemServiceWrapper(
+    services,
+    settingsService as ExtendedSettingsService,
+    db as ExtendedDatabaseService
+  );
+
+  // Settings handlers
+  if (settingsService) {
+
+    const saveSettingsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'save-settings',
+      (settingsData: unknown) => wrapper.saveSettings(settingsData),
+      {
+        context: 'System Handler',
+        operation: 'Save Settings',
+        requiredParams: ['settingsData']
+      }
+    );
+    registeredEvents.push(saveSettingsEvent);
+
+    const getSettingsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'get-settings',
+      () => wrapper.getSettings(),
+      {
+        context: 'System Handler',
+        operation: 'Get Settings'
+      }
+    );
+    registeredEvents.push(getSettingsEvent);
+
+    logger.info('Settings handlers registered successfully');
+  } else {
+    logger.warn(
+      'Settings service not available, skipping settings handlers registration'
+    );
+  }
+
+  // Database management handlers
+  if (db) {
+    const resetDatabaseEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'reset-database',
+      (options: DatabaseResetOptions) => wrapper.resetDatabase(options),
+      {
+        context: 'System Handler',
+        operation: 'Reset Database',
+        validateParams: (args) => {
+          const [options] = args;
+          return !options || (typeof options === 'object' && 
+            typeof options.confirmationCode === 'string');
+        }
+      }
+    );
+    registeredEvents.push(resetDatabaseEvent);
+
+    logger.info('Database handlers registered successfully');
+  } else {
+    logger.warn(
+      'Database service not available, skipping database handlers registration'
+    );
+  }
+
+  // App information handlers
+  const getAppVersionEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'get-app-version',
+    () => wrapper.getAppVersion(),
+    {
+      context: 'System Handler',
+      operation: 'Get App Version'
+    }
+  );
+  registeredEvents.push(getAppVersionEvent);
+
+  // Git version handler - gets version from git tags
+  const getGitVersionEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'get-git-version',
+    () => wrapper.getGitVersion(),
+    {
+      context: 'System Handler',
+      operation: 'Get Git Version'
+    }
+  );
+  registeredEvents.push(getGitVersionEvent);
 
   // Logging handler for renderer process
-  ipcMain.handle(
+  const logEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
     'log',
-    (
-      _event,
-      level: LogLevel,
-      message: string,
-      data: Record<string, any> = {}
-    ) => {
-      try {
-        // Add source information
-        const logData = {
-          ...data,
-          source: 'renderer',
-        };
-
-        // Use the appropriate logger method based on the level
-        switch (level) {
-          case 'info':
-            logger.info(message, logData);
-            break;
-          case 'warn':
-            logger.warn(message, logData);
-            break;
-          case 'error':
-            logger.error(message, logData);
-            break;
-          case 'debug':
-            logger.debug(message, logData);
-            break;
-          default:
-            logger.info(message, logData);
-        }
-
-        return { success: true };
-      } catch (error) {
-        // Use an alternative approach to avoid console.error while still capturing the error
-        process.stderr.write(
-          `Error in logging handler: ${
-            error instanceof Error ? error.message : String(error)
-          }\n`
-        );
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        };
+    (level: LogLevel, message: string, data: Record<string, any>) => 
+      wrapper.logFromRenderer(level, message, data),
+    {
+      context: 'System Handler',
+      operation: 'Log from Renderer',
+      requiredParams: ['level', 'message'],
+      validateParams: (args) => {
+        const [level, message] = args;
+        return typeof level === 'string' && typeof message === 'string';
       }
     }
   );
-  registeredEvents.push('log');
+  registeredEvents.push(logEvent);
 
   // Add database execution handler for manual table creation
-  ipcMain.handle('db:exec', async (_, sql: string) => {
-    try {
-      if (!services.db) {
-        throw new Error('Database service not available');
+  const dbExecEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'db:exec',
+    (sql: string) => wrapper.executeSQL(sql),
+    {
+      context: 'System Handler',
+      operation: 'Execute SQL',
+      requiredParams: ['sql'],
+      validateParams: (args) => {
+        const [sql] = args;
+        return typeof sql === 'string' && sql.trim().length > 0;
       }
-      
-      // Only allow specific table creation SQL for security
-      if (!sql.toLowerCase().includes('create table if not exists linkedin_credentials')) {
-        throw new Error('Only LinkedIn credentials table creation is allowed');
-      }
-      
-      logger.info('Executing SQL:', { sql });
-      await services.db.dbExec(sql);
-      logger.info('SQL executed successfully');
-      return { success: true };
-    } catch (error: any) {
-      logger.error('Error executing SQL:', { error: error.message || String(error) });
-      throw error;
     }
-  });
-  registeredEvents.push('db:exec');
+  );
+  registeredEvents.push(dbExecEvent);
 
   // External URL handler for opening links in the default browser
-  ipcMain.handle('open-external-url', async (_event, url: string) => {
-    try {
-      // Validate URL to prevent security issues
-      if (typeof url !== 'string' || !url.trim()) {
-        throw new Error('Invalid URL provided');
+  const openExternalURLEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'open-external-url',
+    (url: string) => wrapper.openExternalURL(url),
+    {
+      context: 'System Handler',
+      operation: 'Open External URL',
+      requiredParams: ['url'],
+      validateParams: (args) => {
+        const [url] = args;
+        return typeof url === 'string' && url.trim().length > 0;
       }
-
-      // Only allow http/https URLs for security
-      if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        throw new Error('Only HTTP and HTTPS URLs are allowed');
-      }
-
-      logger.info('Opening external URL:', { url });
-      await shell.openExternal(url);
-      return { success: true } as SystemResponse;
-    } catch (error: any) {
-      logger.error('Error opening external URL:', { 
-        error: error.message || String(error),
-        url 
-      });
-      throw error;
     }
-  });
-  registeredEvents.push('open-external-url');
+  );
+  registeredEvents.push(openExternalURLEvent);
 
-  logger.info('System handlers registered successfully');
+  logger.info('System handlers registered successfully using HandlerFactory:', {
+    events: registeredEvents
+  });
   return registeredEvents;
 }

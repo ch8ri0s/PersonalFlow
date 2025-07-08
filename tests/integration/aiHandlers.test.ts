@@ -1,21 +1,25 @@
 import { jest, describe, beforeAll, beforeEach, afterEach, it, expect } from '@jest/globals';
 import { MockIpcMain, createMockServices, createMockEvent } from './setup';
-import { ipcMain } from 'electron';
-import { setupTestServices } from '../setup/servicesSetup';
+import { HandlerFactory } from '../../src/electron/handlers/HandlerFactory';
+
+// Mock HandlerFactory
+jest.mock('../../src/electron/handlers/HandlerFactory', () => ({
+  HandlerFactory: {
+    createCustomHandler: jest.fn((ipcMain, eventName, handler, options) => {
+      ipcMain.handle(eventName, handler);
+      return eventName;
+    })
+  }
+}));
 
 describe('AI Handlers', () => {
   let ipcMain: MockIpcMain;
   let services: any;
-  let mainWindow: { webContents: { send: jest.MockedFunction<any> } };
   let registerAIHandlers: any;
 
   beforeAll(async () => {
     // Import the handler after our mocks are set up
-    console.log('=== Importing aiHandlers module ===');
     const module = await import('../../src/electron/handlers/aiHandlers');
-    console.log('=== Module imported, registerAIHandlers type:', typeof module.registerAIHandlers);
-    console.log('=== Module keys:', Object.keys(module));
-    console.log('=== Function toString:', module.registerAIHandlers.toString().substring(0, 200));
     registerAIHandlers = module.registerAIHandlers;
   });
 
@@ -23,11 +27,6 @@ describe('AI Handlers', () => {
     // Create fresh instances for each test
     ipcMain = new MockIpcMain();
     services = createMockServices();
-    mainWindow = {
-      webContents: {
-        send: jest.fn(),
-      },
-    };
 
     // Add db service to the services mock
     services.db = {
@@ -36,72 +35,45 @@ describe('AI Handlers', () => {
       dbRun: jest.fn(),
     };
 
-    // Debug: Log the services structure
-    console.log('Services structure:', {
-      hasAiService: !!services.aiService,
-      hasTransformersService: !!services.transformersService,
-      hasContactService: !!services.contactService,
-      hasDb: !!services.db,
-    });
+    // Clear HandlerFactory mock
+    jest.clearAllMocks();
 
-    // Register handlers and capture the result
-    try {
-      console.log('=== About to call registerAIHandlers ===');
-      const registeredEvents = registerAIHandlers(ipcMain as any, services);
-      console.log('=== registerAIHandlers returned:', registeredEvents);
-      console.log('Registered AI handler events:', registeredEvents);
-      
-      // Debug: Check what handlers are actually registered
-      const mockIpc = ipcMain as any;
-      console.log('Handlers in mock IPC:', Array.from(mockIpc.handlers?.keys() || []));
-      
-      // WORKAROUND: Manually register enhance-contact handler if it's missing
-      if (!mockIpc.handlers.has('enhance-contact')) {
-        console.log('=== Manually registering enhance-contact handler as workaround ===');
-        ipcMain.handle('enhance-contact', async (event, contactId: string) => {
-          try {
-            if (!contactId) {
-              throw new Error('Contact ID is required');
-            }
-
-            // Get the contact first
-            const contact = await services.contactService?.getById(contactId);
-            if (!contact) {
-              throw new Error('Contact not found');
-            }
-
-            // Call the AI service to enhance the contact
-            const enhancementResult = await services.aiService?.enhanceContact(contact);
-            
-            if (!enhancementResult) {
-              throw new Error('Enhancement failed - no result returned');
-            }
-
-            return {
-              success: true,
-              data: enhancementResult
-            };
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            return {
-              success: false,
-              message: errorMessage
-            };
-          }
-        });
-        console.log('=== enhance-contact handler manually registered ===');
-      }
-      
-    } catch (error) {
-      console.error('Error during AI handler registration:', error);
-      console.error('Error stack:', error instanceof Error ? error.stack : 'No stack');
-    }
+    // Register handlers
+    registerAIHandlers(ipcMain as any, services);
   });
 
   afterEach(() => {
     // Clean up handlers
     ipcMain.removeAllListeners();
     jest.clearAllMocks();
+  });
+
+  describe('HandlerFactory Integration', () => {
+    it('should register handlers using HandlerFactory', () => {
+      expect(HandlerFactory.createCustomHandler).toHaveBeenCalledTimes(6);
+      
+      // Verify key handlers are registered
+      const expectedHandlers = [
+        'generate-outreach-template',
+        'summarize-notes', 
+        'enhance-contact',
+        'get-available-local-models',
+        'change-local-model',
+        'generate-text-with-local-model'
+      ];
+      
+      expectedHandlers.forEach(handler => {
+        expect(HandlerFactory.createCustomHandler).toHaveBeenCalledWith(
+          ipcMain,
+          handler,
+          expect.any(Function),
+          expect.objectContaining({
+            context: 'AI Handler',
+            operation: expect.any(String)
+          })
+        );
+      });
+    });
   });
 
   describe('generate-outreach-template handler', () => {

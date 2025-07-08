@@ -1,11 +1,12 @@
 /**
  * Sync and payment IPC handlers
- * Handles all IPC requests related to cloud synchronization and subscription management
+ * Handles all IPC requests related to cloud synchronization and subscription management using HandlerFactory pattern
  */
 import { IpcMain } from 'electron';
 import { logger, logError } from '../../utils/logger';
 import { SyncService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
+import { HandlerFactory } from './HandlerFactory';
 
 interface SyncResponse<T = any> {
   success: boolean;
@@ -33,7 +34,74 @@ interface ExtendedSyncService extends SyncService {
 }
 
 /**
- * Register all sync and payment related IPC handlers
+ * Sync service wrapper for HandlerFactory
+ */
+class SyncServiceWrapper {
+  constructor(
+    private syncService?: ExtendedSyncService,
+    private paymentService?: any
+  ) {}
+
+  async startSync(): Promise<SyncResponse> {
+    if (!this.syncService) {
+      throw new Error('Sync service not available');
+    }
+    
+    await this.syncService.startSync();
+    return { success: true } as SyncResponse;
+  }
+
+  async getSyncStatus(): Promise<SyncResponse<SyncStatus>> {
+    if (!this.syncService) {
+      throw new Error('Sync service not available');
+    }
+    
+    const status = await this.syncService.getSyncStatus();
+    return { success: true, data: status } as SyncResponse<SyncStatus>;
+  }
+
+  async getSubscriptionStatus(): Promise<SyncResponse<SubscriptionStatus>> {
+    if (!this.paymentService) {
+      throw new Error('Payment service not available');
+    }
+    
+    const status = await this.paymentService.getSubscriptionStatus();
+    return {
+      success: true,
+      data: status,
+    } as SyncResponse<SubscriptionStatus>;
+  }
+
+  async openSubscriptionPortal(): Promise<SyncResponse<{ url: string }>> {
+    if (!this.paymentService) {
+      throw new Error('Payment service not available');
+    }
+    
+    const url = await this.paymentService.openCustomerPortal();
+    return { success: true, data: { url } } as SyncResponse<{ url: string }>;
+  }
+
+  async createCheckoutSession(): Promise<SyncResponse<{ url: string }>> {
+    if (!this.paymentService) {
+      throw new Error('Payment service not available');
+    }
+    
+    const url = await this.paymentService.createCheckoutSession();
+    return { success: true, data: { url } } as SyncResponse<{ url: string }>;
+  }
+
+  async getSubscriptionPlans(): Promise<SyncResponse<any[]>> {
+    if (!this.paymentService) {
+      throw new Error('Payment service not available');
+    }
+    
+    const plans = await this.paymentService.getPlans();
+    return { success: true, data: plans } as SyncResponse<any[]>;
+  }
+}
+
+/**
+ * Register all sync and payment related IPC handlers using HandlerFactory pattern
  * @param ipcMain - The Electron IPC main instance
  * @param services - The services container
  * @returns Array of registered event names
@@ -45,37 +113,35 @@ export function registerSyncHandlers(
   const registeredEvents: string[] = [];
   const { syncService, paymentService } = services;
 
+  const wrapper = new SyncServiceWrapper(
+    syncService as ExtendedSyncService,
+    paymentService
+  );
+
   // Sync handlers
   if (syncService) {
-    const sync = syncService as ExtendedSyncService;
 
-    ipcMain.handle('start-sync', async (_event) => {
-      try {
-        await sync.startSync();
-        return { success: true } as SyncResponse;
-      } catch (error) {
-        logError('Error starting sync:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SyncResponse;
+    const startSyncEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'start-sync',
+      () => wrapper.startSync(),
+      {
+        context: 'Sync Handler',
+        operation: 'Start Sync'
       }
-    });
-    registeredEvents.push('start-sync');
+    );
+    registeredEvents.push(startSyncEvent);
 
-    ipcMain.handle('get-sync-status', async (_event) => {
-      try {
-        const status = await sync.getSyncStatus();
-        return { success: true, data: status } as SyncResponse<SyncStatus>;
-      } catch (error) {
-        logError('Error getting sync status:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SyncResponse;
+    const getSyncStatusEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'get-sync-status',
+      () => wrapper.getSyncStatus(),
+      {
+        context: 'Sync Handler',
+        operation: 'Get Sync Status'
       }
-    });
-    registeredEvents.push('get-sync-status');
+    );
+    registeredEvents.push(getSyncStatusEvent);
 
     logger.info('Sync handlers registered successfully');
   } else {
@@ -86,75 +152,59 @@ export function registerSyncHandlers(
 
   // Payment and subscription handlers
   if (paymentService) {
-    ipcMain.handle('get-subscription-status', async (_event) => {
-      try {
-        const status = await paymentService.getSubscriptionStatus();
-        return {
-          success: true,
-          data: status,
-        } as SyncResponse<SubscriptionStatus>;
-      } catch (error) {
-        logError('Error getting subscription status:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SyncResponse;
+    const getSubscriptionStatusEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'get-subscription-status',
+      () => wrapper.getSubscriptionStatus(),
+      {
+        context: 'Sync Handler',
+        operation: 'Get Subscription Status'
       }
-    });
-    registeredEvents.push('get-subscription-status');
+    );
+    registeredEvents.push(getSubscriptionStatusEvent);
 
-    ipcMain.handle('open-subscription-portal', async (_event) => {
-      try {
-        const url = await paymentService.openCustomerPortal();
-        return { success: true, data: { url } } as SyncResponse<{
-          url: string;
-        }>;
-      } catch (error) {
-        logError('Error opening subscription portal:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SyncResponse;
+    const openSubscriptionPortalEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'open-subscription-portal',
+      () => wrapper.openSubscriptionPortal(),
+      {
+        context: 'Sync Handler',
+        operation: 'Open Subscription Portal'
       }
-    });
-    registeredEvents.push('open-subscription-portal');
+    );
+    registeredEvents.push(openSubscriptionPortalEvent);
 
-    ipcMain.handle('create-checkout-session', async (_event) => {
-      try {
-        const url = await paymentService.createCheckoutSession();
-        return { success: true, data: { url } } as SyncResponse<{
-          url: string;
-        }>;
-      } catch (error) {
-        logError('Error creating checkout session:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SyncResponse;
+    const createCheckoutSessionEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'create-checkout-session',
+      () => wrapper.createCheckoutSession(),
+      {
+        context: 'Sync Handler',
+        operation: 'Create Checkout Session'
       }
-    });
-    registeredEvents.push('create-checkout-session');
+    );
+    registeredEvents.push(createCheckoutSessionEvent);
 
-    ipcMain.handle('get-subscription-plans', async (_event) => {
-      try {
-        const plans = await paymentService.getPlans();
-        return { success: true, data: plans } as SyncResponse<any[]>;
-      } catch (error) {
-        logError('Error getting subscription plans:', error);
-        return {
-          success: false,
-          message: error instanceof Error ? error.message : String(error),
-        } as SyncResponse;
+    const getSubscriptionPlansEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'get-subscription-plans',
+      () => wrapper.getSubscriptionPlans(),
+      {
+        context: 'Sync Handler',
+        operation: 'Get Subscription Plans'
       }
-    });
-    registeredEvents.push('get-subscription-plans');
+    );
+    registeredEvents.push(getSubscriptionPlansEvent);
 
-    logger.info('Payment handlers registered successfully');
+    logger.info('Payment handlers registered successfully using HandlerFactory');
   } else {
     logger.warn(
       'Payment service not available, skipping payment handlers registration'
     );
   }
 
+  logger.info('Sync handlers registered successfully using HandlerFactory:', {
+    events: registeredEvents
+  });
   return registeredEvents;
 }

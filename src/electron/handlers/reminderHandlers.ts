@@ -2,10 +2,9 @@
  * Reminder management IPC handlers - Factory Pattern Implementation
  * Handles all IPC requests related to reminders using the standardized HandlerFactory
  */
-import { IpcMain, IpcMainInvokeEvent } from 'electron';
+import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
-import { ServiceResult } from '../../types/services';
 import { HandlerFactory, EntityConfig } from './HandlerFactory';
 import { ReminderService, Reminder } from '../../services/ReminderService';
 
@@ -20,30 +19,13 @@ export const REMINDER_EVENTS = {
   GET_ALL: 'reminder:getAll'
 };
 
-interface ReminderResponse<T> {
-  success: boolean;
-  message?: string;
-  data: T;
-}
-
-interface ExtendedReminderService {
-  create(data: Partial<Reminder>): Promise<ServiceResult<Reminder>>;
-  update(id: string, data: Partial<Reminder>): Promise<ServiceResult<Reminder>>;
-  delete(id: string): Promise<ServiceResult<boolean>>;
-  getById(id: string): Promise<Reminder | null>;
-  getAll(filters?: any): Promise<Reminder[]>;
-  getUpcoming(limit?: number): Promise<Reminder[]>;
-  getByContactId(contactId: string): Promise<Reminder[]>;
-  save(reminderData: Partial<Reminder>): Promise<ServiceResult<Reminder>>;
-}
-
 /**
  * Reminder validation functions
  */
 const validateReminderCreate = (data: any): boolean => {
   if (!data || typeof data !== 'object') return false;
   
-  // Require at least contact_id, title, and due_date
+  // Require at least contact_id and remind_at
   if (!data.contact_id || typeof data.contact_id !== 'string') return false;
   if (!data.remind_at || typeof data.remind_at !== 'number') return false;
   
@@ -81,117 +63,71 @@ export function registerReminderHandlers(
   // Create reminder service instance
   const reminderService = new ReminderService(services.db);
 
-  // Register getUpcoming handler
-  ipcMain.handle(REMINDER_EVENTS.GET_UPCOMING, async (event: IpcMainInvokeEvent, limit?: number) => {
-    try {
-      logger.debug('Getting upcoming reminders', { limit });
-      const reminders = await reminderService.getUpcoming(limit);
-      return reminders;
-    } catch (error) {
-      logger.error('Failed to get upcoming reminders', { error });
-      throw error;
-    }
-  });
-  registeredEvents.push(REMINDER_EVENTS.GET_UPCOMING);
+  // Configuration for reminder entity
+  const reminderConfig: EntityConfig = {
+    entityName: 'Reminder',
+    eventPrefix: 'reminder',
+    requiredCreateFields: ['contact_id', 'remind_at'],
+    validateCreate: validateReminderCreate,
+    validateUpdate: validateReminderUpdate
+  };
 
-  // Register getById handler
-  ipcMain.handle(REMINDER_EVENTS.GET_BY_ID, async (event: IpcMainInvokeEvent, id: string) => {
-    try {
-      logger.debug('Getting reminder by ID', { id });
-      const reminder = await reminderService.getById(id);
-      return reminder;
-    } catch (error) {
-      logger.error('Failed to get reminder by ID', { error, id });
-      throw error;
-    }
-  });
-  registeredEvents.push(REMINDER_EVENTS.GET_BY_ID);
+  // Register standard CRUD handlers using factory
+  const crudEvents = HandlerFactory.createCrudHandlers(
+    ipcMain,
+    reminderService,
+    reminderConfig
+  );
+  registeredEvents.push(...crudEvents);
 
-  // Register getByContactId handler
-  ipcMain.handle(REMINDER_EVENTS.GET_BY_CONTACT_ID, async (event: IpcMainInvokeEvent, contactId: string) => {
-    try {
-      logger.debug('Getting reminders by contact ID', { contactId });
-      const reminders = await reminderService.getByContactId(contactId);
-      return reminders;
-    } catch (error) {
-      logger.error('Failed to get reminders by contact ID', { error, contactId });
-      throw error;
+  // Register custom handlers for reminder-specific operations
+  
+  // Get upcoming reminders handler
+  const getUpcomingEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    REMINDER_EVENTS.GET_UPCOMING,
+    (limit?: number) => reminderService.getUpcoming(limit),
+    {
+      context: 'Reminder Handler',
+      operation: 'Get Upcoming Reminders'
     }
-  });
-  registeredEvents.push(REMINDER_EVENTS.GET_BY_CONTACT_ID);
+  );
+  registeredEvents.push(getUpcomingEvent);
 
-  // Register getAll handler
-  ipcMain.handle(REMINDER_EVENTS.GET_ALL, async (event: IpcMainInvokeEvent, filters?: any) => {
-    try {
-      logger.debug('Getting all reminders', { filters });
-      const reminders = await reminderService.getAll(filters);
-      return reminders;
-    } catch (error) {
-      logger.error('Failed to get all reminders', { error });
-      throw error;
+  // Get reminders by contact ID handler
+  const getByContactIdEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    REMINDER_EVENTS.GET_BY_CONTACT_ID,
+    (contactId: string) => reminderService.getByContactId(contactId),
+    {
+      context: 'Reminder Handler',
+      operation: 'Get Reminders by Contact ID',
+      requiredParams: ['contactId']
     }
-  });
-  registeredEvents.push(REMINDER_EVENTS.GET_ALL);
+  );
+  registeredEvents.push(getByContactIdEvent);
 
-  // Register create handler
-  ipcMain.handle(REMINDER_EVENTS.CREATE, async (event: IpcMainInvokeEvent, data: any) => {
-    try {
-      if (!validateReminderCreate(data)) {
-        throw new Error('Invalid reminder data for creation');
+  // Save handler (create or update)
+  const saveEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    REMINDER_EVENTS.SAVE,
+    (reminderData: Partial<Reminder>) => reminderService.save(reminderData),
+    {
+      context: 'Reminder Handler',
+      operation: 'Save Reminder',
+      requiredParams: ['reminderData'],
+      validateParams: (args) => {
+        const data = args[0];
+        // For save, either validate as create or update
+        if (data && typeof data === 'object' && 'id' in data) {
+          return validateReminderUpdate(data);
+        } else {
+          return validateReminderCreate(data);
+        }
       }
-      
-      logger.debug('Creating reminder', { data });
-      const result = await reminderService.create(data);
-      return result;
-    } catch (error) {
-      logger.error('Failed to create reminder', { error, data });
-      throw error;
     }
-  });
-  registeredEvents.push(REMINDER_EVENTS.CREATE);
-
-  // Register update handler
-  ipcMain.handle(REMINDER_EVENTS.UPDATE, async (event: IpcMainInvokeEvent, id: string, data: any) => {
-    try {
-      if (!validateReminderUpdate(data)) {
-        throw new Error('Invalid reminder data for update');
-      }
-      
-      logger.debug('Updating reminder', { id, data });
-      const result = await reminderService.update(id, data);
-      return result;
-    } catch (error) {
-      logger.error('Failed to update reminder', { error, id, data });
-      throw error;
-    }
-  });
-  registeredEvents.push(REMINDER_EVENTS.UPDATE);
-
-  // Register save handler (create or update)
-  ipcMain.handle(REMINDER_EVENTS.SAVE, async (event: IpcMainInvokeEvent, reminderData: any) => {
-    try {
-      logger.debug('Saving reminder', { reminderData });
-      const result = await reminderService.save(reminderData);
-      return result;
-    } catch (error) {
-      logger.error('Failed to save reminder', { error, reminderData });
-      throw error;
-    }
-  });
-  registeredEvents.push(REMINDER_EVENTS.SAVE);
-
-  // Register delete handler
-  ipcMain.handle(REMINDER_EVENTS.DELETE, async (event: IpcMainInvokeEvent, id: string) => {
-    try {
-      logger.debug('Deleting reminder', { id });
-      const result = await reminderService.delete(id);
-      return result;
-    } catch (error) {
-      logger.error('Failed to delete reminder', { error, id });
-      throw error;
-    }
-  });
-  registeredEvents.push(REMINDER_EVENTS.DELETE);
+  );
+  registeredEvents.push(saveEvent);
 
   logger.info('Reminder handlers registered successfully', { 
     events: registeredEvents 

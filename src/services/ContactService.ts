@@ -17,6 +17,7 @@ import { Contact, ContactMethod } from '../types/database';
 import type { ServiceResult, ContactFilter, ContactService as ContactServiceInterface } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
+import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
 import { v4 as uuidv4 } from 'uuid';
 
 // Use Partial<Contact> instead of redefining ContactData
@@ -36,7 +37,7 @@ interface ContactMethodData {
 /**
  * ContactService – focused solely on contacts CRUD logic
  */
-export default class ContactService implements ContactServiceInterface {
+export default class ContactService extends DatabaseTransactionMixin implements ContactServiceInterface {
   #db: DatabaseServiceType;
   private initialized = false;
 
@@ -63,6 +64,7 @@ export default class ContactService implements ContactServiceInterface {
   ];
 
   constructor(db: DatabaseServiceType) {
+    super(db);
     if (!db) {
       throw new Error('Database service is required');
     }
@@ -1673,11 +1675,8 @@ export default class ContactService implements ContactServiceInterface {
     };
 
     try {
-      // Use unified contact_methods table
-      const contactMethods = await this.#db.dbAll(
-        'SELECT * FROM contact_methods WHERE contact_id = ? ORDER BY method_type, is_primary DESC, created_at ASC',
-        [row.id]
-      );
+      // Use enhanced fetchContactMethods with proper error handling
+      const contactMethods = await this.fetchContactMethods(row.id);
 
       // Process emails from contact_methods
       const emailMethods = contactMethods.filter(m => m.method_type === 'email');
@@ -1748,7 +1747,13 @@ export default class ContactService implements ContactServiceInterface {
         }
       });
     } catch (error: any) {
-      logger.error('Error loading contact methods:', { contactId: row.id, error });
+      logger.error('Error loading contact methods:', { 
+        contactId: row.id, 
+        error: error.message,
+        errorCode: error.code,
+        errorStack: error.stack,
+        sqliteError: error
+      });
       // Continue with empty arrays if contact methods fail to load
     }
 
@@ -2154,5 +2159,88 @@ export default class ContactService implements ContactServiceInterface {
     }
     
     return result;
+  }
+
+  /**
+   * Fetch contact methods with proper error handling using transaction mixin pattern
+   */
+  protected async fetchContactMethods(contactId: string): Promise<any[]> {
+    try {
+      await this.ensureInitialized();
+      
+      // Verify database connection health
+      try {
+        // Simple connectivity test
+        await this.#db.dbGet('SELECT 1 as test');
+        logger.debug('Database connectivity verified for contact methods query');
+      } catch (connectError: any) {
+        logger.warn('Database connectivity issue detected, reinitializing:', {
+          error: connectError.message,
+          code: connectError.code
+        });
+        await this.#db.initialize();
+      }
+
+      // Use a simple query with detailed error context
+      const query = 'SELECT * FROM contact_methods WHERE contact_id = ? ORDER BY method_type, is_primary DESC, created_at ASC';
+      const params = [contactId];
+      
+      logger.debug('Executing contact methods query:', { 
+        contactId, 
+        queryLength: query.length,
+        paramsLength: params.length 
+      });
+      
+      // Try the query with alternative approaches for robustness
+      let results: any[];
+      
+      try {
+        // Primary approach: use dbAll
+        results = await this.#db.dbAll(query, params);
+        logger.debug('Primary query method successful:', { 
+          contactId, 
+          resultCount: results.length 
+        });
+      } catch (primaryError: any) {
+        logger.warn('Primary query method failed, trying alternative:', {
+          contactId,
+          error: primaryError.message,
+          code: primaryError.code
+        });
+        
+        try {
+          // Alternative approach: use prepared statement
+          const stmt = this.#db.prepare(query);
+          results = stmt.all(contactId);
+          logger.debug('Alternative query method successful:', { 
+            contactId, 
+            resultCount: results.length 
+          });
+        } catch (alternativeError: any) {
+          logger.error('Both query methods failed:', {
+            contactId,
+            primaryError: primaryError.message,
+            alternativeError: alternativeError.message
+          });
+          
+          // Last resort: return empty array
+          return [];
+        }
+      }
+      
+      return results;
+      
+    } catch (error: any) {
+      logger.error('Failed to fetch contact methods:', {
+        contactId,
+        error: error.message,
+        code: error.code,
+        errno: error.errno,
+        stack: error.stack?.split('\n')[0] // Only first line of stack
+      });
+      
+      // Return empty array on error to prevent cascade failures
+      return [];
+    }
   }
 }

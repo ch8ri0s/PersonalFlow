@@ -3,6 +3,23 @@
  */
 import type { Database as SqliteDatabase } from 'better-sqlite3';
 import { User, Contact, Organization, Settings, EnhancementResult, Relationship } from './database';
+import { 
+  Entity, 
+  Observation, 
+  EntityRelation, 
+  CreateEntityRequest, 
+  CreateObservationRequest, 
+  CreateEntityRelationRequest,
+  EntityQuery,
+  ObservationQuery,
+  RelationQuery,
+  EntityNetwork,
+  RelationshipPath,
+  ContactEntity,
+  CompanyEntity,
+  EntityStats,
+  ObservationSummary
+} from './knowledgeGraph';
 
 // Generic service result type
 export interface ServiceResult<T> {
@@ -104,6 +121,18 @@ export interface DatabaseService extends BaseService {
   createMigration(name: string): string;
   getPendingMigrations(): Promise<string[]>;
   getExecutedMigrations(): Promise<string[]>;
+  // Database statistics and monitoring
+  getDatabaseStats(): Promise<{
+    page_count: number;
+    page_size: number;
+    freelist_count: number;
+    schema_version: number;
+    user_version: number;
+    application_id: number;
+    auto_vacuum: number;
+    incremental_vacuum: number;
+    wal_autocheckpoint: number;
+  }>;
   // Raw database access for special cases
   getRawDatabase(): SqliteDatabase;
   // Encryption key management methods
@@ -384,38 +413,38 @@ export interface Services {
 // Knowledge Graph Service types
 export interface KnowledgeGraphService extends BaseService {
   // Core CRUD operations
-  createEntity(entity: any): Promise<ServiceResult<any>>;
-  getEntity(id: string): Promise<ServiceResult<any>>;
-  updateEntity(id: string, updates: any): Promise<ServiceResult<any>>;
+  createEntity(entity: CreateEntityRequest): Promise<ServiceResult<Entity>>;
+  getEntity(id: string): Promise<ServiceResult<Entity>>;
+  updateEntity(id: string, updates: Partial<Entity>): Promise<ServiceResult<Entity>>;
   deleteEntity(id: string): Promise<ServiceResult<boolean>>;
-  searchEntities(query: any): Promise<ServiceResult<any[]>>;
+  searchEntities(query: EntityQuery): Promise<ServiceResult<Entity[]>>;
 
   // Observation operations  
-  addObservation(observation: any): Promise<ServiceResult<any>>;
-  getObservations(query: any): Promise<ServiceResult<any[]>>;
-  updateObservation(id: string, updates: any): Promise<ServiceResult<any>>;
+  addObservation(observation: CreateObservationRequest): Promise<ServiceResult<Observation>>;
+  getObservations(query: ObservationQuery): Promise<ServiceResult<Observation[]>>;
+  updateObservation(id: string, updates: Partial<Observation>): Promise<ServiceResult<Observation>>;
   deleteObservation(id: string): Promise<ServiceResult<boolean>>;
 
   // Relationship operations
-  createRelation(relation: any): Promise<ServiceResult<any>>;
-  getRelations(query: any): Promise<ServiceResult<any[]>>;
-  updateRelation(id: string, updates: any): Promise<ServiceResult<any>>;
+  createRelation(relation: CreateEntityRelationRequest): Promise<ServiceResult<EntityRelation>>;
+  getRelations(query: RelationQuery): Promise<ServiceResult<EntityRelation[]>>;
+  updateRelation(id: string, updates: Partial<EntityRelation>): Promise<ServiceResult<EntityRelation>>;
   deleteRelation(id: string): Promise<ServiceResult<boolean>>;
 
   // Network analysis
-  getEntityNetwork(entityId: string, degrees?: number): Promise<ServiceResult<any>>;
-  findRelationshipPath(fromId: string, toId: string, maxDegrees?: number): Promise<ServiceResult<any[]>>;
+  getEntityNetwork(entityId: string, degrees?: number): Promise<ServiceResult<EntityNetwork>>;
+  findRelationshipPath(fromId: string, toId: string, maxDegrees?: number): Promise<ServiceResult<RelationshipPath[]>>;
   
   // Integration with existing data
-  linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<any>>;
-  linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<any>>;
+  linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<ContactEntity>>;
+  linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<CompanyEntity>>;
   
   // Analytics and insights
-  getEntityStats(): Promise<ServiceResult<any>>;
-  getObservationSummary(entityId: string): Promise<ServiceResult<any>>;
+  getEntityStats(): Promise<ServiceResult<EntityStats>>;
+  getObservationSummary(entityId: string): Promise<ServiceResult<ObservationSummary>>;
 
   // Convenience methods
-  createPersonFromContact(contact: any): Promise<ServiceResult<any>>;
-  getEntityByContactId(contactId: string): Promise<ServiceResult<any>>;
-  getEntityByCompanyId(companyId: string): Promise<ServiceResult<any>>;
+  createPersonFromContact(contact: Contact): Promise<ServiceResult<Entity>>;
+  getEntityByContactId(contactId: string): Promise<ServiceResult<Entity>>;
+  getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity>>;
 }

@@ -554,31 +554,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
     return (
       <TableContainer>
-        <TableSearchBar
-          searchValue={searchValue}
-          onSearchChange={setSearchValue}
-          placeholder="Search contacts..."
-          resultCount={filteredContacts.length}
-          resultLabel="contacts"
-          filters={
-            <div className="flex items-center gap-2">
-              {selectedTags.map((tag, index) => (
-                <FilterTag 
-                  key={index} 
-                  label={tag} 
-                  onRemove={() => setSelectedTags(prev => prev.filter(t => t !== tag))} 
-                />
-              ))}
-              {selectedCompanies.map((company, index) => (
-                <FilterTag 
-                  key={index} 
-                  label={company === '__NO_COMPANY__' ? 'No company' : company}
-                  onRemove={() => setSelectedCompanies(prev => prev.filter(c => c !== company))}
-                />
-              ))}
-            </div>
-          }
-        />
+
         
         <Table>
           <TableHeader

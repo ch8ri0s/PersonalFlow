@@ -1,13 +1,49 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './RelationshipGraph.css';
 
-// Node and edge types
+// Node and edge types with proper typing
+export interface GraphNodeData {
+  entity?: {
+    id: string;
+    type: string;
+    name: string;
+    properties?: Record<string, string | number | boolean>;
+  };
+  contact?: {
+    id: string;
+    first_name?: string;
+    last_name?: string;
+    email?: string;
+    phone?: string;
+  };
+  company?: {
+    id: string;
+    name: string;
+    domain?: string;
+    industry?: string;
+    sector?: string;
+  };
+  metadata?: Record<string, string | number | boolean>;
+}
+
+export interface GraphEdgeData {
+  relation?: {
+    type: string;
+    subtype?: string;
+    strength: number;
+    confidence_score: number;
+    start_date?: string;
+    end_date?: string;
+  };
+  metadata?: Record<string, string | number | boolean>;
+}
+
 export interface GraphNode {
   id: string;
   label: string;
-  type: 'contact' | 'company' | string;
+  type: 'contact' | 'company' | 'entity' | string;
   subType?: string;
-  data?: any;
+  data?: GraphNodeData;
   size?: number;
 }
 
@@ -17,7 +53,7 @@ export interface GraphEdge {
   target: string;
   label?: string;
   type: string;
-  data?: any;
+  data?: GraphEdgeData;
   strength?: number;
 }
 

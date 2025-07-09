@@ -38,6 +38,7 @@ import KnowledgeGraphService from '../services/KnowledgeGraphService';
 import AIService from '../services/AIService';
 import SyncService from '../services/SyncService';
 import { EnhancedLinkedInScraperService } from '../services/EnhancedLinkedInScraperService';
+import { PublicLinkedInScraperService } from '../services/PublicLinkedInScraperService';
 import PaymentService from '../services/PaymentService';
 import ReportingService from '../services/ReportingService';
 import TransformersService from '../services/TransformersService';
@@ -61,6 +62,7 @@ const services: Services = {
   syncService: null,
   linkedInService: null,
   linkedInScraperService: null,
+  publicLinkedInScraperService: null,
   linkedInCredentialsService: null,
   paymentService: null,
   reportingService: null,
@@ -199,6 +201,10 @@ export async function initializeServices(): Promise<boolean> {
               services.linkedInScraperService = new EnhancedLinkedInScraperService(services.settingsService as any, services.db);
               await services.linkedInScraperService.initialize();
           }
+      }},
+      { name: 'Public LinkedIn Scraper', percent: 78, init: async () => {
+          services.publicLinkedInScraperService = new PublicLinkedInScraperService();
+          await services.publicLinkedInScraperService.initialize();
       }},
       { name: 'LinkedIn Service', percent: 70, init: async () => {
           // @ts-expect-error - Temporary interface mismatch suppression  

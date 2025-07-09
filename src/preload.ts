@@ -2,6 +2,23 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { Contact } from './types/database';
 import type { ServiceResult } from './types/services';
 import type { EnhancementResult, Relationship } from './types/database';
+import { 
+  Entity, 
+  EntityRelation, 
+  Observation, 
+  CreateEntityRequest, 
+  CreateEntityRelationRequest, 
+  CreateObservationRequest,
+  EntityQuery,
+  RelationQuery,
+  ObservationQuery,
+  EntityNetwork,
+  RelationshipPath,
+  ContactEntity,
+  CompanyEntity,
+  EntityStats,
+  ObservationSummary
+} from './types/knowledgeGraph';
 
 // --- Patch console methods to forward logs to main process ---
 const _console = { ...console };
@@ -131,6 +148,13 @@ interface ElectronAPI {
   // LinkedIn Integration
   invoke: (channel: string, ...args: any[]) => Promise<any>;
 
+  // Public LinkedIn Integration (no auth required)
+  publicLinkedIn: {
+    searchLinkedInProfile: (query: string) => Promise<any>;
+    searchWikipedia: (query: string) => Promise<any>;
+    enhanceContact: (contactData: any) => Promise<any>;
+  };
+
   // Sync
   startSync: () => Promise<void>;
   stopSync: () => Promise<void>;
@@ -143,40 +167,40 @@ interface ElectronAPI {
 
   // Knowledge Graph methods
   // Entity operations
-  createEntity: (entity: any) => Promise<ServiceResult<any>>;
-  getEntity: (id: string) => Promise<ServiceResult<any>>;
-  updateEntity: (id: string, updates: any) => Promise<ServiceResult<any>>;
+  createEntity: (entity: CreateEntityRequest) => Promise<ServiceResult<Entity>>;
+  getEntity: (id: string) => Promise<ServiceResult<Entity>>;
+  updateEntity: (id: string, updates: Partial<Entity>) => Promise<ServiceResult<Entity>>;
   deleteEntity: (id: string) => Promise<ServiceResult<boolean>>;
-  searchEntities: (query: any) => Promise<ServiceResult<any[]>>;
+  searchEntities: (query: EntityQuery) => Promise<ServiceResult<Entity[]>>;
 
   // Observation operations
-  addObservation: (observation: any) => Promise<ServiceResult<any>>;
-  getObservations: (query: any) => Promise<ServiceResult<any[]>>;
-  updateObservation: (id: string, updates: any) => Promise<ServiceResult<any>>;
+  addObservation: (observation: CreateObservationRequest) => Promise<ServiceResult<Observation>>;
+  getObservations: (query: ObservationQuery) => Promise<ServiceResult<Observation[]>>;
+  updateObservation: (id: string, updates: Partial<Observation>) => Promise<ServiceResult<Observation>>;
   deleteObservation: (id: string) => Promise<ServiceResult<boolean>>;
 
   // Relationship operations
-  createRelation: (relation: any) => Promise<ServiceResult<any>>;
-  getRelations: (query: any) => Promise<ServiceResult<any[]>>;
-  updateRelation: (id: string, updates: any) => Promise<ServiceResult<any>>;
+  createRelation: (relation: CreateEntityRelationRequest) => Promise<ServiceResult<EntityRelation>>;
+  getRelations: (query: RelationQuery) => Promise<ServiceResult<EntityRelation[]>>;
+  updateRelation: (id: string, updates: Partial<EntityRelation>) => Promise<ServiceResult<EntityRelation>>;
   deleteRelation: (id: string) => Promise<ServiceResult<boolean>>;
 
   // Network analysis
-  getEntityNetwork: (entityId: string, degrees?: number) => Promise<ServiceResult<any>>;
-  findRelationshipPath: (fromId: string, toId: string, maxDegrees?: number) => Promise<ServiceResult<any[]>>;
+  getEntityNetwork: (entityId: string, degrees?: number) => Promise<ServiceResult<EntityNetwork>>;
+  findRelationshipPath: (fromId: string, toId: string, maxDegrees?: number) => Promise<ServiceResult<RelationshipPath[]>>;
 
   // Integration
-  linkContactToEntity: (contactId: string, entityId: string, isPrimary?: boolean) => Promise<ServiceResult<any>>;
-  linkCompanyToEntity: (companyId: string, entityId: string, isPrimary?: boolean) => Promise<ServiceResult<any>>;
-  getEntityByContactId: (contactId: string) => Promise<ServiceResult<any>>;
-  getEntityByCompanyId: (companyId: string) => Promise<ServiceResult<any>>;
+  linkContactToEntity: (contactId: string, entityId: string, isPrimary?: boolean) => Promise<ServiceResult<ContactEntity>>;
+  linkCompanyToEntity: (companyId: string, entityId: string, isPrimary?: boolean) => Promise<ServiceResult<CompanyEntity>>;
+  getEntityByContactId: (contactId: string) => Promise<ServiceResult<Entity>>;
+  getEntityByCompanyId: (companyId: string) => Promise<ServiceResult<Entity>>;
 
   // Knowledge Graph Analytics
-  getEntityStats: () => Promise<ServiceResult<any>>;
-  getObservationSummary: (entityId: string) => Promise<ServiceResult<any>>;
+  getEntityStats: () => Promise<ServiceResult<EntityStats>>;
+  getObservationSummary: (entityId: string) => Promise<ServiceResult<ObservationSummary>>;
 
   // Convenience methods
-  createPersonFromContact: (contact: any) => Promise<ServiceResult<any>>;
+  createPersonFromContact: (contact: Contact) => Promise<ServiceResult<Entity>>;
 
   // Product Analytics
   analyticsEnable: (apiKey?: string, host?: string) => Promise<ServiceResult<boolean>>;
@@ -291,6 +315,13 @@ const api: ElectronAPI = {
   // Generic invoke function for direct channel access (used by LinkedIn integration)
   invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
 
+  // Public LinkedIn Integration (no auth required)
+  publicLinkedIn: {
+    searchLinkedInProfile: (query: string) => ipcRenderer.invoke('public-linkedin:search-profile', query),
+    searchWikipedia: (query: string) => ipcRenderer.invoke('public-linkedin:search-wikipedia', query),
+    enhanceContact: (contactData: any) => ipcRenderer.invoke('public-linkedin:enhance-contact', contactData)
+  },
+
   // Keychain functions for secure credential storage
   'keychain:get': (key: string) => ipcRenderer.invoke('keychain:get', key),
   'keychain:set': (key: string, password: string) => ipcRenderer.invoke('keychain:set', key, password),
@@ -298,22 +329,22 @@ const api: ElectronAPI = {
 
   // Knowledge Graph methods
   // Entity operations
-  createEntity: (entity: any) => ipcRenderer.invoke('kg:createEntity', entity),
+  createEntity: (entity: CreateEntityRequest) => ipcRenderer.invoke('kg:createEntity', entity),
   getEntity: (id: string) => ipcRenderer.invoke('kg:getEntity', id),
-  updateEntity: (id: string, updates: any) => ipcRenderer.invoke('kg:updateEntity', id, updates),
+  updateEntity: (id: string, updates: Partial<Entity>) => ipcRenderer.invoke('kg:updateEntity', id, updates),
   deleteEntity: (id: string) => ipcRenderer.invoke('kg:deleteEntity', id),
-  searchEntities: (query: any) => ipcRenderer.invoke('kg:searchEntities', query),
+  searchEntities: (query: EntityQuery) => ipcRenderer.invoke('kg:searchEntities', query),
 
   // Observation operations
-  addObservation: (observation: any) => ipcRenderer.invoke('kg:addObservation', observation),
-  getObservations: (query: any) => ipcRenderer.invoke('kg:getObservations', query),
-  updateObservation: (id: string, updates: any) => ipcRenderer.invoke('kg:updateObservation', id, updates),
+  addObservation: (observation: CreateObservationRequest) => ipcRenderer.invoke('kg:addObservation', observation),
+  getObservations: (query: ObservationQuery) => ipcRenderer.invoke('kg:getObservations', query),
+  updateObservation: (id: string, updates: Partial<Observation>) => ipcRenderer.invoke('kg:updateObservation', id, updates),
   deleteObservation: (id: string) => ipcRenderer.invoke('kg:deleteObservation', id),
 
   // Relationship operations
-  createRelation: (relation: any) => ipcRenderer.invoke('kg:createRelation', relation),
-  getRelations: (query: any) => ipcRenderer.invoke('kg:getRelations', query),
-  updateRelation: (id: string, updates: any) => ipcRenderer.invoke('kg:updateRelation', id, updates),
+  createRelation: (relation: CreateEntityRelationRequest) => ipcRenderer.invoke('kg:createRelation', relation),
+  getRelations: (query: RelationQuery) => ipcRenderer.invoke('kg:getRelations', query),
+  updateRelation: (id: string, updates: Partial<EntityRelation>) => ipcRenderer.invoke('kg:updateRelation', id, updates),
   deleteRelation: (id: string) => ipcRenderer.invoke('kg:deleteRelation', id),
 
   // Network analysis
@@ -331,7 +362,7 @@ const api: ElectronAPI = {
   getObservationSummary: (entityId: string) => ipcRenderer.invoke('kg:getObservationSummary', entityId),
 
   // Convenience methods
-  createPersonFromContact: (contact: any) => ipcRenderer.invoke('kg:createPersonFromContact', contact),
+  createPersonFromContact: (contact: Contact) => ipcRenderer.invoke('kg:createPersonFromContact', contact),
 
   // Product Analytics
   analyticsEnable: (apiKey?: string, host?: string) => ipcRenderer.invoke('analytics:enable', apiKey, host),

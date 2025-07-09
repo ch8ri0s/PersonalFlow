@@ -193,14 +193,14 @@ export const TableHeader: React.FC<TableHeaderProps> = ({
   };
 
   return (
-    <thead className="bg-gray-50 dark:bg-gray-800">
+    <thead className="bg-muted/50 dark:bg-muted">
       <tr>
         {showCheckbox && (
-          <th className="w-10 py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700">
+          <th className="w-10 py-3 px-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider border-b border-border">
             <div className="flex items-center">
               <input 
                 type="checkbox" 
-                className="h-4 w-4 text-brand-600 dark:text-brand-500 rounded border-gray-300 dark:border-gray-700 focus:ring-brand-500 dark:focus:ring-brand-400"
+                className="h-4 w-4 text-brand-600 dark:text-brand-500 rounded border-border focus:ring-brand-500 dark:focus:ring-brand-400"
                 checked={allSelected}
                 onChange={onSelectAll}
               />
@@ -211,8 +211,8 @@ export const TableHeader: React.FC<TableHeaderProps> = ({
           <th 
             key={column.id}
             className={cn(
-              "py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700",
-              column.sortable && onSort && "cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700",
+              "py-3 px-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider border-b border-border",
+              column.sortable && onSort && "cursor-pointer hover:bg-muted/80",
               column.width && `w-${column.width}`
             )}
             onClick={() => column.sortable && onSort && onSort(column.id)}
@@ -238,18 +238,18 @@ export const TableSearchBar: React.FC<TableSearchBarProps> = ({
   resultLabel = "items",
   className,
 }) => (
-  <div className={cn("bg-white dark:bg-gray-900 px-4 py-3 border-b border-gray-200 dark:border-gray-700", className)}>
+  <div className={cn("bg-background px-4 py-3 border-b border-border", className)}>
     <div className="flex items-center justify-between">
       <div className="relative flex-grow max-w-md">
         <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-          <Search className="h-4 w-4 text-gray-400 dark:text-gray-500" />
+          <Search className="h-4 w-4 text-muted-foreground" />
         </div>
         <Input
           type="text"
           placeholder={placeholder}
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
-          className="pl-10 h-9 text-sm border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+          className="pl-10 h-9 text-sm border-border bg-background text-foreground"
         />
       </div>
       {filters && (
@@ -260,7 +260,7 @@ export const TableSearchBar: React.FC<TableSearchBarProps> = ({
     </div>
     {resultCount !== undefined && (
       <div className="mt-2 flex items-center justify-between">
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+        <p className="text-xs text-muted-foreground">
           {resultCount} {resultCount === 1 ? resultLabel.slice(0, -1) : resultLabel}
           {searchValue && " matching filters"}
         </p>
@@ -284,9 +284,9 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   if (totalPages <= 1 && !showItemsPerPageSelector) return null;
 
   return (
-    <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700">
+    <div className="flex items-center justify-between px-4 py-3 bg-background border-t border-border">
       <div className="flex items-center gap-2">
-        <span className="text-sm text-gray-700 dark:text-gray-300">
+        <span className="text-sm text-foreground">
           Showing {startIndex + 1} to {Math.min(endIndex, totalItems)} of {totalItems}
         </span>
         {showItemsPerPageSelector && onItemsPerPageChange && (
@@ -384,7 +384,7 @@ export const TableErrorState: React.FC<TableErrorStateProps> = ({
     </Alert>
     {onRetry && (
       <div className="flex justify-center mt-4">
-        <Button onClick={onRetry} variant="outline" className="border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300">
+        <Button onClick={onRetry} variant="outline" className="border-border hover:bg-muted/50 text-muted-foreground">
           <Loader2 className="mr-2 h-4 w-4" />
           Retry
         </Button>
@@ -401,20 +401,18 @@ export const TableEmptyState: React.FC<TableEmptyStateProps> = ({
   action 
 }) => (
   <div className="flex flex-col items-center justify-center py-12 space-y-4">
-    <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-      <Icon className="h-8 w-8 text-gray-400 dark:text-gray-500" />
-    </div>
+    <Icon className="h-12 w-12 text-muted-foreground" />
     <div className="text-center">
-      <p className="text-gray-500 dark:text-gray-400 text-sm font-medium">{title}</p>
+      <h3 className="text-lg font-medium text-foreground">{title}</h3>
       {description && (
-        <p className="text-gray-400 dark:text-gray-500 text-xs mt-1">{description}</p>
+        <p className="text-sm text-muted-foreground mt-2">{description}</p>
       )}
     </div>
     {action && (
       <Button 
-        onClick={action.onClick} 
+        onClick={action.onClick}
         variant="outline"
-        className="mt-2 border-gray-200 dark:border-gray-700 text-sm dark:text-gray-300 dark:hover:bg-gray-800"
+        className="mt-4"
       >
         {action.label}
       </Button>
@@ -429,13 +427,15 @@ export interface FilterTagProps {
 }
 
 export const FilterTag: React.FC<FilterTagProps> = ({ label, onRemove }) => (
-  <Badge variant="outline" className="text-xs gap-1">
+  <span className="inline-flex items-center px-2 py-1 text-xs font-medium bg-muted text-muted-foreground rounded-md">
     {label}
-    <X 
-      className="h-3 w-3 cursor-pointer" 
+    <button
       onClick={onRemove}
-    />
-  </Badge>
+      className="ml-1 text-muted-foreground hover:text-foreground"
+    >
+      <X className="h-3 w-3" />
+    </button>
+  </span>
 );
 
 // Shared Table Footer
@@ -448,7 +448,7 @@ export const TableFooter: React.FC<TableFooterProps> = ({
   showCheckbox = false,
 }) => {
   return (
-    <tfoot className="bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
+    <tfoot className="bg-muted/50 dark:bg-muted border-t border-border">
       <tr>
         {showCheckbox && (
           <td className="py-3 px-4"></td>

@@ -1,4 +1,188 @@
 /* ContactDetailsSidebar.css */
+
+/* AI Contact Details Sidebar Styles */
+.ai-contact-details-sidebar .ai-contact-content {
+  padding: 0;
+}
+
+.ai-contact-details-sidebar .section-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 16px;
+  color: var(--text-color, #111827);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-contact-details-sidebar .section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.ai-contact-details-sidebar .retry-button {
+  padding: 6px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.ai-contact-details-sidebar .retry-button:hover {
+  background: var(--gray-50, #f9fafb);
+}
+
+.ai-contact-details-sidebar .retry-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ai-contact-details-sidebar .contact-info-section {
+  padding: 24px 20px;
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.ai-contact-details-sidebar .ai-enhancement-section {
+  padding: 24px 20px;
+}
+
+.ai-contact-details-sidebar .loading-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--blue-50, #eff6ff);
+  border: 1px solid var(--blue-200, #bfdbfe);
+  border-radius: 8px;
+  color: var(--blue-700, #1d4ed8);
+}
+
+.ai-contact-details-sidebar .loading-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ai-contact-details-sidebar .error-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--red-50, #fef2f2);
+  border: 1px solid var(--red-200, #fecaca);
+  border-radius: 8px;
+  color: var(--red-700, #b91c1c);
+}
+
+.ai-contact-details-sidebar .retry-link {
+  color: var(--blue-600, #2563eb);
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.ai-contact-details-sidebar .confidence-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--green-50, #f0fdf4);
+  border: 1px solid var(--green-200, #bbf7d0);
+  border-radius: 8px;
+  color: var(--green-700, #15803d);
+  font-size: 14px;
+}
+
+.ai-contact-details-sidebar .success-icon {
+  color: var(--green-600, #16a34a);
+}
+
+.ai-contact-details-sidebar .sources {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-left: 4px;
+}
+
+.ai-contact-details-sidebar .profile-source {
+  margin-bottom: 24px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.ai-contact-details-sidebar .source-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 12px;
+  color: var(--text-color, #111827);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-contact-details-sidebar .profile-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-contact-details-sidebar .profile-field {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+
+.ai-contact-details-sidebar .field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-600, #4b5563);
+}
+
+.ai-contact-details-sidebar .field-value {
+  font-size: 14px;
+  color: var(--text-color, #111827);
+  line-height: 1.4;
+}
+
+.ai-contact-details-sidebar .profile-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue-600, #2563eb);
+  text-decoration: none;
+  font-size: 14px;
+  transition: color 0.2s;
+  grid-column: 1 / -1;
+}
+
+.ai-contact-details-sidebar .profile-link:hover {
+  color: var(--blue-700, #1d4ed8);
+  text-decoration: underline;
+}
+
+.ai-contact-details-sidebar .no-data {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--gray-50, #f9fafb);
+  border: 1px solid var(--gray-200, #e5e7eb);
+  border-radius: 8px;
+  color: var(--gray-600, #4b5563);
+  font-style: italic;
+}
 .contact-details-sidebar .contact-info-section {
   padding: 24px 20px;
   border-bottom: 1px solid var(--border-color, #e5e7eb);

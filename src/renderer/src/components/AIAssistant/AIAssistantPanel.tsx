@@ -8,6 +8,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import ContactIntelligencePanel from '../ContactIntelligence/ContactIntelligencePanel';
+import ContactEnhancementPanel from '../ContactIntelligence/ContactEnhancementPanel';
 import { logger } from '../../utils/logger';
 
 interface GmailConnectionStatus {
@@ -277,7 +278,7 @@ interface AIAssistantPanelProps {
   onWidthChange?: (width: number) => void;
 }
 
-type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence';
+type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence' | 'contact-enhancement';
 
 const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isOpen,
@@ -354,6 +355,14 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           defaultMode: 'contact-intelligence' as AIMode,
           availableModes: ['contact-intelligence'] as AIMode[]
         };
+      case 'contact-detail':
+        return {
+          title: 'Contact Intelligence',
+          subtitle: selectedData ? `AI insights for ${selectedData.name}` : 'Contact AI insights and enhancement',
+          icon: Brain,
+          defaultMode: 'contact-intelligence' as AIMode,
+          availableModes: ['contact-intelligence'] as AIMode[]
+        };
       case 'companies':
         return {
           title: 'Company Intelligence',
@@ -397,6 +406,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const renderModeButtons = () => {
     const modes = [
       { key: 'contact-intelligence', label: 'Intelligence', icon: Users },
+      { key: 'contact-enhancement', label: 'Enhancement', icon: Brain },
       { key: 'gmail-sync', label: 'Gmail Sync', icon: Mail },
       { key: 'chat', label: 'Chat', icon: MessageCircle },
       { key: 'processing', label: 'Processing', icon: Brain },
@@ -435,6 +445,12 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       case 'contact-intelligence':
         return (
           <ContactIntelligencePanel
+            selectedContactId={selectedData?.id}
+          />
+        );
+      case 'contact-enhancement':
+        return (
+          <ContactEnhancementPanel
             selectedContactId={selectedData?.id}
           />
         );

@@ -296,14 +296,14 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
 
     return (
       <Table>
-        <thead className="bg-gray-50 dark:bg-gray-800">
+        <thead className="bg-muted/50 dark:bg-muted">
           <tr>
             {columns.map((column) => (
               <th 
                 key={column.id}
                 className={cn(
-                  "py-3 px-4 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-700",
-                  column.sortable && "cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700",
+                  "py-3 px-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider border-b border-border",
+                  column.sortable && "cursor-pointer hover:bg-muted/80",
                   column.id === 'actions' && "text-right"
                 )}
                 onClick={() => column.sortable && handleSort(column.id)}
@@ -320,11 +320,11 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
             ))}
           </tr>
         </thead>
-        <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+        <tbody className="bg-background divide-y divide-border">
           {currentCompanies.map((company) => (
             <tr 
               key={company.id} 
-              className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              className="hover:bg-muted/50 transition-colors"
             >
               <td className="py-3 px-4">
                 <div className="flex items-center">

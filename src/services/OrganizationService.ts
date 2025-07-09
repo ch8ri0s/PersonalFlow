@@ -1,14 +1,14 @@
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
 import { DatabaseService, OrganizationService as OrganizationServiceType, ServiceResult } from '../types/services';
 import { Organization } from '../types/database';
 
-export default class OrganizationService implements OrganizationServiceType {
-  private db: DatabaseService;
+export default class OrganizationService extends DatabaseTransactionMixin implements OrganizationServiceType {
   private initialized = false;
 
   constructor(db: DatabaseService) {
-    this.db = db;
+    super(db);
   }
 
   async initialize(): Promise<void> {

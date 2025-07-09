@@ -7,6 +7,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
 import type { DatabaseService as DatabaseServiceType, ServiceResult } from '../types/services';
 import type { Contact, Organization } from '../types/database';
 import type {
@@ -67,17 +68,17 @@ export interface KnowledgeGraphServiceInterface {
 }
 
 /**
- * Knowledge Graph Service Implementation
+ * Knowledge Graph Service Implementation with DatabaseTransactionMixin
  */
-export default class KnowledgeGraphService implements KnowledgeGraphServiceInterface {
-  #db: DatabaseServiceType;
+export default class KnowledgeGraphService extends DatabaseTransactionMixin implements KnowledgeGraphServiceInterface {
   #initialized = false;
 
   constructor(db: DatabaseServiceType) {
+    super(db); // Call DatabaseTransactionMixin constructor
+    
     if (!db) {
       throw new Error('Database service is required for KnowledgeGraphService');
     }
-    this.#db = db;
   }
 
   /**
@@ -135,7 +136,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         updated_at: now
       };
 
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         INSERT INTO entities (
           id, name, type, subtype, metadata, confidence_score, source, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -173,7 +174,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     this.#ensureInitialized();
     
     try {
-      const entity = await this.#db.dbGet(`
+      const entity = await this.db.dbGet(`
         SELECT * FROM entities WHERE id = ?
       `, [id]);
 
@@ -247,7 +248,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       updateValues.push(new Date().toISOString());
       updateValues.push(id);
 
-      const result = await this.#db.dbRun(`
+      const result = await this.db.dbRun(`
         UPDATE entities SET ${updateFields.join(', ')} WHERE id = ?
       `, updateValues);
 
@@ -277,7 +278,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       }
 
       // Delete related data (foreign keys will cascade)
-      await this.#db.dbRun('DELETE FROM entities WHERE id = ?', [id]);
+      await this.db.dbRun('DELETE FROM entities WHERE id = ?', [id]);
       
       // Update entity count
       await this.#updateMetadataCounter('entity_count', -1);
@@ -356,7 +357,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         }
       }
 
-      const entities = await this.#db.dbAll(sql, params);
+      const entities = await this.db.dbAll(sql, params);
       
       // Parse metadata for each entity
       entities.forEach(entity => {
@@ -413,7 +414,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         updated_at: now
       };
 
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         INSERT INTO observations (
           id, entity_id, content, observation_type, category, value_type,
           structured_value, confidence_score, source, source_reference, 
@@ -512,7 +513,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         }
       }
 
-      const observations = await this.#db.dbAll(sql, params);
+      const observations = await this.db.dbAll(sql, params);
       
       // Parse structured values
       observations.forEach(obs => {
@@ -571,7 +572,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       updateValues.push(new Date().toISOString());
       updateValues.push(id);
 
-      const result = await this.#db.dbRun(`
+      const result = await this.db.dbRun(`
         UPDATE observations SET ${updateFields.join(', ')} WHERE id = ? RETURNING *
       `, updateValues);
 
@@ -580,7 +581,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       }
 
       // Return updated observation
-      const updated = await this.#db.dbGet(`
+      const updated = await this.db.dbGet(`
         SELECT * FROM observations WHERE id = ?
       `, [id]);
 
@@ -602,7 +603,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     this.#ensureInitialized();
     
     try {
-      const result = await this.#db.dbRun('DELETE FROM observations WHERE id = ?', [id]);
+      const result = await this.db.dbRun('DELETE FROM observations WHERE id = ?', [id]);
       
       if (result.changes === 0) {
         return { success: false, error: 'Observation not found' };
@@ -666,7 +667,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         updated_at: now
       };
 
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         INSERT INTO entity_relations (
           id, from_entity_id, to_entity_id, relation_type, relation_subtype,
           strength, confidence_score, is_bidirectional, start_date, end_date,
@@ -788,7 +789,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         }
       }
 
-      const relations = await this.#db.dbAll(sql, params);
+      const relations = await this.db.dbAll(sql, params);
       
       // Parse metadata
       relations.forEach(relation => {
@@ -847,7 +848,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       updateValues.push(new Date().toISOString());
       updateValues.push(id);
 
-      const result = await this.#db.dbRun(`
+      const result = await this.db.dbRun(`
         UPDATE entity_relations SET ${updateFields.join(', ')} WHERE id = ? RETURNING *
       `, updateValues);
 
@@ -855,7 +856,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         return { success: false, error: 'Relation not found' };
       }
 
-      const updated = await this.#db.dbGet(`
+      const updated = await this.db.dbGet(`
         SELECT * FROM entity_relations WHERE id = ?
       `, [id]);
 
@@ -877,7 +878,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     this.#ensureInitialized();
     
     try {
-      const result = await this.#db.dbRun('DELETE FROM entity_relations WHERE id = ?', [id]);
+      const result = await this.db.dbRun('DELETE FROM entity_relations WHERE id = ?', [id]);
       
       if (result.changes === 0) {
         return { success: false, error: 'Relation not found' };
@@ -1072,7 +1073,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     
     try {
       // Verify contact and entity exist
-      const contact = await this.#db.dbGet('SELECT id FROM contacts WHERE id = ?', [contactId]);
+      const contact = await this.db.dbGet('SELECT id FROM contacts WHERE id = ?', [contactId]);
       const entity = await this.getEntity(entityId);
       
       if (!contact) {
@@ -1089,7 +1090,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         created_at: new Date().toISOString()
       };
 
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         INSERT OR REPLACE INTO contact_entities (contact_id, entity_id, is_primary, created_at)
         VALUES (?, ?, ?, ?)
       `, [linkData.contact_id, linkData.entity_id, linkData.is_primary, linkData.created_at]);
@@ -1113,7 +1114,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     this.#ensureInitialized();
     
     try {
-      const company = await this.#db.dbGet('SELECT id FROM companies WHERE id = ?', [companyId]);
+      const company = await this.db.dbGet('SELECT id FROM companies WHERE id = ?', [companyId]);
       const entity = await this.getEntity(entityId);
       
       if (!company) {
@@ -1130,7 +1131,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
         created_at: new Date().toISOString()
       };
 
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         INSERT OR REPLACE INTO company_entities (company_id, entity_id, is_primary, created_at)
         VALUES (?, ?, ?, ?)
       `, [linkData.company_id, linkData.entity_id, linkData.is_primary, linkData.created_at]);
@@ -1159,22 +1160,22 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     
     try {
       // Get entity counts by type
-      const entityCounts = await this.#db.dbAll(`
+      const entityCounts = await this.db.dbAll(`
         SELECT type, COUNT(*) as count FROM entities GROUP BY type
       `);
 
       // Get observation counts by type
-      const observationCounts = await this.#db.dbAll(`
+      const observationCounts = await this.db.dbAll(`
         SELECT observation_type, COUNT(*) as count FROM observations GROUP BY observation_type
       `);
 
       // Get relation counts by type
-      const relationCounts = await this.#db.dbAll(`
+      const relationCounts = await this.db.dbAll(`
         SELECT relation_type, COUNT(*) as count FROM entity_relations GROUP BY relation_type
       `);
 
       // Get total counts
-      const totalStats = await this.#db.dbGet(`
+      const totalStats = await this.db.dbGet(`
         SELECT 
           COUNT(DISTINCT id) as total_entities,
           COUNT(DISTINCT id) FILTER (WHERE type = 'person') as total_persons,
@@ -1184,7 +1185,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
       `);
 
       // Get top connected entities
-      const topConnected = await this.#db.dbAll(`
+      const topConnected = await this.db.dbAll(`
         SELECT e.*, COUNT(r.id) as connection_count
         FROM entities e
         LEFT JOIN entity_relations r ON (e.id = r.from_entity_id OR e.id = r.to_entity_id)
@@ -1284,7 +1285,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     ];
 
     for (const table of requiredTables) {
-      const exists = await this.#db.dbGet(`
+      const exists = await this.db.dbGet(`
         SELECT name FROM sqlite_master WHERE type='table' AND name=?
       `, [table]);
       
@@ -1331,7 +1332,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
    */
   async #updateMetadataCounter(key: string, increment: number): Promise<void> {
     try {
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         INSERT OR REPLACE INTO knowledge_graph_metadata (key, value, updated_at)
         VALUES (?, CAST((
           SELECT COALESCE(CAST(value AS INTEGER), 0) + ? 
@@ -1424,7 +1425,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
    */
   async getEntityByContactId(contactId: string): Promise<ServiceResult<Entity>> {
     try {
-      const link = await this.#db.dbGet(`
+      const link = await this.db.dbGet(`
         SELECT entity_id FROM contact_entities WHERE contact_id = ? AND is_primary = 1
       `, [contactId]);
 
@@ -1448,7 +1449,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
    */
   async getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity>> {
     try {
-      const link = await this.#db.dbGet(`
+      const link = await this.db.dbGet(`
         SELECT entity_id FROM company_entities WHERE company_id = ? AND is_primary = 1
       `, [companyId]);
 
@@ -1478,7 +1479,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
     this.#ensureInitialized();
     
     try {
-      const result = await this.#db.dbRun(`
+      const result = await this.db.dbRun(`
         UPDATE observations 
         SET confidence_score = ?, updated_at = ?
         WHERE id = ?

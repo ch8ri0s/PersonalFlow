@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  Search,
   Mail,
   Phone,
   Building,
@@ -39,6 +40,10 @@ import { logger } from '../utils/logger';
 interface MeetingID {
   meeting_id: string;
   platform: 'google_meet' | 'zoom' | 'teams' | 'other';
+}
+
+interface ContactDetailProps {
+  setSelectedData?: (data: any) => void;
 }
 
 interface FormData {
@@ -159,7 +164,7 @@ const syncContactMethodsWithSubtype = async (
   }
 };
 
-const ContactDetail: React.FC = () => {
+const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [contact, setContact] = useState<Contact | null>(null);
@@ -178,8 +183,10 @@ const ContactDetail: React.FC = () => {
   const { 
     detailsSidebarOpen, 
     enhancementSidebarOpen,
+    aiAssistantOpen,
     setDetailsSidebarOpen,
-    setEnhancementSidebarOpen
+    setEnhancementSidebarOpen,
+    setAiAssistantOpen
   } = useContext(SidebarContext);
 
   // Get all contacts for navigation
@@ -278,6 +285,7 @@ const ContactDetail: React.FC = () => {
               email: mappedContact.email 
             });
             setContact(mappedContact);
+            setSelectedData?.(mappedContact);
           } else {
             throw new Error(contactResult.message || 'Failed to load contact');
           }
@@ -286,6 +294,7 @@ const ContactDetail: React.FC = () => {
           const mappedContact = mapDBContactToUIContact(contactResult);
           logger.info('Contact loaded (fallback):', { id, mappedContact });
           setContact(mappedContact);
+          setSelectedData?.(mappedContact);
         }
 
         // Get notes for this contact
@@ -304,6 +313,13 @@ const ContactDetail: React.FC = () => {
       loadContactDetails();
     }
   }, [id]);
+
+  // Clear selected data when component unmounts
+  useEffect(() => {
+    return () => {
+      setSelectedData?.(null);
+    };
+  }, [setSelectedData]);
 
   // Navigate between contacts
   const navigateToContact = useCallback((direction: 'prev' | 'next') => {
@@ -660,16 +676,6 @@ const ContactDetail: React.FC = () => {
             >
               <ChevronRight size={16} />
             </Button>
-            <Button 
-              variant="default" 
-              size="sm"
-              onClick={handleOpenEnhancement}
-              disabled={loadingEnhancement}
-              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white h-8 px-3"
-            >
-              <Sparkles size={16} />
-              <span>{loadingEnhancement ? 'Enhancing...' : 'Enhance'}</span>
-            </Button>
           </div>
         </div>
       </div>
@@ -957,7 +963,6 @@ const ContactDetail: React.FC = () => {
         onIgnoreRelationship={(id) => toast.success(`Ignored relationship: ${id}`)}
         autoEnhance={true} // Enable auto-enhancement when sidebar opens
       />
-
       {/* Edit modal */}
       {isEditModalOpen && (
         <EditContactModal

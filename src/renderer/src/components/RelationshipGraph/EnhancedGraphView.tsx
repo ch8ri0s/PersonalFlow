@@ -9,6 +9,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { RelationshipGraph, GraphNode, GraphEdge, GraphData, GraphOptions } from './RelationshipGraph';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
+import { Entity, EntityRelation } from '../../../../types/knowledgeGraph';
 import './RelationshipGraph.css';
 
 interface GraphLegendProps {
@@ -129,31 +130,47 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         const network = networkResult.data;
         
         // Convert entities to graph nodes
-        const nodes: GraphNode[] = network.entities.map((entity: any) => ({
+        const nodes: GraphNode[] = network.entities.map((entity: Entity) => ({
           id: entity.id,
           label: entity.name,
           type: entity.type,
           subType: entity.subtype,
           data: {
-            ...entity,
-            isCenter: entity.id === targetEntityId,
-            observationCount: entity.observations?.length || 0,
-            confidence: entity.confidence_score
+            entity: {
+              id: entity.id,
+              type: entity.type,
+              name: entity.name,
+              properties: entity.properties || {}
+            },
+            metadata: {
+              isCenter: entity.id === targetEntityId,
+              observationCount: (entity as any).observations?.length || 0,
+              confidence: entity.confidence_score
+            }
           },
           size: entity.id === targetEntityId ? 25 : (entity.type === 'company' ? 20 : 15)
         }));
 
         // Convert relations to graph edges  
-        let edges: GraphEdge[] = network.relations.map((relation: any) => ({
+        let edges: GraphEdge[] = network.relations.map((relation: EntityRelation) => ({
           id: relation.id,
           source: relation.from_entity_id,
           target: relation.to_entity_id,
           label: formatRelationLabel(relation.relation_type),
           type: relation.relation_type,
           data: {
-            ...relation,
-            strengthLabel: `Strength: ${(relation.strength * 100).toFixed(0)}%`,
-            confidenceLabel: `Confidence: ${(relation.confidence_score * 100).toFixed(0)}%`
+            relation: {
+              type: relation.relation_type,
+              subtype: relation.relation_subtype,
+              strength: relation.strength,
+              confidence_score: relation.confidence_score,
+              start_date: relation.start_date,
+              end_date: relation.end_date
+            },
+            metadata: {
+              strengthLabel: `Strength: ${(relation.strength * 100).toFixed(0)}%`,
+              confidenceLabel: `Confidence: ${(relation.confidence_score * 100).toFixed(0)}%`
+            }
           },
           strength: relation.strength
         }));

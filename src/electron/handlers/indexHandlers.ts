@@ -16,6 +16,7 @@ import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
 import { registerAIHandlers } from './aiHandlers';
 import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
+import { registerPublicLinkedInHandlers } from './publicLinkedInHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
 import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
@@ -141,6 +142,12 @@ export async function registerAllHandlers(
         name: 'linkedin',
         register: () => registerLinkedInScraperHandlers(ipcMain, services),
         requires: [],
+      },
+      {
+        name: 'publicLinkedIn',
+        register: () => services.publicLinkedInScraperService &&
+          registerPublicLinkedInHandlers(),
+        requires: ['publicLinkedInScraperService'],
       },
       {
         name: 'keychain',

@@ -2,6 +2,7 @@
  * ReminderService - Handles reminder CRUD operations
  */
 import { DatabaseService as DatabaseServiceType } from '../types/services';
+import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
 import { v4 as uuidv4 } from 'uuid';
 import { ServiceResult } from '../types/services';
 import { logger } from '../utils/logger';
@@ -28,11 +29,10 @@ export interface ReminderUpdateData {
   completed?: boolean;
 }
 
-export class ReminderService {
-  private db: DatabaseServiceType;
+export class ReminderService extends DatabaseTransactionMixin {
 
   constructor(db: DatabaseServiceType) {
-    this.db = db;
+    super(db);
   }
 
   async create(data: ReminderCreateData): Promise<ServiceResult<Reminder>> {

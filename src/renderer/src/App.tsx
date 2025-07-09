@@ -34,16 +34,20 @@ import './styles/MainContentAdjuster.css';
 export const SidebarContext = createContext<{
   detailsSidebarOpen: boolean;
   enhancementSidebarOpen: boolean;
+  aiSidebarOpen: boolean;
   aiAssistantOpen: boolean;
   setDetailsSidebarOpen: (open: boolean) => void;
   setEnhancementSidebarOpen: (open: boolean) => void;
+  setAiSidebarOpen: (open: boolean) => void;
   setAiAssistantOpen: (open: boolean) => void;
 }>({
   detailsSidebarOpen: false,
   enhancementSidebarOpen: false,
+  aiSidebarOpen: false,
   aiAssistantOpen: false,
   setDetailsSidebarOpen: () => {},
   setEnhancementSidebarOpen: () => {},
+  setAiSidebarOpen: () => {},
   setAiAssistantOpen: () => {},
 });
 
@@ -54,10 +58,14 @@ const AppLayout: React.FC<{
   children: React.ReactNode;
   themeMode?: 'light' | 'dark' | 'system';
   setThemeMode?: React.Dispatch<React.SetStateAction<'light' | 'dark' | 'system'>>;
+  selectedData?: any;
+  setSelectedData?: (data: any) => void;
 }> = ({ 
   children,
   themeMode: propThemeMode,
-  setThemeMode: propSetThemeMode
+  setThemeMode: propSetThemeMode,
+  selectedData,
+  setSelectedData
 }) => {
   const location = useLocation();
   const { tNavigation, tTooltips } = useTranslation();
@@ -68,11 +76,11 @@ const AppLayout: React.FC<{
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [detailsSidebarOpen, setDetailsSidebarOpen] = useState(false);
   const [enhancementSidebarOpen, setEnhancementSidebarOpen] = useState(false);
+  const [aiSidebarOpen, setAiSidebarOpen] = useState(false);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
   const [aiAssistantWidth, setAiAssistantWidth] = useState(384); // Default width
   const [showGlobalAddModal, setShowGlobalAddModal] = useState(false);
   const [submittingContact, setSubmittingContact] = useState(false);
-  const [selectedData, setSelectedData] = useState<any>(null);
   
   // Check if current page is contact details page
   const isContactDetailPage = location.pathname.startsWith('/contacts/') && 
@@ -116,6 +124,8 @@ const AppLayout: React.FC<{
   const getCurrentPage = () => {
     const path = location.pathname;
     if (path === '/') return 'dashboard';
+    if (path === '/contacts') return 'contacts';
+    if (path.startsWith('/contacts/') && !path.includes('/edit') && !path.includes('/new')) return 'contact-detail';
     if (path.startsWith('/contacts')) return 'contacts';
     if (path.startsWith('/organizations')) return 'companies';
     if (path.startsWith('/settings')) return 'settings';
@@ -310,15 +320,17 @@ const AppLayout: React.FC<{
   const sidebarContextValue = {
     detailsSidebarOpen,
     enhancementSidebarOpen,
+    aiSidebarOpen,
     aiAssistantOpen,
     setDetailsSidebarOpen,
     setEnhancementSidebarOpen,
+    setAiSidebarOpen,
     setAiAssistantOpen
   };
   
   return (
     <SidebarContext.Provider value={sidebarContextValue}>
-      <div className={`flex h-screen w-screen bg-white ${isDarkMode ? 'dark' : ''} ${
+      <div className={`flex h-screen w-screen bg-background ${
         isContactDetailPage && enhancementSidebarOpen ? 'contact-details-page enhancement-sidebar-open' : 
         isContactDetailPage ? 'contact-details-page' : ''
       } ${aiAssistantOpen ? 'ai-assistant-open' : ''}`}>
@@ -328,7 +340,7 @@ const AppLayout: React.FC<{
           onCollapse={toggleSidebar}
         />
         
-        <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-gray-900 toolbar-container">
+        <div className="flex flex-1 flex-col overflow-hidden bg-background toolbar-container">
           <Toolbar
             darkMode={isDarkMode}
             themeMode={themeMode}
@@ -343,7 +355,7 @@ const AppLayout: React.FC<{
             aiAssistantOpen={aiAssistantOpen}
           />
           
-          <main className="flex-1 overflow-auto p-4 bg-white dark:bg-gray-900 dark:text-white main-content-wrapper">
+          <main className="flex-1 overflow-auto p-4 bg-background text-foreground main-content-wrapper">
             {children}
           </main>
         </div>
@@ -385,6 +397,7 @@ const AppLayout: React.FC<{
  */
 const App: React.FC = () => {
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>('system');
+  const [selectedData, setSelectedData] = useState<any>(null);
   
   // Initialize theme from localStorage or system preference
   useEffect(() => {
@@ -413,52 +426,52 @@ const App: React.FC = () => {
     <div className="App">
       <Routes>
         <Route path="/" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Dashboard />
           </AppLayout>
         } />
         <Route path="/dashboard" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Dashboard />
           </AppLayout>
         } />
         <Route path="/contacts" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Contacts />
           </AppLayout>
         } />
         <Route path="/contacts/new" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <NewContact />
           </AppLayout>
         } />
         <Route path="/contacts/:id" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
-            <ContactDetail />
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
+            <ContactDetail setSelectedData={setSelectedData} />
           </AppLayout>
         } />
         <Route path="/contacts/edit/:id" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <EditContactWrapper />
           </AppLayout>
         } />
         <Route path="/organizations" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Organizations />
           </AppLayout>
         } />
         <Route path="/reminders" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Reminders />
           </AppLayout>
         } />
         <Route path="/settings" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Settings />
           </AppLayout>
         } />
         <Route path="*" element={
-          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode}>
+          <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <NotFound />
           </AppLayout>
         } />

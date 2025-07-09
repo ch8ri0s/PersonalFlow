@@ -31,8 +31,26 @@ class AppLogger implements Logger {
   constructor() {
     this.options = { ...defaultOptions };
 
-    // Always use .logs in the project root for log output
-    this.logDir = path.join(process.cwd(), '.logs');
+    // Use app support directory for log output instead of local .logs folder
+    try {
+      // Check if we're in the main process and app is ready
+      if (app && app.isReady()) {
+        this.logDir = path.join(app.getPath('userData'), 'logs');
+      } else if (app) {
+        // If app exists but not ready, wait for it to be ready
+        this.logDir = path.join(process.cwd(), '.logs'); // Temporary fallback
+        app.whenReady().then(() => {
+          this.logDir = path.join(app.getPath('userData'), 'logs');
+        });
+      } else {
+        // Fallback for renderer process or when app is not available
+        this.logDir = path.join(process.cwd(), '.logs');
+      }
+    } catch (error) {
+      // Fallback to project root if app.getPath fails
+      console.warn('Failed to get userData path, using project root for logs:', error);
+      this.logDir = path.join(process.cwd(), '.logs');
+    }
   }
 
   // Helper to format timestamp

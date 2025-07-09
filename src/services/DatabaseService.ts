@@ -257,6 +257,15 @@ export default class DatabaseService implements DatabaseServiceInterface {
       const userData = appInstance ? appInstance.getPath('userData') : './userData';
       this.dbPath = this.dbPath || join(userData, 'database.db');
       this.keyPath = this.keyPath || join(userData, 'encryption.key'); // Legacy path for migration
+      
+      // Debug: Log the actual paths being used
+      logger.info('Database paths resolved:', {
+        userData,
+        dbPath: this.dbPath,
+        keyPath: this.keyPath,
+        appInstance: !!appInstance,
+        appName: appInstance ? appInstance.getName() : 'no-app'
+      });
     }
   }
 

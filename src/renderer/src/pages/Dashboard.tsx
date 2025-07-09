@@ -73,11 +73,18 @@ export const Dashboard: React.FC = () => {
         const companiesResponse = await (window.api as any).invoke('company:getStats');
         let totalOrganizations = 0;
 
-        // Handle the company stats response format
-        if (companiesResponse && typeof companiesResponse === 'object' && 'totalCompanies' in companiesResponse) {
+        // Handle the ServiceResult wrapper format
+        if (companiesResponse && companiesResponse.success && companiesResponse.data) {
+          totalOrganizations = companiesResponse.data.totalCompanies || 0;
+          console.log('Companies loaded successfully:', { totalOrganizations, response: companiesResponse.data });
+        } else if (companiesResponse && typeof companiesResponse === 'object' && 'totalCompanies' in companiesResponse) {
+          // Fallback for direct response format (backwards compatibility)
           totalOrganizations = companiesResponse.totalCompanies;
+          console.log('Companies loaded (direct format):', { totalOrganizations });
         } else {
           console.error('Failed to load companies: Unexpected response format', companiesResponse);
+          // Set to 0 as fallback
+          totalOrganizations = 0;
         }
 
         // Set all metrics

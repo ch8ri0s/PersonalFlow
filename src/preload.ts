@@ -317,9 +317,42 @@ const api: ElectronAPI = {
 
   // Public LinkedIn Integration (no auth required)
   publicLinkedIn: {
-    searchLinkedInProfile: (query: string) => ipcRenderer.invoke('public-linkedin:search-profile', query),
-    searchWikipedia: (query: string) => ipcRenderer.invoke('public-linkedin:search-wikipedia', query),
-    enhanceContact: (contactData: any) => ipcRenderer.invoke('public-linkedin:enhance-contact', contactData)
+    searchLinkedInProfile: (query: string) => {
+      console.log('[PRELOAD] Invoking public-linkedin:search-profile with query:', query);
+      return ipcRenderer.invoke('public-linkedin:search-profile', query)
+        .then(result => {
+          console.log('[PRELOAD] search-profile result:', result);
+          return result;
+        })
+        .catch(error => {
+          console.error('[PRELOAD] search-profile error:', error);
+          throw error;
+        });
+    },
+    searchWikipedia: (query: string) => {
+      console.log('[PRELOAD] Invoking public-linkedin:search-wikipedia with query:', query);
+      return ipcRenderer.invoke('public-linkedin:search-wikipedia', query)
+        .then(result => {
+          console.log('[PRELOAD] search-wikipedia result:', result);
+          return result;
+        })
+        .catch(error => {
+          console.error('[PRELOAD] search-wikipedia error:', error);
+          throw error;
+        });
+    },
+    enhanceContact: (contactData: any) => {
+      console.log('[PRELOAD] Invoking public-linkedin:enhance-contact with contactData:', contactData);
+      return ipcRenderer.invoke('public-linkedin:enhance-contact', contactData)
+        .then(result => {
+          console.log('[PRELOAD] enhance-contact result:', result);
+          return result;
+        })
+        .catch(error => {
+          console.error('[PRELOAD] enhance-contact error:', error);
+          throw error;
+        });
+    }
   },
 
   // Keychain functions for secure credential storage

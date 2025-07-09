@@ -279,6 +279,15 @@ interface InvokeAPI {
   invoke: (channel: string, ...args: any[]) => Promise<any>;
 }
 
+// Add Public LinkedIn API interface
+interface PublicLinkedInAPI {
+  publicLinkedIn: {
+    searchLinkedInProfile: (query: string) => Promise<any>;
+    searchWikipedia: (query: string) => Promise<any>;
+    enhanceContact: (contactData: any) => Promise<any>;
+  };
+}
+
 // Add Analytics API interface
 interface AnalyticsAPI {
   analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
@@ -314,6 +323,7 @@ interface ElectronAPI extends
   KeychainAPI,
   LinkedInAPI,
   InvokeAPI,
+  PublicLinkedInAPI,
   AnalyticsAPI {
     // Add any additional methods that are not covered by the interfaces
     [key: string]: any;

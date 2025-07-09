@@ -396,6 +396,7 @@ export interface Services {
   syncService: SyncService | null;
   linkedInService: LinkedInService | null;
   linkedInScraperService: LinkedInScraperService | null;
+  publicLinkedInScraperService: any | null;
   linkedInCredentialsService: LinkedInCredentialsService | null;
   paymentService: PaymentService | null;
   reportingService: ReportingService | null;
@@ -404,6 +405,7 @@ export interface Services {
   transformersService: TransformersService | null;
   agentManager: AgentManager | null;
   contactEnhancementService: ContactEnhancementService | null;
+  contactIntelligenceService: any | null;
   knowledgeGraphService: KnowledgeGraphService | null;
   analyticsService: AnalyticsService | null;
   gmailService: GmailService | null;

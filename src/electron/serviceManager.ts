@@ -203,8 +203,10 @@ export async function initializeServices(): Promise<boolean> {
           }
       }},
       { name: 'Public LinkedIn Scraper', percent: 78, init: async () => {
+          logger.info('Initializing Public LinkedIn Scraper Service...');
           services.publicLinkedInScraperService = new PublicLinkedInScraperService();
           await services.publicLinkedInScraperService.initialize();
+          logger.info('Public LinkedIn Scraper Service initialized successfully');
       }},
       { name: 'LinkedIn Service', percent: 70, init: async () => {
           // @ts-expect-error - Temporary interface mismatch suppression  

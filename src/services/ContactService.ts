@@ -38,7 +38,6 @@ interface ContactMethodData {
  * ContactService – focused solely on contacts CRUD logic
  */
 export default class ContactService extends DatabaseTransactionMixin implements ContactServiceInterface {
-  #db: DatabaseServiceType;
   private initialized = false;
 
   #fields = [
@@ -68,7 +67,6 @@ export default class ContactService extends DatabaseTransactionMixin implements 
     if (!db) {
       throw new Error('Database service is required');
     }
-    this.#db = db;
   }
 
   /**
@@ -80,17 +78,17 @@ export default class ContactService extends DatabaseTransactionMixin implements 
     }
 
     try {
-      // Verify database service exists
-      if (!this.#db) {
+      // Verify database service exists (inherited from DatabaseTransactionMixin)
+      if (!this.db) {
         throw new Error('Database service not initialized');
       }
 
       // Initialize database if needed and ensure connection
-      if (!this.#db.isConnected()) {
-        await this.#db.initialize();
+      if (!this.db.isConnected()) {
+        await this.db.initialize();
         
         // Double check connection after initialization
-        if (!this.#db.isConnected()) {
+        if (!this.db.isConnected()) {
           throw new Error('Database failed to connect after initialization');
         }
       }
@@ -99,7 +97,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       let retries = 3;
       while (retries > 0) {
         try {
-          await this.#db.dbGet('SELECT 1');
+          await this.db.dbGet('SELECT 1');
           break;
         } catch (err) {
           const error = err as Error;
@@ -128,7 +126,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
     }
 
     // Double check initialization and connection
-    if (!this.initialized || !this.#db.isConnected()) {
+    if (!this.initialized || !this.db.isConnected()) {
       throw new Error('ContactService not properly initialized');
     }
 
@@ -142,7 +140,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
   async #ensureTablesExist(): Promise<void> {
     try {
       // Check if contact_methods table exists
-      const tableExists = await this.#db.dbGet(
+      const tableExists = await this.db.dbGet(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='contact_methods'"
       );
 
@@ -150,7 +148,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         logger.info('Creating contact_methods table...');
         
         // Create contact_methods table
-        await this.#db.dbRun(`
+        await this.db.dbRun(`
           CREATE TABLE contact_methods (
             id TEXT PRIMARY KEY,
             contact_id TEXT NOT NULL,
@@ -167,11 +165,11 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         `);
 
         // Create indexes
-        await this.#db.dbRun('CREATE INDEX idx_contact_methods_contact_id ON contact_methods(contact_id)');
-        await this.#db.dbRun('CREATE INDEX idx_contact_methods_method_type ON contact_methods(method_type)');
-        await this.#db.dbRun('CREATE INDEX idx_contact_methods_value ON contact_methods(value)');
-        await this.#db.dbRun('CREATE INDEX idx_contact_methods_primary ON contact_methods(method_type, is_primary)');
-        await this.#db.dbRun('CREATE UNIQUE INDEX idx_contact_methods_primary_per_type ON contact_methods(contact_id, method_type) WHERE is_primary = 1');
+        await this.db.dbRun('CREATE INDEX idx_contact_methods_contact_id ON contact_methods(contact_id)');
+        await this.db.dbRun('CREATE INDEX idx_contact_methods_method_type ON contact_methods(method_type)');
+        await this.db.dbRun('CREATE INDEX idx_contact_methods_value ON contact_methods(value)');
+        await this.db.dbRun('CREATE INDEX idx_contact_methods_primary ON contact_methods(method_type, is_primary)');
+        await this.db.dbRun('CREATE UNIQUE INDEX idx_contact_methods_primary_per_type ON contact_methods(contact_id, method_type) WHERE is_primary = 1');
 
         logger.info('Created contact_methods table with indexes');
       }
@@ -180,13 +178,13 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       logger.info('Recreating contact_details view to use contact_methods data...');
       
       try {
-        await this.#db.dbRun('DROP VIEW IF EXISTS contact_details');
+        await this.db.dbRun('DROP VIEW IF EXISTS contact_details');
       } catch (error) {
         // View might not exist, continue
       }
       
       // Create contact_details view - explicitly select columns to avoid conflicts
-      await this.#db.dbRun(`
+      await this.db.dbRun(`
         CREATE VIEW contact_details AS
         SELECT 
           c.id,
@@ -226,7 +224,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
   async #migrateLegacyData(): Promise<void> {
     try {
       // Check if contact_methods table has any data
-      const methodsCount = await this.#db.dbGet('SELECT COUNT(*) as count FROM contact_methods');
+      const methodsCount = await this.db.dbGet('SELECT COUNT(*) as count FROM contact_methods');
       
       // If contact_methods already has data, skip migration to avoid duplicates
       if (methodsCount?.count > 0) {
@@ -238,19 +236,19 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       const legacyTables = ['contact_emails', 'contact_phones'];
       
       for (const tableName of legacyTables) {
-        const tableExists = await this.#db.dbGet(
+        const tableExists = await this.db.dbGet(
           "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
           [tableName]
         );
 
         if (tableExists) {
-          const hasData = await this.#db.dbGet(`SELECT COUNT(*) as count FROM ${tableName}`);
+          const hasData = await this.db.dbGet(`SELECT COUNT(*) as count FROM ${tableName}`);
           
           if (hasData?.count > 0) {
             logger.info(`Migrating data from ${tableName} to contact_methods...`);
             
             if (tableName === 'contact_emails') {
-              await this.#db.dbRun(`
+              await this.db.dbRun(`
                 INSERT OR IGNORE INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
                 SELECT 
                   id,
@@ -264,7 +262,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
                 FROM contact_emails
               `);
             } else if (tableName === 'contact_phones') {
-              await this.#db.dbRun(`
+              await this.db.dbRun(`
                 INSERT OR IGNORE INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
                 SELECT 
                   id,
@@ -515,32 +513,32 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       const metadata = validation.sanitizedData.metadata || null;
 
       // Begin transaction for atomic operation
-      await this.#db.beginTransaction();
+      await this.db.beginTransaction();
 
       try {
         // If this is primary, unset other primary methods of the same type
         if (isPrimary) {
-          await this.#db.dbRun(
+          await this.db.dbRun(
             'UPDATE contact_methods SET is_primary = 0 WHERE contact_id = ? AND method_type = ?',
             [contactId, methodType]
           );
         }
         
         // Insert into unified contact_methods table
-        await this.#db.dbRun(
+        await this.db.dbRun(
           `INSERT INTO contact_methods (id, contact_id, method_type, subtype, value, is_primary, metadata, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [methodId, contactId, methodType, subtype, value, isPrimary, JSON.stringify(metadata), now, now]
         );
 
-        await this.#db.commitTransaction();
+        await this.db.commitTransaction();
 
         return {
           success: true,
           data: methodId
         };
       } catch (error) {
-        await this.#db.rollbackTransaction();
+        await this.db.rollbackTransaction();
         throw error;
       }
     } catch (error: any) {
@@ -571,7 +569,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
 
       query += ' ORDER BY is_primary DESC, method_type ASC, created_at ASC';
 
-      const methods = await this.#db.dbAll(query, params);
+      const methods = await this.db.dbAll(query, params);
 
       // Parse metadata for each method
       const formattedMethods = methods.map(method => ({
@@ -609,7 +607,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       await this.ensureInitialized();
 
       // Check if method exists
-      const existingMethod = await this.#db.dbGet(
+      const existingMethod = await this.db.dbGet(
         'SELECT id, contact_id, method_type FROM contact_methods WHERE id = ?',
         [methodId]
       );
@@ -654,31 +652,31 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       updateValues.push(methodId); // WHERE id = ?
 
       // Begin transaction for atomic operation
-      await this.#db.beginTransaction();
+      await this.db.beginTransaction();
 
       try {
         // If setting as primary, first unset other primary methods of the same type
         if (updates.is_primary) {
-          await this.#db.dbRun(
+          await this.db.dbRun(
             'UPDATE contact_methods SET is_primary = 0 WHERE contact_id = ? AND method_type = ? AND id != ?',
             [existingMethod.contact_id, existingMethod.method_type, methodId]
           );
         }
 
         // Update the method
-        await this.#db.dbRun(
+        await this.db.dbRun(
           `UPDATE contact_methods SET ${updateFields.join(', ')} WHERE id = ?`,
           updateValues
         );
 
-        await this.#db.commitTransaction();
+        await this.db.commitTransaction();
 
         return {
           success: true,
           data: true
         };
       } catch (error) {
-        await this.#db.rollbackTransaction();
+        await this.db.rollbackTransaction();
         throw error;
       }
     } catch (error: any) {
@@ -698,7 +696,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
     try {
       await this.ensureInitialized();
 
-      const result = await this.#db.dbRun(
+      const result = await this.db.dbRun(
         'DELETE FROM contact_methods WHERE id = ?',
         [methodId]
       );
@@ -738,7 +736,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         params.push(excludeId);
       }
       
-      const row = await this.#db.dbGet(query, params);
+      const row = await this.db.dbGet(query, params);
       return !!row;
     } catch (error) {
       logger.error('Error checking email existence:', { error });
@@ -767,7 +765,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       const now = new Date().toISOString();
 
       // Begin transaction for atomic creation
-      await this.#db.beginTransaction();
+      await this.db.beginTransaction();
 
       try {
         // Create core contact record
@@ -781,7 +779,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           updated_at: now
         };
 
-        await this.#db.dbRun(
+        await this.db.dbRun(
           `INSERT INTO contacts (id, first_name, last_name, notes, last_contacted, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [
@@ -808,7 +806,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           // Check for duplicate email
           const emailExists = await this.#checkEmailExists(data.email);
           if (emailExists) {
-            await this.#db.rollbackTransaction();
+            await this.db.rollbackTransaction();
             return {
               success: false,
               error: 'Email already exists',
@@ -867,7 +865,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           const methodValidation = this.#validateContactMethod(method);
           if (methodValidation.isValid) {
             const methodId = uuidv4();
-            await this.#db.dbRun(
+            await this.db.dbRun(
               `INSERT INTO contact_methods 
                (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -892,7 +890,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           if (companyId) {
             // Create employment relationship
             const relationId = uuidv4();
-            await this.#db.dbRun(
+            await this.db.dbRun(
               `INSERT INTO relations 
                (id, from_entity_id, to_entity_id, type, properties, confidence, created_at)
                VALUES (?, ?, ?, 'employment', ?, 1.0, ?)`,
@@ -912,7 +910,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         }
 
         // Commit transaction
-        await this.#db.commitTransaction();
+        await this.db.commitTransaction();
 
         // Get the created contact with all relations
         const createdContact = await this.getById(contactId);
@@ -931,7 +929,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         };
 
       } catch (error) {
-        await this.#db.rollbackTransaction();
+        await this.db.rollbackTransaction();
         throw error;
       }
 
@@ -951,7 +949,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
   async #createOrFindCompany(companyName: string): Promise<string | null> {
     try {
       // Check if company already exists in entities table
-      const existingCompany = await this.#db.dbGet(
+      const existingCompany = await this.db.dbGet(
         'SELECT id FROM entities WHERE type = "Company" AND name = ?',
         [companyName]
       );
@@ -964,7 +962,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       const companyId = uuidv4();
       const now = new Date().toISOString();
 
-      await this.#db.dbRun(
+      await this.db.dbRun(
         `INSERT INTO entities (id, type, name, description, properties, created_at, updated_at)
          VALUES (?, 'Company', ?, NULL, ?, ?, ?)`,
         [
@@ -991,7 +989,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       await this.ensureInitialized();
 
       // Use the contact_details view for backward compatibility
-      const row = await this.#db.dbGet(
+      const row = await this.db.dbGet(
         'SELECT * FROM contact_details WHERE id = ?',
         [id]
       );
@@ -1044,7 +1042,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       }
 
       // Execute query
-      const results = await this.#db.dbAll(sql, params);
+      const results = await this.db.dbAll(sql, params);
       return Promise.all(results.map(row => this.#mapRowToContact(row)));
 
     } catch (error) {
@@ -1059,7 +1057,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    */
   async #getValidColumns(): Promise<string[]> {
     try {
-      const tableInfo = await this.#db.dbAll("PRAGMA table_info(contacts)");
+      const tableInfo = await this.db.dbAll("PRAGMA table_info(contacts)");
       return tableInfo.map(col => col.name);
     } catch (error) {
       const err = error as Error;
@@ -1080,7 +1078,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    */
   async getByOrg(orgId: string): Promise<Contact[]> {
     try {
-      const rows = await this.#db.dbAll('SELECT * FROM contacts WHERE org_id = ?', [orgId]);
+      const rows = await this.db.dbAll('SELECT * FROM contacts WHERE org_id = ?', [orgId]);
       return Promise.all(rows.map(row => this.#mapRowToContact(row)));
     } catch (error: any) {
       logger.error(`Error getting contacts by org ${orgId}:`, { error });
@@ -1093,7 +1091,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    */
   async getByOrganization(organizationName: string): Promise<Contact[]> {
     try {
-      const rows = await this.#db.dbAll('SELECT * FROM contacts WHERE company = ?', [organizationName]);
+      const rows = await this.db.dbAll('SELECT * FROM contacts WHERE company = ?', [organizationName]);
       return Promise.all(rows.map(row => this.#mapRowToContact(row)));
     } catch (error: any) {
       logger.error(`Error getting contacts by organization ${organizationName}:`, { error });
@@ -1107,7 +1105,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
   async search(query: string): Promise<Contact[]> {
     try {
       const searchQuery = `%${query}%`;
-      const rows = await this.#db.dbAll(
+      const rows = await this.db.dbAll(
         `SELECT * FROM contacts 
          WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?`,
         [searchQuery, searchQuery, searchQuery, searchQuery]
@@ -1214,11 +1212,11 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       while (retries > 0) {
         try {
           // Verify connection before each attempt
-          if (!this.#db.isConnected()) {
+          if (!this.db.isConnected()) {
             throw new Error('Database connection lost');
           }
           
-          result = await this.#db.dbRun(sql, values);
+          result = await this.db.dbRun(sql, values);
           break;
         } catch (err) {
           const error = err as Error;
@@ -1241,13 +1239,13 @@ export default class ContactService extends DatabaseTransactionMixin implements 
 
       // Handle contact methods updates (emails, phones, social media)
       // Use transaction to ensure atomicity
-      await this.#db.beginTransaction();
+      await this.db.beginTransaction();
       
       try {
         // Handle email update if provided
         if (email !== undefined) {
           // Remove existing primary email
-          await this.#db.dbRun(
+          await this.db.dbRun(
             'DELETE FROM contact_methods WHERE contact_id = ? AND method_type = "email" AND is_primary = 1',
             [id]
           );
@@ -1269,7 +1267,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         // Handle phone update if provided
         if (phone !== undefined) {
           // Remove existing primary phone
-          await this.#db.dbRun(
+          await this.db.dbRun(
             'DELETE FROM contact_methods WHERE contact_id = ? AND method_type = "phone" AND is_primary = 1',
             [id]
           );
@@ -1298,7 +1296,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         for (const { field, type } of socialUpdates) {
           if (field !== undefined) {
             // Remove existing social media entry of this type
-            await this.#db.dbRun(
+            await this.db.dbRun(
               'DELETE FROM contact_methods WHERE contact_id = ? AND method_type = "social" AND subtype = ?',
               [id, type]
             );
@@ -1318,9 +1316,9 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           }
         }
 
-        await this.#db.commitTransaction();
+        await this.db.commitTransaction();
       } catch (methodError) {
-        await this.#db.rollbackTransaction();
+        await this.db.rollbackTransaction();
         logger.error('Error updating contact methods during contact update:', { id, methodError });
         return {
           success: false,
@@ -1371,20 +1369,20 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       }
 
       // Begin transaction for atomic deletion
-      await this.#db.beginTransaction();
+      await this.db.beginTransaction();
 
       try {
         // Get count of contact methods before deletion for verification
-        const methodsCountBefore = await this.#db.dbGet(
+        const methodsCountBefore = await this.db.dbGet(
           'SELECT COUNT(*) as count FROM contact_methods WHERE contact_id = ?',
           [id]
         );
 
         // Delete the contact (should cascade to contact_methods due to foreign key)
-        const result = await this.#db.dbRun('DELETE FROM contacts WHERE id = ?', [id]);
+        const result = await this.db.dbRun('DELETE FROM contacts WHERE id = ?', [id]);
         
         if (result.changes === 0) {
-          await this.#db.rollbackTransaction();
+          await this.db.rollbackTransaction();
           return {
             success: false,
             error: 'Contact not found',
@@ -1393,7 +1391,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         }
 
         // Verify that contact methods were properly cascaded
-        const methodsCountAfter = await this.#db.dbGet(
+        const methodsCountAfter = await this.db.dbGet(
           'SELECT COUNT(*) as count FROM contact_methods WHERE contact_id = ?',
           [id]
         );
@@ -1405,14 +1403,14 @@ export default class ContactService extends DatabaseTransactionMixin implements 
             methodsRemaining: (methodsCountAfter as any).count
           });
           
-          await this.#db.dbRun('DELETE FROM contact_methods WHERE contact_id = ?', [id]);
+          await this.db.dbRun('DELETE FROM contact_methods WHERE contact_id = ?', [id]);
         }
 
         // Also clean up any related data
-        await this.#db.dbRun('DELETE FROM entity_tags WHERE entity_id = ? AND entity_type = "contact"', [id]);
-        await this.#db.dbRun('DELETE FROM relations WHERE from_entity_id = ? OR to_entity_id = ?', [id, id]);
+        await this.db.dbRun('DELETE FROM entity_tags WHERE entity_id = ? AND entity_type = "contact"', [id]);
+        await this.db.dbRun('DELETE FROM relations WHERE from_entity_id = ? OR to_entity_id = ?', [id, id]);
         
-        await this.#db.commitTransaction();
+        await this.db.commitTransaction();
         
         logger.info(`Deleted contact: ${id}`, {
           methodsDeletedCount: (methodsCountBefore as any).count
@@ -1423,7 +1421,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           data: true,
         };
       } catch (error) {
-        await this.#db.rollbackTransaction();
+        await this.db.rollbackTransaction();
         throw error;
       }
     } catch (error: any) {
@@ -1461,7 +1459,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       }
 
       // Check if the tag is already assigned to the contact
-      const tagExists = await this.#db.dbGet(
+      const tagExists = await this.db.dbGet(
         `SELECT id FROM entity_tags 
          WHERE entity_id = ? AND entity_type = 'contact' AND tag_id = ?`,
         [contactId, tagId]
@@ -1476,7 +1474,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
 
       // Add the tag to the contact
       const id = crypto.randomUUID();
-      await this.#db.dbRun(
+      await this.db.dbRun(
         `INSERT INTO entity_tags (id, entity_id, entity_type, tag_id, created_at) 
          VALUES (?, ?, ?, ?, ?)`,
         [id, contactId, 'contact', tagId, new Date().toISOString()]
@@ -1517,7 +1515,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       }
 
       // Remove the tag from the contact
-      const result = await this.#db.dbRun(
+      const result = await this.db.dbRun(
         `DELETE FROM entity_tags 
          WHERE entity_id = ? AND entity_type = 'contact' AND tag_id = ?`,
         [contactId, tagId]
@@ -1544,7 +1542,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    */
   async getContactTags(contactId: string): Promise<string[]> {
     try {
-      const rows = await this.#db.dbAll(
+      const rows = await this.db.dbAll(
         `SELECT t.name 
          FROM tags t 
          JOIN entity_tags et ON t.id = et.tag_id 
@@ -1581,7 +1579,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       const lastContactedDate = date || new Date().toISOString();
 
       // Update the contact
-      await this.#db.dbRun(
+      await this.db.dbRun(
         `UPDATE contacts SET last_contacted = ?, updated_at = ? WHERE id = ?`,
         [lastContactedDate, new Date().toISOString(), contactId]
       );
@@ -1759,7 +1757,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
 
     try {
       // Get employment relationships for companies array
-      const relations = await this.#db.dbAll(
+      const relations = await this.db.dbAll(
         `SELECT r.*, e.name as company_name, e.properties
          FROM relations r
          JOIN entities e ON r.to_entity_id = e.id
@@ -1804,7 +1802,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    * Get a tag ID by its name
    */
   async #getTagIdByName(tagName: string): Promise<string | null> {
-    const tag = await this.#db.dbGet(`SELECT id FROM tags WHERE name = ?`, [
+    const tag = await this.db.dbGet(`SELECT id FROM tags WHERE name = ?`, [
       tagName,
     ]);
     return tag ? tag.id : null;
@@ -1815,7 +1813,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    */
   async #createTag(tagName: string): Promise<string> {
     const id = crypto.randomUUID();
-    await this.#db.dbRun(
+    await this.db.dbRun(
       `INSERT INTO tags (id, name, created_at) VALUES (?, ?, ?)`,
       [id, tagName, new Date().toISOString()]
     );
@@ -1837,11 +1835,11 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       await this.ensureInitialized();
 
       // Start a transaction
-      await this.#db.beginTransaction();
+      await this.db.beginTransaction();
 
       try {
         // Delete existing tags
-        await this.#db.dbRun(
+        await this.db.dbRun(
           'DELETE FROM contact_tags WHERE contact_id = ?',
           [contactId]
         );
@@ -1849,20 +1847,20 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         // Insert new tags
         for (const tag of tags) {
           // First ensure the tag exists in the tags table
-          await this.#db.dbRun(
+          await this.db.dbRun(
             'INSERT OR IGNORE INTO tags (name) VALUES (?)',
             [tag]
           );
 
           // Get the tag ID
-          const tagRow = await this.#db.dbGet(
+          const tagRow = await this.db.dbGet(
             'SELECT id FROM tags WHERE name = ?',
             [tag]
           );
 
           if (tagRow) {
             // Link the tag to the contact
-            await this.#db.dbRun(
+            await this.db.dbRun(
               'INSERT INTO contact_tags (contact_id, tag_id) VALUES (?, ?)',
               [contactId, tagRow.id]
             );
@@ -1870,7 +1868,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         }
 
         // Commit the transaction
-        await this.#db.commitTransaction();
+        await this.db.commitTransaction();
 
         return {
           success: true,
@@ -1878,7 +1876,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         };
       } catch (error) {
         // Rollback on error
-        await this.#db.rollbackTransaction();
+        await this.db.rollbackTransaction();
         throw error;
       }
     } catch (error: any) {
@@ -2084,7 +2082,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
     is_primary?: boolean;
   }): Promise<ServiceResult<void>> {
     // Get current address to merge updates
-    const current = await this.#db.dbGet(
+    const current = await this.db.dbGet(
       'SELECT * FROM contact_methods WHERE id = ? AND method_type = "address"',
       [addressId]
     );
@@ -2171,14 +2169,14 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       // Verify database connection health
       try {
         // Simple connectivity test
-        await this.#db.dbGet('SELECT 1 as test');
+        await this.db.dbGet('SELECT 1 as test');
         logger.debug('Database connectivity verified for contact methods query');
       } catch (connectError: any) {
         logger.warn('Database connectivity issue detected, reinitializing:', {
           error: connectError.message,
           code: connectError.code
         });
-        await this.#db.initialize();
+        await this.db.initialize();
       }
 
       // Use a simple query with detailed error context
@@ -2196,7 +2194,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       
       try {
         // Primary approach: use dbAll
-        results = await this.#db.dbAll(query, params);
+        results = await this.db.dbAll(query, params);
         logger.debug('Primary query method successful:', { 
           contactId, 
           resultCount: results.length 
@@ -2210,7 +2208,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
         
         try {
           // Alternative approach: use prepared statement
-          const stmt = this.#db.prepare(query);
+          const stmt = this.db.prepare(query);
           results = stmt.all(contactId);
           logger.debug('Alternative query method successful:', { 
             contactId, 

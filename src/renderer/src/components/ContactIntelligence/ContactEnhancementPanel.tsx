@@ -100,15 +100,27 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
     setError(null);
 
     try {
-      const result = await window.electronAPI.publicLinkedIn.enhanceContact(contact);
+      console.log('Starting enhancement for:', contact.first_name, contact.last_name);
+      console.log('Contact data:', JSON.stringify(contact, null, 2));
+      console.log('Email:', contact.email);
+      console.log('Calling api.publicLinkedIn.enhanceContact...');
       
-      if (result.success) {
+      const result = await window.api.publicLinkedIn.enhanceContact(contact);
+      
+      console.log('Enhancement result:', result);
+      
+      if (result && result.success) {
         setProfileData(result.data);
         setLastEnhanced(new Date());
+        console.log('✓ Enhancement successful');
       } else {
-        setError(result.message || 'Failed to enhance contact');
+        const errorMessage = result?.message || 'Failed to enhance contact';
+        setError(errorMessage);
+        console.log('✗ Enhancement failed:', errorMessage);
+        console.log('Full result object:', JSON.stringify(result, null, 2));
       }
     } catch (err) {
+      console.error('Enhancement error:', err);
       setError(err instanceof Error ? err.message : 'Failed to enhance contact');
     } finally {
       setLoading(false);

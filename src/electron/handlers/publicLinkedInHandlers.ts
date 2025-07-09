@@ -15,25 +15,57 @@ import { HandlerFactory } from './HandlerFactory';
  */
 class PublicLinkedInServiceWrapper {
   constructor() {
-    const services = getServices();
-    if (!services.publicLinkedInScraperService) {
-      throw new Error('Public LinkedIn scraper service not available');
-    }
+    // Don't throw in constructor - check service availability in each method
+    logger.info('PublicLinkedInServiceWrapper constructed');
   }
 
   async searchLinkedInProfile(query: string) {
     const services = getServices();
-    return await services.publicLinkedInScraperService!.searchLinkedInProfile(query);
+    if (!services.publicLinkedInScraperService) {
+      logger.error('Public LinkedIn scraper service is null in searchLinkedInProfile');
+      return {
+        success: false,
+        message: 'Public LinkedIn scraper service not available'
+      };
+    }
+    return await services.publicLinkedInScraperService.searchLinkedInProfile(query);
   }
 
   async searchWikipedia(query: string) {
     const services = getServices();
-    return await services.publicLinkedInScraperService!.searchWikipedia(query);
+    if (!services.publicLinkedInScraperService) {
+      logger.error('Public LinkedIn scraper service is null in searchWikipedia');
+      return {
+        success: false,
+        message: 'Public LinkedIn scraper service not available'
+      };
+    }
+    return await services.publicLinkedInScraperService.searchWikipedia(query);
   }
 
   async enhanceContact(contactData: any) {
     const services = getServices();
-    return await services.publicLinkedInScraperService!.enhanceContact(contactData);
+    logger.info('PublicLinkedInServiceWrapper.enhanceContact called', { contactData });
+    
+    if (!services.publicLinkedInScraperService) {
+      logger.error('Public LinkedIn scraper service is null');
+      return {
+        success: false,
+        message: 'Public LinkedIn scraper service not available'
+      };
+    }
+    
+    try {
+      const result = await services.publicLinkedInScraperService.enhanceContact(contactData);
+      logger.info('Service enhanceContact result:', { result });
+      return result;
+    } catch (error) {
+      logger.error('Error in enhanceContact:', { error });
+      return {
+        success: false,
+        message: error instanceof Error ? error.message : 'Enhancement failed'
+      };
+    }
   }
 }
 
@@ -41,10 +73,18 @@ class PublicLinkedInServiceWrapper {
  * Register all public LinkedIn IPC handlers using HandlerFactory pattern
  */
 export function registerPublicLinkedInHandlers(): string[] {
-  logger.info('Registering public LinkedIn IPC handlers using HandlerFactory');
+  logger.info('Starting registration of public LinkedIn IPC handlers');
   const registeredEvents: string[] = [];
 
   try {
+    // Check if service is available first
+    const services = getServices();
+    if (!services.publicLinkedInScraperService) {
+      logger.warn('Public LinkedIn scraper service not initialized, skipping handler registration');
+      return [];
+    }
+    
+    logger.info('Creating PublicLinkedInServiceWrapper...');
     const wrapper = new PublicLinkedInServiceWrapper();
 
     // Search for LinkedIn profile using public data

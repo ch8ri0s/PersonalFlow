@@ -56,14 +56,13 @@ export class PublicLinkedInScraperService extends BaseService {
   private readonly GOOGLE_SEARCH_DELAY = 1000; // 1 second between requests
   private readonly USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
-  async initialize(): Promise<boolean> {
-    try {
-      logger.info('Initializing Public LinkedIn Scraper Service');
-      return true;
-    } catch (error) {
-      logger.error('Failed to initialize Public LinkedIn Scraper Service:', { error });
-      return false;
-    }
+  constructor() {
+    super('PublicLinkedInScraperService');
+  }
+
+  protected async initializeService(): Promise<void> {
+    // No specific initialization needed for this service
+    logger.info('Public LinkedIn Scraper Service ready');
   }
 
   async shutdown(): Promise<void> {
@@ -163,11 +162,15 @@ export class PublicLinkedInScraperService extends BaseService {
     try {
       logger.info('Enhancing contact with public data', { 
         contactId: contactData.id,
-        contactData: contactData
+        firstName: contactData.first_name,
+        lastName: contactData.last_name,
+        email: contactData.email,
+        company: contactData.company
       });
 
       // Validate contact data
       if (!contactData || typeof contactData !== 'object') {
+        logger.error('Invalid contact data provided - not an object');
         return {
           success: false,
           message: 'Invalid contact data provided'
@@ -180,13 +183,14 @@ export class PublicLinkedInScraperService extends BaseService {
       const company = contactData.company || '';
       
       if (!fullName) {
+        logger.error('Contact has no name', { firstName, lastName });
         return {
           success: false,
           message: 'Contact must have at least a first name or last name'
         };
       }
 
-      logger.info('Searching for contact:', { fullName, company });
+      logger.info('Processing contact search:', { fullName, company });
       
       // Build search queries
       const linkedInQuery = company 
@@ -221,6 +225,15 @@ export class PublicLinkedInScraperService extends BaseService {
         confidence,
         sources
       };
+
+      logger.info('Contact enhancement completed successfully', {
+        contactId: contactData.id,
+        fullName,
+        confidence,
+        sources,
+        hasLinkedIn: !!linkedInResult.data,
+        hasWikipedia: !!wikipediaResult.data
+      });
 
       return {
         success: true,

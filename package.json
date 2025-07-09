@@ -3,7 +3,7 @@
   "type": "module",
   "version": "1.0.5",
   "description": "A personal productivity and management tool",
-  "main": "dist-electron/main/index.cjs",
+  "main": "dist-electron/main/index.js",
   "engines": {
     "node": ">=18.0.0"
   },
@@ -18,7 +18,7 @@
     "dev:build-run": "cross-env ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite build && electron .",
     "dev:tailwind": "cross-env FORCE_COLOR=1 NODE_ENV=development VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
     "dev:simple": "cross-env NODE_ENV=development DEBUG=vite:* VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 npm run copy-native-deps && electron-vite dev",
-    "run-electron": "electron dist-electron/main/index.cjs",
+    "run-electron": "electron dist-electron/main/index.js",
     "postinstall": "node scripts/rebuild-native.cjs electron",
     "generate-csp-hashes": "node scripts/generate-csp-hashes.cjs",
     "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder",
@@ -193,8 +193,8 @@
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
     "cypress": "^14.4.0",
-    "electron": "^27.1.0",
-    "electron-builder": "^24.6.4",
+    "electron": "^33.4.11",
+    "electron-builder": "^24.13.3",
     "electron-rebuild": "^3.2.9",
     "electron-reload": "^2.0.0-alpha.1",
     "electron-vite": "^3.1.0",

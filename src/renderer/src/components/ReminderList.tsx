@@ -35,13 +35,13 @@ const ReminderList: React.FC<ReminderListProps> = ({ reminders, onComplete, titl
 
   const getReminderStatus = (reminder: Reminder): string => {
     const now = new Date();
-    const dueDate = new Date(reminder.due_date);
+    const dueDate = reminder.due_date ? new Date(reminder.due_date) : null;
 
     if (reminder.completed) {
       return 'completed';
-    } else if (dueDate < now) {
+    } else if (dueDate && dueDate < now) {
       return 'overdue';
-    } else if (dueDate.getTime() - now.getTime() < 24 * 60 * 60 * 1000) {
+    } else if (dueDate && dueDate.getTime() - now.getTime() < 24 * 60 * 60 * 1000) {
       // Less than 24 hours
       return 'urgent';
     }

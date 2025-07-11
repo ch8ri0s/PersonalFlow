@@ -16,9 +16,13 @@ export function toUIContact(dbContact: DbContact): Contact {
 
   return {
     ...cleanFields,
-    // Convert timestamp strings to numbers for UI
-    created_at: new Date(dbContact.created_at).getTime(),
-    updated_at: new Date(dbContact.updated_at).getTime(),
+    // Keep timestamp strings as strings to match Contact interface
+    created_at: dbContact.created_at,
+    updated_at: dbContact.updated_at,
+    user_id: dbContact.id, // Map database id to user_id for UI compatibility
+    id: dbContact.id,
+    first_name: dbContact.first_name,
+    last_name: dbContact.last_name,
   } as Contact;
 }
 
@@ -35,9 +39,9 @@ export function toDBContact(uiContact: Partial<Contact>, userId: string): Partia
     ...dbFields,
     // Add required database fields
     user_id: userId,
-    // Convert timestamp numbers to ISO strings for DB
-    ...(created_at && { created_at: new Date(created_at).toISOString() }),
-    ...(updated_at && { updated_at: new Date(updated_at).toISOString() }),
+    // Keep timestamp strings as strings
+    ...(created_at && { created_at }),
+    ...(updated_at && { updated_at }),
   };
 }
 
@@ -56,8 +60,9 @@ export const mapContactFromDb = (dbContact: DbContact): Contact => {
     id: dbContact.id,
     first_name: dbContact.first_name,
     last_name: dbContact.last_name,
-    created_at: new Date(created_at).getTime(),
-    updated_at: new Date(updated_at).getTime(),
+    user_id: dbContact.id, // Use the contact ID as user_id for UI compatibility
+    created_at: created_at, // Keep as string
+    updated_at: updated_at, // Keep as string
     email: dbContact.email || undefined,
     phone: dbContact.phone || undefined,
     company: dbContact.company || undefined,

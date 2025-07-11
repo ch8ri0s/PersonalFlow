@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { FaArrowLeft } from 'react-icons/fa';
-import ContactForm from '../components/ContactForm';
+import { ContactForm } from '../components/ContactForm';
 import { Contact } from '../types';
 
 interface ContactApiResponse {
@@ -20,15 +20,8 @@ const EditContact: React.FC = () => {
     const loadContact = async () => {
       setIsLoading(true);
       try {
-        const result = (await window.api.getContactById(
-          id!
-        )) as ContactApiResponse;
-        if (result.success) {
-          setContact(result.data || null);
-        } else {
-          console.error('Failed to load contact:', result.message);
-          alert('Failed to load contact: ' + result.message);
-        }
+        const result = await window.api.getContactById(id!) as Contact;
+        setContact(result);
       } catch (error) {
         console.error('Error loading contact:', error);
         alert(
@@ -46,6 +39,12 @@ const EditContact: React.FC = () => {
   }, [id]);
 
   const handleCancel = () => {
+    navigate(`/contacts/${id}`);
+  };
+
+  const handleSave = (contactData: any) => {
+    // Handle contact update
+    console.log('Updating contact:', contactData);
     navigate(`/contacts/${id}`);
   };
 
@@ -77,7 +76,7 @@ const EditContact: React.FC = () => {
         <h2>Edit Contact</h2>
       </div>
 
-      <ContactForm contact={contact} onCancel={handleCancel} />
+      <ContactForm contact={contact} onCancel={handleCancel} onSave={handleSave} />
     </div>
   );
 };

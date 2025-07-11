@@ -251,7 +251,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   onSettingsChange,
   onUpdateContact,
   onRetry,
-}): JSX.Element => {
+}) => {
   const [searchValue, setSearchValue] = useState('');
   const [sortField, setSortField] = useState<string>('last_name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');

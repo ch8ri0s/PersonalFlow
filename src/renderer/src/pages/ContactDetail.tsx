@@ -19,7 +19,12 @@ import {
   Calendar
 } from 'lucide-react';
 import type { Contact, Note, EnhancementResult, Relationship } from '../types/Contacts';
-import { mapDBContactToUIContact } from '../types/Contacts';
+import { 
+  mapDBContactToUIContact, 
+  convertStringArrayToContactEmails,
+  convertStringArrayToContactPhones,
+  convertMeetingIDsToContactMeetingIds
+} from '../types/Contacts';
 import type { ServiceResult } from '../../../types/services';
 import { EditContactModal } from '../components/EditContactModal';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
@@ -484,12 +489,12 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       
       const contactData: Partial<Contact> = {
         first_name: formData.first_name,
-        last_name: formData.last_name || undefined,
+        last_name: formData.last_name || '', // Ensure last_name is never undefined
         email: formData.email || formData.emails?.[0] || undefined,
         phone: formData.phone || formData.phones?.[0] || undefined,
-        emails: formData.emails || [],
-        phones: formData.phones || [],
-        meeting_ids: formData.meeting_ids || [],
+        emails: formData.emails ? convertStringArrayToContactEmails(formData.emails, contact.id) : [],
+        phones: formData.phones ? convertStringArrayToContactPhones(formData.phones, contact.id) : [],
+        meeting_ids: formData.meeting_ids ? convertMeetingIDsToContactMeetingIds(formData.meeting_ids, contact.id) : [],
         company: formData.company || undefined,
         job_title: formData.job_title || undefined,
         updated_at: new Date().toISOString(),

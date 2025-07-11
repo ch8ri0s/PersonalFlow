@@ -218,7 +218,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
                       <input
                         type="text"
                         value={customFields.first_name || ''}
-                        onChange={(e) => setCustomFields(prev => ({ ...prev, first_name: e.target.value }))}
+                        onChange={(e) => setCustomFields((prev: any) => ({ ...prev, first_name: e.target.value }))}
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                       />
                     </div>
@@ -229,7 +229,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
                       <input
                         type="text"
                         value={customFields.last_name || ''}
-                        onChange={(e) => setCustomFields(prev => ({ ...prev, last_name: e.target.value }))}
+                        onChange={(e) => setCustomFields((prev: any) => ({ ...prev, last_name: e.target.value }))}
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                       />
                     </div>
@@ -240,7 +240,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
                       <input
                         type="text"
                         value={customFields.company || ''}
-                        onChange={(e) => setCustomFields(prev => ({ ...prev, company: e.target.value }))}
+                        onChange={(e) => setCustomFields((prev: any) => ({ ...prev, company: e.target.value }))}
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                       />
                     </div>
@@ -251,7 +251,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
                       <input
                         type="text"
                         value={customFields.job_title || ''}
-                        onChange={(e) => setCustomFields(prev => ({ ...prev, job_title: e.target.value }))}
+                        onChange={(e) => setCustomFields((prev: any) => ({ ...prev, job_title: e.target.value }))}
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                       />
                     </div>

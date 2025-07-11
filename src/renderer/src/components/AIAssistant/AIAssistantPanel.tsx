@@ -66,7 +66,7 @@ const GmailSyncPanel: React.FC = () => {
         });
       }
     } catch (error) {
-      logger.error('Error checking Gmail connection status:', error);
+      logger.error('Error checking Gmail connection status:', { error: String(error) });
       setConnectionStatus({ 
         connected: false, 
         error: 'Failed to check Gmail connection status' 
@@ -91,7 +91,7 @@ const GmailSyncPanel: React.FC = () => {
         logger.error('Failed to load Gmail sync data:', response.error);
       }
     } catch (error) {
-      logger.error('Error loading recent Gmail data:', error);
+      logger.error('Error loading recent Gmail data:', { error: String(error) });
     }
   };
 
@@ -112,7 +112,7 @@ const GmailSyncPanel: React.FC = () => {
         logger.error('Manual sync failed:', response.error);
       }
     } catch (error) {
-      logger.error('Error during manual sync:', error);
+      logger.error('Error during manual sync:', { error: String(error) });
     } finally {
       setIsSyncing(false);
     }
@@ -303,7 +303,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           }
         }
       } catch (error) {
-        logger.warn('Failed to load AI panel width from settings:', error);
+        logger.warn('Failed to load AI panel width from settings:', { error: String(error) });
       }
     };
 
@@ -320,7 +320,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         await api.saveSettings({ aiAssistantPanelWidth: width });
       }
     } catch (error) {
-      logger.warn('Failed to save AI panel width to settings:', error);
+      logger.warn('Failed to save AI panel width to settings:', { error: String(error) });
     }
   };
 

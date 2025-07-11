@@ -231,7 +231,7 @@ const SearchAndFilter: React.FC<SearchAndFilterProps> = ({
       {activeFilterCount > 0 && (
         <div className="active-filters">
           {Object.entries(activeFilters).map(([category, values]) => 
-            values.map(value => (
+            values.map((value: string) => (
               <div className="filter-tag" key={`${category}-${value}`}>
                 <span className="filter-tag-label">
                   {category}: {value}

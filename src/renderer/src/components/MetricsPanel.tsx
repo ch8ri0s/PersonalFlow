@@ -1,10 +1,13 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import { FaUsers, FaBuilding, FaCalendarCheck } from 'react-icons/fa';
 import '../styles/MetricsPanel.css';
 
 interface MetricsPanelProps {
-  metrics: any;
+  metrics: {
+    totalContacts: number;
+    totalOrganizations: number;
+    pendingReminders: number;
+  };
 }
 
 const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics }) => {
@@ -41,14 +44,6 @@ const MetricsPanel: React.FC<MetricsPanelProps> = ({ metrics }) => {
       </div>
     </div>
   );
-};
-
-MetricsPanel.propTypes = {
-  metrics: PropTypes.shape({
-    totalContacts: PropTypes.number.isRequired,
-    totalOrganizations: PropTypes.number.isRequired,
-    pendingReminders: PropTypes.number.isRequired,
-  }).isRequired,
 };
 
 export default MetricsPanel;

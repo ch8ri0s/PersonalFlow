@@ -79,23 +79,25 @@ const Contacts: React.FC = () => {
     setFilteredContacts(filteredData);
   }, [contacts, searchTerm]);
 
-  const handleUpdate = async (contactId: string, data: Partial<Contact>) => {
+  const handleUpdate = async (contactId: string, data: Partial<Contact>): Promise<ContactUpdateResponse> => {
     try {
       const response = await window.api.invoke('contact:update', contactId, data);
       if (!response.success) {
         const errorMsg = response.error || 'Unknown error';
         setError(`Failed to update contact ${contactId} - ${errorMsg}`);
-        return;
+        return { success: false, data: {} as Contact, error: errorMsg };
       }
       // Refresh contacts list
       const updatedResult = await window.api.invoke('contact:getAll');
       if (updatedResult && updatedResult.success && updatedResult.data) {
         setContacts(Array.isArray(updatedResult.data) ? updatedResult.data : []);
       }
+      return { success: true, data: response.data || {} as Contact };
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'An unknown error occurred';
       setError(`Error updating contact ${contactId}: ${errorMessage}`);
+      return { success: false, data: {} as Contact, error: errorMessage };
     }
   };
 

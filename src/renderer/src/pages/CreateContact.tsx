@@ -1,12 +1,18 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FaArrowLeft } from 'react-icons/fa';
-import ContactForm from '../components/ContactForm';
+import { ContactForm } from '../components/ContactForm';
 
 const CreateContact = () => {
   const navigate = useNavigate();
 
   const handleCancel = () => {
+    navigate('/contacts');
+  };
+
+  const handleSave = (contact: any) => {
+    // Handle contact creation
+    console.log('Creating contact:', contact);
     navigate('/contacts');
   };
 
@@ -19,7 +25,7 @@ const CreateContact = () => {
         <h2>Create New Contact</h2>
       </div>
 
-      <ContactForm onCancel={handleCancel} />
+      <ContactForm onCancel={handleCancel} onSave={handleSave} />
     </div>
   );
 };

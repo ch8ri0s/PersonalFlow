@@ -98,14 +98,14 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         // If we have contactId or companyId, get the corresponding entity
         if (!targetEntityId) {
           if (contactId) {
-            const entityResult = await window.electronAPI.getEntityByContactId(contactId);
+            const entityResult = await window.api.getEntityByContactId(contactId);
             if (entityResult.success && entityResult.data) {
               targetEntityId = entityResult.data.id;
             } else {
               throw new Error('No knowledge graph entity found for this contact');
             }
           } else if (companyId) {
-            const entityResult = await window.electronAPI.getEntityByCompanyId(companyId);
+            const entityResult = await window.api.getEntityByCompanyId(companyId);
             if (entityResult.success && entityResult.data) {
               targetEntityId = entityResult.data.id;
             } else {
@@ -121,7 +121,7 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         setCenterEntityId(targetEntityId);
 
         // Get entity network
-        const networkResult = await window.electronAPI.getEntityNetwork(targetEntityId, degrees);
+        const networkResult = await window.api.getEntityNetwork(targetEntityId, degrees);
         
         if (!networkResult.success || !networkResult.data) {
           throw new Error(networkResult.error || 'Failed to load entity network');
@@ -140,7 +140,7 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
               id: entity.id,
               type: entity.type,
               name: entity.name,
-              properties: entity.properties || {}
+              properties: entity.metadata || {}
             },
             metadata: {
               isCenter: entity.id === targetEntityId,
@@ -380,7 +380,6 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
           node={selectedNode}
           connections={selectedNodeConnections as any[]}
           onClose={() => setSelectedNodeId(null)}
-          showObservations={showObservations}
         />
       )}
       
@@ -474,13 +473,27 @@ function getMockGraphData(): GraphData {
         id: 'person1', 
         label: 'John Doe', 
         type: 'person',
-        data: { email: 'john@example.com', position: 'CEO' }
+        data: { 
+          contact: { 
+            id: 'person1',
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com'
+          },
+          metadata: { position: 'CEO' }
+        }
       },
       { 
         id: 'company1', 
         label: 'Example Inc.', 
         type: 'company',
-        data: { industry: 'Technology' },
+        data: { 
+          company: {
+            id: 'company1',
+            name: 'Example Inc.',
+            industry: 'Technology'
+          }
+        },
         size: 25
       }
     ],

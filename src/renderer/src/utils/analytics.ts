@@ -3,26 +3,8 @@
  * Provides easy-to-use methods for tracking user interactions
  */
 
-declare global {
-  interface Window {
-    api: {
-      analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
-      analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
-      analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
-      analyticsTrackError: (errorData: {
-        error: { name: string; message: string; stack?: string };
-        context?: Record<string, any>;
-        userId?: string;
-        service?: string;
-        action?: string;
-      }) => Promise<void>;
-      analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
-      analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
-      analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
-      analyticsFlush: () => Promise<void>;
-    };
-  }
-}
+// Remove conflicting interface declaration - use the one from electron.d.ts instead
+// The proper ElectronAPI interface is already declared in src/renderer/src/types/electron.d.ts
 
 class Analytics {
   private isEnabled = false;

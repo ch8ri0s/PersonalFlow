@@ -294,7 +294,7 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
             }
           }
         } catch (methodError) {
-          logger.error('Error adding contact methods after creation:', methodError);
+          logger.error('Error adding contact methods after creation:', { error: methodError });
           // Don't fail the whole operation if contact methods fail
         }
       }
@@ -323,7 +323,7 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       const validation = validateRequiredParams({ id }, ['id']);
       if (validation) return validation;
       
-      logger.debug('Getting contact by ID:', id);
+      logger.debug('Getting contact by ID:', { id });
       const contact = await extendedContactService.getById(id);
       
       if (contact) {
@@ -355,7 +355,7 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       const validation = validateRequiredParams({ id }, ['id']);
       if (validation) return validation;
       
-      logger.info('Deleting contact:', id);
+      logger.info('Deleting contact:', { id });
       return await extendedContactService.delete(id);
     }, {
       context: 'Contact Handler',

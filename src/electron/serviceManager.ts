@@ -69,6 +69,7 @@ const services: Services = {
   transformersService: null,
   agentManager: null,
   contactEnhancementService: null,
+  contactIntelligenceService: null,
   companyTrackingService: null,
   gmailService: null,
   analyticsService: null
@@ -142,13 +143,13 @@ export async function initializeServices(): Promise<boolean> {
 
     try {
       progress(55, 'Initializing knowledge graph service');
-      services.knowledgeGraphService = new KnowledgeGraphService(services.db);
-      await services.knowledgeGraphService.initialize();
+      services.knowledgeGraphService = new KnowledgeGraphService(services.db) as any;
+      await services.knowledgeGraphService!.initialize();
       
       progress(58, 'Initializing enhanced contact service');
       const enhancedContactService = new EnhancedContactService(
         originalContactService,
-        services.knowledgeGraphService as KnowledgeGraphService
+        services.knowledgeGraphService as any as KnowledgeGraphService
       );
       await enhancedContactService.initialize();
       services.contactService = enhancedContactService;
@@ -204,7 +205,7 @@ export async function initializeServices(): Promise<boolean> {
       }},
       { name: 'Public LinkedIn Scraper', percent: 78, init: async () => {
           logger.info('Initializing Public LinkedIn Scraper Service...');
-          services.publicLinkedInScraperService = new PublicLinkedInScraperService();
+          services.publicLinkedInScraperService = new PublicLinkedInScraperService(services.settingsService);
           await services.publicLinkedInScraperService.initialize();
           logger.info('Public LinkedIn Scraper Service initialized successfully');
       }},
@@ -238,7 +239,7 @@ export async function initializeServices(): Promise<boolean> {
           services.knowledgeGraphService = new KnowledgeGraphService(
               // @ts-expect-error - Potential null check suppression
               services.db, services.contactService
-          );
+          ) as any;
           // @ts-expect-error - Temporary interface mismatch suppression
           services.gmailService = new GmailService(services.settingsService);
       }},

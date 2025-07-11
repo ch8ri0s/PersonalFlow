@@ -50,6 +50,8 @@ interface SettingsData {
   openaiApiKey?: string;
   anthropicApiKey?: string;
   mistralApiKey?: string;
+  googleApiKey?: string;
+  googleSearchEngineId?: string;
   syncCredentials?: Record<string, any>;
   syncPassword?: string;
   emailPassword?: string;

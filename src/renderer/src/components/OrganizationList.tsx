@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FaSearch,
@@ -9,7 +9,7 @@ import {
   FaTrash,
 } from 'react-icons/fa';
 import '../styles/OrganizationList.css';
-import { Organization } from '../types/Organization';
+import { Organization, OrganizationListProps } from '../types/index';
 import { LoadingSpinner } from './LoadingSpinner';
 import { ErrorMessage } from './ErrorMessage';
 
@@ -27,13 +27,14 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
     useState<Organization[]>(organizations);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [fetchedOrganizations, setFetchedOrganizations] = useState<Organization[]>([]);
 
   useEffect(() => {
     const fetchOrganizations = async () => {
       try {
         setLoading(true);
         const result = await (window.api as any).invoke('organization:getAll');
-        setOrganizations(result);
+        setFetchedOrganizations(result);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'An unknown error occurred');
       } finally {
@@ -45,13 +46,14 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
   }, []);
 
   useEffect(() => {
-    const filtered = organizations.filter((org) => {
+    const orgList = organizations.length > 0 ? organizations : fetchedOrganizations;
+    const filtered = orgList.filter((org: Organization) => {
       const searchLower = searchTerm.toLowerCase();
       return (
         org.name.toLowerCase().includes(searchLower) ||
         (org.industry?.toLowerCase() || '').includes(searchLower) ||
         (org.location?.toLowerCase() || '').includes(searchLower) ||
-        org.tags?.some((tag) => tag.toLowerCase().includes(searchLower))
+        org.tags?.some((tag: string) => tag.toLowerCase().includes(searchLower))
       );
     });
 
@@ -86,7 +88,7 @@ const OrganizationList: React.FC<OrganizationListProps> = ({
     });
 
     setFilteredOrgs(sorted);
-  }, [organizations, searchTerm, sortBy, sortOrder]);
+  }, [organizations, fetchedOrganizations, searchTerm, sortBy, sortOrder]);
 
   const handleSort = (field: string): void => {
     if (sortBy === field) {

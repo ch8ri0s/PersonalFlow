@@ -467,7 +467,7 @@ const App: React.FC = () => {
         } />
         <Route path="/settings" element={
           <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
-            <Settings />
+            <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
           </AppLayout>
         } />
         <Route path="*" element={

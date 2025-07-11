@@ -647,8 +647,8 @@ export class GmailService {
         logError('Credentials successfully loaded from storage during status check', new Error('Credentials loaded'), {
           context: 'GmailService.getConnectionStatus',
           severity: 'info',
-          hasAccessToken: !!this.credentials.access_token,
-          hasRefreshToken: !!this.credentials.refresh_token
+          hasAccessToken: !!(this.credentials as GmailCredentials)?.access_token,
+          hasRefreshToken: !!(this.credentials as GmailCredentials)?.refresh_token
         });
       } catch (error) {
         logError('Failed to load credentials from storage during status check', error, {
@@ -1530,7 +1530,7 @@ export class GmailService {
     emailFrequency: Map<string, any>, 
     existingEmails: Set<string>
   ): void {
-    const emailsToProcess = [];
+    const emailsToProcess: string[] = [];
     
     // Add sender email (if it's not from user) - use cached email check
     if (message.from && !this.isUserEmailSync(message.from)) {

@@ -110,7 +110,7 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
   isLoading,
   error,
   onRetry,
-}): JSX.Element => {
+}) => {
   const [searchValue, setSearchValue] = useState('');
   const [sortField, setSortField] = useState<string>('contact_count');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');

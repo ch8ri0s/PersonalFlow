@@ -3,7 +3,7 @@
  * This version is designed to be integrated directly into the main contact layout
  */
 import React, { useState, useEffect } from 'react';
-import type { Contact } from '../../../types/database';
+import { SidePanel } from '../SidePanel/SidePanel';
 import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
@@ -13,6 +13,7 @@ import './EnhancementSidebar.css';
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
+import type { Contact } from '../../../../types/database';
 
 interface EnhancementResult {
   field: string;
@@ -198,11 +199,12 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
                 enhancementResults.length > 0 ? (
                   <div className="attio-suggested-changes">
                     <ChangeHighlighter
-                      changes={enhancementResults}
+                      original={contact}
+                      enhanced={enrichedContact}
                       acceptedFields={acceptedFields}
                       rejectedFields={rejectedFields}
-                      onAccept={handleFieldAccept}
-                      onReject={handleFieldReject}
+                      onFieldAccept={handleFieldAccept}
+                      onFieldReject={handleFieldReject}
                     />
                   </div>
                 ) : (
@@ -214,8 +216,8 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
                 <div className="attio-relationships">
                   <RelationshipDiscovery
                     relationships={relationships}
-                    onSave={onSaveRelationship}
-                    onIgnore={onIgnoreRelationship}
+                    onSaveRelationship={onSaveRelationship}
+                    onIgnoreRelationship={onIgnoreRelationship}
                     onViewGraph={onViewGraph}
                   />
                 </div>

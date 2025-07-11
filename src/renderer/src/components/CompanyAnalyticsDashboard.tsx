@@ -501,7 +501,6 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
           <EngagementMetrics
             companyId={companyId}
             contacts={contacts}
-            interactions={interactions}
             timeRange={selectedTimeframe}
             loading={loading}
           />
@@ -518,13 +517,7 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
         </TabsContent>
 
         <TabsContent value="business" className="space-y-4">
-          <BusinessMetrics
-            companyId={companyId}
-            contacts={contacts}
-            interactions={interactions}
-            timeRange={selectedTimeframe}
-            loading={loading}
-          />
+          <BusinessMetrics />
         </TabsContent>
 
         <TabsContent value="activity" className="space-y-4">

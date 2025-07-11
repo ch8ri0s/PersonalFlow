@@ -85,10 +85,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
         
         if (contactId) {
           // Fetch contact relationships
-          result = await window.electronAPI.getContactRelationships(contactId);
+          result = await window.api.getContactRelationships(contactId);
         } else if (companyId) {
           // Fetch company relationships
-          result = await window.electronAPI.getCompanyRelationships(companyId);
+          result = await window.api.getCompanyRelationships(companyId);
         } else {
           throw new Error('Either contactId or companyId must be provided');
         }
@@ -360,8 +360,15 @@ const getMockGraphData = (): GraphData => {
       label: 'John Doe', 
       type: 'contact',
       data: {
-        email: 'john@example.com',
-        position: 'CEO',
+        contact: {
+          id: 'person1',
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com'
+        },
+        metadata: {
+          position: 'CEO'
+        }
       },
     },
     { 
@@ -369,8 +376,15 @@ const getMockGraphData = (): GraphData => {
       label: 'Jane Smith', 
       type: 'contact',
       data: {
-        email: 'jane@example.com',
-        position: 'CTO',
+        contact: {
+          id: 'person2',
+          first_name: 'Jane',
+          last_name: 'Smith',
+          email: 'jane@example.com'
+        },
+        metadata: {
+          position: 'CTO'
+        }
       },
     },
     { 
@@ -378,8 +392,15 @@ const getMockGraphData = (): GraphData => {
       label: 'Mike Johnson', 
       type: 'contact',
       data: {
-        email: 'mike@othercompany.com',
-        position: 'Developer',
+        contact: {
+          id: 'person3',
+          first_name: 'Mike',
+          last_name: 'Johnson',
+          email: 'mike@othercompany.com'
+        },
+        metadata: {
+          position: 'Developer'
+        }
       },
     },
     { 
@@ -387,8 +408,14 @@ const getMockGraphData = (): GraphData => {
       label: 'Example Inc.', 
       type: 'company',
       data: {
-        industry: 'Technology',
-        size: '50-100 employees',
+        company: {
+          id: 'company1',
+          name: 'Example Inc.',
+          industry: 'Technology'
+        },
+        metadata: {
+          size: '50-100 employees'
+        }
       },
       size: 25,
     },
@@ -397,8 +424,14 @@ const getMockGraphData = (): GraphData => {
       label: 'Other Corp', 
       type: 'company',
       data: {
-        industry: 'Software',
-        size: '10-50 employees',
+        company: {
+          id: 'company2',
+          name: 'Other Corp',
+          industry: 'Software'
+        },
+        metadata: {
+          size: '10-50 employees'
+        }
       },
       size: 20,
     },

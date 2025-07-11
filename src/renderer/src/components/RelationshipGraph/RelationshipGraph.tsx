@@ -75,6 +75,7 @@ export interface GraphOptions {
   showLabels?: boolean;
   labelSize?: number;
   animated?: boolean;
+  zoom?: number;
 }
 
 // Component props

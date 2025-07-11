@@ -83,7 +83,7 @@ export const AIContactDetailsSidebar: React.FC<AIContactDetailsSidebarProps> = (
     setError(null);
 
     try {
-      const result = await window.electronAPI.publicLinkedIn.enhanceContact(contact);
+      const result = await window.api.publicLinkedIn.enhanceContact(contact);
       
       if (result.success) {
         setProfileData(result.data);

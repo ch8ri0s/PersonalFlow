@@ -21,12 +21,18 @@ const Reminders: React.FC = () => {
     const loadReminders = async () => {
       setIsLoading(true);
       try {
-        const result =
-          (await window.api.getUpcomingReminders()) as ReminderApiResponse;
-        if (result.success) {
-          setReminders(result.data || []);
+        const result = await window.api.getUpcomingReminders();
+        if (Array.isArray(result)) {
+          setReminders(result);
+        } else if (result && typeof result === 'object' && 'success' in result) {
+          const apiResult = result as ReminderApiResponse;
+          if (apiResult.success) {
+            setReminders(apiResult.data || []);
+          } else {
+            console.error('Failed to load reminders:', apiResult.message);
+          }
         } else {
-          console.error('Failed to load reminders:', result.message);
+          console.error('Invalid response format:', result);
         }
       } catch (error) {
         console.error('Error loading reminders:', error);
@@ -56,6 +62,10 @@ const Reminders: React.FC = () => {
   const filteredReminders = reminders.filter((reminder) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+
+    if (!reminder.due_date) {
+      return false; // Skip reminders without a due date
+    }
 
     const reminderDate = new Date(reminder.due_date);
     reminderDate.setHours(0, 0, 0, 0);
@@ -129,6 +139,10 @@ const Reminders: React.FC = () => {
           {filteredReminders.length > 0 ? (
             <div className="reminders-list">
               {filteredReminders.map((reminder) => {
+                if (!reminder.due_date) {
+                  return null; // Skip rendering reminders without due date
+                }
+                
                 const reminderDate = new Date(reminder.due_date);
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);

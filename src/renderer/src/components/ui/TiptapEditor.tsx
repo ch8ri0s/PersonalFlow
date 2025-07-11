@@ -1,10 +1,12 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
 
-interface TiptapEditorProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+interface TiptapEditorProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  className?: string;
+  disabled?: boolean;
 }
 
 export const TiptapEditor: React.FC<TiptapEditorProps> = ({

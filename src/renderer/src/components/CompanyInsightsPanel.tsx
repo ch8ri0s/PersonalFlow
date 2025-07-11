@@ -91,8 +91,8 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
       // Try to get AI-powered insights if available
       let aiInsights: CompanyInsight[] = [];
       try {
-        if (window.electronAPI?.ai?.generateCompanyInsights) {
-          const aiResult = await window.electronAPI.ai.generateCompanyInsights({
+        if (window.api?.ai?.generateCompanyInsights) {
+          const aiResult = await window.api.ai.generateCompanyInsights({
             companyName,
             contacts,
             observations,
@@ -501,7 +501,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
                           <span>Confidence: {Math.round(insight.confidence * 100)}%</span>
                           <span>Source: {insight.source.replace(/_/g, ' ')}</span>
                           {insight.actionable && (
-                            <Badge variant="secondary" className="text-xs">
+                            <Badge variant="outline" className="text-xs">
                               <Zap className="h-3 w-3 mr-1" />
                               Actionable
                             </Badge>

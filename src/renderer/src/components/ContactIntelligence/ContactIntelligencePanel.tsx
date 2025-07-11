@@ -277,7 +277,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         console.log('✅ [UI] Duplicate detection completed successfully', {
           duplicatesFound: duplicatesData.length,
           scannedContacts: totalContacts,
-          duplicatesList: duplicatesData.map(d => ({
+          duplicatesList: duplicatesData.map((d: DuplicateContact) => ({
             id: d.id,
             name: d.name,
             confidence: d.confidence,

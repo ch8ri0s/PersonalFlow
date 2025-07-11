@@ -48,10 +48,10 @@ export const LinkedInDebugInterface: React.FC = () => {
     };
 
     // Setup IPC listeners
-    window.electron?.ipcRenderer.on('linkedin:profileCandidates', handleProfileCandidates);
+    window.api?.ipcRenderer.on('linkedin:profileCandidates', handleProfileCandidates);
 
     return () => {
-      window.electron?.ipcRenderer.removeAllListeners('linkedin:profileCandidates');
+      window.api?.ipcRenderer.removeAllListeners('linkedin:profileCandidates');
     };
   }, []);
 
@@ -80,7 +80,7 @@ export const LinkedInDebugInterface: React.FC = () => {
 
       // Start debug session if in debug mode
       if (debugMode) {
-        const sessionResult = await window.electron?.ipcRenderer.invoke('linkedin:startDebugSession', {
+        const sessionResult = await window.api?.ipcRenderer.invoke('linkedin:startDebugSession', {
           query,
           options
         });
@@ -97,7 +97,7 @@ export const LinkedInDebugInterface: React.FC = () => {
       }
 
       // Start enhanced scraping
-      const result = await window.electron?.ipcRenderer.invoke('linkedin:scrapeProfileEnhanced', {
+      const result = await window.api?.ipcRenderer.invoke('linkedin:scrapeProfileEnhanced', {
         query,
         options
       });
@@ -135,7 +135,7 @@ export const LinkedInDebugInterface: React.FC = () => {
     setSelectedProfile(profile);
     
     // Send selection back to main process
-    await window.electron?.ipcRenderer.invoke('linkedin:profileSelected', profile);
+    await window.api?.ipcRenderer.invoke('linkedin:profileSelected', profile);
     
     // Clear candidates list
     setProfileCandidates([]);
@@ -146,7 +146,7 @@ export const LinkedInDebugInterface: React.FC = () => {
     if (!debugSession) return;
     
     try {
-      const result = await window.electron?.ipcRenderer.invoke('linkedin:captureDebugScreenshot', {
+      const result = await window.api?.ipcRenderer.invoke('linkedin:captureDebugScreenshot', {
         sessionId: debugSession.sessionId
       });
       
@@ -166,7 +166,7 @@ export const LinkedInDebugInterface: React.FC = () => {
     if (!debugSession) return;
     
     try {
-      const result = await window.electron?.ipcRenderer.invoke('linkedin:endDebugSession', {
+      const result = await window.api?.ipcRenderer.invoke('linkedin:endDebugSession', {
         sessionId: debugSession.sessionId
       });
       

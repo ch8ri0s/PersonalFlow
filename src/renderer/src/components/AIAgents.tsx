@@ -94,10 +94,10 @@ const AIAgents: React.FC = () => {
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (files && files.length > 0) {
-      const file = files[0];
+      const file = files[0] as File & { path?: string };
       setImportFile({
         name: file.name,
-        path: file.path,
+        path: file.path || file.name,
       });
       setImportResults(null);
     }

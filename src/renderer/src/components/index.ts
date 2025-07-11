@@ -8,7 +8,7 @@ export { default as Sidebar } from './Sidebar';
 
 // Export contact-related components
 export { default as ContactList } from './ContactList';
-export { default as ContactForm } from './ContactForm';
+export { ContactForm } from './ContactForm';
 export { AddContactModal } from './AddContactModal';
 export { EditContactModal } from './EditContactModal';
 

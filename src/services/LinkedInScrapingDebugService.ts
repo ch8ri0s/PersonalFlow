@@ -142,11 +142,11 @@ export class LinkedInScrapingDebugService {
       await browser.loadURL('about:blank');
       
       // Wait for the window to be ready
-      await new Promise(resolve => {
+      await new Promise<void>(resolve => {
         if (browser.webContents.isLoading()) {
-          browser.webContents.once('dom-ready', resolve);
+          browser.webContents.once('dom-ready' as any, resolve);
         } else {
-          resolve(undefined);
+          resolve();
         }
       });
 

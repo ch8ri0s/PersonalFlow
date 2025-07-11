@@ -115,7 +115,7 @@ export const ContactDetailsSidebar: React.FC<ContactDetailsSidebarProps> = ({
                 <div className="field-label">Business address</div>
                 <div className="field-value address-value">
                   {address.length > 0 ? (
-                    address.map((line, index) => (
+                    address.map((line: string, index: number) => (
                       <div key={index} className="address-line">
                         {line.trim()}
                       </div>

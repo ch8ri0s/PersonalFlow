@@ -37,9 +37,9 @@ class EventEmitter {
   }
 }
 
-class ThemeManager extends EventEmitter {
+class ThemeManagerClass extends EventEmitter {
   private theme: Theme = 'system';
-  private static instance: ThemeManager;
+  private static instance: ThemeManagerClass;
   private systemDarkMode: boolean = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
   private constructor() {
@@ -47,11 +47,11 @@ class ThemeManager extends EventEmitter {
     this.initTheme();
   }
 
-  static getInstance(): ThemeManager {
-    if (!ThemeManager.instance) {
-      ThemeManager.instance = new ThemeManager();
+  static getInstance(): ThemeManagerClass {
+    if (!ThemeManagerClass.instance) {
+      ThemeManagerClass.instance = new ThemeManagerClass();
     }
-    return ThemeManager.instance;
+    return ThemeManagerClass.instance;
   }
 
   private initTheme() {
@@ -109,7 +109,8 @@ class ThemeManager extends EventEmitter {
   }
 }
 
-export const ThemeManager = ThemeManager.getInstance();
+// Export the singleton instance
+export const ThemeManager = ThemeManagerClass.getInstance();
 
 // Initialize theme on page load
 document.addEventListener('DOMContentLoaded', () => {

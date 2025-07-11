@@ -4,12 +4,12 @@ import { SidePanel } from '../SidePanel/SidePanel';
 import { ChangeHighlighter } from './ChangeHighlighter';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
 import { EnhancementProgress } from './EnhancementProgress';
-import { RelationshipDiscovery } from './RelationshipDiscovery';
+import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
 import './EnhancementSidebar-updated.css';
 import './EnhancementProgress.css';
-import { logger } from '../../../utils/logger';
+import { logger } from '../../utils/logger';
 
 interface EnhancementResult {
   field: string;
@@ -18,12 +18,10 @@ interface EnhancementResult {
   confidence: number;
 }
 
-interface Relationship {
+interface EnhancementProgressStep {
   id: string;
-  name: string;
-  company: string;
-  title: string;
-  confidence: number;
+  label: string;
+  status: 'waiting' | 'in-progress' | 'completed' | 'error';
 }
 
 interface EnhancementSidebarProps {
@@ -173,24 +171,13 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
     }
   }, [contact]);
 
-  // Enhanced debugging for enrichment process
-  useEffect(() => {
-    if (enhancementResult) {
-      logger.info('EnhancementSidebar: Enhancement result received', { 
-        resultKeys: Object.keys(enhancementResult) 
-      });
-    }
-  }, [enhancementResult]);
-
-  // Log when enhancement is triggered
-  useEffect(() => {
-    if (isEnhancing) {
-      logger.info('EnhancementSidebar: Enhancement process started');
-    }
-  }, [isEnhancing]);
-
   const handleAcceptChanges = () => {
-    const merged = { ...contact, ...enhancementResults };
+    const merged = { ...contact };
+    enhancementResults.forEach((result) => {
+      if (result.newValue) {
+        merged[result.field as keyof Contact] = result.newValue;
+      }
+    });
     if (onAccept) {
       onAccept(merged);
     }

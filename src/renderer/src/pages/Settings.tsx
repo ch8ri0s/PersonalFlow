@@ -280,9 +280,13 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         return;
       }
 
-      const result = await window.api.changeLocalModel(modelId);
+      const result = await window.api.changeLocalModel(modelId) as any;
       
-      if (result.success) {
+      // Handle both { success: boolean, message: string } and boolean responses
+      const success = typeof result === 'boolean' ? result : result.success;
+      const message = typeof result === 'object' && result.message ? result.message : '';
+      
+      if (success) {
         setSettings((prev) => ({
           ...prev,
           preferredLocalModel: modelId,
@@ -300,7 +304,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
       } else {
         setSaveMessage({
           type: 'error',
-          text: `Failed to change model: ${result.message}`,
+          text: `Failed to change model: ${message || 'Unknown error'}`,
         });
       }
     } catch (error: unknown) {
@@ -322,9 +326,13 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         return;
       }
 
-      const result = await window.api.clearModelCache();
+      const result = await window.api.clearModelCache() as any;
 
-      if (result.success) {
+      // Handle both { success: boolean, message: string } and boolean responses
+      const success = typeof result === 'boolean' ? result : result.success;
+      const message = typeof result === 'object' && result.message ? result.message : '';
+
+      if (success) {
         setSaveMessage({
           type: 'success',
           text: 'Model cache cleared successfully. Model will reload on next use.',
@@ -337,7 +345,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
       } else {
         setSaveMessage({
           type: 'error',
-          text: `Failed to clear model cache: ${result.message}`,
+          text: `Failed to clear model cache: ${message || 'Unknown error'}`,
         });
       }
     } catch (error: unknown) {

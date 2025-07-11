@@ -19,11 +19,13 @@ interface PopoverContentProps {
   children: React.ReactNode;
 }
 
-const PopoverContext = React.createContext<{
+interface PopoverContextType {
   open: boolean;
   setOpen: (open: boolean) => void;
-  triggerRef: React.RefObject<HTMLElement>;
-}>({
+  triggerRef: React.RefObject<HTMLElement | null>;
+}
+
+const PopoverContext = React.createContext<PopoverContextType>({
   open: false,
   setOpen: () => {},
   triggerRef: { current: null }
@@ -53,32 +55,37 @@ const Popover: React.FC<PopoverProps> = ({
   );
 };
 
-const PopoverTrigger: React.FC<PopoverTriggerProps> = ({ 
-  asChild, 
-  children, 
-  onClick 
-}) => {
+const PopoverTrigger = React.forwardRef<
+  HTMLElement,
+  React.HTMLAttributes<HTMLElement>
+>(({ className, children, ...props }, ref) => {
   const { setOpen, triggerRef } = React.useContext(PopoverContext);
-
+  
   const handleClick = () => {
     setOpen(true);
-    if (onClick) onClick();
   };
 
-  if (asChild && React.isValidElement(children)) {
-    return React.cloneElement(children, {
-      ref: triggerRef,
-      onClick: handleClick,
-      ...children.props
-    });
-  }
-
   return (
-    <button ref={triggerRef as any} onClick={handleClick}>
+    <div
+      ref={(node) => {
+        if (triggerRef) {
+          (triggerRef as React.MutableRefObject<HTMLElement | null>).current = node;
+        }
+        if (typeof ref === 'function') {
+          ref(node);
+        } else if (ref) {
+          (ref as React.MutableRefObject<HTMLElement | null>).current = node;
+        }
+      }}
+      onClick={handleClick}
+      className={cn(className)}
+      {...props}
+    >
       {children}
-    </button>
+    </div>
   );
-};
+});
+PopoverTrigger.displayName = 'PopoverTrigger';
 
 const PopoverContent: React.FC<PopoverContentProps> = ({ 
   className, 

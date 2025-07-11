@@ -4,6 +4,7 @@
 
 import { Contact } from '../../../types/database';
 import { ServiceResult } from '../../../types/services';
+import { Entity, EntityNetwork, Observation, EntityStats, ObservationSummary } from '../../../types/knowledgeGraph';
 
 interface Window {
   api: {
@@ -110,6 +111,30 @@ interface Window {
     startSync: () => Promise<any>;
 
     // Other services as needed
+  };
+
+  // ElectronAPI interface for components that use window.electronAPI
+  electronAPI?: {
+    knowledgeGraph?: {
+      getEntityByContactId: (contactId: string) => Promise<ServiceResult<Entity>>;
+      getEntityByCompanyId: (companyId: string) => Promise<ServiceResult<Entity>>;
+      getEntityNetwork: (entityId: string, degrees?: number) => Promise<ServiceResult<EntityNetwork>>;
+      getContactRelationships: (contactId: string) => Promise<any>;
+      getCompanyRelationships: (companyId: string) => Promise<any>;
+    };
+    publicLinkedIn?: {
+      enhanceContact: (contact: any) => Promise<any>;
+    };
+    getEntityByContactId?: (contactId: string) => Promise<ServiceResult<Entity>>;
+    getEntityByCompanyId?: (companyId: string) => Promise<ServiceResult<Entity>>;
+    getEntityNetwork?: (entityId: string, degrees?: number) => Promise<ServiceResult<EntityNetwork>>;
+    getContactRelationships?: (contactId: string) => Promise<any>;
+    getCompanyRelationships?: (companyId: string) => Promise<any>;
+  };
+
+  // Alternative electron interface used by some components
+  electron?: {
+    invoke: (channel: string, ...args: any[]) => Promise<any>;
   };
 }
 

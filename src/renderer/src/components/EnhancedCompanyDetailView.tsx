@@ -167,14 +167,14 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
 
       // Try to get knowledge graph entity for this company
       try {
-        const entityResponse = await window.electronAPI?.knowledgeGraph?.getEntityByCompanyId(company.id);
+        const entityResponse = await window.api?.knowledgeGraph?.getEntityByCompanyId(company.id);
         
         if (entityResponse?.success && entityResponse.data) {
           const entityData = entityResponse.data;
           setEntity(entityData);
 
           // Load entity network (2 degrees of separation)
-          const networkResponse = await window.electronAPI?.knowledgeGraph?.getEntityNetwork(entityData.id, 2);
+          const networkResponse = await window.api?.knowledgeGraph?.getEntityNetwork(entityData.id, 2);
           if (networkResponse?.success && networkResponse.data) {
             setEntityNetwork(networkResponse.data);
           }

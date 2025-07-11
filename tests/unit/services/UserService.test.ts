@@ -1,4 +1,5 @@
-import { UserService } from '../../../src/services/UserService';
+import * as UserServiceModule from '../../../src/services/UserService';
+const UserService = UserServiceModule.default || UserServiceModule;
 import type { DatabaseService } from '../../../src/services/DatabaseService';
 import type { User, ServiceResult } from '../../../src/types/database';
 

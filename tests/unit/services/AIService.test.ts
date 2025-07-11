@@ -1,4 +1,5 @@
-import AIService from '../../../src/services/AIService';
+import * as AIServiceModule from '../../../src/services/AIService';
+const AIService = AIServiceModule.default || AIServiceModule;
 
 // Mock the transformers service
 const mockTransformersService = {

@@ -1,4 +1,5 @@
-import { SyncService } from '../../../src/services/SyncService';
+import * as SyncServiceModule from '../../../src/services/SyncService';
+const SyncService = SyncServiceModule.default || SyncServiceModule;
 import type { ContactService } from '../../../src/services/ContactService';
 import type { SettingsService } from '../../../src/types/services';
 import type { SyncStatus, SyncConfig } from '../../../src/types/sync';

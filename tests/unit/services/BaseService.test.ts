@@ -1,8 +1,8 @@
 import { jest } from '@jest/globals';
 import { BaseService } from '../../../src/services/BaseService';
-import { DatabaseService as DatabaseServiceType } from '../../../src/types/services';
+import type { DatabaseService as DatabaseServiceType } from '../../../src/types/services';
 
-// Mock logger
+// Create mock logger before using it
 const mockLogger = {
   info: jest.fn(),
   error: jest.fn(),

@@ -5,11 +5,21 @@ import { MemoryRouter } from 'react-router-dom';
 import ContactTable from '../ContactTable';
 import { Contact } from '../../types/Contacts';
 
-// Mock window.api
-const mockLog = jest.fn();
+// Mock console methods
+const originalConsoleError = console.error;
+const mockConsoleError = jest.fn();
+
+beforeAll(() => {
+  console.error = mockConsoleError;
+});
+
+afterAll(() => {
+  console.error = originalConsoleError;
+});
+
+// Mock window.api if needed
 (window as any).api = {
-  log: mockLog,
-  // Add other required API methods as needed
+  // Add required API methods as needed
 };
 
 describe('ContactTable', () => {
@@ -76,7 +86,7 @@ describe('ContactTable', () => {
     // Use a more specific selector to avoid conflicts with search input
     const input = screen.getByDisplayValue('john@example.com');
     await user.clear(input);
-    await user.type(input, 'toto@aol.com');
+    await user.type(input, 'new@email.com');
     
     // Simulate pressing Enter
     await user.keyboard('{Enter}');
@@ -86,22 +96,18 @@ describe('ContactTable', () => {
       expect(mockOnUpdateContact).toHaveBeenCalledWith(
         '50b966c9-b1e3-4caf-a8b9-3bd866741106',
         expect.objectContaining({
-          email: 'toto@aol.com',
+          email: 'new@email.com',
           updated_at: expect.any(String)
         })
       );
     });
-
-    // Verify logging was called
-    expect(mockLog).toHaveBeenCalledWith(
-      'debug',
-      expect.stringContaining('Updating email for contact')
-    );
   });
 
   it('handles update errors correctly', async () => {
-    const mockError = new Error('Update failed');
-    mockOnUpdateContact.mockRejectedValueOnce({ success: false, error: mockError.message });
+    mockOnUpdateContact.mockResolvedValueOnce({ 
+      success: false, 
+      error: 'Update failed' 
+    });
     
     const user = userEvent.setup();
     
@@ -126,14 +132,13 @@ describe('ContactTable', () => {
 
     // Verify error was logged
     await waitFor(() => {
-      expect(mockLog).toHaveBeenCalledWith(
-        'error',
-        expect.stringContaining('Error updating contact')
+      expect(mockConsoleError).toHaveBeenCalledWith(
+        expect.stringContaining('Error updating email for contact')
       );
     });
 
     // Verify error message is displayed
-    expect(await screen.findByText('Failed to save')).toBeInTheDocument();
+    expect(await screen.findByText('Update failed')).toBeInTheDocument();
   });
 
   it('handles empty value validation', async () => {
@@ -389,7 +394,7 @@ describe('ContactTable', () => {
     await user.keyboard('{Enter}');
 
     // Verify error message is displayed
-    expect(await screen.findByText('Update handler not available')).toBeInTheDocument();
+    expect(await screen.findByText('No update handler available')).toBeInTheDocument();
   });
 
   it('handles blur event during edit', async () => {

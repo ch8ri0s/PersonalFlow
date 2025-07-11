@@ -6,7 +6,27 @@ import { HandlerFactory } from '../../src/electron/handlers/HandlerFactory';
 jest.mock('../../src/electron/handlers/HandlerFactory', () => ({
   HandlerFactory: {
     createCustomHandler: jest.fn((ipcMain, eventName, handler, options) => {
-      ipcMain.handle(eventName, handler);
+      // Wrap the handler to strip the event parameter and handle errors like the real HandlerFactory does
+      ipcMain.handle(eventName, async (event, ...args) => {
+        try {
+          const result = await handler(...args);
+          // If the result is already a ServiceResult, return it
+          if (result && typeof result === 'object' && 'success' in result) {
+            return result;
+          }
+          // Otherwise wrap it in a success result
+          return { success: true, data: result };
+        } catch (error) {
+          // Convert thrown errors to ServiceResult format
+          const errorMessage = error instanceof Error ? error.message : String(error);
+          return {
+            success: false,
+            message: errorMessage,
+            error: errorMessage,
+            code: 500
+          };
+        }
+      });
       return eventName;
     })
   }
@@ -50,7 +70,7 @@ describe('AI Handlers', () => {
 
   describe('HandlerFactory Integration', () => {
     it('should register handlers using HandlerFactory', () => {
-      expect(HandlerFactory.createCustomHandler).toHaveBeenCalledTimes(6);
+      expect(HandlerFactory.createCustomHandler).toHaveBeenCalledTimes(7);
       
       // Verify key handlers are registered
       const expectedHandlers = [
@@ -59,6 +79,7 @@ describe('AI Handlers', () => {
         'enhance-contact',
         'get-available-local-models',
         'change-local-model',
+        'clear-model-cache',
         'generate-text-with-local-model'
       ];
       

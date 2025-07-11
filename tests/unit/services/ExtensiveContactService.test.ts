@@ -134,8 +134,11 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       const service = new ContactService(mockDbService);
       await service.initialize();
       
-      // Service retries up to 3 times, and there may be an additional call from beforeEach
-      expect(mockDbService.dbGet).toHaveBeenCalledTimes(expect.any(Number));
+      // Service retries up to 3 times (2 failures + 1 success = 3 calls)
+      // Plus potentially 1 call from beforeEach if it runs first
+      const callCount = mockDbService.dbGet.mock.calls.length;
+      expect(callCount).toBeGreaterThanOrEqual(3);
+      expect(callCount).toBeLessThanOrEqual(4);
       expect(mockDbService.dbGet).toHaveBeenCalledWith('SELECT 1');
     });
 
@@ -975,9 +978,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         email: 'test@test.com'
       };
 
+      // Clear any previous calls from beforeEach
+      mockDbService.dbRun.mockClear();
+      
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
       
-      // First update attempt fails, second succeeds
+      // First two update attempts fail, third succeeds
       mockDbService.dbRun
         .mockRejectedValueOnce(new Error('Temporary failure'))
         .mockRejectedValueOnce(new Error('Another failure'))
@@ -1005,6 +1011,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         email: 'test@test.com'
       };
 
+      // Clear any previous calls from beforeEach
+      mockDbService.dbRun.mockClear();
+      
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
       
       // All update attempts fail

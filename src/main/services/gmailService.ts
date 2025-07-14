@@ -68,6 +68,23 @@ export class GmailService {
     this.initializeEmailMatcher();
   }
 
+  /**
+   * Configure biometric authentication for secure Gmail credential storage
+   */
+  setBiometricService(biometricService: any, userId: string = 'default-user'): void {
+    try {
+      this.secureStorage.setBiometricService(biometricService);
+      this.secureStorage.setUserId(userId);
+      logger.info('Biometric authentication configured for Gmail service', {
+        userId: userId.substring(0, 8) + '...'
+      });
+    } catch (error) {
+      logger.warn('Failed to configure biometric authentication for Gmail service', {
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
   private async initializeEmailMatcher(): Promise<void> {
     try {
       const dbService = await DatabaseService.getInstance();

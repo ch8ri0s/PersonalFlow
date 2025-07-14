@@ -395,6 +395,53 @@ export interface GmailService extends BaseService {
   syncEmails(options?: { maxResults?: number }): Promise<any>;
 }
 
+export interface BiometricAuthenticationService extends BaseService {
+  // Platform capability detection
+  getCapabilities(): Promise<ServiceResult<{
+    available: boolean;
+    platformSupported: boolean;
+    methods: string[];
+  }>>;
+  
+  // User biometric status and settings
+  getStatus(userId: string): Promise<ServiceResult<{
+    enabled: boolean;
+    available: boolean;
+    capabilities: any;
+    lastAuth: number;
+    isAuthenticated: boolean;
+  }>>;
+  
+  // Authentication methods
+  authenticate(reason?: string): Promise<ServiceResult<{
+    success: boolean;
+    timestamp: number;
+    method: string;
+  }>>;
+  
+  // Biometric configuration
+  enable(userId: string): Promise<ServiceResult<boolean>>;
+  disable(userId: string): Promise<ServiceResult<boolean>>;
+  
+  // Session management
+  isAuthenticated(): Promise<ServiceResult<boolean>>;
+  getSettings(): Promise<ServiceResult<any>>;
+  
+  // Testing and availability
+  testAvailability(): Promise<ServiceResult<{
+    available: boolean;
+    methods: string[];
+    error?: string;
+  }>>;
+  
+  // Custom authentication prompts
+  prompt(message: string, userId?: string): Promise<ServiceResult<{
+    success: boolean;
+    timestamp: number;
+    method: string;
+  }>>;
+}
+
 export interface Services {
   db: DatabaseService | null;
   settingsService: SettingsService | null;
@@ -417,6 +464,7 @@ export interface Services {
   analyticsService: AnalyticsService | null;
   gmailService: GmailService | null;
   companyTrackingService: CompanyTrackingService | null;
+  biometricAuthenticationService: BiometricAuthenticationService | null;
 }
 
 // Knowledge Graph Service types

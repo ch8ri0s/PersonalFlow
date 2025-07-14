@@ -127,15 +127,6 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, currentPath, onCollapse })
           </button>
         </div>
         
-        <div className="px-2 py-3 border-b border-gray-200 dark:border-gray-700">
-          <button className="w-full py-1.5 px-3 text-sm font-medium text-gray-700 dark:text-gray-300 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800 text-left flex items-center gap-2">
-            <span className="w-5 h-5 rounded-sm bg-brand-100 dark:bg-brand-900 flex items-center justify-center">
-              <span className="text-xs text-brand-700 dark:text-brand-400">P</span>
-            </span>
-            <span>Personal Workspace</span>
-          </button>
-        </div>
-        
         <nav className="flex-1 py-4 px-2">
           {navItems.map(item => (
             <Link

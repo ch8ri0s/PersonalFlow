@@ -771,10 +771,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
           sanitizedContacts: sanitizedContacts.slice(0, 3) // Log first 3 for debugging
         });
 
-        return createSuccessResult({
-          contacts,
-          count: contacts?.length || 0
-        });
+        return createSuccessResult(contacts || []);
       } catch (error) {
         rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
         throw error;

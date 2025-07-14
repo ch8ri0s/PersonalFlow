@@ -11,6 +11,7 @@ interface LinkedInCredentials {
 
 import SettingsService from './SettingsService';
 import { DatabaseService } from '../types/services';
+import BiometricAuthenticationService from './BiometricAuthenticationService';
 
 export class LinkedInCredentialsService {
   private db: DatabaseService;
@@ -23,10 +24,89 @@ export class LinkedInCredentialsService {
   private readonly SALT_LENGTH = 16;
   private readonly IV_LENGTH = 12;
   private readonly ITERATIONS = 100000;
+  private biometricService: BiometricAuthenticationService | null = null;
+  private userId: string = 'default-user';
 
   constructor(settingsService: SettingsService, db: DatabaseService) {
     this.settingsService = settingsService;
     this.db = db;
+  }
+
+  /**
+   * Set biometric service for authentication
+   */
+  setBiometricService(biometricService: BiometricAuthenticationService): void {
+    this.biometricService = biometricService;
+    logger.info('Biometric service configured for LinkedInCredentialsService');
+  }
+
+  /**
+   * Set user ID for biometric authentication
+   */
+  setUserId(userId: string): void {
+    this.userId = userId;
+    logger.info('User ID set for LinkedIn credentials biometric auth', { 
+      userId: userId.substring(0, 8) + '...'
+    });
+  }
+
+  /**
+   * Check if biometric authentication should be enforced
+   */
+  private async shouldUseBiometricAuth(): Promise<boolean> {
+    if (!this.biometricService) {
+      return false;
+    }
+
+    try {
+      // Check if biometric is enabled for this user
+      const statusResult = await this.biometricService.getStatus(this.userId);
+      if (!statusResult.success || !statusResult.data) {
+        return false;
+      }
+      return statusResult.data.enabled && statusResult.data.available;
+    } catch (error) {
+      logger.warn('Failed to check biometric status for LinkedIn credentials', { 
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Perform biometric authentication if enabled
+   */
+  private async authenticateIfRequired(operation: string): Promise<void> {
+    const shouldAuth = await this.shouldUseBiometricAuth();
+    
+    if (!shouldAuth) {
+      return; // No biometric required, proceed
+    }
+
+    try {
+      logger.info('Biometric authentication required for LinkedIn credential access', {
+        operation,
+        userId: this.userId.substring(0, 8) + '...'
+      });
+
+      const result = await this.biometricService!.authenticate(
+        `PersonalFlow needs biometric authentication to access your LinkedIn credentials for ${operation}.`
+      );
+
+      if (!result.success) {
+        throw new Error(`Biometric authentication failed: ${result.error || 'Authentication denied'}`);
+      }
+
+      logger.info('Biometric authentication successful for LinkedIn credential access', {
+        operation
+      });
+    } catch (error) {
+      logger.error('Biometric authentication failed for LinkedIn credential access', {
+        error: error instanceof Error ? error.message : String(error),
+        operation
+      });
+      throw new Error(`Biometric authentication required but failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async initialize(): Promise<void> {
@@ -41,6 +121,9 @@ export class LinkedInCredentialsService {
    * Save LinkedIn credentials securely with enhanced validation
    */
   async saveCredentials(credentials: LinkedInCredentials): Promise<void> {
+    // Require biometric authentication for storing credentials
+    await this.authenticateIfRequired('store LinkedIn credentials');
+
     try {
       logger.info('Attempting to save LinkedIn credentials', { email: credentials.email });
       
@@ -131,6 +214,9 @@ export class LinkedInCredentialsService {
    * Retrieve LinkedIn credentials with enhanced error handling and validation
    */
   async getCredentials(): Promise<LinkedInCredentials | null> {
+    // Require biometric authentication for accessing credentials
+    await this.authenticateIfRequired('access LinkedIn credentials');
+
     try {
       logger.info('Attempting to retrieve LinkedIn credentials from database');
       
@@ -160,7 +246,7 @@ export class LinkedInCredentialsService {
         throw new Error('Encryption key not found in keychain. Please re-enter your LinkedIn credentials.');
       }
 
-      logger.info('Retrieved encryption key from keychain');
+      logger.info('Retrieved encryption key from keychain (biometric protected)');
 
       // Derive key using PBKDF2
       const key = pbkdf2Sync(

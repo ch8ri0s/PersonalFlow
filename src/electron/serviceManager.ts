@@ -23,7 +23,8 @@ import {
   ContactEnhancementService as ContactEnhancementServiceType,
   CompanyTrackingService as CompanyTrackingServiceType,
   GmailService as GmailServiceType,
-  AnalyticsService as AnalyticsServiceType
+  AnalyticsService as AnalyticsServiceType,
+  BiometricAuthenticationService as BiometricAuthenticationServiceType
 } from '../types/services';
 import { ensureDatabaseConsistency } from '../utils/ensureDatabaseConsistency';
 
@@ -49,6 +50,7 @@ import LinkedInService from '../services/LinkedInService';
 import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
 import { GmailService } from '../main/services/gmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
+import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
 
 // Global references to service instances
 const services: Services = {
@@ -72,7 +74,8 @@ const services: Services = {
   contactIntelligenceService: null,
   companyTrackingService: null,
   gmailService: null,
-  analyticsService: null
+  analyticsService: null,
+  biometricAuthenticationService: null
 };
 
 // Initialization state management
@@ -260,19 +263,51 @@ export async function initializeServices(): Promise<boolean> {
           services.analyticsService = new AnalyticsService(services.settingsService);
           await services.analyticsService.initialize();
       }},
+      { name: 'Biometric Authentication', percent: 90, init: async () => {
+          if(services.db){
+              services.biometricAuthenticationService = new BiometricAuthenticationService(services.db);
+              await services.biometricAuthenticationService.initialize();
+          }
+      }},
     ];
 
-    for (const service of optionalServiceInitializers) {
-      progress(service.percent, `Initializing ${service.name} service`);
-      try {
-        await service.init();
-      } catch (error) {
-        logError(`${service.name} service initialization failed. This service will be unavailable.`, error as Error);
-      }
+    // Run all optional service initializers
+    for (const { name, percent, init } of optionalServiceInitializers) {
+        try {
+            progress(percent, `Initializing ${name}...`);
+            await init();
+            logger.info(`${name} service initialized successfully`);
+        } catch (error) {
+            logger.error(`Failed to initialize ${name} service:`, error);
+            // Continue with other services
+        }
     }
 
-    progress(100, 'All services initialized');
-    logger.info('All services initialized successfully.');
+    // Configure biometric authentication for credential services
+    if (services.biometricAuthenticationService) {
+        try {
+            progress(95, 'Configuring biometric authentication...');
+            
+            // Configure LinkedIn credentials service with biometric auth
+            if (services.linkedInCredentialsService) {
+                services.linkedInCredentialsService.setBiometricService(services.biometricAuthenticationService);
+                services.linkedInCredentialsService.setUserId('default-user');
+                logger.info('Configured biometric authentication for LinkedIn credentials');
+            }
+            
+            // Configure Gmail service with biometric auth
+            if (services.gmailService) {
+                services.gmailService.setBiometricService(services.biometricAuthenticationService, 'default-user');
+                logger.info('Configured biometric authentication for Gmail service');
+            }
+            
+            logger.info('Biometric authentication configured for all credential services');
+        } catch (error) {
+            logger.warn('Failed to configure biometric authentication for credential services', { error });
+        }
+    }
+
+    logger.info('All services initialization completed');
     initializationComplete = true;
     return true;
   } catch (error) {
@@ -299,7 +334,7 @@ export async function shutdownServices(): Promise<boolean> {
     'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
     'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
-    'organizationService', 'userService', 'settingsService', 'db'
+    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService'
   ];
   
   let allShutdown = true;

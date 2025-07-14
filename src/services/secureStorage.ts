@@ -1,15 +1,21 @@
 /**
- * Secure Storage Service with Keytar fallback
+ * Secure Storage Service with Keytar fallback and Biometric Authentication
  * Provides secure credential storage with automatic fallback to encrypted electron-store
+ * and optional biometric authentication protection
  */
 import keytar from 'keytar';
 import Store from 'electron-store';
 import { createHash } from 'crypto';
 import { logError } from '../utils/logger';
+import { logger } from '../utils/logger';
+import BiometricAuthenticationService from './BiometricAuthenticationService';
+import DatabaseService from './DatabaseService';
 
 interface SecureStoreOptions {
   service: string;
   fallbackKey?: string;
+  biometricService?: BiometricAuthenticationService;
+  userId?: string;
 }
 
 interface StoredCredential {
@@ -22,16 +28,20 @@ interface StoredCredential {
 
 export class SecureStorage {
   private service: string;
-  private fallbackStore: Store | null = null;
+  private fallbackStore: Store<any> | null = null;
   private fallbackKey: string;
+  private biometricService: BiometricAuthenticationService | null = null;
+  private userId: string;
 
   constructor(options: SecureStoreOptions) {
     this.service = options.service;
     this.fallbackKey = options.fallbackKey || this.generateFallbackKey();
+    this.biometricService = options.biometricService || null;
+    this.userId = options.userId || 'default-user';
     
     // Initialize electron-store as fallback
     try {
-      this.fallbackStore = new Store({
+      this.fallbackStore = new Store<any>({
         name: `${this.service}-secure-fallback`,
         encryptionKey: this.fallbackKey,
         clearInvalidConfig: true
@@ -45,9 +55,96 @@ export class SecureStorage {
   }
 
   /**
-   * Store credentials securely with automatic fallback
+   * Set biometric service for authentication
+   */
+  setBiometricService(biometricService: BiometricAuthenticationService): void {
+    this.biometricService = biometricService;
+    logger.info('Biometric service configured for SecureStorage', { 
+      service: this.service 
+    });
+  }
+
+  /**
+   * Set user ID for biometric authentication
+   */
+  setUserId(userId: string): void {
+    this.userId = userId;
+    logger.info('User ID set for SecureStorage biometric auth', { 
+      service: this.service,
+      userId: userId.substring(0, 8) + '...'
+    });
+  }
+
+  /**
+   * Check if biometric authentication should be enforced
+   */
+  private async shouldUseBiometricAuth(): Promise<boolean> {
+    if (!this.biometricService) {
+      return false;
+    }
+
+    try {
+      // Check if biometric is enabled for this user
+      const statusResult = await this.biometricService.getStatus(this.userId);
+      if (!statusResult.success || !statusResult.data) {
+        return false;
+      }
+      return statusResult.data.enabled && statusResult.data.available;
+    } catch (error) {
+      logger.warn('Failed to check biometric status in SecureStorage', { 
+        error: error instanceof Error ? error.message : String(error),
+        service: this.service
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Perform biometric authentication if enabled
+   */
+  private async authenticateIfRequired(operation: string): Promise<void> {
+    const shouldAuth = await this.shouldUseBiometricAuth();
+    
+    if (!shouldAuth) {
+      return; // No biometric required, proceed
+    }
+
+    try {
+      logger.info('Biometric authentication required for credential access', {
+        service: this.service,
+        operation,
+        userId: this.userId.substring(0, 8) + '...'
+      });
+
+      const result = await this.biometricService!.authenticate(
+        `PersonalFlow needs biometric authentication to access your ${this.service} credentials for ${operation}.`
+      );
+
+      if (!result.success) {
+        throw new Error(`Biometric authentication failed: ${result.error || 'Authentication denied'}`);
+      }
+
+      logger.info('Biometric authentication successful for credential access', {
+        service: this.service,
+        operation
+      });
+    } catch (error) {
+      logger.error('Biometric authentication failed for credential access', {
+        error: error instanceof Error ? error.message : String(error),
+        service: this.service,
+        operation
+      });
+      throw new Error(`Biometric authentication required but failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * Store credentials securely with automatic fallback and biometric protection
    */
   async setCredentials(account: string, credentials: string): Promise<void> {
+    // Require biometric authentication for storing credentials
+    await this.authenticateIfRequired('store credentials');
+
     // Try keytar first (most secure)
     try {
       await keytar.setPassword(this.service, account, credentials);
@@ -55,10 +152,11 @@ export class SecureStorage {
       // Verify the storage worked
       const verification = await keytar.getPassword(this.service, account);
       if (verification === credentials) {
-        logError('Credentials stored successfully with keytar', new Error('Storage success'), {
+        logError('Credentials stored successfully with keytar (biometric protected)', new Error('Storage success'), {
           service: this.service,
           account,
           method: 'keytar',
+          biometricProtected: await this.shouldUseBiometricAuth(),
           severity: 'info'
         });
         
@@ -81,17 +179,21 @@ export class SecureStorage {
   }
 
   /**
-   * Retrieve credentials with automatic fallback checking
+   * Retrieve credentials with automatic fallback checking and biometric protection
    */
   async getCredentials(account: string): Promise<string | null> {
+    // Require biometric authentication for accessing credentials
+    await this.authenticateIfRequired('access credentials');
+
     // Try keytar first
     try {
       const credentials = await keytar.getPassword(this.service, account);
       if (credentials) {
-        logError('Credentials retrieved from keytar', new Error('Retrieval success'), {
+        logError('Credentials retrieved from keytar (biometric protected)', new Error('Retrieval success'), {
           service: this.service,
           account,
           method: 'keytar',
+          biometricProtected: await this.shouldUseBiometricAuth(),
           severity: 'info'
         });
         return credentials;

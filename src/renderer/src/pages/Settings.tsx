@@ -93,6 +93,12 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     const autoSave = async () => {
       if (isLoading) return; // Don't auto-save during initial load
       
+      // Don't auto-save if settings object is empty or in initial state
+      if (!settings || Object.keys(settings).length === 0) {
+        console.log('Skipping auto-save: settings object is empty or in initial state');
+        return;
+      }
+      
       try {
         setIsSaving(true);
         
@@ -101,7 +107,25 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
         
         // Additional safety check: ensure sanitized settings are not empty
         if (Object.keys(sanitizedSettings).length === 0) {
-          console.warn('No valid settings to save after sanitization');
+          console.warn('No valid settings to save after sanitization - this may indicate a data type issue');
+          console.log('Original settings object:', settings);
+          console.log('Allowed keys:', [
+            'language',
+            'contactsPerPage',
+            'syncEnabled',
+            'syncFrequency',
+            'syncLastRun',
+            'aiEnabled',
+            'aiModel',
+            'openaiApiKey',
+            'anthropicApiKey',
+            'mistralApiKey',
+            'localAiEnabled',
+            'preferredLocalModel',
+            'remindersEnabled',
+            'reminderAdvanceNotice',
+            'colorScheme'
+          ]);
           setIsSaving(false);
           return;
         }

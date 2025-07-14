@@ -86,6 +86,7 @@ export interface AppSettings {
   preferredLocalModel?: string;
   remindersEnabled?: boolean;
   reminderAdvanceNotice?: number;
+  colorScheme?: string;
   [key: string]: any;
 }
 

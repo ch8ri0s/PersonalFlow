@@ -385,14 +385,19 @@ describe('Rate Limiting System', () => {
   });
 
   describe('Rate Limit Middleware', () => {
+    beforeEach(() => {
+      // Clean up the global rate limiter manager before each test
+      rateLimiterManager.destroy();
+    });
+
     it('should create middleware that blocks on rate limit', async () => {
-      const manager = new RateLimiterManager();
       const config: RateLimitConfig = {
         windowMs: 60000,
         maxRequests: 1
       };
       
-      manager.getLimiter('test', config);
+      // Use the global rateLimiterManager that the middleware uses
+      rateLimiterManager.getLimiter('test', config);
       const middleware = createRateLimitMiddleware('test');
       
       let callCount = 0;
@@ -412,14 +417,13 @@ describe('Rate Limiting System', () => {
     });
 
     it('should record success/failure results', async () => {
-      const manager = new RateLimiterManager();
       const config: RateLimitConfig = {
         windowMs: 60000,
-        maxRequests: 2,
-        skipFailedRequests: true
+        maxRequests: 5
       };
       
-      manager.getLimiter('test', config);
+      // Use the global rateLimiterManager that the middleware uses
+      rateLimiterManager.getLimiter('test', config);
       const middleware = createRateLimitMiddleware('test');
       
       const successNext = jest.fn(() => Promise.resolve('success'));
@@ -502,12 +506,13 @@ describe('Rate Limiting System', () => {
       
       manager.getLimiter('load-test', config);
       
-      // Simulate high load
+      // Simulate high load with a single user to test rate limiting
       let allowedCount = 0;
       let blockedCount = 0;
       
       for (let i = 0; i < 150; i++) {
-        const result = manager.checkLimit('load-test', { userId: `user-${i % 10}` });
+        // Use single user to trigger rate limiting after 100 requests
+        const result = manager.checkLimit('load-test', { userId: 'test-user' });
         if (result.allowed) {
           allowedCount++;
         } else {

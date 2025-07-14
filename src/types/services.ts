@@ -258,6 +258,11 @@ export interface AIService extends BaseService {
   clearModelCache(): Promise<void>;
   initialize(): Promise<void>;
   shutdown(): Promise<void>;
+  // Add missing method signatures for handler compatibility
+  generateText(prompt: string, options?: any): Promise<{ text: string }>;
+  enrichContact(contactData: any, options?: any): Promise<any>;
+  generateEmailTemplate(templateRequest: any): Promise<{ template: string }>;
+  summarize(content: string, options?: any): Promise<{ summary: string }>;
 }
 
 // Sync service types

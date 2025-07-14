@@ -546,11 +546,13 @@ export function createRateLimitMiddleware(limiterName: string) {
  * Decorator for adding rate limiting to class methods
  */
 export function RateLimit(limiterName: string) {
-  return function (target: any, propertyName: string, descriptor: PropertyDescriptor) {
+  return function (target: any, propertyKey: string, descriptor: PropertyDescriptor) {
     const method = descriptor.value;
 
-    descriptor.value = async function (...args: any[]) {
-      const rateLimitResult = rateLimiterManager.checkLimit(limiterName, { userId: this.userId });
+    descriptor.value = async function (this: any, ...args: any[]) {
+      // Use a default userId if the instance doesn't have one
+      const userId = this.userId || 'default';
+      const rateLimitResult = rateLimiterManager.checkLimit(limiterName, { userId });
       
       if (!rateLimitResult.allowed) {
         throw new Error(`Rate limit exceeded for ${limiterName}. Try again in ${rateLimitResult.retryAfter || 60} seconds.`);
@@ -558,10 +560,10 @@ export function RateLimit(limiterName: string) {
 
       try {
         const result = await method.apply(this, args);
-        rateLimiterManager.recordResult(limiterName, { userId: this.userId }, true);
+        rateLimiterManager.recordResult(limiterName, { userId }, true);
         return result;
       } catch (error) {
-        rateLimiterManager.recordResult(limiterName, { userId: this.userId }, false);
+        rateLimiterManager.recordResult(limiterName, { userId }, false);
         throw error;
       }
     };

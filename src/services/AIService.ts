@@ -716,4 +716,85 @@ Please suggest:
       relationships: []
     };
   }
+
+  /**
+   * Generate text using AI - wrapper for backward compatibility
+   */
+  async generateText(prompt: string, options: any = {}): Promise<{ text: string }> {
+    try {
+      const settings = await this.settingsService.getSettings();
+      const provider = settings.aiModel || 'openai';
+      
+      let text: string;
+      switch (provider) {
+        case 'mistral':
+          text = await this.generateWithMistral(prompt);
+          break;
+        case 'openai':
+          text = await this.generateWithOpenAI(prompt);
+          break;
+        case 'anthropic':
+          text = await this.generateWithAnthropic(prompt);
+          break;
+        default:
+          text = await this.generateWithOpenAI(prompt);
+          break;
+      }
+      
+      return { text };
+    } catch (error) {
+      logger.error('Error generating text:', { error });
+      throw error;
+    }
+  }
+
+  /**
+   * Enrich contact - wrapper for backward compatibility
+   */
+  async enrichContact(contactData: any, options: any = {}): Promise<any> {
+    try {
+      return await this.enhanceContact(contactData);
+    } catch (error) {
+      logger.error('Error enriching contact:', { error });
+      throw error;
+    }
+  }
+
+  /**
+   * Generate email template - wrapper for backward compatibility  
+   */
+  async generateEmailTemplate(templateRequest: any): Promise<{ template: string }> {
+    try {
+      const { contact, purpose } = templateRequest;
+      const template = await this.generateOutreachTemplate(contact, purpose || 'general outreach');
+      return { template };
+    } catch (error) {
+      logger.error('Error generating email template:', { error });
+      throw error;
+    }
+  }
+
+  /**
+   * Summarize - wrapper for backward compatibility
+   */
+  async summarize(content: string, options: any = {}): Promise<{ summary: string }> {
+    try {
+      let summary: string;
+      
+      // If we have a contact and notes structure, use the specific method
+      if (options.contact && options.notes) {
+        summary = await this.summarizeNotes(options.contact, options.notes);
+      } else {
+        // Otherwise, use general text generation
+        const prompt = `Please provide a concise summary of the following content:\n\n${content}`;
+        const result = await this.generateText(prompt);
+        summary = result.text;
+      }
+      
+      return { summary };
+    } catch (error) {
+      logger.error('Error summarizing:', { error });
+      throw error;
+    }
+  }
 }

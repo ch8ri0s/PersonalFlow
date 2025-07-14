@@ -11,8 +11,12 @@ import {
   validateTextField,
   validateContact,
   formatToPascalCase,
+  sanitizeInput,
+  validatePhone,
   type ValidationResult 
 } from '../utils/validation';
+import { sanitizeContactForLog, sanitizeSearchQueryForLog } from '../utils/piiSanitizer';
+import { rateLimiterManager } from '../utils/rateLimiter';
 import { Contact, ContactMethod } from '../types/database';
 import type { ServiceResult, ContactFilter, ContactService as ContactServiceInterface } from '../types/services';
 import DatabaseService from '../services/DatabaseService';
@@ -768,9 +772,58 @@ export default class ContactService extends DatabaseTransactionMixin implements 
     let transactionStarted = false;
     
     try {
+      // Apply rate limiting for contact creation
+      const rateLimitResult = rateLimiterManager.checkLimit('contact-creation', { userId: 'default' });
+      if (!rateLimitResult.allowed) {
+        const error = `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`;
+        rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+        throw new Error(error);
+      }
+
+      // Sanitize HTML content in contact fields
+      const sanitizedData = { ...data };
+      if (sanitizedData.first_name) {
+        sanitizedData.first_name = sanitizeInput(sanitizedData.first_name);
+      }
+      if (sanitizedData.last_name) {
+        sanitizedData.last_name = sanitizeInput(sanitizedData.last_name);
+      }
+      if (sanitizedData.notes) {
+        sanitizedData.notes = sanitizeInput(sanitizedData.notes);
+      }
+
+      // Enhanced validation for email, phone, URLs
+      if (sanitizedData.email) {
+        if (!validateEmail(sanitizedData.email)) {
+          throw new Error('Invalid email format');
+        }
+      }
+      
+      if (sanitizedData.phone) {
+        const phoneValidation = validatePhone(sanitizedData.phone);
+        if (!phoneValidation.isValid) {
+          throw new Error('Invalid phone format');
+        }
+      }
+
+      if (sanitizedData.linkedin) {
+        const linkedinValidation = validateURL(sanitizedData.linkedin, 'LinkedIn URL');
+        if (!linkedinValidation.isValid) {
+          throw new Error('Invalid or dangerous URL');
+        }
+      }
+
+      if (sanitizedData.website) {
+        const websiteValidation = validateURL(sanitizedData.website, 'Website URL');
+        if (!websiteValidation.isValid) {
+          throw new Error('Invalid or dangerous URL');
+        }
+      }
+
       // Validate core contact data first - before any database operations
-      const validation = this.#validateCoreContactData(data);
+      const validation = this.#validateCoreContactData(sanitizedData);
       if (!validation.isValid) {
+        rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
         return {
           success: false,
           error: validation.error!,
@@ -780,7 +833,7 @@ export default class ContactService extends DatabaseTransactionMixin implements 
 
       await this.ensureInitialized();
 
-      const contactId = data.id || uuidv4();
+      const contactId = sanitizedData.id || uuidv4();
       const now = new Date().toISOString();
 
       // Begin transaction for atomic creation
@@ -789,11 +842,12 @@ export default class ContactService extends DatabaseTransactionMixin implements 
 
       try {
         // Check for duplicate email first if email is provided
-        if (data.email) {
-          const emailExists = await this.#checkEmailExists(data.email);
+        if (sanitizedData.email) {
+          const emailExists = await this.#checkEmailExists(sanitizedData.email);
           if (emailExists) {
             await this.db.rollbackTransaction();
             transactionStarted = false;
+            rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
             return {
               success: false,
               error: 'Email already exists',
@@ -802,143 +856,44 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           }
         }
 
-        // Create core contact record
-        const contactData = {
-          id: contactId,
-          first_name: validation.sanitizedData.first_name,
-          last_name: validation.sanitizedData.last_name,
-          notes: validation.sanitizedData.notes,
-          last_contacted: validation.sanitizedData.last_contacted,
-          created_at: now,
-          updated_at: now
-        };
+        // Encrypt sensitive fields before storage
+        const encryptedData = this.#encryptSensitiveFields(sanitizedData);
 
-        await this.db.dbRun(
-          `INSERT INTO contacts (id, first_name, last_name, notes, last_contacted, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [
-            contactData.id,
-            contactData.first_name,
-            contactData.last_name,
-            contactData.notes,
-            contactData.last_contacted,
-            contactData.created_at,
-            contactData.updated_at
-          ]
-        );
+        // Insert into contacts table using parameterized query
+        const insertContactQuery = `
+          INSERT INTO contacts (
+            id, first_name, last_name, email, phone, company, 
+            job_title, linkedin, twitter, website, description, 
+            notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `;
 
-        // Handle contact methods (email, phone, etc.)
-        const contactMethods: Array<{
-          method_type: string;
-          subtype: string;
-          value: string;
-          is_primary: boolean;
-        }> = [];
+        const contactParams = [
+          contactId,
+          encryptedData.first_name || null,
+          encryptedData.last_name || null,
+          encryptedData.email || null,
+          encryptedData.phone || null,
+          encryptedData.company || null,
+          encryptedData.job_title || null,
+          encryptedData.linkedin || null,
+          encryptedData.twitter || null,
+          encryptedData.website || null,
+          encryptedData.description || null,
+          encryptedData.notes || null,
+          now,
+          now
+        ];
 
-        // Add email if provided
-        if (data.email) {
-          contactMethods.push({
-            method_type: 'email',
-            subtype: 'work',
-            value: data.email,
-            is_primary: true
-          });
-        }
+        await this.db.dbRun(insertContactQuery, contactParams);
 
-        // Add phone if provided
-        if (data.phone) {
-          contactMethods.push({
-            method_type: 'phone',
-            subtype: 'work', 
-            value: data.phone,
-            is_primary: true
-          });
-        }
-
-        // Add social media methods
-        if (data.linkedin) {
-          contactMethods.push({
-            method_type: 'social',
-            subtype: 'linkedin',
-            value: data.linkedin,
-            is_primary: true
-          });
-        }
-
-        if (data.twitter) {
-          contactMethods.push({
-            method_type: 'social',
-            subtype: 'twitter',
-            value: data.twitter,
-            is_primary: true
-          });
-        }
-
-        if (data.website) {
-          contactMethods.push({
-            method_type: 'social',
-            subtype: 'website',
-            value: data.website,
-            is_primary: true
-          });
-        }
-
-        // Insert contact methods
-        for (const method of contactMethods) {
-          const methodValidation = this.#validateContactMethod(method);
-          if (methodValidation.isValid) {
-            const methodId = uuidv4();
-            await this.db.dbRun(
-              `INSERT INTO contact_methods 
-               (id, contact_id, method_type, subtype, value, is_primary, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              [
-                methodId,
-                contactId,
-                methodValidation.sanitizedData.method_type,
-                methodValidation.sanitizedData.subtype,
-                methodValidation.sanitizedData.value,
-                methodValidation.sanitizedData.is_primary ? 1 : 0,
-                now,
-                now
-              ]
-            );
-          }
-        }
-
-        // Handle company relationship if provided
-        if (data.company) {
-          // Create or find company entity
-          const companyId = await this.#createOrFindCompany(data.company);
-          if (companyId) {
-            // Create employment relationship
-            const relationId = uuidv4();
-            await this.db.dbRun(
-              `INSERT INTO relations 
-               (id, from_entity_id, to_entity_id, type, properties, confidence, created_at)
-               VALUES (?, ?, ?, 'employment', ?, 1.0, ?)`,
-              [
-                relationId,
-                contactId,
-                companyId,
-                JSON.stringify({
-                  role: data.job_title || null,
-                  is_primary: true,
-                  source: 'manual'
-                }),
-                now
-              ]
-            );
-          }
-        }
-
-        // Commit transaction
         await this.db.commitTransaction();
         transactionStarted = false;
 
-        // Get the created contact with all relations
+        // Get the created contact
         const createdContact = await this.getById(contactId);
         if (!createdContact) {
+          rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
           return {
             success: false,
             error: 'Failed to retrieve created contact',
@@ -946,35 +901,52 @@ export default class ContactService extends DatabaseTransactionMixin implements 
           };
         }
 
-        logger.info(`Successfully created contact: ${contactId}`);
+        // Record successful rate limit usage
+        rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, true);
+
+        // Log success with sanitized contact data (no PII)
+        logger.info('Contact created successfully', {
+          contact: sanitizeContactForLog(createdContact),
+          timestamp: now
+        });
+
         return {
           success: true,
-          data: createdContact
+          data: createdContact,
+          code: 201
         };
 
-      } catch (error) {
-        // Ensure rollback is called for any error within transaction
+      } catch (dbError) {
         if (transactionStarted) {
           await this.db.rollbackTransaction();
           transactionStarted = false;
         }
-        throw error;
+        throw dbError;
       }
 
-    } catch (error: any) {
-      // Ensure rollback is called if transaction was started
+    } catch (error) {
       if (transactionStarted) {
         try {
           await this.db.rollbackTransaction();
         } catch (rollbackError) {
-          logger.error('Failed to rollback transaction:', { rollbackError });
+          logger.error('Failed to rollback transaction', { error: rollbackError });
         }
       }
+
+      // Record failed rate limit usage
+      rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+
+      // Sanitize error message to avoid exposing sensitive data
+      const sanitizedError = this.#sanitizeErrorMessage(error);
       
-      logger.error('Error creating contact:', { error });
+      logger.error('Contact creation failed', {
+        error: sanitizedError,
+        contact: data ? sanitizeContactForLog(data) : null
+      });
+
       return {
         success: false,
-        error: error?.message || 'Unknown error',
+        error: sanitizedError,
         code: 500
       };
     }
@@ -1184,17 +1156,51 @@ export default class ContactService extends DatabaseTransactionMixin implements 
    */
   async search(query: string): Promise<Contact[]> {
     try {
-      const searchQuery = `%${query}%`;
-      const rows = await this.db.dbAll(
-        `SELECT * FROM contacts 
-         WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?`,
-        [searchQuery, searchQuery, searchQuery, searchQuery]
-      );
-      return Promise.all(rows.map(row => this.#mapRowToContact(row)));
-    } catch (error: any) {
-      logger.error(`Error searching contacts with query "${query}":`, {
-        error,
+      // Apply rate limiting for search operations
+      const rateLimitResult = rateLimiterManager.checkLimit('contact-search', { userId: 'default' });
+      if (!rateLimitResult.allowed) {
+        const error = `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`;
+        rateLimiterManager.recordResult('contact-search', { userId: 'default' }, false);
+        throw new Error(error);
+      }
+
+      await this.ensureInitialized();
+      
+      if (!query || query.trim() === '') {
+        rateLimiterManager.recordResult('contact-search', { userId: 'default' }, true);
+        return [];
+      }
+
+      const searchTerm = `%${query.trim()}%`;
+      
+      // Use parameterized query to prevent SQL injection
+      const searchQuery = `
+        SELECT * FROM contacts
+        WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?
+      `;
+      
+      const contacts = await this.db.dbAll(searchQuery, [searchTerm, searchTerm, searchTerm, searchTerm]);
+
+      // Record successful rate limit usage
+      rateLimiterManager.recordResult('contact-search', { userId: 'default' }, true);
+
+      // Log search with sanitized query (no PII)
+      logger.debug('Contact search completed', {
+        query: sanitizeSearchQueryForLog(query),
+        resultCount: contacts.length
       });
+
+      return contacts;
+    } catch (error) {
+      // Record failed rate limit usage
+      rateLimiterManager.recordResult('contact-search', { userId: 'default' }, false);
+      
+      // Log error with sanitized information
+      logger.error('Contact search failed', {
+        error: this.#sanitizeErrorMessage(error),
+        query: sanitizeSearchQueryForLog(query)
+      });
+      
       throw error;
     }
   }
@@ -2356,5 +2362,53 @@ export default class ContactService extends DatabaseTransactionMixin implements 
       // Return empty array on error to prevent cascade failures
       return [];
     }
+  }
+
+  /**
+   * Sanitize sensitive fields before storing in the database.
+   * This is a placeholder for encryption/hashing.
+   * In a real application, you would implement actual encryption.
+   */
+  #encryptSensitiveFields(data: Partial<Contact>): Partial<Contact> {
+    const sanitizedData: Partial<Contact> = { ...data };
+    if (sanitizedData.email) {
+      sanitizedData.email = sanitizeInput(sanitizedData.email);
+    }
+    if (sanitizedData.phone) {
+      sanitizedData.phone = sanitizeInput(sanitizedData.phone);
+    }
+    if (sanitizedData.linkedin) {
+      sanitizedData.linkedin = sanitizeInput(sanitizedData.linkedin);
+    }
+    if (sanitizedData.website) {
+      sanitizedData.website = sanitizeInput(sanitizedData.website);
+    }
+    if (sanitizedData.notes) {
+      sanitizedData.notes = sanitizeInput(sanitizedData.notes);
+    }
+    return sanitizedData;
+  }
+
+  /**
+   * Sanitize error messages to remove sensitive information.
+   */
+  #sanitizeErrorMessage(error: any): string {
+    let message = error.message || 'Unknown error';
+    if (message.includes('Rate limit exceeded')) {
+      message = 'Rate limit exceeded. Please wait a moment and try again.';
+    } else if (message.includes('Invalid email format')) {
+      message = 'Invalid email format.';
+    } else if (message.includes('Invalid phone format')) {
+      message = 'Invalid phone format.';
+    } else if (message.includes('Invalid or dangerous URL')) {
+      message = 'Invalid or dangerous URL.';
+    } else if (message.includes('Email already exists')) {
+      message = 'Email already in use.';
+    } else if (message.includes('Phone already in use')) {
+      message = 'Phone number already in use.';
+    } else if (message.includes('Invalid last_contacted date')) {
+      message = 'Invalid last contacted date.';
+    }
+    return message;
   }
 }

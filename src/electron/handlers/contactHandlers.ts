@@ -68,6 +68,8 @@ interface ExtendedContactService extends ContactService {
   getContactMethods: (contactId: string, methodType?: string) => Promise<ServiceResult<any[]>>;
   updateContactMethod: (methodId: string, updates: any) => Promise<ServiceResult<boolean>>;
   removeContactMethod: (methodId: string) => Promise<ServiceResult<boolean>>;
+  // Add missing import method
+  import: (filePath: string, fileType: string, options?: any) => Promise<ServiceResult<any>>;
 }
 
 // Initialize rate limiters for contact operations
@@ -758,18 +760,21 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       }
 
       try {
-        const result = await extendedContactService.getAll(options);
+        const contacts = await extendedContactService.getAll(options);
         rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, true);
         
         // Sanitize contact data for logging
-        const sanitizedContacts = result.data ? result.data.map(contact => sanitizeContactForLog(contact)) : [];
+        const sanitizedContacts = contacts ? contacts.map(contact => sanitizeContactForLog(contact)) : [];
         logger.debug('GetAll contacts completed:', {
-          success: result.success,
-          contactCount: result.data?.length || 0,
+          success: true,
+          contactCount: contacts?.length || 0,
           sanitizedContacts: sanitizedContacts.slice(0, 3) // Log first 3 for debugging
         });
-        
-        return result;
+
+        return createSuccessResult({
+          contacts,
+          count: contacts?.length || 0
+        });
       } catch (error) {
         rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
         throw error;
@@ -806,16 +811,19 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       }
 
       try {
-        const result = await extendedContactService.search(searchParams);
+        const contacts = await extendedContactService.search(searchParams);
         rateLimiterManager.recordResult('search_operations', { userId: 'default' }, true);
         
         logger.debug('Contact search completed:', {
           searchParams: searchParams,
-          resultCount: result.data?.length || 0,
-          success: result.success
+          resultCount: contacts?.length || 0,
+          success: true
         });
         
-        return result;
+        return createSuccessResult({
+          contacts,
+          count: contacts?.length || 0
+        });
       } catch (error) {
         rateLimiterManager.recordResult('search_operations', { userId: 'default' }, false);
         throw error;

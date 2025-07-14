@@ -116,7 +116,7 @@ The app uses a structured IPC pattern with type-safe handlers:
 
 ### Native Module Handling
 
-The project handles Node.js version conflicts between Electron (Node.js 18) and system Node.js:
+The project handles Node.js version conflicts between Electron (Node.js 22) and system Node.js:
 
 - **Before dev**: `npm run predev` rebuilds for Electron
 - **Before tests**: `npm run pretest` rebuilds for current Node.js
@@ -145,7 +145,7 @@ Key native modules: `better-sqlite3`, `keytar`, `onnxruntime-node`
 ### Platform-Specific Notes
 - **macOS**: Code signing and notarization required for distribution
 - **Windows**: NSIS installer with proper native module handling
-- **Development**: Supports Node.js 18+ (recommended: 18.x for Electron compatibility)
+- **Development**: Supports Node.js 18+ (recommended: 22.x for Electron 37+ compatibility)
 
 ## Common Troubleshooting
 

@@ -206,23 +206,15 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
       );
     }
 
-    // Log warnings if any
-    const allWarnings = [...(promptValidation.warnings || []), ...(optionsValidation.warnings || [])];
-    if (allWarnings.length > 0) {
-      logger.warn('AI text generation warnings:', {
-        warnings: allWarnings,
-        remainingRequests: rateLimitResult.remainingRequests
-      });
-    }
-
-    const sanitizedPrompt = sanitizeForLog(promptValidation.sanitizedValue || prompt);
-    logger.info('AI text generation request:', {
-      prompt: sanitizedPrompt,
-      options: optionsValidation.sanitizedValue,
-      remainingRequests: rateLimitResult.remainingRequests
-    });
-
     try {
+      // Validate AI service availability
+      if (!services.aiService) {
+        return createErrorResult(
+          'AI service is not available',
+          IpcErrorCode.SERVICE_UNAVAILABLE
+        );
+      }
+
       const result = await services.aiService.generateText(
         promptValidation.sanitizedValue || prompt,
         optionsValidation.sanitizedValue
@@ -233,8 +225,8 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
       
       logger.info('AI text generation completed:', {
         success: true,
-        prompt: sanitizedPrompt,
-        responseLength: result.text?.length || 0
+        prompt: promptValidation.sanitizedValue || prompt,
+        responseLength: result?.text?.length || 0
       });
 
       return createSuccessResult(result);
@@ -244,7 +236,7 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
       
       const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
       logger.error('AI text generation failed:', {
-        prompt: sanitizedPrompt,
+        prompt: promptValidation.sanitizedValue || prompt,
         error: errorMessage
       });
       throw error;
@@ -297,6 +289,14 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
     });
 
     try {
+      // Validate AI service availability
+      if (!services.aiService) {
+        return createErrorResult(
+          'AI service is not available',
+          IpcErrorCode.SERVICE_UNAVAILABLE
+        );
+      }
+
       const result = await services.aiService.enrichContact(contactData, optionsValidation.sanitizedValue);
       
       // Record successful rate limit usage
@@ -389,6 +389,14 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
     });
 
     try {
+      // Validate AI service availability
+      if (!services.aiService) {
+        return createErrorResult(
+          'AI service is not available',
+          IpcErrorCode.SERVICE_UNAVAILABLE
+        );
+      }
+
       const result = await services.aiService.generateEmailTemplate(templateRequest);
       
       // Record successful rate limit usage
@@ -396,8 +404,8 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
       
       logger.info('AI email template generation completed:', {
         success: true,
-        hasTemplate: !!(result.template),
-        templateLength: result.template?.length || 0
+        hasTemplate: !!(result?.template),
+        templateLength: result?.template?.length || 0
       });
 
       return createSuccessResult(result);
@@ -461,6 +469,14 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
     });
 
     try {
+      // Validate AI service availability
+      if (!services.aiService) {
+        return createErrorResult(
+          'AI service is not available',
+          IpcErrorCode.SERVICE_UNAVAILABLE
+        );
+      }
+
       const result = await services.aiService.summarize(
         contentValidation.sanitizedValue || content,
         optionsValidation.sanitizedValue
@@ -472,7 +488,7 @@ export function registerAIHandlers(ipcMain: IpcMain, services: Services): string
       logger.info('AI summarization completed:', {
         success: true,
         originalLength: (contentValidation.sanitizedValue || content).length,
-        summaryLength: result.summary?.length || 0
+        summaryLength: result?.summary?.length || 0
       });
 
       return createSuccessResult(result);

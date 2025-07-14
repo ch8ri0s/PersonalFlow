@@ -437,7 +437,8 @@ export class PublicLinkedInService {
       }
 
       try {
-        const result = await this.publicLinkedInScraperService.getLinkedInProfileFromURL(urlValidation.sanitizedValue || url);
+        const services = getServices();
+        const result = await services.publicLinkedInScraperService!.getLinkedInProfileFromURL(urlValidation.sanitizedValue || url);
         
         // Record rate limit usage
         rateLimiterManager.recordResult('linkedin_enrichment', { userId: 'default' }, result.success);

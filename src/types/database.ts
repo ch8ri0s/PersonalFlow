@@ -235,6 +235,19 @@ export interface Relationship {
   confidence: number;
 }
 
+export interface ContactEnrichmentLog {
+  id: string;
+  contact_id: string;
+  enrichment_type: string; // 'social', 'title', 'company', etc.
+  field_updated: string;
+  previous_value: string | null;
+  new_value: string | null;
+  confidence_score: number;
+  source: string | null; // 'linkedin', 'google', 'wikipedia', etc.
+  enrichment_agent: string | null; // 'mistral-7b', 'fire-enrich', 'public-scraper', etc.
+  created_at: string;
+}
+
 export interface Note {
   id: string;
   contact_id: string;

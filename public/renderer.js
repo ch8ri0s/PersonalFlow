@@ -681,7 +681,7 @@ async function handleContactSubmit(form) {
   // Define variables outside try block to ensure they're available in finally
   const submitBtn = form.querySelector('button[type="submit"]');
   const originalBtnText = submitBtn ? (submitBtn.textContent || 'Save Contact') : 'Save Contact';
-  console.log('Form submission starting. Button:', submitBtn, 'Original text:', originalBtnText);
+  console.log('Form submission starting. Button:', !!submitBtn, 'Original text:', originalBtnText);
   
   try {
     // Show loading state
@@ -694,11 +694,15 @@ async function handleContactSubmit(form) {
     if (currentEntityType === 'contact') {
       const formData = new FormData(form);
       
-      // Debug logging for form data
-      console.log('Form Data Contents:');
+      // Debug logging for form data structure (without PII)
+      console.log('Form Data Structure:');
+      let fieldCount = 0;
       for (const [key, value] of formData.entries()) {
-        console.log(`  ${key}: ${value}`);
+        // Only log structure, not actual values that might contain PII
+        console.log(`  ${key}: ${value ? 'has_value' : 'empty'} (${typeof value})`);
+        fieldCount++;
       }
+      console.log(`Total fields: ${fieldCount}`);
       
       // Prepare contact data with the correct format for the backend
       const contactData = {
@@ -713,7 +717,20 @@ async function handleContactSubmit(form) {
         notes: formData.get('contact-notes') || null
       };
       
-      console.log('Saving contact:', contactData);
+      // Log sanitized contact data structure
+      const sanitizedLogData = {
+        hasId: !!contactData.id,
+        hasName: !!contactData.full_name,
+        hasEmail: !!contactData.email,
+        hasPhone: !!contactData.phone,
+        hasCompany: !!contactData.company,
+        hasJobTitle: !!contactData.job_title,
+        hasLinkedIn: !!contactData.linkedin_url,
+        hasNotes: !!contactData.notes,
+        emailDomain: contactData.email ? contactData.email.split('@')[1] : null
+      };
+      
+      console.log('Saving contact with sanitized data structure:', sanitizedLogData);
       
       // Check if backend API is available
       if (window.electronAPI && typeof window.electronAPI.saveContact === 'function') {

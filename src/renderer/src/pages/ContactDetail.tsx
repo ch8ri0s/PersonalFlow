@@ -35,12 +35,18 @@ import {
   ContactDetailsSidebar 
 } from '../components/SidePanel';
 import EnhancedEnhancementSidebar from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
+import InlineEnhancementView from '../components/ContactEnhancement/InlineEnhancementView';
+import { EnrichmentHistoryPanel } from '../components/ContactEnrichment/EnrichmentHistoryPanel';
 import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
 import type { NotesAPI } from '../types/electron';
 import { logger } from '../utils/logger';
+import { 
+  sanitizeContactForLog, 
+  sanitizeContactsForLog 
+} from '../../../utils/piiSanitizer';
 
 interface MeetingID {
   meeting_id: string;
@@ -81,7 +87,12 @@ const syncContactMethods = async (
     for (const existing of existingMethods) {
       if (!newValues.includes(existing.value)) {
         logger.info(`Removing ${methodType} method:`, existing);
-        await window.api.invoke('contact:removeContactMethod', existing.id);
+        const removeResult = await window.api.invoke('contact:removeContactMethod', existing.id);
+        logger.info(`Remove ${methodType} result:`, removeResult);
+        
+        if (!removeResult?.success) {
+          throw new Error(`Failed to remove ${methodType}: ${removeResult?.error || removeResult?.message || 'Unknown error'}`);
+        }
       }
     }
 
@@ -99,6 +110,10 @@ const syncContactMethods = async (
           is_primary: i === 0 // First item is primary
         });
         logger.info(`Add ${methodType} result:`, addResult);
+        
+        if (!addResult?.success) {
+          throw new Error(`Failed to add ${methodType}: ${addResult?.error || addResult?.message || 'Unknown error'}`);
+        }
       } else {
         // Update primary status if needed
         const existingMethod = existingMethods.find((existing: any) => existing.value === value);
@@ -110,6 +125,10 @@ const syncContactMethods = async (
             is_primary: shouldBePrimary
           });
           logger.info(`Update ${methodType} result:`, updateResult);
+          
+          if (!updateResult?.success) {
+            throw new Error(`Failed to update ${methodType} primary status: ${updateResult?.error || updateResult?.message || 'Unknown error'}`);
+          }
         }
       }
     }
@@ -180,9 +199,10 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [currentContactIndex, setCurrentContactIndex] = useState<number>(-1);
   const [loadingEnhancement, setLoadingEnhancement] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'notes'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'notes' | 'enrichment'>('details');
   const [enhancementResults, setEnhancementResults] = useState<EnhancementResult[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
+  const [showInlineEnhancement, setShowInlineEnhancement] = useState(false);
   
   // Use sidebar context to manage sidebars state
   const { 
@@ -200,7 +220,13 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       try {
         logger.debug('Fetching contacts for navigation...');
         const result = await window.api.invoke('contact:getAll');
-        logger.debug('Raw API result:', { result, type: typeof result, isArray: Array.isArray(result) });
+        logger.debug('Raw API result:', { 
+          success: result ? 'response received' : 'no response',
+          type: typeof result, 
+          isArray: Array.isArray(result),
+          hasData: result && 'data' in result,
+          hasSuccess: result && 'success' in result
+        });
         
         let contactsArray: any[] = [];
         
@@ -224,11 +250,17 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
           contactsArray = (result as any).contacts || [];
           logger.debug('Using legacy format');
         } else {
-          logger.error('Unexpected API response format:', { result });
+          logger.error('Unexpected API response format:', { 
+            hasResult: !!result,
+            resultType: typeof result
+          });
           return;
         }
         
-        logger.debug('Extracted contacts array:', { contactsArray, length: contactsArray.length });
+        logger.debug('Extracted contacts array:', { 
+          contactCount: contactsArray.length,
+          sanitizedContacts: sanitizeContactsForLog(contactsArray.slice(0, 3)) // Only log first 3 for brevity
+        });
         
         if (contactsArray.length === 0) {
           logger.warn('No contacts found in API response');
@@ -237,7 +269,10 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         }
         
         const mappedContacts = contactsArray.map(mapDBContactToUIContact);
-        logger.debug('Mapped contacts:', { mappedContacts });
+        logger.debug('Mapped contacts:', { 
+          mappedCount: mappedContacts.length,
+          sampleMappedContacts: sanitizeContactsForLog(mappedContacts.slice(0, 2))
+        });
         setContacts(mappedContacts);
         
         logger.debug('Contacts loaded:', { count: mappedContacts.length, currentId: id });
@@ -490,15 +525,9 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       const contactData: Partial<Contact> = {
         first_name: formData.first_name,
         last_name: formData.last_name || '', // Ensure last_name is never undefined
-        email: formData.email || formData.emails?.[0] || undefined,
-        phone: formData.phone || formData.phones?.[0] || undefined,
-        emails: formData.emails ? convertStringArrayToContactEmails(formData.emails, contact.id) : [],
-        phones: formData.phones ? convertStringArrayToContactPhones(formData.phones, contact.id) : [],
-        meeting_ids: formData.meeting_ids ? convertMeetingIDsToContactMeetingIds(formData.meeting_ids, contact.id) : [],
-        company: formData.company || undefined,
-        job_title: formData.job_title || undefined,
-        updated_at: new Date().toISOString(),
-        user_id: contact.user_id // Preserve the user_id from the original contact
+        updated_at: new Date().toISOString()
+        // Note: email, phone, company, job_title are handled via contact_methods table in the sync step below
+        // user_id is not part of the current contacts table schema
       };
 
       // Optimistically update the contact in state, preserving tags
@@ -526,8 +555,19 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
             });
             
             // Synchronize all contact methods in order
-            await syncContactMethods(contact.id, 'email', formData.emails || [], 'work');
-            await syncContactMethods(contact.id, 'phone', formData.phones || [], 'work');
+            // Filter out empty/invalid values before syncing
+            const emailsToSync = (formData.emails || []).filter(email => email && email.trim().length > 0);
+            const phonesToSync = (formData.phones || []).filter(phone => phone && phone.trim().length > 0);
+            
+            logger.info('About to sync contact methods:', { 
+              emailsToSync, 
+              phonesToSync,
+              originalEmails: formData.emails,
+              originalPhones: formData.phones
+            });
+            
+            await syncContactMethods(contact.id, 'email', emailsToSync, 'work');
+            await syncContactMethods(contact.id, 'phone', phonesToSync, 'work');
             
             if (formData.meeting_ids && formData.meeting_ids.length > 0) {
               const meetingValues = formData.meeting_ids.map(m => ({
@@ -567,8 +607,8 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
             }
           }
         } else {
-          logger.error('API returned error:', { result });
-          toast.error('Failed to update contact');
+          logger.error('API returned error:', { result, contactData, contactId: contact.id });
+          toast.error(`Failed to update contact: ${result.error || result.message || 'Unknown error'}`);
         }
       } catch (apiError) {
         logger.error('API error:', { error: apiError });
@@ -701,11 +741,26 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
           >
             Notes
           </button>
+          <button
+            onClick={() => setActiveTab('enrichment')}
+            className={`contact-tab ${activeTab === 'enrichment' ? 'active' : ''}`}
+          >
+            Enrichment History
+          </button>
         </div>
 
         {activeTab === 'details' && (
           <div className={`contact-information-section ${document.documentElement.classList.contains('dark') ? 'dark' : ''}`}>
             <div className="contact-actions">
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => setShowInlineEnhancement(true)}
+                className="flex items-center gap-2 bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-900"
+              >
+                <Sparkles size={16} /> 
+                <span>Enhance</span>
+              </Button>
               <Button 
                 variant="outline" 
                 size="sm"
@@ -724,6 +779,39 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
                 <span>Delete</span>
               </Button>
             </div>
+
+            {/* Inline Enhancement View */}
+            {showInlineEnhancement && (
+              <InlineEnhancementView
+                contact={contact}
+                onApplyChanges={async (changes) => {
+                  try {
+                    // Apply the changes to the contact
+                    const updatedContact = { ...contact, ...changes };
+                    setContact(updatedContact);
+                    
+                    // Save changes to backend
+                    const result = await window.api.invoke('contact:update', contact.id, changes);
+                    if (result.success) {
+                      toast.success('Contact enhanced successfully');
+                      setShowInlineEnhancement(false);
+                      
+                      // Reload contact to get latest data
+                      const reloadResult = await window.api.invoke('contact:getById', contact.id);
+                      if (reloadResult?.success && reloadResult.data) {
+                        setContact(mapDBContactToUIContact(reloadResult.data));
+                      }
+                    } else {
+                      toast.error('Failed to save changes');
+                    }
+                  } catch (error) {
+                    toast.error('Error applying changes');
+                    logger.error('Error applying enhancement changes:', { error });
+                  }
+                }}
+                onCancel={() => setShowInlineEnhancement(false)}
+              />
+            )}
 
             <h2 className="contact-section-title mb-4">Contact information</h2>
             
@@ -935,6 +1023,15 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
                 No notes available for this contact.
               </div>
             )}
+          </div>
+        )}
+
+        {activeTab === 'enrichment' && (
+          <div className={`contact-information-section ${document.documentElement.classList.contains('dark') ? 'dark' : ''}`}>
+            <EnrichmentHistoryPanel 
+              contactId={contact.id} 
+              className="mt-4"
+            />
           </div>
         )}
       </div>

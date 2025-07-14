@@ -18,6 +18,11 @@ import {
   Activity
 } from 'lucide-react';
 import './ContactEnhancementSidebar.css';
+import { 
+  sanitizeContactForLog, 
+  sanitizeContactName, 
+  sanitizeSearchQueryForLog 
+} from '../../../../utils/piiSanitizer';
 
 interface ContactEnhancementSidebarProps {
   open: boolean;
@@ -117,6 +122,8 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     }
     
     const contactName = `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
+    const sanitizedContactName = sanitizeContactName(contact.firstName, contact.lastName);
+    const sanitizedQuery = sanitizeSearchQueryForLog(contactName);
     
     try {
       setDebugRunning(true);
@@ -130,18 +137,18 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
         setDebugLog(prev => [...prev, `${timestamp}: ${message}`]);
       };
 
-      addToLog(`🔍 Starting LinkedIn debug for: ${contactName}`);
+      addToLog(`🔍 Starting LinkedIn debug for: ${sanitizedContactName}`);
       addToLog('📂 This will open a visible browser window for debugging');
       setDebugStatus('Starting debug session with visible browser...');
       
-      console.log('🔍 Starting LinkedIn debug for:', contactName);
+      console.log('🔍 Starting LinkedIn debug for:', sanitizedContactName, 'Query:', sanitizedQuery);
       
       // Set a timeout to detect if the process hangs
       const debugTimeout = setTimeout(() => {
         console.warn('⚠️ Debug session appears to be hanging');
         addToLog('⚠️ Debug session timeout - trying alternative approach...');
         setDebugStatus('⚠️ Session timeout detected - please try manual browser option');
-      }, 10000); // 10 second timeout
+      }, 10000);
       
       try {
         // Use the correct window.api.invoke method with debug mode
@@ -155,7 +162,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
           addToLog('✅ LinkedIn debug completed successfully');
           setDebugResults(result.data);
           setDebugStatus('✅ Debug session completed successfully');
-          console.log('✅ LinkedIn debug completed:', result.data);
+          console.log('✅ LinkedIn debug completed:', result.success ? 'success' : 'failed');
         } else {
           addToLog(`❌ LinkedIn debug failed: ${result.error}`);
           setDebugResults({ error: result.error });
@@ -168,7 +175,7 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
       }
     } catch (error) {
       const errorMessage = String(error);
-      console.error('💥 LinkedIn debug error:', error);
+      console.error('💥 LinkedIn debug error:', errorMessage);
       setDebugResults({ error: errorMessage });
       setDebugStatus(`💥 Debug error: ${errorMessage}`);
       setDebugLog(prev => [...prev, `❌ Error: ${errorMessage}`]);
@@ -182,15 +189,18 @@ export const ContactEnhancementSidebar: React.FC<ContactEnhancementSidebarProps>
     try {
       setDebugStatus('🔄 Opening manual browser session...');
       
+      const contactName = `${contact?.firstName || ''} ${contact?.lastName || ''}`.trim();
+      const sanitizedContactName = sanitizeContactName(contact?.firstName, contact?.lastName);
+      
       // This will force open a browser window for manual debugging
       const result = await window.api.invoke('linkedin:startDebugSession', 
-        `${contact?.firstName || ''} ${contact?.lastName || ''}`.trim(), 
+        contactName, 
         { visible: true, autoSelection: false }
       );
       
       if (result.success) {
         setDebugStatus('🌐 Manual browser opened - you can now interact with it directly');
-        setDebugLog(prev => [...prev, `${new Date().toLocaleTimeString()}: 🌐 Manual browser session started`]);
+        setDebugLog(prev => [...prev, `${new Date().toLocaleTimeString()}: 🌐 Manual browser session started for ${sanitizedContactName}`]);
       } else {
         setDebugStatus(`❌ Failed to open manual browser: ${result.error}`);
       }

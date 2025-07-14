@@ -11,6 +11,8 @@
  * - Comprehensive email/phone/URL validation
  * - CSV injection attack prevention
  * - Field length and character restrictions
+ * - Rate limiting integration
+ * - Enhanced security logging
  */
 
 // Conditional DOMPurify import for browser environment only
@@ -24,7 +26,8 @@ try {
   // DOMPurify not available in Node.js environment, use fallback
 }
 
-import { logger } from './logger.js';
+import { logger } from './logger';
+import { sanitizeContactForLog } from './piiSanitizer';
 
 // Validation result interface
 export interface ValidationResult {
@@ -34,30 +37,31 @@ export interface ValidationResult {
   sanitizedValue?: any;
 }
 
-// Field validation configuration
+// File validation result interface
+export interface FileValidationResult extends ValidationResult {
+  fileInfo?: {
+    name: string;
+    size: number;
+    type: string;
+    extension: string;
+    isSecure: boolean;
+  };
+}
+
+// Field configuration interface
 export interface FieldConfig {
   required?: boolean;
   minLength?: number;
   maxLength?: number;
   pattern?: RegExp;
-  sanitize?: boolean;
   allowHtml?: boolean;
+  sanitize?: boolean;
   customValidator?: (value: any) => ValidationResult;
 }
 
-// Contact validation schema
+// Contact validation schema interface
 export interface ContactValidationSchema {
-  first_name: FieldConfig;
-  last_name: FieldConfig;
-  email: FieldConfig;
-  phone?: FieldConfig;
-  company?: FieldConfig;
-  job_title?: FieldConfig;
-  notes?: FieldConfig;
-  linkedin?: FieldConfig;
-  twitter?: FieldConfig;
-  website?: FieldConfig;
-  [key: string]: FieldConfig | undefined;
+  [key: string]: FieldConfig;
 }
 
 // Security constants
@@ -70,6 +74,9 @@ const SECURITY_LIMITS = {
   MAX_NAME_LENGTH: 100,
   MAX_COMPANY_LENGTH: 200,
   MAX_JOB_TITLE_LENGTH: 150,
+  MAX_FILE_SIZE: 10 * 1024 * 1024, // 10MB
+  MAX_CSV_RECORDS: 10000,
+  MAX_FILENAME_LENGTH: 255,
 } as const;
 
 // Dangerous patterns for CSV injection prevention
@@ -79,7 +86,7 @@ const CSV_INJECTION_PATTERNS = [
   new RegExp('[\x7F-\x9F]'),  // Extended control characters (127-159)
 ];
 
-// Common XSS patterns
+// Common XSS patterns (enhanced)
 const XSS_PATTERNS = [
   /<script/i,
   /javascript:/i,
@@ -89,7 +96,178 @@ const XSS_PATTERNS = [
   /<embed/i,
   /<link/i,
   /<meta/i,
+  /<style/i,
+  /<svg/i,
+  /<form/i,
+  /data:/i,
+  /vbscript:/i,
+  /livescript:/i,
+  /mocha:/i,
+  /base64/i,
+  /<!\[CDATA\[/i,
+  /<!--/i,
+  /<\?php/i,
+  /<\?xml/i,
 ];
+
+// Dangerous file extensions
+const DANGEROUS_EXTENSIONS = [
+  'exe', 'bat', 'cmd', 'com', 'scr', 'pif', 'jar', 'js', 'jse', 'vbs', 'vbe',
+  'ws', 'wsf', 'wsc', 'wsh', 'ps1', 'ps1xml', 'ps2', 'ps2xml', 'psc1', 'psc2',
+  'msh', 'msh1', 'msh2', 'mshxml', 'msh1xml', 'msh2xml', 'asp', 'aspx', 'php',
+  'jsp', 'jspx', 'py', 'rb', 'pl', 'sh', 'bash', 'zsh', 'fish', 'csh', 'ksh'
+];
+
+// Allowed file extensions for uploads
+const ALLOWED_EXTENSIONS = [
+  'csv', 'vcf', 'vcard', 'json', 'txt', 'pdf', 'doc', 'docx', 'xls', 'xlsx',
+  'png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'svg', 'webp'
+];
+
+// Allowed MIME types
+const ALLOWED_MIME_TYPES = [
+  'text/csv', 'text/plain', 'text/vcard', 'text/x-vcard', 'application/json',
+  'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'image/tiff', 'image/svg+xml', 'image/webp'
+];
+
+/**
+ * Enhanced file upload validation with comprehensive security checks
+ */
+export function validateFileUpload(file: File | { name: string; size: number; type?: string }): FileValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!file) {
+    return { isValid: false, errors: ['No file provided'], warnings: [] };
+  }
+
+  const fileName = file.name || '';
+  const fileSize = file.size || 0;
+  const mimeType = ('type' in file ? file.type : '') || '';
+
+  // Extract file extension
+  const extensionMatch = fileName.match(/\.([^.]+)$/);
+  const extension = extensionMatch ? extensionMatch[1].toLowerCase() : '';
+
+  // File name validation
+  if (!fileName || fileName.trim().length === 0) {
+    errors.push('File name is required');
+  }
+
+  if (fileName.length > SECURITY_LIMITS.MAX_FILENAME_LENGTH) {
+    errors.push(`File name exceeds maximum length of ${SECURITY_LIMITS.MAX_FILENAME_LENGTH} characters`);
+  }
+
+  // Check for dangerous filename patterns
+  if (/[<>:"|?*\x00-\x1f\x7f-\x9f]/.test(fileName)) {
+    errors.push('File name contains invalid characters');
+  }
+
+  if (/\.\.|\/|\\/.test(fileName)) {
+    errors.push('File name contains directory traversal patterns');
+  }
+
+  // File size validation
+  if (fileSize === 0) {
+    errors.push('File is empty');
+  }
+
+  if (fileSize > SECURITY_LIMITS.MAX_FILE_SIZE) {
+    errors.push(`File size (${Math.round(fileSize / 1024 / 1024)}MB) exceeds maximum allowed size of ${SECURITY_LIMITS.MAX_FILE_SIZE / 1024 / 1024}MB`);
+  }
+
+  // Extension validation
+  if (!extension) {
+    errors.push('File must have an extension');
+  } else {
+    if (DANGEROUS_EXTENSIONS.includes(extension)) {
+      errors.push(`File extension '${extension}' is not allowed for security reasons`);
+    }
+
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+      errors.push(`File extension '${extension}' is not supported. Allowed: ${ALLOWED_EXTENSIONS.join(', ')}`);
+    }
+  }
+
+  // MIME type validation
+  if (mimeType && !ALLOWED_MIME_TYPES.includes(mimeType)) {
+    warnings.push(`MIME type '${mimeType}' may not be supported`);
+  }
+
+  // Additional security checks
+  const isSecure = !DANGEROUS_EXTENSIONS.includes(extension) && 
+                   ALLOWED_EXTENSIONS.includes(extension) &&
+                   fileSize > 0 && 
+                   fileSize <= SECURITY_LIMITS.MAX_FILE_SIZE &&
+                   !/[<>:"|?*\x00-\x1f\x7f-\x9f]/.test(fileName);
+
+  const fileInfo = {
+    name: fileName,
+    size: fileSize,
+    type: mimeType,
+    extension: extension,
+    isSecure: isSecure
+  };
+
+  // Log security validation
+  logger.info('File upload validation completed', {
+    fileName: fileName,
+    fileSize: fileSize,
+    extension: extension,
+    mimeType: mimeType,
+    isSecure: isSecure,
+    errorsCount: errors.length,
+    warningsCount: warnings.length
+  });
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+    fileInfo,
+    sanitizedValue: isSecure ? fileInfo : null
+  };
+}
+
+/**
+ * Enhanced XSS detection with additional patterns
+ */
+function detectXSSPatterns(value: string): string[] {
+  const detectedPatterns: string[] = [];
+  
+  for (const pattern of XSS_PATTERNS) {
+    if (pattern.test(value)) {
+      detectedPatterns.push(pattern.source);
+    }
+  }
+
+  // Check for encoded payloads
+  try {
+    const decoded = decodeURIComponent(value);
+    if (decoded !== value) {
+      for (const pattern of XSS_PATTERNS) {
+        if (pattern.test(decoded)) {
+          detectedPatterns.push(`encoded:${pattern.source}`);
+        }
+      }
+    }
+  } catch {
+    // Invalid URI encoding, potential attack
+    detectedPatterns.push('invalid-encoding');
+  }
+
+  // Check for common payload keywords
+  const payloadKeywords = ['alert', 'prompt', 'confirm', 'eval', 'expression', 'constructor'];
+  for (const keyword of payloadKeywords) {
+    if (value.toLowerCase().includes(keyword)) {
+      detectedPatterns.push(`keyword:${keyword}`);
+    }
+  }
+
+  return detectedPatterns;
+}
 
 /**
  * Comprehensive email validation with security checks
@@ -97,9 +275,33 @@ const XSS_PATTERNS = [
 export function validateEmail(email: string): boolean {
   if (!email || typeof email !== 'string') return false;
   
-  // More permissive email regex without unnecessary escapes
+  const trimmedEmail = email.trim();
+  
+  // Length check
+  if (trimmedEmail.length > SECURITY_LIMITS.MAX_EMAIL_LENGTH) return false;
+  
+  // Basic format validation - more permissive regex
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  return emailRegex.test(email.trim());
+  if (!emailRegex.test(trimmedEmail)) return false;
+  
+  // Security checks
+  const xssPatterns = detectXSSPatterns(trimmedEmail);
+  if (xssPatterns.length > 0) {
+    logger.warn('XSS patterns detected in email', { email: trimmedEmail, patterns: xssPatterns });
+    return false;
+  }
+  
+  // Check for consecutive dots
+  if (trimmedEmail.includes('..')) return false;
+  
+  // Check for dangerous domains (basic check)
+  const dangerousDomains = ['localhost', '127.0.0.1', '0.0.0.0'];
+  const domain = trimmedEmail.split('@')[1]?.toLowerCase();
+  if (domain && dangerousDomains.includes(domain)) {
+    return false;
+  }
+  
+  return true;
 }
 
 /**
@@ -245,14 +447,14 @@ export function validatePhone(phone: string): ValidationResult {
 }
 
 /**
- * URL validation with security checks
+ * Enhanced URL validation with security checks
  */
 export function validateURL(url: string, fieldName: string = 'URL'): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
 
   if (!url || typeof url !== 'string') {
-    return { isValid: true, errors: [], warnings: [], sanitizedValue: '' }; // URLs are optional
+    return { isValid: true, errors: [], warnings: [], sanitizedValue: '' }; // URL is optional
   }
 
   const trimmedUrl = url.trim();
@@ -262,29 +464,38 @@ export function validateURL(url: string, fieldName: string = 'URL'): ValidationR
     errors.push(`${fieldName} exceeds maximum length of ${SECURITY_LIMITS.MAX_URL_LENGTH} characters`);
   }
 
-  // Check for suspicious patterns first
-  if (/javascript:|data:|vbscript:|file:/i.test(trimmedUrl)) {
-    errors.push(`${fieldName} contains potentially dangerous protocol`);
-    return {
-      isValid: false,
-      errors,
-      warnings,
-      sanitizedValue: trimmedUrl
-    };
-  }
-
-  // URL format validation
   try {
     const urlObj = new URL(trimmedUrl);
     
-    // Only allow safe protocols
-    const allowedProtocols = ['http:', 'https:'];
-    if (!allowedProtocols.includes(urlObj.protocol)) {
+    // Protocol validation
+    if (!['http:', 'https:'].includes(urlObj.protocol)) {
       errors.push(`${fieldName} must use HTTP or HTTPS protocol`);
     }
 
+    // Check for dangerous protocols
+    const dangerousProtocols = ['javascript:', 'data:', 'vbscript:', 'file:', 'ftp:'];
+    if (dangerousProtocols.includes(urlObj.protocol)) {
+      errors.push(`${fieldName} protocol '${urlObj.protocol}' is not allowed for security reasons`);
+    }
+
+    // XSS pattern detection
+    const xssPatterns = detectXSSPatterns(trimmedUrl);
+    if (xssPatterns.length > 0) {
+      errors.push(`${fieldName} contains potentially dangerous content`);
+      logger.warn('XSS patterns detected in URL', { url: trimmedUrl, patterns: xssPatterns });
+    }
+
+    // Check for localhost and internal IPs
+    const hostname = urlObj.hostname.toLowerCase();
+    if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(hostname) || 
+        hostname.startsWith('192.168.') || 
+        hostname.startsWith('10.') || 
+        hostname.match(/^172\.(1[6-9]|2[0-9]|3[0-1])\./)) {
+      warnings.push(`${fieldName} points to a local/internal address`);
+    }
+
   } catch (urlError) {
-    errors.push(`Invalid ${fieldName} format`);
+    errors.push(`${fieldName} format is invalid`);
   }
 
   return {
@@ -296,7 +507,7 @@ export function validateURL(url: string, fieldName: string = 'URL'): ValidationR
 }
 
 /**
- * Text field validation with XSS protection
+ * Enhanced text field validation with comprehensive XSS protection
  */
 export function validateTextField(
   value: string, 
@@ -332,14 +543,16 @@ export function validateTextField(
     errors.push(`${fieldName} format is invalid`);
   }
 
-  // XSS protection
+  // Enhanced XSS protection
   if (!config.allowHtml) {
-    // Check for dangerous patterns
-    for (const pattern of XSS_PATTERNS) {
-      if (pattern.test(sanitizedValue)) {
-        errors.push(`${fieldName} contains potentially dangerous content`);
-        break;
-      }
+    const xssPatterns = detectXSSPatterns(sanitizedValue);
+    if (xssPatterns.length > 0) {
+      errors.push(`${fieldName} contains potentially dangerous content`);
+      logger.warn('XSS patterns detected in text field', {
+        fieldName,
+        patterns: xssPatterns,
+        originalLength: value.length
+      });
     }
 
     // Sanitize if requested
@@ -347,22 +560,36 @@ export function validateTextField(
       if (DOMPurify) {
         sanitizedValue = DOMPurify.sanitize(sanitizedValue, { 
           ALLOWED_TAGS: [],
-          ALLOWED_ATTR: []
+          ALLOWED_ATTR: [],
+          STRIP_COMMENTS: true,
+          STRIP_CDATA: true
         });
       } else {
-        // Fallback sanitization without DOMPurify (for Node.js environment)
+        // Enhanced fallback sanitization without DOMPurify (for Node.js environment)
         sanitizedValue = sanitizedValue
           .replace(/[<>]/g, '') // Remove basic HTML characters
           .replace(/javascript:/gi, '') // Remove javascript: protocol
-          .replace(/on\w+=/gi, ''); // Remove event handlers
+          .replace(/on\w+=/gi, '') // Remove event handlers
+          .replace(/data:/gi, '') // Remove data: protocol
+          .replace(/vbscript:/gi, '') // Remove vbscript: protocol
+          .replace(/<!--.*?-->/g, '') // Remove HTML comments
+          .replace(/<!\[CDATA\[.*?\]\]>/g, ''); // Remove CDATA sections
+      }
+      
+      if (sanitizedValue !== value.trim()) {
+        warnings.push(`${fieldName} was sanitized for security`);
       }
     }
   }
 
-  // Check for control characters using string constructor
+  // Check for control characters
   const controlCharRegex = new RegExp('[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]', 'g');
   if (controlCharRegex.test(sanitizedValue)) {
     errors.push(`${fieldName} contains invalid control characters`);
+    if (config.sanitize) {
+      sanitizedValue = sanitizedValue.replace(controlCharRegex, '');
+      warnings.push(`${fieldName} had control characters removed`);
+    }
   }
 
   return {
@@ -374,7 +601,7 @@ export function validateTextField(
 }
 
 /**
- * CSV field validation with injection prevention
+ * Enhanced CSV field validation with injection prevention
  */
 export function validateCSVField(value: string, fieldName: string): ValidationResult {
   const errors: string[] = [];
@@ -400,6 +627,16 @@ export function validateCSVField(value: string, fieldName: string): ValidationRe
   // Length validation
   if (sanitizedValue.length > SECURITY_LIMITS.MAX_FIELD_LENGTH) {
     errors.push(`${fieldName} exceeds maximum length of ${SECURITY_LIMITS.MAX_FIELD_LENGTH} characters`);
+  }
+
+  // Additional XSS checks for CSV content
+  const xssPatterns = detectXSSPatterns(sanitizedValue);
+  if (xssPatterns.length > 0) {
+    warnings.push(`${fieldName} contains patterns that may be filtered for security`);
+    logger.warn('Potential XSS patterns in CSV field', {
+      fieldName,
+      patterns: xssPatterns
+    });
   }
 
   return {
@@ -600,67 +837,6 @@ export function validateCSVData(csvData: any[]): ValidationResult {
     errors,
     warnings,
     sanitizedValue: sanitizedData
-  };
-}
-
-/**
- * File upload validation
- */
-export function validateFileUpload(
-  file: File | { name: string; size: number; type: string }
-): ValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  if (!file) {
-    return { isValid: false, errors: ['No file provided'], warnings: [] };
-  }
-
-  const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-  const ALLOWED_EXTENSIONS = ['.csv', '.vcf', '.vcard', '.json'];
-  const ALLOWED_MIME_TYPES = [
-    'text/csv',
-    'text/vcard',
-    'text/x-vcard',
-    'application/json',
-    'text/plain'
-  ];
-
-  // File size validation
-  if (file.size > MAX_FILE_SIZE) {
-    errors.push(`File size (${Math.round(file.size / 1024 / 1024)}MB) exceeds maximum allowed size (10MB)`);
-  }
-
-  // File extension validation
-  const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
-  if (!ALLOWED_EXTENSIONS.includes(fileExtension)) {
-    errors.push(`File type '${fileExtension}' is not allowed. Allowed types: ${ALLOWED_EXTENSIONS.join(', ')}`);
-  }
-
-  // MIME type validation
-  if (file.type && !ALLOWED_MIME_TYPES.includes(file.type)) {
-    warnings.push(`MIME type '${file.type}' is not in the preferred list`);
-  }
-
-  // Filename security check
-  const dangerousFilenamePatterns = [
-    /\.\./,           // Directory traversal
-    /[<>:"\\|?*]/,    // Windows reserved characters
-    /^\./,            // Hidden files
-    /\.(exe|bat|cmd|com|pif|scr|vbs|js)$/i // Executable extensions
-  ];
-
-  for (const pattern of dangerousFilenamePatterns) {
-    if (pattern.test(file.name)) {
-      errors.push('Filename contains potentially dangerous characters or patterns');
-      break;
-    }
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors,
-    warnings
   };
 }
 

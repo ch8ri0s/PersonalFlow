@@ -155,6 +155,11 @@ interface ElectronAPI {
     enhanceContact: (contactData: any) => Promise<any>;
   };
 
+  // Enrichment history
+  'enrichment:get-history': (contactId: string, minConfidence?: number) => Promise<ServiceResult<any[]>>;
+  'enrichment:get-stats': (contactId?: string) => Promise<ServiceResult<any[]>>;
+  'enrichment:get-recent': (limit?: number) => Promise<ServiceResult<any[]>>;
+
   // Sync
   startSync: () => Promise<void>;
   stopSync: () => Promise<void>;
@@ -359,6 +364,11 @@ const api: ElectronAPI = {
   'keychain:get': (key: string) => ipcRenderer.invoke('keychain:get', key),
   'keychain:set': (key: string, password: string) => ipcRenderer.invoke('keychain:set', key, password),
   'keychain:delete': (key: string) => ipcRenderer.invoke('keychain:delete', key),
+
+  // Enrichment history functions
+  'enrichment:get-history': (contactId: string, minConfidence?: number) => ipcRenderer.invoke('enrichment:get-history', contactId, minConfidence),
+  'enrichment:get-stats': (contactId?: string) => ipcRenderer.invoke('enrichment:get-stats', contactId),
+  'enrichment:get-recent': (limit?: number) => ipcRenderer.invoke('enrichment:get-recent', limit),
 
   // Knowledge Graph methods
   // Entity operations

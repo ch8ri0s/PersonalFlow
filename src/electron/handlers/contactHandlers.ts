@@ -21,6 +21,20 @@ import {
   createEmptyArrayResult,
   IpcErrorCode
 } from '../../utils/ipcErrorHandler';
+import {
+  sanitizeContactForLog,
+  sanitizeFormDataForLog
+} from '../../utils/piiSanitizer';
+import {
+  validateContact,
+  validateFileUpload,
+  ValidationResult
+} from '../../utils/validation';
+import {
+  rateLimiterManager,
+  createRateLimitMiddleware,
+  RATE_LIMIT_CONFIGS
+} from '../../utils/rateLimiter';
 
 interface ContactUpdateData {
   first_name?: string;
@@ -56,14 +70,23 @@ interface ExtendedContactService extends ContactService {
   removeContactMethod: (methodId: string) => Promise<ServiceResult<boolean>>;
 }
 
+// Initialize rate limiters for contact operations
+rateLimiterManager.initializePredefinedLimiters();
+
+// Rate limiting middleware for different operations
+const contactOperationsRateLimit = createRateLimitMiddleware('contact_operations');
+const contactCreationRateLimit = createRateLimitMiddleware('contact_creation');
+const searchOperationsRateLimit = createRateLimitMiddleware('search_operations');
+
 // Validate and transform contact data
 function validateAndTransformContactData(data: unknown): Partial<Contact> | null {
-  // First, just log the raw input
+  // First, just log the raw input structure (without PII)
   logger.debug('Raw input to validateAndTransformContactData:', {
-    data: JSON.stringify(data),
-    type: typeof data,
+    hasData: data !== null && data !== undefined,
+    dataType: typeof data,
     isNull: data === null,
-    isArray: Array.isArray(data)
+    isArray: Array.isArray(data),
+    hasKeys: data && typeof data === 'object' ? Object.keys(data as Record<string, any>).length > 0 : false
   });
 
   // Handle basic validation
@@ -72,49 +95,35 @@ function validateAndTransformContactData(data: unknown): Partial<Contact> | null
     return null;
   }
 
-  // Try to safely access properties
+  // Enhanced validation using the comprehensive validation utility
   try {
-    const record = data as Record<string, any>;
-    const keys = Object.keys(record);
-    logger.debug('Data keys:', keys);
-
-    // Accept any data as long as it has at least one field and is an object
-    // Don't filter by allowed fields - this may be causing issues
-    if (keys.length === 0) {
-      logger.debug('Data has no keys');
+    const validationResult: ValidationResult = validateContact(data);
+    
+    if (!validationResult.isValid) {
+      logger.warn('Contact data validation failed:', {
+        errors: validationResult.errors,
+        warnings: validationResult.warnings
+      });
       return null;
     }
 
-    // Convert to a simple record with only primitive values
-    const result: Partial<Contact> = {};
-    
-    // Whitelist of valid fields
-    const validFields = [
-      'first_name', 'last_name', 'email', 'phone', 'company', 
-      'job_title', 'notes', 'description', 'linkedin', 
-      'twitter', 'website', 'updated_at'
-    ];
-    
-    for (const key of validFields) {
-      if (key in record && (
-        typeof record[key] === 'string' || 
-        typeof record[key] === 'number' || 
-        record[key] === null ||
-        record[key] === undefined
-      )) {
-        result[key as keyof Contact] = record[key];
-      }
+    // Log warnings if any
+    if (validationResult.warnings && validationResult.warnings.length > 0) {
+      logger.warn('Contact validation warnings:', {
+        warnings: validationResult.warnings
+      });
     }
-    
-    logger.debug('Filtered data:', {
-      keysFound: Object.keys(result),
-      result: JSON.stringify(result)
+
+    const sanitizedResult = sanitizeContactForLog(validationResult.sanitizedValue);
+    logger.debug('Contact data validated and sanitized:', {
+      sanitizedResult: sanitizedResult
     });
-    
-    return Object.keys(result).length > 0 ? result : null;
-  } catch (err) {
-    const error = err as Error;
-    logger.error('Error in validateAndTransformContactData:', { message: error.message, stack: error.stack });
+
+    return validationResult.sanitizedValue;
+  } catch (error) {
+    logger.error('Error during contact validation:', {
+      error: error instanceof Error ? error.message : 'Unknown error'
+    });
     return null;
   }
 }
@@ -151,28 +160,60 @@ const transformContactData = (data: any): any => {
 };
 
 /**
- * Contact validation functions
+ * Enhanced contact validation with security checks
  */
 const validateContactCreate = (data: any): boolean => {
   if (!data || typeof data !== 'object') return false;
   
-  // Require at least first_name and last_name
-  if (!data.first_name || typeof data.first_name !== 'string') return false;
-  if (!data.last_name || typeof data.last_name !== 'string') return false;
-  
-  return true;
+  // Use comprehensive validation utility
+  const validationResult = validateContact(data);
+  return validationResult.isValid;
 };
 
+/**
+ * Enhanced contact update validation
+ */
 const validateContactUpdate = (data: any): boolean => {
   if (!data || typeof data !== 'object') return false;
   
-  // At least one field must be provided for update
-  const updateableFields = [
-    'first_name', 'last_name', 'email', 'phone', 'company',
-    'job_title', 'notes', 'linkedin', 'twitter', 'website'
-  ];
+  // For updates, we can be more lenient but still validate structure
+  const validationResult = validateContact({
+    ...data,
+    first_name: data.first_name || 'Temp', // Temporary for validation
+    last_name: data.last_name || 'Temp'    // Temporary for validation
+  });
   
-  return updateableFields.some(field => field in data);
+  return validationResult.isValid;
+};
+
+/**
+ * Rate-limited contact search validation
+ */
+const validateContactSearch = (searchParams: any): boolean => {
+  if (!searchParams || typeof searchParams !== 'object') return false;
+  
+  // Validate search parameters
+  const allowedSearchFields = ['name', 'email', 'company', 'tag', 'limit', 'offset'];
+  const searchKeys = Object.keys(searchParams);
+  
+  // Check if all search keys are allowed
+  const hasValidKeys = searchKeys.every(key => allowedSearchFields.includes(key));
+  if (!hasValidKeys) {
+    logger.warn('Invalid search parameters detected:', {
+      providedKeys: searchKeys,
+      allowedKeys: allowedSearchFields
+    });
+    return false;
+  }
+  
+  // Validate search query length and content
+  if (searchParams.name && typeof searchParams.name === 'string') {
+    if (searchParams.name.length > 100 || /[<>'"&]/.test(searchParams.name)) {
+      return false;
+    }
+  }
+  
+  return true;
 };
 
 export const CONTACT_EVENTS = {
@@ -209,7 +250,7 @@ export const CONTACT_EVENTS = {
  */
 let contactIntelligenceService: ContactIntelligenceService | null = null;
 
-export function registerContactHandlers(ipcMain: IpcMain, services: Services): string[] {
+export async function registerContactHandlers(ipcMain: IpcMain, services: Services): Promise<string[]> {
   const registeredEvents: string[] = [];
   const { contactService } = services;
 
@@ -220,7 +261,7 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
   const extendedContactService = contactService as ExtendedContactService;
   
   // Initialize Contact Intelligence Service
-  initializeContactIntelligenceService(extendedContactService);
+  await initializeContactIntelligenceService(extendedContactService);
 
   try {
     // Configuration for contact entity
@@ -232,121 +273,129 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       validateUpdate: validateContactUpdate
     };
 
-    // Override the default create handler to handle data transformation
+    // Note: We skip the standard CRUD handlers because we provide enhanced versions below
+    // with rate limiting and better validation
+
+    // Enhanced CREATE handler with rate limiting and validation
     ipcMain.handle(CONTACT_EVENTS.CREATE, withErrorHandling(async (event, data: any) => {
-      logger.info('Contact create handler - raw data:', data);
+      // Apply rate limiting for contact creation
+      const rateLimitResult = rateLimiterManager.checkLimit('contact_creation', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
+        logger.warn('Contact creation rate limit exceeded:', {
+          remainingRequests: rateLimitResult.remainingRequests,
+          resetTime: rateLimitResult.resetTime,
+          retryAfter: rateLimitResult.retryAfter
+        });
+        
+        return createErrorResult(
+          `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds before creating another contact.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Contact Creation'
+        );
+      }
+
+      const sanitizedFormData = sanitizeFormDataForLog(data);
+      logger.info('Contact create handler - rate limit passed, processing request:', {
+        formData: sanitizedFormData,
+        remainingRequests: rateLimitResult.remainingRequests
+      });
       
       // Transform frontend data format to backend format
       const transformedData = transformContactData(data);
-      logger.info('Contact create handler - transformed data:', transformedData);
+      const sanitizedTransformedData = sanitizeContactForLog(transformedData);
+      logger.info('Contact create handler - transformed data:', {
+        transformedData: sanitizedTransformedData
+      });
       
-      // Validate the transformed data
+      // Enhanced validation
       if (!validateContactCreate(transformedData)) {
+        rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, false);
+        
         return createErrorResult(
-          'Invalid contact data - first_name and last_name are required',
+          'Invalid contact data - validation failed. Please check required fields and data format.',
           IpcErrorCode.VALIDATION_ERROR,
           'Contact Creation'
         );
       }
       
-      // Create the contact with the primary email/phone
-      const result = await extendedContactService.create(transformedData);
-      
-      if (result.success && result.data) {
-        // Handle additional emails and phones after contact creation
-        try {
-          const contactId = result.data.id;
-          
-          // Add additional emails (skip first one as it's already primary)
-          if (data.emails && Array.isArray(data.emails)) {
-            for (let i = 1; i < data.emails.length; i++) {
-              await extendedContactService.addContactMethod(contactId, {
-                method_type: 'email',
-                subtype: 'work',
-                value: data.emails[i],
-                is_primary: false
-              });
-            }
-          }
-          
-          // Add additional phones (skip first one as it's already primary)
-          if (data.phones && Array.isArray(data.phones)) {
-            for (let i = 1; i < data.phones.length; i++) {
-              await extendedContactService.addContactMethod(contactId, {
-                method_type: 'phone',
-                subtype: 'work',
-                value: data.phones[i],
-                is_primary: false
-              });
-            }
-          }
-          
-          // Add meeting IDs if provided
-          if (data.meeting_ids && Array.isArray(data.meeting_ids)) {
-            for (let i = 0; i < data.meeting_ids.length; i++) {
-              const meeting = data.meeting_ids[i];
-              await extendedContactService.addContactMethod(contactId, {
-                method_type: 'meeting',
-                subtype: meeting.platform || 'zoom',
-                value: meeting.meeting_id,
-                is_primary: i === 0
-              });
-            }
-          }
-        } catch (methodError) {
-          logger.error('Error adding contact methods after creation:', { error: methodError });
-          // Don't fail the whole operation if contact methods fail
-        }
+      try {
+        // Create the contact with the validated data
+        const result = await extendedContactService.create(transformedData);
+        
+        // Record successful rate limit usage
+        rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, result.success);
+        
+        logger.info('Contact creation completed:', {
+          success: result.success,
+          contactId: result.data?.id || 'none'
+        });
+        
+        return result;
+      } catch (error) {
+        // Record failed rate limit usage
+        rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, false);
+        throw error;
       }
-      
-      return result;
-    }, {
-      context: 'Contact Handler',
-      operation: 'Create Contact'
+    }, { 
+      context: 'Contact Handler', 
+      operation: 'Create Contact' 
     }));
     registeredEvents.push(CONTACT_EVENTS.CREATE);
     
-    // Manually register the remaining CRUD handlers (excluding create which we've overridden)
-    // GET_ALL handler
-    ipcMain.handle(CONTACT_EVENTS.GET_ALL, withErrorHandling(async (event, filters?: ContactFilter) => {
-      logger.debug('Getting all contacts with filters:', filters);
-      const contacts = await extendedContactService.getAll(filters);
-      return createSuccessResult(contacts);
-    }, {
-      context: 'Contact Handler',
-      operation: 'Get All Contacts'
-    }));
-    registeredEvents.push(CONTACT_EVENTS.GET_ALL);
-    
-    // GET_BY_ID handler
-    ipcMain.handle(CONTACT_EVENTS.GET_BY_ID, withErrorHandling(async (event, id: string) => {
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
+    // Enhanced UPDATE handler with rate limiting
+    ipcMain.handle(CONTACT_EVENTS.UPDATE, withErrorHandling(async (event, data: any) => {
+      // Apply rate limiting for contact operations
+      const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
       
-      logger.debug('Getting contact by ID:', { id });
-      const contact = await extendedContactService.getById(id);
-      
-      if (contact) {
-        return createSuccessResult(contact);
-      } else {
-        return createErrorResult('Contact not found', IpcErrorCode.NOT_FOUND, 'Get Contact By ID');
+      if (!rateLimitResult.allowed) {
+        return createErrorResult(
+          `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Contact Update'
+        );
       }
-    }, {
-      context: 'Contact Handler',
-      operation: 'Get Contact By ID'
-    }));
-    registeredEvents.push(CONTACT_EVENTS.GET_BY_ID);
-    
-    // UPDATE handler
-    ipcMain.handle(CONTACT_EVENTS.UPDATE, withErrorHandling(async (event, id: string, data: Partial<Contact>) => {
-      const validation = validateRequiredParams({ id, data }, ['id', 'data']);
-      if (validation) return validation;
+
+      const { id, ...updateData } = data;
       
-      logger.info('Updating contact:', { id, data });
-      return await extendedContactService.update(id, data);
-    }, {
-      context: 'Contact Handler',
-      operation: 'Update Contact'
+      if (!id) {
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
+        return createErrorResult(
+          'Contact ID is required for update',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Update'
+        );
+      }
+      
+      // Enhanced validation for update data
+      if (!validateContactUpdate(updateData)) {
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
+        return createErrorResult(
+          'Invalid contact update data - validation failed',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Update'
+        );
+      }
+
+      try {
+        const result = await extendedContactService.update(id, updateData);
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, result.success);
+        
+        const sanitizedResult = result.data ? sanitizeContactForLog(result.data) : null;
+        logger.info('Contact update completed:', {
+          success: result.success,
+          contactId: id,
+          result: sanitizedResult
+        });
+        
+        return result;
+      } catch (error) {
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
+        throw error;
+      }
+    }, { 
+      context: 'Contact Handler', 
+      operation: 'Update Contact' 
     }));
     registeredEvents.push(CONTACT_EVENTS.UPDATE);
     
@@ -362,6 +411,29 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       operation: 'Delete Contact'
     }));
     registeredEvents.push(CONTACT_EVENTS.DELETE);
+
+    // Enhanced GET_BY_ID handler with rate limiting
+    ipcMain.handle(CONTACT_EVENTS.GET_BY_ID, withErrorHandling(async (event, id: string) => {
+      const validation = validateRequiredParams({ id }, ['id']);
+      if (validation) return validation;
+      
+      logger.debug('Getting contact by ID:', { id });
+      const contact = await extendedContactService.getById(id);
+      
+      if (contact) {
+        return createSuccessResult(contact);
+      } else {
+        return createErrorResult(
+          'Contact not found',
+          IpcErrorCode.NOT_FOUND,
+          'Get Contact By ID'
+        );
+      }
+    }, {
+      context: 'Contact Handler',
+      operation: 'Get Contact By ID'
+    }));
+    registeredEvents.push(CONTACT_EVENTS.GET_BY_ID);
 
     // Create tag management handlers
     const tagEvents = HandlerFactory.createTagHandlers(
@@ -421,18 +493,44 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
     );
     registeredEvents.push(getByOrgEvent);
 
-    // GET_RECENT handler
+    // GET_RECENT handler with rate limiting
     const getRecentEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       CONTACT_EVENTS.GET_RECENT,
-      (limit: number = 10, filters?: ContactFilter) => {
-        const recentFilters: ContactFilter = { 
-          ...filters, 
-          sort: 'updated_at', 
-          order: 'DESC' as const, 
-          limit 
-        };
-        return extendedContactService.getAll(recentFilters);
+      async (limit: number = 10, filters?: ContactFilter) => {
+        // Apply rate limiting for contact operations
+        const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
+        
+        if (!rateLimitResult.allowed) {
+          return createErrorResult(
+            `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
+            IpcErrorCode.RATE_LIMIT_EXCEEDED,
+            'Get Recent Contacts'
+          );
+        }
+
+        try {
+          // Get recent contacts ordered by updated_at DESC, limited by count
+          const recentFilters: ContactFilter = { 
+            ...filters, 
+            sort: 'updated_at', 
+            order: 'DESC' as const, 
+            limit: Math.max(1, Math.min(limit, 50)) // Limit between 1-50
+          };
+          const contacts = await extendedContactService.getAll(recentFilters);
+          
+          rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, true);
+          
+          logger.info('Recent contacts retrieved:', {
+            requestedLimit: limit,
+            actualReturned: contacts.length
+          });
+          
+          return createSuccessResult(contacts);
+        } catch (error) {
+          rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
+          throw error;
+        }
       },
       {
         context: 'Contact Handler',
@@ -441,56 +539,83 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
     );
     registeredEvents.push(getRecentEvent);
 
-    // IMPORT handler - Custom implementation for bulk operations
-    ipcMain.handle(CONTACT_EVENTS.IMPORT, withErrorHandling(async (event, contactsData: Partial<Contact>[]) => {
-      const validation = validateRequiredParams({ contactsData }, ['contactsData']);
-      if (validation) return validation;
-
-      if (!Array.isArray(contactsData)) {
+    // Enhanced IMPORT handler with rate limiting and file validation
+    ipcMain.handle(CONTACT_EVENTS.IMPORT, withErrorHandling(async (event, importData: { filePath: string; fileType: string; options?: any }) => {
+      // Apply rate limiting for import operations
+      const rateLimitResult = rateLimiterManager.checkLimit('csv_import', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
         return createErrorResult(
-          'contactsData must be an array',
+          `Import rate limit exceeded. Please wait ${Math.ceil((rateLimitResult.retryAfter || 900) / 60)} minutes before importing again.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Contact Import'
+        );
+      }
+
+      const { filePath, fileType, options } = importData;
+      
+      if (!filePath || !fileType) {
+        rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+        return createErrorResult(
+          'File path and type are required for import',
           IpcErrorCode.VALIDATION_ERROR,
           'Contact Import'
         );
       }
 
-      logger.info(`Importing ${contactsData.length} contacts`);
+      // Enhanced file validation
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        
+        const fileStats = await fs.promises.stat(filePath);
+        const fileValidation = validateFileUpload({
+          name: path.basename(filePath),
+          size: fileStats.size,
+          type: fileType
+        });
 
-      const results: any[] = [];
-      const errors: string[] = [];
-
-      for (let i = 0; i < contactsData.length; i++) {
-        try {
-          const contactData = validateAndTransformContactData(contactsData[i]);
-          if (!contactData) {
-            errors.push(`Invalid contact data at index ${i}`);
-            continue;
-          }
-
-          if (!validateContactCreate(contactData)) {
-            errors.push(`Contact at index ${i} missing required fields (first_name, last_name)`);
-            continue;
-          }
-
-          const result = await extendedContactService.create(contactData);
-          if (result.success) {
-            results.push(result.data);
-          } else {
-            errors.push(`Failed to create contact at index ${i}: ${result.error}`);
-          }
-        } catch (error) {
-          const err = error as Error;
-          errors.push(`Error importing contact at index ${i}: ${err.message}`);
+        if (!fileValidation.isValid) {
+          rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+          return createErrorResult(
+            `File validation failed: ${fileValidation.errors.join('; ')}`,
+            IpcErrorCode.VALIDATION_ERROR,
+            'Contact Import'
+          );
         }
+
+        logger.info('File validation passed for import:', {
+          fileName: path.basename(filePath),
+          fileSize: fileStats.size,
+          fileType: fileType,
+          isSecure: fileValidation.fileInfo?.isSecure
+        });
+
+      } catch (fileError) {
+        rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+        return createErrorResult(
+          'Failed to validate import file',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Import'
+        );
       }
 
-      return createSuccessResult({
-        imported: results,
-        errors: errors,
-        total: contactsData.length,
-        successful: results.length,
-        failed: errors.length
-      });
+      try {
+        // Process the import with rate limiting
+        const result = await extendedContactService.import(filePath, fileType, options);
+        rateLimiterManager.recordResult('csv_import', { userId: 'default' }, result.success);
+        
+        logger.info('Contact import completed:', {
+          success: result.success,
+          filePath: filePath,
+          recordsImported: result.data?.importedCount || 0
+        });
+        
+        return result;
+      } catch (error) {
+        rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+        throw error;
+      }
     }, { 
       context: 'Contact Handler', 
       operation: 'Import Contacts' 
@@ -618,6 +743,102 @@ export function registerContactHandlers(ipcMain: IpcMain, services: Services): s
       );
     }, { context: 'Contact Handler', operation: 'Merge Duplicate' }));
     registeredEvents.push('contact:mergeDuplicate');
+
+    // Enhanced GETALL handler with rate limiting
+    ipcMain.handle(CONTACT_EVENTS.GET_ALL, withErrorHandling(async (event, options: any = {}) => {
+      // Apply rate limiting for contact operations
+      const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
+        return createErrorResult(
+          `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Get All Contacts'
+        );
+      }
+
+      try {
+        const result = await extendedContactService.getAll(options);
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, true);
+        
+        // Sanitize contact data for logging
+        const sanitizedContacts = result.data ? result.data.map(contact => sanitizeContactForLog(contact)) : [];
+        logger.debug('GetAll contacts completed:', {
+          success: result.success,
+          contactCount: result.data?.length || 0,
+          sanitizedContacts: sanitizedContacts.slice(0, 3) // Log first 3 for debugging
+        });
+        
+        return result;
+      } catch (error) {
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
+        throw error;
+      }
+    }, { 
+      context: 'Contact Handler', 
+      operation: 'Get All Contacts' 
+    }));
+    registeredEvents.push(CONTACT_EVENTS.GET_ALL);
+
+    // GET_RECENT handler is already registered above using HandlerFactory.createCustomHandler
+
+    // Enhanced SEARCH handler with rate limiting
+    ipcMain.handle(CONTACT_EVENTS.SEARCH, withErrorHandling(async (event, searchParams: any) => {
+      // Apply rate limiting for search operations
+      const rateLimitResult = rateLimiterManager.checkLimit('search_operations', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
+        return createErrorResult(
+          `Search rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Contact Search'
+        );
+      }
+
+      // Validate search parameters
+      if (!validateContactSearch(searchParams)) {
+        rateLimiterManager.recordResult('search_operations', { userId: 'default' }, false);
+        return createErrorResult(
+          'Invalid search parameters',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Search'
+        );
+      }
+
+      try {
+        const result = await extendedContactService.search(searchParams);
+        rateLimiterManager.recordResult('search_operations', { userId: 'default' }, true);
+        
+        logger.debug('Contact search completed:', {
+          searchParams: searchParams,
+          resultCount: result.data?.length || 0,
+          success: result.success
+        });
+        
+        return result;
+      } catch (error) {
+        rateLimiterManager.recordResult('search_operations', { userId: 'default' }, false);
+        throw error;
+      }
+    }, { 
+      context: 'Contact Handler', 
+      operation: 'Search Contacts' 
+    }));
+    registeredEvents.push(CONTACT_EVENTS.SEARCH);
+
+    // Add rate limiter statistics handler
+    ipcMain.handle('contact:getRateLimitStats', withErrorHandling(async (event) => {
+      const stats = rateLimiterManager.getAllStats();
+      logger.debug('Rate limit statistics requested:', stats);
+      return {
+        success: true,
+        data: stats
+      };
+    }, { 
+      context: 'Contact Handler', 
+      operation: 'Get Rate Limit Stats' 
+    }));
+    registeredEvents.push('contact:getRateLimitStats');
 
     logger.info('Contact handlers registered successfully using factory pattern:', {
       totalEvents: registeredEvents.length,

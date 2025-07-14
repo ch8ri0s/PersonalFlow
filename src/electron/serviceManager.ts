@@ -251,7 +251,7 @@ export async function initializeServices(): Promise<boolean> {
       }},
       { name: 'Contact Enhancement', percent: 85, init: async () => {
           // @ts-ignore - Temporary interface mismatch suppression
-          services.contactEnhancementService = new ContactEnhancementService(services.settingsService, services.linkedInScraperService, services.aiService);
+          services.contactEnhancementService = new ContactEnhancementService(services.aiService, services.linkedInScraperService, services.contactService, services.db);
           // @ts-ignore - Potential null check suppression
           await services.contactEnhancementService.initialize();
       }},

@@ -11,6 +11,7 @@ export { registerAIHandlers } from './aiHandlers';
 export { registerContactEnhancementHandlers } from './contactEnhancementHandlers';
 export { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 export { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
+export { registerEnrichmentHandlers } from './enrichmentHandlers';
 
 /**
  * Register all IPC handlers using the new dynamic registry
@@ -100,6 +101,12 @@ export function registerHandlersSync(ipcMain: IpcMain, services: Services): stri
     if (services.companyTrackingService) {
       const { registerCompanyTrackingHandlers } = require('./companyTrackingHandlers');
       registeredEvents.push(...registerCompanyTrackingHandlers(ipcMain, services));
+    }
+
+    // Register enrichment handlers if contact enhancement service is available
+    if (services.contactEnhancementService && services.db) {
+      const { registerEnrichmentHandlers } = require('./enrichmentHandlers');
+      registeredEvents.push(...registerEnrichmentHandlers());
     }
 
     logger.info('Legacy handler registration completed', { events: registeredEvents });

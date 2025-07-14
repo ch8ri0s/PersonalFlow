@@ -1,4 +1,4 @@
-import { TestDatabaseService } from '../testSetup/TestDatabaseService';
+import { TestDatabaseService } from '../__mocks__/TestDatabaseService';
 import { ContactService } from '../../src/services/ContactService';
 import { ServiceManager } from '../../src/electron/serviceManager';
 import type { Contact, ContactEmail, ContactPhone, ContactMeetingId } from '../../src/types/database';

@@ -14,6 +14,10 @@ import './i18n';
 import { initializeLanguageFromSettings } from './i18n';
 import { useTranslation } from './hooks/useTranslation';
 import { logger } from './utils/logger';
+import { 
+  sanitizeContactForLog, 
+  sanitizeFormDataForLog 
+} from '../../utils/piiSanitizer';
 
 // Pages
 import ContactDetail from './pages/ContactDetail';
@@ -173,9 +177,19 @@ const AppLayout: React.FC<{
         linkedin: form.linkedin_link || null,
       };
       
-      logger.debug('Creating contact with data:', { newContact });
+      const sanitizedContact = sanitizeContactForLog(newContact);
+      const sanitizedForm = sanitizeFormDataForLog(form);
+      
+      logger.debug('Creating contact with data:', { 
+        contact: sanitizedContact,
+        formData: sanitizedForm
+      });
       const result = await api.createContact(newContact);
-      logger.debug('Contact creation result:', { result });
+      logger.debug('Contact creation result:', { 
+        success: result?.success,
+        hasId: !!(result?.data?.id),
+        error: result?.error?.message || result?.message
+      });
       
       if (!result || result.error || !result.success) {
         throw new Error(result?.error?.message || result?.message || 'Failed to create contact');

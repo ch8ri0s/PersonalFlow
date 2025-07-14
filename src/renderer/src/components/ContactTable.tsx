@@ -24,7 +24,8 @@ import {
   Filter,
   Mail,
   Phone,
-  Trash2
+  Trash2,
+  Sparkles
 } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
 import { cn } from "../utils/Cn";
@@ -128,6 +129,7 @@ interface ContactTableProps {
   onSettingsChange?: (newSettings: any) => void;
   onUpdateContact?: (id: string, data: Partial<Contact>) => Promise<ContactUpdateResponse>;
   onRetry?: () => void;
+  onEnhanceContact?: (contactId: string) => void;
 }
 
 interface EditableCellProps {
@@ -251,6 +253,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   onSettingsChange,
   onUpdateContact,
   onRetry,
+  onEnhanceContact,
 }) => {
   const [searchValue, setSearchValue] = useState('');
   const [sortField, setSortField] = useState<string>('last_name');
@@ -675,6 +678,14 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       <DropdownMenuItem>
                         <Phone className="mr-2 h-4 w-4" />
                         Call contact
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={() => onEnhanceContact?.(contact.id)}
+                        className="text-blue-600 dark:text-blue-400"
+                      >
+                        <Sparkles className="mr-2 h-4 w-4" />
+                        Enhance with AI
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem className="text-red-600 dark:text-red-400">

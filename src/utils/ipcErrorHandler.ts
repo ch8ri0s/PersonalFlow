@@ -14,6 +14,7 @@ import { logError } from './logger';
 export enum IpcErrorCode {
   VALIDATION_ERROR = 400,
   NOT_FOUND = 404,
+  RATE_LIMIT_EXCEEDED = 429,
   INTERNAL_ERROR = 500,
   SERVICE_UNAVAILABLE = 503,
   UNKNOWN_ERROR = 520

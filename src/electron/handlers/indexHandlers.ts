@@ -22,12 +22,13 @@ import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
 import { registerGmailHandlers } from './gmailHandlers';
 import { registerAnalyticsHandlers } from './analyticsHandlers';
+import { registerEnrichmentHandlers } from './enrichmentHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
 interface HandlerRegistration {
   name: string;
-  register: () => any; // Use any since the handlers have different return types
+  register: () => any | Promise<any>; // Support both sync and async handlers
   requires: string[];
 }
 
@@ -83,7 +84,7 @@ export async function registerAllHandlers(
       },
       {
         name: 'contact',
-        register: () => {
+        register: async () => {
           if (!services.contactService) {
             logger.error('Contact service not available during handler registration');
             return [];
@@ -91,7 +92,7 @@ export async function registerAllHandlers(
           logger.info('Registering contact handlers with service', { 
             contactServiceAvailable: !!services.contactService 
           });
-          const handlers = registerContactHandlers(ipcMain, services);
+          const handlers = await registerContactHandlers(ipcMain, services);
           logger.info('Contact handlers registered', { handlers });
           return handlers;
         },
@@ -204,6 +205,20 @@ export async function registerAllHandlers(
         },
         requires: [], // Analytics is optional - can work without other services
       },
+      {
+        name: 'enrichment',
+        register: () => {
+          if (!services.contactEnhancementService || !services.db) {
+            logger.warn('Enrichment service or database not available during handler registration');
+            return [];
+          }
+          logger.info('Registering enrichment handlers');
+          const handlers = registerEnrichmentHandlers();
+          logger.info('Enrichment handlers registered', { handlers });
+          return handlers;
+        },
+        requires: ['contactEnhancementService', 'db'],
+      },
     ];
 
     // Register each handler group
@@ -228,7 +243,7 @@ export async function registerAllHandlers(
         // Register handlers
         let registeredEvents;
         try {
-          registeredEvents = registration.register();
+          registeredEvents = await registration.register();
         } catch (e: any) {
           logger.error(
             `Error in register function for ${registration.name} handlers:`,

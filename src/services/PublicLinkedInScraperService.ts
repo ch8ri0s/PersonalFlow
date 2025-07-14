@@ -76,7 +76,7 @@ export class PublicLinkedInScraperService extends BaseService {
   /**
    * Search for LinkedIn profile using Google search
    */
-  async searchLinkedInProfile(query: string): Promise<ServiceResult<LinkedInProfileData | null>> {
+  async searchLinkedInProfile(query: string, contactData?: any): Promise<ServiceResult<LinkedInProfileData | null>> {
     try {
       logger.info('Searching for LinkedIn profile', { query });
 
@@ -94,7 +94,7 @@ export class PublicLinkedInScraperService extends BaseService {
 
       // Get the first LinkedIn profile URL
       const linkedInUrl = searchResults.data[0].url;
-      const profileData = await this.scrapePublicLinkedInProfile(linkedInUrl);
+      const profileData = await this.scrapePublicLinkedInProfile(linkedInUrl, contactData);
 
       return {
         success: true,
@@ -205,7 +205,7 @@ export class PublicLinkedInScraperService extends BaseService {
 
       // Search both sources in parallel
       const [linkedInResult, wikipediaResult] = await Promise.all([
-        this.searchLinkedInProfile(linkedInQuery),
+        this.searchLinkedInProfile(linkedInQuery, contactData),
         this.searchWikipedia(wikipediaQuery)
       ]);
 
@@ -351,7 +351,7 @@ export class PublicLinkedInScraperService extends BaseService {
   /**
    * Scrape public LinkedIn profile data
    */
-  private async scrapePublicLinkedInProfile(profileUrl: string): Promise<ServiceResult<LinkedInProfileData>> {
+  private async scrapePublicLinkedInProfile(profileUrl: string, contactData?: any): Promise<ServiceResult<LinkedInProfileData>> {
     try {
       logger.info('Scraping public LinkedIn profile', { profileUrl });
 
@@ -360,8 +360,8 @@ export class PublicLinkedInScraperService extends BaseService {
       
       logger.warn('LinkedIn scraping not implemented - using mock data', { profileUrl });
       
-      // Generate more realistic mock data based on common patterns
-      const mockData = this.generateMockLinkedInData(profileUrl);
+      // Generate more realistic mock data based on contact information
+      const mockData = this.generateMockLinkedInData(profileUrl, contactData);
       
       return {
         success: true,
@@ -377,30 +377,61 @@ export class PublicLinkedInScraperService extends BaseService {
   }
 
   /**
-   * Generate realistic mock LinkedIn data for testing
+   * Generate realistic mock LinkedIn data for testing using real contact information
    */
-  private generateMockLinkedInData(profileUrl: string): LinkedInProfileData {
-    // Extract potential name from URL if available
-    const urlParts = profileUrl.split('/');
-    const profileId = urlParts[urlParts.length - 1] || 'example';
+  private generateMockLinkedInData(profileUrl: string, contactData?: any): LinkedInProfileData {
+    // Use real contact data if available, otherwise extract from URL
+    let name = 'Professional';
+    let company = 'Technology Company';
+    let jobTitle = 'Professional';
+    let location = 'United States';
+
+    if (contactData) {
+      const firstName = contactData.first_name || '';
+      const lastName = contactData.last_name || '';
+      name = `${firstName} ${lastName}`.trim() || 'Professional';
+      company = contactData.company || 'Technology Company';
+      jobTitle = contactData.job_title || 'Professional';
+      
+      // Try to infer location from existing data
+      if (contactData.address) {
+        location = contactData.address;
+      } else if (contactData.location) {
+        location = contactData.location;
+      }
+
+      logger.info('Generating mock LinkedIn data with real contact information', {
+        originalName: name,
+        originalCompany: company,
+        originalJobTitle: jobTitle,
+        contactId: contactData.id
+      });
+    } else {
+      // Fallback: extract potential name from URL if available
+      const urlParts = profileUrl.split('/');
+      const profileId = urlParts[urlParts.length - 1] || 'example';
+      name = this.capitalizeWords(profileId.replace(/-/g, ' '));
+      
+      logger.warn('No contact data provided to mock data generator, using URL fallback', { profileUrl });
+    }
     
-    // Create realistic mock data
+    // Create realistic mock data using actual contact information
     return {
-      name: this.capitalizeWords(profileId.replace(/-/g, ' ')),
-      headline: 'Technology Professional | Innovation Leader',
-      company: 'Tech Company',
-      location: 'Switzerland',
+      name: name,
+      headline: `${jobTitle} | ${company}`,
+      company: company,
+      location: location,
       profileUrl,
-      summary: `Experienced professional with a passion for innovation and technology. 
+      summary: `Experienced ${jobTitle.toLowerCase()} with a passion for innovation and technology. 
                 Skilled in leadership, strategy, and building high-performing teams.`,
       experience: [
         {
-          title: 'Senior Technology Leader',
-          company: 'Current Company',
+          title: jobTitle,
+          company: company,
           duration: '2020 - Present'
         },
         {
-          title: 'Technology Manager',
+          title: `Previous ${jobTitle}`,
           company: 'Previous Company',
           duration: '2018 - 2020'
         }
@@ -511,30 +542,27 @@ export class PublicLinkedInScraperService extends BaseService {
   private getMockSearchResults(query: string): ServiceResult<Array<{ title: string; url: string; snippet: string }>> {
     logger.warn('Using mock search results', { query });
     
-    // Generate realistic mock LinkedIn profile results
+    // Extract name from query for more realistic mock results
+    const cleanQuery = query.replace(/site:linkedin\.com\/in\s+/, '').replace(/['"]/g, '');
+    const queryParts = cleanQuery.split(' ').filter(part => part.length > 0);
+    const firstName = queryParts[0] || 'Professional';
+    const lastName = queryParts[1] || 'User';
+    const company = queryParts.slice(2).join(' ') || 'Technology Company';
+    
+    // Generate realistic mock LinkedIn profile results based on query
+    const profileSlug = `${firstName.toLowerCase()}-${lastName.toLowerCase()}`.replace(/[^a-z-]/g, '');
+    
     const mockResults = [
       {
-        title: 'John Smith - Senior Software Engineer - Tech Company | LinkedIn',
-        url: 'https://www.linkedin.com/in/john-smith-example',
-        snippet: "View John Smith's profile on LinkedIn, the world's largest professional community. John has 10+ years experience in software engineering..."
-      },
-      {
-        title: 'Jane Doe - Product Manager - Innovation Corp | LinkedIn',
-        url: 'https://www.linkedin.com/in/jane-doe-example',
-        snippet: 'Jane Doe. Product Manager at Innovation Corp. Switzerland. 500+ connections. Join to view profile...'
+        title: `${firstName} ${lastName} - Professional - ${company} | LinkedIn`,
+        url: `https://www.linkedin.com/in/${profileSlug}`,
+        snippet: `View ${firstName} ${lastName}'s profile on LinkedIn, the world's largest professional community. ${firstName} has experience in their field...`
       }
     ];
     
-    // Filter results based on query to make it more realistic
-    const filteredResults = mockResults.filter(result => {
-      const queryLower = query.toLowerCase();
-      return result.title.toLowerCase().includes(queryLower) ||
-             result.snippet.toLowerCase().includes(queryLower);
-    });
-    
     return {
       success: true,
-      data: filteredResults.length > 0 ? filteredResults : mockResults.slice(0, 1)
+      data: mockResults
     };
   }
 

@@ -1,7 +1,8 @@
 // ContactEnhancementService.ts
 import { logger } from '../utils/logger';
-import { Contact, EnhancementResult, Relationship } from '../types/database';
-import { AIService, LinkedInService, ContactService, ServiceResult } from '../types/services';
+import { Contact, EnhancementResult, Relationship, ContactEnrichmentLog } from '../types/database';
+import { AIService, LinkedInService, ContactService, ServiceResult, DatabaseService } from '../types/services';
+import { v4 as uuidv4 } from 'uuid';
 
 export interface EnhancementResponse {
   contact: Contact;
@@ -14,15 +15,18 @@ export class ContactEnhancementService {
   private aiService: AIService;
   private linkedInService: LinkedInService;
   private contactService: ContactService;
+  private databaseService?: DatabaseService;
 
   constructor(
     aiService: AIService,
     linkedInService: LinkedInService,
-    contactService: ContactService
+    contactService: ContactService,
+    databaseService?: DatabaseService
   ) {
     this.aiService = aiService;
     this.linkedInService = linkedInService;
     this.contactService = contactService;
+    this.databaseService = databaseService;
   }
 
   /**
@@ -91,16 +95,38 @@ export class ContactEnhancementService {
         };
       }
 
+      // Log enrichment changes
+      const allChanges = [
+        ...aiEnhancements.changes,
+        ...(linkedInResult?.success && linkedInResult.data ? linkedInResult.data.changes : [])
+      ];
+
+      // Log AI-based changes
+      if (aiEnhancements.changes.length > 0) {
+        await this.logEnrichmentChanges(
+          contactId,
+          aiEnhancements.changes,
+          'ai-analysis',
+          'mistral-7b' // This should come from AI service config
+        );
+      }
+
+      // Log LinkedIn-based changes
+      if (linkedInResult?.success && linkedInResult.data && linkedInResult.data.changes.length > 0) {
+        await this.logEnrichmentChanges(
+          contactId,
+          linkedInResult.data.changes,
+          'linkedin',
+          'linkedin-scraper'
+        );
+      }
+
       // Return combined results
-      const linkedInChanges = linkedInResult?.success && linkedInResult.data ? linkedInResult.data.changes : [];
       return {
         success: true,
         data: {
           contact: updatedContact,
-          changes: [
-            ...aiEnhancements.changes,
-            ...linkedInChanges
-          ],
+          changes: allChanges,
           relationships: aiEnhancements.relationships,
           rawOutput: aiEnhancements.rawOutput
         }
@@ -133,5 +159,123 @@ export class ContactEnhancementService {
   async shutdown(): Promise<void> {
     // Nothing to clean up currently
     logger.info('Contact enhancement service shut down');
+  }
+
+  /**
+   * Log enrichment changes to the database
+   */
+  private async logEnrichmentChanges(
+    contactId: string,
+    changes: EnhancementResult[],
+    source: string,
+    agent: string
+  ): Promise<void> {
+    if (!this.databaseService) {
+      logger.warn('DatabaseService not available for logging enrichment history');
+      return;
+    }
+
+    try {
+      for (const change of changes) {
+        const logEntry: ContactEnrichmentLog = {
+          id: uuidv4(),
+          contact_id: contactId,
+          enrichment_type: this.getEnrichmentType(change.field),
+          field_updated: change.field,
+          previous_value: change.oldValue,
+          new_value: change.newValue,
+          confidence_score: change.confidence,
+          source: source,
+          enrichment_agent: agent,
+          created_at: new Date().toISOString()
+        };
+
+        await this.databaseService.dbRun(
+          `INSERT INTO contact_enrichment_log 
+           (id, contact_id, enrichment_type, field_updated, previous_value, new_value, 
+            confidence_score, source, enrichment_agent, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            logEntry.id,
+            logEntry.contact_id,
+            logEntry.enrichment_type,
+            logEntry.field_updated,
+            logEntry.previous_value,
+            logEntry.new_value,
+            logEntry.confidence_score,
+            logEntry.source,
+            logEntry.enrichment_agent,
+            logEntry.created_at
+          ]
+        );
+      }
+      
+      logger.info(`Logged ${changes.length} enrichment changes for contact ${contactId}`);
+    } catch (error) {
+      logger.error('Failed to log enrichment changes:', { error });
+      // Don't throw - logging failure shouldn't stop the enrichment process
+    }
+  }
+
+  /**
+   * Get enrichment type based on field name
+   */
+  private getEnrichmentType(field: string): string {
+    const fieldTypeMap: Record<string, string> = {
+      'job_title': 'title',
+      'company': 'company',
+      'linkedin': 'social',
+      'twitter': 'social',
+      'website': 'social',
+      'email': 'contact',
+      'phone': 'contact',
+      'address': 'location',
+      'location': 'location'
+    };
+    
+    return fieldTypeMap[field] || 'other';
+  }
+
+  /**
+   * Get enrichment history for a contact
+   */
+  async getEnhancementHistory(
+    contactId: string,
+    minConfidence?: number
+  ): Promise<ServiceResult<ContactEnrichmentLog[]>> {
+    if (!this.databaseService) {
+      return {
+        success: false,
+        message: 'DatabaseService not available'
+      };
+    }
+
+    try {
+      let query = `
+        SELECT * FROM contact_enrichment_log 
+        WHERE contact_id = ?
+      `;
+      const params: any[] = [contactId];
+
+      if (minConfidence !== undefined) {
+        query += ' AND confidence_score >= ?';
+        params.push(minConfidence);
+      }
+
+      query += ' ORDER BY created_at DESC';
+
+      const logs = await this.databaseService.dbAll(query, params);
+      
+      return {
+        success: true,
+        data: logs
+      };
+    } catch (error) {
+      logger.error('Failed to get enrichment history:', { error });
+      return {
+        success: false,
+        message: 'Failed to retrieve enrichment history'
+      };
+    }
   }
 } 

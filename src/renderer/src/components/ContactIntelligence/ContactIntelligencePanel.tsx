@@ -17,7 +17,8 @@ import {
   ExternalLink,
   User,
   Phone,
-  MapPin
+  MapPin,
+  TrendingUp
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
@@ -28,6 +29,12 @@ import { Separator } from '../ui/separator';
 import { Alert, AlertDescription } from '../ui/alert';
 import DuplicateMergeModal from './DuplicateMergeModal';
 import GmailContactModal from './GmailContactModal';
+import { EnrichmentHistoryPanel } from '../ContactEnrichment/EnrichmentHistoryPanel';
+import { 
+  sanitizeContactForLog, 
+  sanitizeContactName, 
+  sanitizeSearchQueryForLog 
+} from '../../../../utils/piiSanitizer';
 
 interface DuplicateContact {
   id: string;
@@ -162,14 +169,17 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
     try {
       const contactName = `${contact.first_name || ''} ${contact.last_name || ''}`.trim();
-      addDebugInfo(`Starting enhancement for "${contactName}"`);
-      addDebugInfo(`Contact data: ${JSON.stringify(contact, null, 2)}`);
+      const sanitizedContactName = sanitizeContactName(contact.first_name, contact.last_name);
+      const sanitizedContact = sanitizeContactForLog(contact);
+      
+      addDebugInfo(`Starting enhancement for "${sanitizedContactName}"`);
+      addDebugInfo(`Contact data: ${JSON.stringify(sanitizedContact, null, 2)}`);
       
       if (contact.company) {
-        addDebugInfo(`Company: ${contact.company}`);
+        addDebugInfo(`Company: provided`);
       }
       if (contact.email) {
-        addDebugInfo(`Email: ${contact.email}`);
+        addDebugInfo(`Email: ${sanitizedContact?.emailDomain ? `@${sanitizedContact.emailDomain}` : 'provided'}`);
       }
       
       addDebugInfo('Calling publicLinkedIn.enhanceContact...');
@@ -619,7 +629,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                 )}
 
                 <Tabs defaultValue="linkedin" className="w-full">
-                  <TabsList className="grid w-full grid-cols-2">
+                  <TabsList className="grid w-full grid-cols-3">
                     <TabsTrigger value="linkedin" disabled={!profileData.linkedin}>
                       <Building className="w-4 h-4 mr-2" />
                       LinkedIn
@@ -627,6 +637,10 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                     <TabsTrigger value="wikipedia" disabled={!profileData.wikipedia}>
                       <Globe className="w-4 h-4 mr-2" />
                       Wikipedia
+                    </TabsTrigger>
+                    <TabsTrigger value="history">
+                      <TrendingUp className="w-4 h-4 mr-2" />
+                      History
                     </TabsTrigger>
                   </TabsList>
 
@@ -751,6 +765,14 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                       </Card>
                     )}
                   </TabsContent>
+
+                  {/* Enrichment History Tab */}
+                  <TabsContent value="history" className="mt-4">
+                    <EnrichmentHistoryPanel 
+                      contactId={selectedContactId!}
+                      className="border-0 shadow-none p-0"
+                    />
+                  </TabsContent>
                 </Tabs>
 
                 {/* No Data Found */}
@@ -768,13 +790,21 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
             {/* Placeholder when no enhancement has been run */}
             {!profileData && !loadingProfile && !profileError && (
-              <Card>
-                <CardContent className="p-6 text-center text-gray-500">
-                  <Search className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                  <p>Click "Enhance" to search for public profile data</p>
-                  <p className="text-xs mt-1">Searches LinkedIn and Wikipedia for additional information</p>
-                </CardContent>
-              </Card>
+              <div className="space-y-4">
+                <Card>
+                  <CardContent className="p-6 text-center text-gray-500">
+                    <Search className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    <p>Click "Enhance" to search for public profile data</p>
+                    <p className="text-xs mt-1">Searches LinkedIn and Wikipedia for additional information</p>
+                  </CardContent>
+                </Card>
+                
+                {/* Enrichment History (always available) */}
+                <EnrichmentHistoryPanel 
+                  contactId={selectedContactId!}
+                  className="border-gray-200"
+                />
+              </div>
             )}
           </div>
         </div>

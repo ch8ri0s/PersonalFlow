@@ -110,6 +110,11 @@ interface Window {
     // Sync
     startSync: () => Promise<any>;
 
+    // Enrichment history
+    'enrichment:get-history': (contactId: string, minConfidence?: number) => Promise<ServiceResult<any[]>>;
+    'enrichment:get-stats': (contactId?: string) => Promise<ServiceResult<any[]>>;
+    'enrichment:get-recent': (limit?: number) => Promise<ServiceResult<any[]>>;
+
     // Other services as needed
   };
 

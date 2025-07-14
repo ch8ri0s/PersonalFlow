@@ -1,8 +1,7 @@
 import { logger } from '../utils/logger';
 import { safeStorage, systemPreferences } from 'electron';
 import { BaseService } from './BaseService';
-import { ServiceResult } from '../types/services';
-import type { DatabaseService } from './DatabaseService';
+import { ServiceResult, DatabaseService } from '../types/services';
 import crypto from 'crypto';
 import os from 'os';
 
@@ -34,54 +33,33 @@ interface BiometricSettings {
  * Supports Touch ID (macOS), Face ID (macOS), Windows Hello (Windows)
  */
 export class BiometricAuthenticationService extends BaseService {
-  private db: DatabaseService;
   private authCache: Map<string, number> = new Map();
   private readonly CACHE_TIMEOUT = 5 * 60 * 1000; // 5 minutes
 
   constructor(db: DatabaseService) {
-    super();
-    this.db = db;
+    super('BiometricAuthenticationService', db);
   }
 
   /**
-   * Initialize biometric authentication service
+   * Initialize service-specific functionality
    */
-  async initialize(): Promise<ServiceResult<void>> {
-    try {
-      logger.info('Initializing BiometricAuthenticationService');
-      
-      // Check if platform supports biometric authentication
-      const capabilities = await this.getCapabilities();
-      
-      if (!capabilities.available) {
-        logger.warn('Biometric authentication not available on this platform');
-        return {
-          success: true,
-          data: undefined,
-          message: 'Biometric authentication not available'
-        };
-      }
-
-      // Ensure biometric settings table exists
-      await this.ensureBiometricTables();
-      
-      logger.info('BiometricAuthenticationService initialized successfully', { 
-        capabilities 
-      });
-      
-      return {
-        success: true,
-        data: undefined,
-        message: 'Biometric service initialized'
-      };
-    } catch (error) {
-      logger.error('Failed to initialize BiometricAuthenticationService', { error });
-      return {
-        success: false,
-        data: undefined,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+  protected async initializeService(): Promise<void> {
+    logger.info('Initializing BiometricAuthenticationService');
+    
+    // Check if platform supports biometric authentication
+    const capabilities = await this.getCapabilities();
+    
+    if (!capabilities.available) {
+      logger.warn('Biometric authentication not available on this platform');
+      return;
     }
+
+    // Ensure biometric settings table exists
+    await this.ensureBiometricTables();
+    
+    logger.info('BiometricAuthenticationService initialized successfully', { 
+      capabilities 
+    });
   }
 
   /**
@@ -166,6 +144,8 @@ export class BiometricAuthenticationService extends BaseService {
    */
   async authenticate(reason?: string): Promise<ServiceResult<BiometricAuthResult>> {
     try {
+      await this.ensureInitialized();
+      
       const capabilities = await this.getCapabilities();
       
       if (!capabilities.available) {
@@ -292,6 +272,8 @@ export class BiometricAuthenticationService extends BaseService {
    */
   async enable(userId: string): Promise<ServiceResult<void>> {
     try {
+      await this.ensureInitialized();
+      
       // First verify the user can authenticate
       const authResult = await this.authenticate('Enable biometric authentication for PersonalFlow CRM');
       
@@ -313,10 +295,12 @@ export class BiometricAuthenticationService extends BaseService {
       });
 
       // Update user record
-      await this.db.dbRun(
-        'UPDATE users SET biometric_enabled = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        [userId]
-      );
+      if (this.db) {
+        await this.db.dbRun(
+          'UPDATE users SET biometric_enabled = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [userId]
+        );
+      }
 
       logger.info('Biometric authentication enabled', { userId, method: authResult.data?.method });
       
@@ -340,6 +324,8 @@ export class BiometricAuthenticationService extends BaseService {
    */
   async disable(userId: string): Promise<ServiceResult<void>> {
     try {
+      await this.ensureInitialized();
+      
       // Update settings
       await this.updateSettings({
         enabled: false,
@@ -350,10 +336,12 @@ export class BiometricAuthenticationService extends BaseService {
       });
 
       // Update user record
-      await this.db.dbRun(
-        'UPDATE users SET biometric_enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        [userId]
-      );
+      if (this.db) {
+        await this.db.dbRun(
+          'UPDATE users SET biometric_enabled = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [userId]
+        );
+      }
 
       // Clear auth cache
       this.authCache.clear();
@@ -391,6 +379,10 @@ export class BiometricAuthenticationService extends BaseService {
    */
   async getSettings(): Promise<BiometricSettings> {
     try {
+      if (!this.db) {
+        throw new Error('Database not available');
+      }
+
       const result = await this.db.dbGet(
         'SELECT value FROM settings WHERE key = ?',
         ['biometric_settings']
@@ -425,6 +417,10 @@ export class BiometricAuthenticationService extends BaseService {
    */
   private async updateSettings(settings: Partial<BiometricSettings>): Promise<void> {
     try {
+      if (!this.db) {
+        throw new Error('Database not available');
+      }
+
       const currentSettings = await this.getSettings();
       const updatedSettings = { ...currentSettings, ...settings };
 
@@ -456,6 +452,10 @@ export class BiometricAuthenticationService extends BaseService {
    */
   private async ensureBiometricTables(): Promise<void> {
     try {
+      if (!this.db) {
+        throw new Error('Database not available');
+      }
+
       // Settings table should already exist, but ensure it has the right structure
       await this.db.dbRun(`
         CREATE TABLE IF NOT EXISTS settings (
@@ -492,16 +492,21 @@ export class BiometricAuthenticationService extends BaseService {
     isAuthenticated: boolean;
   }>> {
     try {
+      await this.ensureInitialized();
+      
       const capabilities = await this.getCapabilities();
       const settings = await this.getSettings();
       
       // Check user's biometric_enabled setting
-      const userResult = await this.db.dbGet(
-        'SELECT biometric_enabled FROM users WHERE id = ?',
-        [userId]
-      ) as { biometric_enabled: number } | undefined;
+      let enabled = false;
+      if (this.db) {
+        const userResult = await this.db.dbGet(
+          'SELECT biometric_enabled FROM users WHERE id = ?',
+          [userId]
+        ) as { biometric_enabled: number } | undefined;
 
-      const enabled = userResult ? Boolean(userResult.biometric_enabled) : false;
+        enabled = userResult ? Boolean(userResult.biometric_enabled) : false;
+      }
       
       return {
         success: true,

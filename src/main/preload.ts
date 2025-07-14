@@ -149,6 +149,104 @@ interface AnalyticsAPI {
   analyticsFlush: () => Promise<void>;
 }
 
+interface BiometricAPI {
+  'biometric:getCapabilities': () => Promise<{
+    success: boolean;
+    data?: {
+      touchID: boolean;
+      faceID: boolean;
+      windowsHello: boolean;
+      available: boolean;
+      platform: string;
+    };
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:getStatus': (userId: string) => Promise<{
+    success: boolean;
+    data?: {
+      enabled: boolean;
+      available: boolean;
+      capabilities: {
+        touchID: boolean;
+        faceID: boolean;
+        windowsHello: boolean;
+        available: boolean;
+        platform: string;
+      };
+      lastAuth: number;
+      isAuthenticated: boolean;
+    };
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:authenticate': (reason?: string) => Promise<{
+    success: boolean;
+    data?: {
+      success: boolean;
+      method: string;
+      timestamp: number;
+      error?: string;
+    };
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:enable': (userId: string) => Promise<{
+    success: boolean;
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:disable': (userId: string) => Promise<{
+    success: boolean;
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:isAuthenticated': () => Promise<{
+    success: boolean;
+    data?: { isAuthenticated: boolean };
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:getSettings': () => Promise<{
+    success: boolean;
+    data?: {
+      enabled: boolean;
+      preferredMethod: string;
+      fallbackToPassword: boolean;
+      autoLockTimeout: number;
+      lastAuthTimestamp: number;
+    };
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:testAvailability': () => Promise<{
+    success: boolean;
+    data?: {
+      available: boolean;
+      platform: string;
+      methods: {
+        touchID: boolean;
+        faceID: boolean;
+        windowsHello: boolean;
+      };
+      testTimestamp: number;
+    };
+    message?: string;
+    error?: string;
+  }>;
+  'biometric:prompt': (message: string, userId?: string) => Promise<{
+    success: boolean;
+    data?: {
+      success: boolean;
+      method: string;
+      timestamp: number;
+      error?: string;
+    };
+    message?: string;
+    error?: string;
+  }>;
+}
+
 // Define the API for the renderer process
 export interface ElectronAPI {
   invoke<T extends IpcChannel>(channel: T, ...args: Parameters<IpcCommands[T]>): ReturnType<IpcCommands[T]>;
@@ -180,7 +278,10 @@ contextBridge.exposeInMainWorld('api', {
         'analytics:enable', 'analytics:disable', 'analytics:track',
         'gmail:startOAuth', 'gmail:disconnect', 'gmail:getStatus', 'gmail:sync',
         'migration:run', 'migration:revert', 'migration:create', 'migration:getPending', 'migration:getExecuted',
-        'system:resetDatabase', 'system:getAppVersion', 'system:isDev'
+        'system:resetDatabase', 'system:getAppVersion', 'system:isDev',
+        // Biometric Authentication APIs
+        'biometric:getCapabilities', 'biometric:getStatus', 'biometric:authenticate', 'biometric:enable', 
+        'biometric:disable', 'biometric:isAuthenticated', 'biometric:getSettings', 'biometric:testAvailability', 'biometric:prompt'
     ] as const;
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args);

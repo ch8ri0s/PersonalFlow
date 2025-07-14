@@ -1,6 +1,6 @@
 // src/renderer/src/components/EditContactWrapper.tsx
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router';
 import { Contact } from '../types/index';
 import { EditContactForm } from './EditContactForm';
 import { LoadingSpinner } from './LoadingSpinner';

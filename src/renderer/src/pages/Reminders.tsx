@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { FaPlus, FaCheck, FaClock, FaBell } from 'react-icons/fa';
 import '../styles/Reminders.css';
 import { Reminder } from '../types';

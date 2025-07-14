@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
 import { Contact, Organization, Reminder } from '../types/index';
 import { useTranslation } from '../hooks/useTranslation';

@@ -1,5 +1,5 @@
 import React, { FC, useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import {
   Save,
   Settings as SettingsIcon,

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router';
 import { FaArrowLeft } from 'react-icons/fa';
 import { ContactForm } from '../components/ContactForm';
 import { Contact } from '../types';

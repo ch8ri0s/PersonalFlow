@@ -18,7 +18,7 @@ import {
   Laptop,
   Brain
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 import { cn } from "../../utils/Cn";
 import { Avatar, AvatarFallback } from '../ui/avatar';

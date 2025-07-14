@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Contact, ContactUpdateResponse } from '../types';
 import ContactTable from '../components/ContactTable';
 import { AddContactModal } from '../components/AddContactModal';

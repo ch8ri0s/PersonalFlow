@@ -59,7 +59,103 @@ interface Window {
     'organization:getById': (id: string) => Promise<any>;
     'organization:getByUser': (userId: string) => Promise<any>;
     'organization:search': (query: string) => Promise<any>;
-    getOrganizations: () => Promise<any>;
+
+    // Biometric Authentication
+    'biometric:getCapabilities': () => Promise<{
+      success: boolean;
+      data?: {
+        touchID: boolean;
+        faceID: boolean;
+        windowsHello: boolean;
+        available: boolean;
+        platform: string;
+      };
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:getStatus': (userId: string) => Promise<{
+      success: boolean;
+      data?: {
+        enabled: boolean;
+        available: boolean;
+        capabilities: {
+          touchID: boolean;
+          faceID: boolean;
+          windowsHello: boolean;
+          available: boolean;
+          platform: string;
+        };
+        lastAuth: number;
+        isAuthenticated: boolean;
+      };
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:authenticate': (reason?: string) => Promise<{
+      success: boolean;
+      data?: {
+        success: boolean;
+        method: string;
+        timestamp: number;
+        error?: string;
+      };
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:enable': (userId: string) => Promise<{
+      success: boolean;
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:disable': (userId: string) => Promise<{
+      success: boolean;
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:isAuthenticated': () => Promise<{
+      success: boolean;
+      data?: { isAuthenticated: boolean };
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:getSettings': () => Promise<{
+      success: boolean;
+      data?: {
+        enabled: boolean;
+        preferredMethod: string;
+        fallbackToPassword: boolean;
+        autoLockTimeout: number;
+        lastAuthTimestamp: number;
+      };
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:testAvailability': () => Promise<{
+      success: boolean;
+      data?: {
+        available: boolean;
+        platform: string;
+        methods: {
+          touchID: boolean;
+          faceID: boolean;
+          windowsHello: boolean;
+        };
+        testTimestamp: number;
+      };
+      message?: string;
+      error?: string;
+    }>;
+    'biometric:prompt': (message: string, userId?: string) => Promise<{
+      success: boolean;
+      data?: {
+        success: boolean;
+        method: string;
+        timestamp: number;
+        error?: string;
+      };
+      message?: string;
+      error?: string;
+    }>;
 
     // Contacts
     'contact:create': (data: Partial<Contact>) => Promise<ServiceResult<Contact>>;

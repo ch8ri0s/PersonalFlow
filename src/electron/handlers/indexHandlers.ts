@@ -23,6 +23,7 @@ import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
 import { registerGmailHandlers } from './gmailHandlers';
 import { registerAnalyticsHandlers } from './analyticsHandlers';
 import { registerEnrichmentHandlers } from './enrichmentHandlers';
+import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -218,6 +219,36 @@ export async function registerAllHandlers(
           return handlers;
         },
         requires: ['contactEnhancementService', 'db'],
+      },
+      {
+        name: 'biometric',
+        register: () => {
+          if (!services.db) {
+            logger.warn('Database not available for biometric authentication');
+            return [];
+          }
+          logger.info('Initializing and registering biometric authentication handlers');
+          try {
+            // Initialize the biometric service with the database
+            initializeBiometricService(services.db);
+            
+            // Register the handlers
+            registerBiometricHandlers();
+            
+            const biometricEvents = [
+              'biometric:getCapabilities', 'biometric:getStatus', 'biometric:authenticate', 
+              'biometric:enable', 'biometric:disable', 'biometric:isAuthenticated', 
+              'biometric:getSettings', 'biometric:testAvailability', 'biometric:prompt'
+            ];
+            
+            logger.info('Biometric authentication handlers registered', { events: biometricEvents });
+            return biometricEvents;
+          } catch (error) {
+            logger.error('Failed to register biometric authentication handlers', { error });
+            return [];
+          }
+        },
+        requires: ['db'],
       },
     ];
 

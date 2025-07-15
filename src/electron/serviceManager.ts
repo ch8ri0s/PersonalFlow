@@ -48,7 +48,7 @@ import { ContactEnhancementService } from '../services/ContactEnhancementService
 import { CompanyTrackingService } from '../services/CompanyTrackingService';
 import LinkedInService from '../services/LinkedInService';
 import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
-import { GmailService } from '../main/services/gmailService';
+import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
 
@@ -243,8 +243,43 @@ export async function initializeServices(): Promise<boolean> {
               // @ts-expect-error - Potential null check suppression
               services.db, services.contactService
           ) as any;
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.gmailService = new GmailService(services.settingsService);
+      }},
+      { name: 'Gmail Service', percent: 76, init: async () => {
+          try {
+              logger.info('Initializing Gmail service...');
+              
+              // Check if GmailService class is available
+              logger.info('Gmail service import check', { 
+                hasGmailService: typeof GmailService,
+                gmailServiceConstructor: GmailService?.name 
+              });
+              
+              // @ts-expect-error - Temporary interface mismatch suppression
+              const gmailServiceInstance = new GmailService();
+              logger.info('Gmail service instance created', { hasInstance: !!gmailServiceInstance });
+              
+              await gmailServiceInstance.initialize();
+              logger.info('Gmail service initialization completed');
+              
+              services.gmailService = gmailServiceInstance;
+              logger.info('Gmail service assigned to services object', { 
+                hasServiceInServices: !!services.gmailService,
+                serviceType: typeof services.gmailService,
+                serviceName: services.gmailService?.constructor?.name
+              });
+          } catch (error) {
+              // Log the full error details
+              console.error('Gmail service initialization failed - Full error:', error);
+              logger.error('Gmail service initialization failed', { 
+                error: error instanceof Error ? error.message : String(error),
+                stack: error instanceof Error ? error.stack : undefined,
+                name: error instanceof Error ? error.name : 'Unknown',
+                cause: error instanceof Error ? (error as any).cause : undefined
+              });
+              services.gmailService = null;
+              // Don't re-throw to allow other services to continue, but log clearly that Gmail won't work
+              logger.warn('Gmail service will not be available due to initialization failure');
+          }
       }},
       { name: 'Agent Manager', percent: 80, init: async () => {
           // @ts-ignore - Temporary interface mismatch suppression

@@ -70,7 +70,7 @@ ipcRenderer.on('app-ready', () => {
 let logger: any = null;
 try {
   // Dynamically require logger if possible (works in Electron context)
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+   
   logger = require('./utils/logger');
   if (logger && logger.default) logger = logger.default;
   logger?.info?.('[PRELOAD] Preload script loaded!');

@@ -177,17 +177,32 @@ export async function registerAllHandlers(
       {
         name: 'gmail',
         register: () => {
+          logger.info('Attempting to register Gmail handlers', {
+            gmailServiceExists: !!services.gmailService,
+            gmailServiceType: typeof services.gmailService,
+            gmailServiceConstructor: services.gmailService?.constructor?.name,
+            gmailServiceValue: services.gmailService,
+            allServiceKeys: Object.keys(services).filter(key => services[key as keyof Services] !== null),
+            servicesObjectKeys: Object.keys(services),
+            gmailServiceKey: 'gmailService' in services ? 'present' : 'missing'
+          });
+          
           if (!services.gmailService) {
-            logger.warn('Gmail service not available during handler registration. Gmail handlers will NOT be registered. Check Gmail OAuth config, credentials, or logs for initialization errors.');
+            logger.error('Gmail service not available during handler registration. Gmail handlers will NOT be registered.', {
+              servicesAvailable: Object.keys(services).filter(key => services[key as keyof Services] !== null),
+              gmailServiceValue: services.gmailService,
+              gmailServiceUndefined: services.gmailService === undefined,
+              gmailServiceNull: services.gmailService === null
+            });
             return [];
           }
-          logger.info('Registering Gmail handlers with service', {
-            gmailServiceAvailable: !!services.gmailService,
-            gmailServiceType: typeof services.gmailService,
-            gmailServiceConstructor: services.gmailService?.constructor?.name
-          });
+          
+          logger.info('Gmail service is available, proceeding with handler registration');
           const handlers = registerGmailHandlers(ipcMain, services);
-          logger.info('Gmail handlers registered', { handlers });
+          logger.info('Gmail handlers registration completed', { 
+            registeredHandlers: handlers,
+            handlerCount: handlers.length 
+          });
           return handlers;
         },
         requires: ['gmailService'],

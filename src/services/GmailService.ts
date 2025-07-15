@@ -5,6 +5,13 @@ import { ContactEmailMatcher } from './ContactEmailMatcher'
 import { logger } from '../utils/logger'
 import { BaseService } from './BaseService'
 import { ServiceResult } from '../types/services'
+import LLMContactAnalyzer, { 
+  EnhancedContactData, 
+  EmailContext, 
+  CalendarEventContext,
+  ContactRelevanceAnalysis
+} from './LLMContactAnalyzer'
+import PromptManager from './PromptManager'
 
 export interface GmailMessage {
   id: string
@@ -35,6 +42,16 @@ export interface ContactSuggestion {
     company?: string
     suggestedFirstName?: string
     suggestedLastName?: string
+  }
+  // Enhanced LLM-powered fields
+  relevanceScore?: number
+  relationshipType?: string
+  suggestedAction?: string
+  analysisMetadata?: {
+    businessRelevance: number
+    engagementQuality: number
+    keyIndicators: string[]
+    confidence: number
   }
 }
 
@@ -90,6 +107,8 @@ export class GmailService extends BaseService {
   private emailMatcher: ContactEmailMatcher | null = null
   private credentials: any = null
   private oauthServer: any = null
+  private llmAnalyzer: LLMContactAnalyzer | null = null
+  private promptManager: PromptManager | null = null
 
   constructor() {
     super('GmailService')
@@ -107,6 +126,31 @@ export class GmailService extends BaseService {
     
     this.emailMatcher = new ContactEmailMatcher(db)
     await this.emailMatcher.initialize()
+    
+    // Initialize LLM components for enhanced analysis
+    try {
+      this.promptManager = new PromptManager()
+      await this.promptManager.initialize()
+      
+      // Get AI service for LLM analysis
+      const AIServiceModule = await import('./AIService')
+      const aiService = AIServiceModule.AIService ? new AIServiceModule.AIService() : null
+      
+      if (aiService) {
+        await aiService.initialize()
+        this.llmAnalyzer = new LLMContactAnalyzer(this.promptManager, aiService)
+        await this.llmAnalyzer.initialize()
+        logger.info('Gmail service initialized with LLM analysis capabilities')
+      } else {
+        logger.warn('AI service not available, Gmail will use basic relevance scoring')
+      }
+    } catch (error) {
+      logger.warn('Failed to initialize LLM analysis for Gmail service', { 
+        error: error instanceof Error ? error.message : String(error)
+      })
+      // Continue without LLM analysis
+    }
+    
     await this.loadStoredCredentials()
     logger.info('Gmail service initialized successfully')
   }
@@ -321,7 +365,7 @@ export class GmailService extends BaseService {
         this.getRecentCalendarEvents(100)
       ])
 
-      // Build contact interaction map
+      // Build contact interaction map with enhanced data collection
       const contactMap = new Map<string, {
         name: string
         email: string
@@ -329,9 +373,11 @@ export class GmailService extends BaseService {
         lastContact: Date
         source: 'gmail' | 'calendar'
         company?: string
+        messages: any[]
+        calendarEvents: any[]
       }>()
 
-      // Process messages
+      // Process messages with enhanced tracking
       for (const message of messages) {
         const emailAddresses = [message.from, message.to]
         
@@ -349,6 +395,7 @@ export class GmailService extends BaseService {
           if (contactMap.has(email)) {
             const existing = contactMap.get(email)!
             existing.frequency++
+            existing.messages.push(message)
             if (message.date > existing.lastContact) {
               existing.lastContact = message.date
             }
@@ -359,13 +406,15 @@ export class GmailService extends BaseService {
               frequency: 1,
               lastContact: message.date,
               source: 'gmail',
-              company
+              company,
+              messages: [message],
+              calendarEvents: []
             })
           }
         }
       }
 
-      // Process calendar events
+      // Process calendar events with enhanced tracking
       for (const event of events) {
         for (const attendeeEmail of event.attendees) {
           if (!attendeeEmail || attendeeEmail.toLowerCase() === userEmail.toLowerCase()) continue
@@ -378,6 +427,7 @@ export class GmailService extends BaseService {
           if (contactMap.has(attendeeEmail)) {
             const existing = contactMap.get(attendeeEmail)!
             existing.frequency++
+            existing.calendarEvents.push(event)
             if (event.start > existing.lastContact) {
               existing.lastContact = event.start
             }
@@ -389,32 +439,123 @@ export class GmailService extends BaseService {
               frequency: 1,
               lastContact: event.start,
               source: 'calendar',
-              company
+              company,
+              messages: [],
+              calendarEvents: [event]
             })
           }
         }
       }
 
-      // Convert to suggestions and sort by frequency
-      const suggestions = Array.from(contactMap.values())
-        .filter(contact => contact.frequency >= 2) // Only suggest contacts with multiple interactions
-        .sort((a, b) => b.frequency - a.frequency)
-        .slice(0, 10)
-        .map(contact => ({
-          id: `gmail-suggestion-${Date.now()}-${Math.random()}`,
-          name: contact.name,
-          email: contact.email,
-          frequency: contact.frequency,
-          lastContact: contact.lastContact,
-          source: contact.source,
-          additionalData: {
-            company: contact.company,
-            suggestedFirstName: contact.name.split(' ')[0],
-            suggestedLastName: contact.name.split(' ').slice(1).join(' ') || undefined
-          }
-        }))
+      // Filter to contacts with multiple interactions
+      const candidateContacts = Array.from(contactMap.values())
+        .filter(contact => contact.frequency >= 2)
 
-      return suggestions
+      // Enhanced LLM-powered analysis if available
+      let enhancedSuggestions: ContactSuggestion[]
+
+      if (this.llmAnalyzer) {
+        logger.info('Using LLM analysis for contact suggestions', {
+          candidateCount: candidateContacts.length
+        })
+
+        enhancedSuggestions = await Promise.all(
+          candidateContacts.map(async (contact) => {
+            try {
+              // Gather enhanced contact data
+              const enhancedData = await this.gatherEnhancedContactData(contact, userEmail)
+              
+              // Analyze with LLM
+              const analysis = await this.llmAnalyzer!.analyzeContactRelevance(enhancedData)
+              
+              return {
+                id: `gmail-suggestion-${Date.now()}-${Math.random()}`,
+                name: contact.name,
+                email: contact.email,
+                frequency: contact.frequency,
+                lastContact: contact.lastContact,
+                source: contact.source,
+                additionalData: {
+                  company: contact.company,
+                  suggestedFirstName: contact.name.split(' ')[0],
+                  suggestedLastName: contact.name.split(' ').slice(1).join(' ') || undefined
+                },
+                // LLM-enhanced fields
+                relevanceScore: analysis.priority_score,
+                relationshipType: analysis.relationship_type,
+                suggestedAction: analysis.suggested_action,
+                analysisMetadata: {
+                  businessRelevance: analysis.business_relevance,
+                  engagementQuality: analysis.engagement_quality,
+                  keyIndicators: analysis.key_indicators,
+                  confidence: analysis.confidence
+                }
+              }
+            } catch (error) {
+              logger.warn('LLM analysis failed for contact, using fallback', { 
+                contact: contact.email, 
+                error: error instanceof Error ? error.message : String(error)
+              })
+              
+              // Fallback to basic scoring
+              return {
+                id: `gmail-suggestion-${Date.now()}-${Math.random()}`,
+                name: contact.name,
+                email: contact.email,
+                frequency: contact.frequency,
+                lastContact: contact.lastContact,
+                source: contact.source,
+                additionalData: {
+                  company: contact.company,
+                  suggestedFirstName: contact.name.split(' ')[0],
+                  suggestedLastName: contact.name.split(' ').slice(1).join(' ') || undefined
+                },
+                relevanceScore: this.calculateFallbackScore(contact),
+                relationshipType: 'unknown',
+                suggestedAction: 'add_to_contacts'
+              }
+            }
+          })
+        )
+
+        // Sort by LLM-calculated relevance score and filter out 'skip' suggestions
+        enhancedSuggestions = enhancedSuggestions
+          .filter(s => s.suggestedAction !== 'skip')
+          .sort((a, b) => (b.relevanceScore || 0) - (a.relevanceScore || 0))
+          .slice(0, 10)
+
+        logger.info('LLM-enhanced contact suggestions generated', {
+          totalAnalyzed: candidateContacts.length,
+          suggestionsReturned: enhancedSuggestions.length,
+          averageRelevanceScore: enhancedSuggestions.reduce((sum, s) => sum + (s.relevanceScore || 0), 0) / enhancedSuggestions.length
+        })
+
+      } else {
+        // Fallback to frequency-based sorting
+        logger.info('Using fallback frequency-based suggestions (LLM not available)')
+        
+        enhancedSuggestions = candidateContacts
+          .sort((a, b) => b.frequency - a.frequency)
+          .slice(0, 10)
+          .map(contact => ({
+            id: `gmail-suggestion-${Date.now()}-${Math.random()}`,
+            name: contact.name,
+            email: contact.email,
+            frequency: contact.frequency,
+            lastContact: contact.lastContact,
+            source: contact.source,
+            additionalData: {
+              company: contact.company,
+              suggestedFirstName: contact.name.split(' ')[0],
+              suggestedLastName: contact.name.split(' ').slice(1).join(' ') || undefined
+            },
+            relevanceScore: this.calculateFallbackScore(contact),
+            relationshipType: 'unknown',
+            suggestedAction: 'add_to_contacts'
+          }))
+      }
+
+      return enhancedSuggestions
     } catch (error) {
       logger.error('Failed to get contact suggestions', { error })
       return []
@@ -700,5 +841,155 @@ export class GmailService extends BaseService {
     ]
     
     return automatedPatterns.some(pattern => pattern.test(email))
+  }
+
+  /**
+   * Gather enhanced contact data for LLM analysis
+   */
+  private async gatherEnhancedContactData(
+    contact: any,
+    userEmail: string
+  ): Promise<EnhancedContactData> {
+    const daysSinceLastContact = Math.floor(
+      (Date.now() - contact.lastContact.getTime()) / (1000 * 60 * 60 * 24)
+    )
+
+    // Process email contexts
+    const emailContexts: EmailContext[] = []
+    for (const message of contact.messages.slice(0, 20)) { // Limit to 20 most recent
+      try {
+        let emailContext: EmailContext
+        
+        if (this.llmAnalyzer) {
+          // Use LLM for classification if available
+          const classification = await this.llmAnalyzer.classifyEmail(
+            message.subject,
+            message.snippet,
+            this.extractDomainFromEmail(message.from),
+            false // TODO: Check for attachments
+          )
+          
+          emailContext = {
+            subject: message.subject,
+            snippet: message.snippet,
+            direction: message.from.toLowerCase().includes(contact.email.toLowerCase()) ? 'received' : 'sent',
+            emailType: classification.email_type,
+            urgencyLevel: classification.urgency_level,
+            sentimentTone: classification.sentiment_tone,
+            requiresResponse: classification.requires_response,
+            hasAttachments: false, // TODO: Implement attachment detection
+            fromDomain: this.extractDomainFromEmail(message.from)
+          }
+        } else {
+          // Fallback to basic classification
+          emailContext = {
+            subject: message.subject,
+            snippet: message.snippet,
+            direction: message.from.toLowerCase().includes(contact.email.toLowerCase()) ? 'received' : 'sent',
+            emailType: this.classifyEmailBasic(message.subject, message.snippet),
+            urgencyLevel: this.detectUrgencyBasic(message.subject),
+            sentimentTone: 'neutral',
+            requiresResponse: true,
+            hasAttachments: false,
+            fromDomain: this.extractDomainFromEmail(message.from)
+          }
+        }
+        
+        emailContexts.push(emailContext)
+      } catch (error) {
+        logger.warn('Failed to process email context', { 
+          messageId: message.id, 
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+
+    // Process calendar events
+    const calendarEvents: CalendarEventContext[] = contact.calendarEvents.slice(0, 10).map((event: any) => ({
+      summary: event.summary,
+      attendeeCount: event.attendees?.length || 0,
+      date: event.start.toISOString(),
+      duration: undefined, // TODO: Calculate from start/end
+      isRecurring: false // TODO: Detect recurring events
+    }))
+
+    // Calculate relationship signals
+    const relationshipSignals = this.llmAnalyzer?.calculateRelationshipSignals(emailContexts, userEmail) || {
+      responseRate: 50,
+      initiationRate: 30,
+      meetingFrequency: calendarEvents.length,
+      projectCollaboration: false,
+      personalConnection: false,
+      avgResponseTime: 24,
+      avgThreadDepth: 2,
+      businessHoursPercent: 75,
+      weekendCommunication: 10
+    }
+
+    return {
+      email: contact.email,
+      name: contact.name,
+      frequency: contact.frequency,
+      lastContact: contact.lastContact,
+      daysSinceLastContact,
+      emailContexts,
+      calendarEvents,
+      relationshipSignals
+    }
+  }
+
+  /**
+   * Calculate fallback relevance score when LLM is not available
+   */
+  private calculateFallbackScore(contact: any): number {
+    const frequencyScore = Math.min(contact.frequency / 10, 1) // Normalize to 0-1
+    const daysSinceLastContact = Math.floor(
+      (Date.now() - contact.lastContact.getTime()) / (1000 * 60 * 60 * 24)
+    )
+    const recencyScore = Math.max(0, 1 - (daysSinceLastContact / 30)) // Decay over 30 days
+    
+    return (frequencyScore * 0.6) + (recencyScore * 0.4)
+  }
+
+  /**
+   * Basic email classification when LLM is not available
+   */
+  private classifyEmailBasic(subject: string, snippet: string): string {
+    const lowerSubject = subject.toLowerCase()
+    const lowerSnippet = snippet.toLowerCase()
+
+    if (lowerSubject.includes('meeting') || lowerSubject.includes('calendar') || lowerSubject.includes('invite')) {
+      return 'business_meeting'
+    }
+    if (lowerSubject.includes('project') || lowerSubject.includes('task') || lowerSubject.includes('work')) {
+      return 'business_project'
+    }
+    if (lowerSubject.includes('invoice') || lowerSubject.includes('contract') || lowerSubject.includes('agreement')) {
+      return 'business_formal'
+    }
+    return 'business_casual'
+  }
+
+  /**
+   * Basic urgency detection
+   */
+  private detectUrgencyBasic(subject: string): string {
+    const lowerSubject = subject.toLowerCase()
+    
+    if (lowerSubject.includes('urgent') || lowerSubject.includes('asap') || lowerSubject.includes('emergency')) {
+      return 'high'
+    }
+    if (lowerSubject.includes('fyi') || lowerSubject.includes('update') || lowerSubject.includes('heads up')) {
+      return 'low'
+    }
+    return 'medium'
+  }
+
+  /**
+   * Extract domain from email address
+   */
+  private extractDomainFromEmail(email: string): string {
+    const match = email.match(/@([^>]+)/)
+    return match ? match[1] : ''
   }
 }

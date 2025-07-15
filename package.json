@@ -182,6 +182,7 @@
     "@testing-library/user-event": "^14.6.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/jest": "^30.0.0",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^24.0.12",
     "@types/node-fetch": "^2.6.12",
     "@types/react": "^19.1.8",

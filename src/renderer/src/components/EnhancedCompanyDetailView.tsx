@@ -37,7 +37,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Alert, AlertDescription } from './ui/alert';
 import { RelationshipGraph } from './RelationshipGraph';
 import CompanyInsightsPanel from './CompanyInsightsPanel';
-import CompanyEnhancementModal from './CompanyEnhancementModal';
+// CompanyEnhancementModal removed - focusing on contact enrichment
 import CompanyAnalyticsDashboard from './CompanyAnalyticsDashboard';
 
 interface Company {
@@ -144,7 +144,6 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
   });
   
   // Enhanced state management
-  const [isEnhancementModalOpen, setIsEnhancementModalOpen] = useState(false);
   const [lastEnhancement, setLastEnhancement] = useState<string | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
@@ -237,11 +236,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
     }
   };
 
-  const handleEnhancementComplete = async (enhancedData: any[]) => {
-    setLastEnhancement(new Date().toISOString());
-    // Reload company details to show enhanced data
-    await loadCompanyDetails();
-  };
+  // handleEnhancementComplete removed - company enhancement functionality disabled
 
   const formatUrl = (url?: string): string => {
     if (!url) return '';
@@ -355,8 +350,9 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setIsEnhancementModalOpen(true)}
+            onClick={() => console.log('Company enhancement coming soon')}
             className="flex items-center gap-2"
+            disabled
           >
             <Sparkles className="h-4 w-4" />
             Enhance
@@ -528,7 +524,8 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                       variant="outline" 
                       size="sm" 
                       className="w-full"
-                      onClick={() => setIsEnhancementModalOpen(true)}
+                      onClick={() => console.log('Company enhancement coming soon')}
+                      disabled
                     >
                       <Sparkles className="h-4 w-4 mr-2" />
                       Enhance Data
@@ -659,7 +656,11 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                   <p className="mt-1 text-sm text-muted-foreground">
                     No contacts have been added for this company yet.
                   </p>
-                  <Button className="mt-4" onClick={() => setIsEnhancementModalOpen(true)}>
+                  <Button 
+                    className="mt-4" 
+                    onClick={() => console.log('Company enhancement coming soon')}
+                    disabled
+                  >
                     <Sparkles className="h-4 w-4 mr-2" />
                     Enhance to find contacts
                   </Button>
@@ -853,13 +854,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
         </TabsContent>
       </Tabs>
 
-      {/* Enhancement Modal */}
-      <CompanyEnhancementModal
-        isOpen={isEnhancementModalOpen}
-        onClose={() => setIsEnhancementModalOpen(false)}
-        company={company}
-        onEnhancementComplete={handleEnhancementComplete}
-      />
+      {/* Company Enhancement Modal removed - focusing on contact enrichment */}
     </div>
   );
 };

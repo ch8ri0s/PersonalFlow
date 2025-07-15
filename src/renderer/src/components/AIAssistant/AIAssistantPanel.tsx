@@ -8,7 +8,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import ContactIntelligencePanel from '../ContactIntelligence/ContactIntelligencePanel';
-import ContactEnhancementPanel from '../ContactIntelligence/ContactEnhancementPanel';
+// ContactEnhancementPanel removed
 import { logger } from '../../utils/logger';
 
 interface GmailConnectionStatus {
@@ -450,8 +450,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         );
       case 'contact-enhancement':
         return (
-          <ContactEnhancementPanel
-            selectedContactId={selectedData?.id}
+          <ContactIntelligencePanel
+            contactId={selectedData?.id}
           />
         );
       case 'gmail-sync':

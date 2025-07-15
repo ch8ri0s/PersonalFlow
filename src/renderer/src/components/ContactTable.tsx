@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable no-console */
-/* eslint-disable react-hooks/exhaustive-deps */
+ 
 /**
  * ContactTable component - Main contact list display
  */

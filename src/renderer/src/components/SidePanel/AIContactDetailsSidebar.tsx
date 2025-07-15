@@ -253,15 +253,13 @@ export const AIContactDetailsSidebar: React.FC<AIContactDetailsSidebarProps> = (
 
                     {profileData.linkedin.profileUrl && (
                       <div className="profile-field">
-                        <a 
-                          href={profileData.linkedin.profileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button 
+                          onClick={() => window.electronAPI.openExternalUrl(profileData.linkedin.profileUrl)}
                           className="profile-link"
                         >
                           <ExternalLink size={14} />
                           View LinkedIn Profile
-                        </a>
+                        </button>
                       </div>
                     )}
                   </div>

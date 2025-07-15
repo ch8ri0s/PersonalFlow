@@ -36,7 +36,7 @@ let app: AppLike;
 
 try {
   // Try to load electron directly
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+   
   const electron = require('electron');
   app = electron.app;
 } catch (error) {

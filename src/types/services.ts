@@ -21,6 +21,22 @@ import {
   ObservationSummary
 } from './knowledgeGraph';
 
+// Analytics types
+export interface AnalyticsEvent {
+  event: string;
+  properties?: Record<string, any>;
+}
+
+export interface AnalyticsUser {
+  id: string;
+  properties?: Record<string, any>;
+}
+
+export interface AnalyticsOrganization {
+  id: string;
+  properties?: Record<string, any>;
+}
+
 // Generic service result type
 export interface ServiceResult<T> {
   success: boolean;
@@ -462,9 +478,10 @@ export interface Services {
   contactIntelligenceService: any | null;
   knowledgeGraphService: KnowledgeGraphService | null;
   analyticsService: AnalyticsService | null;
-  gmailService: GmailService | null;
+  gmailService: any | null;
   companyTrackingService: CompanyTrackingService | null;
   biometricAuthenticationService: BiometricAuthenticationService | null;
+  relationshipIntelligenceService: any | null;
 }
 
 // Knowledge Graph Service types
@@ -504,4 +521,24 @@ export interface KnowledgeGraphService extends BaseService {
   createPersonFromContact(contact: Contact): Promise<ServiceResult<Entity>>;
   getEntityByContactId(contactId: string): Promise<ServiceResult<Entity>>;
   getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity>>;
+}
+
+// PostHog Analytics Service interface
+export interface PostHogAnalyticsService extends BaseService {
+  // Event tracking
+  trackEvent(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  trackPageView(url: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  trackBatch(events: AnalyticsEvent[]): Promise<ServiceResult<void>>;
+  
+  // User identification
+  identifyUser(userId: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  
+  // Organization/group tracking
+  setOrganizationContext(organizationId: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  
+  // Feature flags
+  isFeatureEnabled(flag: string): Promise<ServiceResult<boolean>>;
+  
+  // Utility methods
+  flush(): Promise<ServiceResult<void>>;
 }

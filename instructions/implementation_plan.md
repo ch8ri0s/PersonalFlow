@@ -444,3 +444,133 @@ This phase focuses on implementing intelligent agent capabilities powered by loc
     - Reference: PRD Section "Intelligent AI Assistance"
 
 // Continue with remaining implementation details...
+
+## 29. ✅ **Contact Intelligence Features (Enhancement & Deduplication)**
+**Status:** DONE  
+**Implementation:**
+- ✅ Created ContactIntelligencePanel.tsx with tabbed interface
+- ✅ Implemented DuplicateMergeModal.tsx with conflict resolution
+- ✅ Added Gmail contact suggestions with interaction analysis
+- ✅ Built GmailContactModal.tsx for detailed contact preview
+- ✅ Integrated with AI Assistant Panel as 'contact-intelligence' mode
+- ✅ Backend handlers: contact:findDuplicates, contact:mergeDuplicate, gmail:getContactSuggestions
+- ✅ Confidence scoring, field conflict detection, smart merge suggestions
+
+**Key Features Added:**
+- Automatic duplicate detection with 95%+ confidence scoring
+- Side-by-side contact comparison and merge preview
+- Gmail interaction analysis for contact suggestions
+- Email thread and calendar meeting history integration
+- Contact enrichment with company, title, phone extraction
+
+---
+
+## 30. **Local LLM Contact Relationship Intelligence**
+**Status:** PENDING  
+**Description:** Implement AI-powered relationship scoring system using local LLM to analyze Gmail and Google Contact data for relationship strength assessment
+
+### **Core Features:**
+- **Relationship Scoring Engine**: Use local Mistral LLM to analyze communication patterns
+- **Gmail Data Analysis**: Extract email frequency, reply patterns, communication tone
+- **Calendar Integration**: Factor in meeting frequency and duration
+- **Relationship Classifications**: Strong (0.8-1.0), Moderate (0.5-0.7), Weak (0.2-0.4), Inactive (0.0-0.1)
+- **Action Recommendations**: "Follow up", "Reconnect", "Schedule meeting", "No action needed"
+- **Historical Tracking**: Monitor relationship score changes over time
+- **Bulk Analysis**: Process entire contact database for relationship insights
+
+### **Technical Implementation:**
+
+#### **1. RelationshipIntelligenceService**
+```typescript
+interface RelationshipAnalysis {
+  contact_id: string;
+  relationship_score: number; // 0.0 - 1.0
+  relationship_label: 'Strong' | 'Moderate' | 'Weak' | 'Inactive';
+  last_contacted: string;
+  next_action: string;
+  analysis_date: string;
+  communication_stats: {
+    email_threads: number;
+    replies_sent: number;
+    replies_received: number;
+    meeting_count: number;
+    avg_response_time: number;
+    communication_frequency: number;
+  };
+  insights: {
+    strongest_indicator: string;
+    concerns: string[];
+    opportunities: string[];
+  };
+}
+```
+
+#### **2. LLM Prompt Integration**
+- Use provided prompt template with local Mistral model
+- Process contact history in batches for performance
+- Implement contact history block generation from Gmail/Calendar data
+- Add context about communication patterns, meeting types, project involvement
+
+#### **3. Database Schema Updates**
+```sql
+CREATE TABLE relationship_analyses (
+  id TEXT PRIMARY KEY,
+  contact_id TEXT NOT NULL,
+  relationship_score REAL NOT NULL,
+  relationship_label TEXT NOT NULL,
+  next_action TEXT,
+  analysis_date INTEGER NOT NULL,
+  communication_stats JSON,
+  insights JSON,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_relationship_analyses_contact_id ON relationship_analyses(contact_id);
+CREATE INDEX idx_relationship_analyses_score ON relationship_analyses(relationship_score DESC);
+CREATE INDEX idx_relationship_analyses_date ON relationship_analyses(analysis_date DESC);
+```
+
+#### **4. Frontend Components**
+- **RelationshipDashboard.tsx**: Overview of all relationship scores
+- **RelationshipDetailPanel.tsx**: Detailed analysis for individual contacts
+- **RelationshipTrendsChart.tsx**: Historical relationship score tracking
+- **ActionRecommendations.tsx**: AI-suggested next actions with context
+- **BulkRelationshipAnalysis.tsx**: Mass analysis interface
+
+#### **5. API Integration**
+```typescript
+// IPC Handlers
+'relationship:analyzeContact' // Analyze single contact
+'relationship:analyzeBulk' // Analyze multiple contacts
+'relationship:getAnalysis' // Get existing analysis
+'relationship:getRecommendations' // Get action recommendations
+'relationship:getDashboard' // Get relationship overview
+'relationship:getTrends' // Get historical trends
+```
+
+### **Implementation Steps:**
+
+1. **Create RelationshipIntelligenceService** with LLM integration
+2. **Enhance Gmail data extraction** for comprehensive communication analysis
+3. **Implement relationship scoring algorithm** using the provided prompt template
+4. **Add database schema** for storing relationship analyses
+5. **Build frontend dashboard** for relationship insights visualization
+6. **Create contact detail integration** showing relationship scores inline
+7. **Add bulk analysis capabilities** for processing entire contact database
+8. **Implement trend tracking** and historical analysis
+9. **Add action recommendation system** with context-aware suggestions
+10. **Integrate with reminder system** for automated follow-up suggestions
+
+### **Success Criteria:**
+- ✅ Local LLM processes contact data using provided prompt template
+- ✅ Relationship scores accurately reflect communication patterns
+- ✅ Dashboard shows actionable insights for contact management
+- ✅ Historical trends help identify relationship changes
+- ✅ Integration with existing Gmail sync and contact management
+- ✅ Performance optimized for processing large contact databases
+- ✅ Privacy maintained with all processing done locally
+
+**Dependencies:** AIService, GmailService, ContactService, DatabaseService
+**Estimated Time:** 5-7 days
+**Priority:** High - Core differentiating feature for relationship management

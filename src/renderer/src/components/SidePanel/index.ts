@@ -1,9 +1,8 @@
 import { SidePanel } from './SidePanel';
 import { ContactDetailsSidebar } from './ContactDetailsSidebar';
-import { ContactEnhancementSidebar } from './ContactEnhancementSidebar';
+// ContactEnhancementSidebar removed - using EnhancedEnhancementSidebar instead
 
 export {
   SidePanel,
-  ContactDetailsSidebar,
-  ContactEnhancementSidebar
+  ContactDetailsSidebar
 };

@@ -749,6 +749,25 @@ Please suggest:
   }
 
   /**
+   * Generate response using AI - alternative interface for relationship intelligence
+   */
+  async generateResponse(prompt: string, options: any = {}): Promise<{ success: boolean; data?: { response: string }; error?: string }> {
+    try {
+      const result = await this.generateText(prompt, options);
+      return { 
+        success: true, 
+        data: { response: result.text } 
+      };
+    } catch (error) {
+      logger.error('Error generating response:', { error });
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      };
+    }
+  }
+
+  /**
    * Enrich contact - wrapper for backward compatibility
    */
   async enrichContact(contactData: any, options: any = {}): Promise<any> {

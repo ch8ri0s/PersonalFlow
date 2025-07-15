@@ -10,7 +10,9 @@
       "Bash(npm run test:unit:*)",
       "Bash(npm run test:*)",
       "Bash(find:*)",
-      "Bash(pkill:*)"
+      "Bash(pkill:*)",
+      "Bash(npm test:*)",
+      "Bash(npm run dev:*)"
     ],
     "deny": []
   }

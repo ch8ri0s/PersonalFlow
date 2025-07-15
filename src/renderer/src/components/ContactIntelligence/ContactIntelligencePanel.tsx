@@ -682,15 +682,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                           
                           {profileData.linkedin.profileUrl && (
                             <div className="pt-2">
-                              <a
-                                href={profileData.linkedin.profileUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 text-sm"
+                              <button
+                                onClick={() => window.electronAPI.openExternalUrl(profileData.linkedin.profileUrl)}
+                                className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 text-sm hover:underline"
                               >
                                 <ExternalLink className="w-4 h-4" />
                                 View LinkedIn Profile
-                              </a>
+                              </button>
                             </div>
                           )}
                         </CardContent>

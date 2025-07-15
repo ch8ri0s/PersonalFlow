@@ -10,7 +10,7 @@ import { ChangeHighlighter } from './ChangeHighlighter';
 import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
-import './EnhancementSidebar.css';
+// CSS is imported by the actual sidebar components
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';

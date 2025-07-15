@@ -325,7 +325,15 @@ export class PublicLinkedInService {
         remainingRequests: rateLimitResult.remainingRequests
       });
 
-      if (!contact || (!contact.first_name && !contact.last_name)) {
+      if (!contact || !contact.id) {
+        rateLimiterManager.recordResult('linkedin_enrichment', { userId: 'default' }, false);
+        return {
+          success: false,
+          message: 'Contact must have an ID for enrichment'
+        };
+      }
+
+      if (!contact.first_name && !contact.last_name) {
         rateLimiterManager.recordResult('linkedin_enrichment', { userId: 'default' }, false);
         return {
           success: false,
@@ -350,6 +358,38 @@ export class PublicLinkedInService {
           contact: sanitizedContact,
           warnings: queryValidation.warnings
         });
+      }
+
+      // Use ContactEnhancementService if available for full enrichment with logging
+      const services = getServices();
+      if (services.contactEnhancementService && contact.id) {
+        logger.info('Using ContactEnhancementService for full enrichment with history logging');
+        
+        try {
+          const enhancementResult = await services.contactEnhancementService.enhanceContact(contact.id);
+          
+          if (enhancementResult.success && enhancementResult.data) {
+            rateLimiterManager.recordResult('linkedin_enrichment', { userId: 'default' }, true);
+            
+            // Return the enriched data in the expected format for the UI
+            const enrichedContact = enhancementResult.data.contact;
+            const publicData = await this.service.enhanceContact(enrichedContact);
+            
+            return {
+              success: true,
+              data: {
+                ...publicData,
+                enrichmentHistory: enhancementResult.data.changes,
+                relationships: enhancementResult.data.relationships
+              }
+            };
+          } else {
+            // Fallback to direct service call if enhancement service fails
+            logger.warn('ContactEnhancementService failed, falling back to direct enrichment');
+          }
+        } catch (error) {
+          logger.warn('Error using ContactEnhancementService, falling back to direct enrichment:', error);
+        }
       }
 
       try {

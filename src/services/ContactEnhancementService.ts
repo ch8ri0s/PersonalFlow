@@ -46,9 +46,18 @@ export class ContactEnhancementService {
       }
 
       logger.info(`Starting enhancement for contact: ${contactId}`);
+      
+      // Log enrichment start
+      await this.logEnrichmentStep(contactId, 'enrichment_started', 'start', '', 'Enhancement process initiated', 1.0, 'system', 'enhancement-service');
 
       // Get AI-based enhancements
+      logger.info(`Initiating AI-based enhancement for contact: ${contactId}`);
+      await this.logEnrichmentStep(contactId, 'ai_analysis', 'start', '', 'Starting AI analysis', 1.0, 'ai-analysis', 'mistral-7b');
+      
       const aiEnhancements = await this.aiService.enhanceContact(contact);
+
+      // Log AI enhancement completion
+      await this.logEnrichmentStep(contactId, 'ai_analysis', 'complete', '', `Found ${aiEnhancements.changes.length} suggestions`, 0.9, 'ai-analysis', 'mistral-7b');
 
       // Try LinkedIn enrichment if URL is available
       let linkedInResult: ServiceResult<{
@@ -58,14 +67,24 @@ export class ContactEnhancementService {
 
       if (contact.linkedin) {
         try {
+          logger.info(`Starting LinkedIn enrichment for contact: ${contactId}`);
+          await this.logEnrichmentStep(contactId, 'linkedin_enrichment', 'start', '', 'Starting LinkedIn profile analysis', 1.0, 'linkedin', 'linkedin-scraper');
+          
           linkedInResult = await this.linkedInService.enrichContact(
             contactId,
             contact.linkedin
           );
+          
+          if (linkedInResult?.success) {
+            await this.logEnrichmentStep(contactId, 'linkedin_enrichment', 'complete', '', `LinkedIn enrichment successful`, 0.95, 'linkedin', 'linkedin-scraper');
+          }
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : String(error);
           logger.warn('LinkedIn enrichment failed, continuing with AI only:', { error: errorMessage });
+          await this.logEnrichmentStep(contactId, 'linkedin_enrichment', 'error', '', errorMessage, 0.0, 'linkedin', 'linkedin-scraper');
         }
+      } else {
+        logger.info(`No LinkedIn URL available for contact: ${contactId}`);
       }
 
       // Merge enhancements
@@ -120,6 +139,18 @@ export class ContactEnhancementService {
           'linkedin-scraper'
         );
       }
+
+      // Log enrichment completion
+      await this.logEnrichmentStep(
+        contactId, 
+        'enrichment_completed', 
+        'complete', 
+        '', 
+        `Enhancement completed with ${allChanges.length} changes`, 
+        1.0, 
+        'system', 
+        'enhancement-service'
+      );
 
       // Return combined results
       return {
@@ -234,6 +265,48 @@ export class ContactEnhancementService {
     };
     
     return fieldTypeMap[field] || 'other';
+  }
+
+  /**
+   * Log a single enrichment step (for tracking progress)
+   */
+  private async logEnrichmentStep(
+    contactId: string,
+    enrichmentType: string,
+    field: string,
+    previousValue: string,
+    newValue: string,
+    confidence: number,
+    source: string,
+    agent: string
+  ): Promise<void> {
+    if (!this.databaseService) {
+      logger.warn('Cannot log enrichment step - DatabaseService not available');
+      return;
+    }
+
+    try {
+      await this.databaseService.dbRun(
+        `INSERT INTO contact_enrichment_log 
+         (id, contact_id, enrichment_type, field_updated, previous_value, new_value, 
+          confidence_score, source, enrichment_agent, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          uuidv4(),
+          contactId,
+          enrichmentType,
+          field,
+          previousValue,
+          newValue,
+          confidence,
+          source,
+          agent,
+          new Date().toISOString()
+        ]
+      );
+    } catch (error) {
+      logger.error('Failed to log enrichment step:', { error });
+    }
   }
 
   /**

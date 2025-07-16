@@ -103,8 +103,8 @@ export class LLMContactAnalyzer extends BaseService {
     }
 
     // Verify AI service is available
-    if (!this.aiService.isInitialized()) {
-      logger.warn('AIService not initialized, LLM analysis will use fallback');
+    if (!this.aiService || typeof this.aiService.initialize !== 'function') {
+      logger.warn('AIService not available, LLM analysis will use fallback');
     }
 
     logger.info('LLMContactAnalyzer initialized successfully');
@@ -168,9 +168,14 @@ export class LLMContactAnalyzer extends BaseService {
         systemPrompt: "You are an expert at analyzing professional relationships and contact relevance. Always respond with valid JSON only."
       });
 
-      // Parse LLM response
+      // Parse LLM response - handle ServiceResult format
+      const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
+      if (!responseText) {
+        throw new Error('No response from AI service');
+      }
+
       const analysis = this.parseLLMResponse<ContactRelevanceAnalysis>(
-        aiResponse,
+        responseText,
         'contact analysis'
       );
 
@@ -242,8 +247,13 @@ export class LLMContactAnalyzer extends BaseService {
         systemPrompt: "You are an expert at classifying email types. Always respond with valid JSON only."
       });
 
+      const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
+      if (!responseText) {
+        throw new Error('No response from AI service');
+      }
+
       const classification = this.parseLLMResponse<EmailClassification>(
-        aiResponse,
+        responseText,
         'email classification'
       );
 
@@ -296,8 +306,13 @@ export class LLMContactAnalyzer extends BaseService {
         systemPrompt: "You are an expert at extracting contact information from email communications. Always respond with valid JSON only."
       });
 
+      const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
+      if (!responseText) {
+        throw new Error('No response from AI service');
+      }
+
       const enrichment = this.parseLLMResponse<ContactEnrichment>(
-        aiResponse,
+        responseText,
         'contact enrichment'
       );
 

@@ -51,7 +51,7 @@ import { LinkedInCredentialsService } from '../services/LinkedInCredentialsServi
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
-import { OpikService } from '../services/OpikService';
+// import { OpikService } from '../services/OpikService';
 
 // Global references to service instances
 const services: Services = {
@@ -77,7 +77,8 @@ const services: Services = {
   gmailService: null,
   analyticsService: null,
   biometricAuthenticationService: null,
-  opikService: null
+  opikService: null,
+  relationshipIntelligenceService: null
 };
 
 // Initialization state management
@@ -306,13 +307,13 @@ export async function initializeServices(): Promise<boolean> {
               await services.biometricAuthenticationService.initialize();
           }
       }},
-      { name: 'Opik Service', percent: 95, init: async () => {
-          if (services.settingsService) {
-              services.opikService = new OpikService(services.settingsService);
-              await services.opikService.initialize();
-              logger.info('Opik service initialized successfully');
-          }
-      }},
+      // { name: 'Opik Service', percent: 95, init: async () => {
+      //     if (services.settingsService) {
+      //         services.opikService = new OpikService(services.settingsService);
+      //         await services.opikService.initialize();
+      //         logger.info('Opik service initialized successfully');
+      //     }
+      // }},
     ];
 
     // Run all optional service initializers
@@ -343,6 +344,19 @@ export async function initializeServices(): Promise<boolean> {
             if (services.gmailService) {
                 services.gmailService.setBiometricService(services.biometricAuthenticationService, 'default-user');
                 logger.info('Configured biometric authentication for Gmail service');
+            }
+            
+            // Configure Gmail service with LLM analyzer
+            if (services.gmailService && services.aiService) {
+                try {
+                    const PromptManagerModule = await import('../services/PromptManager');
+                    const promptManager = new PromptManagerModule.default();
+                    await promptManager.initialize();
+                    services.gmailService.setLLMAnalyzer(promptManager, services.aiService);
+                    logger.info('Configured LLM analyzer for Gmail service');
+                } catch (error) {
+                    logger.warn('Failed to configure LLM analyzer for Gmail service', { error });
+                }
             }
             
             logger.info('Biometric authentication configured for all credential services');

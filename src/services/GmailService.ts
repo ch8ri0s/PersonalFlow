@@ -132,18 +132,10 @@ export class GmailService extends BaseService {
       this.promptManager = new PromptManager()
       await this.promptManager.initialize()
       
-      // Get AI service for LLM analysis
-      const AIServiceModule = await import('./AIService')
-      const aiService = AIServiceModule.default ? new AIServiceModule.default() : null
-      
-      if (aiService) {
-        await aiService.initialize()
-        this.llmAnalyzer = new LLMContactAnalyzer(this.promptManager, aiService)
-        await this.llmAnalyzer.initialize()
-        logger.info('Gmail service initialized with LLM analysis capabilities')
-      } else {
-        logger.warn('AI service not available, Gmail will use basic relevance scoring')
-      }
+      // Note: LLM analysis will be initialized separately by the service manager
+      // The AI service needs to be passed in after initialization
+      logger.info('Gmail service initialized without LLM analysis (will be set by service manager)')
+      this.llmAnalyzer = null
     } catch (error) {
       logger.warn('Failed to initialize LLM analysis for Gmail service', { 
         error: error instanceof Error ? error.message : String(error)
@@ -843,6 +835,18 @@ export class GmailService extends BaseService {
       this.secureStorage.setUserId(userId)
     } catch (error) {
       logger.error('Failed to set biometric service', { error })
+    }
+  }
+
+  /**
+   * Set the LLM analyzer for enhanced contact analysis
+   */
+  setLLMAnalyzer(promptManager: PromptManager, aiService: any): void {
+    try {
+      this.llmAnalyzer = new LLMContactAnalyzer(promptManager, aiService)
+      logger.info('LLM analyzer set for Gmail service')
+    } catch (error) {
+      logger.error('Failed to set LLM analyzer', { error })
     }
   }
 

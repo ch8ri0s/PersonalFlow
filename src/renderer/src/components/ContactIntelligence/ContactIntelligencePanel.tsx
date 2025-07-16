@@ -64,6 +64,16 @@ interface GmailContactSuggestion {
     suggestedFirstName?: string;
     suggestedLastName?: string;
   };
+  // Enhanced LLM-powered fields
+  relevanceScore?: number;
+  relationshipType?: string;
+  suggestedAction?: string;
+  analysisMetadata?: {
+    businessRelevance: number;
+    engagementQuality: number;
+    keyIndicators: string[];
+    confidence: number;
+  };
 }
 
 interface LinkedInProfileData {
@@ -418,6 +428,36 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     if (diffDays < 7) return `${diffDays} days ago`;
     if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
     return `${Math.floor(diffDays / 30)} months ago`;
+  };
+
+  const getRelevanceBadge = (score?: number, relationshipType?: string) => {
+    if (!score) return { label: 'Unknown', variant: 'outline' as const, color: 'gray' };
+    
+    if (score >= 0.8) return { 
+      label: relationshipType ? `${relationshipType} (High)` : 'High Priority', 
+      variant: 'default' as const, 
+      color: 'green' 
+    };
+    if (score >= 0.6) return { 
+      label: relationshipType ? `${relationshipType} (Medium)` : 'Medium Priority', 
+      variant: 'secondary' as const, 
+      color: 'orange' 
+    };
+    if (score >= 0.4) return { 
+      label: relationshipType ? `${relationshipType} (Low)` : 'Low Priority', 
+      variant: 'outline' as const, 
+      color: 'blue' 
+    };
+    return { 
+      label: relationshipType || 'Monitor', 
+      variant: 'outline' as const, 
+      color: 'gray' 
+    };
+  };
+
+  const formatRelevanceScore = (score?: number): string => {
+    if (!score) return 'N/A';
+    return `${Math.round(score * 100)}%`;
   };
 
   // Add reject suggestion function
@@ -993,8 +1033,16 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             <div className="space-y-2">
               {gmailSuggestions.map((suggestion) => {
                 const frequencyBadge = getFrequencyBadge(suggestion.frequency);
+                const relevanceBadge = getRelevanceBadge(suggestion.relevanceScore, suggestion.relationshipType);
+                const hasLLMAnalysis = suggestion.relevanceScore !== undefined;
+                
                 return (
-                  <Card key={suggestion.id} className="border-l-4 border-l-blue-500">
+                  <Card key={suggestion.id} className={`border-l-4 ${
+                    hasLLMAnalysis && suggestion.relevanceScore >= 0.8 ? 'border-l-green-500' :
+                    hasLLMAnalysis && suggestion.relevanceScore >= 0.6 ? 'border-l-orange-500' :
+                    hasLLMAnalysis && suggestion.relevanceScore >= 0.4 ? 'border-l-blue-500' :
+                    'border-l-gray-400'
+                  }`}>
                     <CardContent className="p-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -1010,9 +1058,20 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                               <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
                                 {suggestion.name}
                               </h4>
-                              <Badge variant={frequencyBadge.variant as "default" | "outline" | "success" | "warning" | "info" | "primary" | "error"} className="text-xs">
-                                {frequencyBadge.label}
-                              </Badge>
+                              {hasLLMAnalysis ? (
+                                <Badge variant={relevanceBadge.variant} className="text-xs">
+                                  {relevanceBadge.label}
+                                </Badge>
+                              ) : (
+                                <Badge variant={frequencyBadge.variant} className="text-xs">
+                                  {frequencyBadge.label}
+                                </Badge>
+                              )}
+                              {hasLLMAnalysis && (
+                                <Badge variant="outline" className="text-xs">
+                                  {formatRelevanceScore(suggestion.relevanceScore)}
+                                </Badge>
+                              )}
                             </div>
                             
                             <p className="text-xs text-gray-600 dark:text-gray-400 truncate mb-1">
@@ -1026,6 +1085,38 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                                 <span className="truncate">at {suggestion.additionalData.company}</span>
                               )}
                             </div>
+
+                            {/* LLM Analysis Insights */}
+                            {hasLLMAnalysis && suggestion.analysisMetadata?.keyIndicators && suggestion.analysisMetadata.keyIndicators.length > 0 && (
+                              <div className="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700">
+                                <p className="text-xs text-gray-600 dark:text-gray-400 mb-1">
+                                  <strong>AI Analysis:</strong>
+                                </p>
+                                <div className="flex flex-wrap gap-1">
+                                  {suggestion.analysisMetadata.keyIndicators.slice(0, 2).map((indicator, index) => (
+                                    <Badge key={index} variant="outline" className="text-xs px-1 py-0">
+                                      {indicator}
+                                    </Badge>
+                                  ))}
+                                  {suggestion.analysisMetadata.keyIndicators.length > 2 && (
+                                    <Badge variant="outline" className="text-xs px-1 py-0">
+                                      +{suggestion.analysisMetadata.keyIndicators.length - 2} more
+                                    </Badge>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-xs text-gray-500">
+                                    Business: {Math.round((suggestion.analysisMetadata.businessRelevance || 0) * 100)}%
+                                  </span>
+                                  <span className="text-xs text-gray-500">
+                                    Engagement: {Math.round((suggestion.analysisMetadata.engagementQuality || 0) * 100)}%
+                                  </span>
+                                  <span className="text-xs text-gray-500">
+                                    Confidence: {Math.round((suggestion.analysisMetadata.confidence || 0) * 100)}%
+                                  </span>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </div>
                         
@@ -1068,7 +1159,12 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
               <span>Found {duplicates.length} potential duplicate{duplicates.length !== 1 ? 's' : ''}. </span>
             )}
             {gmailSuggestions.length > 0 && (
-              <span>Found {gmailSuggestions.length} new contact suggestion{gmailSuggestions.length !== 1 ? 's' : ''} from Gmail.</span>
+              <span>
+                Found {gmailSuggestions.length} new contact suggestion{gmailSuggestions.length !== 1 ? 's' : ''} from Gmail
+                {gmailSuggestions.some(s => s.relevanceScore !== undefined) && 
+                  <span className="text-green-600 dark:text-green-400"> (AI-enhanced)</span>
+                }.
+              </span>
             )}
           </AlertDescription>
         </Alert>

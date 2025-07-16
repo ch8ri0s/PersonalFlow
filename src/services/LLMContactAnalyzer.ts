@@ -6,7 +6,7 @@
 import { logger } from '../utils/logger';
 import { BaseService } from './BaseService';
 import PromptManager from './PromptManager';
-import { AIService } from './AIService';
+import AIService from './AIService';
 
 export interface EmailContext {
   subject: string;

@@ -134,7 +134,7 @@ export class GmailService extends BaseService {
       
       // Get AI service for LLM analysis
       const AIServiceModule = await import('./AIService')
-      const aiService = AIServiceModule.AIService ? new AIServiceModule.AIService() : null
+      const aiService = AIServiceModule.default ? new AIServiceModule.default() : null
       
       if (aiService) {
         await aiService.initialize()
@@ -644,7 +644,7 @@ export class GmailService extends BaseService {
             try {
               const interaction = {
                 contact_id: contact.id,
-                interaction_type: message.from === userEmail ? 'email_sent' : 'email_received',
+                interaction_type: (message.from === userEmail ? 'email_sent' : 'email_received') as 'email_sent' | 'email_received',
                 interaction_date: message.date,
                 metadata: {
                   subject: message.subject,
@@ -674,7 +674,7 @@ export class GmailService extends BaseService {
               try {
                 const interaction = {
                   contact_id: contact.id,
-                  interaction_type: 'meeting',
+                  interaction_type: 'meeting' as 'meeting',
                   interaction_date: event.start,
                   metadata: {
                     title: event.summary,

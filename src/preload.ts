@@ -222,6 +222,17 @@ interface ElectronAPI {
   }) => Promise<void>;
   analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
   analyticsFlush: () => Promise<void>;
+
+  // Opik LLM Observability
+  opikGetConfiguration: () => Promise<any>;
+  opikUpdateConfiguration: (config: any) => Promise<void>;
+  opikSetEnabled: (enabled: boolean) => Promise<void>;
+  opikIsEnabled: () => Promise<boolean>;
+  opikCreateTrace: (name: string, input: any, metadata?: any, tags?: string[]) => Promise<any>;
+  opikCompleteTrace: (traceId: string, output: any, metadata?: any, feedbackScores?: any[]) => Promise<any>;
+  opikAddFeedbackScore: (traceId: string, name: string, value: number, reason?: string) => Promise<any>;
+  opikCreateDataset: (name: string, description?: string) => Promise<any>;
+  opikTestConnection: () => Promise<any>;
 }
 
 // Create the exposed API object
@@ -422,6 +433,17 @@ const api: ElectronAPI = {
   }) => ipcRenderer.invoke('analytics:trackError', errorData),
   analyticsGetStatus: () => ipcRenderer.invoke('analytics:getStatus'),
   analyticsFlush: () => ipcRenderer.invoke('analytics:flush'),
+
+  // Opik LLM Observability
+  opikGetConfiguration: () => ipcRenderer.invoke('opik:getConfiguration'),
+  opikUpdateConfiguration: (config: any) => ipcRenderer.invoke('opik:updateConfiguration', config),
+  opikSetEnabled: (enabled: boolean) => ipcRenderer.invoke('opik:setEnabled', enabled),
+  opikIsEnabled: () => ipcRenderer.invoke('opik:isEnabled'),
+  opikCreateTrace: (name: string, input: any, metadata?: any, tags?: string[]) => ipcRenderer.invoke('opik:createTrace', name, input, metadata, tags),
+  opikCompleteTrace: (traceId: string, output: any, metadata?: any, feedbackScores?: any[]) => ipcRenderer.invoke('opik:completeTrace', traceId, output, metadata, feedbackScores),
+  opikAddFeedbackScore: (traceId: string, name: string, value: number, reason?: string) => ipcRenderer.invoke('opik:addFeedbackScore', traceId, name, value, reason),
+  opikCreateDataset: (name: string, description?: string) => ipcRenderer.invoke('opik:createDataset', name, description),
+  opikTestConnection: () => ipcRenderer.invoke('opik:testConnection'),
 };
 
 // Expose the API to the renderer process

@@ -1,11 +1,13 @@
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/database';
 import type { SettingsService } from '../types/services';
+import { ServiceResult } from '../types/services';
 import fs from 'fs';
 import yaml from 'js-yaml';
 import type { ContactEnrichmentConfig, CompanyTrackingConfig } from '../types/yaml-config';
 import { TransformersService } from './TransformersService';
 import { EnhancementResult, Relationship } from '../types/database';
+import { OpikService } from './OpikService';
 
 // Define the response types to avoid any
 interface MistralResponse {
@@ -95,8 +97,9 @@ export default class AIService {
   private companyTrackingConfig: CompanyTrackingConfig | null = null;
   private transformersService: TransformersService | null;
   private initialized = false;
+  private opikService: OpikService | null = null;
 
-  constructor(settingsService: SettingsService, transformersService: TransformersService | null) {
+  constructor(settingsService: SettingsService, transformersService: TransformersService | null, opikService?: OpikService | null) {
     this.settingsService = settingsService;
     this.mistralClient = null;
     this.apiKeys = {
@@ -112,6 +115,7 @@ export default class AIService {
     };
 
     this.transformersService = transformersService || null;
+    this.opikService = opikService || null;
   }
 
   /**
@@ -718,6 +722,153 @@ Please suggest:
   }
 
   /**
+   * Set OpikService for observability
+   */
+  setOpikService(opikService: OpikService | null): void {
+    this.opikService = opikService;
+    logger.info('OpikService set for AI observability', { enabled: !!opikService });
+  }
+
+  /**
+   * Generate response with tracing
+   */
+  async generateResponse(prompt: string, options: any = {}): Promise<ServiceResult<any>> {
+    const startTime = Date.now();
+    let traceId: string | null = null;
+    
+    try {
+      // Create Opik trace if available
+      if (this.opikService?.isEnabled()) {
+        traceId = await this.opikService.createTrace(
+          'ai-generate-response',
+          { prompt, options },
+          {
+            feature: options.feature || 'general',
+            temperature: options.temperature,
+            maxTokens: options.maxTokens,
+            useLocal: options.useLocal
+          },
+          ['ai-service', 'generate-response']
+        );
+      }
+
+      // Get AI model from settings or options
+      const settings = await this.settingsService.getAll();
+      const aiModel = options.useLocal ? 'local' : (settings.aiModel || 'local');
+      const latencyStart = Date.now();
+
+      let response: string;
+      let tokenUsage = { input: 0, output: 0, total: 0 };
+      let cost = 0;
+      let provider = '';
+
+      // Generate based on model
+      switch (aiModel) {
+        case 'mistral':
+          provider = 'mistral';
+          response = await this.generateWithMistral(prompt);
+          break;
+        case 'openai':
+          provider = 'openai';
+          response = await this.generateWithOpenAI(prompt);
+          break;
+        case 'anthropic':
+          provider = 'anthropic';
+          response = await this.generateWithAnthropic(prompt);
+          break;
+        case 'local':
+        default:
+          provider = 'local';
+          if (this.transformersService?.initialized) {
+            response = await this.transformersService.generateText(prompt, options);
+          } else if (this.apiKeys.mistral) {
+            provider = 'mistral';
+            response = await this.generateWithMistral(prompt);
+          } else {
+            response = this.getFallbackResponse(prompt);
+          }
+          break;
+      }
+
+      const latencyMs = Date.now() - latencyStart;
+
+      // Log to Opik if available
+      if (this.opikService?.isEnabled()) {
+        await this.opikService.logLLMCall(
+          aiModel,
+          provider,
+          prompt,
+          response,
+          {
+            temperature: options.temperature,
+            maxTokens: options.maxTokens,
+            inputTokens: tokenUsage.input,
+            outputTokens: tokenUsage.output,
+            totalTokens: tokenUsage.total,
+            cost,
+            latencyMs,
+            feature: options.feature,
+            contactId: options.contactId
+          }
+        );
+
+        // Complete trace
+        if (traceId) {
+          await this.opikService.completeTrace(
+            traceId,
+            { response },
+            {
+              latencyMs,
+              provider,
+              model: aiModel,
+              success: true
+            }
+          );
+        }
+      }
+
+      return {
+        success: true,
+        data: {
+          response,
+          metadata: {
+            model: aiModel,
+            provider,
+            latencyMs,
+            tokenUsage,
+            cost
+          }
+        }
+      };
+    } catch (error) {
+      const latencyMs = Date.now() - startTime;
+      
+      // Log error to Opik if available
+      if (this.opikService?.isEnabled() && traceId) {
+        await this.opikService.completeTrace(
+          traceId,
+          { error: error instanceof Error ? error.message : String(error) },
+          {
+            latencyMs,
+            success: false,
+            error: error instanceof Error ? error.message : String(error)
+          }
+        );
+      }
+
+      logger.error('Error generating AI response:', { error, prompt: prompt.substring(0, 100) });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'AI response generation failed'
+      };
+    }
+  }
+
+  private getFallbackResponse(prompt: string): string {
+    return `I apologize, but I'm unable to process your request at the moment. The AI service is not properly configured. Please check your AI settings and ensure you have valid API keys or local models configured.`;
+  }
+
+  /**
    * Generate text using AI - wrapper for backward compatibility
    */
   async generateText(prompt: string, options: any = {}): Promise<{ text: string }> {
@@ -745,25 +896,6 @@ Please suggest:
     } catch (error) {
       logger.error('Error generating text:', { error });
       throw error;
-    }
-  }
-
-  /**
-   * Generate response using AI - alternative interface for relationship intelligence
-   */
-  async generateResponse(prompt: string, options: any = {}): Promise<{ success: boolean; data?: { response: string }; error?: string }> {
-    try {
-      const result = await this.generateText(prompt, options);
-      return { 
-        success: true, 
-        data: { response: result.text } 
-      };
-    } catch (error) {
-      logger.error('Error generating response:', { error });
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
-      };
     }
   }
 

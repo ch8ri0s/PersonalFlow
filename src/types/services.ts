@@ -458,6 +458,20 @@ export interface BiometricAuthenticationService extends BaseService {
   }>>;
 }
 
+// Add OpikService type definition before Services interface
+export interface OpikService extends BaseService {
+  isEnabled(): boolean;
+  getConfiguration(): any;
+  createTrace(name: string, input: any, metadata?: Record<string, any>, tags?: string[]): Promise<string | null>;
+  completeTrace(traceId: string, output: any, metadata?: Record<string, any>, feedbackScores?: Array<{ name: string; value: number; reason?: string }>): Promise<void>;
+  logLLMCall(model: string, provider: string, prompt: string, response: string, metadata: any): Promise<void>;
+  createDataset(name: string, description?: string): Promise<string | null>;
+  addFeedbackScore(traceId: string, name: string, value: number, reason?: string): Promise<void>;
+  setEnabled(enabled: boolean): Promise<ServiceResult<boolean>>;
+  updateConfiguration(config: any): Promise<ServiceResult<any>>;
+  getTrackingDecorator(): any;
+}
+
 export interface Services {
   db: DatabaseService | null;
   settingsService: SettingsService | null;
@@ -482,6 +496,7 @@ export interface Services {
   companyTrackingService: CompanyTrackingService | null;
   biometricAuthenticationService: BiometricAuthenticationService | null;
   relationshipIntelligenceService: any | null;
+  opikService: OpikService | null;
 }
 
 // Knowledge Graph Service types

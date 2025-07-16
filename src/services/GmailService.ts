@@ -337,7 +337,7 @@ export class GmailService extends BaseService {
     }
   }
 
-  async getContactSuggestions(): Promise<ContactSuggestion[]> {
+  async getContactSuggestions(limit: number = 10, offset: number = 0): Promise<ContactSuggestion[]> {
     try {
       const connectionStatus = await this.getConnectionStatus()
       if (!connectionStatus.connected) {
@@ -358,6 +358,10 @@ export class GmailService extends BaseService {
       const existingContacts = await contactService.getAll()
 
       const existingEmails = new Set(existingContacts.map((c: any) => c.email?.toLowerCase()))
+
+      // Get blacklisted emails to filter out
+      const blacklistedEmails = await this.getBlacklistedEmails()
+      const blacklistedEmailsSet = new Set(blacklistedEmails.map(email => email.toLowerCase()))
 
       // Get recent messages and calendar events
       const [messages, events] = await Promise.all([
@@ -387,6 +391,7 @@ export class GmailService extends BaseService {
           const email = this.extractEmailFromAddress(addr)
           if (!email || email.toLowerCase() === userEmail.toLowerCase()) continue
           if (existingEmails.has(email.toLowerCase())) continue
+          if (blacklistedEmailsSet.has(email.toLowerCase())) continue
           if (this.isAutomatedEmail(email)) continue
 
           const name = this.extractNameFromAddress(addr) || email
@@ -419,6 +424,7 @@ export class GmailService extends BaseService {
         for (const attendeeEmail of event.attendees) {
           if (!attendeeEmail || attendeeEmail.toLowerCase() === userEmail.toLowerCase()) continue
           if (existingEmails.has(attendeeEmail.toLowerCase())) continue
+          if (blacklistedEmailsSet.has(attendeeEmail.toLowerCase())) continue
           if (this.isAutomatedEmail(attendeeEmail)) continue
 
           const name = attendeeEmail.split('@')[0]
@@ -522,7 +528,7 @@ export class GmailService extends BaseService {
         enhancedSuggestions = enhancedSuggestions
           .filter(s => s.suggestedAction !== 'skip')
           .sort((a, b) => (b.relevanceScore || 0) - (a.relevanceScore || 0))
-          .slice(0, 10)
+          .slice(offset, offset + limit)
 
         logger.info('LLM-enhanced contact suggestions generated', {
           totalAnalyzed: candidateContacts.length,
@@ -536,7 +542,7 @@ export class GmailService extends BaseService {
         
         enhancedSuggestions = candidateContacts
           .sort((a, b) => b.frequency - a.frequency)
-          .slice(0, 10)
+          .slice(offset, offset + limit)
           .map(contact => ({
             id: `gmail-suggestion-${Date.now()}-${Math.random()}`,
             name: contact.name,
@@ -567,44 +573,144 @@ export class GmailService extends BaseService {
       throw new Error('Contact ID is required')
     }
 
-    // For demo purposes, return mock detailed data
-    // In real implementation, this would fetch and analyze specific contact interactions
-    const mockDetail: ContactDetail = {
-      id: suggestionId,
-      name: 'John Doe',
-      email: 'john@example.com',
-      frequency: 8,
-      lastContact: new Date('2024-01-01T10:00:00Z'),
-      source: 'gmail',
-      interactions: {
-        emails: [
-          {
-            id: 'email-1',
-            subject: 'Project Update',
-            date: new Date('2024-01-01T10:00:00Z'),
-            direction: 'received',
-            snippet: 'Project is going well'
-          }
-        ],
-        meetings: [
-          {
-            id: 'meeting-1',
-            title: 'Project Meeting',
-            date: new Date('2024-01-01T14:00:00Z'),
-            attendees: ['john@example.com']
-          }
-        ]
-      },
-      suggestedFields: {
-        first_name: 'John',
-        last_name: 'Doe',
-        company: 'Example Corp',
-        job_title: 'Product Manager',
-        notes: 'Frequent collaborator on projects'
+    try {
+      // Parse suggestion ID to extract email (suggestionId format: email-based or contains email)
+      // For backwards compatibility, we'll try to extract email from stored suggestions
+      let targetEmail: string | null = null
+      
+      // If suggestionId is an email address, use it directly
+      if (suggestionId.includes('@')) {
+        targetEmail = suggestionId
+      } else {
+        // Try to find the email from recent suggestions (in-memory cache approach)
+        // This is a limitation of the current random ID approach
+        const suggestions = await this.getContactSuggestions()
+        const matchingSuggestion = suggestions.find(s => s.id === suggestionId)
+        if (matchingSuggestion) {
+          targetEmail = matchingSuggestion.email
+        }
       }
-    }
 
-    return mockDetail
+      if (!targetEmail) {
+        throw new Error(`Cannot find email for suggestion ID: ${suggestionId}`)
+      }
+
+      const userEmail = await this.getUserEmail()
+      if (!userEmail) {
+        throw new Error('User email not available')
+      }
+
+      // Get recent messages and calendar events for detailed analysis
+      const [messages, events] = await Promise.all([
+        this.getRecentMessages(100),
+        this.getRecentCalendarEvents(100)
+      ])
+
+      // Filter messages and events for this specific contact
+      const contactMessages = messages.filter(message => 
+        message.from.toLowerCase().includes(targetEmail.toLowerCase()) ||
+        message.to.toLowerCase().includes(targetEmail.toLowerCase())
+      )
+
+      const contactEvents = events.filter(event =>
+        event.attendees.some(attendee => 
+          attendee.toLowerCase() === targetEmail.toLowerCase()
+        )
+      )
+
+      // Build interaction history
+      const emailInteractions = contactMessages.map(message => ({
+        id: message.id,
+        subject: message.subject,
+        date: message.date,
+        direction: message.from.toLowerCase().includes(targetEmail.toLowerCase()) 
+          ? 'received' as const 
+          : 'sent' as const,
+        snippet: message.snippet
+      }))
+
+      const meetingInteractions = contactEvents.map(event => ({
+        id: event.id,
+        title: event.summary,
+        date: event.start,
+        attendees: event.attendees
+      }))
+
+      // Extract name from messages or use email as fallback
+      const extractedName = this.extractNameFromMessages(contactMessages, targetEmail)
+      const extractedCompany = this.extractCompanyFromEmail(targetEmail)
+
+      // Use LLM for contact enrichment if available
+      let suggestedFields: ContactDetail['suggestedFields'] = {}
+      
+      if (this.llmAnalyzer && contactMessages.length > 0) {
+        try {
+          const emailSignatures = this.extractEmailSignatures(contactMessages)
+          const emailSubjects = contactMessages.map(m => m.subject)
+          
+          const enrichment = await this.llmAnalyzer.enrichContactData(
+            targetEmail,
+            extractedName,
+            emailSignatures,
+            emailSubjects
+          )
+
+          suggestedFields = {
+            first_name: enrichment.full_name ? enrichment.full_name.split(' ')[0] : extractedName.split(' ')[0],
+            last_name: enrichment.full_name ? enrichment.full_name.split(' ').slice(1).join(' ') : extractedName.split(' ').slice(1).join(' '),
+            company: enrichment.company_name || extractedCompany,
+            job_title: enrichment.job_title || undefined,
+            notes: enrichment.relationship_context || `Contact from Gmail with ${emailInteractions.length} email interactions`
+          }
+        } catch (error) {
+          logger.warn('LLM enrichment failed for contact detail', { 
+            email: targetEmail, 
+            error: error instanceof Error ? error.message : String(error)
+          })
+        }
+      }
+
+      // Fallback to basic field extraction
+      if (Object.keys(suggestedFields).length === 0) {
+        const nameParts = extractedName.split(' ')
+        suggestedFields = {
+          first_name: nameParts[0] || '',
+          last_name: nameParts.slice(1).join(' ') || '',
+          company: extractedCompany,
+          notes: `Contact from Gmail with ${emailInteractions.length} email interactions and ${meetingInteractions.length} meetings`
+        }
+      }
+
+      const contactDetail: ContactDetail = {
+        id: suggestionId,
+        name: extractedName,
+        email: targetEmail,
+        frequency: contactMessages.length + contactEvents.length,
+        lastContact: this.getLastContactDate(contactMessages, contactEvents),
+        source: contactMessages.length > contactEvents.length ? 'gmail' : 'calendar',
+        interactions: {
+          emails: emailInteractions,
+          meetings: meetingInteractions
+        },
+        suggestedFields
+      }
+
+      logger.info('Retrieved real contact detail', {
+        email: targetEmail,
+        emailCount: emailInteractions.length,
+        meetingCount: meetingInteractions.length,
+        hasEnrichment: Object.keys(suggestedFields).length > 2
+      })
+
+      return contactDetail
+
+    } catch (error) {
+      logger.error('Failed to get contact detail', { 
+        suggestionId, 
+        error: error instanceof Error ? error.message : String(error)
+      })
+      throw error
+    }
   }
 
   async syncContactInteractions(): Promise<SyncResult> {
@@ -1001,5 +1107,369 @@ export class GmailService extends BaseService {
   private extractDomainFromEmail(email: string): string {
     const match = email.match(/@([^>]+)/)
     return match ? match[1] : ''
+  }
+
+  /**
+   * Extract name from email messages for a specific contact
+   */
+  private extractNameFromMessages(messages: GmailMessage[], targetEmail: string): string {
+    // Try to find the name from the From header when the email matches
+    for (const message of messages) {
+      if (message.from.toLowerCase().includes(targetEmail.toLowerCase())) {
+        const extractedName = this.extractNameFromAddress(message.from)
+        if (extractedName && extractedName !== targetEmail) {
+          return extractedName
+        }
+      }
+    }
+    
+    // Fallback: use part before @ symbol
+    return targetEmail.split('@')[0].replace(/[._-]/g, ' ')
+  }
+
+  /**
+   * Extract email signatures from messages
+   */
+  private extractEmailSignatures(messages: GmailMessage[]): string[] {
+    const signatures: string[] = []
+    
+    for (const message of messages.slice(0, 10)) { // Limit to recent messages
+      const snippet = message.snippet
+      
+      // Simple signature detection - look for patterns that might be signatures
+      const signaturePatterns = [
+        /Best regards,[\s\S]*$/i,
+        /Sincerely,[\s\S]*$/i,
+        /Thanks,[\s\S]*$/i,
+        /--[\s\S]*$/,
+        /\n\n[A-Z][^.!?]*\n[A-Z][^.!?]*\n/,
+      ]
+      
+      for (const pattern of signaturePatterns) {
+        const match = snippet.match(pattern)
+        if (match && match[0].length > 10 && match[0].length < 500) {
+          signatures.push(match[0].trim())
+          break // Only take one signature per message
+        }
+      }
+    }
+    
+    return signatures
+  }
+
+  /**
+   * Get the most recent contact date from messages and events
+   */
+  private getLastContactDate(messages: GmailMessage[], events: CalendarEvent[]): Date {
+    let lastDate = new Date(0) // Epoch start
+    
+    for (const message of messages) {
+      if (message.date > lastDate) {
+        lastDate = message.date
+      }
+    }
+    
+    for (const event of events) {
+      if (event.start > lastDate) {
+        lastDate = event.start
+      }
+    }
+    
+    return lastDate
+  }
+
+  /**
+   * Get all blacklisted email addresses
+   */
+  private async getBlacklistedEmails(): Promise<string[]> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      const stmt = db.prepare(`
+        SELECT DISTINCT email 
+        FROM gmail_rejected_suggestions 
+        WHERE (can_undo = 0 OR undo_expires_at < datetime('now'))
+      `)
+      
+      const results = stmt.all() as Array<{ email: string }>
+      return results.map(row => row.email)
+    } catch (error) {
+      logger.error('Failed to get blacklisted emails', { error })
+      return []
+    }
+  }
+
+  /**
+   * Add email to blacklist (reject suggestion)
+   */
+  async rejectSuggestion(suggestionId: string, email: string, reason?: string): Promise<void> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      const { v4: uuidv4 } = await import('uuid')
+      
+      // Calculate undo expiration (5 seconds from now)
+      const undoExpiresAt = new Date(Date.now() + 5000).toISOString()
+      
+      const stmt = db.prepare(`
+        INSERT OR REPLACE INTO gmail_rejected_suggestions 
+        (id, suggestion_id, email, rejection_reason, rejected_at, can_undo, undo_expires_at, created_at)
+        VALUES (?, ?, ?, ?, datetime('now'), 1, ?, datetime('now'))
+      `)
+      
+      stmt.run(uuidv4(), suggestionId, email, reason || null, undoExpiresAt)
+      
+      logger.info('Email added to blacklist', { email, suggestionId, canUndo: true })
+    } catch (error) {
+      logger.error('Failed to reject suggestion', { suggestionId, email, error })
+      throw error
+    }
+  }
+
+  /**
+   * Undo rejection (remove from blacklist if within undo window)
+   */
+  async undoRejection(suggestionId: string): Promise<boolean> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      const stmt = db.prepare(`
+        DELETE FROM gmail_rejected_suggestions 
+        WHERE suggestion_id = ? 
+        AND can_undo = 1 
+        AND undo_expires_at > datetime('now')
+      `)
+      
+      const result = stmt.run(suggestionId)
+      const undoSuccessful = result.changes > 0
+      
+      if (undoSuccessful) {
+        logger.info('Successfully undid rejection', { suggestionId })
+      } else {
+        logger.warn('Undo failed - rejection not found or expired', { suggestionId })
+      }
+      
+      return undoSuccessful
+    } catch (error) {
+      logger.error('Failed to undo rejection', { suggestionId, error })
+      return false
+    }
+  }
+
+  /**
+   * Clear all blacklisted emails (reset blacklist)
+   */
+  async resetBlacklist(): Promise<void> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      const stmt = db.prepare('DELETE FROM gmail_rejected_suggestions')
+      const result = stmt.run()
+      
+      logger.info('Gmail blacklist reset', { deletedCount: result.changes })
+    } catch (error) {
+      logger.error('Failed to reset blacklist', { error })
+      throw error
+    }
+  }
+
+  /**
+   * Get pending undo operations (for UI display)
+   */
+  async getPendingUndos(): Promise<Array<{ suggestionId: string; email: string; expiresAt: Date }>> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      const stmt = db.prepare(`
+        SELECT suggestion_id, email, undo_expires_at
+        FROM gmail_rejected_suggestions 
+        WHERE can_undo = 1 AND undo_expires_at > datetime('now')
+        ORDER BY undo_expires_at ASC
+      `)
+      
+      const results = stmt.all() as Array<{ 
+        suggestion_id: string; 
+        email: string; 
+        undo_expires_at: string 
+      }>
+      
+      return results.map(row => ({
+        suggestionId: row.suggestion_id,
+        email: row.email,
+        expiresAt: new Date(row.undo_expires_at)
+      }))
+    } catch (error) {
+      logger.error('Failed to get pending undos', { error })
+      return []
+    }
+  }
+
+  /**
+   * Clean up expired undo entries
+   */
+  async cleanupExpiredUndos(): Promise<void> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      // Mark expired undos as permanent
+      const updateStmt = db.prepare(`
+        UPDATE gmail_rejected_suggestions 
+        SET can_undo = 0, undo_expires_at = NULL
+        WHERE can_undo = 1 AND undo_expires_at <= datetime('now')
+      `)
+      
+      const result = updateStmt.run()
+      
+      if (result.changes > 0) {
+        logger.info('Cleaned up expired undo entries', { count: result.changes })
+      }
+    } catch (error) {
+      logger.error('Failed to cleanup expired undos', { error })
+    }
+  }
+
+  /**
+   * Submit user feedback for a suggestion
+   */
+  async submitFeedback(
+    suggestionId: string, 
+    email: string, 
+    feedbackType: 'thumbs_up' | 'thumbs_down' | 'helpful' | 'not_helpful',
+    context: string,
+    additionalNotes?: string,
+    relevanceScore?: number,
+    contactAdded?: boolean
+  ): Promise<void> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      const { v4: uuidv4 } = await import('uuid')
+      
+      const stmt = db.prepare(`
+        INSERT INTO gmail_user_feedback 
+        (id, suggestion_id, email, feedback_type, feedback_context, additional_notes, 
+         created_at, suggestion_relevance_score, actual_contact_added)
+        VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?, ?)
+      `)
+      
+      stmt.run(
+        uuidv4(), 
+        suggestionId, 
+        email, 
+        feedbackType, 
+        context, 
+        additionalNotes || null,
+        relevanceScore || null,
+        contactAdded ? 1 : 0
+      )
+      
+      logger.info('User feedback submitted', { 
+        suggestionId, 
+        email, 
+        feedbackType, 
+        context,
+        contactAdded 
+      })
+    } catch (error) {
+      logger.error('Failed to submit feedback', { 
+        suggestionId, 
+        email, 
+        feedbackType, 
+        error 
+      })
+      throw error
+    }
+  }
+
+  /**
+   * Get feedback analytics for improving suggestions
+   */
+  async getFeedbackAnalytics(): Promise<{
+    totalFeedback: number;
+    positivePercentage: number;
+    contactAddedPercentage: number;
+    averageRelevanceScore: number;
+    feedbackByType: Record<string, number>;
+  }> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      // Get total feedback count
+      const totalStmt = db.prepare('SELECT COUNT(*) as count FROM gmail_user_feedback')
+      const totalResult = totalStmt.get() as { count: number }
+      const totalFeedback = totalResult.count
+      
+      if (totalFeedback === 0) {
+        return {
+          totalFeedback: 0,
+          positivePercentage: 0,
+          contactAddedPercentage: 0,
+          averageRelevanceScore: 0,
+          feedbackByType: {}
+        }
+      }
+      
+      // Get positive feedback percentage
+      const positiveStmt = db.prepare(`
+        SELECT COUNT(*) as count 
+        FROM gmail_user_feedback 
+        WHERE feedback_type IN ('thumbs_up', 'helpful')
+      `)
+      const positiveResult = positiveStmt.get() as { count: number }
+      const positivePercentage = (positiveResult.count / totalFeedback) * 100
+      
+      // Get contact added percentage
+      const contactAddedStmt = db.prepare(`
+        SELECT COUNT(*) as count 
+        FROM gmail_user_feedback 
+        WHERE actual_contact_added = 1
+      `)
+      const contactAddedResult = contactAddedStmt.get() as { count: number }
+      const contactAddedPercentage = (contactAddedResult.count / totalFeedback) * 100
+      
+      // Get average relevance score
+      const avgScoreStmt = db.prepare(`
+        SELECT AVG(suggestion_relevance_score) as avg_score 
+        FROM gmail_user_feedback 
+        WHERE suggestion_relevance_score IS NOT NULL
+      `)
+      const avgScoreResult = avgScoreStmt.get() as { avg_score: number | null }
+      const averageRelevanceScore = avgScoreResult.avg_score || 0
+      
+      // Get feedback by type
+      const typeStmt = db.prepare(`
+        SELECT feedback_type, COUNT(*) as count 
+        FROM gmail_user_feedback 
+        GROUP BY feedback_type
+      `)
+      const typeResults = typeStmt.all() as Array<{ feedback_type: string; count: number }>
+      const feedbackByType: Record<string, number> = {}
+      typeResults.forEach(row => {
+        feedbackByType[row.feedback_type] = row.count
+      })
+      
+      return {
+        totalFeedback,
+        positivePercentage: Math.round(positivePercentage * 100) / 100,
+        contactAddedPercentage: Math.round(contactAddedPercentage * 100) / 100,
+        averageRelevanceScore: Math.round(averageRelevanceScore * 100) / 100,
+        feedbackByType
+      }
+    } catch (error) {
+      logger.error('Failed to get feedback analytics', { error })
+      return {
+        totalFeedback: 0,
+        positivePercentage: 0,
+        contactAddedPercentage: 0,
+        averageRelevanceScore: 0,
+        feedbackByType: {}
+      }
+    }
   }
 }

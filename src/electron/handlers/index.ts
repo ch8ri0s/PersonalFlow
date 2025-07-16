@@ -12,6 +12,7 @@ export { registerContactEnhancementHandlers } from './contactEnhancementHandlers
 export { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 export { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 export { registerEnrichmentHandlers } from './enrichmentHandlers';
+export { registerOpikHandlers } from './opikHandlers';
 
 /**
  * Register all IPC handlers using the new dynamic registry
@@ -85,12 +86,19 @@ export function registerHandlersSync(ipcMain: IpcMain, services: Services): stri
     const { registerOrganizationHandlers } = require('./organizationHandlers');
     const { registerAIHandlers } = require('./aiHandlers');
     const { registerContactEnhancementHandlers } = require('./contactEnhancementHandlers');
+    const { registerOpikHandlers } = require('./opikHandlers');
     
     registeredEvents.push(...registerSystemHandlers(ipcMain, services));
     registeredEvents.push(...registerContactHandlers(ipcMain, services));
     registeredEvents.push(...registerOrganizationHandlers(ipcMain, services));
     registeredEvents.push(...registerAIHandlers(ipcMain, services));
     registeredEvents.push(...registerContactEnhancementHandlers(ipcMain, services));
+    
+    // Register Opik handlers if available
+    if (services.opikService) {
+      registerOpikHandlers();
+      registeredEvents.push('opik:getConfiguration', 'opik:updateConfiguration', 'opik:setEnabled', 'opik:isEnabled', 'opik:createTrace', 'opik:completeTrace', 'opik:addFeedbackScore', 'opik:createDataset', 'opik:testConnection');
+    }
     
     // Optional handlers
     if (services.linkedInScraperService) {

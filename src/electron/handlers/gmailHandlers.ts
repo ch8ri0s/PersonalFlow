@@ -157,13 +157,13 @@ export function registerGmailHandlers(
   }, { context: 'Gmail Handler', operation: 'Get Gmail Sync Data' }));
   registeredEvents.push('gmail:getSyncData');
 
-  // Get contact suggestions from Gmail interactions
-  ipcMain.handle('gmail:getContactSuggestions', withErrorHandling(async (_event) => {
+  // Get contact suggestions from Gmail interactions (with pagination)
+  ipcMain.handle('gmail:getContactSuggestions', withErrorHandling(async (_event, limit = 10, offset = 0) => {
     return await withServiceCall(
       'GmailService',
       gmailService,
       async () => {
-        const suggestions = await gmailService.getContactSuggestions();
+        const suggestions = await gmailService.getContactSuggestions(limit, offset);
         return createSuccessResult(suggestions || []);
       },
       { operation: 'get contact suggestions' }
@@ -190,34 +190,132 @@ export function registerGmailHandlers(
   registeredEvents.push('gmail:getContactDetail');
 
   // Reject contact suggestion
-  ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string) => {
-    if (!suggestionId) {
-      return createErrorResult('Suggestion ID is required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
+  ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string, email: string, reason?: string) => {
+    if (!suggestionId || !email) {
+      return createErrorResult('Suggestion ID and email are required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
     }
 
     return await withServiceCall(
       'GmailService',
       gmailService,
       async () => {
-        // Log the rejection for tracking purposes
-        logger.info('Gmail contact suggestion rejected', {
-          suggestionId,
-          timestamp: new Date().toISOString(),
-          context: 'Gmail Handler'
-        });
-        
-        // In a full implementation, you might want to:
-        // 1. Store rejected suggestions in a database table
-        // 2. Track rejection patterns for ML improvement
-        // 3. Add them to an exclusion list
-        
-        // For now, just acknowledge the rejection
+        await gmailService.rejectSuggestion(suggestionId, email, reason);
         return createSuccessResult({ rejected: true }, 'Contact suggestion rejected successfully');
       },
       { operation: 'reject contact suggestion' }
     );
   }, { context: 'Gmail Handler', operation: 'Reject Contact Suggestion' }));
   registeredEvents.push('gmail:rejectSuggestion');
+
+  // Undo rejection
+  ipcMain.handle('gmail:undoRejection', withErrorHandling(async (_event, suggestionId: string) => {
+    if (!suggestionId) {
+      return createErrorResult('Suggestion ID is required', IpcErrorCode.VALIDATION_ERROR, 'Undo Rejection');
+    }
+
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const undoSuccessful = await gmailService.undoRejection(suggestionId);
+        return createSuccessResult({ undoSuccessful }, undoSuccessful ? 'Rejection undone successfully' : 'Undo failed or expired');
+      },
+      { operation: 'undo rejection' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Undo Rejection' }));
+  registeredEvents.push('gmail:undoRejection');
+
+  // Reset blacklist
+  ipcMain.handle('gmail:resetBlacklist', withErrorHandling(async (_event) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        await gmailService.resetBlacklist();
+        return createSuccessResult(undefined, 'Gmail blacklist reset successfully');
+      },
+      { operation: 'reset blacklist' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Reset Blacklist' }));
+  registeredEvents.push('gmail:resetBlacklist');
+
+  // Get pending undos
+  ipcMain.handle('gmail:getPendingUndos', withErrorHandling(async (_event) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const pendingUndos = await gmailService.getPendingUndos();
+        return createSuccessResult(pendingUndos);
+      },
+      { operation: 'get pending undos' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Get Pending Undos' }));
+  registeredEvents.push('gmail:getPendingUndos');
+
+  // Submit feedback
+  ipcMain.handle('gmail:submitFeedback', withErrorHandling(async (_event, feedbackData: {
+    suggestionId: string;
+    email: string;
+    feedbackType: 'thumbs_up' | 'thumbs_down' | 'helpful' | 'not_helpful';
+    context: string;
+    additionalNotes?: string;
+    relevanceScore?: number;
+    contactAdded?: boolean;
+  }) => {
+    const { suggestionId, email, feedbackType, context, additionalNotes, relevanceScore, contactAdded } = feedbackData;
+    
+    if (!suggestionId || !email || !feedbackType || !context) {
+      return createErrorResult('Missing required feedback data', IpcErrorCode.VALIDATION_ERROR, 'Submit Feedback');
+    }
+
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        await gmailService.submitFeedback(
+          suggestionId, 
+          email, 
+          feedbackType, 
+          context, 
+          additionalNotes, 
+          relevanceScore, 
+          contactAdded
+        );
+        return createSuccessResult(undefined, 'Feedback submitted successfully');
+      },
+      { operation: 'submit feedback' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Submit Feedback' }));
+  registeredEvents.push('gmail:submitFeedback');
+
+  // Get feedback analytics
+  ipcMain.handle('gmail:getFeedbackAnalytics', withErrorHandling(async (_event) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const analytics = await gmailService.getFeedbackAnalytics();
+        return createSuccessResult(analytics);
+      },
+      { operation: 'get feedback analytics' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Get Feedback Analytics' }));
+  registeredEvents.push('gmail:getFeedbackAnalytics');
+
+  // Cleanup expired undos (utility function)
+  ipcMain.handle('gmail:cleanupExpiredUndos', withErrorHandling(async (_event) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        await gmailService.cleanupExpiredUndos();
+        return createSuccessResult(undefined, 'Expired undos cleaned up successfully');
+      },
+      { operation: 'cleanup expired undos' }
+    );
+  }, { context: 'Gmail Handler', operation: 'Cleanup Expired Undos' }));
+  registeredEvents.push('gmail:cleanupExpiredUndos');
 
   logger.info('Gmail IPC handlers registered successfully', {
     registeredCount: registeredEvents.length,

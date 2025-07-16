@@ -6,6 +6,7 @@ import {
   SyncService,
   UserService,
   OrganizationService,
+  OpikService,
 } from './services';
 
 /**
@@ -28,11 +29,14 @@ export interface Services {
   transformersService: any | null;
   agentManager: any | null;
   contactEnhancementService: any | null;
+  contactIntelligenceService: any | null;
+  knowledgeGraphService: any | null;
+  analyticsService: any | null;
+  gmailService: any | null;
   companyTrackingService: any | null;
-  gmailService: any | null; // Added Gmail service
-  knowledgeGraphService: any | null; // Added Knowledge Graph service
-  analyticsService: any | null; // Added Analytics service
-  contactIntelligenceService: any | null; // Added Contact Intelligence service
+  biometricAuthenticationService: any | null;
+  relationshipIntelligenceService: any | null;
+  opikService: OpikService | null;
 }
 
 /**

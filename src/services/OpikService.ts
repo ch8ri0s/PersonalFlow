@@ -96,8 +96,18 @@ export class OpikService extends BaseService {
 
   private async initializeOpikClient(): Promise<void> {
     try {
-      // Dynamic import to handle when opik package is not installed
-      const { Opik } = await import('opik');
+      // Dynamic require to handle when opik package is not installed
+      let opikModule: any;
+      try {
+        opikModule = eval('require')('opik');
+      } catch (importError) {
+        logger.info('Opik package not installed, skipping client initialization');
+        this.client = null;
+        this.config.enabled = false;
+        return;
+      }
+
+      const { Opik } = opikModule;
       
       const opikConfig: OpikConfig = {
         apiKey: this.config.apiKey!,
@@ -383,8 +393,9 @@ export class OpikService extends BaseService {
 
     // Return the track decorator when available
     try {
-      const { track } = require('opik');
-      return track;
+      // Dynamic require to handle missing package
+      const opikModule = eval('require')('opik');
+      return opikModule.track;
     } catch (error) {
       logger.warn('Opik track decorator not available', { error });
       return (target: any, propertyKey: string, descriptor: PropertyDescriptor) => {

@@ -51,7 +51,7 @@ import { LinkedInCredentialsService } from '../services/LinkedInCredentialsServi
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
-// import { OpikService } from '../services/OpikService';
+import { OpikService } from '../services/OpikService';
 
 // Global references to service instances
 const services: Services = {
@@ -307,13 +307,13 @@ export async function initializeServices(): Promise<boolean> {
               await services.biometricAuthenticationService.initialize();
           }
       }},
-      // { name: 'Opik Service', percent: 95, init: async () => {
-      //     if (services.settingsService) {
-      //         services.opikService = new OpikService(services.settingsService);
-      //         await services.opikService.initialize();
-      //         logger.info('Opik service initialized successfully');
-      //     }
-      // }},
+      { name: 'Opik Service', percent: 95, init: async () => {
+          if (services.settingsService) {
+              services.opikService = new OpikService(services.settingsService);
+              await services.opikService.initialize();
+              logger.info('Opik service initialized successfully');
+          }
+      }},
     ];
 
     // Run all optional service initializers

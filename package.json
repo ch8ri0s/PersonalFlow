@@ -20,14 +20,15 @@
     "run-electron": "electron dist-electron/main/index.js",
     "postinstall": "node scripts/rebuild-native.cjs electron",
     "generate-csp-hashes": "node scripts/generate-csp-hashes.cjs",
-    "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder",
-    "build:signed": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --publish=never",
+    "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --config electron-builder.config.js",
+    "build:dev": "cross-env NODE_ENV=development node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && cross-env NODE_ENV=development electron-builder --config electron-builder.config.js",
+    "build:signed": "cross-env NODE_ENV=production node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --config electron-builder.config.js --publish=never",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
-    "build:publish": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --publish=always",
-    "build:draft": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --publish=draft",
-    "build:mac": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --mac",
-    "build:win": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --win",
+    "build:publish": "cross-env NODE_ENV=production node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --config electron-builder.config.js --publish=always",
+    "build:draft": "cross-env NODE_ENV=production node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --config electron-builder.config.js --publish=draft",
+    "build:mac": "cross-env NODE_ENV=production node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --config electron-builder.config.js --mac",
+    "build:win": "cross-env NODE_ENV=production node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --config electron-builder.config.js --win",
     "copy-native-deps": "node scripts/copy-native-deps.cjs",
     "typecheck:main": "tsc --project tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --project tsconfig.renderer.json --noEmit",
@@ -222,77 +223,5 @@
   },
   "overrides": {
     "node-fetch": "3.3.2"
-  },
-  "build": {
-    "appId": "com.personalflow.crm",
-    "productName": "PersonalFlow CRM",
-    "publish": {
-      "provider": "github",
-      "owner": "ch8ri0s",
-      "repo": "PersonalFlow"
-    },
-    "mac": {
-      "category": "public.app-category.productivity",
-      "target": [
-        "dmg",
-        "zip"
-      ],
-      "identity": null,
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false,
-      "notarize": false,
-      "asarUnpack": [
-        "**/*.node",
-        "**/node_modules/onnxruntime-node/**/*",
-        "**/node_modules/@xenova/transformers/**/*",
-        "**/database/migrations/**/*"
-      ],
-      "signIgnore": [
-        "node_modules/better-sqlite3/build/Release/better_sqlite3.node",
-        "node_modules/onnxruntime-node/*",
-        "node_modules/*.node"
-      ],
-      "extendInfo": {
-        "LSMinimumSystemVersion": "10.15.0",
-        "NSCameraUsageDescription": "This app does not use the camera.",
-        "NSMicrophoneUsageDescription": "This app does not use the microphone.",
-        "NSLocationUsageDescription": "This app does not use location services."
-      },
-      "extraFiles": [
-        {
-          "from": "node_modules/better-sqlite3/build/Release",
-          "to": "Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release",
-          "filter": [
-            "*.node"
-          ]
-        }
-      ]
-    },
-    "win": {
-      "target": "nsis",
-      "asarUnpack": [
-        "**/*.node",
-        "**/node_modules/onnxruntime-node/**/*",
-        "**/node_modules/@xenova/transformers/**/*"
-      ]
-    },
-    "files": [
-      "dist-electron/main/**/*",
-      "dist-electron/preload/**/*",
-      "dist/**/*",
-      "node_modules/**/*",
-      "src/database/migrations/**/*",
-      "package.json"
-    ],
-    "directories": {
-      "buildResources": "assets",
-      "output": "release/${version}"
-    },
-    "asarUnpack": [
-      "**/*.node",
-      "**/node_modules/onnxruntime-node/**/*",
-      "**/node_modules/@xenova/transformers/**/*",
-      "**/database/migrations/**/*"
-    ]
   }
 }

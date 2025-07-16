@@ -51,6 +51,7 @@ import { LinkedInCredentialsService } from '../services/LinkedInCredentialsServi
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
+import { OpikService } from '../services/OpikService';
 
 // Global references to service instances
 const services: Services = {
@@ -75,7 +76,8 @@ const services: Services = {
   companyTrackingService: null,
   gmailService: null,
   analyticsService: null,
-  biometricAuthenticationService: null
+  biometricAuthenticationService: null,
+  opikService: null
 };
 
 // Initialization state management
@@ -304,6 +306,13 @@ export async function initializeServices(): Promise<boolean> {
               await services.biometricAuthenticationService.initialize();
           }
       }},
+      { name: 'Opik Service', percent: 95, init: async () => {
+          if (services.settingsService) {
+              services.opikService = new OpikService(services.settingsService);
+              await services.opikService.initialize();
+              logger.info('Opik service initialized successfully');
+          }
+      }},
     ];
 
     // Run all optional service initializers
@@ -369,7 +378,7 @@ export async function shutdownServices(): Promise<boolean> {
     'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
     'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
-    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService'
+    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService'
   ];
   
   let allShutdown = true;

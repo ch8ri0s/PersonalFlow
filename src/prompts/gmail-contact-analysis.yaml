@@ -55,6 +55,11 @@ prompts:
       - Quick response times and initiated conversations show engagement
       - Personal topics mixed with business indicate closer relationships
       - One-sided communication or automated emails reduce relevance
+      
+      IMPORTANT: Always assign "skip" as suggested_action and very low scores (< 0.2) for:
+      - Email addresses starting with: newsletter@, noreply@, no-reply@, do-not-reply@, support@, info@, notifications@, alerts@
+      - Automated or system-generated emails with no personal engagement
+      - Marketing, promotional, or mass-distribution emails
 
       Output ONLY valid JSON without any additional text:
       {
@@ -79,6 +84,9 @@ prompts:
       Snippet: "{{snippet}}"
       From: {{fromDomain}}
       Has Attachments: {{hasAttachments}}
+
+      IMPORTANT: If the email is from newsletter@, noreply@, no-reply@, do-not-reply@, or similar automated addresses,
+      classify it as "automated" regardless of content.
 
       Classify into one of these categories:
       - "business_meeting": Meeting requests, scheduling, calendar invites
@@ -184,6 +192,22 @@ settings:
     cache_analysis_duration_hours: 12
     max_emails_per_contact: 20
     max_calendar_events_per_contact: 10
+
+  # Email filtering patterns
+  automated_email_patterns:
+    - "noreply@"
+    - "no-reply@" 
+    - "donotreply@"
+    - "do-not-reply@"
+    - "newsletter@"
+    - "support@"
+    - "admin@"
+    - "system@"
+    - "notifications@"
+    - "alerts@"
+    - "info@"
+    - "mailer@"
+    - "bounce@"
 
 # User customization options (for future advanced features)
 customization:

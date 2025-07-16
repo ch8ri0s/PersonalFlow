@@ -509,14 +509,32 @@ export class LLMContactAnalyzer extends BaseService {
     // Simple rule-based classification
     const lowerSubject = subject.toLowerCase();
     const lowerSnippet = snippet.toLowerCase();
+    const lowerFromDomain = fromDomain.toLowerCase();
+
+    // Check for automated email patterns first
+    const automatedPatterns = [
+      'noreply@', 'no-reply@', 'donotreply@', 'do-not-reply@', 'newsletter@',
+      'support@', 'admin@', 'system@', 'notifications@', 'alerts@', 'info@',
+      'mailer@', 'bounce@'
+    ];
+    
+    if (automatedPatterns.some(pattern => lowerFromDomain.includes(pattern))) {
+      return {
+        email_type: 'automated',
+        urgency_level: 'low',
+        sentiment_tone: 'neutral',
+        requires_response: false,
+        confidence: 0.9 // High confidence for automated patterns
+      };
+    }
 
     let email_type = 'business_casual';
     if (lowerSubject.includes('meeting') || lowerSubject.includes('calendar')) {
       email_type = 'business_meeting';
     } else if (lowerSubject.includes('project') || lowerSubject.includes('task')) {
       email_type = 'business_project';
-    } else if (fromDomain.includes('noreply') || fromDomain.includes('no-reply')) {
-      email_type = 'automated';
+    } else if (lowerSubject.includes('newsletter') || lowerSubject.includes('unsubscribe')) {
+      email_type = 'marketing';
     }
 
     let urgency_level = 'medium';

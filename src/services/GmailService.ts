@@ -833,11 +833,16 @@ export class GmailService extends BaseService {
       /^noreply/i,
       /^no-reply/i,
       /^donotreply/i,
+      /^do-not-reply/i,
+      /^newsletter/i,
       /^support@/i,
       /^admin@/i,
       /^system@/i,
       /^notifications@/i,
-      /^alerts@/i
+      /^alerts@/i,
+      /^info@/i,
+      /^mailer@/i,
+      /^bounce@/i
     ]
     
     return automatedPatterns.some(pattern => pattern.test(email))
@@ -958,6 +963,11 @@ export class GmailService extends BaseService {
     const lowerSubject = subject.toLowerCase()
     const lowerSnippet = snippet.toLowerCase()
 
+    // Check for automated/marketing content patterns
+    if (lowerSubject.includes('newsletter') || lowerSubject.includes('unsubscribe') || 
+        lowerSubject.includes('promotion') || lowerSubject.includes('offer')) {
+      return 'marketing'
+    }
     if (lowerSubject.includes('meeting') || lowerSubject.includes('calendar') || lowerSubject.includes('invite')) {
       return 'business_meeting'
     }

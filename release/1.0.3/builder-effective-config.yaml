@@ -1,0 +1,45 @@
+directories:
+  output: release/${version}
+  buildResources: assets
+appId: com.personalflow.crm
+productName: PersonalFlow CRM
+publish:
+  provider: github
+  owner: ch8ri0s
+  repo: PersonalFlow
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+    - zip
+  identity: Developer ID Application
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: assets/entitlements.plist
+  entitlementsInherit: assets/entitlements.plist
+  notarize:
+    teamId: 5LM9F6XHL6
+  asarUnpack:
+    - '**/*.node'
+    - '**/node_modules/onnxruntime-node/**/*'
+    - '**/node_modules/@xenova/transformers/**/*'
+  signIgnore:
+    - node_modules/better-sqlite3/build/Release/better_sqlite3.node
+win:
+  target: nsis
+  asarUnpack:
+    - '**/*.node'
+    - '**/node_modules/onnxruntime-node/**/*'
+    - '**/node_modules/@xenova/transformers/**/*'
+files:
+  - filter:
+      - dist-electron/main/**/*
+      - dist-electron/preload/**/*
+      - dist/**/*
+      - node_modules/**/*
+      - package.json
+asarUnpack:
+  - '**/*.node'
+  - '**/node_modules/onnxruntime-node/**/*'
+  - '**/node_modules/@xenova/transformers/**/*'
+electronVersion: 27.3.11

@@ -1,0 +1,11 @@
+# Ignore artifacts:
+node_modules
+dist
+dist-electron
+dist-electron-dev
+out
+coverage
+public
+release
+*.log
+.DS_Store

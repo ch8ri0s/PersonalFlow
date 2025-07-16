@@ -1,0 +1,169 @@
+/* 
+ * Final Attio-specific tweaks for the Contact Enhancement sidebar
+ */
+
+/* Ensure the container has the right properties */
+.enhancement-sidebar-container {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Adjust the enhancement sidebar dimensions */
+.attio-theme {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif !important;
+  -webkit-font-smoothing: antialiased !important;
+  letter-spacing: -0.01em !important;
+}
+
+/* Center text in tabs */
+.attio-theme .enhancement-sidebar__tab {
+  text-align: center !important;
+  justify-content: center !important;
+  padding: 16px 4px !important; /* Reduce horizontal padding to prevent overflow */
+  white-space: nowrap !important; /* Keep text on one line */
+}
+
+/* Tab active indicator */
+.attio-theme .enhancement-sidebar__tab.active::after {
+  height: 2px !important;
+  background-color: #3b82f6 !important;
+}
+
+/* Center title in header */
+.attio-theme .enhancement-sidebar__header {
+  justify-content: center !important; /* Center the title */
+  position: relative !important; /* For absolute positioning of close button */
+}
+
+.attio-theme .enhancement-sidebar__title {
+  text-align: center !important;
+  width: 100% !important; /* Take full width for centering */
+}
+
+/* Position close button absolute to avoid affecting centering */
+.attio-theme .enhancement-sidebar__close {
+  position: absolute !important;
+  right: 16px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  opacity: 0.7 !important;
+  transition: opacity 0.2s !important;
+}
+
+.attio-theme .enhancement-sidebar__close:hover {
+  opacity: 1 !important;
+}
+
+/* No suggestions message */
+.attio-theme .no-suggestions-text {
+  color: rgba(255, 255, 255, 0.6) !important;
+  font-size: 15px !important;
+  line-height: 1.5 !important;
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: 100% !important;
+  text-align: center !important;
+}
+
+/* Attio-like button style */
+.attio-btn-primary, 
+.attio-btn-secondary {
+  font-weight: 600 !important;
+  height: 40px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important; /* Center text in buttons */
+  text-align: center !important;
+  white-space: nowrap !important; /* Keep text on one line */
+  overflow: hidden !important; /* Hide overflow text */
+  text-overflow: ellipsis !important; /* Show ellipsis if text overflows */
+}
+
+/* Center action buttons content and add proper padding */
+.attio-actions {
+  padding: 16px 24px !important;
+  height: 72px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  justify-content: center !important;
+  gap: 16px !important;
+}
+
+/* Allow action buttons to grow to fill space but maintain equal width */
+.attio-actions button {
+  flex: 1 !important;
+  min-width: 0 !important; /* Allow buttons to shrink if needed */
+  max-width: 200px !important; /* Prevent buttons from getting too wide */
+}
+
+/* Force the correct dark color scheme */
+.attio-theme[data-theme="dark"],
+.attio-theme[data-theme="dark"] * {
+  --background: #1a1e2a !important;
+  --foreground: #ffffff !important;
+  --border: rgba(255, 255, 255, 0.1) !important;
+  --muted: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* Fix badge radius and position */
+.attio-theme .badge {
+  border-radius: 12px !important;
+  padding: 2px 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative !important;
+  top: -1px !important; /* Slight adjustment to align with text */
+}
+
+/* Ensure proper font size */
+.attio-theme {
+  font-size: 14px !important;
+}
+
+/* Fix tab content spacing */
+.attio-theme .enhancement-sidebar__tab-content {
+  padding: 24px !important;
+}
+
+/* Attio-style component spacing */
+.attio-suggested-changes, 
+.attio-relationships {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+
+/* Make sure header has the right height */
+.attio-theme .enhancement-sidebar__header {
+  height: 64px !important;
+  box-sizing: border-box !important;
+}
+
+/* Additional fix for layout */
+.attio-theme .enhancement-sidebar__content {
+  position: absolute !important;
+  top: 64px !important;
+  bottom: 72px !important;
+  left: 0 !important;
+  right: 0 !important;
+  overflow-y: auto !important;
+}
+
+/* Ensure tabs bar has proper width and center alignment */
+.attio-theme .enhancement-sidebar__tabs {
+  display: flex !important;
+  width: 100% !important;
+  justify-content: center !important;
+}
+
+/* Make text more readable with slightly larger font and better contrast */
+.attio-theme .enhancement-sidebar__tab {
+  font-size: 14px !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.attio-theme .enhancement-sidebar__tab.active {
+  color: #fff !important;
+}

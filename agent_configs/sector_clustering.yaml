@@ -1,0 +1,97 @@
+name: "Company Sector Clustering Agent"
+version: "1.0.0"
+description: "AI agent for clustering companies into industry sectors using LLM analysis"
+
+# Agent configuration
+agent:
+  type: "sector_clustering"
+  capabilities:
+    - "industry_classification"
+    - "sector_identification"
+    - "confidence_scoring"
+    - "batch_processing"
+
+# Model configuration
+model:
+  primary: "local_transformer"
+  fallback: "mistral"
+  temperature: 0.2
+  max_tokens: 300
+
+# Prompt template for sector clustering
+prompt_template: |
+  Analyze the following company and classify it into the most appropriate industry sector:
+  
+  Company Name: {company_name}
+  Website/Domain: {website}
+  Description: {description}
+  
+  Based on the available information, determine:
+  1. Primary Industry Category
+  2. Specific Sector
+  3. Confidence Level (0.0 to 1.0)
+  4. Brief reasoning
+  
+  Available Industries:
+  - Technology (Software, Hardware, AI/ML, Cybersecurity, Cloud Services)
+  - Healthcare (Pharmaceuticals, Medical Devices, Digital Health, Biotechnology)
+  - Finance (Banking, Investment, Insurance, Fintech, Cryptocurrency)
+  - Manufacturing (Automotive, Aerospace, Industrial Equipment, Consumer Goods)
+  - Professional Services (Consulting, Legal, Accounting, Marketing)
+  - Retail (E-commerce, Fashion, Food & Beverage, Consumer Electronics)
+  - Education (Online Learning, Training, Universities, EdTech)
+  - Energy (Renewable, Oil & Gas, Utilities, Clean Tech)
+  - Transportation (Logistics, Automotive, Aviation, Maritime)
+  - Media (Entertainment, Publishing, Advertising, Social Media)
+  - Real Estate (Commercial, Residential, PropTech, REITs)
+  - Other (Government, Non-profit, Agriculture, etc.)
+  
+  Respond in JSON format:
+  {
+    "industry": "Technology",
+    "sector": "Software",
+    "confidence": 0.85,
+    "reasoning": "Company name and domain suggest software development"
+  }
+
+# Rule-based classification patterns
+classification_rules:
+  technology_keywords:
+    - "tech"
+    - "software"
+    - "app"
+    - "digital"
+    - "data"
+    - "ai"
+    - "cloud"
+    - "dev"
+    - "cyber"
+    - "saas"
+
+  healthcare_keywords:
+    - "health"
+    - "medical"
+    - "pharma"
+    - "bio"
+    - "clinic"
+    - "hospital"
+    - "medicine"
+    - "care"
+
+  finance_keywords:
+    - "bank"
+    - "finance"
+    - "invest"
+    - "capital"
+    - "fund"
+    - "insurance"
+    - "fintech"
+    - "crypto"
+    - "payment"
+
+# Processing configuration
+processing:
+  batch_size: 25
+  confidence_threshold: 0.5
+  manual_review_threshold: 0.7
+  enable_rule_based_fallback: true

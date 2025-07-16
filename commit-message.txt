@@ -1,0 +1,11 @@
+Add Umzug for database migrations
+
+This commit implements a structured database migration system using Umzug:
+
+- Add migration config with BetterSqliteStorage adapter for SQLite integration
+- Create migration CLI and scripts in package.json
+- Add migration methods to DatabaseService
+- Implement IPC handlers for migration operations
+- Create UI component for migration management
+- Add sample migration for reminders table
+- Update README with migration documentation 

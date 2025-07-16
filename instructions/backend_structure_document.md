@@ -2,7 +2,7 @@
 
 ## Introduction
 
-The backend forms the unseen engine that drives PersonalFlow CRM, ensuring that all your contact management, note storage, and synchronization tasks run smoothly and securely. This document explains how the backend supports the needs of freelancers, consultants, and small teams by managing data storage, cloud sync, AI operations, and secure user access. The design prioritizes data privacy by storing records in an encrypted local DuckDB database while also enabling secure cloud synchronization when needed.
+The backend forms the unseen engine that drives PersonalFlow CRM, ensuring that all your contact management, note storage, and synchronization tasks run smoothly and securely. This document explains how the backend supports the needs of freelancers, consultants, and small teams by managing data storage, cloud sync, AI operations, and secure user access. The design prioritizes data privacy by storing records in an encrypted local SQLLite database while also enabling secure cloud synchronization when needed.
 
 ## Backend Architecture
 
@@ -10,7 +10,7 @@ The backend of PersonalFlow CRM is designed with simplicity and flexibility in m
 
 ## Database Management
 
-At the heart of our backend is DuckDB, a lightweight yet powerful database designed to run locally while providing strong performance. All contact details, meeting notes, and related attachments are stored in this local database with full encryption using AES-256. Automatic key management handles the encryption without burdening the user, while biometric verification supported by the device helps maintain secure access. Data is structured in a way that allows quick access and easy updates, keeping records intact both in standalone mode and during cloud synchronization. This setup ensures that even if users are working offline, their information remains accessible and safely stored.
+At the heart of our backend is SQLLite, a lightweight yet powerful database designed to run locally while providing strong performance. All contact details, meeting notes, and related attachments are stored in this local database with full encryption using AES-256. Automatic key management handles the encryption without burdening the user, while biometric verification supported by the device helps maintain secure access. Data is structured in a way that allows quick access and easy updates, keeping records intact both in standalone mode and during cloud synchronization. This setup ensures that even if users are working offline, their information remains accessible and safely stored.
 
 ## API Design and Endpoints
 
@@ -34,4 +34,4 @@ To ensure the backend remains responsive and up-to-date, a suite of monitoring t
 
 ## Conclusion and Overall Backend Summary
 
-The backend of PersonalFlow CRM is built to be a robust, secure, and scalable engine that supports all critical features of the application. It combines a locally stored, encrypted DuckDB database with a cloud sync service to provide the best of both offline and online experiences. Through a well-defined RESTful API structure, optimized hosting solutions, a comprehensive set of infrastructure components, and industry-leading security practices, the backend delivers high performance that aligns with the project's core goals. This thoughtful integration of components makes PersonalFlow CRM not only an effective personal relationship manager but also a secure, modern solution designed to simplify and enhance user experiences across all devices.
+The backend of PersonalFlow CRM is built to be a robust, secure, and scalable engine that supports all critical features of the application. It combines a locally stored, encrypted SQLLite database with a cloud sync service to provide the best of both offline and online experiences. Through a well-defined RESTful API structure, optimized hosting solutions, a comprehensive set of infrastructure components, and industry-leading security practices, the backend delivers high performance that aligns with the project's core goals. This thoughtful integration of components makes PersonalFlow CRM not only an effective personal relationship manager but also a secure, modern solution designed to simplify and enhance user experiences across all devices.

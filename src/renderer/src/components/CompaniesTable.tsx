@@ -1,0 +1,513 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  MoreHorizontal, 
+  Building2, 
+  Search,
+  Globe,
+  Users,
+  ExternalLink,
+  Eye
+} from 'lucide-react';
+import { cn } from "../utils/Cn";
+
+import { Avatar, AvatarFallback } from './ui/avatar';
+import { Button } from './ui/button';
+import { Badge } from './ui/badge';
+import { SimpleTooltip } from './ui/tooltip';
+import ContactsModal from './ContactsModal';
+import CompanyDetailView from './EnhancedCompanyDetailView';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel
+} from './ui/DropdownMenu';
+
+// Import shared table components
+import {
+  TableContainer,
+  Table,
+  TableSearchBar,
+  TablePagination,
+  TableLoadingState,
+  TableErrorState,
+  TableEmptyState,
+  TableColumn,
+  TableFooter
+} from './ui/TableShared';
+
+// Storage key for persisting column calculations
+const CALCULATIONS_STORAGE_KEY = 'personalflow-companies-calculations';
+
+/**
+ * Get stored calculation preferences
+ */
+function getStoredCalculations(): { [key: string]: string } {
+  try {
+    const calculationsJson = localStorage.getItem(CALCULATIONS_STORAGE_KEY);
+    if (!calculationsJson) {
+      return {
+        name: 'none',
+        industry: 'none',
+        contact_count: 'none',
+        website: 'none',
+      };
+    }
+    
+    const calculations = JSON.parse(calculationsJson);
+    return calculations || {
+      name: 'none',
+      industry: 'none',
+      contact_count: 'none',
+      website: 'none',
+    };
+  } catch (e) {
+    console.error('Error reading calculation preferences', e);
+    return {
+      name: 'none',
+      industry: 'none',
+      contact_count: 'none',
+      website: 'none',
+    };
+  }
+}
+
+/**
+ * Store calculation preferences
+ */
+function storeCalculations(calculations: { [key: string]: string }): void {
+  try {
+    localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
+  } catch (e) {
+    console.error('Error storing calculation preferences', e);
+  }
+}
+
+interface Company {
+  id: string;
+  name: string;
+  domain?: string;
+  industry?: string;
+  sector?: string;
+  website?: string;
+  location?: string;
+  contact_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface CompaniesTableProps {
+  companies: Company[];
+  isLoading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+}
+
+const CompaniesTable: React.FC<CompaniesTableProps> = ({
+  companies,
+  isLoading,
+  error,
+  onRetry,
+}) => {
+  const [searchValue, setSearchValue] = useState('');
+  const [sortField, setSortField] = useState<string>('contact_count');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 20;
+  const [contactTooltips, setContactTooltips] = useState<{ [companyId: string]: string[] }>({});
+  const [selectedCompany, setSelectedCompany] = useState<{ id: string; name: string } | null>(null);
+  const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
+  
+  // New state for detailed company view
+  const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
+  
+  // Column calculations state - load from localStorage on initialization
+  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>(() => 
+    getStoredCalculations()
+  );
+
+  // Define table columns
+  const columns: TableColumn[] = [
+    { id: 'name', label: 'Company', sortable: true },
+    { id: 'industry', label: 'Industry/Sector', sortable: true },
+    { id: 'contact_count', label: 'Contacts', sortable: true },
+    { id: 'website', label: 'Website', sortable: false },
+    { id: 'actions', label: '', sortable: false, width: '16' },
+  ];
+
+  // Filter and sort companies
+  const filteredAndSortedCompanies = useMemo(() => {
+    let filtered = companies;
+
+    // Search filter
+    if (searchValue.trim()) {
+      const searchLower = searchValue.toLowerCase();
+      filtered = companies.filter(company =>
+        company.name.toLowerCase().includes(searchLower) ||
+        company.industry?.toLowerCase().includes(searchLower) ||
+        company.sector?.toLowerCase().includes(searchLower) ||
+        company.domain?.toLowerCase().includes(searchLower)
+      );
+    }
+
+    // Sort
+    filtered.sort((a, b) => {
+      let aValue: any = a[sortField as keyof Company];
+      let bValue: any = b[sortField as keyof Company];
+
+      // Handle null/undefined values
+      if (aValue == null) aValue = '';
+      if (bValue == null) bValue = '';
+
+      // Convert to strings for comparison if needed
+      if (typeof aValue === 'string') {
+        aValue = aValue.toLowerCase();
+      }
+      if (typeof bValue === 'string') {
+        bValue = bValue.toLowerCase();
+      }
+
+      let comparison = 0;
+      if (aValue < bValue) comparison = -1;
+      if (aValue > bValue) comparison = 1;
+
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+
+    return filtered;
+  }, [companies, searchValue, sortField, sortDirection]);
+
+  // Pagination
+  const totalPages = Math.ceil(filteredAndSortedCompanies.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const currentCompanies = filteredAndSortedCompanies.slice(startIndex, endIndex);
+
+  // If a company is selected for detailed view, show the detailed view
+  if (selectedCompanyForDetail) {
+    return (
+      <CompanyDetailView
+        company={selectedCompanyForDetail}
+        onBack={() => setSelectedCompanyForDetail(null)}
+      />
+    );
+  }
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const handleCalculationChange = (columnId: string, calculationType: string) => {
+    const newCalculations = {
+      ...columnCalculations,
+      [columnId]: calculationType
+    };
+    
+    setColumnCalculations(newCalculations);
+    
+    // Persist to localStorage
+    storeCalculations(newCalculations);
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
+  const getInitials = (name: string): string => {
+    return name
+      .split(' ')
+      .map(word => word.charAt(0))
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  const formatUrl = (url?: string): string => {
+    if (!url) return '';
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      return `https://${url}`;
+    }
+    return url;
+  };
+
+  const loadContactNamesForTooltip = async (companyId: string) => {
+    if (contactTooltips[companyId]) return; // Already loaded
+
+    try {
+      if (window.api && typeof (window.api as any).invoke === 'function') {
+        const contacts = await (window.api as any).invoke('company:getContactsByCompanyId', companyId);
+        const contactNames = contacts.map((contact: any) => 
+          `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'
+        );
+        setContactTooltips(prev => ({ ...prev, [companyId]: contactNames }));
+      }
+    } catch (error) {
+      console.error('Failed to load contact names:', error);
+    }
+  };
+
+  const handleContactCountClick = (company: Company) => {
+    setSelectedCompany({ id: company.id, name: company.name });
+    setIsContactsModalOpen(true);
+  };
+
+  const handleCloseContactsModal = () => {
+    setIsContactsModalOpen(false);
+    setSelectedCompany(null);
+  };
+
+  // New handler for company name click
+  const handleCompanyNameClick = (company: Company) => {
+    setSelectedCompanyForDetail(company);
+  };
+
+  const renderTableContent = () => {
+    if (isLoading) {
+      return <TableLoadingState message="Loading companies..." />;
+    }
+
+    if (error) {
+      return <TableErrorState error={error} onRetry={onRetry} />;
+    }
+
+    if (filteredAndSortedCompanies.length === 0) {
+      return (
+        <TableEmptyState
+          icon={searchValue ? Search : Building2}
+          title={searchValue ? "No companies match your search" : "No companies found"}
+          description={searchValue ? "Try adjusting your search terms." : "No companies have been tracked yet."}
+          action={searchValue ? {
+            label: "Clear search",
+            onClick: () => setSearchValue('')
+          } : {
+            label: "Refresh",
+            onClick: () => window.location.reload()
+          }}
+        />
+      );
+    }
+
+    return (
+      <Table>
+        <thead className="bg-muted/50 dark:bg-muted">
+          <tr>
+            {columns.map((column) => (
+              <th 
+                key={column.id}
+                className={cn(
+                  "py-3 px-4 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider border-b border-border",
+                  column.sortable && "cursor-pointer hover:bg-muted/80",
+                  column.id === 'actions' && "text-right"
+                )}
+                onClick={() => column.sortable && handleSort(column.id)}
+              >
+                <div className={cn("flex items-center", column.id === 'actions' && "justify-end")}>
+                  <span>{column.label}</span>
+                  {column.sortable && sortField === column.id && (
+                    <span className="ml-1">
+                      {sortDirection === 'asc' ? '↑' : '↓'}
+                    </span>
+                  )}
+                </div>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="bg-background divide-y divide-border">
+          {currentCompanies.map((company) => (
+            <tr 
+              key={company.id} 
+              className="hover:bg-muted/50 transition-colors"
+            >
+              <td className="py-3 px-4">
+                <div className="flex items-center">
+                  <Avatar className="h-8 w-8 rounded-full mr-3 bg-brand-50 dark:bg-brand-900/30">
+                    <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400 font-medium">
+                      <Building2 className="h-4 w-4" />
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex flex-col">
+                    <button
+                      onClick={() => handleCompanyNameClick(company)}
+                      className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 text-left"
+                    >
+                      {company.name}
+                    </button>
+                    {company.domain && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        {company.domain}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </td>
+              <td className="py-3 px-4">
+                <div className="flex flex-col gap-1">
+                  {company.industry && (
+                    <Badge variant="outline" className="text-xs w-fit">
+                      {company.industry}
+                    </Badge>
+                  )}
+                  {company.sector && (
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      {company.sector}
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="py-3 px-4">
+                <SimpleTooltip
+                  content={
+                    contactTooltips[company.id] ? (
+                      <div className="space-y-1">
+                        <div className="font-medium">Contacts:</div>
+                        {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
+                          <div key={idx} className="text-sm">{name}</div>
+                        ))}
+                        {contactTooltips[company.id].length > 5 && (
+                          <div className="text-xs text-gray-400 dark:text-gray-300">
+                            +{contactTooltips[company.id].length - 5} more...
+                          </div>
+                        )}
+                      </div>
+                    ) : 'Loading contact names...'
+                  }
+                  disabled={company.contact_count === 0}
+                >
+                  <div 
+                    className={cn(
+                      "flex items-center text-sm text-gray-900 dark:text-gray-100",
+                      company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                    )}
+                    onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
+                    onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
+                  >
+                    <Users className="h-4 w-4 mr-1 text-gray-400" />
+                    {company.contact_count}
+                  </div>
+                </SimpleTooltip>
+              </td>
+              <td className="py-3 px-4">
+                {company.website ? (
+                  <a
+                    href={formatUrl(company.website)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center text-sm text-brand-600 hover:text-brand-500 dark:text-brand-400 dark:hover:text-brand-300"
+                  >
+                    <Globe className="h-4 w-4 mr-1" />
+                    {company.website}
+                    <ExternalLink className="h-3 w-3 ml-1" />
+                  </a>
+                ) : (
+                  <span className="text-sm text-gray-400">-</span>
+                )}
+              </td>
+              <td className="py-3 px-4 text-right">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="h-8 w-8 p-0">
+                      <span className="sr-only">Open menu</span>
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                    <DropdownMenuItem 
+                      onClick={() => handleCompanyNameClick(company)}
+                    >
+                      <Eye className="h-4 w-4 mr-2" />
+                      View details
+                    </DropdownMenuItem>
+                    <DropdownMenuItem 
+                      onClick={() => {
+                        navigator.clipboard.writeText(company.name);
+                      }}
+                    >
+                      Copy company name
+                    </DropdownMenuItem>
+                    {company.website && (
+                      <DropdownMenuItem 
+                        onClick={() => {
+                          window.open(formatUrl(company.website!), '_blank');
+                        }}
+                      >
+                        <ExternalLink className="h-4 w-4 mr-2" />
+                        Visit website
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem 
+                      className="text-red-600 dark:text-red-400"
+                      onClick={() => {
+                        // TODO: Implement delete company
+                        console.log('Delete company:', company.id);
+                      }}
+                    >
+                      Delete company
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <TableFooter
+          columns={columns.filter(col => col.id !== 'actions')}
+          data={filteredAndSortedCompanies}
+          columnCalculations={columnCalculations}
+          onCalculationChange={handleCalculationChange}
+          totalCount={filteredAndSortedCompanies.length}
+        />
+      </Table>
+    );
+  };
+
+  return (
+    <div>
+      {/* Search Bar */}
+      <TableSearchBar
+        searchValue={searchValue}
+        onSearchChange={setSearchValue}
+        placeholder="Search companies..."
+        resultCount={filteredAndSortedCompanies.length}
+        resultLabel="companies"
+      />
+
+      {/* Table Container */}
+      <TableContainer>
+        {renderTableContent()}
+      </TableContainer>
+
+      {/* Pagination */}
+      <TablePagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        itemsPerPage={itemsPerPage}
+        totalItems={filteredAndSortedCompanies.length}
+        startIndex={startIndex}
+        endIndex={endIndex}
+        onPageChange={handlePageChange}
+      />
+
+      {/* Contacts Modal */}
+      {selectedCompany && (
+        <ContactsModal
+          companyId={selectedCompany.id}
+          companyName={selectedCompany.name}
+          isOpen={isContactsModalOpen}
+          onClose={handleCloseContactsModal}
+        />
+      )}
+    </div>
+  );
+};
+
+export default CompaniesTable;

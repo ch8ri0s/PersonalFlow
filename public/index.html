@@ -4,312 +4,1140 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PersonalFlow CRM</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script src="./renderer.js" defer></script>
 </head>
 <body>
-  <div id="app" class="app-container">
+  <div class="app-container">
     <header class="app-header">
       <div class="logo-container">
-        <h1>PersonalFlow CRM</h1>
+        <h1>PersonalFlow</h1>
       </div>
       <nav class="main-nav">
         <ul>
           <li><a href="#" class="nav-link active" data-view="dashboard">Dashboard</a></li>
           <li><a href="#" class="nav-link" data-view="contacts">Contacts</a></li>
+          <li><a href="#" class="nav-link" data-view="organizations">Organizations</a></li>
           <li><a href="#" class="nav-link" data-view="reminders">Reminders</a></li>
           <li><a href="#" class="nav-link" data-view="settings">Settings</a></li>
         </ul>
       </nav>
       <div class="user-actions">
-        <button id="syncButton" class="btn btn-icon" title="Sync">
-          <svg viewBox="0 0 24 24" width="24" height="24">
-            <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0021 12c0-4.97-4.03-9-9-9zm0 16c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 9.74A7.93 7.93 0 003 12c0 4.97 4.03 9 9 9v3l4-4-4-4v3z"></path>
-          </svg>
-        </button>
-        <button id="settingsButton" class="btn btn-icon" title="Settings">
-          <svg viewBox="0 0 24 24" width="24" height="24">
-            <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"></path>
-          </svg>
+        <button class="btn btn-icon" title="Sync"><i class="fas fa-sync-alt"></i></button>
+        <button class="btn btn-icon" id="quickDarkModeToggle" title="Toggle Dark Mode"><i class="fas fa-moon"></i></button>
+        <button class="btn btn-primary" id="newEntityButton">
+          <i class="fas fa-plus"></i> New Contact
         </button>
       </div>
     </header>
 
     <main class="app-main">
       <!-- Dashboard View -->
-      <section id="dashboard" class="view active">
+      <div id="dashboard" class="view active">
         <div class="section-header">
           <h2>Dashboard</h2>
+          <div class="section-actions">
+            <button class="btn btn-outline">This Week</button>
+            <button class="btn btn-outline">This Month</button>
+          </div>
         </div>
+        
         <div class="dashboard-grid">
-          <div class="dashboard-card metrics">
-            <h3>Metrics</h3>
-            <div class="metrics-grid">
-              <div class="metric-item">
-                <span class="metric-value" id="totalContacts">0</span>
-                <span class="metric-label">Total Contacts</span>
-              </div>
-              <div class="metric-item">
-                <span class="metric-value" id="upcomingReminders">0</span>
-                <span class="metric-label">Upcoming Reminders</span>
-              </div>
-              <div class="metric-item">
-                <span class="metric-value" id="recentActivity">0</span>
-                <span class="metric-label">Recent Activity</span>
+          <!-- Metrics -->
+          <div class="metrics">
+            <div class="dashboard-card">
+              <h3>Key Metrics</h3>
+              <div class="metrics-grid">
+                <div class="metric-item">
+                  <div class="metric-value">24</div>
+                  <div class="metric-label">Total Contacts</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-value">5</div>
+                  <div class="metric-label">Follow-ups</div>
+                </div>
+                <div class="metric-item">
+                  <div class="metric-value">8</div>
+                  <div class="metric-label">New Contacts</div>
+                </div>
               </div>
             </div>
           </div>
-          <div class="dashboard-card recent-contacts">
-            <h3>Recent Contacts</h3>
-            <ul class="contact-list" id="recentContactsList">
-              <li class="empty-state">No contacts yet</li>
-            </ul>
+          
+          <!-- Recent Contacts -->
+          <div class="recent-contacts">
+            <div class="dashboard-card">
+              <h3>Recent Contacts</h3>
+              <ul class="contact-list">
+                <li>
+                  <div class="contact-list-item">
+                    <div class="contact-avatar">JD</div>
+                    <div class="contact-info">
+                      <div class="contact-name">John Doe</div>
+                      <div class="contact-job-title">Product Manager at Acme Inc</div>
+                    </div>
+                    <div class="contact-actions">
+                      <button class="btn btn-icon"><i class="fas fa-envelope"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-phone"></i></button>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <div class="contact-list-item">
+                    <div class="contact-avatar">AS</div>
+                    <div class="contact-info">
+                      <div class="contact-name">Alice Smith</div>
+                      <div class="contact-job-title">Senior Developer at Tech Co</div>
+                    </div>
+                    <div class="contact-actions">
+                      <button class="btn btn-icon"><i class="fas fa-envelope"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-phone"></i></button>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
           </div>
-          <div class="dashboard-card reminders">
-            <h3>Upcoming Reminders</h3>
-            <ul class="reminder-list" id="upcomingRemindersList">
-              <li class="empty-state">No reminders</li>
-            </ul>
+          
+          <!-- Reminders -->
+          <div class="reminders">
+            <div class="dashboard-card">
+              <h3>Upcoming Reminders</h3>
+              <ul class="reminder-list">
+                <li>
+                  <div class="reminder-list-item">
+                    <div class="reminder-info">
+                      <div class="reminder-title">Follow up with John Doe</div>
+                      <div class="reminder-date">Today, 3:00 PM</div>
+                    </div>
+                    <div class="reminder-actions">
+                      <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-bell-slash"></i></button>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <div class="reminder-list-item">
+                    <div class="reminder-info">
+                      <div class="reminder-title">Call Alice about project</div>
+                      <div class="reminder-date">Tomorrow, 11:00 AM</div>
+                    </div>
+                    <div class="reminder-actions">
+                      <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-bell-slash"></i></button>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
-      </section>
-
+      </div>
+      
       <!-- Contacts View -->
-      <section id="contacts" class="view">
+      <div id="contacts" class="view">
         <div class="section-header">
           <h2>Contacts</h2>
           <div class="section-actions">
-            <button id="addContactButton" class="btn btn-primary">Add Contact</button>
+            <div class="contacts-search">
+              <input type="text" class="search-input" placeholder="Search contacts...">
+            </div>
+            <button class="btn btn-primary">
+              <i class="fas fa-plus"></i> New Contact
+            </button>
           </div>
         </div>
+        
         <div class="contacts-container">
-          <div class="contacts-search">
-            <input type="text" id="contactSearchInput" placeholder="Search contacts..." class="search-input">
-          </div>
-          <div class="contacts-grid" id="contactsGrid">
-            <!-- Contacts will be loaded here -->
-            <div class="empty-state">No contacts yet</div>
+          <div class="contacts-grid">
+            <!-- Contact Card -->
+            <div class="contact-card">
+              <div class="contact-card-header">
+                <div class="contact-avatar">JD</div>
+                <div>
+                  <div class="contact-name">John Doe</div>
+                  <div class="contact-job-title">Product Manager</div>
+                </div>
+              </div>
+              <div class="contact-card-body">
+                <div class="contact-company">Acme Inc</div>
+                <div class="contact-email">john.doe@acme.com</div>
+                <div class="contact-phone">(555) 123-4567</div>
+              </div>
+              <div class="contact-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contact</button>
+              </div>
+            </div>
+            
+            <!-- Contact Card -->
+            <div class="contact-card">
+              <div class="contact-card-header">
+                <div class="contact-avatar">AS</div>
+                <div>
+                  <div class="contact-name">Alice Smith</div>
+                  <div class="contact-job-title">Senior Developer</div>
+                </div>
+              </div>
+              <div class="contact-card-body">
+                <div class="contact-company">Tech Co</div>
+                <div class="contact-email">alice.smith@techco.com</div>
+                <div class="contact-phone">(555) 987-6543</div>
+              </div>
+              <div class="contact-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contact</button>
+              </div>
+            </div>
+            
+            <!-- Contact Card -->
+            <div class="contact-card">
+              <div class="contact-card-header">
+                <div class="contact-avatar">RJ</div>
+                <div>
+                  <div class="contact-name">Robert Johnson</div>
+                  <div class="contact-job-title">Marketing Director</div>
+                </div>
+              </div>
+              <div class="contact-card-body">
+                <div class="contact-company">Marketing Pro</div>
+                <div class="contact-email">robert.j@marketingpro.com</div>
+                <div class="contact-phone">(555) 456-7890</div>
+              </div>
+              <div class="contact-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contact</button>
+              </div>
+            </div>
+            
+            <!-- Contact Card -->
+            <div class="contact-card">
+              <div class="contact-card-header">
+                <div class="contact-avatar">EW</div>
+                <div>
+                  <div class="contact-name">Emily Williams</div>
+                  <div class="contact-job-title">UX Designer</div>
+                </div>
+              </div>
+              <div class="contact-card-body">
+                <div class="contact-company">Design Studio</div>
+                <div class="contact-email">emily@designstudio.com</div>
+                <div class="contact-phone">(555) 234-5678</div>
+              </div>
+              <div class="contact-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contact</button>
+              </div>
+            </div>
           </div>
         </div>
-      </section>
-
+      </div>
+      
+      <!-- Organizations View -->
+      <div id="organizations" class="view">
+        <div class="section-header">
+          <h2>Organizations</h2>
+          <div class="section-actions">
+            <div class="organizations-search">
+              <input type="text" class="search-input" placeholder="Search organizations...">
+            </div>
+            <button class="btn btn-primary">
+              <i class="fas fa-plus"></i> New Organization
+            </button>
+          </div>
+        </div>
+        
+        <div class="organizations-container">
+          <div class="organizations-grid">
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">AI</div>
+                <div>
+                  <div class="organization-name">Acme Inc</div>
+                  <div class="organization-industry">Technology</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">San Francisco, CA</div>
+                <div class="organization-website">www.acmeinc.com</div>
+                <div class="organization-employees">250+ employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (5)</button>
+              </div>
+            </div>
+            
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">TC</div>
+                <div>
+                  <div class="organization-name">Tech Co</div>
+                  <div class="organization-industry">Software Development</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">Austin, TX</div>
+                <div class="organization-website">www.techco.com</div>
+                <div class="organization-employees">50-100 employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (3)</button>
+              </div>
+            </div>
+            
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">MP</div>
+                <div>
+                  <div class="organization-name">Marketing Pro</div>
+                  <div class="organization-industry">Marketing</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">Chicago, IL</div>
+                <div class="organization-website">www.marketingpro.com</div>
+                <div class="organization-employees">10-50 employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (2)</button>
+              </div>
+            </div>
+            
+            <!-- Organization Card -->
+            <div class="organization-card">
+              <div class="organization-card-header">
+                <div class="organization-avatar">DS</div>
+                <div>
+                  <div class="organization-name">Design Studio</div>
+                  <div class="organization-industry">Design</div>
+                </div>
+              </div>
+              <div class="organization-card-body">
+                <div class="organization-location">New York, NY</div>
+                <div class="organization-website">www.designstudio.com</div>
+                <div class="organization-employees">5-10 employees</div>
+              </div>
+              <div class="organization-card-footer">
+                <button class="btn btn-small btn-outline">View</button>
+                <button class="btn btn-small btn-primary">Contacts (1)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
       <!-- Reminders View -->
-      <section id="reminders" class="view">
+      <div id="reminders" class="view">
         <div class="section-header">
           <h2>Reminders</h2>
           <div class="section-actions">
-            <button id="addReminderButton" class="btn btn-primary">Add Reminder</button>
+            <button class="btn btn-primary">
+              <i class="fas fa-plus"></i> New Reminder
+            </button>
           </div>
         </div>
+        
         <div class="reminders-container">
           <div class="filter-tabs">
-            <button class="tab active" data-filter="upcoming">Upcoming</button>
-            <button class="tab" data-filter="completed">Completed</button>
-            <button class="tab" data-filter="all">All</button>
+            <button class="tab active">All</button>
+            <button class="tab">Upcoming</button>
+            <button class="tab">Completed</button>
+            <button class="tab">Overdue</button>
           </div>
-          <div class="reminders-list" id="remindersList">
-            <!-- Reminders will be loaded here -->
-            <div class="empty-state">No reminders</div>
+          
+          <div class="reminders-list">
+            <div class="reminder-item">
+              <div class="reminder-header">
+                <div class="reminder-title">Follow up with John Doe</div>
+                <div class="reminder-actions">
+                  <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                </div>
+              </div>
+              <div class="reminder-date">Today, 3:00 PM</div>
+              <div class="reminder-description">Discuss the new project proposal and timeline.</div>
+            </div>
+            
+            <div class="reminder-item">
+              <div class="reminder-header">
+                <div class="reminder-title">Call Alice about project</div>
+                <div class="reminder-actions">
+                  <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                </div>
+              </div>
+              <div class="reminder-date">Tomorrow, 11:00 AM</div>
+              <div class="reminder-description">Get update on the current project status and next steps.</div>
+            </div>
+            
+            <div class="reminder-item overdue">
+              <div class="reminder-header">
+                <div class="reminder-title">Send proposal to Robert</div>
+                <div class="reminder-actions">
+                  <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                </div>
+              </div>
+              <div class="reminder-date">Yesterday, 5:00 PM</div>
+              <div class="reminder-description">Send the marketing proposal with updated pricing.</div>
+            </div>
+            
+            <div class="reminder-item completed">
+              <div class="reminder-header">
+                <div class="reminder-title">Review Emily's design</div>
+                <div class="reminder-actions">
+                  <button class="btn btn-icon"><i class="fas fa-redo"></i></button>
+                  <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                </div>
+              </div>
+              <div class="reminder-date">Last Monday, 2:00 PM</div>
+              <div class="reminder-description">Review the latest UI designs for the mobile app.</div>
+            </div>
           </div>
         </div>
-      </section>
-
+      </div>
+      
       <!-- Settings View -->
-      <section id="settings" class="view">
+      <div id="settings" class="view">
         <div class="section-header">
           <h2>Settings</h2>
         </div>
+        
         <div class="settings-container">
           <div class="settings-group">
-            <h3>Synchronization</h3>
+            <h3>General Settings</h3>
+            
             <div class="setting-item">
               <label class="switch">
-                <input type="checkbox" id="syncEnabled">
+                <input type="checkbox" id="darkModeToggle" checked>
                 <span class="slider"></span>
               </label>
               <div class="setting-info">
-                <span class="setting-label">Enable Cloud Sync</span>
-                <span class="setting-description">Sync your data securely across multiple devices</span>
+                <span class="setting-label">Dark Mode</span>
+                <span class="setting-description">Switch between light and dark theme</span>
               </div>
             </div>
-            <div class="setting-item sync-settings" id="syncSettingsPanel" style="display: none;">
-              <div class="form-group">
-                <label for="syncFrequency">Sync Frequency</label>
-                <select id="syncFrequency" class="form-control">
-                  <option value="15">Every 15 minutes</option>
-                  <option value="30">Every 30 minutes</option>
-                  <option value="60" selected>Every hour</option>
-                  <option value="manual">Manual only</option>
-                </select>
+            
+            <div class="setting-item">
+              <label class="switch">
+                <input type="checkbox" checked>
+                <span class="slider"></span>
+              </label>
+              <div class="setting-info">
+                <span class="setting-label">Desktop Notifications</span>
+                <span class="setting-description">Receive notifications for reminders</span>
               </div>
-              <div class="form-group">
-                <label for="syncStatus">Sync Status</label>
-                <div id="syncStatus" class="sync-status">Not synced yet</div>
-                <button id="syncNowButton" class="btn btn-secondary">Sync Now</button>
+            </div>
+            
+            <div class="setting-item">
+              <label class="switch">
+                <input type="checkbox">
+                <span class="slider"></span>
+              </label>
+              <div class="setting-info">
+                <span class="setting-label">Auto Backup</span>
+                <span class="setting-description">Automatically backup your data daily</span>
               </div>
+            </div>
+          </div>
+          
+          <div class="settings-group">
+            <h3>Sync Settings</h3>
+            
+            <div class="setting-item">
+              <label class="switch">
+                <input type="checkbox">
+                <span class="slider"></span>
+              </label>
+              <div class="setting-info">
+                <span class="setting-label">Cloud Sync</span>
+                <span class="setting-description">Sync your data across devices</span>
+              </div>
+            </div>
+            
+            <div class="setting-item">
+              <label class="switch">
+                <input type="checkbox" checked>
+                <span class="slider"></span>
+              </label>
+              <div class="setting-info">
+                <span class="setting-label">Background Sync</span>
+                <span class="setting-description">Sync in the background automatically</span>
+              </div>
+            </div>
+            
+            <div class="form-group">
+              <label for="sync-frequency">Sync Frequency</label>
+              <select id="sync-frequency" class="form-control">
+                <option value="15">Every 15 minutes</option>
+                <option value="30">Every 30 minutes</option>
+                <option value="60" selected>Every hour</option>
+                <option value="daily">Once a day</option>
+              </select>
             </div>
           </div>
           
           <div class="settings-group">
             <h3>AI Integration</h3>
+            
             <div class="setting-item">
               <label class="switch">
-                <input type="checkbox" id="aiEnabled">
+                <input type="checkbox" checked>
                 <span class="slider"></span>
               </label>
               <div class="setting-info">
-                <span class="setting-label">Enable AI Features</span>
-                <span class="setting-description">Use AI to generate templates and summarize notes</span>
+                <span class="setting-label">Use AI Features</span>
+                <span class="setting-description">Enable AI-powered features like note summarization</span>
               </div>
             </div>
-            <div class="setting-item ai-settings" id="aiSettingsPanel" style="display: none;">
-              <div class="form-group">
-                <label for="aiModelSelect">AI Model</label>
-                <select id="aiModelSelect" class="form-control">
-                  <option value="local">Local (Mistral)</option>
-                  <option value="openai">OpenAI (API Key Required)</option>
-                  <option value="anthropic">Anthropic Claude (API Key Required)</option>
-                </select>
-              </div>
-              <div class="form-group external-api" id="externalApiPanel" style="display: none;">
-                <label for="apiKeyInput">API Key</label>
-                <input type="password" id="apiKeyInput" class="form-control" placeholder="Enter your API key">
-              </div>
+            
+            <div class="form-group">
+              <label for="ai-model">AI Model</label>
+              <select id="ai-model" class="form-control">
+                <option value="local">Local (Mistral)</option>
+                <option value="openai" selected>OpenAI (GPT-4)</option>
+                <option value="claude">Anthropic (Claude)</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="api-key">API Key</label>
+              <input type="password" id="api-key" class="form-control" value="sk-*******************">
+              <span class="warning-text">API key is stored locally and encrypted</span>
             </div>
           </div>
           
           <div class="settings-group">
-            <h3>Security</h3>
+            <h3>Data & Privacy</h3>
+            
             <div class="setting-item">
               <label class="switch">
-                <input type="checkbox" id="biometricEnabled" checked>
+                <input type="checkbox" checked>
                 <span class="slider"></span>
               </label>
               <div class="setting-info">
-                <span class="setting-label">Require Biometric Authentication</span>
-                <span class="setting-description">Use your device's biometric security to protect your data</span>
+                <span class="setting-label">Encrypt Database</span>
+                <span class="setting-description">Encrypt your local database for added security</span>
               </div>
             </div>
-            <div class="form-group">
-              <button id="resetEncryptionButton" class="btn btn-danger">Reset Encryption Keys</button>
-              <p class="warning-text">Warning: This will require re-encryption of all your data</p>
+            
+            <div class="setting-item">
+              <label class="switch">
+                <input type="checkbox" checked>
+                <span class="slider"></span>
+              </label>
+              <div class="setting-info">
+                <span class="setting-label">Biometric Authentication</span>
+                <span class="setting-description">Use your device's biometric authentication</span>
+              </div>
             </div>
-          </div>
-          
-          <div class="settings-group">
-            <h3>Data Management</h3>
-            <div class="form-group">
-              <button id="exportDataButton" class="btn btn-secondary">Export Data</button>
-              <button id="importDataButton" class="btn btn-secondary">Import Data</button>
-            </div>
-          </div>
-          
-          <div class="settings-group">
-            <h3>Subscription</h3>
-            <div id="subscriptionStatus" class="subscription-status">
-              <p>Current Plan: <span id="currentPlan">Free</span></p>
-              <button id="manageSubscriptionButton" class="btn btn-primary">Manage Subscription</button>
+            
+            <div class="form-actions">
+              <button class="btn btn-outline">Export Data</button>
+              <button class="btn btn-outline">Import Data</button>
+              <button class="btn btn-danger">Reset All Data</button>
             </div>
           </div>
         </div>
-      </section>
+      </div>
     </main>
     
     <!-- Contact Detail Modal -->
-    <div id="contactDetailModal" class="modal">
-      <div class="modal-content">
+    <div id="contact-detail-modal" class="modal">
+      <div class="modal-content modal-large">
         <div class="modal-header">
-          <h2 id="contactDetailName">Contact Name</h2>
+          <h3>Contact Details</h3>
           <button class="close-button">&times;</button>
         </div>
         <div class="modal-body">
-          <div class="contact-details">
-            <!-- Contact details will be populated here -->
-          </div>
-          <div class="contact-tabs">
-            <button class="tab active" data-tab="notes">Notes</button>
-            <button class="tab" data-tab="reminders">Reminders</button>
-            <button class="tab" data-tab="attachments">Attachments</button>
-          </div>
-          <div class="tab-content">
-            <div id="notesTab" class="tab-pane active">
-              <div class="notes-list">
-                <!-- Notes will be loaded here -->
+          <div class="contact-detail-container">
+            <div class="contact-profile">
+              <div class="contact-avatar">JD</div>
+              <div class="contact-meta">
+                <h4>John Doe</h4>
+                <p>Product Manager at Acme Inc</p>
               </div>
-              <div class="add-note">
-                <textarea id="newNoteInput" placeholder="Add a note..."></textarea>
-                <button id="addNoteButton" class="btn btn-primary">Add Note</button>
-                <button id="summarizeNotesButton" class="btn btn-secondary">Summarize with AI</button>
+              <div class="contact-actions">
+                <button class="btn btn-outline">
+                  <i class="fas fa-envelope"></i> Email
+                </button>
+                <button class="btn btn-outline">
+                  <i class="fas fa-phone"></i> Call
+                </button>
               </div>
             </div>
-            <div id="remindersTab" class="tab-pane">
-              <div class="contact-reminders-list">
-                <!-- Reminders will be loaded here -->
+            
+            <div class="contact-info-grid two-column">
+              <div class="info-item">
+                <div class="info-label">Email</div>
+                <div class="info-value">
+                  <a href="mailto:john.doe@acme.com">john.doe@acme.com</a>
+                </div>
               </div>
-              <button id="addContactReminderButton" class="btn btn-primary">Add Reminder</button>
+              <div class="info-item">
+                <div class="info-label">Phone</div>
+                <div class="info-value">
+                  <a href="tel:5551234567">(555) 123-4567</a>
+                </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Company</div>
+                <div class="info-value">Acme Inc</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Job Title</div>
+                <div class="info-value">Product Manager</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">LinkedIn</div>
+                <div class="info-value">
+                  <a href="https://linkedin.com/in/johndoe" target="_blank">linkedin.com/in/johndoe</a>
+                </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Last Contact</div>
+                <div class="info-value">May 15, 2023</div>
+              </div>
             </div>
-            <div id="attachmentsTab" class="tab-pane">
-              <div class="attachments-list">
-                <!-- Attachments will be loaded here -->
+
+            <div class="detail-actions">
+              <button class="btn btn-outline edit-contact-btn" title="Edit Contact">
+                <i class="fas fa-pen"></i> Edit
+              </button>
+              <button class="btn btn-danger delete-contact-btn" title="Delete Contact">
+                <i class="fas fa-trash"></i> Delete
+              </button>
+            </div>
+            
+            <div class="contact-tabs">
+              <div class="tab-header">
+                <button class="tab-button active" data-tab="notes">Notes</button>
+                <button class="tab-button" data-tab="reminders">Reminders</button>
+                <button class="tab-button" data-tab="attachments">Attachments</button>
               </div>
-              <div class="add-attachment">
-                <button id="addAttachmentButton" class="btn btn-primary">Add Attachment</button>
+              
+              <div id="notes-tab" class="tab-content active">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Note
+                  </button>
+                </div>
+                
+                <div class="notes-list">
+                  <div class="note-item">
+                    <div class="note-header">
+                      <div class="note-date">May 15, 2023</div>
+                      <div class="note-actions">
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="note-content">
+                      Initial meeting about the new project. John is interested in our services and wants to set up a follow-up meeting next week with his team.
+                    </div>
+                  </div>
+                  
+                  <div class="note-item">
+                    <div class="note-header">
+                      <div class="note-date">April 28, 2023</div>
+                      <div class="note-actions">
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="note-content">
+                      Introduction call. John mentioned he's looking for a new solution for his team's project management needs.
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="reminders-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Reminder
+                  </button>
+                </div>
+                
+                <div class="reminders-list">
+                  <div class="reminder-item">
+                    <div class="reminder-header">
+                      <div class="reminder-title">Follow up on proposal</div>
+                      <div class="reminder-actions">
+                        <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="reminder-date">Tomorrow, 10:00 AM</div>
+                    <div class="reminder-description">
+                      Call John to follow up on the proposal we sent last week.
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="attachments-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Attachment
+                  </button>
+                </div>
+                
+                <div class="attachments-list">
+                  <div class="attachment-item">
+                    <div class="attachment-icon">
+                      <i class="fas fa-file-pdf"></i>
+                    </div>
+                    <div class="attachment-info">
+                      <div class="attachment-name">Project Proposal.pdf</div>
+                      <div class="attachment-meta">Added May 15, 2023 • 2.4 MB</div>
+                    </div>
+                    <div class="attachment-actions">
+                      <button class="btn btn-icon"><i class="fas fa-download"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                    </div>
+                  </div>
+                  
+                  <div class="attachment-item">
+                    <div class="attachment-icon">
+                      <i class="fas fa-file-image"></i>
+                    </div>
+                    <div class="attachment-info">
+                      <div class="attachment-name">Meeting Notes.jpg</div>
+                      <div class="attachment-meta">Added April 28, 2023 • 1.1 MB</div>
+                    </div>
+                    <div class="attachment-actions">
+                      <button class="btn btn-icon"><i class="fas fa-download"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-        <div class="modal-footer">
-          <button id="editContactButton" class="btn btn-secondary">Edit Contact</button>
-          <button id="linkedInEnrichButton" class="btn btn-secondary">LinkedIn Enrich</button>
-          <button id="generateEmailButton" class="btn btn-secondary">Generate Email</button>
-          <button id="deleteContactButton" class="btn btn-danger">Delete</button>
         </div>
       </div>
     </div>
     
-    <!-- Add/Edit Contact Modal -->
-    <div id="editContactModal" class="modal">
+    <!-- Edit Contact Modal -->
+    <div id="edit-contact-modal" class="modal">
       <div class="modal-content">
         <div class="modal-header">
-          <h2 id="editContactTitle">Add Contact</h2>
+          <h3>Edit Contact</h3>
           <button class="close-button">&times;</button>
         </div>
         <div class="modal-body">
-          <form id="contactForm">
-            <input type="hidden" id="contactId">
+          <form id="edit-contact-form">
+            <input type="hidden" id="edit-contact-id" name="edit-contact-id">
+            
             <div class="form-group">
-              <label for="fullName">Full Name*</label>
-              <input type="text" id="fullName" class="form-control" required>
+              <label for="edit-contact-name">Full Name</label>
+              <input type="text" id="edit-contact-name" name="edit-contact-name" class="form-control" required>
             </div>
+            
             <div class="form-group">
-              <label for="email">Email</label>
-              <input type="email" id="email" class="form-control">
+              <label for="edit-contact-email">Email</label>
+              <input type="email" id="edit-contact-email" name="edit-contact-email" class="form-control">
             </div>
+            
             <div class="form-group">
-              <label for="phone">Phone</label>
-              <input type="tel" id="phone" class="form-control">
+              <label for="edit-contact-phone">Phone</label>
+              <input type="tel" id="edit-contact-phone" name="edit-contact-phone" class="form-control">
             </div>
+            
             <div class="form-group">
-              <label for="company">Company</label>
-              <input type="text" id="company" class="form-control">
+              <label for="edit-contact-company">Company</label>
+              <input type="text" id="edit-contact-company" name="edit-contact-company" class="form-control">
             </div>
+            
             <div class="form-group">
-              <label for="jobTitle">Job Title</label>
-              <input type="text" id="jobTitle" class="form-control">
+              <label for="edit-contact-job-title">Job Title</label>
+              <input type="text" id="edit-contact-job-title" name="edit-contact-job-title" class="form-control">
             </div>
+            
             <div class="form-group">
-              <label for="linkedInUrl">LinkedIn URL</label>
-              <input type="url" id="linkedInUrl" class="form-control">
+              <label for="edit-contact-linkedin">LinkedIn URL</label>
+              <input type="url" id="edit-contact-linkedin" name="edit-contact-linkedin" class="form-control">
             </div>
+            
             <div class="form-group">
-              <label for="notes">Notes</label>
-              <textarea id="notes" class="form-control"></textarea>
+              <label for="edit-contact-notes">Notes</label>
+              <textarea id="edit-contact-notes" name="edit-contact-notes" class="form-control"></textarea>
+            </div>
+            
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline close-modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Contact</button>
             </div>
           </form>
         </div>
-        <div class="modal-footer">
-          <button id="saveContactButton" class="btn btn-primary">Save Contact</button>
-          <button class="btn btn-secondary cancel-button">Cancel</button>
+      </div>
+    </div>
+    
+    <!-- New Contact Modal -->
+    <div id="new-contact-modal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>New Contact</h3>
+          <button class="close-button">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="entity-type-toggle">
+            <button class="entity-type-toggle-btn active" data-type="contact">Contact</button>
+            <button class="entity-type-toggle-btn" data-type="organization">Organization</button>
+          </div>
+          
+          <form id="new-contact-form">
+            <input type="hidden" id="contact-id" name="contact-id">
+            
+            <div class="form-group">
+              <label for="contact-name">Name</label>
+              <input type="text" id="contact-name" name="contact-name" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="contact-email">Email</label>
+              <input type="email" id="contact-email" name="contact-email" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="contact-phone">Phone</label>
+              <input type="tel" id="contact-phone" name="contact-phone" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="contact-organization">Organization</label>
+              <select id="contact-organization" name="contact-organization" class="form-control">
+                <option value="">Select an organization</option>
+                <option value="1">Acme Inc</option>
+                <option value="2">Tech Co</option>
+                <option value="3">Marketing Pro</option>
+                <option value="4">Design Studio</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="contact-job-title">Job Title</label>
+              <input type="text" id="contact-job-title" name="contact-job-title" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="contact-linkedin">LinkedIn URL</label>
+              <input type="url" id="contact-linkedin" name="contact-linkedin" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="contact-notes">Notes</label>
+              <textarea id="contact-notes" name="contact-notes" class="form-control"></textarea>
+            </div>
+            
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline close-modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Contact</button>
+            </div>
+          </form>
+          
+          <form id="new-organization-form" style="display: none;">
+            <input type="hidden" id="organization-id" name="organization-id">
+            
+            <div class="form-group">
+              <label for="organization-name">Organization Name</label>
+              <input type="text" id="organization-name" name="organization-name" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-industry">Industry</label>
+              <input type="text" id="organization-industry" name="organization-industry" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-website">Website</label>
+              <input type="url" id="organization-website" name="organization-website" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-location">Location</label>
+              <input type="text" id="organization-location" name="organization-location" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-size">Size</label>
+              <select id="organization-size" name="organization-size" class="form-control">
+                <option value="">Select company size</option>
+                <option value="1-10">1-10 employees</option>
+                <option value="11-50">11-50 employees</option>
+                <option value="51-200">51-200 employees</option>
+                <option value="201-500">201-500 employees</option>
+                <option value="501-1000">501-1000 employees</option>
+                <option value="1001+">1001+ employees</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-linkedin">LinkedIn Company URL</label>
+              <input type="url" id="organization-linkedin" name="organization-linkedin" class="form-control">
+            </div>
+            
+            <div class="form-group">
+              <label for="organization-notes">Notes</label>
+              <textarea id="organization-notes" name="organization-notes" class="form-control"></textarea>
+            </div>
+            
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline close-modal">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Organization</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    
+    <!-- New Reminder Modal -->
+    <div id="new-reminder-modal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>New Reminder</h3>
+          <button class="close-button">&times;</button>
+        </div>
+        <div class="modal-body">
+          <form id="new-reminder-form">
+            <input type="hidden" id="reminder-id" name="reminder-id">
+            
+            <div class="form-group">
+              <label for="reminder-title">Title</label>
+              <input type="text" id="reminder-title" name="reminder-title" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="reminder-contact">Related Contact</label>
+              <select id="reminder-contact" name="reminder-contact" class="form-control">
+                <option value="">Select a contact</option>
+                <option value="1">John Doe</option>
+                <option value="2">Alice Smith</option>
+                <option value="3">Robert Johnson</option>
+                <option value="4">Emily Williams</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="reminder-organization">Or Related Organization</label>
+              <select id="reminder-organization" name="reminder-organization" class="form-control">
+                <option value="">Select an organization</option>
+                <option value="1">Acme Inc</option>
+                <option value="2">Tech Co</option>
+                <option value="3">Marketing Pro</option>
+                <option value="4">Design Studio</option>
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label for="reminder-date">Date</label>
+              <input type="date" id="reminder-date" name="reminder-date" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="reminder-time">Time</label>
+              <input type="time" id="reminder-time" name="reminder-time" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+              <label for="reminder-description">Description</label>
+              <textarea id="reminder-description" name="reminder-description" class="form-control"></textarea>
+            </div>
+            
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Reminder</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Organization Detail Modal -->
+    <div id="organization-detail-modal" class="modal">
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <h3>Organization Details</h3>
+          <button class="close-button">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="organization-detail-container">
+            <div class="organization-profile">
+              <div class="organization-avatar">AI</div>
+              <div class="organization-meta">
+                <h4>Acme Inc</h4>
+                <p>Technology • San Francisco, CA</p>
+              </div>
+              <div class="organization-actions">
+                <button class="btn btn-outline">
+                  <i class="fas fa-globe"></i> Website
+                </button>
+                <button class="btn btn-primary">
+                  <i class="fas fa-pen"></i> Edit
+                </button>
+              </div>
+            </div>
+            
+            <div class="organization-info-grid">
+              <div class="info-item">
+                <div class="info-label">Website</div>
+                <div class="info-value">
+                  <a href="https://www.acmeinc.com" target="_blank">www.acmeinc.com</a>
+                </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Industry</div>
+                <div class="info-value">Technology</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Location</div>
+                <div class="info-value">San Francisco, CA</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Size</div>
+                <div class="info-value">250+ employees</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">LinkedIn</div>
+                <div class="info-value">
+                  <a href="https://linkedin.com/company/acmeinc" target="_blank">linkedin.com/company/acmeinc</a>
+                </div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Last Contact</div>
+                <div class="info-value">May 20, 2023</div>
+              </div>
+            </div>
+            
+            <div class="contact-tabs">
+              <div class="tab-header">
+                <button class="tab-button active" data-tab="org-contacts">Contacts</button>
+                <button class="tab-button" data-tab="org-notes">Notes</button>
+                <button class="tab-button" data-tab="org-reminders">Reminders</button>
+                <button class="tab-button" data-tab="org-attachments">Attachments</button>
+              </div>
+              
+              <div id="org-contacts-tab" class="tab-content active">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Contact
+                  </button>
+                </div>
+                
+                <div class="org-contacts-list">
+                  <div class="contact-list-item">
+                    <div class="contact-avatar">JD</div>
+                    <div class="contact-info">
+                      <div class="contact-name">John Doe</div>
+                      <div class="contact-job-title">Product Manager</div>
+                    </div>
+                    <div class="contact-actions">
+                      <button class="btn btn-icon"><i class="fas fa-envelope"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-phone"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-external-link-alt"></i></button>
+                    </div>
+                  </div>
+                  
+                  <div class="contact-list-item">
+                    <div class="contact-avatar">AS</div>
+                    <div class="contact-info">
+                      <div class="contact-name">Alice Smith</div>
+                      <div class="contact-job-title">Senior Developer</div>
+                    </div>
+                    <div class="contact-actions">
+                      <button class="btn btn-icon"><i class="fas fa-envelope"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-phone"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-external-link-alt"></i></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="org-notes-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Note
+                  </button>
+                </div>
+                
+                <div class="notes-list">
+                  <div class="note-item">
+                    <div class="note-header">
+                      <div class="note-date">May 20, 2023</div>
+                      <div class="note-actions">
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="note-content">
+                      Meeting with the Acme team about potential partnership opportunities. They are interested in our services and will follow up next week.
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="org-reminders-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Reminder
+                  </button>
+                </div>
+                
+                <div class="reminders-list">
+                  <div class="reminder-item">
+                    <div class="reminder-header">
+                      <div class="reminder-title">Follow up on partnership proposal</div>
+                      <div class="reminder-actions">
+                        <button class="btn btn-icon"><i class="fas fa-check"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                      </div>
+                    </div>
+                    <div class="reminder-date">Tomorrow, 2:00 PM</div>
+                    <div class="reminder-description">
+                      Call John to discuss the partnership proposal we sent last week.
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div id="org-attachments-tab" class="tab-content">
+                <div class="tab-actions">
+                  <button class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Add Attachment
+                  </button>
+                </div>
+                
+                <div class="attachments-list">
+                  <div class="attachment-item">
+                    <div class="attachment-icon">
+                      <i class="fas fa-file-pdf"></i>
+                    </div>
+                    <div class="attachment-info">
+                      <div class="attachment-name">Partnership Proposal.pdf</div>
+                      <div class="attachment-meta">Added May 20, 2023 • 3.2 MB</div>
+                    </div>
+                    <div class="attachment-actions">
+                      <button class="btn btn-icon"><i class="fas fa-download"></i></button>
+                      <button class="btn btn-icon"><i class="fas fa-trash"></i></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

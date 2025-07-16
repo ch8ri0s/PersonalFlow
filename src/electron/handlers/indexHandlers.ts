@@ -1,0 +1,346 @@
+/**
+ * IPC Handlers index file
+ * Consolidates and registers all IPC handlers from individual modules
+ */
+import { IpcMain, BrowserWindow } from 'electron';
+import { logger } from '../../utils/logger';
+import { registerContactHandlers } from './contactHandlers';
+import { registerUserHandlers } from './userHandlers';
+import { registerOrganizationHandlers } from './organizationHandlers';
+import { registerSystemHandlers } from './systemHandlers';
+import { registerExportHandlers } from './exportHandlers';
+import { registerSyncHandlers } from './syncHandlers';
+import { registerReportingHandlers } from './reportingHandlers';
+import { registerReminderHandlers } from './reminderHandlers';
+import { registerNoteHandlers } from './noteHandlers';
+import { registerMigrationHandlers } from './migrationHandlers';
+import { registerAIHandlers } from './aiHandlers';
+import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
+import { registerPublicLinkedInHandlers } from './publicLinkedInHandlers';
+import { registerKeychainHandlers } from './keychainHandlers';
+import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
+import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
+import { registerGmailHandlers } from './gmailHandlers';
+import { registerAnalyticsHandlers } from './analyticsHandlers';
+import { registerEnrichmentHandlers } from './enrichmentHandlers';
+import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
+import { Services } from '../../types/serviceManager';
+
+// Define types for handler registration
+interface HandlerRegistration {
+  name: string;
+  register: () => any | Promise<any>; // Support both sync and async handlers
+  requires: string[];
+}
+
+/**
+ * Register all IPC handlers for the application
+ * @param {Electron.IpcMain} ipcMain - The Electron IPC main instance
+ * @param {Object} services - Object containing all initialized services
+ * @param {BrowserWindow} mainWindow - The main application window
+ * @returns {Promise<boolean>} True if all handlers registered successfully
+ */
+export async function registerAllHandlers(
+  ipcMain: IpcMain,
+  services: Services,
+  mainWindow: BrowserWindow
+): Promise<boolean> {
+  const registeredHandlers = new Set<string>();
+
+  try {
+    // Validate required parameters
+    if (!ipcMain) {
+      throw new Error('ipcMain instance is required');
+    }
+    if (!services) {
+      throw new Error('Services object is required');
+    }
+    if (!mainWindow) {
+      throw new Error('Main window reference is required');
+    }
+
+    // Log available services for debugging
+    logger.info(
+      'Available services for handler registration: ' +
+        Object.keys(services).join(', ')
+    );
+
+    // Register handlers in dependency order
+    const handlerRegistrations: HandlerRegistration[] = [
+      {
+        name: 'system',
+        register: () => registerSystemHandlers(ipcMain, services),
+        requires: ['settingsService', 'db'],
+      },
+      {
+        name: 'user',
+        register: () => services.userService && registerUserHandlers(ipcMain, services),
+        requires: ['userService'],
+      },
+      {
+        name: 'organization',
+        register: () => services.organizationService && 
+          registerOrganizationHandlers(ipcMain, services),
+        requires: ['organizationService'],
+      },
+      {
+        name: 'contact',
+        register: async () => {
+          if (!services.contactService) {
+            logger.error('Contact service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering contact handlers with service', { 
+            contactServiceAvailable: !!services.contactService 
+          });
+          const handlers = await registerContactHandlers(ipcMain, services);
+          logger.info('Contact handlers registered', { handlers });
+          return handlers;
+        },
+        requires: ['contactService', 'userService', 'organizationService'],
+      },
+      {
+        name: 'reminder',
+        register: () => services.contactService &&
+          registerReminderHandlers(ipcMain, services),
+        requires: ['contactService'],
+      },
+      {
+        name: 'note',
+        register: () => services.contactService && 
+          registerNoteHandlers(ipcMain, services),
+        requires: ['contactService'],
+      },
+      {
+        name: 'export',
+        register: () => services.contactService &&
+          registerExportHandlers(ipcMain, services, mainWindow),
+        requires: ['contactService'],
+      },
+      {
+        name: 'sync',
+        register: () => services.syncService && 
+          registerSyncHandlers(ipcMain, services),
+        requires: ['syncService'],
+      },
+      {
+        name: 'reporting',
+        register: () => services.reportingService &&
+          registerReportingHandlers(ipcMain, services),
+        requires: ['reportingService'],
+      },
+      {
+        name: 'migration',
+        register: () => registerMigrationHandlers(ipcMain, services),
+        requires: ['db'],
+      },
+      {
+        name: 'ai',
+        register: () => services.aiService && services.transformersService &&
+          registerAIHandlers(ipcMain, services),
+        requires: ['aiService', 'transformersService'],
+      },
+      {
+        name: 'linkedin',
+        register: () => registerLinkedInScraperHandlers(ipcMain, services),
+        requires: [],
+      },
+      {
+        name: 'publicLinkedIn',
+        register: () => services.publicLinkedInScraperService &&
+          registerPublicLinkedInHandlers(),
+        requires: ['publicLinkedInScraperService'],
+      },
+      {
+        name: 'keychain',
+        register: () => registerKeychainHandlers(ipcMain),
+        requires: [],
+      },
+      {
+        name: 'companyTracking',
+        register: () => services.companyTrackingService && 
+          registerCompanyTrackingHandlers(ipcMain, services),
+        requires: ['companyTrackingService'],
+      },
+      {
+        name: 'knowledgeGraph',
+        register: () => {
+          if (!services.knowledgeGraphService) {
+            logger.warn('Knowledge graph service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering knowledge graph handlers');
+          return registerKnowledgeGraphHandlers();
+        },
+        requires: ['knowledgeGraphService'],
+      },
+      {
+        name: 'gmail',
+        register: () => {
+          logger.info('Attempting to register Gmail handlers', {
+            gmailServiceExists: !!services.gmailService,
+            gmailServiceType: typeof services.gmailService,
+            gmailServiceConstructor: services.gmailService?.constructor?.name,
+            gmailServiceValue: services.gmailService,
+            allServiceKeys: Object.keys(services).filter(key => services[key as keyof Services] !== null),
+            servicesObjectKeys: Object.keys(services),
+            gmailServiceKey: 'gmailService' in services ? 'present' : 'missing'
+          });
+          
+          if (!services.gmailService) {
+            logger.error('Gmail service not available during handler registration. Gmail handlers will NOT be registered.', {
+              servicesAvailable: Object.keys(services).filter(key => services[key as keyof Services] !== null),
+              gmailServiceValue: services.gmailService,
+              gmailServiceUndefined: services.gmailService === undefined,
+              gmailServiceNull: services.gmailService === null
+            });
+            return [];
+          }
+          
+          logger.info('Gmail service is available, proceeding with handler registration');
+          const handlers = registerGmailHandlers(ipcMain, services);
+          logger.info('Gmail handlers registration completed', { 
+            registeredHandlers: handlers,
+            handlerCount: handlers.length 
+          });
+          return handlers;
+        },
+        requires: ['gmailService'],
+      },
+      {
+        name: 'analytics',
+        register: () => {
+          logger.info('Registering Analytics handlers');
+          registerAnalyticsHandlers();
+          logger.info('Analytics handlers registered');
+          return [
+            'analytics:enable', 'analytics:disable', 'analytics:track',
+            'analytics:identify', 'analytics:page', 'analytics:trackError',
+            'analytics:getStatus', 'analytics:flush'
+          ];
+        },
+        requires: [], // Analytics is optional - can work without other services
+      },
+      {
+        name: 'enrichment',
+        register: () => {
+          if (!services.contactEnhancementService || !services.db) {
+            logger.warn('Enrichment service or database not available during handler registration');
+            return [];
+          }
+          logger.info('Registering enrichment handlers');
+          const handlers = registerEnrichmentHandlers();
+          logger.info('Enrichment handlers registered', { handlers });
+          return handlers;
+        },
+        requires: ['contactEnhancementService', 'db'],
+      },
+      {
+        name: 'biometric',
+        register: () => {
+          if (!services.db) {
+            logger.warn('Database not available for biometric authentication');
+            return [];
+          }
+          logger.info('Initializing and registering biometric authentication handlers');
+          try {
+            // Initialize the biometric service with the database
+            initializeBiometricService(services.db);
+            
+            // Register the handlers
+            registerBiometricHandlers();
+            
+            const biometricEvents = [
+              'biometric:getCapabilities', 'biometric:getStatus', 'biometric:authenticate', 
+              'biometric:enable', 'biometric:disable', 'biometric:isAuthenticated', 
+              'biometric:getSettings', 'biometric:testAvailability', 'biometric:prompt'
+            ];
+            
+            logger.info('Biometric authentication handlers registered', { events: biometricEvents });
+            return biometricEvents;
+          } catch (error) {
+            logger.error('Failed to register biometric authentication handlers', { error });
+            return [];
+          }
+        },
+        requires: ['db'],
+      },
+    ];
+
+    // Register each handler group
+    for (const registration of handlerRegistrations) {
+      try {
+        // Check required services
+        const missingServices = registration.requires.filter(
+          (service) => !services[service as keyof Services]
+        );
+
+        if (missingServices.length > 0) {
+          logger.warn(
+            `Skipping ${
+              registration.name
+            } handlers - missing required services: ${missingServices.join(
+              ', '
+            )}`
+          );
+          continue;
+        }
+
+        // Register handlers
+        let registeredEvents;
+        try {
+          registeredEvents = await registration.register();
+        } catch (e: any) {
+          logger.error(
+            `Error in register function for ${registration.name} handlers:`,
+            { message: e?.message || String(e) }
+          );
+          continue;
+        }
+
+        if (Array.isArray(registeredEvents)) {
+          registeredEvents.forEach((event) => registeredHandlers.add(event));
+          logger.info(
+            `Registered ${registration.name} handlers: ${registeredEvents.join(
+              ', '
+            )}`
+          );
+        } else {
+          logger.warn(
+            `No events returned from ${registration.name} handler registration`
+          );
+        }
+      } catch (error: any) {
+        logger.error(`Error registering ${registration.name} handlers:`, error);
+        throw new Error(
+          `Failed to register ${registration.name} handlers: ${error.message}`
+        );
+      }
+    }
+
+    // Log all registered handlers for debugging
+    logger.info(
+      'All IPC handlers registered successfully. Total handlers: ' +
+        registeredHandlers.size
+    );
+    logger.debug(
+      'Registered IPC events: ' + Array.from(registeredHandlers).join(', ')
+    );
+
+    return true;
+  } catch (error: any) {
+    logger.error('Failed to register handlers:', error);
+
+    // Clean up any registered handlers
+    for (const eventName of registeredHandlers) {
+      try {
+        ipcMain.removeHandler(eventName);
+        logger.info(`Removed handler for event: ${eventName}`);
+      } catch (cleanupError: any) {
+        logger.error(`Error removing handler for ${eventName}:`, cleanupError);
+      }
+    }
+
+    throw error;
+  }
+}

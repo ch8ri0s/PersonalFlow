@@ -1,0 +1,130 @@
+# Codecov configuration for PersonalFlow CRM
+
+coverage:
+  # Precision for coverage percentages
+  precision: 2
+  
+  # Rounding for coverage percentages
+  round: down
+  
+  # Coverage range (0-100)
+  range: "60...100"
+  
+  status:
+    # Project-wide coverage status
+    project:
+      default:
+        target: 70%
+        threshold: 2%
+        base: auto
+        if_ci_failed: error
+        
+      # Service-specific coverage requirements  
+      services:
+        target: 80%
+        threshold: 1%
+        paths:
+          - "src/services/"
+        
+      # Critical services need higher coverage
+      critical-services:
+        target: 90%
+        threshold: 1%
+        paths:
+          - "src/services/DatabaseService.ts"
+          - "src/services/ContactService.ts"
+          - "src/services/AnalyticsService.ts"
+          - "src/services/SettingsService.ts"
+        
+    # Patch coverage for new code in PRs
+    patch:
+      default:
+        target: 75%
+        threshold: 5%
+        base: auto
+        if_ci_failed: error
+        
+  # Ignore specific files/patterns
+  ignore:
+    - "src/**/*.d.ts"                    # Type definitions
+    - "src/main.ts"                       # Entry points
+    - "src/preload.ts"
+    - "src/main/preload.ts"
+    - "src/renderer/src/main.tsx"
+    - "src/**/__tests__/**"               # Test files
+    - "src/**/__tests__.old/**"          # Old test files
+    - "src/**/*.test.{ts,tsx,js,jsx}"    # Test files
+    - "src/**/*.spec.{ts,tsx,js,jsx}"    # Spec files
+    - "tests/**"                          # Test directory
+    - "src/**/types/**"                   # Type-only files
+    - "src/**/index.{ts,tsx,js}"         # Re-export files
+    - "src/database/migrations/**"        # Migration files
+    - "scripts/**"                        # Utility scripts
+    - "build/**"                          # Build artifacts
+    - "dist/**"                           # Distribution files
+    - "dist-electron/**"                  # Electron build output
+    - "coverage/**"                       # Coverage reports
+    - "node_modules/**"                   # Dependencies
+    
+comment:
+  # PR comment configuration
+  layout: "header, diff, flags, files, footer"
+  behavior: default
+  require_changes: false
+  require_base: no
+  require_head: yes
+  
+  # Show coverage for changed files
+  after_n_builds: 1
+  
+flag_management:
+  default_rules:
+    carryforward: true
+    
+flags:
+  # Flag for unit tests
+  unittests:
+    paths:
+      - "tests/unit/"
+    carryforward: true
+    
+  # Flag for integration tests  
+  integration:
+    paths:
+      - "tests/integration/"
+    carryforward: true
+    
+  # Flag for service tests
+  services:
+    paths:
+      - "tests/unit/services/"
+    carryforward: true
+    
+  # Flag for renderer tests
+  renderer:
+    paths:
+      - "tests/unit/renderer/"
+    carryforward: true
+
+# GitHub integration
+github_checks:
+  annotations: true
+  
+notifications:
+  # Disable email notifications
+  email: off
+  
+  # GitHub status notifications
+  github:
+    enabled: true
+    context: "Coverage Report"
+    
+# Profiling to understand which files need more coverage
+profiling:
+  critical_files_paths:
+    - "src/services/DatabaseService.ts"
+    - "src/services/ContactService.ts"
+    - "src/services/OrganizationService.ts"
+    - "src/services/AnalyticsService.ts"
+    - "src/services/SettingsService.ts"
+    - "src/services/UserService.ts"

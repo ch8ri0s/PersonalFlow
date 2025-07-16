@@ -1,0 +1,114 @@
+name: "Company Tracking Agent"
+version: "1.0.0"
+description: "AI agent for tracking companies and linking them to contacts based on email domains"
+
+# Agent configuration
+agent:
+  type: "company_tracking"
+  capabilities:
+    - "domain_extraction"
+    - "company_identification"
+    - "sector_classification"
+    - "employment_relationship_tracking"
+
+# Model configuration
+model:
+  primary: "local_transformer"  # Use local model first
+  fallback: "mistral"           # Fallback to cloud API if needed
+  temperature: 0.1              # Low temperature for consistent results
+  max_tokens: 500
+
+# Prompt templates
+prompt_template: |
+  Analyze the following email domain and provide company information:
+  
+  Domain: {domain}
+  
+  Please provide the following information about the company:
+  1. Company Name (if you can identify it from the domain)
+  2. Industry Classification
+  3. Sector Classification
+  4. Confidence Level (0.0 to 1.0)
+  5. Reasoning for your classification
+  
+  If this is a personal email domain (gmail.com, yahoo.com, etc.), return "PERSONAL_EMAIL".
+  
+  Format your response as JSON:
+  {
+    "company_name": "Example Corp",
+    "industry": "Technology", 
+    "sector": "Software",
+    "confidence": 0.85,
+    "reasoning": "Domain pattern suggests technology company",
+    "is_personal": false
+  }
+
+# Domain classification rules
+domain_rules:
+  personal_domains:
+    - "gmail.com"
+    - "yahoo.com"
+    - "hotmail.com"
+    - "outlook.com"
+    - "icloud.com"
+    - "aol.com"
+    - "protonmail.com"
+    - "tutanota.com"
+    - "fastmail.com"
+    - "yandex.com"
+    - "mail.ru"
+    - "qq.com"
+    - "163.com"
+    - "sina.com"
+
+  known_mappings:
+    "apple.com": "Apple Inc."
+    "google.com": "Google"
+    "microsoft.com": "Microsoft"
+    "amazon.com": "Amazon"
+    "meta.com": "Meta"
+    "facebook.com": "Meta"
+    "tesla.com": "Tesla"
+    "netflix.com": "Netflix"
+    "spotify.com": "Spotify"
+    "uber.com": "Uber"
+    "airbnb.com": "Airbnb"
+    "stripe.com": "Stripe"
+    "salesforce.com": "Salesforce"
+
+# Industry/Sector classification
+classification:
+  industries:
+    - "Technology"
+    - "Healthcare"  
+    - "Finance"
+    - "Manufacturing"
+    - "Retail"
+    - "Education"
+    - "Energy"
+    - "Transportation"
+    - "Media"
+    - "Real Estate"
+    - "Professional Services"
+    - "Other"
+
+  sector_mapping:
+    "Technology": ["Software", "Hardware", "AI/ML", "Cybersecurity", "Cloud Services"]
+    "Healthcare": ["Pharmaceuticals", "Medical Devices", "Digital Health", "Biotechnology"]
+    "Finance": ["Banking", "Investment", "Insurance", "Fintech", "Cryptocurrency"]
+    "Manufacturing": ["Automotive", "Aerospace", "Industrial Equipment", "Consumer Goods"]
+    "Professional Services": ["Consulting", "Legal", "Accounting", "Marketing"]
+
+# Confidence thresholds
+confidence:
+  high: 0.8      # Use result without review
+  medium: 0.5    # Flag for manual review
+  low: 0.3       # Suggest manual verification
+
+# Processing settings
+processing:
+  batch_size: 50
+  retry_attempts: 3
+  timeout_seconds: 30
+  enable_caching: true
+  cache_ttl_hours: 24

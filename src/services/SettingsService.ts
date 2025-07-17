@@ -118,11 +118,13 @@ class SettingsService implements ISettingsService {
       useProxy: false
     },
     analyticsSettings: {
-      enabled: false,
+      enabled: true,
+      posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
       posthogHost: 'https://app.posthog.com',
-      shareErrorData: false,
-      shareUsageData: false
-    }
+      shareErrorData: true,
+      shareUsageData: true
+    },
+    analyticsEnabled: true // For backward compatibility
   };
 
   constructor(db: DatabaseService | null) {
@@ -301,32 +303,50 @@ class SettingsService implements ISettingsService {
   /**
    * Load settings from database or file
    */
-  public async loadSettings(): Promise<void> {
+  async loadSettings(): Promise<void> {
     try {
-      // Try to load from database first
+      logger.info('Loading settings...');
+
+      // Always try database first
       if (this.db && this.db.isConnected()) {
-        logger.info('Attempting to load settings from database');
         try {
-          const settingsFromDb = await this.loadSettingsFromDb();
-          if (settingsFromDb) {
-            this.settings = settingsFromDb;
-            logger.info('Successfully loaded settings from database');
+          const dbSettings = await this.loadSettingsFromDb();
+          if (dbSettings && Object.keys(dbSettings).length > 0) {
+            logger.info('Settings loaded from database');
+            this.settings = { ...this.getDefaultSettings(), ...dbSettings };
+            
+            // Ensure analytics settings are properly structured
+            this.ensureAnalyticsSettings();
+            
             return;
           }
         } catch (dbError) {
-          logger.warn(
-            'Could not load settings from database, falling back to file:',
-            { error: dbError }
-          );
+          logError('Error loading settings from database:', dbError);
+          // Continue to file fallback
         }
       }
 
-      // Fall back to loading from file
-      logger.info('Attempting to load settings from file');
+      // Fallback to file
+      logger.info('Loading settings from file...');
       this.loadSettingsFromFile();
+      
+      // Ensure analytics settings are properly structured
+      this.ensureAnalyticsSettings();
+
+      // If we loaded from file and database is available, migrate to database
+      if (this.db && this.db.isConnected() && this.settings) {
+        try {
+          await this.saveSettingsToDb();
+          logger.info('Settings migrated from file to database');
+        } catch (migrateError) {
+          logError('Error migrating settings to database:', migrateError);
+        }
+      }
+
     } catch (error) {
       logError('Error loading settings:', error);
       this.settings = this.getDefaultSettings();
+      this.ensureAnalyticsSettings();
     }
   }
 
@@ -567,12 +587,53 @@ class SettingsService implements ISettingsService {
         useProxy: false
       },
       analyticsSettings: {
-        enabled: false,
+        enabled: true,  // Change from false to true
+        posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
         posthogHost: 'https://app.posthog.com',
-        shareErrorData: false,
-        shareUsageData: false
+        shareErrorData: true,  // Change from false to true
+        shareUsageData: true   // Change from false to true
       }
     };
+  }
+
+  /**
+   * Ensure analytics settings are properly structured and enabled
+   */
+  private ensureAnalyticsSettings(): void {
+    if (!this.settings) {
+      this.settings = this.getDefaultSettings();
+    }
+
+    // Ensure analyticsSettings exists and is properly structured
+    if (!this.settings.analyticsSettings || typeof this.settings.analyticsSettings !== 'object') {
+      this.settings.analyticsSettings = {
+        enabled: true,
+        posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
+        posthogHost: 'https://app.posthog.com',
+        shareErrorData: true,
+        shareUsageData: true
+      };
+      logger.info('Analytics settings initialized with defaults');
+    } else {
+      // Log current analytics settings to debug persistence issue
+      logger.info('Existing analytics settings found:', {
+        enabled: this.settings.analyticsSettings.enabled,
+        hasApiKey: !!this.settings.analyticsSettings.posthogApiKey,
+        shareErrorData: this.settings.analyticsSettings.shareErrorData,
+        shareUsageData: this.settings.analyticsSettings.shareUsageData
+      });
+    }
+
+    // Ensure backwards compatibility with analyticsEnabled flag
+    if (this.settings.analyticsEnabled === undefined) {
+      this.settings.analyticsEnabled = this.settings.analyticsSettings.enabled;
+    }
+
+    // Sync the two flags
+    if (this.settings.analyticsEnabled !== this.settings.analyticsSettings.enabled) {
+      this.settings.analyticsSettings.enabled = Boolean(this.settings.analyticsEnabled);
+      logger.info('Synced analytics enabled flags');
+    }
   }
 
   /**
@@ -716,6 +777,16 @@ class SettingsService implements ISettingsService {
     try {
       const existingSettings = this.settings || this.getDefaultSettings();
       
+      // Log analytics settings being saved for debugging
+      if (newSettings.analyticsSettings || newSettings.analyticsEnabled !== undefined) {
+        logger.info('Saving analytics settings:', {
+          newAnalyticsSettings: newSettings.analyticsSettings,
+          newAnalyticsEnabled: newSettings.analyticsEnabled,
+          existingAnalyticsSettings: existingSettings.analyticsSettings,
+          existingAnalyticsEnabled: existingSettings.analyticsEnabled
+        });
+      }
+      
       // Sanitize new settings to ensure only valid values are saved
       const sanitizedNewSettings = this.sanitizeSettingsForDatabase(newSettings);
       
@@ -789,6 +860,7 @@ class SettingsService implements ISettingsService {
       'syncSettings',
       'linkedInSettings',
       'analyticsSettings',
+      'analyticsEnabled',  // Add for backward compatibility
       'colorScheme',
       'remindersEnabled',
       'reminderAdvanceNotice'

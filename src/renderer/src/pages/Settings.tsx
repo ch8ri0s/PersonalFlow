@@ -36,10 +36,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Label } from '../components/ui/label';
 import { Alert, AlertDescription } from '../components/ui/alert';
-import { cn } from '../utils/Cn';
+import { cn } from '../utils/cn';
 import useTranslation from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
-import { GmailIntegration } from '../components/GmailIntegration';
+// GmailIntegration moved to Contact Intelligence Panel
 import AIAgents from '../components/AIAgents';
 import type { AppSettings } from '../types';
 
@@ -52,6 +52,103 @@ interface Message {
   type: 'success' | 'error' | 'info';
   text: string;
 }
+
+// Simple Gmail Sync Status Component
+const GmailSyncStatus: React.FC = () => {
+  const [connectionStatus, setConnectionStatus] = useState<{ connected: boolean; email?: string; lastSync?: Date } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const checkGmailStatus = async () => {
+      try {
+        const result = await window.api['gmail:getConnectionStatus']();
+        if (result.success) {
+          setConnectionStatus(result.data);
+        }
+      } catch (error) {
+        console.error('Failed to get Gmail status:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkGmailStatus();
+  }, []);
+
+  const handleConnect = async () => {
+    try {
+      const result = await window.api['gmail:startOAuth']();
+      if (result.success) {
+        // OAuth flow initiated
+        setTimeout(() => {
+          window.location.reload(); // Refresh to check status
+        }, 1000);
+      }
+    } catch (error) {
+      console.error('OAuth failed:', error);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    try {
+      const result = await window.api['gmail:disconnect']();
+      if (result.success) {
+        setConnectionStatus({ connected: false });
+      }
+    } catch (error) {
+      console.error('Failed to disconnect:', error);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center space-x-2">
+        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+        <span className="text-sm">Checking Gmail connection...</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h4 className="font-medium">Gmail Connection</h4>
+          <p className="text-sm text-gray-600">
+            {connectionStatus?.connected 
+              ? `Connected as ${connectionStatus.email}` 
+              : 'Not connected to Gmail'
+            }
+          </p>
+          {connectionStatus?.lastSync && (
+            <p className="text-xs text-gray-500">
+              Last sync: {new Date(connectionStatus.lastSync).toLocaleString()}
+            </p>
+          )}
+        </div>
+        
+        <div>
+          {connectionStatus?.connected ? (
+            <Button onClick={handleDisconnect} variant="outline" size="sm">
+              Disconnect
+            </Button>
+          ) : (
+            <Button onClick={handleConnect} size="sm">
+              Connect Gmail
+            </Button>
+          )}
+        </div>
+      </div>
+      
+      <Alert>
+        <AlertDescription>
+          Gmail suggestions are now available in the Contact Intelligence Panel. 
+          Open any contact and go to the Gmail tab to see AI-powered contact suggestions.
+        </AlertDescription>
+      </Alert>
+    </div>
+  );
+};
 
 const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [settings, setSettings] = useState<AppSettings>({});
@@ -76,7 +173,14 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           const cleanSettings = savedSettings ? sanitizeSettingsForLoad(savedSettings) : {};
           console.log('Sanitized settings for state:', cleanSettings);
           
-          setSettings(cleanSettings);
+          // Ensure analytics settings are properly structured for the UI
+          const finalSettings = ensureAnalyticsSettingsForUI(cleanSettings);
+          console.log('Final settings after UI analytics check:', {
+            analyticsSettings: finalSettings?.analyticsSettings,
+            analyticsEnabled: finalSettings?.analyticsEnabled
+          });
+          
+          setSettings(finalSettings);
         }
         setIsLoading(false);
       } catch (error) {
@@ -182,7 +286,11 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
       'preferredLocalModel',
       'remindersEnabled',
       'reminderAdvanceNotice',
-      'colorScheme'
+      'colorScheme',
+      'analyticsSettings',
+      'analyticsEnabled',  // Add this for backward compatibility
+      'contactTableSort',
+      'contactTableCalculations'
     ];
 
     // Debug: Log the entire settings object to understand what's in it
@@ -199,9 +307,17 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                           typeof value === 'number' || 
                           typeof value === 'boolean';
         
-        if (isPrimitive) {
+        // Special handling for known object types
+        const isAllowedObject = (key === 'analyticsSettings' && typeof value === 'object' && value !== null) ||
+                               (key === 'contactTableSort' && typeof value === 'object' && value !== null) ||
+                               (key === 'contactTableCalculations' && typeof value === 'object' && value !== null) ||
+                               (key === 'aiSettings' && typeof value === 'object' && value !== null) ||
+                               (key === 'syncSettings' && typeof value === 'object' && value !== null) ||
+                               (key === 'linkedInSettings' && typeof value === 'object' && value !== null);
+        
+        if (isPrimitive || isAllowedObject) {
           sanitized[key] = value;
-          console.log(`✓ Sanitized key: ${key} = ${value} (${typeof value})`);
+          console.log(`✓ Sanitized key: ${key} = ${JSON.stringify(value)} (${typeof value})`);
         } else {
           console.warn(`✗ Skipped non-primitive key: ${key} = ${value} (${typeof value})`);
         }
@@ -214,6 +330,39 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     return sanitized;
   };
 
+  // Helper function to ensure analytics settings are properly structured for the UI
+  const ensureAnalyticsSettingsForUI = (settings: AppSettings): AppSettings => {
+    const result = { ...settings };
+    
+    // If we don't have analyticsSettings object, create it from analyticsEnabled
+    if (!result.analyticsSettings || typeof result.analyticsSettings !== 'object') {
+      const isEnabled = Boolean(result.analyticsEnabled);
+      result.analyticsSettings = {
+        enabled: isEnabled,
+        posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
+        posthogHost: 'https://app.posthog.com',
+        shareErrorData: isEnabled,
+        shareUsageData: isEnabled
+      };
+      console.log('Created analyticsSettings from analyticsEnabled:', { 
+        analyticsEnabled: result.analyticsEnabled, 
+        newAnalyticsSettings: result.analyticsSettings 
+      });
+    }
+    
+    // Ensure backward compatibility - sync analyticsEnabled with analyticsSettings.enabled
+    if (result.analyticsEnabled !== result.analyticsSettings.enabled) {
+      console.log('Syncing analytics flags:', {
+        analyticsEnabled: result.analyticsEnabled,
+        analyticsSettingsEnabled: result.analyticsSettings.enabled,
+        willUsePrimaryFlag: result.analyticsSettings.enabled
+      });
+      result.analyticsEnabled = result.analyticsSettings.enabled;
+    }
+    
+    return result;
+  };
+
   // Helper function to sanitize settings when loading from backend
   const sanitizeSettingsForLoad = (settingsObj: any): AppSettings => {
     if (!settingsObj || typeof settingsObj !== 'object') {
@@ -222,7 +371,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
 
     const sanitized: AppSettings = {};
     
-    // Only include expected setting keys with primitive values
+    // Only include expected setting keys with primitive values and known objects
     const allowedKeys = [
       'language',
       'contactsPerPage', 
@@ -238,19 +387,33 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
       'preferredLocalModel',
       'remindersEnabled',
       'reminderAdvanceNotice',
-      'colorScheme'
+      'colorScheme',
+      'analyticsSettings',  // Add analytics settings
+      'analyticsEnabled',   // Add for backward compatibility
+      'contactTableSort',
+      'contactTableCalculations'
     ];
 
     allowedKeys.forEach(key => {
       if (key in settingsObj) {
         const value = settingsObj[key];
         
-        // Only allow primitive values
-        if (value === null || 
-            value === undefined || 
-            typeof value === 'string' || 
-            typeof value === 'number' || 
-            typeof value === 'boolean') {
+        // Allow primitive values
+        const isPrimitive = value === null || 
+                          value === undefined || 
+                          typeof value === 'string' || 
+                          typeof value === 'number' || 
+                          typeof value === 'boolean';
+
+        // Allow specific object types
+        const isAllowedObject = (key === 'analyticsSettings' && typeof value === 'object' && value !== null) ||
+                               (key === 'contactTableSort' && typeof value === 'object' && value !== null) ||
+                               (key === 'contactTableCalculations' && typeof value === 'object' && value !== null) ||
+                               (key === 'aiSettings' && typeof value === 'object' && value !== null) ||
+                               (key === 'syncSettings' && typeof value === 'object' && value !== null) ||
+                               (key === 'linkedInSettings' && typeof value === 'object' && value !== null);
+        
+        if (isPrimitive || isAllowedObject) {
           sanitized[key] = value;
         }
       }
@@ -645,7 +808,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <GmailIntegration />
+              <GmailSyncStatus />
             </CardContent>
           </Card>
         </TabsContent>
@@ -674,64 +837,85 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Data Encryption - Read-only status */}
+              {/* Debug Traces Toggle */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="space-y-1">
-                    <Label className="flex items-center gap-2">
-                      <Key className="h-4 w-4" />
-                      Local Data Encryption
-                    </Label>
+                    <Label className="text-sm font-medium">Send Debug Traces</Label>
                     <p className="text-sm text-muted-foreground">
-                      All your data is automatically encrypted with AES-256 encryption and stored securely on your device
+                      Allow sending anonymous debug traces to help improve the application
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-green-500" />
-                    <span className="text-sm font-medium text-green-500">Always Active</span>
-                  </div>
+                  <Switch
+                    checked={(() => {
+                      // Priority: analyticsSettings.enabled first, then analyticsEnabled fallback
+                      let isChecked = false;
+                      
+                      // Check the primary analytics settings object
+                      if (settings.analyticsSettings && typeof settings.analyticsSettings === 'object') {
+                        isChecked = Boolean(settings.analyticsSettings.enabled);
+                      } 
+                      // Fallback to legacy analyticsEnabled boolean
+                      else if (settings.analyticsEnabled !== undefined) {
+                        isChecked = Boolean(settings.analyticsEnabled);
+                      }
+                      
+                      console.log('Analytics toggle state:', {
+                        finalState: isChecked,
+                        analyticsSettingsEnabled: settings.analyticsSettings?.enabled,
+                        analyticsEnabled: settings.analyticsEnabled
+                      });
+                      return isChecked;
+                    })()}
+                    onCheckedChange={(enabled) => {
+                      console.log('Analytics toggle change requested:', { enabled });
+                      
+                      const newSettings = {
+                        ...settings,
+                        analyticsEnabled: enabled, // Maintain backward compatibility
+                        analyticsSettings: {
+                          ...settings.analyticsSettings,
+                          enabled: enabled,
+                          posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz', // Always keep the API key
+                          posthogHost: 'https://app.posthog.com',
+                          shareErrorData: enabled,
+                          shareUsageData: enabled
+                        }
+                      };
+                      
+                      console.log('Analytics toggle changed - new settings:', { 
+                        enabled, 
+                        analyticsEnabled: newSettings.analyticsEnabled,
+                        analyticsSettings: newSettings.analyticsSettings 
+                      });
+                      
+                      setSettings(newSettings);
+                    }}
+                  />
                 </div>
-              </div>
-
-              {/* Data Location */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="flex items-center gap-2">
-                      <Database className="h-4 w-4" />
-                      Data Storage Location
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      Your data is stored locally on your device and never sent to external servers without your consent
-                    </p>
+                {(() => {
+                  // Use the same logic as the toggle to determine if analytics is enabled
+                  let isEnabled = false;
+                  if (settings.analyticsSettings && typeof settings.analyticsSettings === 'object') {
+                    isEnabled = Boolean(settings.analyticsSettings.enabled);
+                  } else if (settings.analyticsEnabled !== undefined) {
+                    isEnabled = Boolean(settings.analyticsEnabled);
+                  }
+                  return isEnabled;
+                })() && (
+                  <div className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-900/20 p-3 rounded-md">
+                    <div className="flex items-start gap-2">
+                      <Info className="h-4 w-4 text-blue-500 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="font-medium text-blue-900 dark:text-blue-100">Debug traces enabled</p>
+                        <p className="text-blue-800 dark:text-blue-200 mt-1">
+                          Anonymous usage and error data will be sent to PostHog to help improve the application. 
+                          No personal contact data is included.
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                  <Button variant="outline" size="sm">
-                    View Location
-                  </Button>
-                </div>
-              </div>
-
-              {/* Data Export */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="flex items-center gap-2">
-                      <Download className="h-4 w-4" />
-                      Export Your Data
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      Download a copy of all your data in JSON, CSV, or vCard format
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm">
-                      Export CSV
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      Export JSON
-                    </Button>
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Clear Data */}
@@ -756,8 +940,8 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               <Alert>
                 <Info className="h-4 w-4" />
                 <AlertDescription>
-                  PersonalFlow respects your privacy. We never collect, store, or transmit your personal data without your explicit consent. 
-                  All data remains encrypted on your device unless you choose to enable cloud sync.
+                  PersonalFlow respects your privacy. All your contacts and personal data remain encrypted on your device. 
+                  Debug traces contain only anonymous usage patterns to help us improve the app.
                 </AlertDescription>
               </Alert>
             </CardContent>

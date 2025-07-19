@@ -2,7 +2,7 @@
 import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
-import LinkedInScraperService from '../src/services/LinkedInScraperService';
+import LinkedInScraperService from '../src/services/linkedin/LinkedInScraperService';
 import SettingsService from '../src/services/SettingsService';
 import { logger } from '../src/utils/logger';
 

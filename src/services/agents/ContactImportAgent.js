@@ -9,7 +9,7 @@ import { parse as csvParse } from 'csv-parse/sync';
 import ContactService from '../ContactService.js';
 import vCardParser from 'vcard-parser';
 import { logger } from '../../utils/logger.js';
-import DatabaseService from '../DatabaseService.js';
+import DatabaseService from '../database/index.js';
 import { v4 as uuidv4 } from 'uuid';
 import { 
   validateContact, 

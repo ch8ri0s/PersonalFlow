@@ -1,6 +1,6 @@
 // Export main ContactService
-export { ContactService } from './ContactService';
-export { ContactService as default } from './ContactService';
+export { ContactService } from '../ContactService';
+export { ContactService as default } from '../ContactService';
 
 // Export sub-services for direct use if needed
 export { ContactValidationService } from './ContactValidationService';

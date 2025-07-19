@@ -76,6 +76,7 @@ export interface KnowledgeGraphServiceInterface {
   
   // Integration with existing data
   linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<ContactEntity>>;
+  getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>>;
   linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<CompanyEntity>>;
   
   // Entity creation from existing data
@@ -295,6 +296,11 @@ export default class KnowledgeGraphService extends DatabaseTransactionMixin impl
   async linkContactToEntity(contactId: string, entityId: string, isPrimary: boolean = true): Promise<ServiceResult<ContactEntity>> {
     this.ensureInitialized();
     return this.contactIntegrationService.linkContactToEntity(contactId, entityId, isPrimary);
+  }
+
+  async getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>> {
+    this.ensureInitialized();
+    return this.contactIntegrationService.getEntityByContactId(contactId);
   }
 
   async linkCompanyToEntity(companyId: string, entityId: string, isPrimary: boolean = true): Promise<ServiceResult<CompanyEntity>> {
@@ -543,3 +549,6 @@ export default class KnowledgeGraphService extends DatabaseTransactionMixin impl
   // These would be implemented if needed for backward compatibility
   // with any existing code that depends on the original mega-service
 }
+
+// Export the interface explicitly for better compatibility
+export { KnowledgeGraphServiceInterface };

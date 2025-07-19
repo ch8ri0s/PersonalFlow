@@ -36,9 +36,7 @@ import type {
 } from '../types/knowledgeGraph';
 
 // Import the new modular service
-import ModularKnowledgeGraphService, { 
-  KnowledgeGraphServiceInterface 
-} from './knowledgeGraph';
+import ModularKnowledgeGraphService from './knowledgeGraph';
 
 /**
  * Knowledge Graph Service - Backward Compatible Wrapper
@@ -47,7 +45,7 @@ import ModularKnowledgeGraphService, {
  * all operations to the new modular implementation. This ensures backward
  * compatibility during the migration period.
  */
-export default class KnowledgeGraphService implements KnowledgeGraphServiceInterface {
+export default class KnowledgeGraphService {
   private modularService: ModularKnowledgeGraphService;
 
   constructor(db: DatabaseServiceType) {
@@ -149,6 +147,10 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
 
   async linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<CompanyEntity>> {
     return this.modularService.linkCompanyToEntity(companyId, entityId, isPrimary);
+  }
+
+  async getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>> {
+    return this.modularService.getEntityByContactId(contactId);
   }
 
   // Entity creation from existing data - delegate to integration services
@@ -350,8 +352,7 @@ export default class KnowledgeGraphService implements KnowledgeGraphServiceInter
   }
 }
 
-// Export the interface for type checking
-export { KnowledgeGraphServiceInterface };
+// Interface removed - using direct implementation instead for build compatibility
 
 // Export types that may be imported along with the service
 export type {

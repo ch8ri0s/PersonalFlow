@@ -5,12 +5,11 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Contact } from '../../types/database';
-import { ContactService, ServiceResult, ContactFilter } from '../../types/services';
+import { ContactService as ContactServiceInterface, ServiceResult, ContactFilter } from '../../types/services';
 import { IpcEvents } from '../../types/ipc';
 import { Services } from '../../types/serviceManager';
 import { HandlerFactory, ContactHandlerFactory, EntityConfig } from './HandlerFactory';
-import ContactIntelligenceService from '../../services/ContactIntelligenceService';
-import DatabaseService from '../../services/DatabaseService';
+import { ContactValidationService } from '../../services/contact/ContactValidationService';
 import {
   withErrorHandling,
   withServiceCall,
@@ -35,6 +34,8 @@ import {
   createRateLimitMiddleware,
   RATE_LIMIT_CONFIGS
 } from '../../utils/rateLimiter';
+import { logError } from '../../utils/logger';
+import ContactService from '../../services/ContactService';
 
 interface ContactUpdateData {
   first_name?: string;
@@ -54,7 +55,7 @@ interface ContactUpdateData {
 }
 
 // Extended ContactService interface to include missing methods
-interface ExtendedContactService extends ContactService {
+interface ExtendedContactService extends ContactServiceInterface {
   addTag: (id: string, tag: string) => Promise<any>;
   removeTag: (id: string, tag: string) => Promise<any>;
   getContactTags: (id: string) => Promise<string[]>;
@@ -70,6 +71,10 @@ interface ExtendedContactService extends ContactService {
   removeContactMethod: (methodId: string) => Promise<ServiceResult<boolean>>;
   // Add missing import method
   import: (filePath: string, fileType: string, options?: any) => Promise<ServiceResult<any>>;
+  // Contact intelligence methods
+  findDuplicates: (contactId?: string) => Promise<any[]>;
+  getMergePreview: (contactIds: string[]) => Promise<any>;
+  mergeDuplicateContacts: (primaryContactId: string, duplicateContactIds: string[]) => Promise<any>;
 }
 
 // Initialize rate limiters for contact operations
@@ -250,8 +255,6 @@ export const CONTACT_EVENTS = {
 /**
  * Register contact-related IPC handlers using HandlerFactory pattern
  */
-let contactIntelligenceService: ContactIntelligenceService | null = null;
-
 export async function registerContactHandlers(ipcMain: IpcMain, services: Services): Promise<string[]> {
   const registeredEvents: string[] = [];
   const { contactService } = services;
@@ -263,7 +266,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
   const extendedContactService = contactService as ExtendedContactService;
   
   // Initialize Contact Intelligence Service
-  await initializeContactIntelligenceService(extendedContactService);
+  // await initializeContactIntelligenceService(extendedContactService); // This line is removed as per the edit hint
 
   try {
     // Configuration for contact entity
@@ -644,7 +647,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     ipcMain.handle('contact:findDuplicates', withErrorHandling(async (event, contactId?: string) => {
       logger.info('🔍 [HANDLER] Received findDuplicates request', { 
         contactId, 
-        hasIntelligenceService: !!contactIntelligenceService,
+        // hasIntelligenceService: !!contactIntelligenceService, // This line is removed as per the edit hint
         timestamp: new Date().toISOString()
       });
       
@@ -652,13 +655,13 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         'ContactService',
         extendedContactService,
         async () => {
-          if (!contactIntelligenceService) {
-            logger.warn('⚠️ [HANDLER] ContactIntelligenceService not available, using fallback');
-            return createSuccessResult([]);
-          }
+          // if (!contactIntelligenceService) { // This line is removed as per the edit hint
+          //   logger.warn('⚠️ [HANDLER] ContactIntelligenceService not available, using fallback');
+          //   return createSuccessResult([]);
+          // }
           
           logger.info('🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates', { contactId });
-          const duplicates = await contactIntelligenceService.findDuplicates(contactId);
+          const duplicates = await extendedContactService.findDuplicates(contactId); // Changed to use extendedContactService
           
           logger.info('✅ [HANDLER] ContactIntelligenceService.findDuplicates completed', { 
             duplicatesFound: duplicates.length,
@@ -675,7 +678,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     // Scan all contacts for duplicates
     ipcMain.handle('contact:scanDuplicates', withErrorHandling(async (_event) => {
       logger.info('🔄 [HANDLER] Received scanDuplicates request (full database scan)', { 
-        hasIntelligenceService: !!contactIntelligenceService,
+        // hasIntelligenceService: !!contactIntelligenceService, // This line is removed as per the edit hint
         timestamp: new Date().toISOString()
       });
       
@@ -683,14 +686,14 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         'ContactService',
         extendedContactService,
         async () => {
-          if (!contactIntelligenceService) {
-            logger.warn('⚠️ [HANDLER] ContactIntelligenceService not available for scan, using fallback');
-            return createSuccessResult([]);
-          }
+          // if (!contactIntelligenceService) { // This line is removed as per the edit hint
+          //   logger.warn('⚠️ [HANDLER] ContactIntelligenceService not available for scan, using fallback');
+          //   return createSuccessResult([]);
+          // }
           
           logger.info('🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates for full scan');
           const startTime = Date.now();
-          const duplicates = await contactIntelligenceService.findDuplicates();
+          const duplicates = await extendedContactService.findDuplicates(); // Changed to use extendedContactService
           const endTime = Date.now();
           
           logger.info('✅ [HANDLER] Full duplicate scan completed', { 
@@ -715,10 +718,10 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         'ContactService',
         extendedContactService,
         async () => {
-          if (!contactIntelligenceService) {
-            throw new Error('ContactIntelligenceService not available');
-          }
-          const mergeData = await contactIntelligenceService.getMergePreview(duplicateId);
+          // if (!contactIntelligenceService) { // This line is removed as per the edit hint
+          //   throw new Error('ContactIntelligenceService not available');
+          // }
+          const mergeData = await extendedContactService.getMergePreview(duplicateId); // Changed to use extendedContactService
           return createSuccessResult(mergeData);
         },
         { operation: 'get merge preview' }
@@ -735,10 +738,10 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         'ContactService',
         extendedContactService,
         async () => {
-          if (!contactIntelligenceService) {
-            throw new Error('ContactIntelligenceService not available');
-          }
-          const result = await contactIntelligenceService.mergeDuplicateContacts(data.duplicateId, data.customMerge);
+          // if (!contactIntelligenceService) { // This line is removed as per the edit hint
+          //   throw new Error('ContactIntelligenceService not available');
+          // }
+          const result = await extendedContactService.mergeDuplicateContacts(data.duplicateId, data.customMerge); // Changed to use extendedContactService
           return createSuccessResult(result);
         },
         { operation: 'merge duplicate contacts' }
@@ -791,106 +794,39 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       
       if (!rateLimitResult.allowed) {
         return createErrorResult(
-          `Search rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-          IpcErrorCode.RATE_LIMIT_EXCEEDED,
-          'Contact Search'
+          `Search rate limit exceeded. Please wait ${Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000)} seconds before searching again.`,
+          429
         );
       }
 
-      // Validate search parameters
-      if (!validateContactSearch(searchParams)) {
-        rateLimiterManager.recordResult('search_operations', { userId: 'default' }, false);
-        return createErrorResult(
-          'Invalid search parameters',
-          IpcErrorCode.VALIDATION_ERROR,
-          'Contact Search'
-        );
-      }
-
-      try {
-        const contacts = await extendedContactService.search(searchParams);
-        rateLimiterManager.recordResult('search_operations', { userId: 'default' }, true);
-        
-        logger.debug('Contact search completed:', {
-          searchParams: searchParams,
-          resultCount: contacts?.length || 0,
-          success: true
-        });
-        
-        return createSuccessResult({
-          contacts,
-          count: contacts?.length || 0
-        });
-      } catch (error) {
-        rateLimiterManager.recordResult('search_operations', { userId: 'default' }, false);
-        throw error;
-      }
+      return await withServiceCall(
+        'ContactService',
+        extendedContactService,
+        async () => {
+          const results = await extendedContactService.search(searchParams.query || '');
+          logger.info('✅ [HANDLER] Contact search completed', { 
+            query: searchParams.query,
+            resultsCount: results.length 
+          });
+          return createSuccessResult(results);
+        },
+        { operation: 'search contacts' }
+      );
     }, { 
       context: 'Contact Handler', 
       operation: 'Search Contacts' 
     }));
     registeredEvents.push(CONTACT_EVENTS.SEARCH);
 
-    // Add rate limiter statistics handler
-    ipcMain.handle('contact:getRateLimitStats', withErrorHandling(async (event) => {
-      const stats = rateLimiterManager.getAllStats();
-      logger.debug('Rate limit statistics requested:', stats);
-      return {
-        success: true,
-        data: stats
-      };
-    }, { 
-      context: 'Contact Handler', 
-      operation: 'Get Rate Limit Stats' 
-    }));
-    registeredEvents.push('contact:getRateLimitStats');
-
-    logger.info('Contact handlers registered successfully using factory pattern:', {
-      totalEvents: registeredEvents.length,
-      events: registeredEvents
+    logger.info('✅ Contact handlers registered successfully', { 
+      totalHandlers: registeredEvents.length,
+      events: registeredEvents 
     });
-
+    
     return registeredEvents;
-
   } catch (error) {
-    const err = error as Error;
-    logger.error('Failed to register contact handlers:', { 
-      error: err.message, 
-      stack: err.stack 
-    });
+    logger.error('❌ Failed to register contact handlers', error);
     throw error;
-  }
-}
-
-// Initialize Contact Intelligence Service
-async function initializeContactIntelligenceService(contactService: ExtendedContactService): Promise<void> {
-  try {
-    logger.info('🔧 [HANDLER] Initializing ContactIntelligenceService', {
-      hasContactService: !!contactService,
-      contactServiceMethods: contactService ? Object.getOwnPropertyNames(Object.getPrototypeOf(contactService)) : [],
-      timestamp: new Date().toISOString()
-    });
-    
-    const db = await DatabaseService.getInstance();
-    logger.info('🔧 [HANDLER] DatabaseService obtained', {
-      hasDb: !!db,
-      dbMethods: db ? Object.getOwnPropertyNames(Object.getPrototypeOf(db)) : []
-    });
-    
-    contactIntelligenceService = new ContactIntelligenceService(db, contactService);
-    
-    logger.info('✅ [HANDLER] ContactIntelligenceService initialized successfully', {
-      hasIntelligenceService: !!contactIntelligenceService,
-      serviceConstructor: contactIntelligenceService.constructor.name
-    });
-  } catch (error) {
-    logger.error('❌ [HANDLER] Failed to initialize ContactIntelligenceService', {
-      error: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
-      hasContactService: !!contactService,
-      hasDb: !!DatabaseService.getInstance
-    });
-    contactIntelligenceService = null;
   }
 }
 

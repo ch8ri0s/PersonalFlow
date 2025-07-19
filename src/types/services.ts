@@ -201,9 +201,17 @@ export interface ContactFilter {
   org_id?: string;
   search?: string;
   sort?: string;
+  sortBy?: string;
   order?: 'ASC' | 'DESC';
+  sortOrder?: 'ASC' | 'DESC';
   limit?: number;
   offset?: number;
+  hasEmail?: boolean;
+  hasPhone?: boolean;
+  createdAfter?: Date;
+  createdBefore?: Date;
+  lastContactedAfter?: Date;
+  lastContactedBefore?: Date;
 }
 
 // Contact service types

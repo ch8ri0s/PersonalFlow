@@ -7,6 +7,7 @@
 
 import { join, dirname } from 'path';
 import fs from 'fs';
+import os from 'os';
 import Database from 'better-sqlite3';
 import { fileURLToPath } from 'url';
 import { SCHEMA_VERSION, TABLES, INDEXES, VIEWS } from '../../../utils/dbSchema';
@@ -207,15 +208,26 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
 
   private _resolvePaths(): void {
     if (!this.dbPath) {
-      const userData = appInstance?.getPath('userData') || join(process.cwd(), 'userData');
-      this.dbPath = join(userData, 'personal_flow.db');
+      let userData: string;
+      
+      if (appInstance) {
+        // Production: Use Electron's userData path
+        userData = appInstance.getPath('userData');
+      } else {
+        // Development fallback: Use proper Application Support directory
+        const appName = 'personalflow'; // Match the package.json name
+        userData = join(os.homedir(), 'Library', 'Application Support', appName);
+      }
+      
+      this.dbPath = join(userData, 'database.db');
       this.keyPath = this.keyPath || join(userData, 'encryption.key'); // Legacy path for migration
       
       // Debug: Log the actual paths being used
       logger.debug('Resolved database paths', { 
         dbPath: this.dbPath, 
         keyPath: this.keyPath,
-        userData 
+        userData,
+        hasAppInstance: !!appInstance
       });
     }
   }

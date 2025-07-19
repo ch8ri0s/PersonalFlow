@@ -10,7 +10,7 @@ const getDatabaseService = async () => {
   
   try {
     // Try dynamic import first
-    const module = await import('../../src/services/DatabaseService.js');
+    const module = await import('../../src/services/database/index.js');
     DatabaseServiceClass = module.default;
     return DatabaseServiceClass;
   } catch (error) {

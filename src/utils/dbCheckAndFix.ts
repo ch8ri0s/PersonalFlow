@@ -82,7 +82,7 @@ async function checkAndFixDatabase(): Promise<boolean> {
 
     try {
       // Import the database service module
-      const databaseModule = await import('../services/DatabaseService');
+      const databaseModule = await import('../services/database');
       const DatabaseServiceClass = databaseModule.default;
 
       if (!DatabaseServiceClass) {

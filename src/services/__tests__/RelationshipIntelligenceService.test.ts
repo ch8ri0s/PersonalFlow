@@ -4,7 +4,7 @@ import RelationshipIntelligenceService, {
   ContactHistoryBlock,
   CommunicationStats
 } from '../RelationshipIntelligenceService';
-import DatabaseService from '../DatabaseService';
+import DatabaseService from '../database';
 import AIService from '../AIService';
 import ContactService from '../ContactService';
 import { GmailService } from '../GmailService';

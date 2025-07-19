@@ -3,7 +3,7 @@
  * Tests end-to-end functionality with real database operations
  */
 
-import { ContactEnhancementService } from '../../src/services/ContactEnhancementService';
+import { ContactService } from '../../src/services/ContactService';
 import ContactService from '../../src/services/ContactService';
 import { TestDatabaseService } from '../utils/TestDatabaseService';
 import { Contact, ContactEnrichmentLog, EnhancementResult } from '../../src/types/database';
@@ -12,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 describe('Enrichment Flow - Integration Tests', () => {
   let testDb: TestDatabaseService;
   let contactService: ContactService;
-  let enhancementService: ContactEnhancementService;
+  let enhancementService: ContactService;
   let testContact: Contact;
 
   // Mock AI and LinkedIn services for integration testing
@@ -33,7 +33,7 @@ describe('Enrichment Flow - Integration Tests', () => {
     contactService = new ContactService(testDb);
     await contactService.initialize();
 
-    enhancementService = new ContactEnhancementService(
+    enhancementService = new ContactService(
       mockAIService as any,
       mockLinkedInService as any,
       contactService,

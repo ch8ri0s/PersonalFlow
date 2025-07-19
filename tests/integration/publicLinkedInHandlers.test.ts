@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { ipcMain, IpcMainInvokeEvent } from 'electron';
 import { registerPublicLinkedInHandlers } from '../../src/electron/handlers/publicLinkedInHandlers';
 import { getServices } from '../../src/electron/serviceManager';
-import { PublicLinkedInScraperService } from '../../src/services/PublicLinkedInScraperService';
+import { PublicLinkedInScraperService } from '../../src/services/linkedin/PublicLinkedInScraperService';
 import { logger } from '../../src/utils/logger';
 
 // Mock dependencies

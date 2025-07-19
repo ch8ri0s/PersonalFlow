@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { PublicLinkedInScraperService } from '../../../src/services/PublicLinkedInScraperService';
+import { PublicLinkedInScraperService } from '../../../src/services/linkedin/PublicLinkedInScraperService';
 import { logger } from '../../../src/utils/logger';
 
 // Mock the logger

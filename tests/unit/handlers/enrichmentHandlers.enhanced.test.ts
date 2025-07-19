@@ -6,8 +6,8 @@
 import { ipcMain } from 'electron';
 import { registerEnrichmentHandlers } from '../../../src/electron/handlers/enrichmentHandlers';
 import { getServices } from '../../../src/electron/serviceManager';
-import { ContactEnhancementService } from '../../../src/services/ContactEnhancementService';
-import { DatabaseService } from '../../../src/types/services';
+import { ContactService } from '../../../src/services/ContactService';
+import { AIService, LinkedInService, DatabaseService, ServiceResult } from '../../../src/types/services';
 import { ContactEnrichmentLog } from '../../../src/types/database';
 
 // Mock modules
@@ -20,7 +20,7 @@ const mockIpcMain = {
 } as any;
 
 describe('Enrichment Handlers - Enhanced History and Statistics', () => {
-  let mockContactEnhancementService: jest.Mocked<ContactEnhancementService>;
+  let mockContactService: jest.Mocked<ContactService>;
   let mockDatabaseService: jest.Mocked<DatabaseService>;
   let handleGetEnrichmentHistory: (event: any, contactId: string, minConfidence?: number) => Promise<any>;
   let handleGetEnrichmentStats: (event: any, contactId?: string) => Promise<any>;
@@ -29,7 +29,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    mockContactEnhancementService = {
+    mockContactService = {
       getEnhancementHistory: jest.fn(),
       enhanceContact: jest.fn(),
       initialize: jest.fn(),
@@ -44,7 +44,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
     } as any;
 
     mockGetServices.mockReturnValue({
-      contactEnhancementService: mockContactEnhancementService,
+      contactService: mockContactService,
       db: mockDatabaseService
     } as any);
 
@@ -124,7 +124,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
         }
       ];
 
-      mockContactEnhancementService.getEnhancementHistory.mockResolvedValue({
+      mockContactService.getEnhancementHistory.mockResolvedValue({
         success: true,
         data: mockHistory
       });
@@ -135,7 +135,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
       // Assert
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockHistory);
-      expect(mockContactEnhancementService.getEnhancementHistory).toHaveBeenCalledWith(
+      expect(mockContactService.getEnhancementHistory).toHaveBeenCalledWith(
         'test-contact-id',
         undefined
       );
@@ -158,7 +158,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
         }
       ];
 
-      mockContactEnhancementService.getEnhancementHistory.mockResolvedValue({
+      mockContactService.getEnhancementHistory.mockResolvedValue({
         success: true,
         data: mockHistory
       });
@@ -169,7 +169,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
       // Assert
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockHistory);
-      expect(mockContactEnhancementService.getEnhancementHistory).toHaveBeenCalledWith(
+      expect(mockContactService.getEnhancementHistory).toHaveBeenCalledWith(
         'test-contact-id',
         0.9
       );
@@ -177,7 +177,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
 
     it('should handle enrichment history service errors', async () => {
       // Arrange
-      mockContactEnhancementService.getEnhancementHistory.mockResolvedValue({
+      mockContactService.getEnhancementHistory.mockResolvedValue({
         success: false,
         message: 'Contact not found'
       });
@@ -193,7 +193,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
     it('should handle missing contact enhancement service', async () => {
       // Arrange
       mockGetServices.mockReturnValue({
-        contactEnhancementService: null,
+        contactService: null,
         db: mockDatabaseService
       } as any);
 
@@ -287,7 +287,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
     it('should handle missing database service for statistics', async () => {
       // Arrange
       mockGetServices.mockReturnValue({
-        contactEnhancementService: mockContactEnhancementService,
+        contactService: mockContactService,
         db: null
       } as any);
 
@@ -435,7 +435,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
     it('should handle missing services gracefully during registration', () => {
       // Arrange
       mockGetServices.mockReturnValue({
-        contactEnhancementService: null,
+        contactService: null,
         db: null
       } as any);
 
@@ -534,7 +534,7 @@ describe('Enrichment Handlers - Enhanced History and Statistics', () => {
         }
       ];
 
-      mockContactEnhancementService.getEnhancementHistory.mockResolvedValue({
+      mockContactService.getEnhancementHistory.mockResolvedValue({
         success: true,
         data: mockCompleteWorkflow
       });

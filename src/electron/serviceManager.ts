@@ -20,7 +20,6 @@ import {
   OrganizationService as OrganizationServiceType,
   TransformersService as TransformersServiceType,
   AgentManager as AgentManagerType,
-  ContactEnhancementService as ContactEnhancementServiceType,
   CompanyTrackingService as CompanyTrackingServiceType,
   CompanyAnalysisService as CompanyAnalysisServiceType,
   GmailService as GmailServiceType,
@@ -30,26 +29,24 @@ import {
 import { ensureDatabaseConsistency } from '../utils/ensureDatabaseConsistency';
 
 // Statically import all core service classes
-import DatabaseService from '../services/DatabaseService';
+import DatabaseService from '../services/database';
 import SettingsService from '../services/SettingsService';
 import UserService from '../services/UserService';
 import OrganizationService from '../services/OrganizationService';
 import ContactService from '../services/ContactService';
-import { EnhancedContactService } from '../services/EnhancedContactService';
 import KnowledgeGraphService from '../services/KnowledgeGraphService';
 import AIService from '../services/AIService';
 import SyncService from '../services/SyncService';
-import { EnhancedLinkedInScraperService } from '../services/EnhancedLinkedInScraperService';
-import { PublicLinkedInScraperService } from '../services/PublicLinkedInScraperService';
+import { EnhancedLinkedInScraperService } from '../services/linkedin/EnhancedLinkedInScraperService';
+import { PublicLinkedInScraperService } from '../services/linkedin/PublicLinkedInScraperService';
 import PaymentService from '../services/PaymentService';
 import ReportingService from '../services/ReportingService';
 import TransformersService from '../services/TransformersService';
 import AgentManager from '../services/agents/AgentManager';
-import { ContactEnhancementService } from '../services/ContactEnhancementService';
 import { CompanyTrackingService } from '../services/CompanyTrackingService';
 import CompanyAnalysisService from '../services/CompanyAnalysisService';
-import LinkedInService from '../services/LinkedInService';
-import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
+import LinkedInService from '../services/linkedin/LinkedInService';
+import { LinkedInCredentialsService } from '../services/linkedin/LinkedInCredentialsService';
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
@@ -159,7 +156,7 @@ export async function initializeServices(): Promise<boolean> {
       await services.knowledgeGraphService!.initialize();
       
       progress(58, 'Initializing enhanced contact service');
-      const enhancedContactService = new EnhancedContactService(
+      const enhancedContactService = new ContactService(
         originalContactService,
         services.knowledgeGraphService as any as KnowledgeGraphService
       );
@@ -217,7 +214,6 @@ export async function initializeServices(): Promise<boolean> {
           }
       }},
       { name: 'LinkedIn Credentials', percent: 65, init: async () => {
-          // @ts-expect-error - Temporary interface mismatch suppression
           services.linkedInCredentialsService = new LinkedInCredentialsService(services.settingsService, services.db);
           await services.linkedInCredentialsService.initialize();
       }},
@@ -234,7 +230,6 @@ export async function initializeServices(): Promise<boolean> {
           logger.info('Public LinkedIn Scraper Service initialized successfully');
       }},
       { name: 'LinkedIn Service', percent: 70, init: async () => {
-          // @ts-expect-error - Temporary interface mismatch suppression  
           services.linkedInService = new LinkedInService(services.settingsService, services.linkedInCredentialsService);
           await services.linkedInService.initialize();
       }},
@@ -309,7 +304,7 @@ export async function initializeServices(): Promise<boolean> {
       }},
       { name: 'Contact Enhancement', percent: 85, init: async () => {
           // @ts-ignore - Temporary interface mismatch suppression
-          services.contactEnhancementService = new ContactEnhancementService(services.aiService, services.linkedInScraperService, services.contactService, services.db);
+          services.contactEnhancementService = new ContactService(services.aiService, services.linkedInScraperService, services.contactService, services.db);
           // @ts-ignore - Potential null check suppression
           await services.contactEnhancementService.initialize();
       }},

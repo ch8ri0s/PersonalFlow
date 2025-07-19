@@ -1,17 +1,19 @@
 /**
- * Test suite for public LinkedIn handlers integration with ContactEnhancementService
- * Tests the enhanced enrichment flow through the public LinkedIn API endpoints
+ * Test suite for public LinkedIn handlers integration with ContactService (Enhancement Features)
+ * Tests the enhanced LinkedIn enrichment workflow with consolidated contact service
  */
 
-import { ipcMain } from 'electron';
+import { describe, test, expect, beforeEach, jest } from '@jest/globals';
+import { IpcMainInvokeEvent } from 'electron';
+import ContactService from '../../../src/services/ContactService';
+import { PublicLinkedInScraperService } from '../../../src/services/linkedin/PublicLinkedInScraperService';
 import { registerPublicLinkedInHandlers } from '../../../src/electron/handlers/publicLinkedInHandlers';
-import { getServices } from '../../../src/electron/serviceManager';
-import { PublicLinkedInScraperService } from '../../../src/services/PublicLinkedInScraperService';
-import { ContactEnhancementService } from '../../../src/services/ContactEnhancementService';
+import { Contact } from '../../../src/types/database';
+import { ServiceResult } from '../../../src/types/services';
 
 // Mock modules
 jest.mock('../../../src/electron/serviceManager');
-jest.mock('../../../src/services/PublicLinkedInScraperService');
+jest.mock('../../../src/services/linkedin/PublicLinkedInScraperService');
 jest.mock('../../../src/utils/rateLimiter', () => ({
   rateLimiterManager: {
     checkLimit: jest.fn().mockReturnValue({ allowed: true, remainingRequests: 10 }),
@@ -28,19 +30,28 @@ const mockIpcMain = {
   removeHandler: jest.fn()
 } as any;
 
-describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () => {
-  let mockContactEnhancementService: jest.Mocked<ContactEnhancementService>;
+describe('Public LinkedIn Handlers - ContactService Integration', () => {
+  let mockContactService: jest.Mocked<ContactService>;
   let mockPublicLinkedInService: jest.Mocked<PublicLinkedInScraperService>;
   let handleEnhanceContact: (event: any, contactData: any) => Promise<any>;
 
   beforeEach(() => {
     jest.clearAllMocks();
 
-    mockContactEnhancementService = {
+    mockContactService = {
       enhanceContact: jest.fn(),
       getEnhancementHistory: jest.fn(),
+      findDuplicates: jest.fn(),
+      mergeDuplicateContacts: jest.fn(),
+      getMergePreview: jest.fn(),
       initialize: jest.fn(),
-      shutdown: jest.fn()
+      shutdown: jest.fn(),
+      getAll: jest.fn(),
+      getById: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+      search: jest.fn()
     } as any;
 
     mockPublicLinkedInService = {
@@ -50,7 +61,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
     } as any;
 
     mockGetServices.mockReturnValue({
-      contactEnhancementService: mockContactEnhancementService,
+      contactService: mockContactService,
       publicLinkedInScraperService: mockPublicLinkedInService
     } as any);
 
@@ -64,7 +75,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
   });
 
   describe('Enhanced enrichment flow integration', () => {
-    it('should use ContactEnhancementService when available and contact has ID', async () => {
+    it('should use ContactService when available and contact has ID', async () => {
       // Arrange
       const contactData = {
         id: 'test-contact-id',
@@ -96,14 +107,14 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
         confidence: 0.85
       };
 
-      mockContactEnhancementService.enhanceContact.mockResolvedValue(mockEnhancementResult);
+      mockContactService.enhanceContact.mockResolvedValue(mockEnhancementResult);
       mockPublicLinkedInService.enhanceContact.mockResolvedValue(mockPublicData);
 
       // Act
       const result = await handleEnhanceContact({}, contactData);
 
       // Assert
-      expect(mockContactEnhancementService.enhanceContact).toHaveBeenCalledWith('test-contact-id');
+      expect(mockContactService.enhanceContact).toHaveBeenCalledWith('test-contact-id');
       expect(mockPublicLinkedInService.enhanceContact).toHaveBeenCalledWith(
         mockEnhancementResult.data.contact
       );
@@ -115,7 +126,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       });
     });
 
-    it('should fallback to direct enrichment when ContactEnhancementService fails', async () => {
+    it('should fallback to direct enrichment when ContactService fails', async () => {
       // Arrange
       const contactData = {
         id: 'test-contact-id',
@@ -129,7 +140,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
         confidence: 0.75
       };
 
-      mockContactEnhancementService.enhanceContact.mockResolvedValue({
+      mockContactService.enhanceContact.mockResolvedValue({
         success: false,
         message: 'Enhancement service failed'
       });
@@ -139,13 +150,13 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       const result = await handleEnhanceContact({}, contactData);
 
       // Assert
-      expect(mockContactEnhancementService.enhanceContact).toHaveBeenCalledWith('test-contact-id');
+      expect(mockContactService.enhanceContact).toHaveBeenCalledWith('test-contact-id');
       expect(mockPublicLinkedInService.enhanceContact).toHaveBeenCalledWith(contactData);
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockPublicData);
     });
 
-    it('should fallback to direct enrichment when ContactEnhancementService throws error', async () => {
+    it('should fallback to direct enrichment when ContactService throws error', async () => {
       // Arrange
       const contactData = {
         id: 'test-contact-id',
@@ -158,7 +169,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
         confidence: 0.7
       };
 
-      mockContactEnhancementService.enhanceContact.mockRejectedValue(
+      mockContactService.enhanceContact.mockRejectedValue(
         new Error('Service unavailable')
       );
       mockPublicLinkedInService.enhanceContact.mockResolvedValue(mockPublicData);
@@ -167,13 +178,13 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       const result = await handleEnhanceContact({}, contactData);
 
       // Assert
-      expect(mockContactEnhancementService.enhanceContact).toHaveBeenCalledWith('test-contact-id');
+      expect(mockContactService.enhanceContact).toHaveBeenCalledWith('test-contact-id');
       expect(mockPublicLinkedInService.enhanceContact).toHaveBeenCalledWith(contactData);
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockPublicData);
     });
 
-    it('should use direct enrichment when ContactEnhancementService is not available', async () => {
+    it('should use direct enrichment when ContactService is not available', async () => {
       // Arrange
       const contactData = {
         id: 'test-contact-id',
@@ -182,7 +193,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       };
 
       mockGetServices.mockReturnValue({
-        contactEnhancementService: null,
+        contactService: null,
         publicLinkedInScraperService: mockPublicLinkedInService
       } as any);
 
@@ -197,7 +208,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       const result = await handleEnhanceContact({}, contactData);
 
       // Assert
-      expect(mockContactEnhancementService.enhanceContact).not.toHaveBeenCalled();
+      expect(mockContactService.enhanceContact).not.toHaveBeenCalled();
       expect(mockPublicLinkedInService.enhanceContact).toHaveBeenCalledWith(contactData);
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockPublicData);
@@ -221,7 +232,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       const result = await handleEnhanceContact({}, contactData);
 
       // Assert
-      expect(mockContactEnhancementService.enhanceContact).not.toHaveBeenCalled();
+      expect(mockContactService.enhanceContact).not.toHaveBeenCalled();
       expect(mockPublicLinkedInService.enhanceContact).toHaveBeenCalledWith(contactData);
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockPublicData);
@@ -240,7 +251,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
       const result = await handleEnhanceContact({}, contactData);
 
       // Assert
-      expect(mockContactEnhancementService.enhanceContact).not.toHaveBeenCalled();
+      expect(mockContactService.enhanceContact).not.toHaveBeenCalled();
       expect(result.success).toBe(false);
       expect(result.message).toContain('Contact must have an ID for enrichment');
     });
@@ -323,7 +334,7 @@ describe('Public LinkedIn Handlers - ContactEnhancementService Integration', () 
         confidence: 0.85
       };
 
-      mockContactEnhancementService.enhanceContact.mockResolvedValue(mockEnhancementResult);
+      mockContactService.enhanceContact.mockResolvedValue(mockEnhancementResult);
       mockPublicLinkedInService.enhanceContact.mockResolvedValue(mockPublicData);
 
       // Act

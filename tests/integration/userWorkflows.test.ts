@@ -7,7 +7,7 @@ import { ContactService } from '../../src/services/ContactService';
 import { OrganizationService } from '../../src/services/OrganizationService';
 import { UserService } from '../../src/services/UserService';
 import { SettingsService } from '../../src/services/SettingsService';
-import DatabaseService from '../../src/services/DatabaseService';
+import DatabaseService from '../../src/services/database';
 import { TestDatabaseService } from '../__mocks__/TestDatabaseService';
 import type { Contact, Organization, User } from '../../src/types/database';
 

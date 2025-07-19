@@ -5,11 +5,11 @@
 
 import path from 'path';
 import os from 'os';
-import { ContactEnhancementService } from '../../src/services/ContactEnhancementService';
+import { ContactService } from '../../src/services/ContactService';
 import { ContactService } from '../../src/services/ContactService';
 import { AIService } from '../../src/services/AIService';
-import { LinkedInService } from '../../src/services/LinkedInService';
-import DatabaseService from '../../src/services/DatabaseService';
+import { LinkedInService } from '../../src/services/linkedin/LinkedInService';
+import DatabaseService from '../../src/services/database';
 import { TestDatabaseService } from '../utils/TestDatabaseService';
 import { Contact, ContactEnrichmentLog } from '../../src/types/database';
 import { ServiceResult } from '../../src/types/services';
@@ -18,7 +18,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
   let databaseService: DatabaseService;
   let testDbService: TestDatabaseService;
   let contactService: ContactService;
-  let contactEnhancementService: ContactEnhancementService;
+  let contactService: ContactService;
   let mockAIService: any;
   let mockLinkedInService: any;
   let testContact: Contact;
@@ -48,18 +48,18 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       shutdown: jest.fn()
     };
 
-    contactEnhancementService = new ContactEnhancementService(
+    contactService = new ContactService(
       mockAIService,
       mockLinkedInService,
       contactService,
       databaseService
     );
 
-    await contactEnhancementService.initialize();
+    await contactService.initialize();
   });
 
   afterAll(async () => {
-    await contactEnhancementService.shutdown();
+    await contactService.shutdown();
     await contactService.shutdown();
     await testDbService.cleanup();
   });
@@ -142,7 +142,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       mockLinkedInService.enrichContact.mockResolvedValue(mockLinkedInResult);
 
       // Act
-      const result = await contactEnhancementService.enhanceContact(testContact.id!);
+      const result = await contactService.enhanceContact(testContact.id!);
 
       // Assert - Success
       expect(result.success).toBe(true);
@@ -233,7 +233,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       mockLinkedInService.enrichContact.mockRejectedValue(linkedInError);
 
       // Act
-      const result = await contactEnhancementService.enhanceContact(testContact.id!);
+      const result = await contactService.enhanceContact(testContact.id!);
 
       // Assert - Success despite LinkedIn failure
       expect(result.success).toBe(true);
@@ -274,7 +274,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
 
       // Act
-      const result = await contactEnhancementService.enhanceContact(testContact.id!);
+      const result = await contactService.enhanceContact(testContact.id!);
 
       // Assert
       expect(result.success).toBe(true);
@@ -326,10 +326,10 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       });
 
       // First, perform enrichment
-      await contactEnhancementService.enhanceContact(testContact.id!);
+      await contactService.enhanceContact(testContact.id!);
 
       // Act
-      const historyResult = await contactEnhancementService.getEnhancementHistory(testContact.id!);
+      const historyResult = await contactService.getEnhancementHistory(testContact.id!);
 
       // Assert
       expect(historyResult.success).toBe(true);
@@ -363,10 +363,10 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
 
       // Perform enrichment
-      await contactEnhancementService.enhanceContact(testContact.id!);
+      await contactService.enhanceContact(testContact.id!);
 
       // Act - Get history with high confidence filter
-      const historyResult = await contactEnhancementService.getEnhancementHistory(testContact.id!, 0.95);
+      const historyResult = await contactService.getEnhancementHistory(testContact.id!, 0.95);
 
       // Assert
       expect(historyResult.success).toBe(true);
@@ -405,7 +405,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
 
       // Act
-      const result = await contactEnhancementService.enhanceContact(testContact.id!);
+      const result = await contactService.enhanceContact(testContact.id!);
 
       // Assert
       expect(result.success).toBe(true);
@@ -444,7 +444,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       });
 
       // Act
-      const result = await contactEnhancementService.enhanceContact(testContact.id!);
+      const result = await contactService.enhanceContact(testContact.id!);
 
       // Assert
       expect(result.success).toBe(false);
@@ -487,7 +487,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       });
 
       // Act
-      const result = await contactEnhancementService.enhanceContact(testContact.id!);
+      const result = await contactService.enhanceContact(testContact.id!);
 
       // Assert - Should succeed despite logging failure
       expect(result.success).toBe(true);
@@ -498,7 +498,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
 
     it('should handle non-existent contact gracefully', async () => {
       // Act
-      const result = await contactEnhancementService.enhanceContact('nonexistent-contact-id');
+      const result = await contactService.enhanceContact('nonexistent-contact-id');
 
       // Assert
       expect(result.success).toBe(false);
@@ -538,7 +538,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
 
       // Act - Perform concurrent enrichments
       const enrichmentPromises = contacts.map(contact => 
-        contactEnhancementService.enhanceContact(contact.id!)
+        contactService.enhanceContact(contact.id!)
       );
 
       const results = await Promise.all(enrichmentPromises);

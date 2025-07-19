@@ -3,7 +3,7 @@ import { IpcMain } from 'electron';
 import { registerRelationshipHandlers } from '../../src/electron/handlers/relationshipHandlers';
 import { Services } from '../../src/types/services';
 import RelationshipIntelligenceService from '../../src/services/RelationshipIntelligenceService';
-import DatabaseService from '../../src/services/DatabaseService';
+import DatabaseService from '../../src/services/database';
 
 // Mock dependencies
 jest.mock('../../src/services/RelationshipIntelligenceService');

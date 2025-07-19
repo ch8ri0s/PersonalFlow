@@ -1,7 +1,7 @@
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/database';
 import type { DatabaseService as DatabaseServiceType } from '../types/services';
-import DatabaseService from './DatabaseService';
+import DatabaseService from './database';
 import AIService from './AIService';
 import TransformersService from './TransformersService';
 import crypto from 'crypto';

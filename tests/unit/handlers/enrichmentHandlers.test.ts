@@ -6,13 +6,13 @@
 import { ipcMain } from 'electron';
 import { registerEnrichmentHandlers } from '../../../src/electron/handlers/enrichmentHandlers';
 import { getServices } from '../../../src/electron/serviceManager';
-import { ContactEnhancementService } from '../../../src/services/ContactEnhancementService';
-import { DatabaseService } from '../../../src/services/DatabaseService';
+import { ContactService } from '../../../src/services/ContactService';
+import { DatabaseService } from '../../../src/services/database';
 
 // Mock dependencies
 jest.mock('electron');
 jest.mock('../../../src/electron/serviceManager');
-jest.mock('../../../src/services/ContactEnhancementService');
+jest.mock('../../../src/services/ContactService');
 jest.mock('../../../src/services/DatabaseService');
 
 const mockGetServices = getServices as jest.MockedFunction<typeof getServices>;
@@ -27,7 +27,7 @@ jest.mock('../../../src/electron/handlers/HandlerFactory', () => ({
 }));
 
 describe('Enrichment Handlers - TDD Tests', () => {
-  let mockContactEnhancementService: jest.Mocked<ContactEnhancementService>;
+  let mockContactService: jest.Mocked<ContactService>;
   let mockDatabaseService: jest.Mocked<DatabaseService>;
   let mockServices: any;
 
@@ -35,7 +35,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
     jest.clearAllMocks();
     
     // Setup mock services
-    mockContactEnhancementService = {
+    mockContactService = {
       getEnhancementHistory: jest.fn(),
     } as any;
 
@@ -44,7 +44,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
     } as any;
 
     mockServices = {
-      contactEnhancementService: mockContactEnhancementService,
+      contactService: mockContactService,
       db: mockDatabaseService,
     };
 
@@ -73,7 +73,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
 
     test('should skip registration when contact enhancement service is missing', () => {
       // Arrange
-      mockServices.contactEnhancementService = null;
+      mockServices.contactService = null;
       mockGetServices.mockReturnValue(mockServices);
 
       // Act
@@ -129,7 +129,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
         }
       ];
       
-      mockContactEnhancementService.getEnhancementHistory.mockResolvedValue({
+      mockContactService.getEnhancementHistory.mockResolvedValue({
         success: true,
         data: mockHistory
       });
@@ -149,7 +149,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
       const result = await handlerFunction('contact-123', 0.8);
 
       // Assert
-      expect(mockContactEnhancementService.getEnhancementHistory).toHaveBeenCalledWith('contact-123', 0.8);
+      expect(mockContactService.getEnhancementHistory).toHaveBeenCalledWith('contact-123', 0.8);
       expect(result).toEqual({
         success: true,
         data: mockHistory
@@ -158,7 +158,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
 
     test('should handle service errors properly', async () => {
       // Arrange
-      mockContactEnhancementService.getEnhancementHistory.mockResolvedValue({
+      mockContactService.getEnhancementHistory.mockResolvedValue({
         success: false,
         message: 'Database error'
       });
@@ -363,7 +363,7 @@ describe('Enrichment Handlers - TDD Tests', () => {
   describe('Error Handling and Edge Cases', () => {
     test('should handle missing services gracefully in wrapper methods', async () => {
       // Arrange
-      mockServices.contactEnhancementService = null;
+      mockServices.contactService = null;
       mockServices.db = null;
       mockGetServices.mockReturnValue(mockServices);
 

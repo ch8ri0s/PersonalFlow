@@ -9,7 +9,6 @@ import { createHash } from 'crypto';
 import { logError } from '../utils/logger';
 import { logger } from '../utils/logger';
 import BiometricAuthenticationService from './BiometricAuthenticationService';
-import DatabaseService from './DatabaseService';
 
 interface SecureStoreOptions {
   service: string;

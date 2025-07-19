@@ -9,7 +9,7 @@ import { ipcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 import { HandlerFactory } from './HandlerFactory';
-import { PublicLinkedInScraperService } from '../../services/PublicLinkedInScraperService';
+import { PublicLinkedInScraperService } from '../../services/linkedin/PublicLinkedInScraperService';
 import { 
   sanitizeContactForLog, 
   sanitizeSearchQueryForLog 

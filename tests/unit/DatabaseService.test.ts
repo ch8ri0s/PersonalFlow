@@ -112,7 +112,7 @@ jest.mock('../../src/database/migrationConfig', () => ({
 }));
 
 // Import the DatabaseService after mocks
-import DatabaseService from '../../src/services/DatabaseService';
+import DatabaseService from '../../src/services/database';
 
 describe('DatabaseService', () => {
   let service: DatabaseService;

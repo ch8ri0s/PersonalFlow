@@ -2,7 +2,7 @@ import { mkdtemp, readFile, writeFile, rm, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
 import sqlite3, { Database, Statement } from 'better-sqlite3';
-import DatabaseService from '../DatabaseService';
+import DatabaseService from '../database';
 import { logger } from '../../utils/logger';
 import { tmpdir } from 'os';
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';

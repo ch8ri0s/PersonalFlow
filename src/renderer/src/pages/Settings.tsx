@@ -333,7 +333,11 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
       if (window.api?.['gmail:startOAuth']) {
         const result = await window.api['gmail:startOAuth']();
         if (result.success) {
-          setTimeout(() => window.location.reload(), 1000);
+          showMessage('info', 'Authorization page opened in your browser. Please complete the Gmail connection there.');
+          // Don't reload immediately - wait for the user to complete OAuth flow
+          // The connection status will be updated when they return to the app
+        } else {
+          showMessage('error', result.message || 'Failed to start Gmail authorization');
         }
       }
     } catch (error) {

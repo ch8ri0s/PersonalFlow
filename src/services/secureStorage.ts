@@ -397,4 +397,25 @@ export class SecureStorage {
     hash.update(this.service + '-secure-storage-key');
     return hash.digest('hex');
   }
+
+  /**
+   * Store item using key-value interface (compatibility method)
+   */
+  async setItem(key: string, value: string): Promise<void> {
+    await this.setCredentials(key, value);
+  }
+
+  /**
+   * Retrieve item using key-value interface (compatibility method)
+   */
+  async getItem(key: string): Promise<string | null> {
+    return await this.getCredentials(key);
+  }
+
+  /**
+   * Remove item using key-value interface (compatibility method)
+   */
+  async removeItem(key: string): Promise<void> {
+    await this.deleteCredentials(key);
+  }
 } 

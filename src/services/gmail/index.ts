@@ -121,8 +121,8 @@ export class GmailService extends BaseService {
       await this.feedbackService.initialize();
 
       // Get database service for ContactEmailMatcher
-      const DatabaseServiceModule = await import('../DatabaseService');
-      const db = await DatabaseServiceModule.default.getInstance();
+      const { default: DatabaseService } = await import('../database/index');
+      const db = await DatabaseService.getInstance();
       
       this.emailMatcher = new ContactEmailMatcher(db);
       await this.emailMatcher.initialize();
@@ -369,7 +369,9 @@ export class GmailService extends BaseService {
    */
   async shutdown(): Promise<void> {
     try {
-      // Disconnect authentication
+      // Cleanup callback server and disconnect authentication
+      await this.authService.cleanup();
+      
       if (this.authService.isConnected()) {
         await this.authService.disconnect();
       }

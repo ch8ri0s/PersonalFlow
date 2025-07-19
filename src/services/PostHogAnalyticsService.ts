@@ -43,9 +43,9 @@ export class PostHogAnalyticsService extends BaseService implements IPostHogAnal
       return
     }
 
-    // Get PostHog configuration from the settings object
-    const apiKey = analyticsSettings?.posthogApiKey || await this.settingsService.get('posthogApiKey', null);
-    const host = analyticsSettings?.posthogHost || await this.settingsService.get('posthogHost', 'https://app.posthog.com');
+    // Get PostHog configuration from environment variables (not user settings)
+    const apiKey = process.env.POSTHOG_API_KEY || null;
+    const host = process.env.POSTHOG_HOST || 'https://app.posthog.com';
 
     logger.info('[PostHog] Configuration loaded', {
       hasApiKey: !!apiKey,
@@ -320,8 +320,8 @@ export class PostHogAnalyticsService extends BaseService implements IPostHogAnal
       if (this.isEnabled && !wasEnabled && !this.client) {
         logger.info('[PostHog] Analytics enabled - initializing client');
         
-        const apiKey = analyticsSettings?.posthogApiKey || await this.settingsService.get('posthogApiKey', null);
-        const host = analyticsSettings?.posthogHost || await this.settingsService.get('posthogHost', 'https://app.posthog.com');
+        const apiKey = process.env.POSTHOG_API_KEY || null;
+        const host = process.env.POSTHOG_HOST || 'https://app.posthog.com';
 
         if (apiKey) {
           this.client = new PostHog(apiKey, { 

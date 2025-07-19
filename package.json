@@ -167,7 +167,7 @@
     "langchain": "^0.3.19",
     "lucide-react": "^0.507.0",
     "onnxruntime-node": "^1.22.0",
-    "opik": "^0.2.18",
+    "opik": "^1.8.0",
     "posthog-node": "^5.1.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

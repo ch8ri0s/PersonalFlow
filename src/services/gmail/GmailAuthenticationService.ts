@@ -3,6 +3,8 @@ import { google } from 'googleapis';
 import { logger } from '../../utils/logger';
 import { SecureStorage } from '../secureStorage';
 import type { GmailAuthConfig, GmailTokens } from './types';
+import * as http from 'http';
+import * as url from 'url';
 
 /**
  * GmailAuthenticationService - OAuth2 authentication and token management
@@ -13,6 +15,7 @@ export class GmailAuthenticationService {
   private credentials: GmailTokens | null = null;
   private userEmail: string | null = null;
   private biometricService: any = null;
+  private callbackServer: http.Server | null = null;
 
   private readonly scopes = [
     'https://www.googleapis.com/auth/gmail.readonly',
@@ -21,7 +24,9 @@ export class GmailAuthenticationService {
 
   constructor() {
     this.secureStorage = new SecureStorage({
-      service: 'PersonalFlow-Gmail'
+      service: 'PersonalFlow-Gmail',
+      // Don't require biometric auth during OAuth setup
+      biometricService: undefined
     });
   }
 
@@ -47,8 +52,19 @@ export class GmailAuthenticationService {
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:8080/auth/google/callback';
 
+    logger.info('Initializing OAuth2 client', {
+      hasClientId: !!clientId,
+      hasClientSecret: !!clientSecret,
+      redirectUri,
+      clientIdPreview: clientId ? clientId.substring(0, 10) + '...' : 'undefined'
+    });
+
     if (!clientId || !clientSecret) {
-      logger.warn('Gmail OAuth credentials not configured');
+      logger.error('Gmail OAuth credentials not configured', {
+        GOOGLE_CLIENT_ID: !!clientId,
+        GOOGLE_CLIENT_SECRET: !!clientSecret,
+        availableEnvVars: Object.keys(process.env).filter(key => key.startsWith('GOOGLE_'))
+      });
       return;
     }
 
@@ -62,7 +78,7 @@ export class GmailAuthenticationService {
       }
     });
 
-    logger.info('OAuth2 client initialized', {
+    logger.info('OAuth2 client initialized successfully', {
       clientId: clientId.substring(0, 10) + '...',
       redirectUri
     });
@@ -76,6 +92,9 @@ export class GmailAuthenticationService {
       throw new Error('Gmail integration is not configured. Please check your environment variables.');
     }
 
+    // Start the callback server first
+    await this.startCallbackServer();
+
     const authUrl = this.oauth2Client.generateAuthUrl({
       access_type: 'offline',
       scope: this.scopes,
@@ -83,7 +102,16 @@ export class GmailAuthenticationService {
       prompt: 'consent'
     });
 
-    logger.info('Generated Gmail OAuth URL');
+    // Open the OAuth URL in the user's default browser
+    try {
+      const { shell } = require('electron');
+      await shell.openExternal(authUrl);
+      logger.info('Gmail OAuth URL opened in browser successfully');
+    } catch (error) {
+      logger.error('Failed to open OAuth URL in browser', { error });
+      throw new Error('Failed to open authorization page. Please check your default browser settings.');
+    }
+
     return authUrl;
   }
 
@@ -91,19 +119,32 @@ export class GmailAuthenticationService {
    * Handle OAuth callback with authorization code
    */
   async handleOAuthCallback(code: string): Promise<void> {
+    logger.info('Starting OAuth callback handling', { codeLength: code?.length });
+    
     if (!this.oauth2Client) {
+      logger.error('OAuth client not initialized during callback');
       throw new Error('OAuth client not initialized');
     }
 
     try {
+      logger.info('Exchanging authorization code for tokens...');
       const { tokens } = await this.oauth2Client.getToken(code);
+      
+      logger.info('Tokens received successfully', {
+        hasAccessToken: !!tokens.access_token,
+        hasRefreshToken: !!tokens.refresh_token,
+        expiryDate: tokens.expiry_date
+      });
+      
       this.oauth2Client.setCredentials(tokens);
       this.credentials = tokens;
 
       // Get user profile to store email
+      logger.info('Fetching user profile...');
       await this.fetchUserProfile();
 
       // Store credentials securely
+      logger.info('Storing credentials securely...');
       await this.storeCredentials(tokens);
 
       logger.info('OAuth callback handled successfully', {
@@ -111,8 +152,12 @@ export class GmailAuthenticationService {
         hasRefreshToken: !!tokens.refresh_token
       });
     } catch (error) {
-      logger.error('Failed to handle OAuth callback', { error, code });
-      throw new Error('Failed to complete OAuth authorization');
+      logger.error('Failed to handle OAuth callback', { 
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+        code: code?.substring(0, 20) + '...' // Log first 20 chars of code for debugging
+      });
+      throw new Error(`Failed to complete OAuth authorization: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -298,15 +343,36 @@ export class GmailAuthenticationService {
         userEmail: this.userEmail
       };
 
+      logger.info('Attempting to store credentials...', {
+        hasSecureStorage: !!this.secureStorage,
+        credentialsKeys: Object.keys(credentialsToStore)
+      });
+
       // Store main credentials
-      await this.secureStorage.setItem('gmail-credentials', JSON.stringify(credentialsToStore));
+      try {
+        await this.secureStorage.setItem('gmail-credentials', JSON.stringify(credentialsToStore));
+        logger.info('Credentials stored in secure storage successfully');
+      } catch (storageError) {
+        logger.error('Failed to store credentials in secure storage', { 
+          error: storageError instanceof Error ? storageError.message : String(storageError),
+          stack: storageError instanceof Error ? storageError.stack : undefined
+        });
+        throw storageError;
+      }
       
       // Store connection metadata
       const connectionInfo = {
         lastConnected: new Date().toISOString(),
         userEmail: this.userEmail
       };
-      await this.secureStorage.setItem('gmail-connection-info', JSON.stringify(connectionInfo));
+      
+      try {
+        await this.secureStorage.setItem('gmail-connection-info', JSON.stringify(connectionInfo));
+        logger.info('Connection info stored successfully');
+      } catch (infoError) {
+        logger.warn('Failed to store connection info', { error: infoError });
+        // Don't throw for connection info failure
+      }
 
       // If biometric service is available, use it for additional security
       if (this.biometricService) {
@@ -321,8 +387,11 @@ export class GmailAuthenticationService {
 
       logger.info('Gmail credentials stored securely');
     } catch (error) {
-      logger.error('Failed to store Gmail credentials', { error });
-      throw new Error('Failed to store authentication credentials');
+      logger.error('Failed to store Gmail credentials', { 
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined
+      });
+      throw new Error(`Failed to store authentication credentials: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -435,5 +504,132 @@ export class GmailAuthenticationService {
       redirectUri: process.env.GOOGLE_REDIRECT_URI || 'http://localhost:8080/auth/google/callback',
       scopes: this.scopes
     };
+  }
+
+  /**
+   * Start callback server to handle OAuth redirect
+   */
+  private async startCallbackServer(): Promise<void> {
+    if (this.callbackServer) {
+      return; // Server already running
+    }
+
+    return new Promise((resolve, reject) => {
+      this.callbackServer = http.createServer(async (req, res) => {
+        if (!req.url) {
+          res.writeHead(400, { 'Content-Type': 'text/html' });
+          res.end('<html><body><h1>Invalid request</h1></body></html>');
+          return;
+        }
+
+        const parsedUrl = url.parse(req.url, true);
+        
+        if (parsedUrl.pathname === '/auth/google/callback') {
+          const { code, error } = parsedUrl.query;
+
+          if (error) {
+            logger.error('OAuth error received', { error });
+            res.writeHead(400, { 'Content-Type': 'text/html' });
+            res.end(`
+              <html>
+                <body>
+                  <h1>Authorization Failed</h1>
+                  <p>Error: ${error}</p>
+                  <p>You can close this window and try again.</p>
+                </body>
+              </html>
+            `);
+            this.stopCallbackServer();
+            return;
+          }
+
+          if (code && typeof code === 'string') {
+            try {
+              // Handle the OAuth callback
+              await this.handleOAuthCallback(code);
+              
+              res.writeHead(200, { 'Content-Type': 'text/html' });
+              res.end(`
+                <html>
+                  <body>
+                    <h1>Gmail Connected Successfully!</h1>
+                    <p>You can close this window and return to PersonalFlow.</p>
+                    <script>
+                      setTimeout(() => {
+                        window.close();
+                      }, 2000);
+                    </script>
+                  </body>
+                </html>
+              `);
+              
+              logger.info('OAuth flow completed successfully via callback server');
+              
+              // Stop the server after successful authentication
+              setTimeout(() => {
+                this.stopCallbackServer();
+              }, 1000);
+              
+            } catch (error) {
+              logger.error('Failed to process OAuth callback', { error });
+              res.writeHead(500, { 'Content-Type': 'text/html' });
+              res.end(`
+                <html>
+                  <body>
+                    <h1>Authentication Error</h1>
+                    <p>Failed to complete Gmail connection. Please try again.</p>
+                    <p>You can close this window.</p>
+                  </body>
+                </html>
+              `);
+              this.stopCallbackServer();
+            }
+          } else {
+            res.writeHead(400, { 'Content-Type': 'text/html' });
+            res.end(`
+              <html>
+                <body>
+                  <h1>Invalid Authorization Code</h1>
+                  <p>No authorization code received. Please try again.</p>
+                </body>
+              </html>
+            `);
+            this.stopCallbackServer();
+          }
+        } else {
+          res.writeHead(404, { 'Content-Type': 'text/html' });
+          res.end('<html><body><h1>Not Found</h1></body></html>');
+        }
+      });
+
+      this.callbackServer.on('error', (error) => {
+        logger.error('Callback server error', { error });
+        reject(error);
+      });
+
+      this.callbackServer.listen(8080, '127.0.0.1', () => {
+        logger.info('OAuth callback server started on http://localhost:8080');
+        resolve();
+      });
+    });
+  }
+
+  /**
+   * Stop the callback server
+   */
+  private stopCallbackServer(): void {
+    if (this.callbackServer) {
+      this.callbackServer.close(() => {
+        logger.info('OAuth callback server stopped');
+      });
+      this.callbackServer = null;
+    }
+  }
+
+  /**
+   * Cleanup method to stop callback server
+   */
+  async cleanup(): Promise<void> {
+    this.stopCallbackServer();
   }
 }

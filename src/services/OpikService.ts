@@ -91,10 +91,10 @@ export class OpikService extends BaseService {
       
       this.config = {
         enabled: settings.opikEnabled || false,
-        apiKey: settings.opikApiKey || process.env.OPIK_API_KEY,
-        endpoint: settings.opikEndpoint || process.env.OPIK_URL_OVERRIDE || 'https://www.comet.com/opik/api',
-        projectName: settings.opikProjectName || process.env.OPIK_PROJECT_NAME || 'PersonalFlow-CRM',
-        workspace: settings.opikWorkspace || process.env.OPIK_WORKSPACE || 'default'
+        apiKey: process.env.OPIK_API_KEY || null,
+        endpoint: process.env.OPIK_URL_OVERRIDE || 'https://www.comet.com/opik/api',
+        projectName: process.env.OPIK_PROJECT_NAME || 'PersonalFlow-CRM',
+        workspace: process.env.OPIK_WORKSPACE || 'default'
       };
 
       logger.info('Opik configuration loaded', {
@@ -412,10 +412,8 @@ export class OpikService extends BaseService {
     try {
       const settings: any = {};
       
-      if (config.apiKey !== undefined) settings.opikApiKey = config.apiKey;
-      if (config.endpoint !== undefined) settings.opikEndpoint = config.endpoint;
-      if (config.projectName !== undefined) settings.opikProjectName = config.projectName;
-      if (config.workspace !== undefined) settings.opikWorkspace = config.workspace;
+      // Only save user preferences, not API keys or configuration
+      // API keys and configuration should come from environment variables
       if (config.enabled !== undefined) settings.opikEnabled = config.enabled;
 
       const result = await this.settingsService.saveSettings(settings);

@@ -52,6 +52,7 @@ import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
 import { OpikService } from '../services/OpikService';
 import { PostHogAnalyticsService } from '../services/PostHogAnalyticsService';
+import { PerformanceMonitoringService } from '../services/PerformanceMonitoringService';
 
 // Global references to service instances
 const services: Services = {
@@ -81,7 +82,8 @@ const services: Services = {
   opikService: null,
   postHogAnalyticsService: null,
   relationshipIntelligenceService: null,
-  promptManager: null
+  promptManager: null,
+  performanceMonitoringService: null
 };
 
 // Initialization state management
@@ -342,6 +344,13 @@ export async function initializeServices(): Promise<boolean> {
               logger.info('PostHog analytics service initialized successfully');
           }
       }},
+      { name: 'Performance Monitoring', percent: 97, init: async () => {
+          if (services.settingsService) {
+              services.performanceMonitoringService = new PerformanceMonitoringService(services.settingsService);
+              await services.performanceMonitoringService.initialize();
+              logger.info('Performance monitoring service initialized successfully');
+          }
+      }},
     ];
 
     // Run all optional service initializers
@@ -424,7 +433,7 @@ export async function shutdownServices(): Promise<boolean> {
   logger.info('Shutting down services...');
   
   const shutdownOrder: (keyof Services)[] = [
-    'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
+    'performanceMonitoringService', 'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
     'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
     'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'

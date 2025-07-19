@@ -26,6 +26,7 @@ import { registerPostHogHandlers } from './postHogHandlers';
 import { registerEnrichmentHandlers } from './enrichmentHandlers';
 import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
 import { registerPromptHandlers } from './promptHandlers';
+import { registerPerformanceHandlers } from './performanceHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -298,6 +299,25 @@ export async function registerAllHandlers(
           return handlers;
         },
         requires: ['promptManager'],
+      },
+      {
+        name: 'performance',
+        register: () => {
+          if (!services.performanceMonitoringService) {
+            logger.warn('Performance monitoring service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering performance monitoring handlers');
+          registerPerformanceHandlers();
+          const performanceEvents = [
+            'performance:getCurrentMetrics', 'performance:getRecentMetrics', 'performance:getServiceHealth',
+            'performance:getRecentAlerts', 'performance:getThresholds', 'performance:updateThresholds',
+            'performance:startMonitoring', 'performance:stopMonitoring'
+          ];
+          logger.info('Performance monitoring handlers registered', { events: performanceEvents });
+          return performanceEvents;
+        },
+        requires: ['performanceMonitoringService'],
       },
     ];
 

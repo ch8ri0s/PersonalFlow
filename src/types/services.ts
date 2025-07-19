@@ -527,6 +527,7 @@ export interface Services {
   relationshipIntelligenceService: any | null;
   opikService: OpikService | null;
   promptManager: any | null;
+  performanceMonitoringService: PerformanceMonitoringService | null;
 }
 
 // Knowledge Graph Service types
@@ -595,4 +596,16 @@ export interface CompanyAnalysisService extends BaseService {
   analyzeCompany(companyData: any): Promise<any>;
   analyzeCompanyDetailed(companyData: any): Promise<any>;
   categorizeCompanies(companies: any[]): Promise<any>;
+}
+
+// Performance Monitoring Service interface
+export interface PerformanceMonitoringService extends BaseService {
+  startMonitoring(): void;
+  stopMonitoring(): void;
+  getRecentMetrics(count?: number): any[];
+  getServiceHealth(): any[];
+  getRecentAlerts(count?: number): any[];
+  getCurrentMetrics(): any | null;
+  updateThresholds(newThresholds: any): void;
+  getThresholds(): any;
 }

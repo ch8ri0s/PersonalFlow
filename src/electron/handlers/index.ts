@@ -16,3 +16,4 @@ export { registerPostHogHandlers } from './postHogHandlers';
 export { registerGmailHandlers } from './gmailHandlers';
 export { registerCompanyAnalysisHandlers } from './companyAnalysisHandlers';
 export { registerPromptHandlers } from './promptHandlers';
+export { registerPerformanceHandlers } from './performanceHandlers';

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { cn } from "../../utils/Cn";
+import { cn } from "../../utils/cn";
 
 interface PopoverProps {
   open?: boolean;

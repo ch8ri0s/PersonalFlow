@@ -4,7 +4,7 @@
 /**
  * ContactTable component - Main contact list display
  */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router';
 import { 
   MoreHorizontal, 
@@ -28,9 +28,9 @@ import {
   Sparkles
 } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
-import { Contact, ContactUpdateResponse } from '../types/Contacts';
+import { Contact, ContactUpdateResponse } from '../types/contacts';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -59,6 +59,9 @@ import {
   TableErrorState,
   TableEmptyState
 } from './ui/TableShared';
+
+// Import analytics hooks
+import { useContactTableAnalytics } from './ContactTable.analytics';
 
 // Storage key for persisting column calculations (moved to TableShared for consistency)
 const CALCULATIONS_STORAGE_KEY = 'personalflow-contacts-calculations';
@@ -269,6 +272,28 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [contactsPerPage, setContactsPerPage] = useState(settings?.contactsPerPage || 20);
   
+  // Initialize analytics hooks
+  const analytics = useContactTableAnalytics({
+    contacts,
+    currentPage,
+    itemsPerPage: contactsPerPage,
+    searchQuery: searchValue,
+    appliedFilters: { tags: selectedTags, companies: selectedCompanies },
+    sortField,
+    sortDirection
+  });
+
+  // Debug log analytics initialization
+  useEffect(() => {
+    console.log('[ContactTable] Analytics hooks initialized', {
+      analyticsAvailable: !!analytics,
+      analyticsKeys: analytics ? Object.keys(analytics) : [],
+      contactCount: contacts.length,
+      currentPage,
+      searchValue
+    });
+  }, [analytics, contacts.length, currentPage, searchValue]);
+  
   // Update local state when settings change (excluding calculations - now handled by localStorage)
   useEffect(() => {
     if (settings) {
@@ -399,6 +424,29 @@ const ContactTable: React.FC<ContactTableProps> = ({
     });
   }, [contacts, searchValue, selectedTags, selectedCompanies]);
 
+  // Track search and filter analytics
+  useEffect(() => {
+    if (searchValue.trim()) {
+      const timeoutId = setTimeout(() => {
+        analytics.trackContactSearch(searchValue, filteredContacts.length);
+      }, 500);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [searchValue, filteredContacts.length, analytics]);
+
+  // Track filter changes
+  useEffect(() => {
+    if (selectedTags.length > 0) {
+      analytics.trackContactFilter('tags', selectedTags, filteredContacts.length);
+    }
+  }, [selectedTags, filteredContacts.length, analytics]);
+
+  useEffect(() => {
+    if (selectedCompanies.length > 0) {
+      analytics.trackContactFilter('companies', selectedCompanies, filteredContacts.length);
+    }
+  }, [selectedCompanies, filteredContacts.length, analytics]);
+
   // Sort contacts
   const sortedContacts = useMemo(() => {
     if (!filteredContacts.length) return filteredContacts;
@@ -418,12 +466,17 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Handle sort toggle
   const toggleSort = (field: string) => {
+    const newDirection = sortField === field && sortDirection === 'asc' ? 'desc' : 'asc';
+    
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
       setSortField(field);
       setSortDirection('asc');
     }
+    
+    // Track sort analytics
+    analytics.trackContactSort(field, newDirection);
   };
   
   // Handle selection toggling for a single row
@@ -459,6 +512,8 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Handle update data
   const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
+    const oldValue = contacts.find(c => c.id === contactId)?.[columnId as keyof Contact] as string || '';
+    
     try {
       // Updating field for contact
       
@@ -484,6 +539,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
       if (!result.success) {
         throw new Error(result.error || 'Update failed');
       }
+
+      // Track the field edit
+      analytics.trackContactFieldEdit(contactId, columnId, oldValue, value);
       
       // Update successful
     } catch (error) {
@@ -507,7 +565,11 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const endIndex = Math.min(startIndex + contactsPerPage, sortedContacts.length);
 
   const handlePageChange = (page: number) => {
-    setCurrentPage(Math.min(Math.max(1, page), totalPages));
+    const newPage = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(newPage);
+    
+    // Track pagination analytics
+    analytics.trackContactPagination(newPage, contactsPerPage);
   };
 
   const handleCalculationChange = (columnId: string, calculationType: string) => {
@@ -600,6 +662,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       <Link 
                         to={`/contacts/${contact.id}`} 
                         className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                        onClick={() => analytics.trackContactView(contact.id)}
                       >
                         {contact.first_name} {contact.last_name}
                       </Link>
@@ -666,7 +729,11 @@ const ContactTable: React.FC<ContactTableProps> = ({
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Actions</DropdownMenuLabel>
                       <DropdownMenuItem asChild>
-                        <Link to={`/contacts/${contact.id}`} className="flex items-center">
+                        <Link 
+                          to={`/contacts/${contact.id}`} 
+                          className="flex items-center"
+                          onClick={() => analytics.trackContactView(contact.id)}
+                        >
                           <User className="mr-2 h-4 w-4" />
                           View contact
                         </Link>
@@ -681,7 +748,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
-                        onClick={() => onEnhanceContact?.(contact.id)}
+                        onClick={() => {
+                          analytics.trackContactEnhancement(contact.id);
+                          onEnhanceContact?.(contact.id);
+                        }}
                         className="text-blue-600 dark:text-blue-400"
                       >
                         <Sparkles className="mr-2 h-4 w-4" />

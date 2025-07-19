@@ -1,5 +1,5 @@
-import { Contact } from './Contacts';
-import type { ContactUpdateResponse, ContactCreateResponse } from './Contacts';
+import { Contact } from './contacts';
+import type { ContactUpdateResponse, ContactCreateResponse } from './contacts';
 
 interface ContactAPI {
   getContacts: () => Promise<Contact[]>;

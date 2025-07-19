@@ -165,7 +165,17 @@ export class LLMContactAnalyzer extends BaseService {
       const aiResponse = await this.aiService.generateResponse(prompt, {
         temperature: settings?.temperature || 0.1,
         maxTokens: settings?.max_tokens || 600,
-        systemPrompt: "You are an expert at analyzing professional relationships and contact relevance. Always respond with valid JSON only."
+        systemPrompt: "You are an expert at analyzing professional relationships and contact relevance. Always respond with valid JSON only.",
+        metadata: {
+          email: contactData.email,
+          feature: 'gmail_contact_analysis',
+          operation: 'analyze_contact_relevance',
+          contactFrequency: contactData.frequency,
+          daysSinceLastContact: contactData.daysSinceLastContact,
+          emailContextCount: contactData.emailContexts.length,
+          calendarEventCount: contactData.calendarEvents.length
+        },
+        tags: ['gmail-analysis', 'contact-relevance', 'relationship-strength']
       });
 
       // Parse LLM response - handle ServiceResult format
@@ -244,7 +254,15 @@ export class LLMContactAnalyzer extends BaseService {
       const aiResponse = await this.aiService.generateResponse(prompt, {
         temperature: settings?.temperature || 0.2,
         maxTokens: settings?.max_tokens || 200,
-        systemPrompt: "You are an expert at classifying email types. Always respond with valid JSON only."
+        systemPrompt: "You are an expert at classifying email types. Always respond with valid JSON only.",
+        metadata: {
+          feature: 'gmail_contact_analysis',
+          operation: 'classify_email',
+          fromDomain: fromDomain,
+          hasAttachments: hasAttachments,
+          subjectLength: subject.length
+        },
+        tags: ['gmail-analysis', 'email-classification', 'message-type']
       });
 
       const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;
@@ -303,7 +321,16 @@ export class LLMContactAnalyzer extends BaseService {
       const aiResponse = await this.aiService.generateResponse(prompt, {
         temperature: settings?.temperature || 0.1,
         maxTokens: settings?.max_tokens || 400,
-        systemPrompt: "You are an expert at extracting contact information from email communications. Always respond with valid JSON only."
+        systemPrompt: "You are an expert at extracting contact information from email communications. Always respond with valid JSON only.",
+        metadata: {
+          email: email,
+          feature: 'gmail_contact_analysis',
+          operation: 'enrich_contact_data',
+          knownName: knownName,
+          signatureCount: emailSignatures.length,
+          subjectCount: emailSubjects.length
+        },
+        tags: ['gmail-analysis', 'contact-enrichment', 'data-extraction']
       });
 
       const responseText = aiResponse.success ? aiResponse.data : aiResponse.error;

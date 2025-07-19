@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
 import { FaSearch, FaPlus, FaTrash, FaEdit, FaEnvelope, FaPhone, FaStickyNote, FaVideo } from 'react-icons/fa';
-import { Contact } from '../types/Contacts';
+import { Contact } from '../types/contacts';
 
 interface ContactListProps {
   contacts?: Contact[];

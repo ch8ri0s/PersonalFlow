@@ -7,6 +7,8 @@ interface TiptapEditorProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  mode?: 'text' | 'code';
+  language?: string;
 }
 
 export const TiptapEditor: React.FC<TiptapEditorProps> = ({
@@ -14,8 +16,12 @@ export const TiptapEditor: React.FC<TiptapEditorProps> = ({
   onChange,
   placeholder = 'Write something...',
   className,
+  mode = 'text',
+  language = 'markdown',
   ...props
 }) => {
+  const isCodeMode = mode === 'code';
+  
   return (
     <textarea
       value={value}
@@ -27,8 +33,17 @@ export const TiptapEditor: React.FC<TiptapEditorProps> = ({
         'focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400',
         'placeholder:text-gray-400 dark:placeholder:text-gray-500',
         'resize-y',
+        isCodeMode && 'font-mono text-sm leading-relaxed',
+        isCodeMode && 'whitespace-pre-wrap',
         className
       )}
+      style={{
+        tabSize: 2,
+        lineHeight: isCodeMode ? '1.5' : '1.6',
+        fontSize: isCodeMode ? '14px' : '16px',
+      }}
+      spellCheck={!isCodeMode}
+      wrap={isCodeMode ? 'off' : 'soft'}
       {...props}
     />
   );

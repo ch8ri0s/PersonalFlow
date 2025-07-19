@@ -285,12 +285,12 @@ export class SecureStorage {
         const testKey = 'test-fallback';
         const testValue = 'test-' + Date.now();
         
-        this.fallbackStore.set(testKey, testValue);
-        const retrieved = this.fallbackStore.get(testKey);
+        (this.fallbackStore as any).set(testKey, testValue);
+        const retrieved = (this.fallbackStore as any).get(testKey);
         
         if (retrieved === testValue) {
           fallbackWorking = true;
-          this.fallbackStore.delete(testKey);
+          (this.fallbackStore as any).delete(testKey);
         }
       }
     } catch (error) {
@@ -328,10 +328,10 @@ export class SecureStorage {
         version: '1.0'
       };
 
-      this.fallbackStore.set(account, storedData);
+      (this.fallbackStore as any).set(account, storedData);
       
       // Verify the storage
-      const verification = this.fallbackStore.get(account) as StoredCredential;
+      const verification = (this.fallbackStore as any).get(account) as StoredCredential;
       if (verification?.data !== credentials) {
         throw new Error('Fallback storage verification failed');
       }
@@ -360,7 +360,7 @@ export class SecureStorage {
     }
 
     try {
-      const storedData = this.fallbackStore.get(account) as StoredCredential;
+      const storedData = (this.fallbackStore as any).get(account) as StoredCredential;
       if (storedData?.data) {
         logError('Credentials retrieved from fallback storage', new Error('Fallback retrieval success'), {
           service: this.service,
@@ -384,8 +384,8 @@ export class SecureStorage {
    * Clear credentials from fallback storage
    */
   private async clearFallbackCredentials(account: string): Promise<void> {
-    if (this.fallbackStore && this.fallbackStore.has(account)) {
-      this.fallbackStore.delete(account);
+    if (this.fallbackStore && (this.fallbackStore as any).has(account)) {
+      (this.fallbackStore as any).delete(account);
     }
   }
 

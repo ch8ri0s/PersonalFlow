@@ -170,10 +170,10 @@ const AppLayout: React.FC<{
       const newContact = {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
-        email: form.emails[0] || null, // Primary email for backward compatibility
-        notes: form.description || null,
+        email: (form.emails && form.emails.length > 0) ? form.emails[0] : null, // Primary email for backward compatibility
+        notes: form.notes || null,
         company: form.company || null,
-        phone: form.phones[0] || null, // Primary phone for backward compatibility
+        phone: (form.phones && form.phones.length > 0) ? form.phones[0] : null, // Primary phone for backward compatibility
         linkedin: form.linkedin_link || null,
       };
       

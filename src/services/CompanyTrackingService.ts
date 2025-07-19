@@ -599,13 +599,27 @@ Format your response as JSON:
   "reasoning": "Based on domain and company name patterns"
 }`;
 
-      const response = await this.aiService.generateOutreachTemplate({ 
-        first_name: '', 
-        last_name: company.name 
-      } as Contact, prompt);
+      const response = await this.aiService.generateResponse(prompt, {
+        temperature: 0.3,
+        maxTokens: 500,
+        useLocal: true,
+        metadata: {
+          companyId: company.id,
+          companyName: company.name,
+          feature: 'company_tracking',
+          operation: 'classify_sector',
+          domain: company.domain || company.website
+        },
+        tags: ['company-analysis', 'sector-classification', 'business-intelligence']
+      });
+
+      if (!response.success || !response.data?.response) {
+        return null;
+      }
       
       // Parse JSON response
-      const jsonMatch = response.match(/```json\s*([\s\S]*?)\s*```/) || response.match(/\{[\s\S]*\}/);
+      const responseText = response.data.response;
+      const jsonMatch = responseText.match(/```json\s*([\s\S]*?)\s*```/) || responseText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const result = JSON.parse(jsonMatch[1] || jsonMatch[0]);
         return {

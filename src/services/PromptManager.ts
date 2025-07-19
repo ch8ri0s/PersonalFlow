@@ -44,8 +44,23 @@ export class PromptManager extends BaseService {
   }
 
   protected async initializeService(): Promise<void> {
-    // Load default prompt configurations
-    await this.loadPromptConfig('gmail-contact-analysis');
+    // Load all available prompt configurations
+    logger.info('Starting PromptManager initialization...');
+    
+    try {
+      await this.loadPromptConfig('gmail-contact-analysis');
+      logger.info('gmail-contact-analysis loaded successfully');
+    } catch (error) {
+      logger.error('Failed to load gmail-contact-analysis:', { error });
+    }
+    
+    try {
+      await this.loadPromptConfig('company-analysis');
+      logger.info('company-analysis loaded successfully');
+    } catch (error) {
+      logger.error('Failed to load company-analysis:', { error });
+    }
+    
     logger.info('PromptManager initialized with available prompt configs');
   }
 
@@ -54,8 +69,33 @@ export class PromptManager extends BaseService {
    */
   async loadPromptConfig(configName: string): Promise<void> {
     try {
-      const configPath = join(__dirname, '..', 'prompts', `${configName}.yaml`);
-      const configContent = readFileSync(configPath, 'utf8');
+      let configPath: string;
+      let configContent: string;
+      
+      // Try different path resolutions for development vs production
+      const possiblePaths = [
+        join(__dirname, '..', 'prompts', `${configName}.yaml`),
+        join(process.resourcesPath || '', 'app.asar.unpacked', 'src', 'prompts', `${configName}.yaml`),
+        join(process.cwd(), 'src', 'prompts', `${configName}.yaml`)
+      ];
+      
+      let lastError: Error | null = null;
+      
+      for (const path of possiblePaths) {
+        try {
+          configPath = path;
+          configContent = readFileSync(configPath, 'utf8');
+          break; // Successfully read file
+        } catch (error) {
+          lastError = error as Error;
+          continue; // Try next path
+        }
+      }
+      
+      if (!configContent!) {
+        throw lastError || new Error(`No valid path found for ${configName}.yaml`);
+      }
+      
       const config = yaml.load(configContent) as PromptConfig;
       
       // Validate configuration
@@ -65,12 +105,21 @@ export class PromptManager extends BaseService {
       logger.info('Prompt configuration loaded', { 
         configName, 
         version: config.version,
-        promptCount: Object.keys(config.prompts).length 
+        promptCount: Object.keys(config.prompts).length,
+        loadedFrom: configPath!
       });
     } catch (error) {
       logger.error('Failed to load prompt configuration', { 
         configName, 
-        error: error instanceof Error ? error.message : String(error) 
+        error: error instanceof Error ? error.message : String(error),
+        __dirname,
+        cwd: process.cwd(),
+        resourcesPath: process.resourcesPath,
+        attemptedPaths: [
+          join(__dirname, '..', 'prompts', `${configName}.yaml`),
+          join(process.resourcesPath || 'no-resources', 'app.asar.unpacked', 'src', 'prompts', `${configName}.yaml`),
+          join(process.cwd(), 'src', 'prompts', `${configName}.yaml`)
+        ]
       });
       throw new Error(`Failed to load prompt config: ${configName}`);
     }

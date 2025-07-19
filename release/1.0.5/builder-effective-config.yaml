@@ -7,6 +7,42 @@ publish:
   provider: github
   owner: ch8ri0s
   repo: PersonalFlow
+mac:
+  category: public.app-category.productivity
+  target:
+    - dmg
+    - zip
+  identity: Developer ID Application
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: assets/entitlements.plist
+  entitlementsInherit: assets/entitlements.plist
+  notarize: false
+  asarUnpack:
+    - '**/*.node'
+    - '**/node_modules/onnxruntime-node/**/*'
+    - '**/node_modules/@xenova/transformers/**/*'
+    - '**/database/migrations/**/*'
+  signIgnore:
+    - node_modules/better-sqlite3/build/Release/better_sqlite3.node
+    - node_modules/onnxruntime-node/*
+    - node_modules/*.node
+  extendInfo:
+    LSMinimumSystemVersion: 10.15.0
+    NSCameraUsageDescription: This app does not use the camera.
+    NSMicrophoneUsageDescription: This app does not use the microphone.
+    NSLocationUsageDescription: This app does not use location services.
+  extraFiles:
+    - from: node_modules/better-sqlite3/build/Release
+      to: Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release
+      filter:
+        - '*.node'
+win:
+  target: nsis
+  asarUnpack:
+    - '**/*.node'
+    - '**/node_modules/onnxruntime-node/**/*'
+    - '**/node_modules/@xenova/transformers/**/*'
 files:
   - filter:
       - dist-electron/main/**/*
@@ -20,80 +56,4 @@ asarUnpack:
   - '**/node_modules/onnxruntime-node/**/*'
   - '**/node_modules/@xenova/transformers/**/*'
   - '**/database/migrations/**/*'
-mac:
-  category: public.app-category.productivity
-  target:
-    - dmg
-    - zip
-  identity: 3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5
-  hardenedRuntime: true
-  gatekeeperAssess: true
-  entitlements: assets/entitlements.plist
-  entitlementsInherit: assets/entitlements.plist
-  notarize: true
-  signIgnore:
-    - node_modules/better-sqlite3/build/Release/better_sqlite3.node
-    - node_modules/onnxruntime-node/*
-    - node_modules/*.node
-  asarUnpack:
-    - '**/*.node'
-    - '**/node_modules/onnxruntime-node/**/*'
-    - '**/node_modules/@xenova/transformers/**/*'
-    - '**/database/migrations/**/*'
-  extendInfo:
-    LSMinimumSystemVersion: 10.15.0
-    NSCameraUsageDescription: This app does not use the camera.
-    NSMicrophoneUsageDescription: This app does not use the microphone.
-    NSLocationUsageDescription: This app does not use location services.
-    NSHumanReadableCopyright: © 2024 PersonalFlow. All rights reserved.
-  extraFiles:
-    - from: node_modules/better-sqlite3/build/Release
-      to: Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release
-      filter:
-        - '*.node'
-win:
-  target: nsis
-  asarUnpack:
-    - '**/*.node'
-    - '**/node_modules/onnxruntime-node/**/*'
-    - '**/node_modules/@xenova/transformers/**/*'
-    - '**/database/migrations/**/*'
-  cscKeyPassword: <stripped sensitive data>
-nsis:
-  oneClick: false
-  allowElevation: true
-  allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
-  createStartMenuShortcut: true
-  shortcutName: PersonalFlow CRM
-linux:
-  target:
-    - AppImage
-    - deb
-    - rpm
-  asarUnpack:
-    - '**/*.node'
-    - '**/node_modules/onnxruntime-node/**/*'
-    - '**/node_modules/@xenova/transformers/**/*'
-    - '**/database/migrations/**/*'
-  category: Office
-compression: maximum
-artifactName: ${productName}-${version}-${os}-${arch}.${ext}
-dmg:
-  title: PersonalFlow CRM ${version}
-  icon: assets/icon.icns
-  background: assets/dmg-background.png
-  window:
-    width: 540
-    height: 380
-  contents:
-    - x: 130
-      'y': 220
-    - x: 410
-      'y': 220
-      type: link
-      path: /Applications
-snap:
-  grade: stable
-  confinement: classic
 electronVersion: 37.2.1

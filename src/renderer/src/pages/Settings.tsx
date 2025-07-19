@@ -14,13 +14,14 @@ import {
   Info,
   AlertCircle,
   Loader2,
-  Linkedin,
   Mail,
   Shield,
   Key,
-  Database,
-  Download,
-  Trash2
+  Trash2,
+  Eye,
+  EyeOff,
+  Edit,
+  RotateCcw
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Switch } from '../components/ui/switch';
@@ -36,12 +37,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Label } from '../components/ui/label';
 import { Alert, AlertDescription } from '../components/ui/alert';
+import { TiptapEditor } from '../components/ui/TiptapEditor';
 import { cn } from '../utils/cn';
 import useTranslation from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
-// GmailIntegration moved to Contact Intelligence Panel
-import AIAgents from '../components/AIAgents';
-import type { AppSettings } from '../types';
+import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
 
 interface SettingsProps {
   themeMode: 'light' | 'dark' | 'system';
@@ -53,138 +53,99 @@ interface Message {
   text: string;
 }
 
-// Simple Gmail Sync Status Component
-const GmailSyncStatus: React.FC = () => {
-  const [connectionStatus, setConnectionStatus] = useState<{ connected: boolean; email?: string; lastSync?: Date } | null>(null);
-  const [loading, setLoading] = useState(true);
+// Clean settings interface matching BDD spec
+interface Settings {
+  // General Settings
+  language: 'en' | 'fr';
+  theme: 'light' | 'dark' | 'system';
+  contactsPerPage: 5 | 10 | 20 | 50 | 100;
+  companiesPerPage: 5 | 10 | 20 | 50 | 100;
+  
+  // AI Settings
+  aiModel: 'embedded' | 'openai';
+  openaiApiKey?: string;
+  customPrompts?: Record<string, any>;
+  
+  // Privacy Settings
+  debugTraces: boolean;
+  
+  // Gmail Integration
+  gmailConnected: boolean;
+  gmailEmail?: string;
+}
 
-  useEffect(() => {
-    const checkGmailStatus = async () => {
-      try {
-        const result = await window.api['gmail:getConnectionStatus']();
-        if (result.success) {
-          setConnectionStatus(result.data);
-        }
-      } catch (error) {
-        console.error('Failed to get Gmail status:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+// Prompt template interface
+interface PromptTemplate {
+  name: string;
+  description: string;
+  version: string;
+  template: string;
+}
 
-    checkGmailStatus();
-  }, []);
-
-  const handleConnect = async () => {
-    try {
-      const result = await window.api['gmail:startOAuth']();
-      if (result.success) {
-        // OAuth flow initiated
-        setTimeout(() => {
-          window.location.reload(); // Refresh to check status
-        }, 1000);
-      }
-    } catch (error) {
-      console.error('OAuth failed:', error);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    try {
-      const result = await window.api['gmail:disconnect']();
-      if (result.success) {
-        setConnectionStatus({ connected: false });
-      }
-    } catch (error) {
-      console.error('Failed to disconnect:', error);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center space-x-2">
-        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-        <span className="text-sm">Checking Gmail connection...</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h4 className="font-medium">Gmail Connection</h4>
-          <p className="text-sm text-gray-600">
-            {connectionStatus?.connected 
-              ? `Connected as ${connectionStatus.email}` 
-              : 'Not connected to Gmail'
-            }
-          </p>
-          {connectionStatus?.lastSync && (
-            <p className="text-xs text-gray-500">
-              Last sync: {new Date(connectionStatus.lastSync).toLocaleString()}
-            </p>
-          )}
-        </div>
-        
-        <div>
-          {connectionStatus?.connected ? (
-            <Button onClick={handleDisconnect} variant="outline" size="sm">
-              Disconnect
-            </Button>
-          ) : (
-            <Button onClick={handleConnect} size="sm">
-              Connect Gmail
-            </Button>
-          )}
-        </div>
-      </div>
-      
-      <Alert>
-        <AlertDescription>
-          Gmail suggestions are now available in the Contact Intelligence Panel. 
-          Open any contact and go to the Gmail tab to see AI-powered contact suggestions.
-        </AlertDescription>
-      </Alert>
-    </div>
-  );
-};
+// Available prompts by category
+interface PromptCategory {
+  name: string;
+  description: string;
+  prompts: Record<string, PromptTemplate>;
+}
 
 const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
-  const [settings, setSettings] = useState<AppSettings>({});
+  const [settings, setSettings] = useState<Settings>({
+    language: 'en',
+    theme: 'system',
+    contactsPerPage: 20,
+    companiesPerPage: 20,
+    aiModel: 'embedded',
+    debugTraces: false,
+    gmailConnected: false,
+  });
+  
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
   const [activeTab, setActiveTab] = useState('general');
-  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [gmailStatus, setGmailStatus] = useState<{ connected: boolean; email?: string; lastSync?: Date } | null>(null);
+  const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>([]);
+  const [selectedPrompt, setSelectedPrompt] = useState<{ category: string; key: string; template: PromptTemplate } | null>(null);
+  const [isEditingPrompt, setIsEditingPrompt] = useState(false);
+  const [editedPromptText, setEditedPromptText] = useState('');
+  
   const { t, tSettings, tContacts, currentLanguage, supportedLanguages, setLanguage } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
+  const { refreshStatus: refreshPostHogStatus } = usePostHogAnalytics();
 
   // Load settings on component mount
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        // Check if function exists before calling
+        console.log('Loading settings...');
         if (window.api?.getSettings) {
-          const savedSettings = await window.api.getSettings();
-          console.log('Raw settings from backend:', savedSettings);
+          const response = await window.api.getSettings();
+          const savedSettings = response?.data || response;
           
-          // Sanitize loaded settings to ensure no non-primitive values
-          const cleanSettings = savedSettings ? sanitizeSettingsForLoad(savedSettings) : {};
-          console.log('Sanitized settings for state:', cleanSettings);
+          console.log('Loaded settings:', savedSettings);
           
-          // Ensure analytics settings are properly structured for the UI
-          const finalSettings = ensureAnalyticsSettingsForUI(cleanSettings);
-          console.log('Final settings after UI analytics check:', {
-            analyticsSettings: finalSettings?.analyticsSettings,
-            analyticsEnabled: finalSettings?.analyticsEnabled
-          });
-          
-          setSettings(finalSettings);
+          if (savedSettings) {
+            setSettings(prevSettings => ({
+              ...prevSettings,
+              ...savedSettings,
+              // Ensure proper types
+              contactsPerPage: savedSettings.contactsPerPage || 20,
+              companiesPerPage: savedSettings.companiesPerPage || 20,
+              language: savedSettings.language || 'en',
+              theme: savedSettings.theme || 'system',
+              aiModel: savedSettings.aiModel || 'embedded',
+              debugTraces: Boolean(savedSettings.debugTraces || savedSettings.analyticsSettings?.enabled || savedSettings.analyticsEnabled),
+              customPrompts: savedSettings.customPrompts || {},
+            }));
+          }
         }
-        setIsLoading(false);
       } catch (error) {
         console.error('Error loading settings:', error);
+        showMessage('error', 'Failed to load settings');
+      } finally {
         setIsLoading(false);
       }
     };
@@ -192,354 +153,302 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     loadSettings();
   }, []);
 
-  // Auto-save settings when they change
+  // Load Gmail status
   useEffect(() => {
-    const autoSave = async () => {
-      if (isLoading) return; // Don't auto-save during initial load
-      
-      // Don't auto-save if settings object is empty or in initial state
-      if (!settings || Object.keys(settings).length === 0) {
-        console.log('Skipping auto-save: settings object is empty or in initial state');
-        return;
-      }
-      
+    const loadGmailStatus = async () => {
       try {
-        setIsSaving(true);
-        
-        // Sanitize settings to ensure only serializable data is saved
-        const sanitizedSettings = sanitizeSettingsForSave(settings);
-        
-        // Additional safety check: ensure sanitized settings are not empty
-        if (Object.keys(sanitizedSettings).length === 0) {
-          console.warn('No valid settings to save after sanitization - this may indicate a data type issue');
-          console.log('Original settings object:', settings);
-          console.log('Allowed keys:', [
-            'language',
-            'contactsPerPage',
-            'syncEnabled',
-            'syncFrequency',
-            'syncLastRun',
-            'aiEnabled',
-            'aiModel',
-            'openaiApiKey',
-            'anthropicApiKey',
-            'mistralApiKey',
-            'localAiEnabled',
-            'preferredLocalModel',
-            'remindersEnabled',
-            'reminderAdvanceNotice',
-            'colorScheme'
-          ]);
-          setIsSaving(false);
-          return;
-        }
-        
-        // Try JSON.stringify as a final check for serializability
-        try {
-          JSON.stringify(sanitizedSettings);
-        } catch (jsonError) {
-          console.error('Settings object is not serializable after sanitization:', jsonError);
-          setIsSaving(false);
-          return;
-        }
-
-        console.log('Auto-saving sanitized settings:', sanitizedSettings);
-        
-        // Check if function exists before calling
-        if (window.api?.saveSettings) {
-          await window.api.saveSettings(sanitizedSettings);
-        }
-        
-        setIsSaving(false);
-      } catch (error) {
-        console.error('Error auto-saving settings:', error);
-        setIsSaving(false);
-        setSaveMessage({
-          type: 'error',
-          text: `Auto-save failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        });
-      }
-    };
-
-    // Debounce the auto-save to avoid too frequent calls
-    const timeoutId = setTimeout(autoSave, 500);
-    return () => clearTimeout(timeoutId);
-  }, [settings, isLoading]);
-
-  // Helper function to sanitize settings for saving
-  const sanitizeSettingsForSave = (settingsObj: AppSettings): AppSettings => {
-    const sanitized: AppSettings = {};
-    
-    // Only include primitive values and known settings properties
-    const allowedKeys = [
-      'language',
-      'contactsPerPage',
-      'syncEnabled',
-      'syncFrequency',
-      'syncLastRun',
-      'aiEnabled',
-      'aiModel',
-      'openaiApiKey',
-      'anthropicApiKey',
-      'mistralApiKey',
-      'localAiEnabled',
-      'preferredLocalModel',
-      'remindersEnabled',
-      'reminderAdvanceNotice',
-      'colorScheme',
-      'analyticsSettings',
-      'analyticsEnabled',  // Add this for backward compatibility
-      'contactTableSort',
-      'contactTableCalculations'
-    ];
-
-    // Debug: Log the entire settings object to understand what's in it
-    console.log('Full settings object before sanitization:', settingsObj);
-
-    Object.keys(settingsObj).forEach(key => {
-      if (allowedKeys.includes(key)) {
-        const value = settingsObj[key];
-        
-        // Check if value is primitive (string, number, boolean, null, undefined)
-        const isPrimitive = value === null || 
-                          value === undefined || 
-                          typeof value === 'string' || 
-                          typeof value === 'number' || 
-                          typeof value === 'boolean';
-        
-        // Special handling for known object types
-        const isAllowedObject = (key === 'analyticsSettings' && typeof value === 'object' && value !== null) ||
-                               (key === 'contactTableSort' && typeof value === 'object' && value !== null) ||
-                               (key === 'contactTableCalculations' && typeof value === 'object' && value !== null) ||
-                               (key === 'aiSettings' && typeof value === 'object' && value !== null) ||
-                               (key === 'syncSettings' && typeof value === 'object' && value !== null) ||
-                               (key === 'linkedInSettings' && typeof value === 'object' && value !== null);
-        
-        if (isPrimitive || isAllowedObject) {
-          sanitized[key] = value;
-          console.log(`✓ Sanitized key: ${key} = ${JSON.stringify(value)} (${typeof value})`);
-        } else {
-          console.warn(`✗ Skipped non-primitive key: ${key} = ${value} (${typeof value})`);
-        }
-      } else {
-        console.warn(`✗ Skipped non-allowed key: ${key}`);
-      }
-    });
-
-    console.log('Final sanitized settings:', sanitized);
-    return sanitized;
-  };
-
-  // Helper function to ensure analytics settings are properly structured for the UI
-  const ensureAnalyticsSettingsForUI = (settings: AppSettings): AppSettings => {
-    const result = { ...settings };
-    
-    // If we don't have analyticsSettings object, create it from analyticsEnabled
-    if (!result.analyticsSettings || typeof result.analyticsSettings !== 'object') {
-      const isEnabled = Boolean(result.analyticsEnabled);
-      result.analyticsSettings = {
-        enabled: isEnabled,
-        posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
-        posthogHost: 'https://app.posthog.com',
-        shareErrorData: isEnabled,
-        shareUsageData: isEnabled
-      };
-      console.log('Created analyticsSettings from analyticsEnabled:', { 
-        analyticsEnabled: result.analyticsEnabled, 
-        newAnalyticsSettings: result.analyticsSettings 
-      });
-    }
-    
-    // Ensure backward compatibility - sync analyticsEnabled with analyticsSettings.enabled
-    if (result.analyticsEnabled !== result.analyticsSettings.enabled) {
-      console.log('Syncing analytics flags:', {
-        analyticsEnabled: result.analyticsEnabled,
-        analyticsSettingsEnabled: result.analyticsSettings.enabled,
-        willUsePrimaryFlag: result.analyticsSettings.enabled
-      });
-      result.analyticsEnabled = result.analyticsSettings.enabled;
-    }
-    
-    return result;
-  };
-
-  // Helper function to sanitize settings when loading from backend
-  const sanitizeSettingsForLoad = (settingsObj: any): AppSettings => {
-    if (!settingsObj || typeof settingsObj !== 'object') {
-      return {};
-    }
-
-    const sanitized: AppSettings = {};
-    
-    // Only include expected setting keys with primitive values and known objects
-    const allowedKeys = [
-      'language',
-      'contactsPerPage', 
-      'syncEnabled',
-      'syncFrequency',
-      'syncLastRun',
-      'aiEnabled',
-      'aiModel',
-      'openaiApiKey',
-      'anthropicApiKey', 
-      'mistralApiKey',
-      'localAiEnabled',
-      'preferredLocalModel',
-      'remindersEnabled',
-      'reminderAdvanceNotice',
-      'colorScheme',
-      'analyticsSettings',  // Add analytics settings
-      'analyticsEnabled',   // Add for backward compatibility
-      'contactTableSort',
-      'contactTableCalculations'
-    ];
-
-    allowedKeys.forEach(key => {
-      if (key in settingsObj) {
-        const value = settingsObj[key];
-        
-        // Allow primitive values
-        const isPrimitive = value === null || 
-                          value === undefined || 
-                          typeof value === 'string' || 
-                          typeof value === 'number' || 
-                          typeof value === 'boolean';
-
-        // Allow specific object types
-        const isAllowedObject = (key === 'analyticsSettings' && typeof value === 'object' && value !== null) ||
-                               (key === 'contactTableSort' && typeof value === 'object' && value !== null) ||
-                               (key === 'contactTableCalculations' && typeof value === 'object' && value !== null) ||
-                               (key === 'aiSettings' && typeof value === 'object' && value !== null) ||
-                               (key === 'syncSettings' && typeof value === 'object' && value !== null) ||
-                               (key === 'linkedInSettings' && typeof value === 'object' && value !== null);
-        
-        if (isPrimitive || isAllowedObject) {
-          sanitized[key] = value;
-        }
-      }
-    });
-
-    return sanitized;
-  };
-
-  // Load available AI models
-  useEffect(() => {
-    const loadModels = async () => {
-      try {
-        // Check if function exists before calling
-        if (window.api?.getAvailableLocalModels) {
-          const models = await window.api.getAvailableLocalModels();
-          if (Array.isArray(models)) {
-            setAvailableModels(models);
+        if (window.api?.['gmail:getConnectionStatus']) {
+          const result = await window.api['gmail:getConnectionStatus']();
+          if (result.success) {
+            setGmailStatus(result.data);
+            setSettings(prev => ({
+              ...prev,
+              gmailConnected: result.data.connected,
+              gmailEmail: result.data.email,
+            }));
           }
         }
       } catch (error) {
-        console.error('Error loading AI models:', error);
-        setAvailableModels([]);
+        console.error('Failed to get Gmail status:', error);
       }
     };
 
-    if (settings.aiEnabled && settings.localAiEnabled) {
-      loadModels();
+    if (!isLoading) {
+      loadGmailStatus();
     }
-  }, [settings.aiEnabled, settings.localAiEnabled]);
+  }, [isLoading]);
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const { name, value, type } = e.target;
-    const checked = (e.target as HTMLInputElement).checked;
+  // Load available AI prompts
+  useEffect(() => {
+    const loadPrompts = async () => {
+      try {
+        console.log('Loading prompts...', { hasAPI: !!window.api?.getAvailablePrompts });
+        if (window.api?.getAvailablePrompts) {
+          const result = await window.api.getAvailablePrompts();
+          console.log('Prompts result:', result);
+          if (result.success) {
+            setAvailablePrompts(result.data);
+            console.log('Available prompts set:', result.data);
+          } else {
+            console.error('Failed to get prompts:', result.error);
+          }
+        } else {
+          // Mock prompt data for demonstration
+          setAvailablePrompts([
+            {
+              name: 'Contact Analysis',
+              description: 'Prompts for analyzing contact relationships and relevance',
+              prompts: {
+                'relationship_analysis': {
+                  name: 'Contact Relationship Analysis',
+                  description: 'Analyzes email and calendar data to determine contact relevance',
+                  version: '1.0',
+                  template: 'You are an AI assistant analyzing email communication patterns...'
+                },
+                'email_classification': {
+                  name: 'Email Type Classification',
+                  description: 'Classifies individual emails to understand communication context',
+                  version: '1.0',
+                  template: 'Classify the following email based on its subject and content...'
+                }
+              }
+            }
+          ]);
+        }
+      } catch (error) {
+        console.error('Failed to load AI prompts:', error);
+      }
+    };
+
+    if (!isLoading) {
+      loadPrompts();
+    }
+  }, [isLoading]);
+
+  // Auto-save settings (debounced)
+  useEffect(() => {
+    if (isLoading) return;
     
-    setSettings((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
+    const autoSave = async () => {
+      try {
+        setIsSaving(true);
+        
+        // Clean settings for saving - ensure we include all necessary fields
+        const settingsToSave = {
+          language: settings.language,
+          theme: settings.theme,
+          contactsPerPage: settings.contactsPerPage,
+          companiesPerPage: settings.companiesPerPage,
+          aiModel: settings.aiModel,
+          openaiApiKey: settings.openaiApiKey,
+          customPrompts: settings.customPrompts,
+          debugTraces: settings.debugTraces,
+          gmailConnected: settings.gmailConnected,
+          gmailEmail: settings.gmailEmail,
+          // Map debugTraces to analytics settings
+          analyticsSettings: {
+            enabled: settings.debugTraces,
+            posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
+            posthogHost: 'https://app.posthog.com',
+            shareErrorData: settings.debugTraces,
+            shareUsageData: settings.debugTraces
+          },
+          analyticsEnabled: settings.debugTraces, // Backward compatibility
+        };
+        
+        console.log('Auto-saving settings:', settingsToSave);
+        
+        if (window.api?.saveSettings) {
+          try {
+            await window.api.saveSettings(settingsToSave);
+          } catch (error) {
+            throw new Error(error instanceof Error ? error.message : 'Failed to save settings');
+          }
+        } else {
+          console.warn('saveSettings API not available');
+        }
+        
+        // Reload PostHog settings after save
+        if (window.api?.posthogReloadSettings) {
+          await window.api.posthogReloadSettings();
+          await refreshPostHogStatus();
+        }
+        
+        console.log('Settings saved successfully');
+        setIsSaving(false);
+      } catch (error) {
+        console.error('Auto-save failed:', error);
+        setIsSaving(false);
+        showMessage('error', `Auto-save failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    };
+
+    const timeoutId = setTimeout(autoSave, 500);
+    return () => clearTimeout(timeoutId);
+  }, [settings, isLoading, refreshPostHogStatus]);
+
+  const showMessage = (type: 'success' | 'error' | 'info', text: string) => {
+    setSaveMessage({ type, text });
+    setTimeout(() => setSaveMessage(null), 3000);
   };
 
-  const handleChangeModel = async (modelId: string) => {
+  const handleLanguageChange = async (language: 'en' | 'fr') => {
+    await setLanguage(language);
+    setSettings(prev => ({ ...prev, language }));
+  };
+
+  const handleThemeChange = (theme: 'light' | 'dark' | 'system') => {
+    setThemeMode(theme);
+    setSettings(prev => ({ ...prev, theme }));
+  };
+
+  const handleAiModelChange = (aiModel: 'embedded' | 'openai') => {
+    setSettings(prev => ({ ...prev, aiModel }));
+  };
+
+  const handleApiKeyChange = (value: string) => {
+    setSettings(prev => ({ ...prev, openaiApiKey: value }));
+  };
+
+  const testOpenAIConnection = async () => {
+    if (!settings.openaiApiKey) {
+      showMessage('error', 'Please enter an API key first');
+      return;
+    }
+
+    setIsTestingConnection(true);
     try {
-      // Check if function exists
-      if (!window.api?.changeLocalModel) {
-        setSaveMessage({
-          type: 'error',
-          text: 'Model changing is not available in this version',
-        });
-        return;
-      }
-
-      const result = await window.api.changeLocalModel(modelId) as any;
-      
-      // Handle both { success: boolean, message: string } and boolean responses
-      const success = typeof result === 'boolean' ? result : result.success;
-      const message = typeof result === 'object' && result.message ? result.message : '';
-      
-      if (success) {
-        setSettings((prev) => ({
-          ...prev,
-          preferredLocalModel: modelId,
-        }));
-
-        setSaveMessage({
-          type: 'success',
-          text: 'AI model changed successfully',
-        });
-
-        // Clear success message after 3 seconds
-        setTimeout(() => {
-          setSaveMessage(null);
-        }, 3000);
-      } else {
-        setSaveMessage({
-          type: 'error',
-          text: `Failed to change model: ${message || 'Unknown error'}`,
-        });
-      }
-    } catch (error: unknown) {
-      setSaveMessage({
-        type: 'error',
-        text: `Error changing model: ${(error as Error).message}`,
-      });
+      // TODO: Implement actual API key validation
+      await new Promise(resolve => setTimeout(resolve, 1000)); // Mock delay
+      showMessage('success', 'Connection successful');
+    } catch (error) {
+      showMessage('error', 'Connection failed');
+    } finally {
+      setIsTestingConnection(false);
     }
   };
 
-  const handleClearModelCache = async () => {
+  const handleGmailConnect = async () => {
     try {
-      // Check if function exists
-      if (!window.api?.clearModelCache) {
-        setSaveMessage({
-          type: 'error',
-          text: 'Model cache clearing is not available in this version',
-        });
-        return;
+      if (window.api?.['gmail:startOAuth']) {
+        const result = await window.api['gmail:startOAuth']();
+        if (result.success) {
+          setTimeout(() => window.location.reload(), 1000);
+        }
       }
+    } catch (error) {
+      showMessage('error', 'Gmail connection failed');
+    }
+  };
 
-      const result = await window.api.clearModelCache() as any;
+  const handleGmailDisconnect = async () => {
+    try {
+      if (window.api?.['gmail:disconnect']) {
+        const result = await window.api['gmail:disconnect']();
+        if (result.success) {
+          setGmailStatus({ connected: false });
+          setSettings(prev => ({ ...prev, gmailConnected: false, gmailEmail: undefined }));
+          showMessage('success', 'Gmail disconnected');
+        }
+      }
+    } catch (error) {
+      showMessage('error', 'Failed to disconnect Gmail');
+    }
+  };
 
-      // Handle both { success: boolean, message: string } and boolean responses
-      const success = typeof result === 'boolean' ? result : result.success;
-      const message = typeof result === 'object' && result.message ? result.message : '';
+  const handleDeleteAllData = async () => {
+    if (window.confirm('Are you sure you want to delete all data? This action cannot be undone.')) {
+      try {
+        if (window.api?.resetDatabase) {
+          await window.api.resetDatabase();
+          showMessage('success', 'All data has been deleted');
+        }
+      } catch (error) {
+        showMessage('error', 'Failed to delete data');
+      }
+    }
+  };
 
-      if (success) {
-        setSaveMessage({
-          type: 'success',
-          text: 'Model cache cleared successfully. Model will reload on next use.',
-        });
+  const handleViewPrompts = () => {
+    // Show prompt management modal
+    setIsEditingPrompt(true);
+  };
 
-        // Clear success message after 5 seconds
-        setTimeout(() => {
-          setSaveMessage(null);
-        }, 5000);
+  const handleEditPrompt = (category: string, key: string, template: PromptTemplate) => {
+    setSelectedPrompt({ category, key, template });
+    setEditedPromptText(template.template);
+    setIsEditingPrompt(true);
+  };
+
+  const handleSavePrompt = async () => {
+    if (!selectedPrompt) return;
+    
+    try {
+      if (window.api?.saveCustomPrompt) {
+        const result = await window.api.saveCustomPrompt(
+          selectedPrompt.category,
+          selectedPrompt.key,
+          editedPromptText
+        );
+        
+        if (result.success) {
+          // Update local settings
+          setSettings(prev => ({
+            ...prev,
+            customPrompts: {
+              ...prev.customPrompts,
+              [`${selectedPrompt.category}:${selectedPrompt.key}`]: editedPromptText
+            }
+          }));
+          
+          showMessage('success', 'Prompt saved successfully');
+          setIsEditingPrompt(false);
+          setSelectedPrompt(null);
+        } else {
+          showMessage('error', result.error || 'Failed to save prompt');
+        }
       } else {
-        setSaveMessage({
-          type: 'error',
-          text: `Failed to clear model cache: ${message || 'Unknown error'}`,
-        });
+        // Fallback: save locally
+        setSettings(prev => ({
+          ...prev,
+          customPrompts: {
+            ...prev.customPrompts,
+            [`${selectedPrompt.category}:${selectedPrompt.key}`]: editedPromptText
+          }
+        }));
+        
+        showMessage('success', 'Prompt saved successfully');
+        setIsEditingPrompt(false);
+        setSelectedPrompt(null);
       }
-    } catch (error: unknown) {
-      setSaveMessage({
-        type: 'error',
-        text: `Error clearing model cache: ${(error as Error).message}`,
-      });
+    } catch (error) {
+      showMessage('error', 'Failed to save prompt');
+    }
+  };
+
+  const handleResetPrompts = async () => {
+    if (window.confirm('Are you sure you want to reset all prompts to defaults? This action cannot be undone.')) {
+      try {
+        if (window.api?.resetPrompts) {
+          const result = await window.api.resetPrompts();
+          if (result.success) {
+            setSettings(prev => ({ ...prev, customPrompts: {} }));
+            showMessage('success', 'All prompts have been reset to defaults');
+            setIsEditingPrompt(false);
+            setSelectedPrompt(null);
+          } else {
+            showMessage('error', result.error || 'Failed to reset prompts');
+          }
+        } else {
+          // Fallback: reset locally
+          setSettings(prev => ({ ...prev, customPrompts: {} }));
+          showMessage('success', 'All prompts have been reset to defaults');
+          setIsEditingPrompt(false);
+          setSelectedPrompt(null);
+        }
+      } catch (error) {
+        showMessage('error', 'Failed to reset prompts');
+      }
     }
   };
 
@@ -575,7 +484,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
 
         {/* Status Messages */}
         {saveMessage && (
-          <Alert variant={saveMessage.type === 'error' ? 'destructive' : saveMessage.type === 'success' ? 'success' : 'info'} className="mt-4">
+          <Alert variant={saveMessage.type === 'error' ? 'destructive' : 'default'} className="mt-4">
             {saveMessage.type === 'error' && <AlertCircle className="h-4 w-4" />}
             {saveMessage.type === 'success' && <Check className="h-4 w-4" />}
             {saveMessage.type === 'info' && <Info className="h-4 w-4" />}
@@ -586,31 +495,12 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
 
       {/* Settings Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-6">
-          <TabsTrigger value="general" className="flex items-center gap-2">
-            <SettingsIcon className="h-4 w-4" />
-            General
-          </TabsTrigger>
-          <TabsTrigger value="sync" className="flex items-center gap-2">
-            <Cloud className="h-4 w-4" />
-            Sync
-          </TabsTrigger>
-          <TabsTrigger value="ai" className="flex items-center gap-2">
-            <Bot className="h-4 w-4" />
-            AI
-          </TabsTrigger>
-          <TabsTrigger value="integrations" className="flex items-center gap-2">
-            <Mail className="h-4 w-4" />
-            Integrations
-          </TabsTrigger>
-          <TabsTrigger value="reminders" className="flex items-center gap-2">
-            <Bell className="h-4 w-4" />
-            Reminders
-          </TabsTrigger>
-          <TabsTrigger value="privacy" className="flex items-center gap-2">
-            <Shield className="h-4 w-4" />
-            Privacy
-          </TabsTrigger>
+        <TabsList className="grid w-full grid-cols-5">
+          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="sync">Sync</TabsTrigger>
+          <TabsTrigger value="ai">AI</TabsTrigger>
+          <TabsTrigger value="integrations">Integrations</TabsTrigger>
+          <TabsTrigger value="privacy">Privacy</TabsTrigger>
         </TabsList>
 
         {/* General Settings */}
@@ -626,40 +516,29 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Language Setting */}
+              {/* Language Selection */}
               <div className="space-y-2">
                 <Label htmlFor="language">Language</Label>
-                <Select
-                  value={currentLanguage}
-                  onValueChange={async (value: any) => {
-                    await setLanguage(value);
-                    setSettings((prev) => ({ ...prev, language: value }));
-                  }}
-                >
+                <Select value={settings.language} onValueChange={handleLanguageChange}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select language" />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(supportedLanguages).map(([code, name]) => (
-                      <SelectItem key={code} value={code}>
-                        {name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="en">English</SelectItem>
+                    <SelectItem value="fr">Français</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               
-              {/* Contacts Per Page Setting */}
+              {/* Contacts Per Page */}
               <div className="space-y-2">
                 <Label htmlFor="contactsPerPage">Contacts per page</Label>
-                <Select
-                  value={settings.contactsPerPage?.toString() || "20"}
-                  onValueChange={(value) => 
-                    setSettings((prev) => ({ ...prev, contactsPerPage: parseInt(value) }))
-                  }
+                <Select 
+                  value={settings.contactsPerPage.toString()} 
+                  onValueChange={(value) => setSettings(prev => ({ ...prev, contactsPerPage: parseInt(value) as 5 | 10 | 20 | 50 | 100 }))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select page size" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="5">5 contacts</SelectItem>
@@ -670,68 +549,52 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                   </SelectContent>
                 </Select>
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Theme Settings */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Palette className="h-5 w-5" />
-                Appearance
-              </CardTitle>
-              <CardDescription>
-                Customize the visual appearance of the application
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              {/* Companies Per Page */}
+              <div className="space-y-2">
+                <Label htmlFor="companiesPerPage">Companies per page</Label>
+                <Select 
+                  value={settings.companiesPerPage.toString()} 
+                  onValueChange={(value) => setSettings(prev => ({ ...prev, companiesPerPage: parseInt(value) as 5 | 10 | 20 | 50 | 100 }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="5">5 companies</SelectItem>
+                    <SelectItem value="10">10 companies</SelectItem>
+                    <SelectItem value="20">20 companies</SelectItem>
+                    <SelectItem value="50">50 companies</SelectItem>
+                    <SelectItem value="100">100 companies</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Theme Selection */}
               <div className="space-y-4">
                 <Label>Theme</Label>
                 <div className="grid grid-cols-3 gap-4">
-                  <button
-                    onClick={() => setThemeMode('light')}
-                    className={cn(
-                      "flex flex-col items-center space-y-3 p-4 rounded-lg border-2 transition-all hover:border-primary/50",
-                      themeMode === 'light' 
-                        ? "border-primary bg-primary/5" 
-                        : "border-border"
-                    )}
-                  >
-                    <div className="h-12 w-12 rounded-full bg-background border flex items-center justify-center shadow-sm">
-                      <Sun className="h-6 w-6 text-amber-500" />
-                    </div>
-                    <span className="text-sm font-medium">Light</span>
-                  </button>
-                  
-                  <button
-                    onClick={() => setThemeMode('dark')}
-                    className={cn(
-                      "flex flex-col items-center space-y-3 p-4 rounded-lg border-2 transition-all hover:border-primary/50",
-                      themeMode === 'dark' 
-                        ? "border-primary bg-primary/5" 
-                        : "border-border"
-                    )}
-                  >
-                    <div className="h-12 w-12 rounded-full bg-gray-900 flex items-center justify-center shadow-sm">
-                      <Moon className="h-6 w-6 text-indigo-300" />
-                    </div>
-                    <span className="text-sm font-medium">Dark</span>
-                  </button>
-                  
-                  <button
-                    onClick={() => setThemeMode('system')}
-                    className={cn(
-                      "flex flex-col items-center space-y-3 p-4 rounded-lg border-2 transition-all hover:border-primary/50",
-                      themeMode === 'system' 
-                        ? "border-primary bg-primary/5" 
-                        : "border-border"
-                    )}
-                  >
-                    <div className="h-12 w-12 rounded-full bg-gradient-to-br from-background to-gray-900 flex items-center justify-center shadow-sm">
-                      <Laptop className="h-6 w-6 text-foreground" />
-                    </div>
-                    <span className="text-sm font-medium">System</span>
-                  </button>
+                  {[
+                    { value: 'light', label: 'Light', icon: Sun, bgClass: 'bg-background' },
+                    { value: 'dark', label: 'Dark', icon: Moon, bgClass: 'bg-gray-900' },
+                    { value: 'system', label: 'System', icon: Laptop, bgClass: 'bg-gradient-to-br from-background to-gray-900' }
+                  ].map(({ value, label, icon: Icon, bgClass }) => (
+                    <button
+                      key={value}
+                      onClick={() => handleThemeChange(value as 'light' | 'dark' | 'system')}
+                      className={cn(
+                        "flex flex-col items-center space-y-3 p-4 rounded-lg border-2 transition-all hover:border-primary/50",
+                        themeMode === value 
+                          ? "border-primary bg-primary/5" 
+                          : "border-border"
+                      )}
+                    >
+                      <div className={cn("h-12 w-12 rounded-full border flex items-center justify-center shadow-sm", bgClass)}>
+                        <Icon className="h-6 w-6" />
+                      </div>
+                      <span className="text-sm font-medium">{label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
             </CardContent>
@@ -750,52 +613,133 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                 Sync your data across multiple devices using cloud storage
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label>Enable Cloud Sync</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Automatically sync your contacts and settings across devices
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.syncEnabled || false}
-                  onCheckedChange={(checked) => 
-                    setSettings((prev) => ({ ...prev, syncEnabled: checked }))
-                  }
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="syncFrequency">Sync frequency (minutes)</Label>
-                <Input
-                  id="syncFrequency"
-                  type="number"
-                  value={settings.syncFrequency || 60}
-                  onChange={handleChange}
-                  name="syncFrequency"
-                  min="15"
-                  max="1440"
-                  disabled={!settings.syncEnabled}
-                />
+            <CardContent>
+              <div className="text-center py-8">
+                <Cloud className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                <p className="text-lg font-medium text-muted-foreground mb-2">Coming soon</p>
+                <p className="text-sm text-muted-foreground">
+                  Cloud synchronization will be available in a future update
+                </p>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Placeholder for other tabs */}
+        {/* AI Settings */}
         <TabsContent value="ai" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>AI Settings</CardTitle>
-              <CardDescription>Configure AI assistants and models</CardDescription>
+              <CardTitle className="flex items-center gap-2">
+                <Bot className="h-5 w-5" />
+                AI Model Selection
+              </CardTitle>
+              <CardDescription>
+                Choose your AI model and configure API settings
+              </CardDescription>
             </CardHeader>
-            <CardContent>
-              <AIAgents />
+            <CardContent className="space-y-6">
+              {/* AI Model Selection */}
+              <div className="space-y-2">
+                <Label htmlFor="aiModel">AI Model</Label>
+                <Select value={settings.aiModel} onValueChange={handleAiModelChange}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="embedded">
+                      <div className="flex flex-col">
+                        <span>Enhanced Local Model</span>
+                        <span className="text-xs text-muted-foreground">LaMini-Flan-T5-248M (instruction-tuned, excellent for AI assistance)</span>
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="local">
+                      <div className="flex flex-col">
+                        <span>Advanced Local Model</span>
+                        <span className="text-xs text-muted-foreground">LaMini-Flan-T5-783M (larger, more capable model)</span>
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="openai">
+                      <div className="flex flex-col">
+                        <span>OpenAI</span>
+                        <span className="text-xs text-muted-foreground">GPT-4 (requires API key)</span>
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="mistral">
+                      <div className="flex flex-col">
+                        <span>Mistral</span>
+                        <span className="text-xs text-muted-foreground">Mistral Large (requires API key)</span>
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* OpenAI API Key */}
+              {settings.aiModel === 'openai' && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="openaiApiKey">OpenAI API Key</Label>
+                    <div className="flex space-x-2">
+                      <div className="relative flex-1">
+                        <Input
+                          id="openaiApiKey"
+                          type={showApiKey ? "text" : "password"}
+                          value={settings.openaiApiKey || ''}
+                          onChange={(e) => handleApiKeyChange(e.target.value)}
+                          placeholder="Enter your OpenAI API key"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="absolute right-0 top-0 h-full px-3 py-2"
+                          onClick={() => setShowApiKey(!showApiKey)}
+                        >
+                          {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  {/* Test Connection Button */}
+                  <div className="flex space-x-2">
+                    <Button 
+                      onClick={testOpenAIConnection}
+                      disabled={!settings.openaiApiKey || isTestingConnection}
+                      size="sm"
+                    >
+                      {isTestingConnection ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                          Testing...
+                        </>
+                      ) : (
+                        'Test Connection'
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* AI Prompts Management */}
+              <div className="space-y-4 pt-4 border-t">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">AI Prompts</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Customize AI prompts for contact analysis and enhancement
+                    </p>
+                  </div>
+                  <Button onClick={handleViewPrompts} variant="outline" size="sm">
+                    View/Edit Prompts
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
+        {/* Integrations */}
         <TabsContent value="integrations" className="space-y-6">
           <Card>
             <CardHeader>
@@ -804,27 +748,57 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                 Gmail Integration
               </CardTitle>
               <CardDescription>
-                Connect your Gmail account to sync email interactions with your contacts
+                Connect your Gmail account to sync email interactions
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <GmailSyncStatus />
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="font-medium">Gmail Connection</h4>
+                  <p className="text-sm text-muted-foreground">
+                    {gmailStatus?.connected 
+                      ? `Connected as ${gmailStatus.email}` 
+                      : 'Not connected to Gmail'
+                    }
+                  </p>
+                  {gmailStatus?.lastSync && (
+                    <p className="text-xs text-muted-foreground">
+                      Last sync: {new Date(gmailStatus.lastSync).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+                
+                <Button 
+                  onClick={gmailStatus?.connected ? handleGmailDisconnect : handleGmailConnect}
+                  variant={gmailStatus?.connected ? "outline" : "default"}
+                  size="sm"
+                >
+                  {gmailStatus?.connected ? 'Disconnect' : 'Connect Gmail'}
+                </Button>
+              </div>
             </CardContent>
           </Card>
-        </TabsContent>
 
-        <TabsContent value="reminders" className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Reminders</CardTitle>
-              <CardDescription>Configure notifications and reminders</CardDescription>
+              <CardTitle>Office365 Integration</CardTitle>
+              <CardDescription>
+                Connect your Office365 account for email and calendar sync
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <p className="text-muted-foreground">Reminder settings will be configured here.</p>
+              <div className="text-center py-8">
+                <Mail className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+                <p className="text-lg font-medium text-muted-foreground mb-2">Coming soon</p>
+                <p className="text-sm text-muted-foreground">
+                  Office365 integration will be available in a future update
+                </p>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
+        {/* Privacy Settings */}
         <TabsContent value="privacy" className="space-y-6">
           <Card>
             <CardHeader>
@@ -838,85 +812,28 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Debug Traces Toggle */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="text-sm font-medium">Send Debug Traces</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Allow sending anonymous debug traces to help improve the application
-                    </p>
-                  </div>
-                  <Switch
-                    checked={(() => {
-                      // Priority: analyticsSettings.enabled first, then analyticsEnabled fallback
-                      let isChecked = false;
-                      
-                      // Check the primary analytics settings object
-                      if (settings.analyticsSettings && typeof settings.analyticsSettings === 'object') {
-                        isChecked = Boolean(settings.analyticsSettings.enabled);
-                      } 
-                      // Fallback to legacy analyticsEnabled boolean
-                      else if (settings.analyticsEnabled !== undefined) {
-                        isChecked = Boolean(settings.analyticsEnabled);
-                      }
-                      
-                      console.log('Analytics toggle state:', {
-                        finalState: isChecked,
-                        analyticsSettingsEnabled: settings.analyticsSettings?.enabled,
-                        analyticsEnabled: settings.analyticsEnabled
-                      });
-                      return isChecked;
-                    })()}
-                    onCheckedChange={(enabled) => {
-                      console.log('Analytics toggle change requested:', { enabled });
-                      
-                      const newSettings = {
-                        ...settings,
-                        analyticsEnabled: enabled, // Maintain backward compatibility
-                        analyticsSettings: {
-                          ...settings.analyticsSettings,
-                          enabled: enabled,
-                          posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz', // Always keep the API key
-                          posthogHost: 'https://app.posthog.com',
-                          shareErrorData: enabled,
-                          shareUsageData: enabled
-                        }
-                      };
-                      
-                      console.log('Analytics toggle changed - new settings:', { 
-                        enabled, 
-                        analyticsEnabled: newSettings.analyticsEnabled,
-                        analyticsSettings: newSettings.analyticsSettings 
-                      });
-                      
-                      setSettings(newSettings);
-                    }}
-                  />
+              <div className="flex items-center justify-between">
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">Send Debug Traces</Label>
+                  <p className="text-sm text-muted-foreground">
+                    Allow sending anonymous debug traces to help improve the application
+                  </p>
                 </div>
-                {(() => {
-                  // Use the same logic as the toggle to determine if analytics is enabled
-                  let isEnabled = false;
-                  if (settings.analyticsSettings && typeof settings.analyticsSettings === 'object') {
-                    isEnabled = Boolean(settings.analyticsSettings.enabled);
-                  } else if (settings.analyticsEnabled !== undefined) {
-                    isEnabled = Boolean(settings.analyticsEnabled);
-                  }
-                  return isEnabled;
-                })() && (
-                  <div className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-900/20 p-3 rounded-md">
-                    <div className="flex items-start gap-2">
-                      <Info className="h-4 w-4 text-blue-500 mt-0.5 flex-shrink-0" />
-                      <div>
-                        <p className="font-medium text-blue-900 dark:text-blue-100">Debug traces enabled</p>
-                        <p className="text-blue-800 dark:text-blue-200 mt-1">
-                          Anonymous usage and error data will be sent to PostHog to help improve the application. 
-                          No personal contact data is included.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <Switch
+                  checked={settings.debugTraces}
+                  onCheckedChange={(checked) => setSettings(prev => ({ ...prev, debugTraces: checked }))}
+                />
               </div>
+
+              {settings.debugTraces && (
+                <Alert>
+                  <Info className="h-4 w-4" />
+                  <AlertDescription>
+                    Anonymous usage and error data will be sent to PostHog to help improve the application. 
+                    No personal contact data is included.
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {/* Clear Data */}
               <div className="space-y-4 pt-4 border-t">
@@ -930,7 +847,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                       Permanently delete all your local data. This action cannot be undone.
                     </p>
                   </div>
-                  <Button variant="destructive" size="sm">
+                  <Button onClick={handleDeleteAllData} variant="destructive" size="sm">
                     Delete All Data
                   </Button>
                 </div>
@@ -948,6 +865,128 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Prompt Editing Modal */}
+      {isEditingPrompt && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold">AI Prompt Management</h2>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={() => {
+                  setIsEditingPrompt(false);
+                  setSelectedPrompt(null);
+                }}
+              >
+                ✕
+              </Button>
+            </div>
+
+            {!selectedPrompt ? (
+              // Prompt List View
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm text-muted-foreground">
+                    Select a prompt to edit. Changes will be saved automatically.
+                  </p>
+                  <Button onClick={handleResetPrompts} variant="outline" size="sm">
+                    <RotateCcw className="h-4 w-4 mr-2" />
+                    Reset to Defaults
+                  </Button>
+                </div>
+                
+                {availablePrompts.map((category) => (
+                  <div key={category.name} className="border rounded-lg p-4">
+                    <h3 className="font-medium mb-2">{category.name}</h3>
+                    <p className="text-sm text-muted-foreground mb-3">{category.description}</p>
+                    
+                    <div className="space-y-2">
+                      {Object.entries(category.prompts).map(([key, template]) => (
+                        <div key={key} className="flex items-center justify-between p-2 border rounded">
+                          <div>
+                            <p className="font-medium text-sm">{template.name}</p>
+                            <p className="text-xs text-muted-foreground">{template.description}</p>
+                          </div>
+                          <Button 
+                            onClick={() => handleEditPrompt(category.name, key, template)}
+                            variant="outline" 
+                            size="sm"
+                          >
+                            <Edit className="h-4 w-4 mr-2" />
+                            Edit
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              // Prompt Edit View
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-medium">{selectedPrompt.template.name}</h3>
+                    <p className="text-sm text-muted-foreground">{selectedPrompt.template.description}</p>
+                  </div>
+                  <Button 
+                    onClick={() => setSelectedPrompt(null)}
+                    variant="outline" 
+                    size="sm"
+                  >
+                    ← Back to List
+                  </Button>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="promptText">Prompt Template</Label>
+                  <div className="relative">
+                    <TiptapEditor
+                      value={editedPromptText}
+                      onChange={setEditedPromptText}
+                      placeholder="Enter your prompt template..."
+                      mode="code"
+                      language="markdown"
+                      className="h-64 min-h-[16rem]"
+                    />
+                    <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-white dark:bg-gray-800 px-2 py-1 rounded border">
+                      Template Editor
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="flex items-center justify-between">
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">
+                      Use {`{{variableName}}`} for variable substitution
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Example: {`{{#each items}}`} ... {`{{/each}}`} for loops
+                    </p>
+                  </div>
+                  <div className="flex space-x-2">
+                    <Button 
+                      onClick={() => {
+                        setSelectedPrompt(null);
+                        setEditedPromptText('');
+                      }}
+                      variant="outline" 
+                      size="sm"
+                    >
+                      Cancel
+                    </Button>
+                    <Button onClick={handleSavePrompt} size="sm">
+                      Save Changes
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

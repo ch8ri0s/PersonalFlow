@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle, TrendingUp, Target, Lightbulb, Clock } from '
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 interface CommunicationEvent {
   id: string;

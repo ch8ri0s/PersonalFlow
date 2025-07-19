@@ -131,7 +131,7 @@ export default class PaymentService implements PaymentServiceType {
               plan: 'premium',
               subscriptionId: latestSubscription.id,
               currentPeriodEnd: new Date(
-                latestSubscription.current_period_end * 1000
+                (latestSubscription as any).current_period_end * 1000
               ),
               cancelAtPeriodEnd: latestSubscription.cancel_at_period_end,
               customerId: customer.id,
@@ -272,7 +272,7 @@ export default class PaymentService implements PaymentServiceType {
       // If subscription is an object, get more data
       if (session.subscription && typeof session.subscription !== 'string') {
         subscriptionData.currentPeriodEnd = new Date(
-          session.subscription.current_period_end * 1000
+          (session.subscription as any).current_period_end * 1000
         );
         subscriptionData.cancelAtPeriodEnd =
           session.subscription.cancel_at_period_end;
@@ -388,7 +388,7 @@ export default class PaymentService implements PaymentServiceType {
           intervalCount:
             price.type === 'recurring' ? price.recurring?.interval_count : null,
           currency: price.currency,
-          features: product.features ? product.features.map((f) => f.name) : [],
+          features: (product as any).features ? (product as any).features.map((f: any) => f.name) : [],
         };
       });
     } catch (error) {

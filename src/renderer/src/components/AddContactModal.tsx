@@ -26,3 +26,5 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
     />
   );
 };
+
+export default AddContactModal;

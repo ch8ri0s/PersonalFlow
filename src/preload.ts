@@ -83,7 +83,7 @@ try {
 
 interface ElectronAPI {
   // System & Settings
-  saveSettings: (settings: Record<string, any>) => Promise<void>;
+  saveSettings: (settings: Record<string, any>) => Promise<{ success: boolean; error?: string }>;
   getSettings: () => Promise<Record<string, any>>;
   resetDatabase: () => Promise<void>;
   getAppVersion: () => Promise<string>;
@@ -91,10 +91,16 @@ interface ElectronAPI {
 
   // Contact management
   getContacts: () => Promise<Contact[]>;
+  getAllContacts: () => Promise<Contact[]>;
   getContactById: (id: string) => Promise<Contact>;
   createContact: (contactData: Partial<Contact>) => Promise<ServiceResult<Contact>>;
   updateContact: (id: string, contactData: Partial<Contact>) => Promise<ServiceResult<Contact>>;
   deleteContact: (id: string) => Promise<ServiceResult<boolean>>;
+
+  // AI Prompt Management
+  getAvailablePrompts: () => Promise<ServiceResult<any>>;
+  saveCustomPrompt: (category: string, key: string, template: string) => Promise<ServiceResult<boolean>>;
+  resetPrompts: () => Promise<ServiceResult<boolean>>;
 
   // Notes
   createNote: (noteData: any) => Promise<any>;
@@ -144,6 +150,11 @@ interface ElectronAPI {
   trackByDomain: (email: string) => Promise<any>;
   getCompanyHistory: (contactId: string) => Promise<any>;
   linkContactToCompany: (data: any) => Promise<any>;
+
+  // AI Company Analysis
+  'ai:analyzeCompany': (companyData: any) => Promise<any>;
+  'ai:analyzeCompanyDetailed': (companyData: any) => Promise<any>;
+  'ai:categorizeCompanies': (companies: any[]) => Promise<any>;
 
   // LinkedIn Integration
   invoke: (channel: string, ...args: any[]) => Promise<any>;
@@ -206,6 +217,19 @@ interface ElectronAPI {
 
   // Convenience methods
   createPersonFromContact: (contact: Contact) => Promise<ServiceResult<Entity>>;
+  createCompanyFromData: (companyData: {
+    id: string;
+    name: string;
+    domain?: string;
+    industry?: string;
+    location?: string;
+    website?: string;
+    description?: string;
+    [key: string]: any;
+  }) => Promise<ServiceResult<{entity: Entity, observations: Observation[]}>>;
+  
+  // Knowledge Graph Company Methods
+  'kg:createCompanyFromData': (companyData: any) => Promise<ServiceResult<any>>;
 
   // Product Analytics
   analyticsEnable: (apiKey?: string, host?: string) => Promise<ServiceResult<boolean>>;
@@ -233,6 +257,37 @@ interface ElectronAPI {
   opikAddFeedbackScore: (traceId: string, name: string, value: number, reason?: string) => Promise<any>;
   opikCreateDataset: (name: string, description?: string) => Promise<any>;
   opikTestConnection: () => Promise<any>;
+  
+  // PostHog Analytics
+  posthogTrackEvent: (eventName: string, properties?: Record<string, any>) => Promise<any>;
+  posthogTrackPageView: (url: string, properties?: Record<string, any>) => Promise<any>;
+  posthogIdentifyUser: (userId: string, properties?: Record<string, any>) => Promise<any>;
+  posthogSetOrganizationContext: (organizationId: string, properties?: Record<string, any>) => Promise<any>;
+  posthogIsFeatureEnabled: (flag: string) => Promise<any>;
+  posthogTrackBatch: (events: Array<{ event: string; properties?: Record<string, any> }>) => Promise<any>;
+  posthogFlush: () => Promise<any>;
+  posthogGetStatus: () => Promise<any>;
+  posthogReloadSettings: () => Promise<any>;
+
+  // Gmail Integration
+  'gmail:startOAuth': () => Promise<any>;
+  'gmail:handleCallback': (code: string) => Promise<any>;
+  'gmail:getConnectionStatus': () => Promise<any>;
+  'gmail:disconnect': () => Promise<any>;
+  'gmail:getRecentMessages': (maxResults?: number) => Promise<any>;
+  'gmail:getRecentCalendarEvents': (maxResults?: number) => Promise<any>;
+  'gmail:syncContactInteractions': () => Promise<any>;
+  'gmail:getSyncData': (maxEntries?: number) => Promise<any>;
+  'gmail:getContactSuggestions': (limit?: number, offset?: number) => Promise<any>;
+  'gmail:getContactDetail': (contactId: string) => Promise<any>;
+  'gmail:rejectSuggestion': (suggestionId: string, email?: string, reason?: string) => Promise<any>;
+  'gmail:listRejectedSuggestions': () => Promise<any>;
+  'gmail:undoRejection': (suggestionId: string) => Promise<any>;
+  'gmail:resetBlacklist': () => Promise<any>;
+  'gmail:getPendingUndos': () => Promise<any>;
+  'gmail:submitFeedback': (feedbackData: any) => Promise<any>;
+  'gmail:getFeedbackAnalytics': () => Promise<any>;
+  'gmail:cleanupExpiredUndos': () => Promise<any>;
 }
 
 // Create the exposed API object
@@ -261,6 +316,25 @@ const api: ElectronAPI = {
         });
     } catch (err) {
       console.error('[PRELOAD] Critical error in getContacts:', err);
+      throw err;
+    }
+  },
+  getAllContacts: () => {
+    try {
+      console.log('[PRELOAD] Invoking contact:getAll');
+      return ipcRenderer.invoke('contact:getAll')
+        .catch(err => {
+          console.error('[PRELOAD] Error invoking contact:getAll:', err);
+          // Try using the alternative API
+          console.log('[PRELOAD] Attempting alternative API contacts:getAll');
+          return ipcRenderer.invoke('contacts:getAll')
+            .catch(altErr => {
+              console.error('[PRELOAD] Alternative API also failed:', altErr);
+              throw err; // Throw original error if both attempts fail
+            });
+        });
+    } catch (err) {
+      console.error('[PRELOAD] Critical error in getAllContacts:', err);
       throw err;
     }
   },
@@ -322,6 +396,11 @@ const api: ElectronAPI = {
   trackByDomain: (email: string) => ipcRenderer.invoke('company:trackByDomain', email),
   getCompanyHistory: (contactId: string) => ipcRenderer.invoke('company:getHistory', contactId),
   linkContactToCompany: (data: any) => ipcRenderer.invoke('company:linkContact', data),
+
+  // AI Company Analysis
+  'ai:analyzeCompany': (companyData: any) => ipcRenderer.invoke('ai:analyzeCompany', companyData),
+  'ai:analyzeCompanyDetailed': (companyData: any) => ipcRenderer.invoke('ai:analyzeCompanyDetailed', companyData),
+  'ai:categorizeCompanies': (companies: any[]) => ipcRenderer.invoke('ai:categorizeCompanies', companies),
 
   // Sync
   startSync: () => ipcRenderer.invoke('start-sync'),
@@ -417,6 +496,19 @@ const api: ElectronAPI = {
 
   // Convenience methods
   createPersonFromContact: (contact: Contact) => ipcRenderer.invoke('kg:createPersonFromContact', contact),
+  createCompanyFromData: (companyData: {
+    id: string;
+    name: string;
+    domain?: string;
+    industry?: string;
+    location?: string;
+    website?: string;
+    description?: string;
+    [key: string]: any;
+  }) => ipcRenderer.invoke('kg:createCompanyFromData', companyData),
+  
+  // Knowledge Graph Company Methods
+  'kg:createCompanyFromData': (companyData: any) => ipcRenderer.invoke('kg:createCompanyFromData', companyData),
 
   // Product Analytics
   analyticsEnable: (apiKey?: string, host?: string) => ipcRenderer.invoke('analytics:enable', apiKey, host),
@@ -444,6 +536,42 @@ const api: ElectronAPI = {
   opikAddFeedbackScore: (traceId: string, name: string, value: number, reason?: string) => ipcRenderer.invoke('opik:addFeedbackScore', traceId, name, value, reason),
   opikCreateDataset: (name: string, description?: string) => ipcRenderer.invoke('opik:createDataset', name, description),
   opikTestConnection: () => ipcRenderer.invoke('opik:testConnection'),
+  
+  // PostHog Analytics
+  posthogTrackEvent: (eventName: string, properties?: Record<string, any>) => ipcRenderer.invoke('posthog:trackEvent', eventName, properties),
+  posthogTrackPageView: (url: string, properties?: Record<string, any>) => ipcRenderer.invoke('posthog:trackPageView', url, properties),
+  posthogIdentifyUser: (userId: string, properties?: Record<string, any>) => ipcRenderer.invoke('posthog:identifyUser', userId, properties),
+  posthogSetOrganizationContext: (organizationId: string, properties?: Record<string, any>) => ipcRenderer.invoke('posthog:setOrganizationContext', organizationId, properties),
+  posthogIsFeatureEnabled: (flag: string) => ipcRenderer.invoke('posthog:isFeatureEnabled', flag),
+  posthogTrackBatch: (events: Array<{ event: string; properties?: Record<string, any> }>) => ipcRenderer.invoke('posthog:trackBatch', events),
+  posthogFlush: () => ipcRenderer.invoke('posthog:flush'),
+  posthogGetStatus: () => ipcRenderer.invoke('posthog:getStatus'),
+  posthogReloadSettings: () => ipcRenderer.invoke('posthog:reloadSettings'),
+
+  // AI Prompt Management
+  getAvailablePrompts: () => ipcRenderer.invoke('getAvailablePrompts'),
+  saveCustomPrompt: (category: string, key: string, template: string) => ipcRenderer.invoke('saveCustomPrompt', category, key, template),
+  resetPrompts: () => ipcRenderer.invoke('resetPrompts'),
+
+  // Gmail Integration
+  'gmail:startOAuth': () => ipcRenderer.invoke('gmail:startOAuth'),
+  'gmail:handleCallback': (code: string) => ipcRenderer.invoke('gmail:handleCallback', code),
+  'gmail:getConnectionStatus': () => ipcRenderer.invoke('gmail:getConnectionStatus'),
+  'gmail:disconnect': () => ipcRenderer.invoke('gmail:disconnect'),
+  'gmail:getRecentMessages': (maxResults?: number) => ipcRenderer.invoke('gmail:getRecentMessages', maxResults),
+  'gmail:getRecentCalendarEvents': (maxResults?: number) => ipcRenderer.invoke('gmail:getRecentCalendarEvents', maxResults),
+  'gmail:syncContactInteractions': () => ipcRenderer.invoke('gmail:syncContactInteractions'),
+  'gmail:getSyncData': (maxEntries?: number) => ipcRenderer.invoke('gmail:getSyncData', maxEntries),
+  'gmail:getContactSuggestions': (limit?: number, offset?: number) => ipcRenderer.invoke('gmail:getContactSuggestions', limit, offset),
+  'gmail:getContactDetail': (contactId: string) => ipcRenderer.invoke('gmail:getContactDetail', contactId),
+  'gmail:rejectSuggestion': (suggestionId: string, email?: string, reason?: string) => ipcRenderer.invoke('gmail:rejectSuggestion', suggestionId, email, reason),
+  'gmail:listRejectedSuggestions': () => ipcRenderer.invoke('gmail:listRejectedSuggestions'),
+  'gmail:undoRejection': (suggestionId: string) => ipcRenderer.invoke('gmail:undoRejection', suggestionId),
+  'gmail:resetBlacklist': () => ipcRenderer.invoke('gmail:resetBlacklist'),
+  'gmail:getPendingUndos': () => ipcRenderer.invoke('gmail:getPendingUndos'),
+  'gmail:submitFeedback': (feedbackData: any) => ipcRenderer.invoke('gmail:submitFeedback', feedbackData),
+  'gmail:getFeedbackAnalytics': () => ipcRenderer.invoke('gmail:getFeedbackAnalytics'),
+  'gmail:cleanupExpiredUndos': () => ipcRenderer.invoke('gmail:cleanupExpiredUndos'),
 };
 
 // Expose the API to the renderer process

@@ -46,24 +46,48 @@ export interface ServiceResult<T> {
   code?: number;
 }
 
-// Settings data type
+// Settings data type matching BDD specification
 interface SettingsData {
-  theme: string;
-  language: string;
-  syncEnabled: boolean;
-  syncFrequency: string;
-  syncLastRun: string | null;
-  aiEnabled: boolean;
-  aiModel: 'local' | 'openai' | 'anthropic' | 'mistral';
-  notificationsEnabled: boolean;
-  reminderNotifications: boolean;
-  contactsPerPage: number;
-  defaultView: string;
-  startMinimized: boolean;
-  minimizeToTray: boolean;
-  devMode: boolean;
-  verboseLogging: boolean;
+  // General Settings
+  language: 'en' | 'fr';
+  theme: 'light' | 'dark' | 'system';
+  contactsPerPage: 5 | 10 | 20 | 50 | 100;
+  companiesPerPage: 5 | 10 | 20 | 50 | 100;
+  
+  // AI Settings
+  aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
+  customPrompts?: Record<string, any>;
+  
+  // Privacy Settings
+  debugTraces: boolean;
+  
+  // Gmail Integration
+  gmailConnected: boolean;
+  gmailEmail?: string;
+  
+  // Analytics Settings (for backward compatibility)
+  analyticsSettings: {
+    enabled: boolean;
+    posthogApiKey?: string;
+    posthogHost?: string;
+    shareErrorData: boolean;
+    shareUsageData: boolean;
+  };
+  analyticsEnabled: boolean;
+  
+  // Legacy settings (for backward compatibility)
+  syncEnabled?: boolean;
+  syncFrequency?: string;
+  syncLastRun?: string | null;
+  aiEnabled?: boolean;
+  notificationsEnabled?: boolean;
+  reminderNotifications?: boolean;
+  defaultView?: string;
+  startMinimized?: boolean;
+  minimizeToTray?: boolean;
+  devMode?: boolean;
+  verboseLogging?: boolean;
   anthropicApiKey?: string;
   mistralApiKey?: string;
   googleApiKey?: string;
@@ -73,28 +97,21 @@ interface SettingsData {
   emailPassword?: string;
   databasePassword?: string;
   linkedinApiKey?: string;
-  contactTableSort: {
+  contactTableSort?: {
     field: string;
     direction: string;
   };
-  contactTableCalculations: Record<string, any>;
-  aiSettings: {
+  contactTableCalculations?: Record<string, any>;
+  aiSettings?: {
     model: string;
     useLocalModels: boolean;
   };
-  syncSettings: {
+  syncSettings?: {
     autoSync: boolean;
     syncInterval: number;
   };
-  linkedInSettings: {
+  linkedInSettings?: {
     useProxy: boolean;
-  };
-  analyticsSettings: {
-    enabled: boolean;
-    posthogApiKey?: string;
-    posthogHost?: string;
-    shareErrorData: boolean;
-    shareUsageData: boolean;
   };
   [key: string]: any;
 }
@@ -279,6 +296,9 @@ export interface AIService extends BaseService {
   enrichContact(contactData: any, options?: any): Promise<any>;
   generateEmailTemplate(templateRequest: any): Promise<{ template: string }>;
   summarize(content: string, options?: any): Promise<{ summary: string }>;
+  // Opik integration
+  setOpikService(opikService: OpikService | null): void;
+  generateResponse(prompt: string, options?: any): Promise<ServiceResult<any>>;
 }
 
 // Sync service types
@@ -492,11 +512,14 @@ export interface Services {
   contactIntelligenceService: any | null;
   knowledgeGraphService: KnowledgeGraphService | null;
   analyticsService: AnalyticsService | null;
+  postHogAnalyticsService: PostHogAnalyticsService | null;
   gmailService: any | null;
   companyTrackingService: CompanyTrackingService | null;
+  companyAnalysisService: CompanyAnalysisService | null;
   biometricAuthenticationService: BiometricAuthenticationService | null;
   relationshipIntelligenceService: any | null;
   opikService: OpikService | null;
+  promptManager: any | null;
 }
 
 // Knowledge Graph Service types
@@ -552,8 +575,17 @@ export interface PostHogAnalyticsService extends BaseService {
   setOrganizationContext(organizationId: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
   
   // Feature flags
-  isFeatureEnabled(flag: string): Promise<ServiceResult<boolean>>;
+  isFeatureEnabled(): Promise<ServiceResult<boolean>>;
   
   // Utility methods
   flush(): Promise<ServiceResult<void>>;
+  reloadSettings(): Promise<ServiceResult<void>>;
+}
+
+// Company Analysis Service interface
+export interface CompanyAnalysisService extends BaseService {
+  // Company analysis methods
+  analyzeCompany(companyData: any): Promise<any>;
+  analyzeCompanyDetailed(companyData: any): Promise<any>;
+  categorizeCompanies(companies: any[]): Promise<any>;
 }

@@ -8,7 +8,7 @@ import {
   ExternalLink,
   Eye
 } from 'lucide-react';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';

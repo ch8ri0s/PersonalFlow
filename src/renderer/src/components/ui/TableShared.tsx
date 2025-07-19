@@ -11,7 +11,7 @@ import {
   ArrowDown,
   Plus,
 } from 'lucide-react';
-import { cn } from '../../utils/Cn';
+import { cn } from '../../utils/cn';
 import { Button } from './button';
 import { Input } from './input';
 import { Alert, AlertDescription } from './alert';

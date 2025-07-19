@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { SidePanel } from './SidePanel';
-import { Contact } from '../../types/Contacts';
+import { Contact } from '../../types/contacts';
 import {
   Mail,
   MessageSquare,

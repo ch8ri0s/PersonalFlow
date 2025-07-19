@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Info, Download, ExternalLink, X, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 interface AboutModalProps {
   isOpen: boolean;

@@ -9,52 +9,52 @@ interface AnalyticsService {
 
 class AnalyticsService implements AnalyticsService {
   async trackEvent(event: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsTrack) {
+    if (!window.api?.analyticsTrack) {
       console.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.electronAPI.analyticsTrack(event, properties)
+      await window.api.analyticsTrack(event, properties)
     } catch (error) {
       console.error('Failed to track event:', error)
     }
   }
 
   async trackPageView(url: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsPage) {
+    if (!window.api?.analyticsPage) {
       console.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.electronAPI.analyticsPage(url, properties)
+      await window.api.analyticsPage(url, properties)
     } catch (error) {
       console.error('Failed to track page view:', error)
     }
   }
 
   async identifyUser(userId: string, properties?: Record<string, any>): Promise<void> {
-    if (!window.electronAPI?.analyticsIdentify) {
+    if (!window.api?.analyticsIdentify) {
       console.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.electronAPI.analyticsIdentify(userId, properties)
+      await window.api.analyticsIdentify(userId, properties)
     } catch (error) {
       console.error('Failed to identify user:', error)
     }
   }
 
   async flush(): Promise<void> {
-    if (!window.electronAPI?.analyticsFlush) {
+    if (!window.api?.analyticsFlush) {
       console.warn('Analytics API not available')
       return
     }
     
     try {
-      await window.electronAPI.analyticsFlush()
+      await window.api.analyticsFlush()
     } catch (error) {
       console.error('Failed to flush analytics:', error)
     }

@@ -384,7 +384,7 @@ export class GmailService extends BaseService {
           if (!email || email.toLowerCase() === userEmail.toLowerCase()) continue
           if (existingEmails.has(email.toLowerCase())) continue
           if (blacklistedEmailsSet.has(email.toLowerCase())) continue
-          if (this.isAutomatedEmail(email)) continue
+          if (this.isFilteredEmail(email, message)) continue
 
           const name = this.extractNameFromAddress(addr) || email
           const company = this.extractCompanyFromEmail(email)
@@ -417,7 +417,7 @@ export class GmailService extends BaseService {
           if (!attendeeEmail || attendeeEmail.toLowerCase() === userEmail.toLowerCase()) continue
           if (existingEmails.has(attendeeEmail.toLowerCase())) continue
           if (blacklistedEmailsSet.has(attendeeEmail.toLowerCase())) continue
-          if (this.isAutomatedEmail(attendeeEmail)) continue
+          if (this.isFilteredEmail(attendeeEmail)) continue
 
           const name = attendeeEmail.split('@')[0]
           const company = this.extractCompanyFromEmail(attendeeEmail)
@@ -940,22 +940,231 @@ export class GmailService extends BaseService {
 
   private isAutomatedEmail(email: string): boolean {
     const automatedPatterns = [
+      // No-reply addresses (BDD requirement)
       /^noreply/i,
       /^no-reply/i,
       /^donotreply/i,
       /^do-not-reply/i,
+      /noreply@/i,
+      /no-reply@/i,
+      
+      // Mailing lists (BDD requirement)
       /^newsletter/i,
+      /^list@/i,
+      /^lists@/i,
+      /^mailing-list/i,
+      /^mailinglist/i,
+      /^announce@/i,
+      /^announcements@/i,
+      /^updates@/i,
+      /^news@/i,
+      /^digest@/i,
+      /-list@/i,
+      /-newsletter@/i,
+      
+      // Group emails (BDD requirement)
+      /^team@/i,
+      /^group@/i,
+      /^all@/i,
+      /^everyone@/i,
+      /^staff@/i,
+      /^employees@/i,
+      /^members@/i,
+      /^department@/i,
+      /^dept@/i,
+      /^office@/i,
+      /-team@/i,
+      /-group@/i,
+      
+      // Support addresses (BDD requirement)
       /^support@/i,
+      /^help@/i,
+      /^helpdesk@/i,
+      /^customer-service@/i,
+      /^customerservice@/i,
+      /^contact@/i,
+      /^feedback@/i,
+      
+      // Automated/system addresses
       /^admin@/i,
       /^system@/i,
       /^notifications@/i,
       /^alerts@/i,
       /^info@/i,
       /^mailer@/i,
-      /^bounce@/i
+      /^bounce@/i,
+      /^postmaster@/i,
+      /^webmaster@/i,
+      /^root@/i,
+      /^daemon@/i,
+      /^robot@/i,
+      /^automated@/i,
+      /^auto@/i,
+      /^bot@/i,
+      /-bot@/i,
+      /^service@/i,
+      /-service@/i,
+      
+      // Marketing and promotional
+      /^marketing@/i,
+      /^promo@/i,
+      /^promotions@/i,
+      /^sales@/i,
+      /^offers@/i,
+      /^deals@/i,
+      /^campaign@/i,
+      /^unsubscribe@/i,
+      
+      // Common automated services
+      /^billing@/i,
+      /^invoice@/i,
+      /^accounting@/i,
+      /^orders@/i,
+      /^shipping@/i,
+      /^delivery@/i,
+      /^receipts@/i,
+      /^confirmations@/i,
+      /^confirm@/i
     ]
     
     return automatedPatterns.some(pattern => pattern.test(email))
+  }
+
+  /**
+   * Advanced filtering to detect group emails, mailing lists, and automated messages
+   * This implements the BDD requirements for filtering out unwanted suggestions
+   */
+  private isFilteredEmail(email: string, message?: GmailMessage): boolean {
+    // Basic automated email check
+    if (this.isAutomatedEmail(email)) {
+      return true
+    }
+
+    // If we have message context, do advanced analysis
+    if (message) {
+      // Check for multiple recipients (group email indicator)
+      const recipientCount = this.countRecipients(message.to)
+      if (recipientCount > 10) {
+        logger.debug('Filtered out email due to high recipient count', { 
+          email, 
+          recipientCount,
+          subject: message.subject 
+        })
+        return true
+      }
+
+      // Check for mailing list headers in subject/snippet
+      if (this.hasMailingListIndicators(message.subject, message.snippet)) {
+        logger.debug('Filtered out email due to mailing list indicators', { 
+          email,
+          subject: message.subject 
+        })
+        return true
+      }
+
+      // Check for automated content patterns
+      if (this.hasAutomatedContentPatterns(message.subject, message.snippet)) {
+        logger.debug('Filtered out email due to automated content patterns', { 
+          email,
+          subject: message.subject 
+        })
+        return true
+      }
+    }
+
+    return false
+  }
+
+  /**
+   * Count the number of recipients in a To field
+   */
+  private countRecipients(toField: string): number {
+    if (!toField) return 0
+    
+    // Simple count based on comma separation and email patterns
+    const emailPattern = /[^\s@]+@[^\s@]+\.[^\s@]+/g
+    const matches = toField.match(emailPattern)
+    return matches ? matches.length : 0
+  }
+
+  /**
+   * Check for mailing list indicators in subject and content
+   */
+  private hasMailingListIndicators(subject: string, snippet: string): boolean {
+    const content = `${subject} ${snippet}`.toLowerCase()
+    
+    const mailingListIndicators = [
+      // Unsubscribe indicators
+      /unsubscribe/i,
+      /opt.?out/i,
+      /remove.?(me|yourself).?from.?this.?list/i,
+      /mailing.?list/i,
+      /newsletter/i,
+      /subscription/i,
+      
+      // List management
+      /list.?id:/i,
+      /precedence:\s*bulk/i,
+      /auto.?generated/i,
+      /this.?is.?an.?automated/i,
+      /do.?not.?reply.?to.?this/i,
+      
+      // Bulk email patterns
+      /bulk.?email/i,
+      /mass.?email/i,
+      /broadcast/i,
+      /campaign/i,
+      
+      // Common marketing phrases
+      /click.?here.?to.?(view|read)/i,
+      /view.?this.?email.?in.?your.?browser/i,
+      /having.?trouble.?viewing/i,
+      /update.?your.?preferences/i,
+      /manage.?your.?subscription/i
+    ]
+    
+    return mailingListIndicators.some(pattern => pattern.test(content))
+  }
+
+  /**
+   * Check for automated content patterns
+   */
+  private hasAutomatedContentPatterns(subject: string, snippet: string): boolean {
+    const content = `${subject} ${snippet}`.toLowerCase()
+    
+    const automatedPatterns = [
+      // System notifications
+      /system.?(notification|alert|message)/i,
+      /automated.?(response|reply|message)/i,
+      /out.?of.?office/i,
+      /vacation.?(response|reply)/i,
+      /auto.?reply/i,
+      
+      // Service notifications
+      /account.?(created|activated|suspended|deleted)/i,
+      /password.?(reset|changed|expired)/i,
+      /login.?(attempt|alert|notification)/i,
+      /security.?(alert|notification)/i,
+      /verification.?(code|required)/i,
+      /confirmation.?(email|code|required)/i,
+      
+      // E-commerce automated
+      /order.?(confirmation|receipt|shipped)/i,
+      /invoice.?(generated|due|paid)/i,
+      /payment.?(received|failed|reminder)/i,
+      /delivery.?(notification|update|confirmed)/i,
+      /shipping.?(confirmation|tracking|update)/i,
+      
+      // Social media notifications
+      /mentioned.?you/i,
+      /liked.?your/i,
+      /commented.?on/i,
+      /friend.?request/i,
+      /connection.?request/i,
+      /follow.?(request|notification)/i
+    ]
+    
+    return automatedPatterns.some(pattern => pattern.test(content))
   }
 
   /**
@@ -1190,13 +1399,12 @@ export class GmailService extends BaseService {
       const DatabaseServiceModule = await import('./DatabaseService')
       const db = await DatabaseServiceModule.default.getInstance()
       
-      const stmt = db.prepare(`
+      const results = await db.dbAll(`
         SELECT DISTINCT email 
         FROM gmail_rejected_suggestions 
         WHERE (can_undo = 0 OR undo_expires_at < datetime('now'))
-      `)
+      `) as Array<{ email: string }>
       
-      const results = stmt.all() as Array<{ email: string }>
       return results.map(row => row.email)
     } catch (error) {
       logger.error('Failed to get blacklisted emails', { error })
@@ -1209,22 +1417,107 @@ export class GmailService extends BaseService {
    */
   async rejectSuggestion(suggestionId: string, email: string, reason?: string): Promise<void> {
     try {
+      console.log('🛡️ GmailService.rejectSuggestion called with:', {
+        suggestionId,
+        email,
+        reason,
+        suggestionIdType: typeof suggestionId,
+        emailType: typeof email
+      });
+      
+      if (!suggestionId) {
+        throw new Error('Suggestion ID is required but was null/undefined');
+      }
+      
+      if (!email) {
+        throw new Error('Email is required but was null/undefined');
+      }
+      
       const DatabaseServiceModule = await import('./DatabaseService')
       const db = await DatabaseServiceModule.default.getInstance()
       const { v4: uuidv4 } = await import('uuid')
       
+      // Ensure the table exists (create if missing) - Full migration schema
+      try {
+        // Drop and recreate table to ensure correct schema
+        await db.dbExec(`DROP TABLE IF EXISTS gmail_rejected_suggestions`)
+        await db.dbExec(`DROP TABLE IF EXISTS gmail_user_feedback`)
+        
+        await db.dbExec(`
+          CREATE TABLE gmail_rejected_suggestions (
+            id TEXT PRIMARY KEY,
+            suggestion_id TEXT NOT NULL,
+            email TEXT NOT NULL,
+            name TEXT,
+            rejection_reason TEXT,
+            rejected_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            user_id TEXT,
+            can_undo BOOLEAN DEFAULT 1,
+            undo_expires_at DATETIME,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(suggestion_id, user_id)
+          )
+        `)
+        
+        // Create indexes if they don't exist
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_rejected_email ON gmail_rejected_suggestions(email)`)
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_rejected_user ON gmail_rejected_suggestions(user_id)`)
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_rejected_created ON gmail_rejected_suggestions(created_at)`)
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_rejected_undo ON gmail_rejected_suggestions(can_undo, undo_expires_at)`)
+        
+        // Also ensure the feedback table exists
+        await db.dbExec(`
+          CREATE TABLE gmail_user_feedback (
+            id TEXT PRIMARY KEY,
+            suggestion_id TEXT NOT NULL,
+            email TEXT NOT NULL,
+            feedback_type TEXT NOT NULL CHECK(feedback_type IN ('thumbs_up', 'thumbs_down', 'helpful', 'not_helpful')),
+            feedback_context TEXT,
+            additional_notes TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            user_id TEXT,
+            suggestion_relevance_score REAL,
+            actual_contact_added BOOLEAN DEFAULT 0
+          )
+        `)
+        
+        // Create feedback indexes
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_feedback_email ON gmail_user_feedback(email)`)
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_feedback_type ON gmail_user_feedback(feedback_type)`)
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_feedback_user ON gmail_user_feedback(user_id)`)
+        await db.dbExec(`CREATE INDEX IF NOT EXISTS idx_gmail_feedback_created ON gmail_user_feedback(created_at)`)
+        
+        logger.info('Gmail rejected suggestions and feedback tables ensured with all indexes')
+      } catch (tableError) {
+        logger.warn('Failed to ensure gmail tables exist', { error: tableError })
+      }
+      
       // Calculate undo expiration (5 seconds from now)
       const undoExpiresAt = new Date(Date.now() + 5000).toISOString()
+      const recordId = uuidv4();
       
-      const stmt = db.prepare(`
+      console.log('💾 About to insert into database with params:', {
+        id: recordId,
+        suggestion_id: suggestionId,
+        email: email,
+        rejection_reason: reason || null,
+        undo_expires_at: undoExpiresAt
+      });
+      
+      await db.dbRun(`
         INSERT OR REPLACE INTO gmail_rejected_suggestions 
         (id, suggestion_id, email, rejection_reason, rejected_at, can_undo, undo_expires_at, created_at)
         VALUES (?, ?, ?, ?, datetime('now'), 1, ?, datetime('now'))
-      `)
+      `, [recordId, suggestionId, email, reason || null, undoExpiresAt])
       
-      stmt.run(uuidv4(), suggestionId, email, reason || null, undoExpiresAt)
+      // Verify the insertion worked
+      const verifyResult = await db.dbGet(`
+        SELECT id, suggestion_id, email, name, rejected_at, can_undo, undo_expires_at 
+        FROM gmail_rejected_suggestions 
+        WHERE suggestion_id = ?
+      `, [suggestionId]);
       
-      logger.info('Email added to blacklist', { email, suggestionId, canUndo: true })
+      logger.info('Email added to blacklist', { email, suggestionId, canUndo: true, verifyResult })
     } catch (error) {
       logger.error('Failed to reject suggestion', { suggestionId, email, error })
       throw error
@@ -1239,14 +1532,13 @@ export class GmailService extends BaseService {
       const DatabaseServiceModule = await import('./DatabaseService')
       const db = await DatabaseServiceModule.default.getInstance()
       
-      const stmt = db.prepare(`
+      const result = await db.dbRun(`
         DELETE FROM gmail_rejected_suggestions 
         WHERE suggestion_id = ? 
         AND can_undo = 1 
         AND undo_expires_at > datetime('now')
-      `)
+      `, [suggestionId])
       
-      const result = stmt.run(suggestionId)
       const undoSuccessful = result.changes > 0
       
       if (undoSuccessful) {
@@ -1263,6 +1555,28 @@ export class GmailService extends BaseService {
   }
 
   /**
+   * List all rejected suggestions (for debugging)
+   */
+  async listAllRejectedSuggestions(): Promise<any[]> {
+    try {
+      const DatabaseServiceModule = await import('./DatabaseService')
+      const db = await DatabaseServiceModule.default.getInstance()
+      
+      const results = await db.dbAll(`
+        SELECT id, suggestion_id, email, name, rejection_reason, rejected_at, can_undo, undo_expires_at, created_at
+        FROM gmail_rejected_suggestions 
+        ORDER BY rejected_at DESC
+      `);
+      
+      logger.info('Retrieved all rejected suggestions', { count: results.length });
+      return results;
+    } catch (error) {
+      logger.error('Failed to list rejected suggestions', { error });
+      return [];
+    }
+  }
+
+  /**
    * Clear all blacklisted emails (reset blacklist)
    */
   async resetBlacklist(): Promise<void> {
@@ -1270,8 +1584,7 @@ export class GmailService extends BaseService {
       const DatabaseServiceModule = await import('./DatabaseService')
       const db = await DatabaseServiceModule.default.getInstance()
       
-      const stmt = db.prepare('DELETE FROM gmail_rejected_suggestions')
-      const result = stmt.run()
+      const result = await db.dbRun('DELETE FROM gmail_rejected_suggestions')
       
       logger.info('Gmail blacklist reset', { deletedCount: result.changes })
     } catch (error) {
@@ -1288,14 +1601,12 @@ export class GmailService extends BaseService {
       const DatabaseServiceModule = await import('./DatabaseService')
       const db = await DatabaseServiceModule.default.getInstance()
       
-      const stmt = db.prepare(`
+      const results = await db.dbAll(`
         SELECT suggestion_id, email, undo_expires_at
         FROM gmail_rejected_suggestions 
         WHERE can_undo = 1 AND undo_expires_at > datetime('now')
         ORDER BY undo_expires_at ASC
-      `)
-      
-      const results = stmt.all() as Array<{ 
+      `) as Array<{ 
         suggestion_id: string; 
         email: string; 
         undo_expires_at: string 
@@ -1321,13 +1632,11 @@ export class GmailService extends BaseService {
       const db = await DatabaseServiceModule.default.getInstance()
       
       // Mark expired undos as permanent
-      const updateStmt = db.prepare(`
+      const result = await db.dbRun(`
         UPDATE gmail_rejected_suggestions 
         SET can_undo = 0, undo_expires_at = NULL
         WHERE can_undo = 1 AND undo_expires_at <= datetime('now')
       `)
-      
-      const result = updateStmt.run()
       
       if (result.changes > 0) {
         logger.info('Cleaned up expired undo entries', { count: result.changes })
@@ -1354,14 +1663,12 @@ export class GmailService extends BaseService {
       const db = await DatabaseServiceModule.default.getInstance()
       const { v4: uuidv4 } = await import('uuid')
       
-      const stmt = db.prepare(`
+      await db.dbRun(`
         INSERT INTO gmail_user_feedback 
         (id, suggestion_id, email, feedback_type, feedback_context, additional_notes, 
          created_at, suggestion_relevance_score, actual_contact_added)
         VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?, ?)
-      `)
-      
-      stmt.run(
+      `, [
         uuidv4(), 
         suggestionId, 
         email, 
@@ -1370,7 +1677,7 @@ export class GmailService extends BaseService {
         additionalNotes || null,
         relevanceScore || null,
         contactAdded ? 1 : 0
-      )
+      ])
       
       logger.info('User feedback submitted', { 
         suggestionId, 
@@ -1405,8 +1712,7 @@ export class GmailService extends BaseService {
       const db = await DatabaseServiceModule.default.getInstance()
       
       // Get total feedback count
-      const totalStmt = db.prepare('SELECT COUNT(*) as count FROM gmail_user_feedback')
-      const totalResult = totalStmt.get() as { count: number }
+      const totalResult = await db.dbGet('SELECT COUNT(*) as count FROM gmail_user_feedback') as { count: number }
       const totalFeedback = totalResult.count
       
       if (totalFeedback === 0) {
@@ -1420,39 +1726,36 @@ export class GmailService extends BaseService {
       }
       
       // Get positive feedback percentage
-      const positiveStmt = db.prepare(`
+      const positiveResult = await db.dbGet(`
         SELECT COUNT(*) as count 
         FROM gmail_user_feedback 
         WHERE feedback_type IN ('thumbs_up', 'helpful')
-      `)
-      const positiveResult = positiveStmt.get() as { count: number }
+      `) as { count: number }
       const positivePercentage = (positiveResult.count / totalFeedback) * 100
       
       // Get contact added percentage
-      const contactAddedStmt = db.prepare(`
+      const contactAddedResult = await db.dbGet(`
         SELECT COUNT(*) as count 
         FROM gmail_user_feedback 
         WHERE actual_contact_added = 1
-      `)
-      const contactAddedResult = contactAddedStmt.get() as { count: number }
+      `) as { count: number }
       const contactAddedPercentage = (contactAddedResult.count / totalFeedback) * 100
       
       // Get average relevance score
-      const avgScoreStmt = db.prepare(`
+      const avgScoreResult = await db.dbGet(`
         SELECT AVG(suggestion_relevance_score) as avg_score 
         FROM gmail_user_feedback 
         WHERE suggestion_relevance_score IS NOT NULL
-      `)
-      const avgScoreResult = avgScoreStmt.get() as { avg_score: number | null }
+      `) as { avg_score: number | null }
       const averageRelevanceScore = avgScoreResult.avg_score || 0
       
       // Get feedback by type
-      const typeStmt = db.prepare(`
+      const typeResults = await db.dbAll(`
         SELECT feedback_type, COUNT(*) as count 
         FROM gmail_user_feedback 
         GROUP BY feedback_type
-      `)
-      const typeResults = typeStmt.all() as Array<{ feedback_type: string; count: number }>
+      `) as Array<{ feedback_type: string; count: number }>
+      
       const feedbackByType: Record<string, number> = {}
       typeResults.forEach(row => {
         feedbackByType[row.feedback_type] = row.count

@@ -3,7 +3,7 @@ import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import ContactTable from '../ContactTable';
-import { Contact } from '../../types/Contacts';
+import { Contact } from '../../types/contacts';
 
 // Mock console methods
 const originalConsoleError = console.error;

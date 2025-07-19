@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import GmailContactModal from './ContactIntelligence/GmailContactModal'
+import BulkAddContactModal from './ContactIntelligence/BulkAddContactModal'
+import '../styles/GmailIntegration.css'
 
 interface ContactSuggestion {
   id: string
@@ -13,6 +15,16 @@ interface ContactSuggestion {
     company?: string
     suggestedFirstName?: string
     suggestedLastName?: string
+  }
+  // Enhanced LLM-powered fields
+  relevanceScore?: number
+  relationshipType?: string
+  suggestedAction?: string
+  analysisMetadata?: {
+    businessRelevance: number
+    engagementQuality: number
+    keyIndicators: string[]
+    confidence: number
   }
 }
 
@@ -36,6 +48,11 @@ const GmailIntegration: React.FC = () => {
     timeout: NodeJS.Timeout
   } | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [hasMore, setHasMore] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [selectedSuggestions, setSelectedSuggestions] = useState<Set<string>>(new Set())
+  const [bulkModalOpen, setBulkModalOpen] = useState(false)
   const navigate = useNavigate()
 
   const checkConnectionStatus = useCallback(async () => {
@@ -52,6 +69,7 @@ const GmailIntegration: React.FC = () => {
   const loadSuggestions = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
       setRefreshing(true)
+      setOffset(0) // Reset offset on refresh
     } else {
       setLoading(true)
     }
@@ -59,13 +77,23 @@ const GmailIntegration: React.FC = () => {
     setError(null)
 
     try {
-      const result = await window.api['gmail:getContactSuggestions']()
+      const result = await window.api['gmail:getContactSuggestions'](10, isRefresh ? 0 : offset)
       if (result.success) {
         // Filter out blacklisted suggestions
         const filteredSuggestions = result.data.filter(
           (suggestion: ContactSuggestion) => !blacklistedIds.has(suggestion.id)
         )
-        setSuggestions(filteredSuggestions)
+        
+        if (isRefresh) {
+          setSuggestions(filteredSuggestions)
+          setOffset(filteredSuggestions.length)
+        } else {
+          setSuggestions(filteredSuggestions)
+          setOffset(filteredSuggestions.length)
+        }
+        
+        // Check if there are more results
+        setHasMore(result.data.length === 10)
       } else {
         setError('Error loading suggestions')
       }
@@ -76,7 +104,7 @@ const GmailIntegration: React.FC = () => {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [blacklistedIds])
+  }, [blacklistedIds, offset])
 
   useEffect(() => {
     checkConnectionStatus()
@@ -140,7 +168,7 @@ const GmailIntegration: React.FC = () => {
 
   const handleRejectSuggestion = async (suggestion: ContactSuggestion) => {
     try {
-      const result = await window.api['gmail:rejectSuggestion'](suggestion.id)
+      const result = await window.api['gmail:rejectSuggestion'](suggestion.id, suggestion.email)
       if (result.success) {
         // Remove from suggestions immediately
         setSuggestions(prev => prev.filter(s => s.id !== suggestion.id))
@@ -187,13 +215,42 @@ const GmailIntegration: React.FC = () => {
   }
 
   const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return
+    
+    setLoadingMore(true)
+    setError(null)
+    
+    // Store current scroll position
     const currentScrollY = window.scrollY
     
-    // In a real implementation, this would fetch more suggestions
-    // For now, we'll just maintain scroll position
-    setTimeout(() => {
-      window.scrollTo(0, currentScrollY)
-    }, 100)
+    try {
+      const result = await window.api['gmail:getContactSuggestions'](10, offset)
+      if (result.success) {
+        // Filter out blacklisted suggestions
+        const filteredSuggestions = result.data.filter(
+          (suggestion: ContactSuggestion) => !blacklistedIds.has(suggestion.id)
+        )
+        
+        // Append new suggestions to existing list
+        setSuggestions(prev => [...prev, ...filteredSuggestions])
+        setOffset(prev => prev + filteredSuggestions.length)
+        
+        // Check if there are more results
+        setHasMore(result.data.length === 10)
+        
+        // Maintain scroll position as specified in the scenario
+        setTimeout(() => {
+          window.scrollTo(0, currentScrollY)
+        }, 100)
+      } else {
+        setError('Error loading more suggestions')
+      }
+    } catch (error) {
+      setError('Error loading more suggestions')
+      console.error('Failed to load more suggestions:', error)
+    } finally {
+      setLoadingMore(false)
+    }
   }
 
   const handleResetBlacklist = () => {
@@ -202,6 +259,46 @@ const GmailIntegration: React.FC = () => {
       setSuccessMessage('Blacklist cleared. You may see previously dismissed suggestions.')
       setTimeout(() => setSuccessMessage(null), 3000)
     }
+  }
+
+  const handleSuggestionSelect = (suggestionId: string, selected: boolean) => {
+    setSelectedSuggestions(prev => {
+      const newSet = new Set(prev)
+      if (selected) {
+        newSet.add(suggestionId)
+      } else {
+        newSet.delete(suggestionId)
+      }
+      return newSet
+    })
+  }
+
+  const handleSelectAll = () => {
+    const allIds = suggestions.map(s => s.id)
+    setSelectedSuggestions(new Set(allIds))
+  }
+
+  const handleDeselectAll = () => {
+    setSelectedSuggestions(new Set())
+  }
+
+  const handleOpenBulkModal = () => {
+    setBulkModalOpen(true)
+  }
+
+  const handleBulkContactsAdded = (addedSuggestionIds: string[]) => {
+    // Remove from suggestions list
+    setSuggestions(prev => prev.filter(s => !addedSuggestionIds.includes(s.id)))
+    
+    // Clear selection
+    setSelectedSuggestions(new Set())
+    
+    // Close modal
+    setBulkModalOpen(false)
+    
+    // Show success message
+    setSuccessMessage(`${addedSuggestionIds.length} contacts added successfully`)
+    setTimeout(() => setSuccessMessage(null), 3000)
   }
 
   const formatDate = (date: Date) => {
@@ -220,6 +317,18 @@ const GmailIntegration: React.FC = () => {
     }
   }
 
+  const getRelevanceScoreClass = (score?: number) => {
+    if (!score) return ''
+    if (score >= 0.7) return 'high'
+    if (score >= 0.4) return 'medium'
+    return 'low'
+  }
+
+  const formatRelevanceScore = (score?: number) => {
+    if (!score) return null
+    return `${Math.round(score * 100)}% relevant`
+  }
+
   if (!connectionStatus.connected) {
     return (
       <div className="gmail-integration">
@@ -236,7 +345,7 @@ const GmailIntegration: React.FC = () => {
   }
 
   return (
-    <div className="gmail-integration">
+    <div className="gmail-integration gmail-integration-v2" data-version="2.0">
       <div className="connection-status">
         <h3>Gmail Integration</h3>
         <p>Connected as {connectionStatus.email}</p>
@@ -247,7 +356,7 @@ const GmailIntegration: React.FC = () => {
 
       <div className="suggestions-section">
         <div className="suggestions-header">
-          <h4>Contact Suggestions</h4>
+          <h4>Contact Suggestions (LLM-Enhanced v2.0 🎯)</h4>
           <button onClick={handleRefresh} disabled={refreshing}>
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -273,30 +382,86 @@ const GmailIntegration: React.FC = () => {
         ) : suggestions.length === 0 ? (
           <div className="no-suggestions">No suggestions found</div>
         ) : (
-          <div className="suggestions-list">
-            {suggestions.map((suggestion) => (
-              <div key={suggestion.id} className="suggestion-item">
-                <div className="suggestion-content">
-                  <div className="suggestion-header">
-                    <button
-                      className="contact-name"
-                      onClick={() => handleContactClick(suggestion)}
-                    >
-                      {suggestion.name}
-                    </button>
-                    <button
-                      className="reject-button"
-                      onClick={() => handleRejectSuggestion(suggestion)}
-                      aria-label="Reject suggestion"
-                    >
-                      ❌
-                    </button>
-                  </div>
+          <>
+            {suggestions.length > 1 && (
+              <div className="bulk-selection-controls">
+                <div className="selection-actions">
+                  <label className="select-all">
+                    <input
+                      type="checkbox"
+                      checked={selectedSuggestions.size === suggestions.length && suggestions.length > 0}
+                      onChange={(e) => e.target.checked ? handleSelectAll() : handleDeselectAll()}
+                    />
+                    Select All
+                  </label>
+                  {selectedSuggestions.size > 0 && (
+                    <span className="selection-count">
+                      {selectedSuggestions.size} selected
+                    </span>
+                  )}
+                </div>
+                {selectedSuggestions.size > 0 && (
+                  <button 
+                    className="bulk-add-button"
+                    onClick={handleOpenBulkModal}
+                  >
+                    Add Selected ({selectedSuggestions.size})
+                  </button>
+                )}
+              </div>
+            )}
+            
+            <div className="suggestions-list">
+              {suggestions.map((suggestion) => (
+                <div 
+                  key={suggestion.id} 
+                  className={`suggestion-item ${selectedSuggestions.has(suggestion.id) ? 'selected' : ''}`}
+                  data-llm-enhanced={!!suggestion.relevanceScore}
+                >
+                  {suggestions.length > 1 && (
+                    <div className="suggestion-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={selectedSuggestions.has(suggestion.id)}
+                        onChange={(e) => handleSuggestionSelect(suggestion.id, e.target.checked)}
+                        aria-label={`Select ${suggestion.name}`}
+                      />
+                    </div>
+                  )}
+                  
+                  <div className="suggestion-content">
+                    <div className="suggestion-header">
+                      <button
+                        className="contact-name"
+                        onClick={() => handleContactClick(suggestion)}
+                      >
+                        {suggestion.name}
+                        {suggestion.relevanceScore && (
+                          <span 
+                            className={`relevance-score ${getRelevanceScoreClass(suggestion.relevanceScore)}`}
+                          >
+                            {formatRelevanceScore(suggestion.relevanceScore)}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        className="reject-button"
+                        onClick={() => handleRejectSuggestion(suggestion)}
+                        aria-label="Reject suggestion"
+                      >
+                        ❌
+                      </button>
+                    </div>
                   
                   <div className="suggestion-details">
                     <p className="email">{suggestion.email}</p>
                     {suggestion.additionalData.company && (
                       <p className="company">{suggestion.additionalData.company}</p>
+                    )}
+                    {suggestion.relationshipType && (
+                      <p className="relationship-type">
+                        Relationship: {suggestion.relationshipType}
+                      </p>
                     )}
                     <p className="frequency">
                       {formatFrequency(suggestion.frequency, suggestion.source)}
@@ -307,6 +472,11 @@ const GmailIntegration: React.FC = () => {
                     <p className="source">
                       From {suggestion.source}
                     </p>
+                    {suggestion.analysisMetadata?.keyIndicators && suggestion.analysisMetadata.keyIndicators.length > 0 && (
+                      <p className="key-indicators">
+                        Key: {suggestion.analysisMetadata.keyIndicators.slice(0, 2).join(', ')}
+                      </p>
+                    )}
                   </div>
                 </div>
                 
@@ -314,16 +484,21 @@ const GmailIntegration: React.FC = () => {
                   className="add-button"
                   onClick={() => handleAddContact(suggestion)}
                 >
-                  Add
+                  {suggestion.suggestedAction === 'high_priority_add' ? 'Priority Add' : 'Add'}
                 </button>
               </div>
             ))}
           </div>
+          </>
         )}
 
-        {suggestions.length >= 10 && (
-          <button onClick={handleLoadMore} className="load-more-button">
-            Load More
+        {hasMore && suggestions.length > 0 && (
+          <button 
+            onClick={handleLoadMore} 
+            className="load-more-button"
+            disabled={loadingMore}
+          >
+            {loadingMore ? 'Loading...' : 'Load More'}
           </button>
         )}
 
@@ -344,6 +519,15 @@ const GmailIntegration: React.FC = () => {
           suggestion={selectedSuggestion}
           onContactAdded={handleContactAdded}
           onSuggestionRejected={handleRejectSuggestion}
+        />
+      )}
+
+      {bulkModalOpen && selectedSuggestions.size > 0 && (
+        <BulkAddContactModal
+          isOpen={bulkModalOpen}
+          onClose={() => setBulkModalOpen(false)}
+          suggestions={suggestions.filter(s => selectedSuggestions.has(s.id))}
+          onContactsAdded={handleBulkContactsAdded}
         />
       )}
     </div>

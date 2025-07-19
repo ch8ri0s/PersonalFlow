@@ -191,7 +191,17 @@ export function registerGmailHandlers(
 
   // Reject contact suggestion
   ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string, email: string, reason?: string) => {
+    console.log('🎯 Gmail handler rejectSuggestion called with:', {
+      suggestionId,
+      email,
+      reason,
+      suggestionIdType: typeof suggestionId,
+      emailType: typeof email,
+      suggestionIdLength: suggestionId?.length
+    });
+    
     if (!suggestionId || !email) {
+      console.log('❌ Validation failed:', { suggestionId, email });
       return createErrorResult('Suggestion ID and email are required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
     }
 
@@ -238,6 +248,20 @@ export function registerGmailHandlers(
     );
   }, { context: 'Gmail Handler', operation: 'Reset Blacklist' }));
   registeredEvents.push('gmail:resetBlacklist');
+
+  // Debug: List all rejected suggestions
+  ipcMain.handle('gmail:listRejectedSuggestions', withErrorHandling(async (_event) => {
+    return await withServiceCall(
+      'GmailService',
+      gmailService,
+      async () => {
+        const results = await gmailService.listAllRejectedSuggestions();
+        return createSuccessResult(results, 'Rejected suggestions retrieved');
+      },
+      { operation: 'list rejected suggestions' }
+    );
+  }, { context: 'Gmail Handler', operation: 'List Rejected Suggestions' }));
+  registeredEvents.push('gmail:listRejectedSuggestions');
 
   // Get pending undos
   ipcMain.handle('gmail:getPendingUndos', withErrorHandling(async (_event) => {

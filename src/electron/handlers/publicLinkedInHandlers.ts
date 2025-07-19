@@ -372,15 +372,15 @@ export class PublicLinkedInService {
             rateLimiterManager.recordResult('linkedin_enrichment', { userId: 'default' }, true);
             
             // Return the enriched data in the expected format for the UI
-            const enrichedContact = enhancementResult.data.contact;
-            const publicData = await this.service.enhanceContact(enrichedContact);
+            const enrichedContact = enhancementResult.data;
+            const publicData = await this.publicLinkedInScraperService.enhanceContact(contact);
             
             return {
               success: true,
               data: {
-                ...publicData,
-                enrichmentHistory: enhancementResult.data.changes,
-                relationships: enhancementResult.data.relationships
+                ...publicData.data,
+                enrichmentHistory: enhancementResult.data || {},
+                relationships: enhancementResult.data || {}
               }
             };
           } else {
@@ -388,7 +388,7 @@ export class PublicLinkedInService {
             logger.warn('ContactEnhancementService failed, falling back to direct enrichment');
           }
         } catch (error) {
-          logger.warn('Error using ContactEnhancementService, falling back to direct enrichment:', error);
+          logger.warn('Error using ContactEnhancementService, falling back to direct enrichment:', { error: String(error) });
         }
       }
 

@@ -22,8 +22,10 @@ import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
 import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
 import { registerGmailHandlers } from './gmailHandlers';
 import { registerAnalyticsHandlers } from './analyticsHandlers';
+import { registerPostHogHandlers } from './postHogHandlers';
 import { registerEnrichmentHandlers } from './enrichmentHandlers';
 import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
+import { registerPromptHandlers } from './promptHandlers';
 import { Services } from '../../types/serviceManager';
 
 // Define types for handler registration
@@ -222,6 +224,24 @@ export async function registerAllHandlers(
         requires: [], // Analytics is optional - can work without other services
       },
       {
+        name: 'posthog',
+        register: () => {
+          if (!services.postHogAnalyticsService) {
+            logger.warn('PostHog analytics service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering PostHog handlers');
+          registerPostHogHandlers();
+          logger.info('PostHog handlers registered successfully');
+          return [
+            'posthog:trackEvent', 'posthog:trackPageView', 'posthog:identifyUser',
+            'posthog:setOrganizationContext', 'posthog:isFeatureEnabled', 'posthog:trackBatch',
+            'posthog:flush', 'posthog:getStatus'
+          ];
+        },
+        requires: ['postHogAnalyticsService'],
+      },
+      {
         name: 'enrichment',
         register: () => {
           if (!services.contactEnhancementService || !services.db) {
@@ -264,6 +284,20 @@ export async function registerAllHandlers(
           }
         },
         requires: ['db'],
+      },
+      {
+        name: 'prompts',
+        register: () => {
+          if (!services.promptManager) {
+            logger.warn('PromptManager not available during handler registration');
+            return [];
+          }
+          logger.info('Registering prompt handlers');
+          const handlers = registerPromptHandlers(ipcMain, services);
+          logger.info('Prompt handlers registered', { handlers });
+          return handlers;
+        },
+        requires: ['promptManager'],
       },
     ];
 

@@ -34,9 +34,12 @@ export interface Services {
   analyticsService: any | null;
   gmailService: any | null;
   companyTrackingService: any | null;
+  companyAnalysisService: any | null;
   biometricAuthenticationService: any | null;
   relationshipIntelligenceService: any | null;
   opikService: OpikService | null;
+  promptManager: any | null;
+  postHogAnalyticsService: any | null;
 }
 
 /**

@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { cn } from "../../utils/Cn";
+import { cn } from "../../utils/cn";
 import { Avatar, AvatarFallback } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { 

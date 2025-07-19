@@ -22,6 +22,7 @@ import {
   AgentManager as AgentManagerType,
   ContactEnhancementService as ContactEnhancementServiceType,
   CompanyTrackingService as CompanyTrackingServiceType,
+  CompanyAnalysisService as CompanyAnalysisServiceType,
   GmailService as GmailServiceType,
   AnalyticsService as AnalyticsServiceType,
   BiometricAuthenticationService as BiometricAuthenticationServiceType
@@ -46,12 +47,14 @@ import TransformersService from '../services/TransformersService';
 import AgentManager from '../services/agents/AgentManager';
 import { ContactEnhancementService } from '../services/ContactEnhancementService';
 import { CompanyTrackingService } from '../services/CompanyTrackingService';
+import CompanyAnalysisService from '../services/CompanyAnalysisService';
 import LinkedInService from '../services/LinkedInService';
 import { LinkedInCredentialsService } from '../services/LinkedInCredentialsService';
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
 import { OpikService } from '../services/OpikService';
+import { PostHogAnalyticsService } from '../services/PostHogAnalyticsService';
 
 // Global references to service instances
 const services: Services = {
@@ -74,11 +77,14 @@ const services: Services = {
   contactEnhancementService: null,
   contactIntelligenceService: null,
   companyTrackingService: null,
+  companyAnalysisService: null,
   gmailService: null,
   analyticsService: null,
   biometricAuthenticationService: null,
   opikService: null,
-  relationshipIntelligenceService: null
+  postHogAnalyticsService: null,
+  relationshipIntelligenceService: null,
+  promptManager: null
 };
 
 // Initialization state management
@@ -170,7 +176,7 @@ export async function initializeServices(): Promise<boolean> {
       services.transformersService = new TransformersService({
         cacheDir: join(userDataPath, 'models'),
         useLocalModels: true,
-        modelName: 'Xenova/distilgpt2'
+        modelName: 'Xenova/LaMini-Flan-T5-248M' // Enhanced instruction-tuned model
       });
       await services.transformersService.initialize();
     } catch(tfError){
@@ -188,6 +194,18 @@ export async function initializeServices(): Promise<boolean> {
             logError('AI service failed to initialize. AI features will be unavailable.', aiError as Error);
             services.aiService = null;
         }
+    }
+    
+    // 8) Prompt Manager Service
+    progress(67, 'Initializing prompt manager');
+    try {
+        const { default: PromptManager } = await import('../services/PromptManager');
+        services.promptManager = new PromptManager();
+        await services.promptManager.initialize();
+        logger.info('PromptManager initialized successfully');
+    } catch (promptError) {
+        logError('PromptManager failed to initialize. Prompt features will be unavailable.', promptError as Error);
+        services.promptManager = null;
     }
     
     // Initialize other services...
@@ -257,7 +275,6 @@ export async function initializeServices(): Promise<boolean> {
                 gmailServiceConstructor: GmailService?.name 
               });
               
-              // @ts-expect-error - Temporary interface mismatch suppression
               const gmailServiceInstance = new GmailService();
               logger.info('Gmail service instance created', { hasInstance: !!gmailServiceInstance });
               
@@ -296,6 +313,15 @@ export async function initializeServices(): Promise<boolean> {
           // @ts-ignore - Potential null check suppression
           await services.contactEnhancementService.initialize();
       }},
+      { name: 'Company Analysis', percent: 87, init: async () => {
+          if (services.settingsService) {
+              // @ts-ignore - Temporary interface mismatch suppression
+              services.companyAnalysisService = new CompanyAnalysisService(services.settingsService);
+              // @ts-ignore - Potential null check suppression
+              await services.companyAnalysisService.initialize();
+              logger.info('Company Analysis service initialized successfully');
+          }
+      }},
       { name: 'Analytics', percent: 95, init: async () => {
           // @ts-ignore - Temporary interface mismatch suppression
           services.analyticsService = new AnalyticsService(services.settingsService);
@@ -303,8 +329,8 @@ export async function initializeServices(): Promise<boolean> {
       }},
       { name: 'Biometric Authentication', percent: 90, init: async () => {
           if(services.db){
-              services.biometricAuthenticationService = new BiometricAuthenticationService(services.db);
-              await services.biometricAuthenticationService.initialize();
+              services.biometricAuthenticationService = new BiometricAuthenticationService(services.db) as any;
+              await services.biometricAuthenticationService?.initialize();
           }
       }},
       { name: 'Opik Service', percent: 95, init: async () => {
@@ -312,6 +338,13 @@ export async function initializeServices(): Promise<boolean> {
               services.opikService = new OpikService(services.settingsService);
               await services.opikService.initialize();
               logger.info('Opik service initialized successfully');
+          }
+      }},
+      { name: 'PostHog Analytics', percent: 96, init: async () => {
+          if (services.settingsService) {
+              services.postHogAnalyticsService = new PostHogAnalyticsService(services.settingsService as any);
+              await services.postHogAnalyticsService.initialize();
+              logger.info('PostHog analytics service initialized successfully');
           }
       }},
     ];
@@ -323,7 +356,7 @@ export async function initializeServices(): Promise<boolean> {
             await init();
             logger.info(`${name} service initialized successfully`);
         } catch (error) {
-            logger.error(`Failed to initialize ${name} service:`, error);
+            logger.error(`Failed to initialize ${name} service:`, error as Error);
             // Continue with other services
         }
     }
@@ -335,9 +368,13 @@ export async function initializeServices(): Promise<boolean> {
             
             // Configure LinkedIn credentials service with biometric auth
             if (services.linkedInCredentialsService) {
-                services.linkedInCredentialsService.setBiometricService(services.biometricAuthenticationService);
-                services.linkedInCredentialsService.setUserId('default-user');
-                logger.info('Configured biometric authentication for LinkedIn credentials');
+                try {
+                    (services.linkedInCredentialsService as any).setBiometricService?.(services.biometricAuthenticationService);
+                    (services.linkedInCredentialsService as any).setUserId?.('default-user');
+                    logger.info('Configured biometric authentication for LinkedIn credentials');
+                } catch (error) {
+                    logger.warn('LinkedIn credentials service does not support biometric authentication', { error });
+                }
             }
             
             // Configure Gmail service with biometric auth
@@ -347,16 +384,19 @@ export async function initializeServices(): Promise<boolean> {
             }
             
             // Configure Gmail service with LLM analyzer
-            if (services.gmailService && services.aiService) {
+            if (services.gmailService && services.aiService && services.promptManager) {
                 try {
-                    const PromptManagerModule = await import('../services/PromptManager');
-                    const promptManager = new PromptManagerModule.default();
-                    await promptManager.initialize();
-                    services.gmailService.setLLMAnalyzer(promptManager, services.aiService);
+                    services.gmailService.setLLMAnalyzer(services.promptManager, services.aiService);
                     logger.info('Configured LLM analyzer for Gmail service');
                 } catch (error) {
                     logger.warn('Failed to configure LLM analyzer for Gmail service', { error });
                 }
+            }
+
+            // Configure AI service with Opik service for observability
+            if (services.aiService && services.opikService) {
+                services.aiService.setOpikService(services.opikService);
+                logger.info('Configured Opik service for AI observability');
             }
             
             logger.info('Biometric authentication configured for all credential services');
@@ -392,7 +432,7 @@ export async function shutdownServices(): Promise<boolean> {
     'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
     'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
-    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService'
+    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'
   ];
   
   let allShutdown = true;

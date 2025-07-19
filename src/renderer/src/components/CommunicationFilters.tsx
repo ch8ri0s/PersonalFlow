@@ -6,7 +6,7 @@ import { Input } from './ui/input';
 import { Badge } from './ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { DateRangePicker } from './ui/DateRangePicker';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 interface CommunicationEvent {
   id: string;

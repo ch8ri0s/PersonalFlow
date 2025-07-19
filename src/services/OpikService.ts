@@ -61,12 +61,27 @@ export class OpikService extends BaseService {
   }
 
   protected async initializeService(): Promise<void> {
+    logger.info('[Opik] Initializing Opik Service');
+    
     await this.loadConfiguration();
     
+    logger.info('[Opik] Configuration loaded', {
+      enabled: this.config.enabled,
+      hasApiKey: !!this.config.apiKey,
+      apiKeyPrefix: this.config.apiKey ? this.config.apiKey.substring(0, 10) + '...' : null,
+      endpoint: this.config.endpoint,
+      projectName: this.config.projectName,
+      workspace: this.config.workspace
+    });
+    
     if (this.config.enabled && this.config.apiKey) {
+      logger.info('[Opik] Attempting to initialize Opik client');
       await this.initializeOpikClient();
     } else {
-      logger.info('Opik service not enabled or missing configuration');
+      logger.warn('[Opik] Service not enabled or missing configuration - skipping client initialization', {
+        enabled: this.config.enabled,
+        hasApiKey: !!this.config.apiKey
+      });
     }
   }
 
@@ -96,10 +111,13 @@ export class OpikService extends BaseService {
 
   private async initializeOpikClient(): Promise<void> {
     try {
-      // Dynamic require to handle when opik package is not installed
+      // Dynamic import to handle when opik package is not installed
       let opikModule: any;
       try {
-        opikModule = eval('require')('opik');
+        // Use a safer dynamic import approach
+        const { createRequire } = require('module');
+        const customRequire = createRequire(__filename);
+        opikModule = customRequire('opik');
       } catch (importError) {
         logger.info('Opik package not installed, skipping client initialization');
         this.client = null;
@@ -139,7 +157,22 @@ export class OpikService extends BaseService {
     metadata?: Record<string, any>,
     tags?: string[]
   ): Promise<string | null> {
+    logger.debug('[Opik] createTrace called', {
+      name,
+      input: typeof input === 'object' ? JSON.stringify(input).substring(0, 100) : String(input).substring(0, 100),
+      metadata,
+      tags,
+      isEnabled: this.isEnabled(),
+      hasClient: !!this.client
+    });
+
     if (!this.isEnabled()) {
+      logger.warn('[Opik] Trace not created - service disabled', { name });
+      return null;
+    }
+
+    if (!this.client) {
+      logger.warn('[Opik] Trace not created - client not initialized', { name });
       return null;
     }
 
@@ -156,12 +189,22 @@ export class OpikService extends BaseService {
         tags: ['personalflow-crm', ...(tags || [])]
       };
 
+      logger.info('[Opik] Creating trace', { 
+        name, 
+        traceDataSize: JSON.stringify(trace).length,
+        tags: trace.tags,
+        metadataKeys: Object.keys(trace.metadata)
+      });
+
       const traceId = await this.client!.trace(trace);
       
-      logger.debug('Opik trace created', { traceId, name });
+      logger.info('[Opik] Trace created successfully', { traceId, name });
       return traceId;
     } catch (error) {
-      logger.error('Failed to create Opik trace', { error, name });
+      logger.error('[Opik] Failed to create trace', { 
+        error: error instanceof Error ? error.message : String(error), 
+        name 
+      });
       return null;
     }
   }
@@ -213,7 +256,23 @@ export class OpikService extends BaseService {
       feature?: string;
     }
   ): Promise<void> {
+    logger.debug('[Opik] logLLMCall called', {
+      model,
+      provider,
+      promptLength: prompt.length,
+      responseLength: response.length,
+      metadata,
+      isEnabled: this.isEnabled(),
+      hasClient: !!this.client
+    });
+
     if (!this.isEnabled()) {
+      logger.warn('[Opik] LLM call not logged - service disabled', { model, provider });
+      return;
+    }
+
+    if (!this.client) {
+      logger.warn('[Opik] LLM call not logged - client not initialized', { model, provider });
       return;
     }
 
@@ -241,16 +300,30 @@ export class OpikService extends BaseService {
         tags: ['llm-call', provider, model, metadata.feature || 'unknown'].filter(Boolean)
       };
 
+      logger.info('[Opik] Logging LLM call', { 
+        model, 
+        provider, 
+        feature: metadata.feature,
+        tokens: metadata.totalTokens,
+        cost: metadata.cost,
+        latency: metadata.latencyMs,
+        traceDataSize: JSON.stringify(trace).length
+      });
+
       await this.client!.trace(trace);
       
-      logger.debug('LLM call logged to Opik', { 
+      logger.info('[Opik] LLM call logged successfully', { 
         model, 
         provider, 
         feature: metadata.feature,
         tokens: metadata.totalTokens 
       });
     } catch (error) {
-      logger.error('Failed to log LLM call to Opik', { error, model, provider });
+      logger.error('[Opik] Failed to log LLM call', { 
+        error: error instanceof Error ? error.message : String(error), 
+        model, 
+        provider 
+      });
     }
   }
 
@@ -393,8 +466,10 @@ export class OpikService extends BaseService {
 
     // Return the track decorator when available
     try {
-      // Dynamic require to handle missing package
-      const opikModule = eval('require')('opik');
+      // Use createRequire to safely import the module without eval
+      const { createRequire } = require('module');
+      const customRequire = createRequire(__filename);
+      const opikModule = customRequire('opik');
       return opikModule.track;
     } catch (error) {
       logger.warn('Opik track decorator not available', { error });

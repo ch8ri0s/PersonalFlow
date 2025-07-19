@@ -2,8 +2,8 @@
  * Common TypeScript interfaces used across the renderer components
  */
 
-import type { Contact } from './Contacts';
-export type { Contact, ContactUpdateResponse, ContactCreateResponse } from './Contacts';
+import type { Contact } from './contacts';
+export type { Contact, ContactUpdateResponse, ContactCreateResponse } from './contacts';
 
 export interface Organization {
   id: string;

@@ -117,6 +117,10 @@ class KnowledgeGraphServiceWrapper {
   async createPersonFromContact(contact: any) {
     return await this.knowledgeGraphService.createPersonFromContact(contact);
   }
+
+  async createCompanyFromData(companyData: any) {
+    return await this.knowledgeGraphService.createCompanyFromData(companyData);
+  }
 }
 
 /**
@@ -461,6 +465,18 @@ export function registerKnowledgeGraphHandlers(): string[] {
       }
     );
     registeredEvents.push(createPersonFromContactEvent);
+
+    const createCompanyFromDataEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'kg:createCompanyFromData',
+      (companyData: any) => wrapper.createCompanyFromData(companyData),
+      {
+        context: 'Knowledge Graph Handler',
+        operation: 'Create Company from Data',
+        requiredParams: ['companyData']
+      }
+    );
+    registeredEvents.push(createCompanyFromDataEvent);
 
     logger.info('Knowledge graph handlers registered successfully using HandlerFactory:', {
       events: registeredEvents

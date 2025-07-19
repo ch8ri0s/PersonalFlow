@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SidePanel } from './SidePanel';
-import { Contact } from '../../types/Contacts';
+import { Contact } from '../../types/contacts';
 import {
   Mail,
   Phone,
@@ -254,7 +254,7 @@ export const AIContactDetailsSidebar: React.FC<AIContactDetailsSidebarProps> = (
                     {profileData.linkedin.profileUrl && (
                       <div className="profile-field">
                         <button 
-                          onClick={() => window.electronAPI.openExternalUrl(profileData.linkedin.profileUrl)}
+                          onClick={() => window.api.openExternalUrl(profileData.linkedin?.profileUrl)}
                           className="profile-link"
                         >
                           <ExternalLink size={14} />

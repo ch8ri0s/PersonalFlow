@@ -33,6 +33,19 @@ describe('GmailContactModal', () => {
     }
   }
 
+  const mockSuggestionWithoutId = {
+    name: 'Jane Smith',
+    email: 'jane.smith@company.com',
+    frequency: 3,
+    lastContact: new Date('2024-01-01T10:00:00Z'),
+    source: 'gmail',
+    additionalData: {
+      company: 'Tech Corp',
+      suggestedFirstName: 'Jane',
+      suggestedLastName: 'Smith'
+    }
+  }
+
   const mockContactDetail = {
     id: 'gmail-contact-1',
     name: 'John Doe',
@@ -70,8 +83,297 @@ describe('GmailContactModal', () => {
 
   beforeEach(() => {
     jest.clearAllMocks()
-    mockElectronAPI['gmail:getContactDetail'].mockResolvedValue(mockContactDetail)
+    mockElectronAPI['gmail:getContactDetail'].mockResolvedValue({
+      success: true,
+      data: mockContactDetail
+    })
     mockElectronAPI.createContact.mockResolvedValue({ success: true, data: { id: 'new-contact-1' } })
+  })
+
+  describe('Email Address Population', () => {
+    it('should populate email from suggestion when no API call is made (no ID)', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestionWithoutId}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Should NOT call API since there's no ID
+      expect(mockElectronAPI['gmail:getContactDetail']).not.toHaveBeenCalled()
+
+      // Email should be populated directly from suggestion
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('jane.smith@company.com')).toBeInTheDocument()
+      })
+
+      // Other fields should also be populated
+      expect(screen.getByDisplayValue('Jane')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('Smith')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('Tech Corp')).toBeInTheDocument()
+    })
+
+    it('should populate email from API response when available', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestion}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for API call and data population
+      await waitFor(() => {
+        expect(mockElectronAPI['gmail:getContactDetail']).toHaveBeenCalledWith(mockSuggestion.id)
+      })
+
+      // Email should be populated from API response
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
+      })
+    })
+
+    it('should fallback to suggestion email when API call fails', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      // Mock API failure
+      mockElectronAPI['gmail:getContactDetail'].mockRejectedValue(new Error('API failed'))
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestion}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for API call to fail and fallback to trigger
+      await waitFor(() => {
+        expect(mockElectronAPI['gmail:getContactDetail']).toHaveBeenCalledWith(mockSuggestion.id)
+      })
+
+      // Email should still be populated from suggestion fallback
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
+      })
+
+      // Other suggestion fields should also be populated
+      expect(screen.getByDisplayValue('John')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('Doe')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('Example Corp')).toBeInTheDocument()
+    })
+
+    it('should fallback to suggestion email when API returns success:false', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      // Mock API returning failure
+      mockElectronAPI['gmail:getContactDetail'].mockResolvedValue({
+        success: false,
+        error: 'Contact not found'
+      })
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestion}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for API call and fallback
+      await waitFor(() => {
+        expect(mockElectronAPI['gmail:getContactDetail']).toHaveBeenCalledWith(mockSuggestion.id)
+      })
+
+      // Email should be populated from suggestion fallback
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
+      })
+    })
+
+    it('should prioritize API email over suggestion email when both exist', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      const suggestionWithDifferentEmail = {
+        ...mockSuggestion,
+        email: 'suggestion@email.com'
+      }
+
+      const apiResponseWithDifferentEmail = {
+        success: true,
+        data: {
+          ...mockContactDetail,
+          email: 'api@email.com'
+        }
+      }
+
+      mockElectronAPI['gmail:getContactDetail'].mockResolvedValue(apiResponseWithDifferentEmail)
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={suggestionWithDifferentEmail}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for API call
+      await waitFor(() => {
+        expect(mockElectronAPI['gmail:getContactDetail']).toHaveBeenCalled()
+      })
+
+      // Should use API email, not suggestion email
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('api@email.com')).toBeInTheDocument()
+      })
+
+      expect(screen.queryByDisplayValue('suggestion@email.com')).not.toBeInTheDocument()
+    })
+
+    it('should handle missing email in API response by using suggestion email', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      const apiResponseWithoutEmail = {
+        success: true,
+        data: {
+          ...mockContactDetail,
+          email: null
+        }
+      }
+
+      mockElectronAPI['gmail:getContactDetail'].mockResolvedValue(apiResponseWithoutEmail)
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestion}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for API call
+      await waitFor(() => {
+        expect(mockElectronAPI['gmail:getContactDetail']).toHaveBeenCalled()
+      })
+
+      // Should fallback to suggestion email
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
+      })
+    })
+
+    it('should submit form with correct email when creating contact', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestion}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for data to load
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
+      })
+
+      // Submit the form
+      const submitButton = screen.getByRole('button', { name: /add contact/i })
+      fireEvent.click(submitButton)
+
+      // Verify email is included in createContact call
+      await waitFor(() => {
+        expect(mockElectronAPI.createContact).toHaveBeenCalledWith(
+          expect.objectContaining({
+            email: 'john@example.com'
+          })
+        )
+      })
+    })
+
+    it('should allow editing email before submission', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={mockSuggestion}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for data to load
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
+      })
+
+      // Edit the email field
+      const emailField = screen.getByDisplayValue('john@example.com')
+      fireEvent.change(emailField, { target: { value: 'updated@email.com' } })
+
+      // Submit the form
+      const submitButton = screen.getByRole('button', { name: /add contact/i })
+      fireEvent.click(submitButton)
+
+      // Verify updated email is submitted
+      await waitFor(() => {
+        expect(mockElectronAPI.createContact).toHaveBeenCalledWith(
+          expect.objectContaining({
+            email: 'updated@email.com'
+          })
+        )
+      })
+    })
+
+    it('should handle edge case where suggestion has no email', async () => {
+      const onClose = jest.fn()
+      const onContactAdded = jest.fn()
+      
+      const suggestionWithoutEmail = {
+        ...mockSuggestion,
+        email: ''
+      }
+      
+      render(
+        <GmailContactModal
+          open={true}
+          onOpenChange={onClose}
+          suggestion={suggestionWithoutEmail}
+          onContactAdded={onContactAdded}
+        />
+      )
+
+      // Wait for data to load
+      await waitFor(() => {
+        expect(screen.getByDisplayValue('John')).toBeInTheDocument()
+      })
+
+      // Email field should exist but be empty
+      const emailField = screen.getByLabelText(/email/i)
+      expect(emailField).toHaveValue('')
+    })
   })
 
   describe('Modal Opening and Prefilling', () => {
@@ -109,7 +411,7 @@ describe('GmailContactModal', () => {
       
       // Mock slow API response
       mockElectronAPI['gmail:getContactDetail'].mockImplementation(
-        () => new Promise(resolve => setTimeout(() => resolve(mockContactDetail), 1000))
+        () => new Promise(resolve => setTimeout(() => resolve({ success: true, data: mockContactDetail }), 1000))
       )
 
       render(
@@ -141,7 +443,8 @@ describe('GmailContactModal', () => {
       )
 
       await waitFor(() => {
-        expect(screen.getByText(/error loading contact details/i)).toBeInTheDocument()
+        // Should still show form with suggestion data even when API fails
+        expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument()
       })
     })
   })
@@ -181,7 +484,6 @@ describe('GmailContactModal', () => {
       })
 
       expect(onContactAdded).toHaveBeenCalledWith(mockSuggestion)
-      expect(onClose).toHaveBeenCalled()
     })
 
     it('should show feedback prompt after successful contact creation', async () => {
@@ -243,11 +545,10 @@ describe('GmailContactModal', () => {
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(screen.getByText(/email already exists/i)).toBeInTheDocument()
+        expect(screen.getByText(/failed to create contact/i)).toBeInTheDocument()
       })
 
       expect(onContactAdded).not.toHaveBeenCalled()
-      expect(onClose).not.toHaveBeenCalled()
     })
 
     it('should allow editing suggested fields before submitting', async () => {

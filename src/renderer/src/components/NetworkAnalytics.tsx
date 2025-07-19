@@ -3,7 +3,7 @@ import { Network, Users, Link, GitBranch, Target, TrendingUp, Globe, Building2 }
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Progress } from './ui/progress';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 interface NetworkNode {
   id: string;

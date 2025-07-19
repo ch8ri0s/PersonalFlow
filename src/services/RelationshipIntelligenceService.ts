@@ -413,7 +413,16 @@ class RelationshipIntelligenceService {
       const response = await this.aiService.generateResponse(prompt, {
         temperature: 0.3,
         maxTokens: 2000,
-        useLocal: true
+        useLocal: true,
+        metadata: {
+          contactId: contact.id,
+          contactEmail: contact.email,
+          feature: 'relationship_intelligence',
+          operation: 'analyze_relationship',
+          communicationStats: stats,
+          historyItemCount: history.length
+        },
+        tags: ['relationship-analysis', 'communication-scoring', 'ai-insights']
       });
 
       if (!response.success || !response.data?.response) {

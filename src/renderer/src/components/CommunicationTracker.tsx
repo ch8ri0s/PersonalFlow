@@ -28,7 +28,7 @@ import {
   Archive,
   Flag
 } from 'lucide-react';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';

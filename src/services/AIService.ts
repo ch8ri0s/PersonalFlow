@@ -672,8 +672,23 @@ Best regards,
       // Prepare the prompt
       const prompt = this.buildEnhancementPrompt(contact);
       
-      // Generate enhancement suggestions
-      const rawOutput = await this.transformersService?.generateText(prompt) || '';
+      // Generate enhancement suggestions using traced generateResponse
+      const response = await this.generateResponse(prompt, {
+        temperature: 0.3,
+        maxTokens: 1000,
+        useLocal: true,
+        metadata: {
+          contactId: contact.id,
+          contactEmail: contact.email,
+          feature: 'contact_enhancement',
+          operation: 'enhance_contact',
+          hasCompany: !!contact.company,
+          hasJobTitle: !!contact.job_title
+        },
+        tags: ['contact-enhancement', 'ai-analysis', 'data-enrichment']
+      });
+
+      const rawOutput = response.success ? response.data?.response || '' : '';
       
       // Parse the output
       const { enhancedContact, changes, relationships } = this.parseEnhancementOutput(rawOutput, contact);

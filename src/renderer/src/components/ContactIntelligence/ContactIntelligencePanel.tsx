@@ -20,7 +20,9 @@ import {
   MapPin,
   TrendingUp
 } from 'lucide-react';
+import { Contact } from '../../types/contacts';
 import { Button } from '../ui/button';
+import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
@@ -29,6 +31,7 @@ import { Separator } from '../ui/separator';
 import { Alert, AlertDescription } from '../ui/alert';
 import DuplicateMergeModal from './DuplicateMergeModal';
 import GmailContactModal from './GmailContactModal';
+import ContactModal from '../ContactModal';
 import { EnrichmentHistoryPanel } from '../ContactEnrichment/EnrichmentHistoryPanel';
 import { 
   sanitizeContactForLog, 
@@ -120,10 +123,36 @@ interface ContactIntelligencePanelProps {
 const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   selectedContactId
 }) => {
+  const { trackEvent, isReady: isAnalyticsReady } = usePostHogAnalytics();
+  
+  // Safe analytics tracking function
+  const safeTrackEvent = (eventName: string, properties?: Record<string, any>) => {
+    if (isAnalyticsReady) {
+      try {
+        trackEvent(eventName, properties);
+      } catch (error) {
+        console.log('📊 Analytics tracking failed (non-critical):', error);
+      }
+    } else {
+      console.log('📊 Analytics not ready, event would be:', eventName, properties);
+    }
+  };
+
   const [duplicates, setDuplicates] = useState<DuplicateContact[]>([]);
   const [gmailSuggestions, setGmailSuggestions] = useState<GmailContactSuggestion[]>([]);
   const [isLoadingDuplicates, setIsLoadingDuplicates] = useState(true);
   const [isLoadingGmail, setIsLoadingGmail] = useState(true);
+  // Enhanced Gmail functionality
+  const [blacklistedGmailIds, setBlacklistedGmailIds] = useState<Set<string>>(new Set());
+  const [recentlyRejectedGmail, setRecentlyRejectedGmail] = useState<{
+    suggestion: GmailContactSuggestion;
+    timeout: NodeJS.Timeout;
+  } | null>(null);
+  const [gmailOffset, setGmailOffset] = useState(0);
+  const [gmailHasMore, setGmailHasMore] = useState(true);
+  const [loadingMoreGmail, setLoadingMoreGmail] = useState(false);
+  const [gmailSuccessMessage, setGmailSuccessMessage] = useState<string | null>(null);
+  const [selectedGmailSuggestion, setSelectedGmailSuggestion] = useState<GmailContactSuggestion | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [mergeInProgress, setMergeInProgress] = useState<string | null>(null);
   const [scannedContactsCount, setScannedContactsCount] = useState<number | null>(null);
@@ -135,12 +164,15 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [lastEnhanced, setLastEnhanced] = useState<Date | null>(null);
   const [debugInfo, setDebugInfo] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
   
   // Modal states
   const [mergeModalOpen, setMergeModalOpen] = useState(false);
   const [selectedMergeData, setSelectedMergeData] = useState<any>(null);
   const [gmailModalOpen, setGmailModalOpen] = useState(false);
   const [selectedGmailContactId, setSelectedGmailContactId] = useState<string | null>(null);
+  const [standardModalOpen, setStandardModalOpen] = useState(false);
+  const [standardModalContact, setStandardModalContact] = useState<Partial<Contact> | null>(null);
 
   useEffect(() => {
     if (selectedContactId) {
@@ -168,6 +200,15 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   const enhanceContact = async () => {
     if (!contact) return;
+
+    // Track enhancement initiation
+    safeTrackEvent('contact_enhancement_started', {
+      contact_id: contact.id,
+      contact_name: sanitizeContactName(contact.first_name, contact.last_name),
+      has_linkedin: !!contact.linkedin,
+      has_company: !!contact.company,
+      source: 'contact_intelligence_panel'
+    });
 
     setLoadingProfile(true);
     setProfileError(null);
@@ -208,13 +249,40 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         
         setProfileData(result.data);
         setLastEnhanced(new Date());
+        
+        // Track successful enhancement completion
+        safeTrackEvent('contact_enhancement_completed', {
+          contact_id: contact.id,
+          contact_name: sanitizeContactName(contact.first_name, contact.last_name),
+          confidence_score: result.data.confidence,
+          sources_found: result.data.sources,
+          has_linkedin_data: !!result.data.linkedin,
+          has_wikipedia_data: !!result.data.wikipedia,
+          source: 'contact_intelligence_panel'
+        });
       } else {
         addDebugInfo('✗ Enhancement failed');
         setProfileError(result.message || 'Failed to enhance contact');
+        
+        // Track enhancement failure
+        safeTrackEvent('contact_enhancement_failed', {
+          contact_id: contact.id,
+          contact_name: sanitizeContactName(contact.first_name, contact.last_name),
+          error_message: result.message || 'Unknown error',
+          source: 'contact_intelligence_panel'
+        });
       }
     } catch (err) {
       addDebugInfo('✗ Error occurred during enhancement');
       setProfileError(err instanceof Error ? err.message : 'Failed to enhance contact');
+      
+      // Track enhancement error
+      safeTrackEvent('contact_enhancement_error', {
+        contact_id: contact.id,
+        contact_name: sanitizeContactName(contact.first_name, contact.last_name),
+        error_message: err instanceof Error ? err.message : 'Unknown error',
+        source: 'contact_intelligence_panel'
+      });
     } finally {
       setLoadingProfile(false);
     }
@@ -236,19 +304,152 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     }
   };
 
-  const loadGmailSuggestions = async () => {
+  const loadGmailSuggestions = async (isRefresh = false) => {
+    console.log('🔄 Loading Gmail suggestions, isRefresh:', isRefresh);
+    
+    if (isRefresh) {
+      // Track refresh action
+      safeTrackEvent('gmail_suggestions_refreshed', {
+        current_suggestions_count: gmailSuggestions.length,
+        blacklisted_count: blacklistedGmailIds.size
+      });
+    }
+    
     try {
-      setIsLoadingGmail(true);
+      if (isRefresh) {
+        setIsLoadingGmail(true);
+        setGmailOffset(0); // Reset offset on refresh
+      } else {
+        setIsLoadingGmail(true);
+      }
+      
       const api = window.api as any;
-      const response = await api.invoke('gmail:getContactSuggestions');
+      const limit = 10;
+      const offset = isRefresh ? 0 : gmailOffset;
+      console.log('📡 Calling Gmail API with limit:', limit, 'offset:', offset);
+      const response = await api['gmail:getContactSuggestions'](limit, offset);
+      console.log('📡 Gmail API response:', response);
       
       if (response.success) {
-        setGmailSuggestions(response.data || []);
+        // Get rejected suggestions from database
+        let rejectedEmails = new Set<string>();
+        let rejectedSuggestionIds = new Set<string>();
+        
+        try {
+          const rejectedResponse = await api['gmail:listRejectedSuggestions']();
+          if (rejectedResponse.success) {
+            rejectedResponse.data.forEach((rejected: any) => {
+              rejectedEmails.add(rejected.email.toLowerCase());
+              rejectedSuggestionIds.add(rejected.suggestion_id);
+            });
+            console.log('📋 Filtered out rejected suggestions:', {
+              rejectedEmails: rejectedEmails.size,
+              rejectedSuggestionIds: rejectedSuggestionIds.size
+            });
+          }
+        } catch (error) {
+          console.warn('Could not fetch rejected suggestions:', error);
+        }
+        
+        // Filter out blacklisted suggestions (both local state and database)
+        const filteredSuggestions = (response.data || []).filter(
+          (suggestion: GmailContactSuggestion) => 
+            !blacklistedGmailIds.has(suggestion.id) && 
+            !rejectedEmails.has(suggestion.email.toLowerCase()) &&
+            !rejectedSuggestionIds.has(suggestion.id)
+        );
+        
+        console.log('📊 Suggestion filtering results:', {
+          originalCount: (response.data || []).length,
+          afterBlacklistFilter: filteredSuggestions.length,
+          localBlacklisted: blacklistedGmailIds.size,
+          dbRejected: rejectedEmails.size
+        });
+        
+        // Filter out existing contacts
+        const nonExistingContacts = await filterExistingContacts(filteredSuggestions);
+        
+        // Sort by relevance score (descending) - AI-enhanced suggestions first
+        const sortedSuggestions = nonExistingContacts.sort((a: GmailContactSuggestion, b: GmailContactSuggestion) => {
+          // If both have relevance scores, sort by score
+          if (a.relevanceScore !== undefined && b.relevanceScore !== undefined) {
+            return b.relevanceScore - a.relevanceScore;
+          }
+          // If only one has relevance score, it goes first
+          if (a.relevanceScore !== undefined) return -1;
+          if (b.relevanceScore !== undefined) return 1;
+          // If neither has relevance score, sort by frequency
+          return b.frequency - a.frequency;
+        });
+        
+        if (isRefresh) {
+          setGmailSuggestions(sortedSuggestions);
+          setGmailOffset(sortedSuggestions.length);
+        } else {
+          setGmailSuggestions(sortedSuggestions);
+          setGmailOffset(sortedSuggestions.length);
+        }
+        
+        // Check if there are more results
+        setGmailHasMore(response.data.length === limit);
       }
     } catch (error) {
-      console.error('Error loading Gmail suggestions:', error);
+      console.error('❌ Error loading Gmail suggestions:', error);
+      setError && setError('Failed to load Gmail suggestions');
     } finally {
       setIsLoadingGmail(false);
+    }
+  };
+
+  const loadMoreGmailSuggestions = async () => {
+    console.log('📄 Loading more Gmail suggestions, hasMore:', gmailHasMore, 'loading:', loadingMoreGmail);
+    if (loadingMoreGmail || !gmailHasMore) return;
+    
+    // Track load more action
+    safeTrackEvent('gmail_suggestions_load_more', {
+      current_suggestions_count: gmailSuggestions.length,
+      current_offset: gmailOffset,
+      blacklisted_count: blacklistedGmailIds.size,
+      source: 'contact_intelligence_panel'
+    });
+    
+    setLoadingMoreGmail(true);
+    
+    try {
+      const api = window.api as any;
+      const limit = 10;
+      const response = await api['gmail:getContactSuggestions'](limit, gmailOffset);
+      
+      if (response.success) {
+        // Filter out blacklisted suggestions
+        const filteredSuggestions = (response.data || []).filter(
+          (suggestion: GmailContactSuggestion) => !blacklistedGmailIds.has(suggestion.id)
+        );
+        
+        // Filter out existing contacts
+        const nonExistingContacts = await filterExistingContacts(filteredSuggestions);
+        
+        // Sort new suggestions by relevance score
+        const sortedNewSuggestions = nonExistingContacts.sort((a: GmailContactSuggestion, b: GmailContactSuggestion) => {
+          if (a.relevanceScore !== undefined && b.relevanceScore !== undefined) {
+            return b.relevanceScore - a.relevanceScore;
+          }
+          if (a.relevanceScore !== undefined) return -1;
+          if (b.relevanceScore !== undefined) return 1;
+          return b.frequency - a.frequency;
+        });
+        
+        // Append new suggestions to existing list
+        setGmailSuggestions(prev => [...prev, ...sortedNewSuggestions]);
+        setGmailOffset(prev => prev + sortedNewSuggestions.length);
+        
+        // Check if there are more results
+        setGmailHasMore(response.data.length === limit);
+      }
+    } catch (error) {
+      console.error('Error loading more Gmail suggestions:', error);
+    } finally {
+      setLoadingMoreGmail(false);
     }
   };
 
@@ -257,6 +458,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     console.log('🔄 [UI] Starting duplicate scan process', { 
       timestamp: new Date().toISOString(),
       selectedContactId 
+    });
+    
+    // Track duplicate scan initiation
+    safeTrackEvent('duplicate_scan_started', {
+      contact_id: selectedContactId,
+      source: 'contact_intelligence_panel',
+      total_contacts: contact ? 1 : 0
     });
     
     try {
@@ -335,6 +543,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   const mergeDuplicate = async (duplicateId: string) => {
     try {
+      // Track merge action
+      safeTrackEvent('duplicate_merge_started', {
+        primary_contact_id: selectedContactId,
+        duplicate_contact_id: duplicateId,
+        source: 'contact_intelligence_panel'
+      });
+      
       setMergeInProgress(duplicateId);
       const api = window.api as any;
       const response = await api.invoke('contact:mergeDuplicate', duplicateId);
@@ -342,18 +557,42 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       if (response.success) {
         // Remove merged duplicate from list
         setDuplicates(prev => prev.filter(d => d.id !== duplicateId));
+        
+        // Track successful merge completion
+        safeTrackEvent('duplicate_merge_completed', {
+          primary_contact_id: selectedContactId,
+          duplicate_contact_id: duplicateId,
+          source: 'contact_intelligence_panel'
+        });
+      } else {
+        // Track merge failure
+        safeTrackEvent('duplicate_merge_failed', {
+          primary_contact_id: selectedContactId,
+          duplicate_contact_id: duplicateId,
+          error_message: response.error || 'Unknown error',
+          source: 'contact_intelligence_panel'
+        });
       }
     } catch (error) {
       console.error('Error merging duplicate:', error);
+      
+      // Track merge error
+      safeTrackEvent('duplicate_merge_error', {
+        primary_contact_id: selectedContactId,
+        duplicate_contact_id: duplicateId,
+        error_message: error instanceof Error ? error.message : 'Unknown error',
+        source: 'contact_intelligence_panel'
+      });
     } finally {
       setMergeInProgress(null);
     }
   };
 
   const addGmailContact = async (contactData: any) => {
+    console.log('➕ Adding Gmail contact via modal:', contactData);
     try {
       const api = window.api as any;
-      const response = await api.invoke('contact:create', contactData);
+      const response = await api.createContact(contactData);
       
       if (response.success) {
         // Remove from suggestions
@@ -368,6 +607,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   const showMergePreview = async (duplicateId: string) => {
     try {
+      // Track preview action
+      safeTrackEvent('duplicate_merge_preview_opened', {
+        primary_contact_id: selectedContactId,
+        duplicate_contact_id: duplicateId,
+        source: 'contact_intelligence_panel'
+      });
+      
       const api = window.api as any;
       const response = await api.invoke('contact:getMergePreview', duplicateId);
       
@@ -387,6 +633,14 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   const handleConfirmMerge = async (mergeData: any, customMerge?: any) => {
     try {
+      // Track merge confirmation from preview modal
+      safeTrackEvent('duplicate_merge_confirmed', {
+        primary_contact_id: selectedContactId,
+        duplicate_contact_id: mergeData.id,
+        has_custom_merge: !!customMerge,
+        source: 'merge_preview_modal'
+      });
+      
       setMergeInProgress(mergeData.id);
       const api = window.api as any;
       const response = await api.invoke('contact:mergeDuplicate', {
@@ -399,9 +653,35 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         setDuplicates(prev => prev.filter(d => d.id !== mergeData.id));
         setMergeModalOpen(false);
         setSelectedMergeData(null);
+        
+        // Track successful merge completion from preview modal
+        safeTrackEvent('duplicate_merge_completed', {
+          primary_contact_id: selectedContactId,
+          duplicate_contact_id: mergeData.id,
+          has_custom_merge: !!customMerge,
+          source: 'merge_preview_modal'
+        });
+      } else {
+        // Track merge failure from preview modal
+        safeTrackEvent('duplicate_merge_failed', {
+          primary_contact_id: selectedContactId,
+          duplicate_contact_id: mergeData.id,
+          has_custom_merge: !!customMerge,
+          error_message: response.error || 'Unknown error',
+          source: 'merge_preview_modal'
+        });
       }
     } catch (error) {
       console.error('Error merging duplicate:', error);
+      
+      // Track merge error from preview modal
+      safeTrackEvent('duplicate_merge_error', {
+        primary_contact_id: selectedContactId,
+        duplicate_contact_id: mergeData.id,
+        has_custom_merge: !!customMerge,
+        error_message: error instanceof Error ? error.message : 'Unknown error',
+        source: 'merge_preview_modal'
+      });
     } finally {
       setMergeInProgress(null);
     }
@@ -460,22 +740,335 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     return `${Math.round(score * 100)}%`;
   };
 
-  // Add reject suggestion function
-  const rejectGmailSuggestion = async (suggestionId: string) => {
+  // Enhanced reject suggestion function with undo
+  const rejectGmailSuggestion = async (suggestion: GmailContactSuggestion) => {
+    console.log('❌ Rejecting Gmail suggestion:', suggestion.name, 'ID:', suggestion.id, 'Email:', suggestion.email);
+    console.log('📧 Full suggestion object:', JSON.stringify(suggestion, null, 2));
+    
+    if (!suggestion.id) {
+      console.error('❌ Cannot reject suggestion: missing ID');
+      return;
+    }
+    
     try {
-      // Remove from the list locally
-      setGmailSuggestions(prev => prev.filter(s => s.id !== suggestionId));
-      
-      // Optional: Call backend to track rejected suggestions
       const api = window.api as any;
-      await api.invoke('gmail:rejectSuggestion', suggestionId);
+      const result = await api['gmail:rejectSuggestion'](suggestion.id, suggestion.email);
+      console.log('📡 Reject API result:', result);
+      
+      if (result && result.success) {
+        // Track rejection event
+        safeTrackEvent('gmail_suggestion_rejected', {
+          suggestion_id: suggestion.id,
+          contact_email: suggestion.email,
+          contact_name: suggestion.name,
+          relevance_score: suggestion.relevanceScore,
+          relationship_type: suggestion.relationshipType,
+          has_llm_analysis: !!suggestion.relevanceScore,
+          frequency: suggestion.frequency,
+          source: suggestion.source
+        });
+
+        // Remove from suggestions immediately
+        setGmailSuggestions(prev => prev.filter(s => s.id !== suggestion.id));
+        
+        // Add to blacklist
+        setBlacklistedGmailIds(prev => new Set(prev).add(suggestion.id));
+        
+        // Clear any existing undo timeout
+        if (recentlyRejectedGmail) {
+          clearTimeout(recentlyRejectedGmail.timeout);
+        }
+        
+        // Set up undo option for 5 seconds
+        const timeout = setTimeout(() => {
+          setRecentlyRejectedGmail(null);
+        }, 5000);
+        
+        setRecentlyRejectedGmail({ suggestion, timeout });
+      } else {
+        console.warn('⚠️ Reject API failed, but removing from UI anyway');
+        // Still remove from UI even if API call failed
+        setGmailSuggestions(prev => prev.filter(s => s.id !== suggestion.id));
+        setBlacklistedGmailIds(prev => new Set(prev).add(suggestion.id));
+      }
     } catch (error) {
-      console.error('Error rejecting Gmail suggestion:', error);
+      console.error('❌ Error rejecting Gmail suggestion:', error);
+      // Still remove from UI even if there's an error
+      console.log('🔄 Removing from UI despite error');
+      setGmailSuggestions(prev => prev.filter(s => s.id !== suggestion.id));
+      setBlacklistedGmailIds(prev => new Set(prev).add(suggestion.id));
+    }
+  };
+
+  const undoGmailRejection = () => {
+    if (recentlyRejectedGmail) {
+      // Track undo action
+      safeTrackEvent('gmail_suggestion_rejection_undone', {
+        suggestion_id: recentlyRejectedGmail.suggestion.id,
+        contact_email: recentlyRejectedGmail.suggestion.email,
+        contact_name: recentlyRejectedGmail.suggestion.name,
+        relevance_score: recentlyRejectedGmail.suggestion.relevanceScore,
+        source: 'contact_intelligence_panel'
+      });
+      
+      clearTimeout(recentlyRejectedGmail.timeout);
+      
+      // Remove from blacklist
+      setBlacklistedGmailIds(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(recentlyRejectedGmail.suggestion.id);
+        return newSet;
+      });
+      
+      // Add back to suggestions
+      setGmailSuggestions(prev => [...prev, recentlyRejectedGmail.suggestion]);
+      
+      setRecentlyRejectedGmail(null);
+    }
+  };
+
+  // Check if contact already exists and filter out existing contacts
+  const filterExistingContacts = async (suggestions: GmailContactSuggestion[]) => {
+    try {
+      const api = window.api as any;
+      const existingContacts = await api.getAllContacts();
+      
+      if (existingContacts.success) {
+        const existingEmails = new Set(
+          existingContacts.data.map((contact: any) => contact.email?.toLowerCase())
+        );
+        
+        return suggestions.filter(suggestion => 
+          !existingEmails.has(suggestion.email.toLowerCase())
+        );
+      }
+      
+      return suggestions;
+    } catch (error) {
+      console.error('Error checking existing contacts:', error);
+      return suggestions;
+    }
+  };
+
+  const openStandardContactModal = (suggestion: GmailContactSuggestion) => {
+    console.log('📧 Opening standard contact modal for Gmail suggestion:', suggestion.email);
+    
+    // Enhanced intelligent name parsing
+    let firstName = '';
+    let lastName = '';
+    
+    // First, try to use LLM suggestions if available and valid
+    if (suggestion.additionalData?.suggestedFirstName && 
+        !suggestion.additionalData.suggestedFirstName.includes('🎧') && // Filter out emoji names
+        suggestion.additionalData.suggestedFirstName.length > 0) {
+      firstName = suggestion.additionalData.suggestedFirstName;
+    }
+    
+    if (suggestion.additionalData?.suggestedLastName && 
+        !suggestion.additionalData.suggestedLastName.includes('🎧') && // Filter out emoji names
+        suggestion.additionalData.suggestedLastName.length > 0) {
+      lastName = suggestion.additionalData.suggestedLastName;
+    }
+    
+    // If LLM suggestions aren't available or are invalid, parse the name manually
+    if (!firstName || !lastName) {
+      const nameParts = suggestion.name.trim().split(/\s+/).filter(part => 
+        part.length > 0 && 
+        !part.includes('🎧') && // Filter out emoji
+        !/^[^\w\s]/.test(part) // Filter out parts starting with special chars
+      );
+      
+      if (nameParts.length === 1) {
+        // Single name - check if it looks like a company name
+        const singleName = nameParts[0];
+        if (singleName.includes('Inc') || singleName.includes('LLC') || singleName.includes('Corp') ||
+            singleName.includes('Ltd') || singleName.includes('Co') || suggestion.additionalData?.company) {
+          // Looks like a company name, leave first/last name empty or use company as first name
+          firstName = firstName || singleName;
+        } else {
+          firstName = firstName || singleName;
+        }
+      } else if (nameParts.length === 2) {
+        // Standard first and last name
+        firstName = firstName || nameParts[0];
+        lastName = lastName || nameParts[1];
+      } else if (nameParts.length >= 3) {
+        // Multiple parts - handle common patterns
+        const titles = ['Mr', 'Mrs', 'Ms', 'Dr', 'Prof', 'Sir', 'Miss'];
+        const suffixes = ['Jr', 'Sr', 'III', 'IV', 'PhD', 'MD', 'Esq', 'DDS', 'CPA'];
+        
+        let startIndex = 0;
+        let endIndex = nameParts.length;
+        
+        // Skip titles at the beginning
+        if (titles.includes(nameParts[0].replace(/[.,]/g, ''))) {
+          startIndex = 1;
+        }
+        
+        // Skip suffixes at the end
+        if (suffixes.includes(nameParts[nameParts.length - 1].replace(/[.,]/g, ''))) {
+          endIndex = nameParts.length - 1;
+        }
+        
+        const effectiveParts = nameParts.slice(startIndex, endIndex);
+        
+        if (effectiveParts.length >= 2) {
+          firstName = firstName || effectiveParts[0];
+          lastName = lastName || effectiveParts.slice(1).join(' ');
+        } else if (effectiveParts.length === 1) {
+          firstName = firstName || effectiveParts[0];
+        }
+      }
+    }
+    
+    // If we still don't have good names, try to extract from email
+    if (!firstName && !lastName && suggestion.email) {
+      const emailParts = suggestion.email.split('@')[0];
+      // Common email patterns: first.last, firstlast, first_last, flast
+      if (emailParts.includes('.')) {
+        const parts = emailParts.split('.');
+        if (parts.length >= 2) {
+          firstName = firstName || parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+          lastName = lastName || parts[1].charAt(0).toUpperCase() + parts[1].slice(1);
+        }
+      } else if (emailParts.includes('_')) {
+        const parts = emailParts.split('_');
+        if (parts.length >= 2) {
+          firstName = firstName || parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+          lastName = lastName || parts[1].charAt(0).toUpperCase() + parts[1].slice(1);
+        }
+      } else if (emailParts.length > 3) {
+        // Try to guess if it's like "johnsmith" -> "John" + "Smith"
+        // This is a basic heuristic - could be enhanced with a name database
+        firstName = firstName || emailParts.charAt(0).toUpperCase() + emailParts.slice(1, 4);
+      }
+    }
+    
+    // Final cleanup - ensure names don't contain weird characters and numbers
+    firstName = firstName.replace(/[^\w\s\-']/g, '').replace(/\d+/g, '').trim();
+    lastName = lastName.replace(/[^\w\s\-']/g, '').replace(/\d+/g, '').trim();
+    
+    console.log('👤 Parsed contact names:', {
+      original: suggestion.name,
+      email: suggestion.email,
+      firstName: firstName,
+      lastName: lastName,
+      company: suggestion.additionalData?.company,
+      hasLLMSuggestions: !!(suggestion.additionalData?.suggestedFirstName || suggestion.additionalData?.suggestedLastName)
+    });
+    
+    // Convert suggestion to contact data - use simple email string for ContactModal
+    const contactData: Partial<Contact> = {
+      first_name: firstName,
+      last_name: lastName,
+      email: suggestion.email, // Use simple email field for ContactModal
+      company: suggestion.additionalData?.company,
+      notes: `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}`
+    };
+    
+    setStandardModalContact(contactData);
+    setStandardModalOpen(true);
+    
+    // Track modal opening event
+    safeTrackEvent('gmail_suggestion_standard_modal_opened', {
+      suggestion_id: suggestion.id,
+      contact_email: suggestion.email,
+      contact_name: suggestion.name,
+      relevance_score: suggestion.relevanceScore,
+      has_llm_analysis: !!suggestion.relevanceScore
+    });
+  };
+
+  const showEnhancedGmailContactDetail = (suggestion: GmailContactSuggestion) => {
+    console.log('📧 Opening enhanced Gmail contact detail for:', suggestion.name);
+    
+    // Track modal opening event
+    safeTrackEvent('gmail_suggestion_modal_opened', {
+      suggestion_id: suggestion.id,
+      contact_email: suggestion.email,
+      contact_name: suggestion.name,
+      relevance_score: suggestion.relevanceScore,
+      relationship_type: suggestion.relationshipType,
+      has_llm_analysis: !!suggestion.relevanceScore,
+      frequency: suggestion.frequency,
+      source: suggestion.source,
+      trigger: 'contact_name_click'
+    });
+
+    // Set the suggestion for enhanced modal
+    setSelectedGmailSuggestion(suggestion);
+    setGmailModalOpen(true);
+  };
+
+  const handleGmailContactAdded = (suggestion: GmailContactSuggestion) => {
+    // Track contact addition event
+    trackEvent('gmail_suggestion_contact_added', {
+      suggestion_id: suggestion.id,
+      contact_email: suggestion.email,
+      contact_name: suggestion.name,
+      relevance_score: suggestion.relevanceScore,
+      relationship_type: suggestion.relationshipType,
+      has_llm_analysis: !!suggestion.relevanceScore,
+      frequency: suggestion.frequency,
+      source: suggestion.source,
+      method: 'modal_form'
+    });
+
+    // Remove from suggestions list
+    setGmailSuggestions(prev => prev.filter(s => s.id !== suggestion.id));
+    setGmailModalOpen(false);
+    setSelectedGmailSuggestion(null);
+  };
+
+  const handleStandardModalSubmit = async (contactData: Partial<Contact>) => {
+    try {
+      const api = window.api as any;
+      const result = await api.createContact(contactData);
+      
+      if (result.success) {
+        console.log('✅ Contact created successfully:', result.data);
+        
+        // Remove the suggestion from the list if it matches
+        if (standardModalContact?.email) {
+          setGmailSuggestions(prev => 
+            prev.filter(s => s.email.toLowerCase() !== standardModalContact.email?.toLowerCase())
+          );
+        }
+        
+        // Close modal and reset state
+        setStandardModalOpen(false);
+        setStandardModalContact(null);
+        
+        // Track success
+        safeTrackEvent('gmail_suggestion_contact_created', {
+          email: contactData.email,
+          source: 'standard_modal'
+        });
+      } else {
+        console.error('Failed to create contact:', result.error);
+      }
+    } catch (error) {
+      console.error('Error creating contact:', error);
+    }
+  };
+
+  const resetGmailBlacklist = () => {
+    console.log('🔄 Resetting Gmail blacklist');
+    if (window.confirm('Are you sure you want to reset the blacklist? This will clear all previously dismissed suggestions.')) {
+      // Track blacklist reset
+      trackEvent('gmail_blacklist_reset', {
+        blacklisted_count: blacklistedGmailIds.size
+      });
+
+      setBlacklistedGmailIds(new Set());
+      setGmailSuccessMessage('Blacklist cleared. You may see previously dismissed suggestions.');
+      setTimeout(() => setGmailSuccessMessage(null), 3000);
     }
   };
 
   // Add direct contact creation without modal
   const addGmailContactDirect = async (suggestion: GmailContactSuggestion) => {
+    console.log('➕ Adding Gmail contact directly:', suggestion.name);
     try {
       const api = window.api as any;
       
@@ -488,7 +1081,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         notes: `Added from Gmail suggestions. ${suggestion.frequency} interactions, last contact: ${formatLastContact(suggestion.lastContact)}`
       };
       
-      const response = await api.invoke('contact:create', contactData);
+      const response = await api.createContact(contactData);
       
       if (response.success) {
         // Remove from suggestions list
@@ -723,7 +1316,16 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                           {profileData.linkedin.profileUrl && (
                             <div className="pt-2">
                               <button
-                                onClick={() => window.electronAPI.openExternalUrl(profileData.linkedin.profileUrl)}
+                                onClick={() => {
+                                  // Track LinkedIn profile click
+                                  safeTrackEvent('linkedin_profile_clicked', {
+                                    contact_id: contact?.id,
+                                    contact_name: sanitizeContactName(contact?.first_name, contact?.last_name),
+                                    profile_url: profileData.linkedin?.profileUrl,
+                                    source: 'contact_intelligence_panel'
+                                  });
+                                  window.api.openExternalUrl(profileData.linkedin?.profileUrl);
+                                }}
                                 className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 text-sm hover:underline"
                               >
                                 <ExternalLink className="w-4 h-4" />
@@ -989,29 +1591,71 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         <TabsContent value="gmail" className="flex-1 flex flex-col">
           <div className="flex items-center justify-between p-4 pb-2">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-              Gmail Contact Suggestions
+              Gmail Contact Suggestions (LLM-Enhanced 🤖)
             </h3>
-            <Button 
-              onClick={loadGmailSuggestions}
-              disabled={isLoadingGmail}
-              size="sm"
-              variant="outline"
-            >
-              {isLoadingGmail ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Loading...
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  Refresh
-                </>
+            <div className="flex gap-2">
+              {blacklistedGmailIds.size > 0 && (
+                <Button 
+                  onClick={resetGmailBlacklist}
+                  size="sm"
+                  variant="outline"
+                  className="text-xs"
+                >
+                  Reset Blacklist
+                </Button>
               )}
-            </Button>
+              <Button 
+                onClick={() => loadGmailSuggestions(true)}
+                disabled={isLoadingGmail}
+                size="sm"
+                variant="outline"
+              >
+                {isLoadingGmail ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Loading...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Refresh
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
+
+          {/* Success Message */}
+          {gmailSuccessMessage && (
+            <div className="mx-4 mb-2">
+              <Alert className="bg-green-50 border-green-200 text-green-800">
+                <CheckCircle className="h-4 w-4" />
+                <AlertDescription>{gmailSuccessMessage}</AlertDescription>
+              </Alert>
+            </div>
+          )}
+
+          {/* Undo Notification */}
+          {recentlyRejectedGmail && (
+            <div className="mx-4 mb-2">
+              <Alert className="bg-yellow-50 border-yellow-200 text-yellow-800">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="flex items-center justify-between">
+                  <span>Suggestion dismissed</span>
+                  <Button 
+                    onClick={undoGmailRejection}
+                    size="sm"
+                    variant="outline"
+                    className="h-6 px-2 text-xs"
+                  >
+                    Undo
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            </div>
+          )}
           
-          <div className="flex-1 overflow-y-auto px-4 pb-4">
+          <div className="flex-1 overflow-y-auto px-4 pb-4" style={{ height: '400px', maxHeight: '60vh' }}>
             {isLoadingGmail ? (
               <div className="flex items-center justify-center p-6">
                 <Loader2 className="h-6 w-6 animate-spin mr-2" />
@@ -1038,9 +1682,9 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                 
                 return (
                   <Card key={suggestion.id} className={`border-l-4 ${
-                    hasLLMAnalysis && suggestion.relevanceScore >= 0.8 ? 'border-l-green-500' :
-                    hasLLMAnalysis && suggestion.relevanceScore >= 0.6 ? 'border-l-orange-500' :
-                    hasLLMAnalysis && suggestion.relevanceScore >= 0.4 ? 'border-l-blue-500' :
+                    hasLLMAnalysis && (suggestion.relevanceScore ?? 0) >= 0.8 ? 'border-l-green-500' :
+                    hasLLMAnalysis && (suggestion.relevanceScore ?? 0) >= 0.6 ? 'border-l-orange-500' :
+                    hasLLMAnalysis && (suggestion.relevanceScore ?? 0) >= 0.4 ? 'border-l-blue-500' :
                     'border-l-gray-400'
                   }`}>
                     <CardContent className="p-3">
@@ -1055,9 +1699,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                           
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
-                              <h4 className="font-medium text-sm text-gray-900 dark:text-gray-100 truncate">
+                              <button
+                                className="font-medium text-sm text-blue-600 dark:text-blue-400 truncate hover:underline cursor-pointer bg-transparent border-none p-0 text-left"
+                                onClick={() => showEnhancedGmailContactDetail(suggestion)}
+                                title="Click to view details and add contact"
+                              >
                                 {suggestion.name}
-                              </h4>
+                              </button>
                               {hasLLMAnalysis ? (
                                 <Badge variant={relevanceBadge.variant} className="text-xs">
                                   {relevanceBadge.label}
@@ -1124,7 +1772,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => rejectGmailSuggestion(suggestion.id)}
+                            onClick={() => rejectGmailSuggestion(suggestion)}
                             className="h-7 w-7 p-0"
                             title="Reject and remove from list"
                           >
@@ -1132,7 +1780,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                           </Button>
                           <Button
                             size="sm"
-                            onClick={() => addGmailContactDirect(suggestion)}
+                            onClick={() => openStandardContactModal(suggestion)}
                             className="h-7 px-2 text-xs"
                             title="Add to contacts"
                           >
@@ -1145,6 +1793,28 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
                   </Card>
                 );
               })}
+              
+              {/* Load More Button */}
+              {gmailHasMore && gmailSuggestions.length > 0 && (
+                <div className="mt-4 text-center">
+                  <Button 
+                    onClick={loadMoreGmailSuggestions}
+                    disabled={loadingMoreGmail}
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                  >
+                    {loadingMoreGmail ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                        Loading...
+                      </>
+                    ) : (
+                      'Load More'
+                    )}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
           </div>
@@ -1182,9 +1852,20 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       <GmailContactModal
         open={gmailModalOpen}
         onOpenChange={setGmailModalOpen}
-        contactId={selectedGmailContactId}
+        contactId={selectedGmailContactId || undefined}
+        suggestion={selectedGmailSuggestion as any || undefined}
         onAddContact={addGmailContact}
+        onContactAdded={handleGmailContactAdded}
+        onSuggestionRejected={rejectGmailSuggestion}
         loading={false}
+      />
+
+      <ContactModal
+        open={standardModalOpen}
+        onOpenChange={setStandardModalOpen}
+        onSubmit={handleStandardModalSubmit}
+        contact={standardModalContact as Contact | null}
+        title="Add Contact from Gmail"
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "../../utils/Cn";
+import { cn } from "../../utils/cn";
 import { Label } from "./label";
 
 const FormItem = React.forwardRef<

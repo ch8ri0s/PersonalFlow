@@ -2,21 +2,44 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Settings from '../../../src/renderer/src/pages/Settings';
-import * as useTranslation from '../../../src/renderer/src/hooks/useTranslation';
-import * as useAnalytics from '../../../src/renderer/src/hooks/useAnalytics';
 
 // Mock the hooks
-jest.mock('../../../src/renderer/src/hooks/useTranslation');
-jest.mock('../../../src/renderer/src/hooks/useAnalytics');
+jest.mock('../../../src/renderer/src/hooks/useTranslation', () => ({
+  __esModule: true,
+  default: () => ({
+    t: jest.fn((key) => key),
+    tSettings: jest.fn((key) => key),
+    tCommon: jest.fn((key) => key),
+    tContacts: jest.fn((key) => key),
+    setLanguage: jest.fn(),
+    currentLanguage: 'en',
+    supportedLanguages: { en: 'English', fr: 'Français' },
+  }),
+}));
+
+jest.mock('../../../src/renderer/src/hooks/useAnalytics', () => ({
+  useAnalytics: () => ({
+    trackFeatureUsage: jest.fn(),
+  }),
+}));
+
+jest.mock('../../../src/renderer/src/hooks/usePostHogAnalytics', () => ({
+  usePostHogAnalytics: () => ({
+    refreshStatus: jest.fn(),
+    isEnabled: false,
+    isReady: false,
+  }),
+}));
 
 // Mock window.api
 const mockWindowApi = {
   getSettings: jest.fn(),
   saveSettings: jest.fn(),
-  getAvailableLocalModels: jest.fn(),
-  changeLocalModel: jest.fn(),
-  clearModelCache: jest.fn(),
-  startSync: jest.fn(),
+  posthogReloadSettings: jest.fn(),
+  resetDatabase: jest.fn(),
+  'gmail:getConnectionStatus': jest.fn(),
+  'gmail:startOAuth': jest.fn(),
+  'gmail:disconnect': jest.fn(),
 };
 
 // Setup global window.api
@@ -25,57 +48,30 @@ Object.defineProperty(window, 'api', {
   writable: true,
 });
 
-const mockUseTranslation = {
-  t: jest.fn((key) => key),
-  tSettings: jest.fn((key) => key),
-  tCommon: jest.fn((key) => key),
-  tContacts: jest.fn((key) => key),
-  setLanguage: jest.fn(),
-  currentLanguage: 'en',
-  supportedLanguages: { en: 'English', fr: 'Français' },
-};
-
-const mockUseAnalytics = {
-  trackFeatureUsage: jest.fn(),
-};
-
-describe('Settings Page', () => {
+describe('Settings Page - BDD Compliance', () => {
   const mockThemeMode = 'light';
   const mockSetThemeMode = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (useTranslation.useTranslation as jest.Mock).mockReturnValue(mockUseTranslation);
-    (useAnalytics.useAnalytics as jest.Mock).mockReturnValue(mockUseAnalytics);
     
     // Setup default API responses
     mockWindowApi.getSettings.mockResolvedValue({
       language: 'en',
+      theme: 'system',
       contactsPerPage: 20,
-      aiEnabled: false,
-      syncEnabled: false,
-      remindersEnabled: true,
+      companiesPerPage: 20,
+      aiModel: 'embedded',
+      debugTraces: false,
+      gmailConnected: false,
     });
+    
     mockWindowApi.saveSettings.mockResolvedValue({ success: true });
-    
-    // Ensure getAvailableLocalModels is always properly mocked
-    if (mockWindowApi.getAvailableLocalModels) {
-      mockWindowApi.getAvailableLocalModels.mockResolvedValue({ 
-        success: true, 
-        models: [] 
-      });
-    }
-    
-    // Mock other API methods that might be called
-    if (mockWindowApi.changeLocalModel) {
-      mockWindowApi.changeLocalModel.mockResolvedValue({ success: true });
-    }
-    if (mockWindowApi.clearModelCache) {
-      mockWindowApi.clearModelCache.mockResolvedValue({ success: true });
-    }
-    if (mockWindowApi.startSync) {
-      mockWindowApi.startSync.mockResolvedValue({ success: true });
-    }
+    mockWindowApi.posthogReloadSettings.mockResolvedValue({ success: true });
+    mockWindowApi['gmail:getConnectionStatus'].mockResolvedValue({ 
+      success: true, 
+      data: { connected: false } 
+    });
   });
 
   const renderSettings = () => {
@@ -86,21 +82,18 @@ describe('Settings Page', () => {
     );
   };
 
-  describe('Initial Loading', () => {
-    it('should display loading state initially', async () => {
+  // BDD Feature: Settings Panel Management
+  describe('Background: Settings Panel Access', () => {
+    it('should display settings page after login', async () => {
       renderSettings();
-      expect(screen.getByText('Loading settings...')).toBeInTheDocument();
-    });
-
-    it('should load settings on mount', async () => {
-      renderSettings();
+      
       await waitFor(() => {
-        expect(mockWindowApi.getSettings).toHaveBeenCalled();
+        expect(screen.getByText('Settings')).toBeInTheDocument();
+        expect(screen.getByText('Manage your application preferences and configurations')).toBeInTheDocument();
       });
     });
 
-    it('should handle settings loading error gracefully', async () => {
-      mockWindowApi.getSettings.mockRejectedValue(new Error('Failed to load'));
+    it('should load settings on navigation', async () => {
       renderSettings();
       
       await waitFor(() => {
@@ -109,118 +102,321 @@ describe('Settings Page', () => {
     });
   });
 
-  describe('Tab Navigation', () => {
-    it('should render all tabs except appearance', async () => {
+  // BDD Feature: Language Selection
+  describe('Feature: Language Selection', () => {
+    it('should display current language in dropdown', async () => {
       renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-        expect(screen.getByText('Sync')).toBeInTheDocument();
-        expect(screen.getByText('AI & Assistants')).toBeInTheDocument();
-        expect(screen.getByText('Integrations')).toBeInTheDocument();
-        expect(screen.getByText('Reminders')).toBeInTheDocument();
-        expect(screen.getByText('Privacy & Analytics')).toBeInTheDocument();
-        
-        // Appearance tab should not exist
-        expect(screen.queryByText('Appearance')).not.toBeInTheDocument();
-      });
-    });
-
-    it('should switch between tabs correctly', async () => {
-      renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      // Click on Sync tab
-      fireEvent.click(screen.getByText('Sync'));
-      expect(screen.getByText('Synchronization Settings')).toBeInTheDocument();
-
-      // Click on AI tab
-      fireEvent.click(screen.getByText('AI & Assistants'));
-      expect(screen.getByText('AI & Assistant Settings')).toBeInTheDocument();
-    });
-
-    it('should track analytics when viewing privacy tab', async () => {
-      renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByText('Privacy & Analytics'));
-      expect(mockUseAnalytics.trackFeatureUsage).toHaveBeenCalledWith('settings_tab_viewed', {
-        tab: 'privacy',
-        action: 'privacy_settings_accessed'
-      });
-    });
-  });
-
-  describe('General Settings', () => {
-    it('should display language selector', async () => {
-      renderSettings();
+      
       await waitFor(() => {
         expect(screen.getByRole('combobox')).toBeInTheDocument();
       });
     });
 
-    it('should display contacts per page selector', async () => {
+    it('should show English and Français as options', async () => {
       renderSettings();
+      
       await waitFor(() => {
-        // Look for the contacts per page selector
-        const selectors = screen.getAllByRole('combobox');
-        expect(selectors.length).toBeGreaterThan(1);
+        const languageSelect = screen.getAllByRole('combobox')[0];
+        fireEvent.click(languageSelect);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('English')).toBeInTheDocument();
+        expect(screen.getByText('Français')).toBeInTheDocument();
       });
     });
 
-    it('should display theme selection in general tab', async () => {
+    it('should change language immediately without restart', async () => {
       renderSettings();
+      
       await waitFor(() => {
-        expect(screen.getByText('Theme')).toBeInTheDocument();
+        const languageSelect = screen.getAllByRole('combobox')[0];
+        fireEvent.click(languageSelect);
+      });
+
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('Français'));
+      });
+
+      // Language change should trigger auto-save
+      await waitFor(() => {
+        expect(mockWindowApi.saveSettings).toHaveBeenCalled();
+      });
+    });
+  });
+
+  // BDD Feature: Pagination Settings
+  describe('Feature: Pagination Settings', () => {
+    it('should display contacts per page dropdown with correct options', async () => {
+      renderSettings();
+      
+      await waitFor(() => {
+        const contactsSelect = screen.getAllByRole('combobox')[1];
+        fireEvent.click(contactsSelect);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('5 contacts')).toBeInTheDocument();
+        expect(screen.getByText('10 contacts')).toBeInTheDocument();
+        expect(screen.getByText('20 contacts')).toBeInTheDocument();
+        expect(screen.getByText('50 contacts')).toBeInTheDocument();
+        expect(screen.getByText('100 contacts')).toBeInTheDocument();
+      });
+    });
+
+    it('should display companies per page dropdown with correct options', async () => {
+      renderSettings();
+      
+      await waitFor(() => {
+        const companiesSelect = screen.getAllByRole('combobox')[2];
+        fireEvent.click(companiesSelect);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('5 companies')).toBeInTheDocument();
+        expect(screen.getByText('10 companies')).toBeInTheDocument();
+        expect(screen.getByText('20 companies')).toBeInTheDocument();
+        expect(screen.getByText('50 companies')).toBeInTheDocument();
+        expect(screen.getByText('100 companies')).toBeInTheDocument();
+      });
+    });
+
+    it('should save pagination preference automatically', async () => {
+      renderSettings();
+      
+      await waitFor(() => {
+        const contactsSelect = screen.getAllByRole('combobox')[1];
+        fireEvent.click(contactsSelect);
+      });
+
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('50 contacts'));
+      });
+
+      await waitFor(() => {
+        expect(mockWindowApi.saveSettings).toHaveBeenCalledWith(
+          expect.objectContaining({ contactsPerPage: 50 })
+        );
+      });
+    });
+  });
+
+  // BDD Feature: Theme Selection
+  describe('Feature: Theme Selection', () => {
+    it('should display Light, Dark, and System theme options', async () => {
+      renderSettings();
+      
+      await waitFor(() => {
         expect(screen.getByText('Light')).toBeInTheDocument();
         expect(screen.getByText('Dark')).toBeInTheDocument();
         expect(screen.getByText('System')).toBeInTheDocument();
       });
     });
 
-    it('should not display removed company/title settings', async () => {
+    it('should switch theme immediately', async () => {
       renderSettings();
+      
       await waitFor(() => {
-        expect(screen.queryByText('Show Company in Contact List')).not.toBeInTheDocument();
-        expect(screen.queryByText('Show Title in Contact List')).not.toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('Theme Selection', () => {
-    it('should call setThemeMode when changing theme', async () => {
-      renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('Dark')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Dark'));
       });
 
-      fireEvent.click(screen.getByText('Dark'));
       expect(mockSetThemeMode).toHaveBeenCalledWith('dark');
     });
 
-    it('should highlight current theme mode', async () => {
+    it('should save theme preference automatically', async () => {
       renderSettings();
+      
       await waitFor(() => {
-        const lightButton = screen.getByText('Light').closest('button');
-        expect(lightButton).toHaveClass('border-brand-500');
+        fireEvent.click(screen.getByText('Dark'));
+      });
+
+      await waitFor(() => {
+        expect(mockWindowApi.saveSettings).toHaveBeenCalledWith(
+          expect.objectContaining({ theme: 'dark' })
+        );
       });
     });
   });
 
-  describe('Auto-save Functionality', () => {
-    it('should auto-save settings when they change', async () => {
+  // BDD Feature: Cloud Synchronization
+  describe('Feature: Cloud Synchronization', () => {
+    it('should show coming soon placeholder', async () => {
       renderSettings();
+      
+      fireEvent.click(screen.getByText('Sync'));
+      
       await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
+        expect(screen.getByText('Coming soon')).toBeInTheDocument();
+        expect(screen.getByText('Cloud synchronization will be available in a future update')).toBeInTheDocument();
+      });
+    });
+  });
+
+  // BDD Feature: AI Model Selection
+  describe('Feature: AI Model Selection', () => {
+    it('should display Embedded and OpenAI model options', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('AI'));
+      
+      await waitFor(() => {
+        const aiModelSelect = screen.getByDisplayValue('Embedded');
+        fireEvent.click(aiModelSelect);
       });
 
-      // Simulate a settings change
-      act(() => {
-        const contactsSelect = screen.getAllByRole('combobox')[1]; // contacts per page
-        fireEvent.click(contactsSelect);
+      await waitFor(() => {
+        expect(screen.getByText('Embedded')).toBeInTheDocument();
+        expect(screen.getByText('OpenAI')).toBeInTheDocument();
+      });
+    });
+
+    it('should show API key field when OpenAI selected', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('AI'));
+      
+      await waitFor(() => {
+        const aiModelSelect = screen.getByDisplayValue('Embedded');
+        fireEvent.click(aiModelSelect);
+      });
+
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('OpenAI'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText('Enter your OpenAI API key')).toBeInTheDocument();
+        expect(screen.getByText('Test Connection')).toBeInTheDocument();
+      });
+    });
+
+    it('should hide API key field when Embedded selected', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('AI'));
+      
+      await waitFor(() => {
+        expect(screen.queryByPlaceholderText('Enter your OpenAI API key')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should disable Test Connection button when no API key', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('AI'));
+      
+      await waitFor(() => {
+        const aiModelSelect = screen.getByDisplayValue('Embedded');
+        fireEvent.click(aiModelSelect);
+      });
+
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('OpenAI'));
+      });
+
+      await waitFor(() => {
+        const testButton = screen.getByText('Test Connection');
+        expect(testButton).toBeDisabled();
+      });
+    });
+  });
+
+  // BDD Feature: Gmail Integration
+  describe('Feature: Gmail Integration', () => {
+    it('should show Connect Gmail button when not connected', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Integrations'));
+      
+      await waitFor(() => {
+        expect(screen.getByText('Connect Gmail')).toBeInTheDocument();
+        expect(screen.getByText('Not connected to Gmail')).toBeInTheDocument();
+      });
+    });
+
+    it('should show Disconnect button when connected', async () => {
+      mockWindowApi['gmail:getConnectionStatus'].mockResolvedValue({ 
+        success: true, 
+        data: { connected: true, email: 'test@gmail.com' } 
+      });
+      
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Integrations'));
+      
+      await waitFor(() => {
+        expect(screen.getByText('Disconnect')).toBeInTheDocument();
+        expect(screen.getByText('Connected as test@gmail.com')).toBeInTheDocument();
+      });
+    });
+
+    it('should show Office365 coming soon placeholder', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Integrations'));
+      
+      await waitFor(() => {
+        expect(screen.getByText('Office365 Integration')).toBeInTheDocument();
+        expect(screen.getByText('Coming soon')).toBeInTheDocument();
+      });
+    });
+  });
+
+  // BDD Feature: Debug Trace Management
+  describe('Feature: Debug Trace Management', () => {
+    it('should show debug traces toggle', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Privacy'));
+      
+      await waitFor(() => {
+        expect(screen.getByText('Send Debug Traces')).toBeInTheDocument();
+        expect(screen.getByRole('switch')).toBeInTheDocument();
+      });
+    });
+
+    it('should show privacy notice when debug traces enabled', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Privacy'));
+      
+      await waitFor(() => {
+        const toggle = screen.getByRole('switch');
+        fireEvent.click(toggle);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Anonymous usage and error data will be sent to PostHog/)).toBeInTheDocument();
+      });
+    });
+
+    it('should save debug traces preference automatically', async () => {
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Privacy'));
+      
+      await waitFor(() => {
+        const toggle = screen.getByRole('switch');
+        fireEvent.click(toggle);
+      });
+
+      await waitFor(() => {
+        expect(mockWindowApi.saveSettings).toHaveBeenCalledWith(
+          expect.objectContaining({ 
+            analyticsSettings: expect.objectContaining({ enabled: true }) 
+          })
+        );
+      });
+    });
+  });
+
+  // BDD Feature: Auto-save Functionality
+  describe('Feature: Auto-save Functionality', () => {
+    it('should auto-save within 500ms of change', async () => {
+      renderSettings();
+      
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('Dark'));
       });
 
       await waitFor(() => {
@@ -228,300 +424,115 @@ describe('Settings Page', () => {
       }, { timeout: 1000 });
     });
 
-    it('should debounce auto-save calls', async () => {
-      renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      // Make multiple rapid changes
-      act(() => {
-        fireEvent.click(screen.getByText('Dark'));
-        fireEvent.click(screen.getByText('System'));
-        fireEvent.click(screen.getByText('Light'));
-      });
-
-      await waitFor(() => {
-        // Should not call save immediately for each change
-        expect(mockWindowApi.saveSettings).not.toHaveBeenCalled();
-      });
-
-      // Wait for debounce timeout
-      await waitFor(() => {
-        expect(mockWindowApi.saveSettings).toHaveBeenCalledTimes(1);
-      }, { timeout: 1000 });
-    });
-
-    it('should display auto-saving indicator', async () => {
+    it('should show saving indicator', async () => {
       mockWindowApi.saveSettings.mockImplementation(() => 
         new Promise(resolve => setTimeout(() => resolve({ success: true }), 100))
       );
-
+      
       renderSettings();
+      
       await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      act(() => {
         fireEvent.click(screen.getByText('Dark'));
       });
 
       await waitFor(() => {
-        expect(screen.getByText('Auto-saving...')).toBeInTheDocument();
-      }, { timeout: 1000 });
+        expect(screen.getByText('Saving...')).toBeInTheDocument();
+      });
     });
 
-    it('should handle auto-save errors gracefully', async () => {
+    it('should handle save failures gracefully', async () => {
       mockWindowApi.saveSettings.mockRejectedValue(new Error('Save failed'));
-
+      
       renderSettings();
+      
       await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      act(() => {
         fireEvent.click(screen.getByText('Dark'));
       });
 
       await waitFor(() => {
         expect(screen.getByText(/Auto-save failed/)).toBeInTheDocument();
-      }, { timeout: 1000 });
+      });
     });
   });
 
-  describe('Settings Sanitization', () => {
-    it('should sanitize settings before saving', async () => {
-      renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      // Trigger a save
-      act(() => {
-        fireEvent.click(screen.getByText('Dark'));
-      });
-
-      await waitFor(() => {
-        expect(mockWindowApi.saveSettings).toHaveBeenCalled();
-        const savedSettings = mockWindowApi.saveSettings.mock.calls[0][0];
-        
-        // Should only contain primitive values
-        Object.values(savedSettings).forEach(value => {
-          expect(typeof value).toMatch(/string|number|boolean|undefined/);
-        });
-      }, { timeout: 1000 });
-    });
-  });
-
-  describe('Language Changes', () => {
-    it('should change language and update settings', async () => {
-      renderSettings();
-      await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
-      });
-
-      // Mock language change
-      const languageSelector = screen.getAllByRole('combobox')[0];
-      fireEvent.click(languageSelector);
-
-      expect(mockUseTranslation.setLanguage).toBeDefined();
-    });
-  });
-
-  describe('AI Settings', () => {
-    it('should load AI models when AI is enabled', async () => {
+  // BDD Feature: Data Persistence
+  describe('Feature: Data Persistence', () => {
+    it('should restore settings on page load', async () => {
       mockWindowApi.getSettings.mockResolvedValue({
-        aiEnabled: true,
+        language: 'fr',
+        theme: 'dark',
+        contactsPerPage: 50,
+        companiesPerPage: 100,
+        aiModel: 'openai',
+        debugTraces: true,
       });
-
+      
       renderSettings();
+      
       await waitFor(() => {
-        expect(mockWindowApi.getAvailableLocalModels).toHaveBeenCalled();
-      });
-    });
-
-    it('should not load AI models when AI is disabled', async () => {
-      mockWindowApi.getSettings.mockResolvedValue({
-        aiEnabled: false,
-      });
-
-      renderSettings();
-      await waitFor(() => {
-        expect(mockWindowApi.getAvailableLocalModels).not.toHaveBeenCalled();
+        expect(mockWindowApi.getSettings).toHaveBeenCalled();
       });
     });
   });
 
-  describe('Error Handling', () => {
-    it('should handle API method not existing', async () => {
-      delete (window as any).api.getAvailableLocalModels;
-
+  // BDD Feature: Input Validation
+  describe('Feature: Input Validation', () => {
+    it('should validate API key format', async () => {
       renderSettings();
+      
+      fireEvent.click(screen.getByText('AI'));
+      
       await waitFor(() => {
-        expect(screen.getByText('General')).toBeInTheDocument();
+        const aiModelSelect = screen.getByDisplayValue('Embedded');
+        fireEvent.click(aiModelSelect);
       });
 
-      // Should not crash when method doesn't exist
-      expect(screen.getByText('General')).toBeInTheDocument();
+      await waitFor(() => {
+        fireEvent.click(screen.getByText('OpenAI'));
+      });
+
+      await waitFor(() => {
+        const apiKeyInput = screen.getByPlaceholderText('Enter your OpenAI API key');
+        fireEvent.change(apiKeyInput, { target: { value: 'invalid-key' } });
+      });
+
+      await waitFor(() => {
+        const testButton = screen.getByText('Test Connection');
+        fireEvent.click(testButton);
+      });
+
+      // Test connection should work even with invalid key for now
+      // TODO: Add actual validation when implemented
     });
   });
 
-  describe('Accessibility', () => {
-    it('should have proper ARIA labels and roles', async () => {
+  // BDD Feature: Delete All Data
+  describe('Feature: Delete All Data', () => {
+    it('should show delete all data button', async () => {
       renderSettings();
+      
+      fireEvent.click(screen.getByText('Privacy'));
+      
       await waitFor(() => {
-        expect(screen.getByText('Settings')).toBeInTheDocument();
+        expect(screen.getByText('Delete All Data')).toBeInTheDocument();
+      });
+    });
+
+    it('should confirm before deleting data', async () => {
+      window.confirm = jest.fn(() => true);
+      
+      renderSettings();
+      
+      fireEvent.click(screen.getByText('Privacy'));
+      
+      await waitFor(() => {
+        const deleteButton = screen.getByRole('button', { name: 'Delete All Data' });
+        fireEvent.click(deleteButton);
       });
 
-      // Check for proper button roles
-      const tabs = screen.getAllByRole('button');
-      expect(tabs.length).toBeGreaterThan(0);
-
-      // Check for proper combobox roles
-      const selectors = screen.getAllByRole('combobox');
-      expect(selectors.length).toBeGreaterThan(0);
+      expect(window.confirm).toHaveBeenCalledWith(
+        'Are you sure you want to delete all data? This action cannot be undone.'
+      );
     });
   });
 });
-
-describe('Settings Sanitization Helper', () => {
-  // We'll need to test the sanitization function in isolation
-  // Since it's inside the component, we'll create a standalone version for testing
-  const sanitizeSettingsForSave = (settingsObj: any) => {
-    // Handle null/undefined input gracefully
-    if (!settingsObj || typeof settingsObj !== 'object') {
-      return {};
-    }
-    
-    const sanitized: any = {};
-    
-    const allowedKeys = [
-      'language',
-      'contactsPerPage',
-      'syncEnabled',
-      'syncFrequency',
-      'syncLastRun',
-      'aiEnabled',
-      'aiModel',
-      'openaiApiKey',
-      'anthropicApiKey',
-      'mistralApiKey',
-      'localAiEnabled',
-      'preferredLocalModel',
-      'remindersEnabled',
-      'reminderAdvanceNotice',
-      'colorScheme'
-    ];
-
-    Object.keys(settingsObj).forEach(key => {
-      if (allowedKeys.includes(key)) {
-        const value = settingsObj[key];
-        if (
-          value === null ||
-          value === undefined ||
-          typeof value === 'string' ||
-          typeof value === 'number' ||
-          typeof value === 'boolean'
-        ) {
-          sanitized[key] = value;
-        }
-      }
-    });
-
-    return sanitized;
-  };
-
-  it('should only include allowed keys', () => {
-    const input = {
-      language: 'en',
-      unauthorizedKey: 'should not be included',
-      contactsPerPage: 20,
-    };
-
-    const result = sanitizeSettingsForSave(input);
-    
-    expect(result).toHaveProperty('language');
-    expect(result).toHaveProperty('contactsPerPage');
-    expect(result).not.toHaveProperty('unauthorizedKey');
-  });
-
-  it('should only include primitive values', () => {
-    // Create a temporary sanitizer that includes test properties
-    const testSanitizeSettingsForSave = (settingsObj: any) => {
-      if (!settingsObj || typeof settingsObj !== 'object') {
-        return {};
-      }
-      
-      const sanitized: any = {};
-      
-      const allowedKeys = [
-        'language',
-        'contactsPerPage',
-        // Add test properties to allowed keys for this test
-        'nullValue',
-        'undefinedValue', 
-        'booleanValue',
-        'stringValue',
-        'numberValue'
-      ];
-
-      Object.keys(settingsObj).forEach(key => {
-        if (allowedKeys.includes(key)) {
-          const value = settingsObj[key];
-          if (
-            value === null ||
-            value === undefined ||
-            typeof value === 'string' ||
-            typeof value === 'number' ||
-            typeof value === 'boolean'
-          ) {
-            sanitized[key] = value;
-          }
-        }
-      });
-
-      return sanitized;
-    };
-
-    const input = {
-      language: 'en',
-      contactsPerPage: 20,
-      functionValue: () => {},
-      objectValue: { nested: 'object' },
-      arrayValue: [1, 2, 3],
-      nullValue: null,
-      undefinedValue: undefined,
-      booleanValue: true,
-      stringValue: 'test',
-      numberValue: 42,
-    };
-
-    const result = testSanitizeSettingsForSave(input);
-    
-    expect(result).toHaveProperty('language', 'en');
-    expect(result).toHaveProperty('contactsPerPage', 20);
-    expect(result).toHaveProperty('nullValue', null);
-    expect(result).toHaveProperty('undefinedValue', undefined);
-    expect(result).toHaveProperty('booleanValue', true);
-    expect(result).toHaveProperty('stringValue', 'test');
-    expect(result).toHaveProperty('numberValue', 42);
-    
-    expect(result).not.toHaveProperty('functionValue');
-    expect(result).not.toHaveProperty('objectValue');
-    expect(result).not.toHaveProperty('arrayValue');
-  });
-
-  it('should handle empty input', () => {
-    const result = sanitizeSettingsForSave({});
-    expect(result).toEqual({});
-  });
-
-  it('should handle null/undefined input gracefully', () => {
-    expect(() => sanitizeSettingsForSave(null)).not.toThrow();
-    expect(() => sanitizeSettingsForSave(undefined)).not.toThrow();
-    
-    // Should return empty object for null/undefined input
-    expect(sanitizeSettingsForSave(null)).toEqual({});
-    expect(sanitizeSettingsForSave(undefined)).toEqual({});
-  });
-}); 

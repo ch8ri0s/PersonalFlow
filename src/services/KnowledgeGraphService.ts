@@ -62,6 +62,19 @@ export interface KnowledgeGraphServiceInterface {
   linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<ContactEntity>>;
   linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<CompanyEntity>>;
   
+  // Entity creation from existing data
+  createPersonFromContact(contact: Contact): Promise<ServiceResult<{entity: Entity, observations: Observation[]}>>;
+  createCompanyFromData(companyData: {
+    id: string;
+    name: string;
+    domain?: string;
+    industry?: string;
+    location?: string;
+    website?: string;
+    description?: string;
+    [key: string]: any;
+  }): Promise<ServiceResult<{entity: Entity, observations: Observation[]}>>;
+  
   // Analytics and insights
   getEntityStats(): Promise<ServiceResult<EntityStats>>;
   getObservationSummary(entityId: string): Promise<ServiceResult<ObservationSummary>>;
@@ -1416,6 +1429,84 @@ export default class KnowledgeGraphService extends DatabaseTransactionMixin impl
       return { 
         success: false, 
         error: error instanceof Error ? error.message : 'Unknown error creating person from contact' 
+      };
+    }
+  }
+
+  /**
+   * Create a company entity from company data
+   */
+  async createCompanyFromData(companyData: {
+    id: string;
+    name: string;
+    domain?: string;
+    industry?: string;
+    location?: string;
+    website?: string;
+    description?: string;
+    [key: string]: any;
+  }): Promise<ServiceResult<{entity: Entity, observations: Observation[]}>> {
+    try {
+      // Create company entity
+      const entityResult = await this.createEntity({
+        name: companyData.name,
+        type: 'company',
+        metadata: {
+          original_company_id: companyData.id,
+          domain: companyData.domain,
+          industry: companyData.industry,
+          location: companyData.location
+        },
+        source: 'import'
+      });
+
+      if (!entityResult.success || !entityResult.data) {
+        return { success: false, error: 'Failed to create company entity' };
+      }
+
+      const observations: Observation[] = [];
+
+      // Create observations from company data
+      const observationsToCreate = [
+        companyData.domain && { content: companyData.domain, observation_type: 'identity' as const, category: 'domain' },
+        companyData.website && { content: companyData.website, observation_type: 'identity' as const, category: 'website' },
+        companyData.industry && { content: companyData.industry, observation_type: 'fact' as const, category: 'industry' },
+        companyData.location && { content: companyData.location, observation_type: 'fact' as const, category: 'location' },
+        companyData.description && { content: companyData.description, observation_type: 'fact' as const, category: 'description' }
+      ].filter(Boolean);
+
+      for (const obsData of observationsToCreate) {
+        if (obsData) {
+          const obsResult = await this.addObservation({
+            entity_id: entityResult.data.id,
+            content: obsData.content,
+            observation_type: obsData.observation_type,
+            category: obsData.category,
+            source: 'manual'
+          });
+          
+          if (obsResult.success && obsResult.data) {
+            observations.push(obsResult.data);
+          }
+        }
+      }
+
+      // Link company to entity
+      await this.linkCompanyToEntity(companyData.id, entityResult.data.id, true);
+
+      return { 
+        success: true, 
+        data: { 
+          entity: entityResult.data, 
+          observations 
+        } 
+      };
+
+    } catch (error) {
+      logger.error('Failed to create company entity from data:', error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) });
+      return { 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error creating company entity from data' 
       };
     }
   }

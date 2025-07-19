@@ -3,7 +3,7 @@ import { BarChart3, TrendingUp, TrendingDown, Activity, Zap, Clock } from 'lucid
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Progress } from './ui/progress';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 interface CommunicationEvent {
   id: string;

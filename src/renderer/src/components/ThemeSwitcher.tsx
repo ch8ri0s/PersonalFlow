@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FaSun, FaMoon, FaDesktop } from 'react-icons/fa';
-import { ThemeManager, Theme } from '../utils/ThemeManager';
+import { ThemeManager, Theme } from '../utils/themeManager';
 
 interface ThemeSwitcherProps {
   className?: string;

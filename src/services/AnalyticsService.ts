@@ -164,7 +164,8 @@ export class AnalyticsService implements BaseService {
       if (!this.userId) {
         // Generate new user ID
         this.userId = uuidv4();
-        await this.settingsService.set('analyticsUserId', this.userId);
+        // Ensure the UUID is saved as a string - use saveSettings method instead of set
+        await this.settingsService.saveSettings({ analyticsUserId: String(this.userId) });
         logger.info('Generated new analytics user ID');
       } else {
         logger.info('Using existing analytics user ID');

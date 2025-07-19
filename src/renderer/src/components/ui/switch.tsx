@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { cn } from "../../utils/Cn";
+import { cn } from "../../utils/cn";
 
 interface SwitchProps {
   checked?: boolean;

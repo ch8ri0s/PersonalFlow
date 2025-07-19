@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Brain, MessageCircle, BarChart3, Settings, Mail, CheckCircle, XCircle, Loader2, Calendar, Users } from 'lucide-react';
+import { X, Brain, MessageCircle, BarChart3, Settings, Mail, CheckCircle, XCircle, Loader2, Calendar, Users, Building2 } from 'lucide-react';
 import AIContextBar from './AIContextBar';
 import AIProcessingDashboard from './AIProcessingDashboard';
 import AIContextualChat from './AIContextualChat';
@@ -8,6 +8,7 @@ import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import ContactIntelligencePanel from '../ContactIntelligence/ContactIntelligencePanel';
+import CompanyIntelligencePanel from '../CompanyIntelligence/CompanyIntelligencePanel';
 // ContactEnhancementPanel removed
 import { logger } from '../../utils/logger';
 
@@ -278,7 +279,7 @@ interface AIAssistantPanelProps {
   onWidthChange?: (width: number) => void;
 }
 
-type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence' | 'contact-enhancement';
+type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence' | 'contact-enhancement' | 'company-intelligence';
 
 const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isOpen,
@@ -366,10 +367,10 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       case 'companies':
         return {
           title: 'Company Intelligence',
-          subtitle: selectedData ? `Analysis for ${selectedData.name}` : 'Select a company for AI insights',
-          icon: BarChart3,
-          defaultMode: 'processing' as AIMode,
-          availableModes: ['processing', 'chat', 'insights'] as AIMode[]
+          subtitle: 'AI-powered company analysis and insights',
+          icon: Building2,
+          defaultMode: 'company-intelligence' as AIMode,
+          availableModes: ['company-intelligence', 'chat', 'insights'] as AIMode[]
         };
       case 'settings':
         return {
@@ -407,6 +408,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     const modes = [
       { key: 'contact-intelligence', label: 'Intelligence', icon: Users },
       { key: 'contact-enhancement', label: 'Enhancement', icon: Brain },
+      { key: 'company-intelligence', label: 'Companies', icon: Building2 },
       { key: 'gmail-sync', label: 'Gmail Sync', icon: Mail },
       { key: 'chat', label: 'Chat', icon: MessageCircle },
       { key: 'processing', label: 'Processing', icon: Brain },
@@ -451,9 +453,11 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       case 'contact-enhancement':
         return (
           <ContactIntelligencePanel
-            contactId={selectedData?.id}
+            selectedContactId={selectedData?.id}
           />
         );
+      case 'company-intelligence':
+        return <CompanyIntelligencePanel />;
       case 'gmail-sync':
         return <GmailSyncPanel />;
       case 'chat':

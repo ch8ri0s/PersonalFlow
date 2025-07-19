@@ -18,19 +18,19 @@ import {
   Video,
   Calendar
 } from 'lucide-react';
-import type { Contact, Note, EnhancementResult, Relationship } from '../types/Contacts';
+import type { Contact, Note, EnhancementResult, Relationship } from '../types/contacts';
 import { 
   mapDBContactToUIContact, 
   convertStringArrayToContactEmails,
   convertStringArrayToContactPhones,
   convertMeetingIDsToContactMeetingIds
-} from '../types/Contacts';
+} from '../types/contacts';
 import type { ServiceResult } from '../../../types/services';
 import { EditContactModal } from '../components/EditContactModal';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 import { Button } from '../components/ui/button';
 import { Toaster, toast } from 'react-hot-toast';
-import { enhanceContact } from '../utils/ContactEnhancement';
+import { enhanceContact } from '../utils/contactEnhancement';
 import { 
   ContactDetailsSidebar 
 } from '../components/SidePanel';

@@ -32,8 +32,7 @@ export const useContactIntelligenceAnalytics = ({
       trackEvent('contact_enhancement_completed', {
         contactId,
         confidence: enhancementResult.confidence,
-        fieldsEnhanced: enhancementResult.enhancedFields?.length || 0,
-        relationshipsFound: enhancementResult.relationships?.length || 0,
+        field: enhancementResult.field,
         processingTime,
         source: 'intelligence_panel'
       })

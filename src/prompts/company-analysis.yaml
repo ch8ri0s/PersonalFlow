@@ -1,0 +1,303 @@
+# Company Analysis Prompts for AI-Enhanced Company Intelligence
+# These prompts can be customized by advanced users for fine-tuning company analysis behavior
+
+version: "1.0"
+description: "Prompts for analyzing company data using AI-powered intelligence extraction"
+
+prompts:
+  basic_company_analysis:
+    name: "Basic Company Analysis"
+    description: "Analyzes company data to extract and enrich basic company information"
+    version: "1.0"
+    template: |
+      You are a business intelligence analyst specializing in company research. 
+      Provide accurate, structured information about companies. Always indicate confidence levels 
+      and cite sources when possible. Format responses as valid JSON only.
+
+      Analyze the company "{{companyName}}" and provide structured information.
+
+      Known information: {{knownInfo}}
+
+      Please provide a JSON response with the following structure:
+      {
+        "company": {
+          "name": "company name",
+          "domain": "website domain (without http/https)",
+          "ceo": "current CEO name",
+          "revenue": "estimated annual revenue",
+          "country": "headquarters country", 
+          "stockSymbol": "stock ticker symbol if public",
+          "industry": "primary industry",
+          "sector": "business sector",
+          "employees": "estimated employee count (number)",
+          "founded": "founding year (number)",
+          "description": "brief company description",
+          "confidence": "confidence score 0-1 for this data",
+          "sources": ["list of information sources"]
+        },
+        "category": "company category (startup, enterprise, public, private, etc)",
+        "financialHealth": "strong|moderate|weak based on available indicators",
+        "growthTrend": "growing|stable|declining based on recent trends"
+      }
+
+      Focus on accuracy and only include information you're confident about. Mark uncertain data with lower confidence scores.
+
+  detailed_company_analysis:
+    name: "Detailed Company Analysis"
+    description: "Provides comprehensive business intelligence analysis including market position and competitive landscape"
+    version: "1.0"
+    template: |
+      You are a senior business analyst with expertise in corporate intelligence. 
+      Provide comprehensive analysis including market position, competitive landscape, 
+      financial health indicators, and growth prospects. Always format as valid JSON.
+
+      Provide a comprehensive business intelligence analysis for "{{companyName}}".
+
+      Company context: {{companyContext}}
+
+      Please provide a detailed JSON response with this structure:
+      {
+        "company": {
+          // Enhanced company data with any new information found
+        },
+        "category": "detailed company categorization",
+        "marketCap": "estimated market capitalization if available",
+        "competitors": ["list of main competitors"],
+        "recentNews": ["recent significant news or developments"],
+        "financialHealth": "strong|moderate|weak with reasoning",
+        "growthTrend": "growing|stable|declining with indicators",
+        "description": "comprehensive company analysis and market position"
+      }
+
+      Include competitive analysis, market positioning, recent developments, and business outlook.
+
+  company_categorization:
+    name: "Company Categorization"
+    description: "Categorizes companies by industry, size, and business model"
+    version: "1.0"
+    template: |
+      You are a business analyst specializing in company classification and market segmentation.
+
+      Categorize the following companies based on their industry, size, and business characteristics:
+
+      Companies:
+      {{#each companies}}
+      - {{name}}: {{industry}} | {{employees}} employees | {{description}}
+      {{/each}}
+
+      For each company, provide:
+      1. PRIMARY_CATEGORY: Main business category (Technology, Healthcare, Finance, etc.)
+      2. SIZE_CATEGORY: Company size (Startup, SME, Enterprise, Fortune 500)
+      3. BUSINESS_MODEL: Primary business model (B2B, B2C, B2B2C, Platform, etc.)
+      4. GROWTH_STAGE: Current growth stage (Seed, Growth, Mature, Declining)
+      5. MARKET_POSITION: Position in market (Leader, Challenger, Follower, Niche)
+
+      Output as JSON array:
+      [
+        {
+          "company_name": "Company Name",
+          "primary_category": "Technology",
+          "size_category": "Enterprise",
+          "business_model": "B2B",
+          "growth_stage": "Mature",
+          "market_position": "Leader",
+          "confidence": 0.9
+        }
+      ]
+
+  industry_analysis:
+    name: "Industry Analysis"
+    description: "Analyzes industry trends and company positioning within their sector"
+    version: "1.0"
+    template: |
+      You are an industry analyst with expertise in market trends and competitive analysis.
+
+      Analyze the {{industry}} industry and provide insights on the following company:
+
+      Company: {{companyName}}
+      Industry: {{industry}}
+      Company Size: {{companySize}}
+      Revenue: {{revenue}}
+      Market Presence: {{marketPresence}}
+
+      Provide analysis covering:
+      1. INDUSTRY_TRENDS: Current trends affecting the industry
+      2. MARKET_DYNAMICS: Key factors driving industry growth or challenges
+      3. COMPETITIVE_LANDSCAPE: Major players and market structure
+      4. COMPANY_POSITIONING: How this company positions within the industry
+      5. GROWTH_OPPORTUNITIES: Potential areas for expansion
+      6. RISK_FACTORS: Key risks facing the company and industry
+      7. INDUSTRY_OUTLOOK: Short-term and long-term industry prospects
+
+      Output as JSON:
+      {
+        "industry_trends": [],
+        "market_dynamics": {},
+        "competitive_landscape": {
+          "major_players": [],
+          "market_structure": "fragmented|consolidated|emerging",
+          "barriers_to_entry": "high|medium|low"
+        },
+        "company_positioning": {
+          "market_share": "estimated percentage or tier",
+          "competitive_advantages": [],
+          "weaknesses": []
+        },
+        "growth_opportunities": [],
+        "risk_factors": [],
+        "industry_outlook": {
+          "short_term": "positive|neutral|negative",
+          "long_term": "positive|neutral|negative",
+          "key_drivers": []
+        },
+        "confidence": 0.8
+      }
+
+# Configuration for prompt usage
+settings:
+  # Default model parameters for each prompt type
+  basic_company_analysis:
+    temperature: 0.3  # Lower temperature for more factual responses
+    max_tokens: 1000
+    timeout_ms: 15000
+    
+  detailed_company_analysis:
+    temperature: 0.2  # Very low temperature for comprehensive analysis
+    max_tokens: 1500
+    timeout_ms: 20000
+    
+  company_categorization:
+    temperature: 0.1  # Lowest temperature for consistent categorization
+    max_tokens: 800
+    timeout_ms: 12000
+    
+  industry_analysis:
+    temperature: 0.3
+    max_tokens: 1200
+    timeout_ms: 18000
+
+  # Fallback behavior when LLM fails
+  fallback:
+    enable_fallback: true
+    cache_results: true
+    cache_duration_hours: 48  # Companies change less frequently than contacts
+    
+  # Performance optimization
+  performance:
+    batch_size: 3  # Process up to 3 companies simultaneously for detailed analysis
+    enable_caching: true
+    cache_analysis_duration_hours: 24
+    enable_parallel_processing: true
+    max_retries: 2
+    
+  # Data quality thresholds
+  quality_thresholds:
+    min_confidence_score: 0.3
+    require_sources: true
+    validate_industry_match: true
+    check_employee_count_ranges: true
+
+# Company categorization taxonomies
+taxonomies:
+  company_categories:
+    - "startup"
+    - "enterprise" 
+    - "public"
+    - "private"
+    - "nonprofit"
+    - "government"
+    - "subsidiary"
+    - "joint_venture"
+    
+  size_categories:
+    - "micro"  # 1-10 employees
+    - "small"  # 11-50 employees
+    - "medium" # 51-250 employees
+    - "large"  # 251-1000 employees
+    - "enterprise" # 1000+ employees
+    
+  business_models:
+    - "B2B"
+    - "B2C"
+    - "B2B2C"
+    - "marketplace"
+    - "platform"
+    - "SaaS"
+    - "subscription"
+    - "consulting"
+    - "manufacturing"
+    - "retail"
+    
+  growth_stages:
+    - "seed"
+    - "startup"
+    - "growth"
+    - "mature"
+    - "declining"
+    - "transformation"
+    
+  financial_health_indicators:
+    strong:
+      - "profitable"
+      - "growing_revenue"
+      - "strong_cash_flow"
+      - "low_debt"
+      - "market_leader"
+    moderate:
+      - "break_even"
+      - "stable_revenue"
+      - "moderate_debt"
+      - "competitive_position"
+    weak:
+      - "losses"
+      - "declining_revenue"
+      - "high_debt"
+      - "market_challenges"
+      
+  industries:
+    technology:
+      - "software"
+      - "hardware"
+      - "telecommunications"
+      - "internet"
+      - "cybersecurity"
+      - "artificial_intelligence"
+    healthcare:
+      - "pharmaceuticals"
+      - "biotechnology"
+      - "medical_devices"
+      - "healthcare_services"
+      - "digital_health"
+    finance:
+      - "banking"
+      - "insurance"
+      - "fintech"
+      - "asset_management"
+      - "payments"
+    manufacturing:
+      - "automotive"
+      - "aerospace"
+      - "industrial_equipment"
+      - "consumer_goods"
+      - "chemicals"
+
+# User customization options (for future advanced features)
+customization:
+  priority_factors:
+    revenue_growth: 0.25
+    market_position: 0.20
+    innovation_score: 0.15
+    financial_health: 0.20
+    industry_outlook: 0.10
+    competitive_advantage: 0.10
+    
+  analysis_depth:
+    basic: ["company_info", "industry", "size"]
+    standard: ["company_info", "industry", "size", "financial_health", "competitors"]
+    comprehensive: ["company_info", "industry", "size", "financial_health", "competitors", "market_analysis", "growth_prospects"]
+    
+  confidence_thresholds:
+    high_confidence: 0.8
+    medium_confidence: 0.5
+    low_confidence: 0.3
+    reject_below: 0.2

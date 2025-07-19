@@ -36,48 +36,28 @@ try {
 }
 
 /**
- * Settings type with default values
+ * Settings type matching BDD specification
  */
 interface SettingsData {
-  theme: string;
-  language: string;
-  syncEnabled: boolean;
-  syncFrequency: string;
-  syncLastRun: string | null;
-  aiEnabled: boolean;
-  aiModel: 'local' | 'openai' | 'anthropic' | 'mistral';
-  notificationsEnabled: boolean;
-  reminderNotifications: boolean;
-  contactsPerPage: number;
-  defaultView: string;
-  startMinimized: boolean;
-  minimizeToTray: boolean;
-  devMode: boolean;
-  verboseLogging: boolean;
+  // General Settings
+  language: 'en' | 'fr';
+  theme: 'light' | 'dark' | 'system';
+  contactsPerPage: 5 | 10 | 20 | 50 | 100;
+  companiesPerPage: 5 | 10 | 20 | 50 | 100;
+  
+  // AI Settings
+  aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
-  anthropicApiKey?: string;
-  mistralApiKey?: string;
-  syncCredentials?: Record<string, any>;
-  syncPassword?: string;
-  emailPassword?: string;
-  databasePassword?: string;
-  linkedinApiKey?: string;
-  contactTableSort: {
-    field: string;
-    direction: string;
-  };
-  contactTableCalculations: Record<string, any>;
-  aiSettings: {
-    model: string;
-    useLocalModels: boolean;
-  };
-  syncSettings: {
-    autoSync: boolean;
-    syncInterval: number;
-  };
-  linkedInSettings: {
-    useProxy: boolean;
-  };
+  customPrompts?: Record<string, any>;
+  
+  // Privacy Settings
+  debugTraces: boolean;
+  
+  // Gmail Integration
+  gmailConnected: boolean;
+  gmailEmail?: string;
+  
+  // Analytics Settings (for backward compatibility)
   analyticsSettings: {
     enabled: boolean;
     posthogApiKey?: string;
@@ -85,6 +65,9 @@ interface SettingsData {
     shareErrorData: boolean;
     shareUsageData: boolean;
   };
+  analyticsEnabled: boolean;
+  
+  // Legacy settings for backward compatibility
   [key: string]: any;
 }
 
@@ -99,32 +82,33 @@ class SettingsService implements ISettingsService {
   public initialized: boolean;
   public initializing: boolean;
   public defaultSettings = {
-    theme: 'system',
-    contactTableSort: {
-      field: 'last_name',
-      direction: 'asc'
-    },
-    contactTableCalculations: {},
-    contactsPerPage: 20,
-    aiSettings: {
-      model: 'Xenova/distilgpt2',
-      useLocalModels: true
-    },
-    syncSettings: {
-      autoSync: true,
-      syncInterval: 300 // 5 minutes
-    },
-    linkedInSettings: {
-      useProxy: false
-    },
+    // General Settings
+    language: 'en' as const,
+    theme: 'system' as const,
+    contactsPerPage: 20 as const,
+    companiesPerPage: 20 as const,
+    
+    // AI Settings
+    aiModel: 'embedded' as const,
+    openaiApiKey: undefined,
+    customPrompts: {},
+    
+    // Privacy Settings
+    debugTraces: false,
+    
+    // Gmail Integration
+    gmailConnected: false,
+    gmailEmail: undefined,
+    
+    // Analytics Settings
     analyticsSettings: {
-      enabled: true,
+      enabled: false,
       posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
       posthogHost: 'https://app.posthog.com',
-      shareErrorData: true,
-      shareUsageData: true
+      shareErrorData: false,
+      shareUsageData: false
     },
-    analyticsEnabled: true // For backward compatibility
+    analyticsEnabled: false // For backward compatibility
   };
 
   constructor(db: DatabaseService | null) {
@@ -197,23 +181,43 @@ class SettingsService implements ISettingsService {
       )) as { key: string; value: string }[];
 
       const allowedKeys = [
+        // General Settings
+        'language',
         'theme',
-        'language', 
+        'contactsPerPage',
+        'companiesPerPage',
+        
+        // AI Settings
+        'aiModel',
+        'openaiApiKey',
+        'customPrompts',
+        
+        // Privacy Settings
+        'debugTraces',
+        
+        // Gmail Integration
+        'gmailConnected',
+        'gmailEmail',
+        
+        // Analytics Settings
+        'analyticsSettings',
+        'analyticsEnabled',    // Backward compatibility
+        'analyticsUserId',     // Analytics user ID
+        
+        // Legacy settings (for backward compatibility)
+        'theme',
         'syncEnabled',
         'syncFrequency',
         'syncLastRun',
         'aiEnabled',
-        'aiModel',
         'notificationsEnabled',
         'reminderNotifications',
-        'contactsPerPage',
         'defaultView',
         'startMinimized',
         'minimizeToTray',
         'devMode',
         'verboseLogging',
-        'openaiApiKey',
-        'anthropicApiKey', 
+        'anthropicApiKey',
         'mistralApiKey',
         'syncCredentials',
         'syncPassword',
@@ -225,7 +229,6 @@ class SettingsService implements ISettingsService {
         'aiSettings',
         'syncSettings',
         'linkedInSettings',
-        'analyticsSettings',
         'colorScheme',
         'remindersEnabled',
         'reminderAdvanceNotice',
@@ -474,7 +477,7 @@ class SettingsService implements ISettingsService {
         // Encrypt if necessary
         let dbValue = stringValue;
         if (shouldEncrypt && typeof (this.db as any).encrypt === 'function') {
-          dbValue = (this.db as any).encrypt(stringValue);
+          dbValue = await (this.db as any).encrypt(stringValue);
         }
 
         // Use INSERT OR REPLACE for simplicity
@@ -537,7 +540,40 @@ class SettingsService implements ISettingsService {
       await this.loadSettings();
     }
 
-    return this.settings ? { ...this.settings } : {};
+    // Ensure the returned object is serializable for IPC
+    const cloneableSettings = this.settings ? this.makeCloneable({ ...this.settings }) : {};
+    return cloneableSettings;
+  }
+
+  /**
+   * Make an object cloneable by removing non-primitive values
+   */
+  private makeCloneable(obj: any): any {
+    if (obj === null || obj === undefined) {
+      return obj;
+    }
+    
+    if (typeof obj === 'function') {
+      return undefined;
+    }
+    
+    if (typeof obj === 'object') {
+      if (Array.isArray(obj)) {
+        return obj.map(item => this.makeCloneable(item)).filter(item => item !== undefined);
+      } else {
+        const result: any = {};
+        for (const [key, value] of Object.entries(obj)) {
+          const cloneableValue = this.makeCloneable(value);
+          if (cloneableValue !== undefined) {
+            result[key] = cloneableValue;
+          }
+        }
+        return result;
+      }
+    }
+    
+    // Primitive types (string, number, boolean) are cloneable
+    return obj;
   }
 
   /**
@@ -548,56 +584,38 @@ class SettingsService implements ISettingsService {
     const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
     
     return {
-      theme: 'system',
+      // General Settings
       language: 'en',
-      syncEnabled: false,
-      syncFrequency: 'daily',
-      syncLastRun: null,
-      aiEnabled: true,
-      aiModel: 'local',
-      notificationsEnabled: true,
-      reminderNotifications: true,
+      theme: 'system',
       contactsPerPage: 20,
-      defaultView: 'list',
-      startMinimized: false,
-      minimizeToTray: true,
-      devMode: isDev,
-      verboseLogging: isDev,
-      // Development API keys
-      ...(isDev && {
-        openaiApiKey: process.env.OPENAI_API_KEY || '',
-        anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
-        mistralApiKey: process.env.MISTRAL_API_KEY || '',
-        linkedinApiKey: process.env.LINKEDIN_API_KEY || ''
-      }),
-      contactTableSort: {
-        field: 'last_name',
-        direction: 'asc'
-      },
-      contactTableCalculations: {},
-      aiSettings: {
-        model: 'Xenova/distilgpt2',
-        useLocalModels: true
-      },
-      syncSettings: {
-        autoSync: true,
-        syncInterval: 300 // 5 minutes
-      },
-      linkedInSettings: {
-        useProxy: false
-      },
+      companiesPerPage: 20,
+      
+      // AI Settings
+      aiModel: 'embedded',
+      openaiApiKey: isDev ? process.env.OPENAI_API_KEY : undefined,
+      customPrompts: {},
+      
+      // Privacy Settings
+      debugTraces: false,
+      
+      // Gmail Integration
+      gmailConnected: false,
+      gmailEmail: undefined,
+      
+      // Analytics Settings
       analyticsSettings: {
-        enabled: true,  // Change from false to true
+        enabled: false,
         posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
         posthogHost: 'https://app.posthog.com',
-        shareErrorData: true,  // Change from false to true
-        shareUsageData: true   // Change from false to true
-      }
+        shareErrorData: false,
+        shareUsageData: false
+      },
+      analyticsEnabled: false // For backward compatibility
     };
   }
 
   /**
-   * Ensure analytics settings are properly structured and enabled
+   * Ensure analytics settings are properly structured
    */
   private ensureAnalyticsSettings(): void {
     if (!this.settings) {
@@ -607,32 +625,26 @@ class SettingsService implements ISettingsService {
     // Ensure analyticsSettings exists and is properly structured
     if (!this.settings.analyticsSettings || typeof this.settings.analyticsSettings !== 'object') {
       this.settings.analyticsSettings = {
-        enabled: true,
+        enabled: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
         posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
         posthogHost: 'https://app.posthog.com',
-        shareErrorData: true,
-        shareUsageData: true
+        shareErrorData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
+        shareUsageData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled)
       };
       logger.info('Analytics settings initialized with defaults');
-    } else {
-      // Log current analytics settings to debug persistence issue
-      logger.info('Existing analytics settings found:', {
-        enabled: this.settings.analyticsSettings.enabled,
-        hasApiKey: !!this.settings.analyticsSettings.posthogApiKey,
-        shareErrorData: this.settings.analyticsSettings.shareErrorData,
-        shareUsageData: this.settings.analyticsSettings.shareUsageData
-      });
+    }
+
+    // Map debugTraces to analytics settings for BDD compliance
+    if (this.settings.debugTraces !== undefined) {
+      this.settings.analyticsSettings.enabled = this.settings.debugTraces;
+      this.settings.analyticsSettings.shareErrorData = this.settings.debugTraces;
+      this.settings.analyticsSettings.shareUsageData = this.settings.debugTraces;
+      this.settings.analyticsEnabled = this.settings.debugTraces; // Backward compatibility
     }
 
     // Ensure backwards compatibility with analyticsEnabled flag
     if (this.settings.analyticsEnabled === undefined) {
       this.settings.analyticsEnabled = this.settings.analyticsSettings.enabled;
-    }
-
-    // Sync the two flags
-    if (this.settings.analyticsEnabled !== this.settings.analyticsSettings.enabled) {
-      this.settings.analyticsSettings.enabled = Boolean(this.settings.analyticsEnabled);
-      logger.info('Synced analytics enabled flags');
     }
   }
 
@@ -644,6 +656,9 @@ class SettingsService implements ISettingsService {
   public shouldEncryptSetting(key: string): boolean {
     const sensitiveKeys = [
       'openaiApiKey',
+      'gmailEmail', // Email addresses should be encrypted
+      'analyticsUserId',
+      // Legacy sensitive keys
       'anthropicApiKey',
       'mistralApiKey',
       'syncCredentials',
@@ -651,7 +666,6 @@ class SettingsService implements ISettingsService {
       'emailPassword',
       'databasePassword',
       'posthogApiKey',
-      'analyticsUserId',
     ];
 
     return sensitiveKeys.includes(key);
@@ -831,23 +845,34 @@ class SettingsService implements ISettingsService {
     
     // Define allowed setting keys to prevent random data from being saved
     const allowedKeys = [
+      // BDD Specification Settings
+      'language',
       'theme',
-      'language', 
+      'contactsPerPage',
+      'companiesPerPage',
+      'aiModel',
+      'openaiApiKey',
+      'customPrompts',     // AI prompt customizations
+      'debugTraces',
+      'gmailConnected',
+      'gmailEmail',
+      'analyticsSettings',
+      'analyticsEnabled',  // Backward compatibility
+      'analyticsUserId',   // Analytics user ID
+      
+      // Legacy settings (for backward compatibility)
       'syncEnabled',
       'syncFrequency',
       'syncLastRun',
       'aiEnabled',
-      'aiModel',
       'notificationsEnabled',
       'reminderNotifications',
-      'contactsPerPage',
       'defaultView',
       'startMinimized',
       'minimizeToTray',
       'devMode',
       'verboseLogging',
-      'openaiApiKey',
-      'anthropicApiKey', 
+      'anthropicApiKey',
       'mistralApiKey',
       'syncCredentials',
       'syncPassword',
@@ -859,8 +884,6 @@ class SettingsService implements ISettingsService {
       'aiSettings',
       'syncSettings',
       'linkedInSettings',
-      'analyticsSettings',
-      'analyticsEnabled',  // Add for backward compatibility
       'colorScheme',
       'remindersEnabled',
       'reminderAdvanceNotice'

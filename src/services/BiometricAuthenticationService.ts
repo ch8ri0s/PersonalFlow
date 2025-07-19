@@ -530,6 +530,56 @@ export class BiometricAuthenticationService extends BaseService {
   }
 
   /**
+   * Test biometric availability
+   */
+  async testAvailability(): Promise<ServiceResult<{
+    available: boolean;
+    methods: string[];
+    error?: string;
+  }>> {
+    try {
+      const capabilities = await this.getCapabilities();
+      const methods: string[] = [];
+      
+      if (capabilities.touchID) methods.push('TouchID');
+      if (capabilities.faceID) methods.push('FaceID');
+      if (capabilities.windowsHello) methods.push('WindowsHello');
+
+      return {
+        success: true,
+        data: {
+          available: capabilities.available,
+          methods
+        }
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: `Failed to test availability: ${error instanceof Error ? error.message : String(error)}`
+      };
+    }
+  }
+
+  /**
+   * Custom authentication prompt
+   */
+  async prompt(message: string, userId?: string): Promise<ServiceResult<{
+    success: boolean;
+    timestamp: number;
+    method: string;
+  }>> {
+    try {
+      const result = await this.authenticate(message);
+      return result;
+    } catch (error) {
+      return {
+        success: false,
+        error: `Authentication prompt failed: ${error instanceof Error ? error.message : String(error)}`
+      };
+    }
+  }
+
+  /**
    * Shutdown service
    */
   async shutdown(): Promise<void> {

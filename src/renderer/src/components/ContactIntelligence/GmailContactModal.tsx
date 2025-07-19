@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import '../../styles/GmailContactModal.css'
 
 interface ContactSuggestion {
   id: string
@@ -11,6 +12,16 @@ interface ContactSuggestion {
     company?: string
     suggestedFirstName?: string
     suggestedLastName?: string
+  }
+  // Enhanced LLM-powered fields
+  relevanceScore?: number
+  relationshipType?: string
+  suggestedAction?: string
+  analysisMetadata?: {
+    businessRelevance: number
+    engagementQuality: number
+    keyIndicators: string[]
+    confidence: number
   }
 }
 
@@ -123,7 +134,20 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
   const loadContactDetail = useCallback(async () => {
     // Handle both contactId and suggestion.id
     const id = contactId || suggestion?.id
-    if (!id) return
+    if (!id) {
+      // If we have a suggestion but no ID, populate form directly from suggestion
+      if (suggestion) {
+        setFormData({
+          first_name: suggestion.additionalData?.suggestedFirstName || suggestion.name.split(' ')[0] || '',
+          last_name: suggestion.additionalData?.suggestedLastName || suggestion.name.split(' ').slice(1).join(' ') || '',
+          email: suggestion.email || '', // Always populate email from suggestion
+          company: suggestion.additionalData?.company || '',
+          job_title: '', // Job title not available in suggestion additionalData
+          notes: `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}`
+        })
+      }
+      return
+    }
 
     setLoading(true)
     setError(null)
@@ -132,27 +156,49 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       const result = await window.api['gmail:getContactDetail'](id)
       if (result.success) {
         setContactDetail(result.data)
-        // Prefill form with suggested data
-        if (result.data.suggestedFields) {
-          setFormData({
-            first_name: result.data.suggestedFields.first_name || '',
-            last_name: result.data.suggestedFields.last_name || '',
-            email: result.data.email || '',
-            company: result.data.suggestedFields.company || '',
-            job_title: result.data.suggestedFields.job_title || '',
-            notes: result.data.suggestedFields.notes || ''
-          })
-        }
+        // Prefill form with suggested data, ensuring email is always populated
+        setFormData({
+          first_name: result.data.suggestedFields?.first_name || suggestion?.additionalData?.suggestedFirstName || suggestion?.name.split(' ')[0] || '',
+          last_name: result.data.suggestedFields?.last_name || suggestion?.additionalData?.suggestedLastName || suggestion?.name.split(' ').slice(1).join(' ') || '',
+          email: result.data.email || suggestion?.email || '', // Ensure email is always populated
+          company: result.data.suggestedFields?.company || suggestion?.additionalData?.company || '',
+          job_title: result.data.suggestedFields?.job_title || '', // Only from API result
+          notes: result.data.suggestedFields?.notes || (suggestion ? `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}` : '')
+        })
       } else {
-        setError('Error loading contact details')
+        // If API call fails but we have suggestion data, use it as fallback
+        if (suggestion) {
+          setFormData({
+            first_name: suggestion.additionalData?.suggestedFirstName || suggestion.name.split(' ')[0] || '',
+            last_name: suggestion.additionalData?.suggestedLastName || suggestion.name.split(' ').slice(1).join(' ') || '',
+            email: suggestion.email || '', // Always populate email from suggestion
+            company: suggestion.additionalData?.company || '',
+            job_title: '', // Job title not available in suggestion additionalData
+            notes: `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}`
+          })
+        } else {
+          setError('Error loading contact details')
+        }
       }
     } catch (error) {
-      setError('Error loading contact details')
-      console.error('Failed to load contact details:', error)
+      // If API call fails but we have suggestion data, use it as fallback
+      if (suggestion) {
+        setFormData({
+          first_name: suggestion.additionalData?.suggestedFirstName || suggestion.name.split(' ')[0] || '',
+          last_name: suggestion.additionalData?.suggestedLastName || suggestion.name.split(' ').slice(1).join(' ') || '',
+          email: suggestion.email || '', // Always populate email from suggestion
+          company: suggestion.additionalData?.company || '',
+          job_title: '', // Job title not available in suggestion additionalData
+          notes: `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}`
+        })
+      } else {
+        setError('Error loading contact details')
+        console.error('Failed to load contact details:', error)
+      }
     } finally {
       setLoading(false)
     }
-  }, [contactId, suggestion?.id])
+  }, [contactId, suggestion])
 
   useEffect(() => {
     if (modalOpen) {
@@ -203,7 +249,10 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
     try {
       const result = await window.api.createContact(formData)
       if (result.success) {
-        setShowFeedback(true)
+        // Only show feedback for enhanced suggestions
+        if (suggestion) {
+          setShowFeedback(true)
+        }
         setTimeout(() => {
           if (onAddContact) {
             onAddContact(result.data)
@@ -211,10 +260,13 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
           if (onContactAdded && suggestion) {
             onContactAdded(suggestion)
           }
-          handleClose()
-        }, 1000)
+          // If no feedback needed, close immediately
+          if (!suggestion) {
+            handleClose()
+          }
+        }, suggestion ? 1000 : 0)
       } else {
-        setError(result.error || 'Failed to create contact')
+        setError('Failed to create contact')
       }
     } catch (error) {
       setError('Failed to create contact')
@@ -265,6 +317,32 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
     setRejecting(false)
   }
 
+  const handleFeedback = async (feedbackType: 'thumbs_up' | 'thumbs_down') => {
+    if (!suggestion) return
+
+    try {
+      await window.api['gmail:submitFeedback']({
+        suggestionId: suggestion.id,
+        email: suggestion.email,
+        feedbackType,
+        context: 'contact_added',
+        contactAdded: true,
+        relevanceScore: suggestion.relevanceScore
+      })
+      
+      // Close modal after feedback
+      setTimeout(() => {
+        handleClose()
+      }, 1000)
+    } catch (error) {
+      console.error('Failed to submit feedback:', error)
+      // Close anyway
+      setTimeout(() => {
+        handleClose()
+      }, 1000)
+    }
+  }
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
     setFormData(prev => ({
@@ -283,7 +361,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
 
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
-      onClose()
+      handleClose()
     }
   }
 
@@ -303,7 +381,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
     >
       <div className="modal-content" role="dialog" aria-modal="true">
         <div className="modal-header">
-          <h2>Add Contact from Gmail</h2>
+          <h2>Add Contact from Gmail {suggestion ? '(Enhanced LLM v2.0 🚀)' : '(Basic Mode)'}</h2>
           <button 
             className="modal-close" 
             onClick={handleClose}
@@ -334,8 +412,18 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
                 Contact added! Was this suggestion helpful?
               </div>
               <div className="feedback-buttons">
-                <button aria-label="Thumbs up">👍</button>
-                <button aria-label="Thumbs down">👎</button>
+                <button 
+                  aria-label="Thumbs up"
+                  onClick={() => handleFeedback('thumbs_up')}
+                >
+                  👍
+                </button>
+                <button 
+                  aria-label="Thumbs down"
+                  onClick={() => handleFeedback('thumbs_down')}
+                >
+                  👎
+                </button>
               </div>
             </div>
           ) : showUndo ? (

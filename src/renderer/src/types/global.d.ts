@@ -9,7 +9,7 @@ import { Entity, EntityNetwork, Observation, EntityStats, ObservationSummary } f
 interface Window {
   api: {
     // System & Settings
-    saveSettings: (settings: Record<string, any>) => Promise<void>;
+    saveSettings: (settings: Record<string, any>) => Promise<{ success: boolean; error?: string }>;
     getSettings: () => Promise<Record<string, any>>;
     resetDatabase: () => Promise<void>;
     getAppVersion: () => Promise<string>;

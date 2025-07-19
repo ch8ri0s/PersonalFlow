@@ -55,7 +55,8 @@ export class TransformersService implements TransformersServiceInterface {
 
   constructor(options?: TransformersOptions) {
     this.initialized = false;
-    this.modelId = options?.modelName || 'Xenova/distilgpt2'; // Use provided model or default
+    // Use LaMini-Flan-T5 - instruction-tuned model, much better than DistilGPT-2
+    this.modelId = options?.modelName || 'Xenova/LaMini-Flan-T5-248M';
     this.cacheDir = options?.cacheDir || './ai-models-cache';
     this.useLocalModels = options?.useLocalModels || false;
   }

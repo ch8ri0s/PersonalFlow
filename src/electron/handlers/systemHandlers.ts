@@ -88,7 +88,7 @@ interface SettingsData {
   syncFrequency?: string;
   syncLastRun?: string | null;
   aiEnabled?: boolean;
-  aiModel?: 'local' | 'openai' | 'anthropic' | 'mistral';
+  aiModel?: 'embedded' | 'local' | 'openai' | 'anthropic' | 'mistral';
   notificationsEnabled?: boolean;
   reminderNotifications?: boolean;
   contactsPerPage?: number;
@@ -161,11 +161,12 @@ class SystemServiceWrapper {
     return { success: true } as SystemResponse;
   }
 
-  async getSettings() {
+  async getSettings(): Promise<SystemResponse> {
     if (!this.services.settingsService) {
       throw new Error('Settings service not available');
     }
-    return await this.services.settingsService.getAll();
+    const settings = await this.services.settingsService.getAll();
+    return { success: true, data: settings };
   }
 
   async resetDatabase(options: DatabaseResetOptions = { backup: true, confirmationCode: '' }): Promise<SystemResponse> {
@@ -343,8 +344,7 @@ export function registerSystemHandlers(
       (settingsData: unknown) => wrapper.saveSettings(settingsData),
       {
         context: 'System Handler',
-        operation: 'Save Settings',
-        requiredParams: ['settingsData']
+        operation: 'Save Settings'
       }
     );
     registeredEvents.push(saveSettingsEvent);

@@ -25,6 +25,16 @@ export const useContactTableAnalytics = ({
 
   // Track page view when component mounts
   useEffect(() => {
+    console.log('[ContactTable Analytics] Tracking page view', {
+      contactCount: contacts.length,
+      currentPage,
+      itemsPerPage,
+      hasSearch: !!searchQuery,
+      hasFilters: Object.keys(appliedFilters).length > 0,
+      sortField,
+      sortDirection
+    });
+
     trackPageView('/contacts', {
       contactCount: contacts.length,
       currentPage,
@@ -48,6 +58,14 @@ export const useContactTableAnalytics = ({
   // Track contact view
   const trackContactView = useCallback(
     (contactId: string) => {
+      console.log('[ContactTable Analytics] Tracking contact view', {
+        contactId,
+        source: 'contact_table',
+        currentPage,
+        searchQuery: searchQuery || undefined,
+        filtersApplied: Object.keys(appliedFilters).length > 0
+      });
+
       trackEvent('contact_viewed', {
         contactId,
         source: 'contact_table',
@@ -62,6 +80,15 @@ export const useContactTableAnalytics = ({
   // Track contact field edit
   const trackContactFieldEdit = useCallback(
     (contactId: string, fieldName: string, oldValue: string, newValue: string) => {
+      console.log('[ContactTable Analytics] Tracking contact field edit', {
+        contactId,
+        fieldName,
+        oldValue,
+        newValue,
+        source: 'inline_edit',
+        hasChanged: oldValue !== newValue
+      });
+
       trackEvent('contact_field_edited', {
         contactId,
         fieldName,
@@ -90,6 +117,13 @@ export const useContactTableAnalytics = ({
   // Track search activity
   const trackContactSearch = useCallback(
     (query: string, resultsCount: number) => {
+      console.log('[ContactTable Analytics] Tracking contact search', {
+        query,
+        resultsCount,
+        searchLength: query.length,
+        isEmpty: query.trim().length === 0
+      });
+
       trackEvent('contact_search_performed', {
         query,
         resultsCount,

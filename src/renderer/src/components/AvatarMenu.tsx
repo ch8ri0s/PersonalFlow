@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
 import { Settings, User, LogOut } from 'lucide-react';
-import { cn } from "../utils/Cn";
+import { cn } from "../utils/cn";
 
 interface AvatarMenuProps {
   collapsed?: boolean;

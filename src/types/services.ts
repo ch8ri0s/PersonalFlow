@@ -265,7 +265,6 @@ export interface SettingsService extends BaseService {
   db: DatabaseService | null;
   settings: SettingsData | null;
   userDataPath: string;
-  settingsPath: string;
   initialized: boolean;
   initializing: boolean;
   getAll(): Promise<Record<string, any>>;

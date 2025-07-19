@@ -57,11 +57,9 @@ interface SettingsData {
   gmailConnected: boolean;
   gmailEmail?: string;
   
-  // Analytics Settings (for backward compatibility)
+  // Analytics Settings (only user preferences, not API keys)
   analyticsSettings: {
     enabled: boolean;
-    posthogApiKey?: string;
-    posthogHost?: string;
     shareErrorData: boolean;
     shareUsageData: boolean;
   };
@@ -78,7 +76,6 @@ class SettingsService implements ISettingsService {
   public db: DatabaseService | null;
   public settings: SettingsData | null;
   public userDataPath: string;
-  public settingsPath: string;
   public initialized: boolean;
   public initializing: boolean;
   public defaultSettings = {
@@ -100,11 +97,9 @@ class SettingsService implements ISettingsService {
     gmailConnected: false,
     gmailEmail: undefined,
     
-    // Analytics Settings
+    // Analytics Settings (only user preferences, not API keys)
     analyticsSettings: {
       enabled: false,
-      posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
-      posthogHost: 'https://app.posthog.com',
       shareErrorData: false,
       shareUsageData: false
     },
@@ -115,7 +110,6 @@ class SettingsService implements ISettingsService {
     this.db = db;
     this.settings = null;
     this.userDataPath = app.getPath('userData');
-    this.settingsPath = path.join(this.userDataPath, 'settings.json');
     this.initialized = false;
     this.initializing = false;
   }
@@ -151,12 +145,7 @@ class SettingsService implements ISettingsService {
       // Set default settings even on error
       this.settings = this.getDefaultSettings();
 
-      // Try to save defaults to file as fallback
-      try {
-        this.saveSettingsToFile();
-      } catch (fileError) {
-        logError('Could not save default settings to file:', fileError);
-      }
+      // Database-only storage - no file fallback needed
 
       this.initialized = true;
       this.initializing = false;
@@ -310,7 +299,7 @@ class SettingsService implements ISettingsService {
     try {
       logger.info('Loading settings...');
 
-      // Always try database first
+      // Load settings from database (primary storage)
       if (this.db && this.db.isConnected()) {
         try {
           const dbSettings = await this.loadSettingsFromDb();
@@ -325,24 +314,21 @@ class SettingsService implements ISettingsService {
           }
         } catch (dbError) {
           logError('Error loading settings from database:', dbError);
-          // Continue to file fallback
         }
       }
 
-      // Fallback to file
-      logger.info('Loading settings from file...');
-      this.loadSettingsFromFile();
-      
-      // Ensure analytics settings are properly structured
+      // If no settings in database, use defaults
+      logger.info('Using default settings - no database settings found');
+      this.settings = this.getDefaultSettings();
       this.ensureAnalyticsSettings();
 
-      // If we loaded from file and database is available, migrate to database
-      if (this.db && this.db.isConnected() && this.settings) {
+      // Save defaults to database for future use
+      if (this.db && this.db.isConnected()) {
         try {
           await this.saveSettingsToDb();
-          logger.info('Settings migrated from file to database');
-        } catch (migrateError) {
-          logError('Error migrating settings to database:', migrateError);
+          logger.info('Default settings saved to database');
+        } catch (saveError) {
+          logError('Error saving default settings to database:', saveError);
         }
       }
 
@@ -402,6 +388,18 @@ class SettingsService implements ISettingsService {
               (value.startsWith('{') || value.startsWith('['))
             ) {
               settings[entry.key] = JSON.parse(value);
+            } else if (typeof value === 'string') {
+              // Convert boolean strings back to booleans
+              if (value === 'true') {
+                settings[entry.key] = true;
+              } else if (value === 'false') {
+                settings[entry.key] = false;
+              } else if (!isNaN(Number(value)) && value.trim() !== '') {
+                // Convert numeric strings back to numbers
+                settings[entry.key] = Number(value);
+              } else {
+                settings[entry.key] = value;
+              }
             } else {
               settings[entry.key] = value;
             }
@@ -428,25 +426,7 @@ class SettingsService implements ISettingsService {
     }
   }
 
-  /**
-   * Load settings from file
-   */
-  public loadSettingsFromFile(): void {
-    try {
-      if (fs.existsSync(this.settingsPath)) {
-        const settingsData = fs.readFileSync(this.settingsPath, 'utf8');
-        this.settings = JSON.parse(settingsData) as SettingsData;
-        logger.info('Successfully loaded settings from file');
-      } else {
-        logger.info('Settings file does not exist, using defaults');
-        this.settings = this.getDefaultSettings();
-        this.saveSettingsToFile();
-      }
-    } catch (error) {
-      logError('Error loading settings from file:', error);
-      this.settings = this.getDefaultSettings();
-    }
-  }
+  // File-based settings removed - using database only
 
   /**
    * Save settings to database
@@ -494,42 +474,7 @@ class SettingsService implements ISettingsService {
     }
   }
 
-  /**
-   * Save settings to file
-   */
-  public saveSettingsToFile(): boolean {
-    try {
-      if (!this.settings) {
-        throw new Error('Settings not initialized');
-      }
-
-      // Ensure directory exists
-      if (!fs.existsSync(path.dirname(this.settingsPath))) {
-        fs.mkdirSync(path.dirname(this.settingsPath), { recursive: true });
-      }
-
-      // Create a safe copy of settings that doesn't include sensitive information
-      const safeSettings: Record<string, any> = { ...this.settings };
-
-      // Remove sensitive data
-      delete safeSettings.openaiApiKey;
-      delete safeSettings.anthropicApiKey;
-      delete safeSettings.mistralApiKey;
-      delete safeSettings.syncCredentials;
-
-      // Save to file
-      fs.writeFileSync(
-        this.settingsPath,
-        JSON.stringify(safeSettings, null, 2)
-      );
-      logger.info('Settings saved to file');
-
-      return true;
-    } catch (error) {
-      logError('Error saving settings to file:', error);
-      throw error;
-    }
-  }
+  // File-based settings saving removed - using database only
 
   /**
    * Get all settings
@@ -602,11 +547,9 @@ class SettingsService implements ISettingsService {
       gmailConnected: false,
       gmailEmail: undefined,
       
-      // Analytics Settings
+      // Analytics Settings (only user preferences, not API keys)
       analyticsSettings: {
         enabled: false,
-        posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
-        posthogHost: 'https://app.posthog.com',
         shareErrorData: false,
         shareUsageData: false
       },
@@ -626,8 +569,6 @@ class SettingsService implements ISettingsService {
     if (!this.settings.analyticsSettings || typeof this.settings.analyticsSettings !== 'object') {
       this.settings.analyticsSettings = {
         enabled: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
-        posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
-        posthogHost: 'https://app.posthog.com',
         shareErrorData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
         shareUsageData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled)
       };
@@ -735,9 +676,7 @@ class SettingsService implements ISettingsService {
           await this.db.dbRun('DELETE FROM settings WHERE key = ?', [key]);
         }
 
-        // Update settings file
-        this.saveSettingsToFile();
-
+        // Settings updated in database only
         return true;
       }
 
@@ -819,14 +758,7 @@ class SettingsService implements ISettingsService {
         }
       }
 
-      // Save to file as backup, but only non-sensitive data
-      try {
-        this.saveSettingsToFile();
-        logger.info('Settings saved to file');
-      } catch (fileError) {
-        logError('Error saving settings to file:', fileError);
-        // File save error shouldn't fail the operation if DB save succeeded
-      }
+      // Settings saved to database only - no file backup needed
 
       return { success: true, data: true };
     } catch (error: any) {

@@ -129,7 +129,7 @@ let GmailService: any;
 
 beforeAll(async () => {
   try {
-    const module = await import('../../../src/main/services/gmailService');
+    const module = await import('../../../src/services/GmailService');
     GmailService = module.GmailService;
   } catch (error) {
     console.warn('Failed to import GmailService:', error);

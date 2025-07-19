@@ -7,14 +7,14 @@ import RelationshipIntelligenceService, {
 import DatabaseService from '../DatabaseService';
 import AIService from '../AIService';
 import ContactService from '../ContactService';
-import { GmailService } from '../../main/services/gmailService';
+import { GmailService } from '../GmailService';
 import { Contact } from '../../types/database';
 
 // Mock dependencies
 jest.mock('../DatabaseService');
 jest.mock('../AIService');
 jest.mock('../ContactService');
-jest.mock('../../main/services/gmailService');
+jest.mock('../GmailService');
 
 describe('RelationshipIntelligenceService', () => {
   let service: RelationshipIntelligenceService;

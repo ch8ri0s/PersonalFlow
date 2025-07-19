@@ -1,7 +1,7 @@
 import DatabaseService from './DatabaseService';
 import AIService from './AIService';
 import ContactService from './ContactService';
-import { GmailService } from '../main/services/gmailService';
+import { GmailService } from './GmailService';
 import { ServiceResult } from '../types/services';
 import { Contact } from '../types/database';
 import { v4 as uuidv4 } from 'uuid';

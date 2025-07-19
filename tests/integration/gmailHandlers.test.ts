@@ -1,7 +1,7 @@
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals'
 import { ipcMain } from 'electron'
 import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers'
-import { GmailService } from '../../src/main/services/gmailService'
+import { GmailService } from '../../src/services/GmailService'
 import { createSuccessResult, createErrorResult } from '../../src/utils/ipcErrorHandler'
 
 // Mock electron
@@ -12,7 +12,7 @@ jest.mock('electron', () => ({
 }))
 
 // Mock GmailService
-jest.mock('../../src/main/services/gmailService')
+jest.mock('../../src/services/GmailService')
 
 describe('Gmail IPC Handlers Integration', () => {
   let mockGmailService: jest.Mocked<GmailService>

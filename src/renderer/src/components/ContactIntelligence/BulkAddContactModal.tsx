@@ -1,28 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import '../../styles/BulkAddContactModal.css'
-
-interface ContactSuggestion {
-  id: string
-  name: string
-  email: string
-  frequency: number
-  lastContact: Date
-  source: 'gmail' | 'calendar'
-  additionalData: {
-    company?: string
-    suggestedFirstName?: string
-    suggestedLastName?: string
-  }
-  relevanceScore?: number
-  relationshipType?: string
-  suggestedAction?: string
-  analysisMetadata?: {
-    businessRelevance: number
-    engagementQuality: number
-    keyIndicators: string[]
-    confidence: number
-  }
-}
+import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
 interface ContactFormData {
   firstName: string

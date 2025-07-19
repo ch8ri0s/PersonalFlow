@@ -16,31 +16,8 @@ export interface DuplicateContact {
   };
 }
 
-export interface GmailContactSuggestion {
-  id: string;
-  name: string;
-  email: string;
-  frequency: number;
-  lastContact: Date;
-  source: 'gmail' | 'calendar';
-  additionalData?: {
-    company?: string;
-    title?: string;
-    phone?: string;
-    suggestedFirstName?: string;
-    suggestedLastName?: string;
-  };
-  // Enhanced LLM-powered fields
-  relevanceScore?: number;
-  relationshipType?: string;
-  suggestedAction?: string;
-  analysisMetadata?: {
-    businessRelevance: number;
-    engagementQuality: number;
-    keyIndicators: string[];
-    confidence: number;
-  };
-}
+// Re-export shared ContactSuggestion interfaces
+export type { ContactSuggestion, GmailContactSuggestion, SuggestionFilter } from '../../../../../types/shared/ContactSuggestion';
 
 export interface LinkedInProfileData {
   name?: string;

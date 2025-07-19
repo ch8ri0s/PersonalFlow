@@ -23,6 +23,7 @@ import {
 import { Contact } from '../../types/contacts';
 import { Button } from '../ui/button';
 import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
+import { withComponentErrorHandling } from '../../../../utils/errorHandling';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
@@ -53,31 +54,8 @@ interface DuplicateContact {
   };
 }
 
-interface GmailContactSuggestion {
-  id: string;
-  name: string;
-  email: string;
-  frequency: number;
-  lastContact: Date;
-  source: 'gmail' | 'calendar';
-  additionalData?: {
-    company?: string;
-    title?: string;
-    phone?: string;
-    suggestedFirstName?: string;
-    suggestedLastName?: string;
-  };
-  // Enhanced LLM-powered fields
-  relevanceScore?: number;
-  relationshipType?: string;
-  suggestedAction?: string;
-  analysisMetadata?: {
-    businessRelevance: number;
-    engagementQuality: number;
-    keyIndicators: string[];
-    confidence: number;
-  };
-}
+// Import shared ContactSuggestion interface
+import type { ContactSuggestion as GmailContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
 interface LinkedInProfileData {
   name?: string;
@@ -1675,13 +1653,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
               </Card>
             ) : (
             <div className="space-y-2">
-              {gmailSuggestions.map((suggestion) => {
+              {gmailSuggestions.map((suggestion, index) => {
                 const frequencyBadge = getFrequencyBadge(suggestion.frequency);
                 const relevanceBadge = getRelevanceBadge(suggestion.relevanceScore, suggestion.relationshipType);
                 const hasLLMAnalysis = suggestion.relevanceScore !== undefined;
                 
                 return (
-                  <Card key={suggestion.id} className={`border-l-4 ${
+                  <Card key={`${suggestion.id}-${suggestion.email}-${index}`} className={`border-l-4 ${
                     hasLLMAnalysis && (suggestion.relevanceScore ?? 0) >= 0.8 ? 'border-l-green-500' :
                     hasLLMAnalysis && (suggestion.relevanceScore ?? 0) >= 0.6 ? 'border-l-orange-500' :
                     hasLLMAnalysis && (suggestion.relevanceScore ?? 0) >= 0.4 ? 'border-l-blue-500' :

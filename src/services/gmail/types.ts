@@ -16,28 +16,8 @@ export interface CalendarEvent {
   attendees: string[]
 }
 
-export interface ContactSuggestion {
-  id: string
-  name: string
-  email: string
-  frequency: number
-  lastContact: Date
-  source: 'gmail' | 'calendar'
-  additionalData: {
-    company?: string
-    suggestedFirstName?: string
-    suggestedLastName?: string
-  }
-  // Enhanced LLM-powered fields
-  relevanceScore?: number
-  relationshipType?: string
-  suggestedAction?: string
-  analysisMetadata?: {
-    confidence: number
-    reasoning: string
-    suggestedFields: Record<string, any>
-  }
-}
+// Re-export shared ContactSuggestion interface
+export type { ContactSuggestion, GmailContactSuggestion, SuggestionFilter, CreateContactSuggestionInput } from '../../types/shared/ContactSuggestion';
 
 export interface ContactDetail {
   name: string

@@ -10,6 +10,7 @@ import { ContactMethodService } from './contact/ContactMethodService';
 import { ContactSearchService } from './contact/ContactSearchService';
 import { ContactTagService } from './contact/ContactTagService';
 import { ContactExportService } from './contact/ContactExportService';
+import { withServiceErrorHandling, withDatabaseErrorHandling, createErrorContext } from '../utils/errorHandling';
 
 /**
  * ContactService - Core CRUD operations for contacts
@@ -45,39 +46,44 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       return;
     }
 
-    try {
-      // Verify database service exists
-      if (!this.db) {
-        throw new Error('Database service not initialized');
-      }
+    const result = await withServiceErrorHandling(
+      async () => {
+        // Verify database service exists
+        if (!this.db) {
+          throw new Error('Database service not initialized');
+        }
 
-      // Initialize database if needed
-      if (!this.db.isConnected()) {
-        await this.db.initialize();
-        
+        // Initialize database if needed
         if (!this.db.isConnected()) {
-          throw new Error('Database failed to connect after initialization');
+          await this.db.initialize();
+          
+          if (!this.db.isConnected()) {
+            throw new Error('Database failed to connect after initialization');
+          }
         }
-      }
 
-      // Verify we can query the database
-      await this.withTransaction(async (db) => {
-        const testQuery = await db.dbGet('SELECT 1 as test');
-        if (!testQuery || testQuery.test !== 1) {
-          throw new Error('Database connection test failed');
-        }
-        return testQuery;
-      }, { 
-        retries: 3,
-        retryDelay: 1000,
-        logLevel: 'debug'
-      });
+        // Verify we can query the database
+        await this.withTransaction(async (db) => {
+          const testQuery = await db.dbGet('SELECT 1 as test');
+          if (!testQuery || testQuery.test !== 1) {
+            throw new Error('Database connection test failed');
+          }
+          return testQuery;
+        }, { 
+          retries: 3,
+          retryDelay: 1000,
+          logLevel: 'debug'
+        });
 
-      this.initialized = true;
-      logger.info('ContactService initialized successfully');
-    } catch (error) {
-      logger.error('Failed to initialize ContactService', { error });
-      throw error;
+        this.initialized = true;
+        logger.info('ContactService initialized successfully');
+        return true;
+      },
+      createErrorContext('initialize ContactService', 'ContactService')
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to initialize ContactService');
     }
   }
 
@@ -94,182 +100,170 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
    * Create a new contact
    */
   async create(data: Partial<Contact>): Promise<ServiceResult<Contact>> {
-    try {
-      await this.ensureInitialized();
+    return withServiceErrorHandling(
+      async () => {
+        await this.ensureInitialized();
 
-      // Validate contact data
-      const validation = this.validationService.validateContactForCreation(data);
-      if (!validation.isValid) {
-        return {
-          success: false,
-          error: validation.errors.join(', '),
-          code: 400
-        };
-      }
+        // Validate contact data
+        const validation = this.validationService.validateContactForCreation(data);
+        if (!validation.isValid) {
+          throw new Error(validation.errors.join(', '));
+        }
 
-      const now = Date.now();
-      const validatedData = validation.sanitizedValue;
+        const now = Date.now();
+        const validatedData = validation.sanitizedValue;
 
-      // Create in transaction  
-      const result = await this.withTransaction(async (db) => {
-        const contactId = uuidv4();
-        
-        const { 
-          first_name, 
-          last_name, 
-          email, 
-          phone, 
-          company, 
-          job_title, 
-          notes, 
-          tags,
-          emails,
-          phones,
-          website,
-          linkedin_url,
-          twitter_url,
-          custom_fields
-        } = validatedData;
+        // Create in transaction  
+        const result = await this.withTransaction(async (db) => {
+          const contactId = uuidv4();
+          
+          const { 
+            first_name, 
+            last_name, 
+            email, 
+            phone, 
+            company, 
+            job_title, 
+            notes, 
+            tags,
+            emails,
+            phones,
+            website,
+            linkedin_url,
+            twitter_url,
+            custom_fields
+          } = validatedData;
 
-        // Insert contact
-        const stmt = db.prepare(`
-          INSERT INTO contacts (
-            id, first_name, last_name, email, phone, company, 
-            job_title, notes, website, linkedin_url, twitter_url, custom_fields, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-        
-        stmt.run(
-          contactId,
-          first_name,
-          last_name,
-          email,
-          phone,
-          company,
-          job_title,
-          notes,
-          website,
-          linkedin_url,
-          twitter_url,
-          custom_fields ? JSON.stringify(custom_fields) : null,
-          now,
-          now
-        );
+          // Insert contact
+          const stmt = db.prepare(`
+            INSERT INTO contacts (
+              id, first_name, last_name, email, phone, company, 
+              job_title, notes, website, linkedin_url, twitter_url, custom_fields, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `);
+          
+          stmt.run(
+            contactId,
+            first_name,
+            last_name,
+            email,
+            phone,
+            company,
+            job_title,
+            notes,
+            website,
+            linkedin_url,
+            twitter_url,
+            custom_fields ? JSON.stringify(custom_fields) : null,
+            now,
+            now
+          );
 
-        // Handle additional emails
-        if (emails && emails.length > 0) {
-          for (const email of emails) {
-            const result = await this.methodService.addContactMethod(contactId, {
-              method_type: 'email',
-              value: email.email,
-              subtype: email.label,
-              is_primary: email.is_primary || false
-            });
-            if (!result.success) {
-              logger.warn('Failed to add email method', { contactId, email: email.email, error: result.error });
+          // Handle additional emails
+          if (emails && emails.length > 0) {
+            for (const email of emails) {
+              const result = await this.methodService.addContactMethod(contactId, {
+                method_type: 'email',
+                value: email.email,
+                subtype: email.label,
+                is_primary: email.is_primary || false
+              });
+              if (!result.success) {
+                logger.warn('Failed to add email method', { contactId, email: email.email, error: result.error });
+              }
             }
           }
-        }
 
-        // Handle additional phones
-        if (phones && phones.length > 0) {
-          for (const phone of phones) {
-            const result = await this.methodService.addContactMethod(contactId, {
-              method_type: 'phone',
-              value: phone.phone,
-              subtype: phone.label,
-              is_primary: phone.is_primary || false
-            });
-            if (!result.success) {
-              logger.warn('Failed to add phone method', { contactId, phone: phone.phone, error: result.error });
+          // Handle additional phones
+          if (phones && phones.length > 0) {
+            for (const phone of phones) {
+              const result = await this.methodService.addContactMethod(contactId, {
+                method_type: 'phone',
+                value: phone.phone,
+                subtype: phone.label,
+                is_primary: phone.is_primary || false
+              });
+              if (!result.success) {
+                logger.warn('Failed to add phone method', { contactId, phone: phone.phone, error: result.error });
+              }
             }
           }
-        }
 
-        // Handle tags
-        if (tags && tags.length > 0) {
-          const result = await this.tagService.updateTags(contactId, tags);
-          if (!result.success) {
-            logger.warn('Failed to update tags during creation', { contactId, error: result.error });
+          // Handle tags
+          if (tags && tags.length > 0) {
+            const result = await this.tagService.updateTags(contactId, tags);
+            if (!result.success) {
+              logger.warn('Failed to update tags during creation', { contactId, error: result.error });
+            }
           }
+
+          return contactId;
+        });
+
+        if (!result.success || !result.data) {
+          throw new Error('Failed to create contact');
         }
 
-        return contactId;
-      });
+        // Fetch the created contact outside transaction
+        const createdContact = await this.getById(result.data);
+        if (!createdContact) {
+          throw new Error('Failed to retrieve created contact');
+        }
 
-      if (!result.success || !result.data) {
-        throw new Error('Failed to create contact');
-      }
+        logger.info('Contact created successfully', {
+          contact: sanitizeContactForLog(createdContact)
+        });
 
-      // Fetch the created contact outside transaction
-      const createdContact = await this.getById(result.data);
-      if (!createdContact) {
-        throw new Error('Failed to retrieve created contact');
-      }
-
-      logger.info('Contact created successfully', {
-        contact: sanitizeContactForLog(createdContact)
-      });
-
-      return { success: true, data: createdContact };
-    } catch (error) {
-      logger.error('Failed to create contact', { error, data });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to create contact'
-      };
-    }
+        return createdContact;
+      },
+      createErrorContext('create contact', 'ContactService', { dataFields: Object.keys(data) })
+    );
   }
 
   /**
    * Get contact by ID
    */
   async getById(id: string): Promise<Contact | null> {
-    try {
-      await this.ensureInitialized();
+    const result = await withServiceErrorHandling(
+      async () => {
+        await this.ensureInitialized();
 
-      const contact = await this.db.dbGet(
-        'SELECT * FROM contacts WHERE id = ?',
-        [id]
-      );
+        const contact = await this.db.dbGet(
+          'SELECT * FROM contacts WHERE id = ?',
+          [id]
+        );
 
-      if (!contact) {
-        return null;
-      }
+        if (!contact) {
+          return null;
+        }
 
-      // Populate additional fields
-      return await this.populateContact(contact);
-    } catch (error) {
-      logger.error('Failed to get contact by ID', { error, id });
-      return null;
-    }
+        // Populate additional fields
+        return await this.populateContact(contact);
+      },
+      createErrorContext('get contact by ID', 'ContactService', { contactId: id }),
+      null // fallback value
+    );
+
+    return result.success ? result.data : null;
   }
 
   /**
    * Update a contact
    */
   async update(id: string, data: Partial<Contact>): Promise<ServiceResult<Contact>> {
-    try {
+    return withServiceErrorHandling(async () => {
       await this.ensureInitialized();
 
       // Check if contact exists
       const existing = await this.getById(id);
       if (!existing) {
-        return {
-          success: false,
-          error: 'Contact not found',
-          code: 404
-        };
+        throw new Error('Contact not found');
       }
 
       // Validate update data
       const validation = this.validationService.validateContactForUpdate(data);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: validation.errors.join(', '),
-          code: 400
-        };
+        throw new Error(validation.errors.join(', '));
       }
 
       const validatedData = validation.sanitizedValue;
@@ -384,21 +378,15 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         contact: sanitizeContactForLog(updatedContact)
       });
 
-      return { success: true, data: updatedContact };
-    } catch (error) {
-      logger.error('Failed to update contact', { error, id });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to update contact'
-      };
-    }
+      return updatedContact;
+    }, createErrorContext('update contact', 'ContactService', { contactId: id, updateFields: Object.keys(data) }));
   }
 
   /**
    * Delete a contact
    */
   async delete(id: string): Promise<ServiceResult<boolean>> {
-    try {
+    return withServiceErrorHandling(async () => {
       await this.ensureInitialized();
 
       const result = await this.withTransaction(async (db) => {
@@ -411,18 +399,13 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         return deleteResult.changes > 0;
       });
 
-      if (result.success && result.data) {
+      const deleted = result.success ? result.data : false;
+      if (deleted) {
         logger.info('Contact deleted successfully', { id });
       }
 
-      return { success: true, data: result.success ? result.data : false };
-    } catch (error) {
-      logger.error('Failed to delete contact', { error, id });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete contact'
-      };
-    }
+      return deleted;
+    }, createErrorContext('delete contact', 'ContactService', { contactId: id }));
   }
 
   /**

@@ -3,30 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import GmailContactModal from './ContactIntelligence/GmailContactModal'
 import BulkAddContactModal from './ContactIntelligence/BulkAddContactModal'
 import '../styles/GmailIntegration.css'
-
-interface ContactSuggestion {
-  id: string
-  name: string
-  email: string
-  frequency: number
-  lastContact: Date
-  source: 'gmail' | 'calendar'
-  additionalData: {
-    company?: string
-    suggestedFirstName?: string
-    suggestedLastName?: string
-  }
-  // Enhanced LLM-powered fields
-  relevanceScore?: number
-  relationshipType?: string
-  suggestedAction?: string
-  analysisMetadata?: {
-    businessRelevance: number
-    engagementQuality: number
-    keyIndicators: string[]
-    confidence: number
-  }
-}
+import type { ContactSuggestion } from '../../../types/shared/ContactSuggestion';
 
 interface ConnectionStatus {
   connected: boolean

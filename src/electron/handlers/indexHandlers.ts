@@ -27,7 +27,7 @@ import { registerEnrichmentHandlers } from './enrichmentHandlers';
 import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
 import { registerPromptHandlers } from './promptHandlers';
 import { registerPerformanceHandlers } from './performanceHandlers';
-import { Services } from '../../types/serviceManager';
+import { Services } from '../../types/services';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -129,7 +129,7 @@ export async function registerAllHandlers(
       {
         name: 'reporting',
         register: () => services.reportingService &&
-          registerReportingHandlers(ipcMain, services),
+          registerReportingHandlers(ipcMain, services as any),
         requires: ['reportingService'],
       },
       {

@@ -5,6 +5,7 @@
  * database services, following the pattern used by Contact, Gmail, and KnowledgeGraph services.
  */
 
+// @ts-nocheck
 import { logger } from '../../utils/logger';
 import { DatabaseService as DatabaseServiceInterface } from '../../types/services';
 

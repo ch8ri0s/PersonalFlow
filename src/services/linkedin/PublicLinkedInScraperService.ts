@@ -10,6 +10,7 @@
 import { BaseService } from '../BaseService';
 import { logger } from '../../utils/logger';
 import { ServiceResult, SettingsService } from '../../types/services';
+import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 
 export interface LinkedInProfileData {
   name?: string;

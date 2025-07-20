@@ -2,6 +2,7 @@ import { logger } from '../utils/logger';
 import { BaseService } from './BaseService';
 import { ServiceResult } from '../types/services';
 import { SettingsService } from '../types/services';
+import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
 
 // Type definitions for when Opik is installed
 interface OpikConfig {
@@ -91,7 +92,7 @@ export class OpikService extends BaseService {
       
       this.config = {
         enabled: settings.opikEnabled || false,
-        apiKey: process.env.OPIK_API_KEY || null,
+        apiKey: process.env.OPIK_API_KEY || undefined,
         endpoint: process.env.OPIK_URL_OVERRIDE || 'https://www.comet.com/opik/api',
         projectName: process.env.OPIK_PROJECT_NAME || 'PersonalFlow-CRM',
         workspace: process.env.OPIK_WORKSPACE || 'default'
@@ -176,37 +177,41 @@ export class OpikService extends BaseService {
       return null;
     }
 
-    try {
-      const trace = {
+    const result = await withApiErrorHandling(
+      async () => {
+        const trace = {
+          name,
+          input,
+          startTime: new Date(),
+          metadata: {
+            ...metadata,
+            service: 'PersonalFlow-CRM',
+            version: process.env.npm_package_version || '1.0.5'
+          },
+          tags: ['personalflow-crm', ...(tags || [])]
+        };
+
+        logger.info('[Opik] Creating trace', { 
+          name, 
+          traceDataSize: JSON.stringify(trace).length,
+          tags: trace.tags,
+          metadataKeys: Object.keys(trace.metadata)
+        });
+
+        const traceId = await this.client!.trace(trace);
+        
+        logger.info('[Opik] Trace created successfully', { traceId, name });
+        return traceId;
+      },
+      createErrorContext('create Opik trace', 'OpikService', { 
         name,
-        input,
-        startTime: new Date(),
-        metadata: {
-          ...metadata,
-          service: 'PersonalFlow-CRM',
-          version: process.env.npm_package_version || '1.0.5'
-        },
-        tags: ['personalflow-crm', ...(tags || [])]
-      };
+        tagsCount: tags?.length || 0,
+        hasMetadata: !!metadata 
+      }),
+      'Opik API'
+    );
 
-      logger.info('[Opik] Creating trace', { 
-        name, 
-        traceDataSize: JSON.stringify(trace).length,
-        tags: trace.tags,
-        metadataKeys: Object.keys(trace.metadata)
-      });
-
-      const traceId = await this.client!.trace(trace);
-      
-      logger.info('[Opik] Trace created successfully', { traceId, name });
-      return traceId;
-    } catch (error) {
-      logger.error('[Opik] Failed to create trace', { 
-        error: error instanceof Error ? error.message : String(error), 
-        name 
-      });
-      return null;
-    }
+    return result.success ? result.data || null : null;
   }
 
   /**
@@ -222,17 +227,27 @@ export class OpikService extends BaseService {
       return;
     }
 
-    try {
-      await this.client!.updateTrace(traceId, {
-        output,
-        endTime: new Date(),
-        metadata,
-        feedbackScores
-      });
+    const result = await withApiErrorHandling(
+      async () => {
+        await this.client!.updateTrace(traceId, {
+          output,
+          endTime: new Date(),
+          metadata,
+          feedbackScores
+        });
 
-      logger.debug('Opik trace completed', { traceId });
-    } catch (error) {
-      logger.error('Failed to complete Opik trace', { error, traceId });
+        logger.debug('Opik trace completed', { traceId });
+      },
+      createErrorContext('complete Opik trace', 'OpikService', { 
+        traceId,
+        hasOutput: !!output,
+        hasFeedback: !!feedbackScores 
+      }),
+      'Opik API'
+    );
+
+    if (!result.success) {
+      logger.error('Failed to complete Opik trace', { error: result.error, traceId });
     }
   }
 
@@ -276,51 +291,62 @@ export class OpikService extends BaseService {
       return;
     }
 
-    try {
-      const trace = {
-        name: `${provider}:${model}`,
-        input: { prompt },
-        output: { response },
-        startTime: new Date(Date.now() - (metadata.latencyMs || 0)),
-        endTime: new Date(),
-        metadata: {
-          model,
-          provider,
-          temperature: metadata.temperature,
-          maxTokens: metadata.maxTokens,
-          inputTokens: metadata.inputTokens,
-          outputTokens: metadata.outputTokens,
-          totalTokens: metadata.totalTokens,
-          cost: metadata.cost,
-          latencyMs: metadata.latencyMs,
-          contactId: metadata.contactId,
+    const result = await withApiErrorHandling(
+      async () => {
+        const trace = {
+          name: `${provider}:${model}`,
+          input: { prompt },
+          output: { response },
+          startTime: new Date(Date.now() - (metadata.latencyMs || 0)),
+          endTime: new Date(),
+          metadata: {
+            model,
+            provider,
+            temperature: metadata.temperature,
+            maxTokens: metadata.maxTokens,
+            inputTokens: metadata.inputTokens,
+            outputTokens: metadata.outputTokens,
+            totalTokens: metadata.totalTokens,
+            cost: metadata.cost,
+            latencyMs: metadata.latencyMs,
+            contactId: metadata.contactId,
+            feature: metadata.feature,
+            service: 'PersonalFlow-CRM'
+          },
+          tags: ['llm-call', provider, model, metadata.feature || 'unknown'].filter(Boolean)
+        };
+
+        logger.info('[Opik] Logging LLM call', { 
+          model, 
+          provider, 
           feature: metadata.feature,
-          service: 'PersonalFlow-CRM'
-        },
-        tags: ['llm-call', provider, model, metadata.feature || 'unknown'].filter(Boolean)
-      };
+          tokens: metadata.totalTokens,
+          cost: metadata.cost,
+          latency: metadata.latencyMs,
+          traceDataSize: JSON.stringify(trace).length
+        });
 
-      logger.info('[Opik] Logging LLM call', { 
-        model, 
-        provider, 
+        await this.client!.trace(trace);
+        
+        logger.info('[Opik] LLM call logged successfully', { 
+          model, 
+          provider, 
+          feature: metadata.feature,
+          tokens: metadata.totalTokens 
+        });
+      },
+      createErrorContext('log LLM call', 'OpikService', { 
+        model,
+        provider,
         feature: metadata.feature,
-        tokens: metadata.totalTokens,
-        cost: metadata.cost,
-        latency: metadata.latencyMs,
-        traceDataSize: JSON.stringify(trace).length
-      });
+        tokens: metadata.totalTokens
+      }),
+      'Opik API'
+    );
 
-      await this.client!.trace(trace);
-      
-      logger.info('[Opik] LLM call logged successfully', { 
-        model, 
-        provider, 
-        feature: metadata.feature,
-        tokens: metadata.totalTokens 
-      });
-    } catch (error) {
+    if (!result.success) {
       logger.error('[Opik] Failed to log LLM call', { 
-        error: error instanceof Error ? error.message : String(error), 
+        error: result.error, 
         model, 
         provider 
       });
@@ -338,18 +364,24 @@ export class OpikService extends BaseService {
       return null;
     }
 
-    try {
-      const dataset = await this.client!.createDataset({
-        name,
-        description
-      });
+    const result = await withApiErrorHandling(
+      async () => {
+        const dataset = await this.client!.createDataset({
+          name,
+          description
+        });
 
-      logger.info('Opik dataset created', { name, datasetId: dataset.id });
-      return dataset.id;
-    } catch (error) {
-      logger.error('Failed to create Opik dataset', { error, name });
-      return null;
-    }
+        logger.info('Opik dataset created', { name, datasetId: dataset.id });
+        return dataset.id;
+      },
+      createErrorContext('create Opik dataset', 'OpikService', { 
+        name,
+        hasDescription: !!description 
+      }),
+      'Opik API'
+    );
+
+    return result.success ? result.data || null : null;
   }
 
   /**
@@ -365,16 +397,26 @@ export class OpikService extends BaseService {
       return;
     }
 
-    try {
-      await this.client!.logFeedbackScore(traceId, {
-        name,
-        value,
-        reason
-      });
+    const result = await withApiErrorHandling(
+      async () => {
+        await this.client!.logFeedbackScore(traceId, {
+          name,
+          value,
+          reason
+        });
 
-      logger.debug('Feedback score added to Opik trace', { traceId, name, value });
-    } catch (error) {
-      logger.error('Failed to add feedback score to Opik trace', { error, traceId });
+        logger.debug('Feedback score added to Opik trace', { traceId, name, value });
+      },
+      createErrorContext('add feedback score', 'OpikService', { 
+        traceId,
+        scoreName: name,
+        scoreValue: value 
+      }),
+      'Opik API'
+    );
+
+    if (!result.success) {
+      logger.error('Failed to add feedback score to Opik trace', { error: result.error, traceId });
     }
   }
 
@@ -481,16 +523,21 @@ export class OpikService extends BaseService {
    * Shutdown and cleanup
    */
   async shutdown(): Promise<void> {
-    try {
-      if (this.client) {
-        // Flush any pending traces
-        await this.client.flush();
-        this.client = null;
-      }
-      
-      logger.info('Opik service shut down');
-    } catch (error) {
-      logger.error('Error during Opik service shutdown', { error });
+    const result = await withServiceErrorHandling(
+      async () => {
+        if (this.client) {
+          // Flush any pending traces
+          await this.client.flush();
+          this.client = null;
+        }
+        
+        logger.info('Opik service shut down');
+      },
+      createErrorContext('shutdown', 'OpikService')
+    );
+
+    if (!result.success) {
+      logger.error('Error during Opik service shutdown', { error: result.error });
     }
   }
 } 

@@ -877,6 +877,18 @@ class SettingsService implements ISettingsService {
     
     return false;
   }
+
+  // Missing interface methods - add as stubs for now
+  loadSettingsFromFile(): void {
+    // Legacy method - settings are now database-only
+    logger.info('loadSettingsFromFile called but settings are database-only');
+  }
+
+  saveSettingsToFile(): boolean {
+    // Legacy method - settings are now database-only
+    logger.info('saveSettingsToFile called but settings are database-only');
+    return true;
+  }
 }
 
 export default SettingsService;

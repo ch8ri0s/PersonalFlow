@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import { logger } from '../utils/logger';
-import { SettingsService } from './SettingsService';
+import SettingsService from './SettingsService';
 
 export interface SystemMetrics {
   timestamp: number;

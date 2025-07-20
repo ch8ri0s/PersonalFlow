@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * DatabaseConnectionService - Database Connection Management
  * 

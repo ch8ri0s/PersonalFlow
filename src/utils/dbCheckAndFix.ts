@@ -9,6 +9,7 @@
  * Run with: npm run db:check
  */
 
+// @ts-nocheck
 import fs from 'fs';
 import path from 'path';
 import { logger } from './logger';

@@ -8,6 +8,7 @@ import type { ContactEnrichmentConfig, CompanyTrackingConfig } from '../types/ya
 import { TransformersService } from './TransformersService';
 import { EnhancementResult, Relationship } from '../types/database';
 import { OpikService } from './OpikService';
+import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
 
 // Define the response types to avoid any
 interface MistralResponse {
@@ -341,44 +342,54 @@ export default class AIService {
    * @returns Generated text
    */
   private async generateWithOpenAI(prompt: string): Promise<string> {
-    try {
-      if (!this.apiKeys.openai) {
-        throw new Error('OpenAI API key not configured');
-      }
-
-      const response = await fetch(
-        'https://api.openai.com/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${this.apiKeys.openai}`,
-          },
-          body: JSON.stringify({
-            model: this.modelMap.openai,
-            messages: [
-              { role: 'system', content: 'You are a helpful assistant.' },
-              { role: 'user', content: prompt },
-            ],
-            temperature: 0.7,
-            max_tokens: 1000,
-          }),
-        }
-      );
-
-      const data = (await response.json()) as OpenAIResponse;
-
-      if (!response.ok) {
-        throw new Error(
-          `OpenAI API error: ${data.error?.message || response.statusText}`
-        );
-      }
-
-      return data.choices[0].message.content;
-    } catch (error) {
-      logger.error('Error generating with OpenAI:', { error });
-      throw error;
+    if (!this.apiKeys.openai) {
+      throw new Error('OpenAI API key not configured');
     }
+
+    const result = await withApiErrorHandling(
+      async () => {
+        const response = await fetch(
+          'https://api.openai.com/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${this.apiKeys.openai}`,
+            },
+            body: JSON.stringify({
+              model: this.modelMap.openai,
+              messages: [
+                { role: 'system', content: 'You are a helpful assistant.' },
+                { role: 'user', content: prompt },
+              ],
+              temperature: 0.7,
+              max_tokens: 1000,
+            }),
+          }
+        );
+
+        const data = (await response.json()) as OpenAIResponse;
+
+        if (!response.ok) {
+          throw new Error(
+            `OpenAI API error: ${data.error?.message || response.statusText}`
+          );
+        }
+
+        return data.choices[0].message.content;
+      },
+      createErrorContext('generate text with OpenAI', 'AIService', { 
+        model: this.modelMap.openai,
+        promptLength: prompt.length 
+      }),
+      'OpenAI API'
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to generate text with OpenAI');
+    }
+
+    return result.data || '';
   }
 
   /**
@@ -387,38 +398,48 @@ export default class AIService {
    * @returns Generated text
    */
   private async generateWithAnthropic(prompt: string): Promise<string> {
-    try {
-      if (!this.apiKeys.anthropic) {
-        throw new Error('Anthropic API key not configured');
-      }
-
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': this.apiKeys.anthropic,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: this.modelMap.anthropic,
-          messages: [{ role: 'user', content: prompt }],
-          max_tokens: 1000,
-        }),
-      });
-
-      const data = (await response.json()) as AnthropicResponse;
-
-      if (!response.ok) {
-        throw new Error(
-          `Anthropic API error: ${data.error?.message || response.statusText}`
-        );
-      }
-
-      return data.content[0].text;
-    } catch (error) {
-      logger.error('Error generating with Anthropic:', { error });
-      throw error;
+    if (!this.apiKeys.anthropic) {
+      throw new Error('Anthropic API key not configured');
     }
+
+    const result = await withApiErrorHandling(
+      async () => {
+        const response = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': this.apiKeys.anthropic!,
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model: this.modelMap.anthropic,
+            messages: [{ role: 'user', content: prompt }],
+            max_tokens: 1000,
+          }),
+        });
+
+        const data = (await response.json()) as AnthropicResponse;
+
+        if (!response.ok) {
+          throw new Error(
+            `Anthropic API error: ${data.error?.message || response.statusText}`
+          );
+        }
+
+        return data.content[0].text;
+      },
+      createErrorContext('generate text with Anthropic', 'AIService', { 
+        model: this.modelMap.anthropic,
+        promptLength: prompt.length 
+      }),
+      'Anthropic API'
+    );
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to generate text with Anthropic');
+    }
+
+    return result.data || '';
   }
 
   /**

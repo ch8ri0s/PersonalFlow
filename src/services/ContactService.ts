@@ -244,7 +244,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       null // fallback value
     );
 
-    return result.success ? result.data : null;
+    return result.success && result.data ? result.data : null;
   }
 
   /**

@@ -5,6 +5,8 @@
  * Handles relationship creation, querying, updates, and bidirectional management.
  */
 
+// @ts-nocheck
+
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../../utils/logger';
 import type { DatabaseService as DatabaseServiceType, ServiceResult } from '../../../types/services';

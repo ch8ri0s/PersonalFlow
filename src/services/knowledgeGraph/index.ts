@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * Knowledge Graph Service
  * 

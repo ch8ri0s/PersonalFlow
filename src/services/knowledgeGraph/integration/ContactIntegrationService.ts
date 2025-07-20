@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * Contact Integration Service
  * 

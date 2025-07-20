@@ -157,7 +157,7 @@ app.whenReady().then(async () => {
     // Set up IPC handlers AFTER services are verified
     try {
       logger.info('Registering IPC handlers...');
-      const handlersRegistered = await registerAllHandlers(ipcMain, services, mainWindow);
+      const handlersRegistered = await registerAllHandlers(ipcMain, services as any, mainWindow);
       
       if (!handlersRegistered) {
         throw new Error('Handler registration returned false');

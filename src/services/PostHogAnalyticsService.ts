@@ -4,6 +4,7 @@ import { BaseService } from './BaseService'
 import SettingsService from './SettingsService'
 import { ServiceResult, AnalyticsEvent, PostHogAnalyticsService as IPostHogAnalyticsService } from '../types/services'
 import { logger } from '../utils/logger'
+import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../utils/errorHandling'
 
 export class PostHogAnalyticsService extends BaseService implements IPostHogAnalyticsService {
   private client: PostHog | null = null
@@ -104,155 +105,139 @@ export class PostHogAnalyticsService extends BaseService implements IPostHogAnal
   }
 
   async trackEvent(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>> {
-    try {
-      // Always check current settings to ensure we have the latest state
-      const analyticsSettings = await this.settingsService.get('analyticsSettings', {});
-      const currentEnabled = analyticsSettings?.enabled === true || 
-                           await this.settingsService.get('analyticsEnabled', false) === true;
-      
-      logger.debug('[PostHog] trackEvent called', { 
-        event, 
-        properties, 
-        isEnabled: this.isEnabled,
-        currentEnabled: currentEnabled,
-        hasClient: !!this.client,
-        distinctId: this.distinctId 
-      });
-
-      // Update internal state if it's out of sync
-      if (this.isEnabled !== currentEnabled) {
-        logger.info('[PostHog] Analytics state out of sync, updating...', {
-          wasEnabled: this.isEnabled,
-          nowEnabled: currentEnabled
+    return withApiErrorHandling(
+      async () => {
+        // Always check current settings to ensure we have the latest state
+        const analyticsSettings = await this.settingsService.get('analyticsSettings', {});
+        const currentEnabled = analyticsSettings?.enabled === true || 
+                             await this.settingsService.get('analyticsEnabled', false) === true;
+        
+        logger.debug('[PostHog] trackEvent called', { 
+          event, 
+          properties, 
+          isEnabled: this.isEnabled,
+          currentEnabled: currentEnabled,
+          hasClient: !!this.client,
+          distinctId: this.distinctId 
         });
-        await this.reloadSettings();
-      }
 
-      if (!currentEnabled || !this.client) {
-        logger.warn('[PostHog] Event not tracked - service disabled or client not initialized', {
+        // Update internal state if it's out of sync
+        if (this.isEnabled !== currentEnabled) {
+          logger.info('[PostHog] Analytics state out of sync, updating...', {
+            wasEnabled: this.isEnabled,
+            nowEnabled: currentEnabled
+          });
+          await this.reloadSettings();
+        }
+
+        if (!currentEnabled || !this.client) {
+          logger.warn('[PostHog] Event not tracked - service disabled or client not initialized', {
+            event,
+            isEnabled: currentEnabled,
+            hasClient: !!this.client
+          });
+          return; // Analytics disabled - this is not an error
+        }
+
+        const eventData = {
+          distinctId: this.distinctId,
           event,
-          isEnabled: currentEnabled,
-          hasClient: !!this.client
-        });
-        return { success: true, message: 'Analytics disabled or not initialized' }
-      }
+          properties
+        };
 
-      const eventData = {
-        distinctId: this.distinctId,
-        event,
-        properties
-      };
-
-      logger.info('[PostHog] Capturing event', eventData);
-      
-      this.client.capture(eventData);
-      
-      // Ensure events are sent immediately in development/debugging
-      await this.client.flush();
-      
-      logger.info('[PostHog] Event captured and flushed successfully', { event, distinctId: this.distinctId });
-
-      return { success: true }
-    } catch (error) {
-      logger.error('[PostHog] Failed to track event', { 
+        logger.info('[PostHog] Capturing event', eventData);
+        
+        this.client.capture(eventData);
+        
+        // Ensure events are sent immediately in development/debugging
+        await this.client.flush();
+        
+        logger.info('[PostHog] Event captured and flushed successfully', { event, distinctId: this.distinctId });
+      },
+      createErrorContext('track analytics event', 'PostHogAnalyticsService', { 
         event, 
-        properties,
-        error: error instanceof Error ? error.message : String(error) 
-      });
-      return {
-        success: false,
-        error: `Failed to track event: ${error instanceof Error ? error.message : String(error)}`
-      }
-    }
+        propertiesCount: properties ? Object.keys(properties).length : 0 
+      }),
+      'PostHog Analytics'
+    );
   }
 
   async trackPageView(url: string, properties?: Record<string, any>): Promise<ServiceResult<void>> {
-    try {
-      // Always check current settings to ensure we have the latest state
-      const analyticsSettings = await this.settingsService.get('analyticsSettings', {});
-      const currentEnabled = analyticsSettings?.enabled === true || 
-                           await this.settingsService.get('analyticsEnabled', false) === true;
-      
-      logger.debug('[PostHog] trackPageView called', { 
-        url, 
-        properties, 
-        isEnabled: this.isEnabled,
-        currentEnabled: currentEnabled,
-        hasClient: !!this.client,
-        distinctId: this.distinctId 
-      });
-
-      // Update internal state if it's out of sync
-      if (this.isEnabled !== currentEnabled) {
-        logger.info('[PostHog] Analytics state out of sync, updating...', {
-          wasEnabled: this.isEnabled,
-          nowEnabled: currentEnabled
+    return withApiErrorHandling(
+      async () => {
+        // Always check current settings to ensure we have the latest state
+        const analyticsSettings = await this.settingsService.get('analyticsSettings', {});
+        const currentEnabled = analyticsSettings?.enabled === true || 
+                             await this.settingsService.get('analyticsEnabled', false) === true;
+        
+        logger.debug('[PostHog] trackPageView called', { 
+          url, 
+          properties, 
+          isEnabled: this.isEnabled,
+          currentEnabled: currentEnabled,
+          hasClient: !!this.client,
+          distinctId: this.distinctId 
         });
-        await this.reloadSettings();
-      }
 
-      if (!currentEnabled || !this.client) {
-        logger.warn('[PostHog] Page view not tracked - service disabled or client not initialized', {
-          url,
-          isEnabled: currentEnabled,
-          hasClient: !!this.client
-        });
-        return { success: true, message: 'Analytics disabled or not initialized' }
-      }
-
-      const eventData = {
-        distinctId: this.distinctId,
-        event: '$pageview',
-        properties: {
-          $current_url: url,
-          ...properties
+        // Update internal state if it's out of sync
+        if (this.isEnabled !== currentEnabled) {
+          logger.info('[PostHog] Analytics state out of sync, updating...', {
+            wasEnabled: this.isEnabled,
+            nowEnabled: currentEnabled
+          });
+          await this.reloadSettings();
         }
-      };
 
-      logger.info('[PostHog] Capturing page view', eventData);
-      
-      this.client.capture(eventData);
-      
-      // Ensure events are sent immediately in development/debugging
-      await this.client.flush();
-      
-      logger.info('[PostHog] Page view captured and flushed successfully', { url, distinctId: this.distinctId });
+        if (!currentEnabled || !this.client) {
+          logger.warn('[PostHog] Page view not tracked - service disabled or client not initialized', {
+            url,
+            isEnabled: currentEnabled,
+            hasClient: !!this.client
+          });
+          return; // Analytics disabled - this is not an error
+        }
 
-      return { success: true }
-    } catch (error) {
-      logger.error('[PostHog] Failed to track page view', { 
-        url, 
-        properties,
-        error: error instanceof Error ? error.message : String(error) 
-      });
-      return {
-        success: false,
-        error: `Failed to track page view: ${error instanceof Error ? error.message : String(error)}`
-      };
-    }
+        const eventData = {
+          distinctId: this.distinctId,
+          event: '$pageview',
+          properties: {
+            $current_url: url,
+            ...properties
+          }
+        };
+
+        logger.info('[PostHog] Capturing page view', eventData);
+        
+        this.client.capture(eventData);
+        
+        // Ensure events are sent immediately in development/debugging
+        await this.client.flush();
+        
+        logger.info('[PostHog] Page view captured and flushed successfully', { url, distinctId: this.distinctId });
+      },
+      createErrorContext('track page view', 'PostHogAnalyticsService', { 
+        url,
+        propertiesCount: properties ? Object.keys(properties).length : 0 
+      }),
+      'PostHog Analytics'
+    );
   }
 
   async flush(): Promise<ServiceResult<void>> {
-    try {
-      if (!this.client) {
-        logger.warn('[PostHog] Cannot flush - client not initialized');
-        return { success: true, message: 'Client not initialized' };
-      }
+    return withApiErrorHandling(
+      async () => {
+        if (!this.client) {
+          logger.warn('[PostHog] Cannot flush - client not initialized');
+          return; // Not an error, just skip
+        }
 
-      logger.info('[PostHog] Flushing events to PostHog servers');
-      await this.client.flush();
-      logger.info('[PostHog] Events flushed successfully');
-
-      return { success: true };
-    } catch (error) {
-      logger.error('[PostHog] Failed to flush events', { 
-        error: error instanceof Error ? error.message : String(error) 
-      });
-      return {
-        success: false,
-        error: `Failed to flush events: ${error instanceof Error ? error.message : String(error)}`
-      };
-    }
+        logger.info('[PostHog] Flushing events to PostHog servers');
+        await this.client.flush();
+        logger.info('[PostHog] Events flushed successfully');
+      },
+      createErrorContext('flush analytics events', 'PostHogAnalyticsService'),
+      'PostHog Analytics'
+    );
   }
 
   // Additional interface methods that may be missing

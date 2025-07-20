@@ -721,7 +721,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
           // if (!contactIntelligenceService) { // This line is removed as per the edit hint
           //   throw new Error('ContactIntelligenceService not available');
           // }
-          const mergeData = await extendedContactService.getMergePreview(duplicateId); // Changed to use extendedContactService
+          const mergeData = await extendedContactService.getMergePreview([duplicateId]); // Changed to use extendedContactService
           return createSuccessResult(mergeData);
         },
         { operation: 'get merge preview' }
@@ -825,7 +825,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     
     return registeredEvents;
   } catch (error) {
-    logger.error('❌ Failed to register contact handlers', error);
+    logger.error('❌ Failed to register contact handlers', error as Error);
     throw error;
   }
 }

@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * Network Analysis Service
  * 

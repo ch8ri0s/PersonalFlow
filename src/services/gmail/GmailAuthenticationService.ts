@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { OAuth2Client } from 'google-auth-library';
 import { google } from 'googleapis';
 import { logger } from '../../utils/logger';

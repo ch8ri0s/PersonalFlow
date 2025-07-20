@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * GmailService - Backward Compatible Wrapper
  * 

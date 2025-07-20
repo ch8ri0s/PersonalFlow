@@ -1,0 +1,208 @@
+import React from 'react';
+import { 
+  Merge, 
+  Search, 
+  CheckCircle, 
+  XCircle, 
+  AlertTriangle,
+  Loader2,
+  Eye,
+  MoreHorizontal,
+  RefreshCw
+} from 'lucide-react';
+import { Button } from '../ui/button';
+import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
+import { Alert, AlertDescription } from '../ui/alert';
+import type { DuplicateContact } from './types';
+
+interface DuplicateContactsPanelProps {
+  duplicates: DuplicateContact[];
+  isLoading: boolean;
+  isScanning: boolean;
+  mergeInProgress: string | null;
+  scannedContactsCount: number | null;
+  error: string | null;
+  onLoadDuplicates: () => Promise<void>;
+  onPreviewMerge: (duplicate: DuplicateContact) => void;
+  onStartMerge: (duplicate: DuplicateContact) => void;
+}
+
+export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
+  duplicates,
+  isLoading,
+  isScanning,
+  mergeInProgress,
+  scannedContactsCount,
+  error,
+  onLoadDuplicates,
+  onPreviewMerge,
+  onStartMerge
+}) => {
+  const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 90) return 'bg-red-100 text-red-800';
+    if (confidence >= 75) return 'bg-orange-100 text-orange-800';
+    if (confidence >= 60) return 'bg-yellow-100 text-yellow-800';
+    return 'bg-gray-100 text-gray-800';
+  };
+
+  const getConfidenceIcon = (confidence: number) => {
+    if (confidence >= 90) return <AlertTriangle className="h-4 w-4 text-red-600" />;
+    if (confidence >= 75) return <AlertTriangle className="h-4 w-4 text-orange-600" />;
+    if (confidence >= 60) return <AlertTriangle className="h-4 w-4 text-yellow-600" />;
+    return <CheckCircle className="h-4 w-4 text-green-600" />;
+  };
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium flex items-center">
+          <Merge className="h-4 w-4 mr-2" />
+          Duplicate Detection
+          {scannedContactsCount !== null && (
+            <Badge variant="secondary" className="ml-2">
+              {scannedContactsCount} contacts scanned
+            </Badge>
+          )}
+        </CardTitle>
+        <Button 
+          onClick={onLoadDuplicates} 
+          disabled={isLoading || isScanning}
+          size="sm"
+          variant="outline"
+        >
+          {isLoading || isScanning ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <RefreshCw className="h-4 w-4" />
+          )}
+          {isScanning ? 'Scanning...' : 'Scan'}
+        </Button>
+      </CardHeader>
+
+      <CardContent>
+        {error && (
+          <Alert className="mb-4">
+            <XCircle className="h-4 w-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+
+        {isLoading && !isScanning && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin mr-2" />
+            <span className="text-muted-foreground">Loading duplicates...</span>
+          </div>
+        )}
+
+        {isScanning && (
+          <div className="flex items-center justify-center py-8">
+            <div className="text-center">
+              <Search className="h-8 w-8 animate-pulse mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">
+                Scanning for duplicates...
+                {scannedContactsCount !== null && (
+                  <span className="block mt-1">
+                    {scannedContactsCount} contacts analyzed
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!isLoading && !isScanning && duplicates.length === 0 && (
+          <div className="text-center py-8">
+            <CheckCircle className="h-8 w-8 text-green-600 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">
+              No duplicate contacts found
+            </p>
+          </div>
+        )}
+
+        {!isLoading && !isScanning && duplicates.length > 0 && (
+          <div className="space-y-4">
+            <div className="text-sm text-muted-foreground mb-3">
+              Found {duplicates.length} potential duplicate{duplicates.length !== 1 ? 's' : ''}
+            </div>
+
+            {duplicates.map((duplicate) => (
+              <div 
+                key={duplicate.id} 
+                className="border rounded-lg p-4 hover:bg-gray-50 transition-colors"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start space-x-3 flex-1">
+                    <Avatar className="h-10 w-10">
+                      <AvatarImage src="" />
+                      <AvatarFallback>
+                        {duplicate.name.split(' ').map(n => n[0]).join('').toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2 mb-1">
+                        <h4 className="text-sm font-medium truncate">
+                          {duplicate.name}
+                        </h4>
+                        <Badge 
+                          className={`text-xs ${getConfidenceColor(duplicate.confidence)}`}
+                        >
+                          {duplicate.confidence}% match
+                        </Badge>
+                        {getConfidenceIcon(duplicate.confidence)}
+                      </div>
+
+                      <div className="text-xs text-muted-foreground space-y-1">
+                        <p className="truncate">{duplicate.email}</p>
+                        {duplicate.company && (
+                          <p className="truncate">{duplicate.company}</p>
+                        )}
+                        {duplicate.conflictFields.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-2">
+                            <span className="text-xs text-orange-600">Conflicts:</span>
+                            {duplicate.conflictFields.map((field) => (
+                              <Badge key={field} variant="outline" className="text-xs">
+                                {field}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-2 ml-4">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onPreviewMerge(duplicate)}
+                      disabled={mergeInProgress === duplicate.id}
+                    >
+                      <Eye className="h-3 w-3 mr-1" />
+                      Preview
+                    </Button>
+                    
+                    <Button
+                      size="sm"
+                      onClick={() => onStartMerge(duplicate)}
+                      disabled={mergeInProgress === duplicate.id}
+                    >
+                      {mergeInProgress === duplicate.id ? (
+                        <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                      ) : (
+                        <Merge className="h-3 w-3 mr-1" />
+                      )}
+                      Merge
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

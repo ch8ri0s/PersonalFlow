@@ -8,6 +8,8 @@ export { ContactMethodService } from './ContactMethodService';
 export { ContactSearchService } from './ContactSearchService';
 export { ContactTagService } from './ContactTagService';
 export { ContactExportService } from './ContactExportService';
+export { ContactIntelligenceService } from './ContactIntelligenceService';
+export { ContactEnhancementService } from './ContactEnhancementService';
 
 // Export types
 export type ContactMethodType = 'email' | 'phone' | 'meeting' | 'address' | 'social';

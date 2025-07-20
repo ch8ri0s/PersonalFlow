@@ -10,6 +10,8 @@ import { ContactMethodService } from './contact/ContactMethodService';
 import { ContactSearchService } from './contact/ContactSearchService';
 import { ContactTagService } from './contact/ContactTagService';
 import { ContactExportService } from './contact/ContactExportService';
+import { ContactIntelligenceService } from './contact/ContactIntelligenceService';
+import { ContactEnhancementService } from './contact/ContactEnhancementService';
 import { withServiceErrorHandling, withDatabaseErrorHandling, createErrorContext } from '../utils/errorHandling';
 
 /**
@@ -23,6 +25,8 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   private searchService: ContactSearchService;
   private tagService: ContactTagService;
   private exportService: ContactExportService;
+  private intelligenceService: ContactIntelligenceService;
+  private enhancementService: ContactEnhancementService;
 
   constructor(db: DatabaseService) {
     super(db);
@@ -36,6 +40,8 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     this.searchService = new ContactSearchService(db);
     this.tagService = new ContactTagService(db);
     this.exportService = new ContactExportService(db);
+    this.intelligenceService = new ContactIntelligenceService(db);
+    this.enhancementService = new ContactEnhancementService(db);
   }
 
   /**
@@ -634,275 +640,38 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
    * Find duplicate contacts using fuzzy matching algorithms
    */
   async findDuplicates(contactId?: string): Promise<any[]> {
-    const startTime = Date.now();
     try {
-      logger.info('🔍 Starting duplicate detection process', { 
-        contactId, 
-        mode: contactId ? 'specific-contact' : 'full-scan',
-        timestamp: new Date().toISOString()
-      });
-
+      await this.ensureInitialized();
       const contacts = await this.getAll();
-      
-      if (!contacts || !Array.isArray(contacts)) {
-        logger.error('❌ Failed to fetch contacts for duplicate analysis');
-        throw new Error('Failed to fetch contacts for duplicate analysis');
-      }
-
-      const duplicates: any[] = [];
-      
-      logger.info('📊 Contact data retrieved for analysis', { 
-        totalContacts: contacts.length,
-        hasContactId: !!contactId
-      });
-
-      if (contactId) {
-        const targetContact = contacts.find(c => c.id === contactId);
-        if (!targetContact) {
-          logger.warn('⚠️ Target contact not found for duplicate detection', { contactId });
-          return [];
-        }
-        
-        const contactDuplicates = this.findDuplicatesForContact(targetContact, contacts);
-        duplicates.push(...contactDuplicates);
-      } else {
-        // Find duplicates for all contacts
-        const processedPairs = new Set<string>();
-        
-        for (let i = 0; i < contacts.length; i++) {
-          for (let j = i + 1; j < contacts.length; j++) {
-            const contact1 = contacts[i];
-            const contact2 = contacts[j];
-            
-            const pairId = [contact1.id, contact2.id].sort().join('___');
-            if (processedPairs.has(pairId)) continue;
-            processedPairs.add(pairId);
-
-            const similarity = this.calculateContactSimilarity(contact1, contact2);
-            
-            if (similarity.confidence >= 60) {
-              const duplicate = {
-                id: `dup-${contact1.id}___${contact2.id}`,
-                name: contact1.first_name + ' ' + contact1.last_name,
-                email: contact1.email || 'No email',
-                company: contact1.company || '',
-                confidence: similarity.confidence,
-                conflictFields: similarity.conflicts,
-                mergePreview: {
-                  primaryContact: contact1,
-                  duplicateContact: contact2,
-                  suggestedMerge: this.generateMergeSuggestion(contact1, contact2, similarity)
-                }
-              };
-              duplicates.push(duplicate);
-            }
-          }
-        }
-      }
-
-      const endTime = Date.now();
-      logger.info('✅ Duplicate detection completed', {
-        duplicatesFound: duplicates.length,
-        executionTimeMs: endTime - startTime
-      });
-
-      return duplicates;
+      return await this.intelligenceService.findDuplicates(contactId, contacts);
     } catch (error) {
       logger.error('❌ Error in duplicate detection', { error });
       throw error;
     }
   }
 
-  /**
-   * Find duplicates for a specific contact
-   */
-  private findDuplicatesForContact(targetContact: Contact, allContacts: Contact[]): any[] {
-    const duplicates: any[] = [];
-    
-    for (const contact of allContacts) {
-      if (contact.id === targetContact.id) continue;
-      
-      const similarity = this.calculateContactSimilarity(targetContact, contact);
-      
-      if (similarity.confidence >= 60) {
-        const duplicate = {
-          id: `dup-${targetContact.id}___${contact.id}`,
-          name: targetContact.first_name + ' ' + targetContact.last_name,
-          email: targetContact.email || 'No email',
-          company: targetContact.company || '',
-          confidence: similarity.confidence,
-          conflictFields: similarity.conflicts,
-          mergePreview: {
-            primaryContact: targetContact,
-            duplicateContact: contact,
-            suggestedMerge: this.generateMergeSuggestion(targetContact, contact, similarity)
-          }
-        };
-        duplicates.push(duplicate);
-      }
-    }
 
-    return duplicates;
-  }
 
-  /**
-   * Calculate similarity between two contacts
-   */
-  private calculateContactSimilarity(contact1: Contact, contact2: Contact): { confidence: number; conflicts: string[] } {
-    const scores: { [key: string]: number } = {};
-    const conflicts: string[] = [];
 
-    // First name similarity (25% weight)
-    const firstName1 = (contact1.first_name || '').toLowerCase().trim();
-    const firstName2 = (contact2.first_name || '').toLowerCase().trim();
-    if (firstName1 && firstName2) {
-      scores.firstName = this.calculateStringSimilarity(firstName1, firstName2) * 0.25;
-    } else {
-      scores.firstName = 0;
-      if (firstName1 !== firstName2) conflicts.push('first_name');
-    }
 
-    // Last name similarity (25% weight)
-    const lastName1 = (contact1.last_name || '').toLowerCase().trim();
-    const lastName2 = (contact2.last_name || '').toLowerCase().trim();
-    if (lastName1 && lastName2) {
-      scores.lastName = this.calculateStringSimilarity(lastName1, lastName2) * 0.25;
-    } else {
-      scores.lastName = 0;
-      if (lastName1 !== lastName2) conflicts.push('last_name');
-    }
-
-    // Email similarity (30% weight)
-    const email1 = (contact1.email || '').toLowerCase().trim();
-    const email2 = (contact2.email || '').toLowerCase().trim();
-    if (email1 && email2) {
-      scores.email = email1 === email2 ? 30 : 0;
-    } else {
-      scores.email = 0;
-      if (email1 !== email2) conflicts.push('email');
-    }
-
-    // Phone similarity (15% weight)
-    const phone1 = this.normalizePhone(contact1.phone || '');
-    const phone2 = this.normalizePhone(contact2.phone || '');
-    if (phone1 && phone2) {
-      scores.phone = phone1 === phone2 ? 15 : 0;
-    } else {
-      scores.phone = 0;
-      if (phone1 !== phone2) conflicts.push('phone');
-    }
-
-    // Company similarity (5% weight)
-    const company1 = (contact1.company || '').toLowerCase().trim();
-    const company2 = (contact2.company || '').toLowerCase().trim();
-    if (company1 && company2) {
-      scores.company = this.calculateStringSimilarity(company1, company2) * 0.05;
-    } else {
-      scores.company = 0;
-      if (company1 !== company2) conflicts.push('company');
-    }
-
-    const totalConfidence = Object.values(scores).reduce((sum, score) => sum + score, 0);
-
-    return {
-      confidence: Math.round(totalConfidence * 100) / 100,
-      conflicts
-    };
-  }
-
-  /**
-   * Calculate string similarity using Levenshtein distance
-   */
-  private calculateStringSimilarity(str1: string, str2: string): number {
-    if (str1 === str2) return 1;
-    if (str1.length === 0 || str2.length === 0) return 0;
-
-    const matrix = Array(str2.length + 1).fill(null).map(() => Array(str1.length + 1).fill(null));
-
-    for (let i = 0; i <= str1.length; i++) matrix[0][i] = i;
-    for (let j = 0; j <= str2.length; j++) matrix[j][0] = j;
-
-    for (let j = 1; j <= str2.length; j++) {
-      for (let i = 1; i <= str1.length; i++) {
-        const cost = str1[i - 1] === str2[j - 1] ? 0 : 1;
-        matrix[j][i] = Math.min(
-          matrix[j][i - 1] + 1,
-          matrix[j - 1][i] + 1,
-          matrix[j - 1][i - 1] + cost
-        );
-      }
-    }
-
-    const maxLength = Math.max(str1.length, str2.length);
-    return (maxLength - matrix[str2.length][str1.length]) / maxLength;
-  }
-
-  /**
-   * Normalize phone number for comparison
-   */
-  private normalizePhone(phone: string): string {
-    if (!phone) return '';
-    return phone.replace(/[\s\-()+ ]/g, '').replace(/^1/, '');
-  }
-
-  /**
-   * Generate merge suggestion for two contacts
-   */
-  private generateMergeSuggestion(contact1: Contact, contact2: Contact, similarity: any): any {
-    return {
-      primary: contact1,
-      secondary: contact2,
-      suggestedValues: {
-        first_name: contact1.first_name || contact2.first_name,
-        last_name: contact1.last_name || contact2.last_name,
-        email: contact1.email || contact2.email,
-        phone: contact1.phone || contact2.phone,
-        company: contact1.company || contact2.company,
-        job_title: contact1.job_title || contact2.job_title,
-        notes: [contact1.notes, contact2.notes].filter(Boolean).join('\n\n---\n\n')
-      },
-      confidence: similarity.confidence,
-      conflicts: similarity.conflicts
-    };
-  }
 
   /**
    * Merge duplicate contacts
    */
   async mergeDuplicateContacts(duplicateId: string, customMerge?: any): Promise<any> {
     try {
-      logger.info('🔄 Starting contact merge process', { duplicateId });
-
-      const [, primaryId, secondaryId] = duplicateId.split('___');
+      await this.ensureInitialized();
+      const result = await this.intelligenceService.mergeDuplicate(duplicateId);
       
-      const primaryContact = await this.getById(primaryId);
-      const secondaryContact = await this.getById(secondaryId);
-
-      if (!primaryContact || !secondaryContact) {
-        throw new Error('One or both contacts not found for merging');
+      if (result.success) {
+        return {
+          success: true,
+          mergedContact: await this.getById(result.data.primaryId),
+          deletedContactId: result.data.duplicateContactId
+        };
+      } else {
+        throw new Error(result.error || 'Failed to merge duplicates');
       }
-
-      // Use custom merge data if provided, otherwise use suggestion
-      const similarity = this.calculateContactSimilarity(primaryContact, secondaryContact);
-      const mergeData = customMerge || this.generateMergeSuggestion(primaryContact, secondaryContact, similarity);
-
-      // Update primary contact with merged data
-      await this.update(primaryId, mergeData.suggestedValues);
-
-      // Delete secondary contact
-      await this.delete(secondaryId);
-
-      logger.info('✅ Contact merge completed successfully', {
-        primaryId,
-        secondaryId,
-        mergedContact: mergeData.suggestedValues
-      });
-
-      return {
-        success: true,
-        mergedContact: await this.getById(primaryId),
-        deletedContactId: secondaryId
-      };
     } catch (error) {
       logger.error('❌ Error merging contacts', { error, duplicateId });
       throw error;
@@ -914,7 +683,22 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
    */
   async getMergePreview(duplicateId: string): Promise<any> {
     try {
-      const [, primaryId, secondaryId] = duplicateId.split('___');
+      await this.ensureInitialized();
+      
+      // Extract IDs from duplicate ID
+      const match = duplicateId.match(/^dup-(.+)$/);
+      if (!match) {
+        throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+      }
+      
+      const pairId = match[1];
+      const contactIds = pairId.split('___');
+      
+      if (contactIds.length !== 2) {
+        throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+      }
+      
+      const [primaryId, secondaryId] = contactIds;
       
       const primaryContact = await this.getById(primaryId);
       const secondaryContact = await this.getById(secondaryId);
@@ -923,12 +707,17 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         throw new Error('One or both contacts not found');
       }
 
-      const similarity = this.calculateContactSimilarity(primaryContact, secondaryContact);
-      const mergeSuggestion = this.generateMergeSuggestion(primaryContact, secondaryContact, similarity);
+      // Get duplicates to find the merge preview
+      const duplicates = await this.intelligenceService.findDuplicates(primaryId, [primaryContact, secondaryContact]);
+      const duplicate = duplicates.find(d => d.id === duplicateId);
+      
+      if (!duplicate) {
+        throw new Error('Could not generate merge preview');
+      }
 
       return {
         success: true,
-        preview: mergeSuggestion
+        preview: duplicate.mergePreview
       };
     } catch (error) {
       logger.error('❌ Error generating merge preview', { error, duplicateId });
@@ -945,8 +734,8 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
    */
   async enhanceContact(contactId: string, options?: { aiService?: any; linkedInService?: any }): Promise<ServiceResult<any>> {
     try {
-      logger.info('🚀 Starting contact enhancement process', { contactId });
-
+      await this.ensureInitialized();
+      
       const contact = await this.getById(contactId);
       if (!contact) {
         return {
@@ -956,66 +745,30 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         };
       }
 
-      const enhancementResults: any[] = [];
-      const relationships: any[] = [];
-
-      // AI Enhancement (if AI service available)
-      if (options?.aiService) {
-        try {
-          const aiResult = await this.performAIEnhancement(contact, options.aiService);
-          if (aiResult.success) {
-            enhancementResults.push(...(aiResult.data || []));
-          }
-        } catch (aiError) {
-          logger.warn('⚠️ AI enhancement failed, continuing with other methods', { error: aiError });
-        }
-      }
-
-      // LinkedIn Enhancement (if LinkedIn service available)
-      if (options?.linkedInService) {
-        try {
-          const linkedInResult = await this.performLinkedInEnhancement(contact, options.linkedInService);
-          if (linkedInResult.success) {
-            enhancementResults.push(...(linkedInResult.data || []));
-          }
-        } catch (linkedInError) {
-          logger.warn('⚠️ LinkedIn enhancement failed, continuing', { error: linkedInError });
-        }
-      }
-
-      // Apply enhancements to contact
-      if (enhancementResults.length > 0) {
-        const updatedFields: any = {};
-        
-        for (const enhancement of enhancementResults) {
-          if (enhancement.field && enhancement.newValue) {
-            updatedFields[enhancement.field] = enhancement.newValue;
-          }
-        }
-
-        if (Object.keys(updatedFields).length > 0) {
-          await this.update(contactId, updatedFields);
-        }
-      }
-
-      const enhancedContact = await this.getById(contactId);
-
-      logger.info('✅ Contact enhancement completed', {
-        contactId,
-        enhancementsApplied: enhancementResults.length,
-        relationshipsFound: relationships.length
+      // Delegate to enhancement service with update callback
+      const result = await this.enhancementService.enhanceContact(contact, {
+        ...options,
+        updateContact: (id: string, data: Partial<Contact>) => this.update(id, data)
       });
 
-      return {
-        success: true,
-        data: {
-          contact: enhancedContact,
-          changes: enhancementResults,
-          relationships,
-          rawOutput: `Enhanced with ${enhancementResults.length} improvements`
-        }
-      };
-
+      if (result.success) {
+        const enhancedContact = await this.getById(contactId);
+        return {
+          success: true,
+          data: {
+            contact: enhancedContact,
+            changes: result.data.changes,
+            relationships: result.data.relationships,
+            rawOutput: result.data.rawOutput
+          }
+        };
+      } else {
+        return {
+          success: false,
+          error: result.error || 'Enhancement failed',
+          code: 500
+        };
+      }
     } catch (error) {
       logger.error('❌ Error enhancing contact', { error, contactId });
       return {
@@ -1026,82 +779,15 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     }
   }
 
-  /**
-   * Perform AI-based contact enhancement
-   */
-  private async performAIEnhancement(contact: Contact, aiService: any): Promise<ServiceResult<any[]>> {
-    try {
-      // Placeholder for AI enhancement logic
-      const enhancements: any[] = [];
-      
-      // Example AI enhancement
-      if (!contact.job_title && contact.company) {
-        // AI could suggest job title based on company and contact context
-        enhancements.push({
-          field: 'job_title',
-          oldValue: contact.job_title,
-          newValue: 'Professional', // Placeholder
-          source: 'ai',
-          confidence: 0.7
-        });
-      }
 
-      return {
-        success: true,
-        data: enhancements
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'AI enhancement failed'
-      };
-    }
-  }
-
-  /**
-   * Perform LinkedIn-based contact enhancement
-   */
-  private async performLinkedInEnhancement(contact: Contact, linkedInService: any): Promise<ServiceResult<any[]>> {
-    try {
-      // Placeholder for LinkedIn enhancement logic
-      const enhancements: any[] = [];
-      
-      // Example LinkedIn enhancement
-      if (contact.first_name && contact.last_name && !contact.job_title) {
-        // LinkedIn service could fetch job title
-        enhancements.push({
-          field: 'job_title',
-          oldValue: contact.job_title,
-          newValue: 'Senior Professional', // Placeholder
-          source: 'linkedin',
-          confidence: 0.9
-        });
-      }
-
-      return {
-        success: true,
-        data: enhancements
-      };
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'LinkedIn enhancement failed'
-      };
-    }
-  }
 
   /**
    * Get enhancement history for a contact
    */
   async getEnhancementHistory(contactId: string): Promise<ServiceResult<any[]>> {
     try {
-      // Placeholder - in a real implementation, this would query enhancement logs
-      const history: any[] = [];
-      
-      return {
-        success: true,
-        data: history
-      };
+      await this.ensureInitialized();
+      return await this.enhancementService.getEnhancementHistory(contactId);
     } catch (error) {
       logger.error('❌ Error fetching enhancement history', { error, contactId });
       return {

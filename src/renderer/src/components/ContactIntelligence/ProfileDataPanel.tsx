@@ -1,0 +1,361 @@
+import React from 'react';
+import { 
+  Globe,
+  Building,
+  ExternalLink,
+  User,
+  MapPin,
+  Calendar,
+  Award,
+  BookOpen,
+  Briefcase,
+  Loader2,
+  AlertTriangle,
+  CheckCircle
+} from 'lucide-react';
+import { Button } from '../ui/button';
+import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
+import { Badge } from '../ui/badge';
+import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { Separator } from '../ui/separator';
+import { Alert, AlertDescription } from '../ui/alert';
+import type { PublicProfileData, LinkedInProfileData, WikipediaData } from './types';
+
+interface ProfileDataPanelProps {
+  profileData: PublicProfileData | null;
+  loadingProfile: boolean;
+  profileError: string | null;
+  contact: any | null;
+  onLoadProfile: () => Promise<void>;
+}
+
+export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
+  profileData,
+  loadingProfile,
+  profileError,
+  contact,
+  onLoadProfile
+}) => {
+  const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 80) return 'bg-green-100 text-green-800';
+    if (confidence >= 60) return 'bg-yellow-100 text-yellow-800';
+    return 'bg-red-100 text-red-800';
+  };
+
+  const formatSources = (sources: string[]) => {
+    return sources.map(source => source.charAt(0).toUpperCase() + source.slice(1)).join(', ');
+  };
+
+  const LinkedInProfileSection: React.FC<{ data: LinkedInProfileData }> = ({ data }) => (
+    <div className="space-y-4">
+      {/* Profile Header */}
+      <div className="flex items-start space-x-4">
+        <Avatar className="h-16 w-16">
+          <AvatarImage src={data.imageUrl} />
+          <AvatarFallback>
+            {data.name?.split(' ').map(n => n[0]).join('').toUpperCase() || 'LI'}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex-1">
+          <h3 className="text-lg font-semibold">{data.name}</h3>
+          {data.headline && (
+            <p className="text-sm text-muted-foreground mb-2">{data.headline}</p>
+          )}
+          <div className="flex flex-wrap gap-2 text-xs">
+            {data.company && (
+              <Badge variant="secondary" className="flex items-center">
+                <Building className="h-3 w-3 mr-1" />
+                {data.company}
+              </Badge>
+            )}
+            {data.location && (
+              <Badge variant="outline" className="flex items-center">
+                <MapPin className="h-3 w-3 mr-1" />
+                {data.location}
+              </Badge>
+            )}
+          </div>
+        </div>
+        {data.profileUrl && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={data.profileUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-3 w-3 mr-1" />
+              View Profile
+            </a>
+          </Button>
+        )}
+      </div>
+
+      {/* Summary */}
+      {data.summary && (
+        <div>
+          <h4 className="text-sm font-medium mb-2">Summary</h4>
+          <p className="text-sm text-muted-foreground">{data.summary}</p>
+        </div>
+      )}
+
+      {/* Experience */}
+      {data.experience && data.experience.length > 0 && (
+        <div>
+          <h4 className="text-sm font-medium mb-2 flex items-center">
+            <Briefcase className="h-4 w-4 mr-1" />
+            Experience
+          </h4>
+          <div className="space-y-2">
+            {data.experience.slice(0, 3).map((exp, index) => (
+              <div key={index} className="border-l-2 border-blue-200 pl-3">
+                <h5 className="text-sm font-medium">{exp.title}</h5>
+                <p className="text-xs text-muted-foreground">{exp.company}</p>
+                {exp.duration && (
+                  <p className="text-xs text-muted-foreground">{exp.duration}</p>
+                )}
+              </div>
+            ))}
+            {data.experience.length > 3 && (
+              <p className="text-xs text-muted-foreground">
+                +{data.experience.length - 3} more positions
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Education */}
+      {data.education && data.education.length > 0 && (
+        <div>
+          <h4 className="text-sm font-medium mb-2 flex items-center">
+            <BookOpen className="h-4 w-4 mr-1" />
+            Education
+          </h4>
+          <div className="space-y-2">
+            {data.education.slice(0, 2).map((edu, index) => (
+              <div key={index} className="border-l-2 border-green-200 pl-3">
+                <h5 className="text-sm font-medium">{edu.school}</h5>
+                {edu.degree && (
+                  <p className="text-xs text-muted-foreground">{edu.degree}</p>
+                )}
+                {edu.field && (
+                  <p className="text-xs text-muted-foreground">{edu.field}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const WikipediaProfileSection: React.FC<{ data: WikipediaData }> = ({ data }) => (
+    <div className="space-y-4">
+      {/* Profile Header */}
+      <div className="flex items-start justify-between">
+        <div>
+          <h3 className="text-lg font-semibold">{data.name}</h3>
+          {data.occupation && (
+            <p className="text-sm text-muted-foreground">{data.occupation}</p>
+          )}
+        </div>
+        {data.url && (
+          <Button size="sm" variant="outline" asChild>
+            <a href={data.url} target="_blank" rel="noopener noreferrer">
+              <Globe className="h-3 w-3 mr-1" />
+              Wikipedia
+            </a>
+          </Button>
+        )}
+      </div>
+
+      {/* Personal Information */}
+      <div className="grid grid-cols-2 gap-4 text-sm">
+        {data.birthDate && (
+          <div>
+            <span className="font-medium">Born:</span>
+            <p className="text-muted-foreground">{data.birthDate}</p>
+          </div>
+        )}
+        {data.nationality && (
+          <div>
+            <span className="font-medium">Nationality:</span>
+            <p className="text-muted-foreground">{data.nationality}</p>
+          </div>
+        )}
+      </div>
+
+      {/* Summary */}
+      {data.summary && (
+        <div>
+          <h4 className="text-sm font-medium mb-2">Summary</h4>
+          <p className="text-sm text-muted-foreground">{data.summary}</p>
+        </div>
+      )}
+
+      {/* Known For */}
+      {data.knownFor && data.knownFor.length > 0 && (
+        <div>
+          <h4 className="text-sm font-medium mb-2 flex items-center">
+            <Award className="h-4 w-4 mr-1" />
+            Known For
+          </h4>
+          <div className="flex flex-wrap gap-1">
+            {data.knownFor.map((item, index) => (
+              <Badge key={index} variant="outline" className="text-xs">
+                {item}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  if (!contact) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-medium flex items-center">
+            <Globe className="h-4 w-4 mr-2" />
+            Public Profile Data
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="text-center py-8">
+            <User className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">
+              Select a contact to view public profile data
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium flex items-center">
+          <Globe className="h-4 w-4 mr-2" />
+          Public Profile Data
+          {profileData && (
+            <Badge 
+              className={`ml-2 text-xs ${getConfidenceColor(profileData.confidence)}`}
+            >
+              {profileData.confidence}% confidence
+            </Badge>
+          )}
+        </CardTitle>
+        <Button 
+          onClick={onLoadProfile} 
+          disabled={loadingProfile}
+          size="sm"
+          variant="outline"
+        >
+          {loadingProfile ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Globe className="h-4 w-4" />
+          )}
+          Search
+        </Button>
+      </CardHeader>
+
+      <CardContent>
+        {profileError && (
+          <Alert className="mb-4">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{profileError}</AlertDescription>
+          </Alert>
+        )}
+
+        {loadingProfile && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin mr-2" />
+            <span className="text-muted-foreground">Searching public profiles...</span>
+          </div>
+        )}
+
+        {!loadingProfile && !profileData && !profileError && (
+          <div className="text-center py-8">
+            <Globe className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">
+              No profile data loaded
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Click "Search" to find public profile information
+            </p>
+          </div>
+        )}
+
+        {!loadingProfile && profileData && (
+          <div className="space-y-4">
+            {/* Data Sources */}
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">
+                Sources: {formatSources(profileData.sources)}
+              </span>
+              <Badge variant="outline">
+                {profileData.confidence}% match
+              </Badge>
+            </div>
+
+            <Separator />
+
+            {/* Profile Tabs */}
+            <Tabs defaultValue="linkedin" className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger 
+                  value="linkedin" 
+                  disabled={!profileData.linkedin}
+                  className="flex items-center"
+                >
+                  <Building className="h-4 w-4 mr-1" />
+                  LinkedIn
+                  {profileData.linkedin && (
+                    <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
+                  )}
+                </TabsTrigger>
+                <TabsTrigger 
+                  value="wikipedia" 
+                  disabled={!profileData.wikipedia}
+                  className="flex items-center"
+                >
+                  <Globe className="h-4 w-4 mr-1" />
+                  Wikipedia
+                  {profileData.wikipedia && (
+                    <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
+                  )}
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="linkedin" className="mt-4">
+                {profileData.linkedin ? (
+                  <LinkedInProfileSection data={profileData.linkedin} />
+                ) : (
+                  <div className="text-center py-8">
+                    <Building className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">
+                      No LinkedIn profile found
+                    </p>
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="wikipedia" className="mt-4">
+                {profileData.wikipedia ? (
+                  <WikipediaProfileSection data={profileData.wikipedia} />
+                ) : (
+                  <div className="text-center py-8">
+                    <Globe className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">
+                      No Wikipedia profile found
+                    </p>
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

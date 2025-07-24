@@ -39,9 +39,14 @@ export class DatabaseError extends Error {
 }
 
 export class ServiceError extends Error {
-  constructor(message: string) {
+  public code?: string;
+  public context?: Record<string, any>;
+
+  constructor(message: string, code?: string, context?: Record<string, any>) {
     super(message);
     this.name = 'ServiceError';
+    this.code = code;
+    this.context = context;
 
     // Fix prototype chain for ES5 compatibility
     Object.setPrototypeOf(this, ServiceError.prototype);

@@ -132,6 +132,8 @@ const AppLayout: React.FC<{
     if (path.startsWith('/contacts/') && !path.includes('/edit') && !path.includes('/new')) return 'contact-detail';
     if (path.startsWith('/contacts')) return 'contacts';
     if (path.startsWith('/organizations')) return 'companies';
+    if (path.startsWith('/reminders')) return 'reminders';
+    if (path.startsWith('/reports')) return 'reports';
     if (path.startsWith('/settings')) return 'settings';
     return 'dashboard';
   };

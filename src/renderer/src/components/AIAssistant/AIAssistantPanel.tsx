@@ -1,9 +1,11 @@
 import React from 'react';
-import { X, Brain, MessageCircle, BarChart3, Settings, Mail, CheckCircle, XCircle, Loader2, Calendar, Users, Building2 } from 'lucide-react';
+import { X, Brain, MessageCircle, BarChart3, Settings, Mail, CheckCircle, XCircle, Loader2, Calendar, Users, Building2, Clock, FileText } from 'lucide-react';
 import AIContextBar from './AIContextBar';
 import AIProcessingDashboard from './AIProcessingDashboard';
 import AIContextualChat from './AIContextualChat';
 import ResizeHandle from './ResizeHandle';
+import ReminderIntelligencePanel from './ReminderIntelligencePanel';
+import ReportInsightsPanel from './ReportInsightsPanel';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
@@ -11,6 +13,7 @@ import ContactIntelligencePanel from '../ContactIntelligence/ContactIntelligence
 import CompanyIntelligencePanel from '../CompanyIntelligence/CompanyIntelligencePanel';
 // ContactEnhancementPanel removed
 import { logger } from '../../utils/logger';
+import { AIContext, createAIContext } from '../../types/aiContext';
 
 interface GmailConnectionStatus {
   connected: boolean;
@@ -279,7 +282,7 @@ interface AIAssistantPanelProps {
   onWidthChange?: (width: number) => void;
 }
 
-type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence' | 'contact-enhancement' | 'company-intelligence';
+type AIMode = 'chat' | 'processing' | 'insights' | 'gmail-sync' | 'contact-intelligence' | 'contact-enhancement' | 'company-intelligence' | 'reminder-intelligence' | 'report-insights';
 
 const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isOpen,
@@ -372,6 +375,22 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           defaultMode: 'company-intelligence' as AIMode,
           availableModes: ['company-intelligence', 'chat', 'insights'] as AIMode[]
         };
+      case 'reminders':
+        return {
+          title: 'Reminder Intelligence',
+          subtitle: selectedData ? `Smart suggestions for ${selectedData.title || 'selected reminder'}` : 'AI-powered reminder management and suggestions',
+          icon: Clock,
+          defaultMode: 'reminder-intelligence' as AIMode,
+          availableModes: ['reminder-intelligence', 'chat'] as AIMode[]
+        };
+      case 'reports':
+        return {
+          title: 'Report Insights',
+          subtitle: selectedData ? `AI analysis for ${selectedData.name || 'current report'}` : 'Intelligent report analysis and recommendations',
+          icon: FileText,
+          defaultMode: 'report-insights' as AIMode,
+          availableModes: ['report-insights', 'insights', 'chat'] as AIMode[]
+        };
       case 'settings':
         return {
           title: 'AI Configuration',
@@ -409,6 +428,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       { key: 'contact-intelligence', label: 'Intelligence', icon: Users },
       { key: 'contact-enhancement', label: 'Enhancement', icon: Brain },
       { key: 'company-intelligence', label: 'Companies', icon: Building2 },
+      { key: 'reminder-intelligence', label: 'Reminders', icon: Clock },
+      { key: 'report-insights', label: 'Reports', icon: FileText },
       { key: 'gmail-sync', label: 'Gmail Sync', icon: Mail },
       { key: 'chat', label: 'Chat', icon: MessageCircle },
       { key: 'processing', label: 'Processing', icon: Brain },
@@ -458,6 +479,40 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         );
       case 'company-intelligence':
         return <CompanyIntelligencePanel />;
+      case 'reminder-intelligence':
+        return (
+          <ReminderIntelligencePanel
+            contextData={currentPage === 'reminders' ? createAIContext(
+              'reminders',
+              selectedData ? [selectedData] : [],
+              'list',
+              ['viewing'],
+              { 
+                totalReminders: 0, 
+                upcomingCount: 0, 
+                overdueCount: 0 
+              }
+            ) as any : undefined}
+            selectedReminderId={selectedData?.id}
+          />
+        );
+      case 'report-insights':
+        return (
+          <ReportInsightsPanel
+            contextData={currentPage === 'reports' ? createAIContext(
+              'reports',
+              selectedData ? [selectedData] : [],
+              'detail',
+              ['viewing'],
+              {
+                reportType: selectedData?.type,
+                dateRange: selectedData?.dateRange,
+                metrics: selectedData?.metrics
+              }
+            ) as any : undefined}
+            currentReport={selectedData}
+          />
+        );
       case 'gmail-sync':
         return <GmailSyncPanel />;
       case 'chat':

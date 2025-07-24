@@ -82,6 +82,13 @@ try {
 }
 
 interface ElectronAPI {
+  // IPC Event handling
+  ipcRenderer: {
+    on: (channel: string, listener: (event: any, ...args: any[]) => void) => void;
+    removeListener: (channel: string, listener: (event: any, ...args: any[]) => void) => void;
+    invoke: (channel: string, ...args: any[]) => Promise<any>;
+  };
+
   // System & Settings
   saveSettings: (settings: Record<string, any>) => Promise<{ success: boolean; error?: string }>;
   getSettings: () => Promise<Record<string, any>>;
@@ -122,7 +129,44 @@ interface ElectronAPI {
     message?: string;
   }>;
 
-  // Company Tracking
+  // Company CRUD Operations
+  'company:create': (companyData: any) => Promise<any>;
+  'company:getById': (id: string) => Promise<any>;
+  'company:getAll': () => Promise<any>;
+  'company:getAllCompanies': () => Promise<any>;
+  'company:update': (id: string, updates: any) => Promise<any>;
+  'company:delete': (id: string) => Promise<any>;
+  
+  // Company Extraction Operations  
+  'company:extractFromEmail': (email: string) => Promise<any>;
+  'company:extractFromEmailSignature': (signature: string, email: string) => Promise<any>;
+  'company:processAllContacts': () => Promise<any>;
+  
+  // Company Intelligence Operations
+  'company:findDuplicates': (companyData?: any) => Promise<any>;
+  'company:getMergePreview': (primaryId: string, duplicateId: string) => Promise<any>;
+  'company:mergeDuplicates': (primaryId: string, duplicateId: string, options?: any) => Promise<any>;
+  
+  // Company Enhancement Operations
+  'company:enhanceWithAI': (companyId: string) => Promise<any>;
+  'company:classifyIndustry': (companyId: string) => Promise<any>;
+  'company:verifyManually': (companyId: string, verificationData: any) => Promise<any>;
+  'company:bulkEnrichment': (companyIds?: string[]) => Promise<any>;
+  
+  // Company Analytics Operations
+  'company:getStats': () => Promise<any>;
+  'company:getIndustryDistribution': () => Promise<any>;
+  'company:getPortfolioAnalysis': () => Promise<any>;
+  'company:getCompanyInsights': (companyId: string) => Promise<any>;
+  
+  // Company Employment Operations
+  'company:linkContactToCompany': (contactId: string, companyId: string, employmentData?: any) => Promise<any>;
+  'company:getContactCompanies': (contactId: string) => Promise<any>;
+  
+  // Company Validation Operations
+  'company:validateCompany': (companyData: any, isUpdate?: boolean) => Promise<any>;
+  
+  // Legacy Company Tracking (kept for backwards compatibility)
   processAllContacts: () => Promise<{
     processed: number;
     companiesCreated: number;
@@ -292,6 +336,19 @@ interface ElectronAPI {
 
 // Create the exposed API object
 const api: ElectronAPI = {
+  // IPC Event handling
+  ipcRenderer: {
+    on: (channel: string, listener: (event: any, ...args: any[]) => void) => {
+      ipcRenderer.on(channel, listener);
+    },
+    removeListener: (channel: string, listener: (event: any, ...args: any[]) => void) => {
+      ipcRenderer.removeListener(channel, listener);
+    },
+    invoke: (channel: string, ...args: any[]) => {
+      return ipcRenderer.invoke(channel, ...args);
+    }
+  },
+
   // System & Settings
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   getSettings: () => ipcRenderer.invoke('get-settings'),
@@ -388,7 +445,44 @@ const api: ElectronAPI = {
     }
   },
 
-  // Company Tracking
+  // Company CRUD Operations
+  'company:create': (companyData: any) => ipcRenderer.invoke('company:create', companyData),
+  'company:getById': (id: string) => ipcRenderer.invoke('company:getById', id),
+  'company:getAll': () => ipcRenderer.invoke('company:getAll'),
+  'company:getAllCompanies': () => ipcRenderer.invoke('company:getAllCompanies'),
+  'company:update': (id: string, updates: any) => ipcRenderer.invoke('company:update', id, updates),
+  'company:delete': (id: string) => ipcRenderer.invoke('company:delete', id),
+  
+  // Company Extraction Operations
+  'company:extractFromEmail': (email: string) => ipcRenderer.invoke('company:extractFromEmail', email),
+  'company:extractFromEmailSignature': (signature: string, email: string) => ipcRenderer.invoke('company:extractFromEmailSignature', signature, email),
+  'company:processAllContacts': () => ipcRenderer.invoke('company:processAllContacts'),
+  
+  // Company Intelligence Operations
+  'company:findDuplicates': (companyData?: any) => ipcRenderer.invoke('company:findDuplicates', companyData),
+  'company:getMergePreview': (primaryId: string, duplicateId: string) => ipcRenderer.invoke('company:getMergePreview', primaryId, duplicateId),
+  'company:mergeDuplicates': (primaryId: string, duplicateId: string, options?: any) => ipcRenderer.invoke('company:mergeDuplicates', primaryId, duplicateId, options),
+  
+  // Company Enhancement Operations
+  'company:enhanceWithAI': (companyId: string) => ipcRenderer.invoke('company:enhanceWithAI', companyId),
+  'company:classifyIndustry': (companyId: string) => ipcRenderer.invoke('company:classifyIndustry', companyId),
+  'company:verifyManually': (companyId: string, verificationData: any) => ipcRenderer.invoke('company:verifyManually', companyId, verificationData),
+  'company:bulkEnrichment': (companyIds?: string[]) => ipcRenderer.invoke('company:bulkEnrichment', companyIds),
+  
+  // Company Analytics Operations
+  'company:getStats': () => ipcRenderer.invoke('company:getStats'),
+  'company:getIndustryDistribution': () => ipcRenderer.invoke('company:getIndustryDistribution'),
+  'company:getPortfolioAnalysis': () => ipcRenderer.invoke('company:getPortfolioAnalysis'),
+  'company:getCompanyInsights': (companyId: string) => ipcRenderer.invoke('company:getCompanyInsights', companyId),
+  
+  // Company Employment Operations
+  'company:linkContactToCompany': (contactId: string, companyId: string, employmentData?: any) => ipcRenderer.invoke('company:linkContactToCompany', contactId, companyId, employmentData),
+  'company:getContactCompanies': (contactId: string) => ipcRenderer.invoke('company:getContactCompanies', contactId),
+  
+  // Company Validation Operations
+  'company:validateCompany': (companyData: any, isUpdate?: boolean) => ipcRenderer.invoke('company:validateCompany', companyData, isUpdate),
+  
+  // Legacy Company Tracking (kept for backwards compatibility)
   processAllContacts: () => ipcRenderer.invoke('company:processAllContacts'),
   clusterSectors: () => ipcRenderer.invoke('company:clusterSectors'),
   resetClassification: () => ipcRenderer.invoke('company:resetClassification'),

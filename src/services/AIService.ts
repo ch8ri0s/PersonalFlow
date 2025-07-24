@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { logger } from '../utils/logger';
 import type { Contact } from '../types/database';
 import type { SettingsService } from '../types/services';

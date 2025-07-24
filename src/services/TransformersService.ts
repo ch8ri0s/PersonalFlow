@@ -19,7 +19,7 @@ interface PretrainedOptions {
   model_file_name?: string;
 }
 
-type PipelineType = 'text-generation' | 'feature-extraction' | 'text-classification';
+type PipelineType = 'text-generation' | 'text2text-generation' | 'feature-extraction' | 'text-classification';
 
 interface TransformersModule {
   pipeline: (task: PipelineType, model?: string, options?: PretrainedOptions) => Promise<any>;
@@ -55,8 +55,9 @@ export class TransformersService implements TransformersServiceInterface {
 
   constructor(options?: TransformersOptions) {
     this.initialized = false;
-    // Use LaMini-Flan-T5 - instruction-tuned model, much better than DistilGPT-2
-    this.modelId = options?.modelName || 'Xenova/LaMini-Flan-T5-248M';
+    // Use a compatible model for text-generation - DistilGPT-2 works well for this
+    // T5 models require text2text-generation pipeline which is more complex
+    this.modelId = options?.modelName || 'Xenova/distilgpt2';
     this.cacheDir = options?.cacheDir || './ai-models-cache';
     this.useLocalModels = options?.useLocalModels || false;
   }
@@ -126,12 +127,30 @@ export class TransformersService implements TransformersServiceInterface {
         cache_dir: this.cacheDir,
       };
 
-      this.model = await transformers.pipeline('text-generation', modelId, options);
+      // Determine pipeline type based on model type
+      let pipelineType: PipelineType = 'text-generation';
+      
+      // T5 models need text2text-generation pipeline
+      if (modelId.toLowerCase().includes('t5') || modelId.toLowerCase().includes('flan')) {
+        pipelineType = 'text2text-generation';
+        logger.info(`Using text2text-generation pipeline for T5-based model: ${modelId}`);
+      }
+
+      this.model = await transformers.pipeline(pipelineType, modelId, options);
       this.modelId = modelId;
-      logger.info(`Model ${modelId} loaded successfully`);
+      logger.info(`Model ${modelId} loaded successfully with ${pipelineType} pipeline`);
     } catch (error) {
-      logger.error(`Error loading model ${modelId}:`, { error });
-      throw error;
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      
+      // Check for specific T5 compatibility error
+      if (errorMessage.includes('Unsupported model type') || errorMessage.includes('t5')) {
+        logger.warn(`T5 model ${modelId} not compatible with text-generation, falling back to DistilGPT-2`);
+        // Fallback to a compatible model
+        return this.loadModel('Xenova/distilgpt2');
+      }
+      
+      logger.error(`Error loading model ${modelId}:`, { error: errorMessage });
+      throw new Error(`Failed to load model ${modelId}: ${errorMessage}`);
     }
   }
 
@@ -164,7 +183,20 @@ export class TransformersService implements TransformersServiceInterface {
       const mergedOptions = { ...defaultOptions, ...options };
       const result = await this.model(prompt, mergedOptions);
 
-      return result[0].generated_text;
+      // Handle different model output formats
+      if (Array.isArray(result)) {
+        // Text-generation models return array with generated_text property
+        return result[0].generated_text || result[0].text || String(result[0]);
+      } else if (result?.generated_text) {
+        // Some models return single object
+        return result.generated_text;
+      } else if (result?.text) {
+        // Text2text models might return text property
+        return result.text;
+      } else {
+        // Fallback
+        return String(result);
+      }
     } catch (error) {
       logger.error('Error generating text:', { error });
       throw error;

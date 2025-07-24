@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-// CompanyAnalysis interface defined below with Company interface
 import { 
   Building2, 
   RefreshCw, 
@@ -14,13 +13,19 @@ import {
   Filter,
   BarChart3,
   Users,
-  Calendar
+  Calendar,
+  Plus,
+  GitMerge,
+  Zap,
+  AlertTriangle
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import BulkEnrichmentDialog from '../Company/BulkEnrichmentDialog';
+import SmartMergeDialog from '../Company/SmartMergeDialog';
 
 interface Company {
   id: string;
@@ -54,31 +59,98 @@ interface CompanyAnalysis {
 const CompanyIntelligencePanel: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [analyses, setAnalyses] = useState<CompanyAnalysis[]>([]);
+  const [duplicates, setDuplicates] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIndustry, setSelectedIndustry] = useState<string>('all');
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [analysisProgress, setAnalysisProgress] = useState(0);
+  const [showBulkEnrichment, setShowBulkEnrichment] = useState(false);
+  const [showSmartMerge, setShowSmartMerge] = useState(false);
+  const [selectedDuplicate, setSelectedDuplicate] = useState<any>(null);
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
 
   useEffect(() => {
+    // Debug: log available API methods
+    if ((window as any).api) {
+      const apiMethods = Object.keys((window as any).api).filter(key => key.startsWith('company:'));
+      console.log('Available company API methods:', apiMethods);
+    }
+    
     loadCompanies();
+    // Only try to load duplicates if the handler is available
+    loadDuplicates().catch(() => {
+      // Silently fail - duplicates feature may not be available
+      console.info('Duplicates feature not available');
+    });
   }, []);
 
   const loadCompanies = async () => {
     try {
       setIsLoading(true);
-      const api = window.api as any;
       
-      // Get companies from contact database
-      const response = await api.invoke('company:getAllCompanies');
-      if (response.success) {
-        setCompanies(response.data || []);
+      // Check if API is available
+      if (!(window as any).api) {
+        throw new Error('Window API not available - app may not be running in Electron context');
+      }
+      
+      // Use preload API to get all companies
+      const response = await (window as any).api['company:getAll']();
+      console.log('Companies response:', response);
+      if (response && response.success) {
+        // Handle different possible data structures
+        let companiesData = [];
+        if (Array.isArray(response.data)) {
+          companiesData = response.data;
+        } else if (response.data && Array.isArray(response.data.data)) {
+          // Handle nested data structure
+          companiesData = response.data.data;
+        } else if (response.data) {
+          console.log('Unexpected data structure:', response.data);
+          companiesData = [];
+        }
+        console.log('Setting companies data:', companiesData);
+        setCompanies(companiesData);
+      } else {
+        console.error('Failed to load companies:', response);
+        setCompanies([]);
       }
     } catch (error) {
       console.error('Error loading companies:', error);
+      setCompanies([]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadDuplicates = async () => {
+    try {
+      // Check if API is available
+      if (!(window as any).api) {
+        throw new Error('Window API not available - app may not be running in Electron context');
+      }
+      
+      // Check if the specific method exists
+      if (typeof (window as any).api['company:findDuplicates'] !== 'function') {
+        console.warn('company:findDuplicates method not available in API');
+        setDuplicates([]);
+        return;
+      }
+      
+      const response = await (window as any).api['company:findDuplicates']();
+      console.log('Duplicates response:', response);
+      if (response && response.success) {
+        const duplicatesData = Array.isArray(response.data) ? response.data : [];
+        setDuplicates(duplicatesData);
+      } else {
+        console.error('Failed to load duplicates:', response);
+        setDuplicates([]);
+      }
+    } catch (error) {
+      console.error('Error loading duplicates:', error);
+      // If duplicates can't be loaded, set to empty array so the rest of the component works
+      setDuplicates([]);
     }
   };
 
@@ -87,59 +159,16 @@ const CompanyIntelligencePanel: React.FC = () => {
       setIsAnalyzing(true);
       setAnalysisProgress(0);
       
-      const api = window.api as any;
-      const totalCompanies = companies.length;
+      // Use the new bulk enrichment feature
+      const response = await (window as any).api['company:bulkEnrichment']();
       
-      // Analyze companies in batches to avoid overwhelming the LLM
-      const batchSize = 5;
-      const newAnalyses: CompanyAnalysis[] = [];
-      
-      for (let i = 0; i < companies.length; i += batchSize) {
-        const batch = companies.slice(i, i + batchSize);
+      if (response.success) {
+        console.log('Bulk enrichment completed:', response.data);
         
-        // Process each company in the batch
-        for (const company of batch) {
-          try {
-            console.log(`🏢 Analyzing company: ${company.name}`);
-            
-            // Call AI service to analyze company
-            const analysisResponse = await api.invoke('ai:analyzeCompany', {
-              companyName: company.name,
-              domain: company.domain,
-              existingData: company
-            });
-            
-            if (analysisResponse.success) {
-              newAnalyses.push(analysisResponse.data);
-              
-              // TODO: Update company data if enhanced
-              // Note: company:update handler needs to be implemented
-              if (analysisResponse.data.enhancedCompanyData) {
-                console.log('Enhanced company data available:', analysisResponse.data.enhancedCompanyData);
-                // await api.invoke('company:update', {
-                //   id: company.id,
-                //   ...analysisResponse.data.enhancedCompanyData
-                // });
-              }
-            }
-            
-            // Update progress
-            setAnalysisProgress(Math.round(((i + newAnalyses.length) / totalCompanies) * 100));
-            
-          } catch (error) {
-            console.error(`Error analyzing company ${company.name}:`, error);
-          }
-        }
-        
-        // Small delay between batches to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        // Reload data
+        await loadCompanies();
+        await loadDuplicates();
       }
-      
-      setAnalyses(newAnalyses);
-      setAnalysisProgress(100);
-      
-      // Reload companies to get updated data
-      await loadCompanies();
       
     } catch (error) {
       console.error('Error refreshing company intelligence:', error);
@@ -152,38 +181,60 @@ const CompanyIntelligencePanel: React.FC = () => {
   const analyzeSpecificCompany = async (company: Company) => {
     try {
       setSelectedCompany(company);
-      const api = window.api as any;
-      
-      const response = await api.invoke('ai:analyzeCompanyDetailed', {
-        companyName: company.name,
-        domain: company.domain,
-        existingData: company
-      });
+      // Use new enhancement service
+      const response = await (window as any).api['company:enhanceWithAI'](company.id);
       
       if (response.success) {
-        // Update the analyses state with detailed analysis
-        setAnalyses(prev => {
-          const existing = prev.find(a => a.company.id === company.id);
-          if (existing) {
-            return prev.map(a => a.company.id === company.id ? response.data : a);
-          } else {
-            return [...prev, response.data];
-          }
-        });
+        console.log('Company enhanced:', response.data);
+        
+        // Reload companies to get updated data
+        await loadCompanies();
       }
     } catch (error) {
       console.error('Error analyzing specific company:', error);
     }
   };
 
-  const filteredCompanies = companies.filter(company => {
-    const matchesSearch = company.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         company.domain?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesIndustry = selectedIndustry === 'all' || company.industry === selectedIndustry;
-    return matchesSearch && matchesIndustry;
-  });
+  const handleMergeDuplicates = (duplicate: any) => {
+    setSelectedDuplicate(duplicate);
+    setShowSmartMerge(true);
+  };
 
-  const industries = [...new Set(companies.map(c => c.industry).filter(Boolean) as string[])];
+  const handleBulkEnrichment = () => {
+    setShowBulkEnrichment(true);
+  };
+
+  const handleEnrichmentComplete = async () => {
+    await loadCompanies();
+    await loadDuplicates();
+  };
+
+  const handleMergeComplete = async () => {
+    await loadCompanies();
+    await loadDuplicates();
+    setSelectedDuplicate(null);
+  };
+
+  const filteredCompanies = React.useMemo(() => {
+    if (!Array.isArray(companies)) {
+      console.warn('Companies is not an array:', companies);
+      return [];
+    }
+    
+    return companies.filter(company => {
+      if (!company || typeof company !== 'object') return false;
+      
+      const matchesSearch = company.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           company.domain?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesIndustry = selectedIndustry === 'all' || company.industry === selectedIndustry;
+      return matchesSearch && matchesIndustry;
+    });
+  }, [companies, searchTerm, selectedIndustry]);
+
+  const industries = React.useMemo(() => {
+    if (!Array.isArray(companies)) return [];
+    return [...new Set(companies.map(c => c?.industry).filter(Boolean) as string[])];
+  }, [companies]);
 
   const getCompanyAnalysis = (companyId: string) => {
     return analyses.find(a => a.company.id === companyId);
@@ -219,18 +270,39 @@ const CompanyIntelligencePanel: React.FC = () => {
             </h2>
             <p className="text-sm text-gray-500">AI-powered company analysis and insights</p>
           </div>
-          <Button
-            onClick={refreshCompanyIntelligence}
-            disabled={isAnalyzing}
-            className="flex items-center gap-2"
-          >
-            {isAnalyzing ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <RefreshCw className="w-4 h-4" />
+          <div className="flex items-center gap-2">
+            {duplicates.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMergeDuplicates(duplicates[0])}
+                className="flex items-center gap-2"
+              >
+                <GitMerge className="w-4 h-4" />
+                {duplicates.length} Duplicates
+              </Button>
             )}
-            {isAnalyzing ? 'Analyzing...' : 'Refresh All'}
-          </Button>
+            <Button
+              variant="outline"
+              onClick={handleBulkEnrichment}
+              className="flex items-center gap-2"
+            >
+              <Zap className="w-4 h-4" />
+              Bulk Enhance
+            </Button>
+            <Button
+              onClick={refreshCompanyIntelligence}
+              disabled={isAnalyzing}
+              className="flex items-center gap-2"
+            >
+              {isAnalyzing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+              {isAnalyzing ? 'Analyzing...' : 'Refresh All'}
+            </Button>
+          </div>
         </div>
 
         {/* Analysis Progress */}
@@ -414,6 +486,21 @@ const CompanyIntelligencePanel: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Dialogs */}
+      <BulkEnrichmentDialog
+        isOpen={showBulkEnrichment}
+        onClose={() => setShowBulkEnrichment(false)}
+        selectedCompanyIds={selectedCompanyIds}
+        onEnrichmentComplete={handleEnrichmentComplete}
+      />
+      
+      <SmartMergeDialog
+        isOpen={showSmartMerge}
+        onClose={() => setShowSmartMerge(false)}
+        duplicateData={selectedDuplicate}
+        onMergeComplete={handleMergeComplete}
+      />
     </div>
   );
 };

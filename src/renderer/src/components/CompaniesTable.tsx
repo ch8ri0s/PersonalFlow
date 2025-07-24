@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { 
   MoreHorizontal, 
   Building2, 
@@ -99,18 +99,87 @@ interface Company {
 }
 
 interface CompaniesTableProps {
-  companies: Company[];
-  isLoading: boolean;
+  companies?: Company[];  // Made optional since we'll fetch internally
+  isLoading?: boolean;    // Made optional
   error?: string | null;
   onRetry?: () => void;
 }
 
-const CompaniesTable: React.FC<CompaniesTableProps> = ({
-  companies,
-  isLoading,
-  error,
-  onRetry,
-}) => {
+export interface CompaniesTableRef {
+  refreshData: () => void;
+}
+
+const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
+  companies: propCompanies,
+  isLoading: propIsLoading,
+  error: propError,
+  onRetry: propOnRetry,
+}, ref) => {
+  // Internal state for data fetching
+  const [companies, setCompanies] = useState<Company[]>(propCompanies || []);
+  const [isLoading, setIsLoading] = useState(propIsLoading || false);
+  const [error, setError] = useState<string | null>(propError || null);
+
+  // Fetch companies data from the database
+  const fetchCompanies = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      
+      if (window.api && typeof (window.api as any)['company:getAll'] === 'function') {
+        const response = await (window.api as any)['company:getAll']();
+        
+        if (response && response.success) {
+          const companiesData = response.data || [];
+          setCompanies(companiesData);
+        } else {
+          throw new Error(response?.error || 'Failed to fetch companies');
+        }
+      } else {
+        throw new Error('Company API not available');
+      }
+    } catch (fetchError) {
+      console.error('Error fetching companies:', fetchError);
+      setError(fetchError instanceof Error ? fetchError.message : 'Unknown error occurred');
+      setCompanies([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Load companies on mount (only if not provided via props)
+  useEffect(() => {
+    if (!propCompanies) {
+      fetchCompanies();
+    }
+  }, [propCompanies]);
+
+  // Update internal state when props change
+  useEffect(() => {
+    if (propCompanies) {
+      setCompanies(propCompanies);
+    }
+  }, [propCompanies]);
+
+  useEffect(() => {
+    if (propIsLoading !== undefined) {
+      setIsLoading(propIsLoading);
+    }
+  }, [propIsLoading]);
+
+  useEffect(() => {
+    if (propError !== undefined) {
+      setError(propError);
+    }
+  }, [propError]);
+
+  const onRetry = propOnRetry || fetchCompanies;
+
+  // Expose refresh method through ref
+  useImperativeHandle(ref, () => ({
+    refreshData: fetchCompanies,
+  }));
+  
   const [searchValue, setSearchValue] = useState('');
   const [sortField, setSortField] = useState<string>('contact_count');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
@@ -508,6 +577,6 @@ const CompaniesTable: React.FC<CompaniesTableProps> = ({
       )}
     </div>
   );
-};
+});
 
 export default CompaniesTable;

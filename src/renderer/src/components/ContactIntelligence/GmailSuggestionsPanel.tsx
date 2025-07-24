@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Mail, 
   UserPlus, 
@@ -9,7 +9,8 @@ import {
   Building,
   ExternalLink,
   User,
-  TrendingUp
+  TrendingUp,
+  Plug
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
@@ -55,6 +56,97 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
   onUndoRejection,
   onResetBlacklist
 }) => {
+  const [gmailStatus, setGmailStatus] = useState<{
+    isConnected: boolean;
+    userEmail?: string;
+    loading: boolean;
+    error?: string;
+  }>({
+    isConnected: false,
+    loading: true
+  });
+
+  // Check Gmail connection status on component mount and retry if needed
+  useEffect(() => {
+    checkGmailStatus();
+    
+    // Retry after a short delay in case biometric service is still setting up
+    const retryTimeout = setTimeout(() => {
+      checkGmailStatus();
+    }, 2000);
+    
+    return () => clearTimeout(retryTimeout);
+  }, []);
+
+  const checkGmailStatus = async () => {
+    try {
+      setGmailStatus(prev => ({ ...prev, loading: true, error: undefined }));
+      const api = window.api as any;
+      console.log('🔍 Checking Gmail connection status...');
+      console.log('🔍 Available API methods:', Object.keys(api).filter(key => key.includes('gmail')));
+      
+      const response = await api['gmail:getConnectionStatus']();
+      console.log('📡 Gmail status API response:', response);
+      console.log('📡 Response data keys:', response?.data ? Object.keys(response.data) : 'no data');
+      console.log('📡 Full response data:', JSON.stringify(response?.data, null, 2));
+      
+      if (response && response.success && response.data !== undefined) {
+        console.log('✅ Gmail status check successful:', {
+          isConnected: response.data.isConnected,
+          userEmail: response.data.userEmail,
+          tokenExpiry: response.data.tokenExpiry,
+          lastConnected: response.data.lastConnected
+        });
+        setGmailStatus({
+          isConnected: response.data.isConnected || false,
+          userEmail: response.data.userEmail || undefined,
+          loading: false
+        });
+      } else {
+        console.log('❌ Gmail status check failed:', response?.error);
+        setGmailStatus({
+          isConnected: false,
+          loading: false,
+          error: response?.error || 'Failed to check Gmail status'
+        });
+      }
+    } catch (error) {
+      console.error('💥 Error checking Gmail status:', error);
+      setGmailStatus({
+        isConnected: false,
+        loading: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  };
+
+  const handleConnectGmail = async () => {
+    try {
+      setGmailStatus(prev => ({ ...prev, loading: true, error: undefined }));
+      const api = window.api as any;
+      const response = await api['gmail:startOAuth']();
+      
+      if (response.success) {
+        // After OAuth flow completes, check status again
+        setTimeout(() => {
+          checkGmailStatus();
+        }, 2000);
+      } else {
+        setGmailStatus(prev => ({
+          ...prev,
+          loading: false,
+          error: response.error || 'Failed to start Gmail OAuth'
+        }));
+      }
+    } catch (error) {
+      console.error('Error connecting to Gmail:', error);
+      setGmailStatus(prev => ({
+        ...prev,
+        loading: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }));
+    }
+  };
   const formatDate = (date: Date) => {
     return new Date(date).toLocaleDateString('en-US', {
       month: 'short',
@@ -108,19 +200,21 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
             </Badge>
           )}
         </CardTitle>
-        <Button 
-          onClick={() => onLoadSuggestions(true)} 
-          disabled={isLoading}
-          size="sm"
-          variant="outline"
-        >
-          {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4" />
-          )}
-          Refresh
-        </Button>
+{gmailStatus.isConnected && (
+          <Button 
+            onClick={() => onLoadSuggestions(true)} 
+            disabled={isLoading || gmailStatus.loading}
+            size="sm"
+            variant="outline"
+          >
+            {isLoading || gmailStatus.loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            Refresh
+          </Button>
+        )}
       </CardHeader>
 
       <CardContent>
@@ -149,23 +243,57 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           </Alert>
         )}
 
-        {isLoading && suggestions.length === 0 && (
+        {gmailStatus.loading && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin mr-2" />
+            <span className="text-muted-foreground">Checking Gmail connection...</span>
+          </div>
+        )}
+
+        {!gmailStatus.loading && !gmailStatus.isConnected && (
+          <div className="text-center py-8">
+            <Plug className="h-8 w-8 text-gray-400 mx-auto mb-4" />
+            <p className="text-sm text-muted-foreground mb-4">
+              Gmail is not connected. Connect your Gmail account to see contact suggestions.
+            </p>
+            <Button 
+              onClick={handleConnectGmail}
+              disabled={gmailStatus.loading}
+              className="flex items-center gap-2"
+            >
+              <Mail className="h-4 w-4" />
+              Connect Gmail
+            </Button>
+            {gmailStatus.error && (
+              <p className="text-sm text-red-600 mt-2">
+                {gmailStatus.error}
+              </p>
+            )}
+          </div>
+        )}
+
+        {!gmailStatus.loading && gmailStatus.isConnected && isLoading && suggestions.length === 0 && (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
             <span className="text-muted-foreground">Loading Gmail suggestions...</span>
           </div>
         )}
 
-        {!isLoading && suggestions.length === 0 && (
+        {!gmailStatus.loading && gmailStatus.isConnected && !isLoading && suggestions.length === 0 && (
           <div className="text-center py-8">
             <Mail className="h-8 w-8 text-gray-400 mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               No Gmail suggestions found
             </p>
+            {gmailStatus.userEmail && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Connected as: {gmailStatus.userEmail}
+              </p>
+            )}
           </div>
         )}
 
-        {suggestions.length > 0 && (
+        {!gmailStatus.loading && gmailStatus.isConnected && suggestions.length > 0 && (
           <div className="space-y-4">
             {suggestions.map((suggestion) => (
               <div 

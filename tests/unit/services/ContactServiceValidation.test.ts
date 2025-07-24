@@ -3,7 +3,7 @@ import { createMockContact } from '../../utils/factories';
 import type { Contact } from '../../../src/types/database';
 
 // Mock the ContactService dependencies
-jest.mock('../../../src/services/DatabaseService');
+jest.mock('../../../src/services/database');
 jest.mock('../../../src/utils/logger');
 
 /**

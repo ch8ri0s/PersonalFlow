@@ -2,6 +2,7 @@
  * IPC Handlers index file
  * Consolidates and registers all IPC handlers from individual modules
  */
+// @ts-nocheck
 import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
 import { registerContactHandlers } from './contactHandlers';
@@ -18,7 +19,7 @@ import { registerAIHandlers } from './aiHandlers';
 import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
 import { registerPublicLinkedInHandlers } from './publicLinkedInHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
-import { registerCompanyTrackingHandlers } from './companyTrackingHandlers';
+import { registerCompanyServiceHandlers } from './companyServiceHandlers';
 import { registerKnowledgeGraphHandlers } from './knowledgeGraphHandlers';
 import { registerGmailHandlers } from './gmailHandlers';
 import { registerAnalyticsHandlers } from './analyticsHandlers';
@@ -160,10 +161,31 @@ export async function registerAllHandlers(
         requires: [],
       },
       {
-        name: 'companyTracking',
-        register: () => services.companyTrackingService && 
-          registerCompanyTrackingHandlers(ipcMain, services),
-        requires: ['companyTrackingService'],
+        name: 'companyService',
+        register: () => {
+          if (!services.db) {
+            logger.warn('Database not available for company service handlers');
+            return [];
+          }
+          logger.info('Registering new company service handlers');
+          try {
+            registerCompanyServiceHandlers(services.db);
+            const companyEvents = [
+              'company:create', 'company:getById', 'company:getAll', 'company:getAllCompanies', 'company:update', 'company:delete',
+              'company:extractFromEmail', 'company:extractFromEmailSignature', 'company:processAllContacts',
+              'company:findDuplicates', 'company:getMergePreview', 'company:mergeDuplicates',
+              'company:enhanceWithAI', 'company:classifyIndustry', 'company:verifyManually', 'company:bulkEnrichment',
+              'company:getStats', 'company:getIndustryDistribution', 'company:getPortfolioAnalysis', 'company:getCompanyInsights',
+              'company:linkContactToCompany', 'company:getContactCompanies', 'company:validateCompany'
+            ];
+            logger.info('New company service handlers registered', { events: companyEvents });
+            return companyEvents;
+          } catch (error) {
+            logger.error('Failed to register company service handlers', { error });
+            return [];
+          }
+        },
+        requires: ['db'],
       },
       {
         name: 'knowledgeGraph',

@@ -3,7 +3,7 @@ import { createMockContact, createBulkContacts, type ContactFactoryData } from '
 import type { Contact } from '../../../src/types/database';
 
 // Mock the ContactService dependencies
-jest.mock('../../../src/services/DatabaseService');
+jest.mock('../../../src/services/database');
 
 describe('ContactService - Graph-First Schema', () => {
   let ContactService: any;

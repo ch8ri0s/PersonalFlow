@@ -4,7 +4,7 @@ import type { Contact } from '../../../src/types/database';
 import { validateEmail, validatePhone, validateURL, validateContact } from '../../../src/utils/validation';
 
 // Mock the ContactService dependencies
-jest.mock('../../../src/services/DatabaseService');
+jest.mock('../../../src/services/database');
 jest.mock('../../../src/utils/logger');
 
 /**

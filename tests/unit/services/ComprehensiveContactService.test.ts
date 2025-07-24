@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import type { Contact } from '../../../src/types/database';
 
 // Mock the ContactService dependencies
-jest.mock('../../../src/services/DatabaseService');
+jest.mock('../../../src/services/database');
 jest.mock('../../../src/utils/logger');
 
 describe('ComprehensiveContactService - Complete CRUD Testing', () => {

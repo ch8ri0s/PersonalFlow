@@ -20,8 +20,6 @@ import {
   OrganizationService as OrganizationServiceType,
   TransformersService as TransformersServiceType,
   AgentManager as AgentManagerType,
-  CompanyTrackingService as CompanyTrackingServiceType,
-  CompanyAnalysisService as CompanyAnalysisServiceType,
   GmailService as GmailServiceType,
   AnalyticsService as AnalyticsServiceType,
   BiometricAuthenticationService as BiometricAuthenticationServiceType
@@ -44,8 +42,6 @@ import ReportingService from '../services/ReportingService';
 import TransformersService from '../services/TransformersService';
 // @ts-ignore
 import AgentManager from '../services/agents/AgentManager';
-import { CompanyTrackingService } from '../services/CompanyTrackingService';
-import CompanyAnalysisService from '../services/CompanyAnalysisService';
 import LinkedInService from '../services/linkedin/LinkedInService';
 import { LinkedInCredentialsService } from '../services/linkedin/LinkedInCredentialsService';
 import { GmailService } from '../services/GmailService';
@@ -75,8 +71,6 @@ const services: Services = {
   agentManager: null,
   contactEnhancementService: null,
   contactIntelligenceService: null,
-  companyTrackingService: null,
-  companyAnalysisService: null,
   gmailService: null,
   analyticsService: null,
   biometricAuthenticationService: null,
@@ -250,11 +244,6 @@ export async function initializeServices(): Promise<boolean> {
               // @ts-expect-error - Potential null check suppression
               services.settingsService, services.linkedInCredentialsService, services.contactService
           );
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.companyTrackingService = new CompanyTrackingService(
-              // @ts-expect-error - Potential null check suppression
-              services.settingsService, services.contactService
-          );
           services.knowledgeGraphService = new KnowledgeGraphService(
               // @ts-expect-error - Potential null check suppression
               services.db, services.contactService
@@ -307,15 +296,6 @@ export async function initializeServices(): Promise<boolean> {
           services.contactEnhancementService = new ContactService(services.aiService, services.linkedInScraperService, services.contactService, services.db);
           // @ts-ignore - Potential null check suppression
           await services.contactEnhancementService.initialize();
-      }},
-      { name: 'Company Analysis', percent: 87, init: async () => {
-          if (services.settingsService) {
-              // @ts-ignore - Temporary interface mismatch suppression
-              services.companyAnalysisService = new CompanyAnalysisService(services.settingsService);
-              // @ts-ignore - Potential null check suppression
-              await services.companyAnalysisService.initialize();
-              logger.info('Company Analysis service initialized successfully');
-          }
       }},
       { name: 'Analytics', percent: 95, init: async () => {
           // @ts-ignore - Temporary interface mismatch suppression
@@ -431,7 +411,7 @@ export async function shutdownServices(): Promise<boolean> {
   logger.info('Shutting down services...');
   
   const shutdownOrder: (keyof Services)[] = [
-    'performanceMonitoringService', 'analyticsService', 'gmailService', 'companyTrackingService', 'contactEnhancementService', 'agentManager',
+    'performanceMonitoringService', 'analyticsService', 'gmailService', 'contactEnhancementService', 'agentManager',
     'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
     'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'

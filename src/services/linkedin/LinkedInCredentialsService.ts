@@ -110,7 +110,63 @@ export class LinkedInCredentialsService {
   }
 
   async initialize(): Promise<void> {
-    logger.info('LinkedInCredentialsService initialized.');
+    try {
+      // Check if the linkedin_credentials table has the correct schema
+      await this.ensureCorrectSchema();
+      logger.info('LinkedInCredentialsService initialized.');
+    } catch (error) {
+      logger.error('Failed to initialize LinkedInCredentialsService', { error });
+      throw error;
+    }
+  }
+
+  /**
+   * Ensure the linkedin_credentials table has the correct schema
+   */
+  private async ensureCorrectSchema(): Promise<void> {
+    try {
+      // Check if the table exists and has the required columns
+      const tableInfo = await this.db.dbAll(`PRAGMA table_info(linkedin_credentials)`);
+      const columns = tableInfo.map((col: any) => col.name);
+      
+      if (!columns.includes('encrypted_password')) {
+        logger.warn('LinkedIn credentials table missing encrypted_password column, running migration...');
+        
+        // Check if table exists at all
+        const tableExists = await this.db.dbGet(`
+          SELECT name FROM sqlite_master WHERE type='table' AND name='linkedin_credentials'
+        `);
+
+        if (tableExists) {
+          // Table exists but missing columns, need to recreate it
+          logger.info('Recreating LinkedIn credentials table with correct schema');
+          
+          // Drop the old table and recreate with correct schema
+          await this.db.dbRun('DROP TABLE IF EXISTS linkedin_credentials');
+        }
+
+        // Create the table with the correct schema
+        await this.db.dbRun(`
+          CREATE TABLE IF NOT EXISTS linkedin_credentials (
+            id TEXT PRIMARY KEY CHECK (id = 'default'),
+            email TEXT NOT NULL,
+            encrypted_password BLOB NOT NULL,
+            iv BLOB NOT NULL,
+            salt BLOB NOT NULL,
+            last_validated TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+          )
+        `);
+        
+        logger.info('LinkedIn credentials table created with correct schema');
+      } else {
+        logger.info('LinkedIn credentials table schema is correct');
+      }
+    } catch (error) {
+      logger.error('Failed to ensure LinkedIn credentials table schema', { error });
+      throw error;
+    }
   }
 
   async shutdown(): Promise<void> {

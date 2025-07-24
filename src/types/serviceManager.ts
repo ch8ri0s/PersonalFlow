@@ -33,8 +33,6 @@ export interface Services {
   knowledgeGraphService: any | null;
   analyticsService: any | null;
   gmailService: any | null;
-  companyTrackingService: any | null;
-  companyAnalysisService: any | null;
   biometricAuthenticationService: any | null;
   relationshipIntelligenceService: any | null;
   opikService: OpikService | null;

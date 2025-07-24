@@ -421,13 +421,6 @@ export interface AnalyticsService extends BaseService {
   flush(): Promise<void>;
 }
 
-// Company Tracking service types
-export interface CompanyTrackingService extends BaseService {
-  trackCompany(companyId: string): Promise<ServiceResult<boolean>>;
-  untrackCompany(companyId: string): Promise<ServiceResult<boolean>>;
-  getTrackedCompanies(): Promise<Organization[]>;
-  getCompanyUpdates(companyId: string, since: Date): Promise<any[]>;
-}
 
 // Gmail service types
 export interface GmailService extends BaseService {
@@ -521,8 +514,6 @@ export interface Services {
   analyticsService: AnalyticsService | null;
   postHogAnalyticsService: PostHogAnalyticsService | null;
   gmailService: any | null;
-  companyTrackingService: CompanyTrackingService | null;
-  companyAnalysisService: CompanyAnalysisService | null;
   biometricAuthenticationService: BiometricAuthenticationService | null;
   relationshipIntelligenceService: any | null;
   opikService: OpikService | null;
@@ -590,13 +581,6 @@ export interface PostHogAnalyticsService extends BaseService {
   reloadSettings(): Promise<ServiceResult<void>>;
 }
 
-// Company Analysis Service interface
-export interface CompanyAnalysisService extends BaseService {
-  // Company analysis methods
-  analyzeCompany(companyData: any): Promise<any>;
-  analyzeCompanyDetailed(companyData: any): Promise<any>;
-  categorizeCompanies(companies: any[]): Promise<any>;
-}
 
 // Performance Monitoring Service interface
 export interface PerformanceMonitoringService extends BaseService {

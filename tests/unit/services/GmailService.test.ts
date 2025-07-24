@@ -54,7 +54,7 @@ jest.mock('../../../src/services/ContactEmailMatcher', () => ({
 }));
 
 // Mock DatabaseService
-jest.mock('../../../src/services/DatabaseService', () => ({
+jest.mock('../../../src/services/database', () => ({
   default: {
     getInstance: jest.fn().mockResolvedValue({
       isConnected: jest.fn().mockReturnValue(true),
@@ -217,8 +217,8 @@ describe('GmailService OAuth Flow Tests', () => {
   test('should initialize without OAuth config and gracefully handle missing credentials', async () => {
     const gmailService = new GmailService();
     
-    // Wait for initialization
-    await new Promise(resolve => setTimeout(resolve, 200));
+    // Initialize the service properly
+    await gmailService.initialize();
     
     // Should not throw and should be in unconfigured state
     const status = await gmailService.getConnectionStatus();
@@ -231,7 +231,7 @@ describe('GmailService OAuth Flow Tests', () => {
     delete process.env.GOOGLE_CLIENT_SECRET;
     
     const gmailService = new GmailService();
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await gmailService.initialize();
     
     // Should throw when trying to start OAuth without config
     await expect(gmailService.startOAuthFlow()).rejects.toThrow('Gmail integration is not configured');
@@ -330,16 +330,31 @@ describe('GmailService OAuth Flow Tests', () => {
       expiry_date: Date.now() + 3600000
     };
     
-    // Mock SecureStorage to return credentials
+    // Mock SecureStorage to return credentials with userEmail
+    const storedCreds = {
+      ...mockCredentials,
+      userEmail: 'test@example.com'
+    };
+    
     const { SecureStorage } = require('../../../src/services/secureStorage');
     SecureStorage.mockImplementation(() => ({
-      getCredentials: jest.fn().mockResolvedValue(JSON.stringify(mockCredentials)),
-      setCredentials: jest.fn().mockResolvedValue(undefined),
-      deleteCredentials: jest.fn().mockResolvedValue(undefined)
+      getItem: jest.fn().mockResolvedValue(JSON.stringify(storedCreds)),
+      setItem: jest.fn().mockResolvedValue(undefined),
+      removeItem: jest.fn().mockResolvedValue(undefined)
     }));
     
+    // Mock gmail API to return user profile
+    const { google } = require('googleapis');
+    google.gmail.mockReturnValue({
+      users: {
+        getProfile: jest.fn().mockResolvedValue({
+          data: { emailAddress: 'test@example.com' }
+        })
+      }
+    });
+    
     const gmailService = new GmailService();
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await gmailService.initialize();
     
     const status = await gmailService.getConnectionStatus();
     expect(status.connected).toBe(true);
@@ -356,25 +371,33 @@ describe('GmailService OAuth Flow Tests', () => {
       expiry_date: Date.now() + 3600000
     };
 
-    let mockDeleteCredentialsCalled = false;
+    const storedCreds = {
+      ...mockCredentials,
+      userEmail: 'test@example.com'
+    };
+    
+    let mockRemoveItemCalled = false;
     const { SecureStorage } = require('../../../src/services/secureStorage');
     SecureStorage.mockImplementation(() => ({
-      getCredentials: jest.fn().mockResolvedValue(JSON.stringify(mockCredentials)),
-      setCredentials: jest.fn().mockResolvedValue(undefined),
-      deleteCredentials: jest.fn().mockImplementation(() => {
-        mockDeleteCredentialsCalled = true;
+      getItem: jest.fn().mockResolvedValue(JSON.stringify(storedCreds)),
+      setItem: jest.fn().mockResolvedValue(undefined),
+      removeItem: jest.fn().mockImplementation(() => {
+        mockRemoveItemCalled = true;
         return Promise.resolve();
       })
     }));
     
+    // Mock OAuth client for revoke
+    mockOAuth2Client.revokeCredentials = jest.fn().mockResolvedValue(undefined);
+    
     const gmailService = new GmailService();
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await gmailService.initialize();
     
     // Disconnect
     await gmailService.disconnect();
     
     // Verify credentials deletion was attempted
-    expect(mockDeleteCredentialsCalled).toBe(true);
+    expect(mockRemoveItemCalled).toBe(true);
   });
 
   test('should handle sync contact interactions', async () => {

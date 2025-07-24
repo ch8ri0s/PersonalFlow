@@ -26,7 +26,7 @@ export class GmailAuthenticationService {
   constructor() {
     this.secureStorage = new SecureStorage({
       service: 'PersonalFlow-Gmail',
-      // Don't require biometric auth during OAuth setup
+      // Biometric service will be set later by service manager
       biometricService: undefined
     });
   }
@@ -171,7 +171,34 @@ export class GmailAuthenticationService {
     lastConnected?: Date;
     tokenExpiry?: Date;
   }> {
+    // Always try to load credentials if we don't have them yet
+    // This handles the case where biometric service is set after initial load
+    if (!this.credentials) {
+      logger.info('🔄 No credentials in memory, attempting to load from storage...');
+      try {
+        await this.loadStoredCredentials();
+        if (this.credentials) {
+          logger.info('✅ Successfully loaded credentials from storage', {
+            userEmail: this.userEmail,
+            hasAccessToken: !!this.credentials.access_token,
+            hasRefreshToken: !!this.credentials.refresh_token
+          });
+        }
+      } catch (error) {
+        logger.warn('Failed to load credentials when checking connection status', { error });
+      }
+    }
+
     const isConnected = this.isConnected();
+    
+    logger.info('🔍 Building connection status', {
+      isConnected,
+      userEmail: this.userEmail,
+      hasCredentials: !!this.credentials,
+      credentialsKeys: this.credentials ? Object.keys(this.credentials) : [],
+      hasBiometricService: !!this.biometricService,
+      hasOAuth2Client: !!this.oauth2Client
+    });
     
     const status: any = {
       isConnected,
@@ -193,10 +220,11 @@ export class GmailAuthenticationService {
           }
         }
       } catch (error) {
-        // Ignore errors reading connection info
+        logger.warn('Failed to read connection info', { error });
       }
     }
 
+    logger.info('📤 Final connection status being returned:', status);
     return status;
   }
 
@@ -204,7 +232,20 @@ export class GmailAuthenticationService {
    * Check if currently connected and authenticated
    */
   isConnected(): boolean {
-    return !!(this.oauth2Client && this.credentials && this.credentials.access_token);
+    const hasOAuth2Client = !!this.oauth2Client;
+    const hasCredentials = !!this.credentials;
+    const hasAccessToken = !!(this.credentials && this.credentials.access_token);
+    const isConnected = hasOAuth2Client && hasCredentials && hasAccessToken;
+    
+    logger.info('Gmail connection status check', {
+      hasOAuth2Client,
+      hasCredentials,
+      hasAccessToken,
+      isConnected,
+      userEmail: this.userEmail
+    });
+    
+    return isConnected;
   }
 
   /**
@@ -305,7 +346,56 @@ export class GmailAuthenticationService {
    */
   setBiometricService(biometricService: any): void {
     this.biometricService = biometricService;
-    logger.info('Biometric service configured for Gmail authentication');
+    
+    // Also configure the secure storage with biometric authentication
+    if (this.secureStorage && biometricService) {
+      this.secureStorage.setBiometricService(biometricService);
+      logger.info('Biometric service configured for Gmail authentication and secure storage');
+      
+      // Always try to load stored credentials when biometric service is set
+      // This ensures we can access credentials that were stored before biometric was available
+      logger.info('Attempting to load credentials with biometric service available');
+      this.loadStoredCredentials().then(() => {
+        logger.info('Successfully loaded credentials after setting biometric service', {
+          hasCredentials: !!this.credentials,
+          userEmail: this.userEmail
+        });
+        
+        // If we loaded credentials and they exist, ensure they're also in biometric storage
+        if (this.credentials) {
+          this.migrateToBiometricStorage();
+        }
+      }).catch(error => {
+        logger.warn('Failed to load credentials after setting biometric service', { error });
+      });
+    } else {
+      logger.info('Biometric service configured for Gmail authentication');
+    }
+  }
+
+  /**
+   * Migrate existing credentials to biometric storage
+   */
+  private async migrateToBiometricStorage(): Promise<void> {
+    if (!this.biometricService || !this.credentials) {
+      return;
+    }
+
+    try {
+      const credentialsToStore = {
+        access_token: this.credentials.access_token,
+        refresh_token: this.credentials.refresh_token,
+        scope: this.credentials.scope,
+        token_type: this.credentials.token_type,
+        expiry_date: this.credentials.expiry_date,
+        userEmail: this.userEmail
+      };
+
+      await this.biometricService.storeCredentials('gmail', credentialsToStore);
+      logger.info('Successfully migrated Gmail credentials to biometric storage');
+    } catch (error) {
+      logger.warn('Failed to migrate credentials to biometric storage', { error });
+    }
   }
 
   /**
@@ -349,19 +439,35 @@ export class GmailAuthenticationService {
         credentialsKeys: Object.keys(credentialsToStore)
       });
 
-      // Store main credentials
-      try {
-        await this.secureStorage.setItem('gmail-credentials', JSON.stringify(credentialsToStore));
-        logger.info('Credentials stored in secure storage successfully');
-      } catch (storageError) {
-        logger.error('Failed to store credentials in secure storage', { 
-          error: storageError instanceof Error ? storageError.message : String(storageError),
-          stack: storageError instanceof Error ? storageError.stack : undefined
-        });
-        throw storageError;
+      // Store credentials - prefer biometric storage when available
+      let credentialsStored = false;
+      
+      // Try biometric storage first if available
+      if (this.biometricService) {
+        try {
+          await this.biometricService.storeCredentials('gmail', credentialsToStore);
+          logger.info('Credentials stored with biometric protection');
+          credentialsStored = true;
+        } catch (error) {
+          logger.warn('Failed to store credentials with biometric protection', { error });
+        }
+      }
+
+      // Fall back to regular secure storage if biometric failed or unavailable
+      if (!credentialsStored) {
+        try {
+          await this.secureStorage.setItem('gmail-credentials', JSON.stringify(credentialsToStore));
+          logger.info('Credentials stored in secure storage successfully');
+        } catch (storageError) {
+          logger.error('Failed to store credentials in secure storage', { 
+            error: storageError instanceof Error ? storageError.message : String(storageError),
+            stack: storageError instanceof Error ? storageError.stack : undefined
+          });
+          throw storageError;
+        }
       }
       
-      // Store connection metadata
+      // Store connection metadata (always in regular storage as it's not sensitive)
       const connectionInfo = {
         lastConnected: new Date().toISOString(),
         userEmail: this.userEmail
@@ -373,17 +479,6 @@ export class GmailAuthenticationService {
       } catch (infoError) {
         logger.warn('Failed to store connection info', { error: infoError });
         // Don't throw for connection info failure
-      }
-
-      // If biometric service is available, use it for additional security
-      if (this.biometricService) {
-        try {
-          await this.biometricService.storeCredentials('gmail', credentialsToStore);
-          logger.info('Credentials stored with biometric protection');
-        } catch (error) {
-          logger.warn('Failed to store credentials with biometric protection', { error });
-          // Fall back to regular storage (already done above)
-        }
       }
 
       logger.info('Gmail credentials stored securely');
@@ -401,9 +496,16 @@ export class GmailAuthenticationService {
    */
   private async loadStoredCredentials(): Promise<void> {
     try {
+      logger.info('Starting to load stored Gmail credentials', {
+        hasBiometricService: !!this.biometricService,
+        hasSecureStorage: !!this.secureStorage,
+        hasOAuth2Client: !!this.oauth2Client
+      });
+
       // Try biometric storage first if available
       if (this.biometricService) {
         try {
+          logger.info('Attempting to load credentials from biometric storage');
           const biometricCreds = await this.biometricService.getCredentials('gmail');
           if (biometricCreds) {
             this.credentials = biometricCreds;
@@ -413,8 +515,14 @@ export class GmailAuthenticationService {
               this.oauth2Client.setCredentials(this.credentials);
             }
             
-            logger.info('Loaded credentials from biometric storage');
+            logger.info('✅ Successfully loaded credentials from biometric storage', {
+              userEmail: this.userEmail,
+              hasAccessToken: !!biometricCreds.access_token,
+              hasRefreshToken: !!biometricCreds.refresh_token
+            });
             return;
+          } else {
+            logger.info('No credentials found in biometric storage');
           }
         } catch (error) {
           logger.warn('Failed to load credentials from biometric storage', { error });
@@ -422,6 +530,7 @@ export class GmailAuthenticationService {
       }
 
       // Fall back to regular secure storage
+      logger.info('Attempting to load credentials from regular secure storage');
       const storedCredentials = await this.secureStorage.getItem('gmail-credentials');
       if (storedCredentials) {
         const credentials = JSON.parse(storedCredentials);
@@ -432,10 +541,13 @@ export class GmailAuthenticationService {
           this.oauth2Client.setCredentials(this.credentials);
         }
         
-        logger.info('Loaded stored Gmail credentials', {
+        logger.info('✅ Successfully loaded credentials from regular secure storage', {
           userEmail: this.userEmail,
+          hasAccessToken: !!this.credentials?.access_token,
           hasRefreshToken: !!this.credentials?.refresh_token
         });
+      } else {
+        logger.info('No credentials found in regular secure storage');
       }
     } catch (error) {
       logger.warn('Failed to load stored credentials', { error });

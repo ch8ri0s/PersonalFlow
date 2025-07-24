@@ -152,7 +152,7 @@ export class GmailService extends BaseService {
     const status = await this.modularService.getConnectionStatus();
     // Convert modular service response to legacy format
     return {
-      connected: status.connected,
+      connected: status.isConnected || false,
       email: status.userEmail
     };
   }

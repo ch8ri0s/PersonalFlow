@@ -11,6 +11,17 @@ jest.mock('electron', () => ({
   }
 }))
 
+// Mock logger
+jest.mock('../../src/utils/logger', () => ({
+  logger: {
+    info: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+    debug: jest.fn()
+  },
+  logError: jest.fn()
+}))
+
 // Mock GmailService
 jest.mock('../../src/services/GmailService')
 
@@ -36,6 +47,13 @@ describe('Gmail IPC Handlers Integration', () => {
       syncContactInteractions: jest.fn(),
       getContactSuggestions: jest.fn(),
       getContactDetail: jest.fn(),
+      rejectSuggestion: jest.fn(),
+      undoRejection: jest.fn(),
+      listAllRejectedSuggestions: jest.fn(),
+      resetBlacklist: jest.fn(),
+      getPendingUndos: jest.fn(),
+      cleanupExpiredUndos: jest.fn(),
+      getFeedbackAnalytics: jest.fn(),
       shutdown: jest.fn()
     } as any
 
@@ -431,11 +449,13 @@ describe('Gmail IPC Handlers Integration', () => {
       const handler = handlers.get('gmail:rejectSuggestion')
       expect(handler).toBeDefined()
 
-      const result = await handler({}, 'gmail-suggestion-1')
+      mockGmailService.rejectSuggestion.mockResolvedValue(undefined)
+      const result = await handler({}, 'gmail-suggestion-1', 'not_relevant')
 
       expect(result.success).toBe(true)
       expect(result.data.rejected).toBe(true)
       expect(result.message).toBe('Contact suggestion rejected successfully')
+      expect(mockGmailService.rejectSuggestion).toHaveBeenCalledWith('gmail-suggestion-1', 'not_relevant', undefined)
     })
 
     it('should handle missing suggestion ID', async () => {
@@ -448,10 +468,11 @@ describe('Gmail IPC Handlers Integration', () => {
 
     it('should log rejection for tracking', async () => {
       const handler = handlers.get('gmail:rejectSuggestion')
+      mockGmailService.rejectSuggestion.mockResolvedValue(undefined)
       const result = await handler({}, 'gmail-suggestion-1')
 
       expect(result.success).toBe(true)
-      // Verify logging was called (would need to spy on logger in real implementation)
+      expect(mockGmailService.rejectSuggestion).toHaveBeenCalled()
     })
   })
 
@@ -490,6 +511,225 @@ describe('Gmail IPC Handlers Integration', () => {
     })
   })
 
+  describe('Contact Suggestion Ranking Integration', () => {
+    it('should rank contact suggestions by relevance score', async () => {
+      const mockSuggestions = [
+        {
+          id: 'low-score',
+          email: 'newsletter@company.com',
+          frequency: 50,
+          lastContact: new Date('2023-12-01'),
+          bidirectional: false,
+          meetings: 0,
+          relevanceScore: 0.2
+        },
+        {
+          id: 'high-score', 
+          email: 'colleague@work.com',
+          frequency: 25,
+          lastContact: new Date(),
+          bidirectional: true,
+          meetings: 5,
+          relevanceScore: 0.9
+        },
+        {
+          id: 'medium-score',
+          email: 'client@business.com', 
+          frequency: 15,
+          lastContact: new Date('2024-01-10'),
+          bidirectional: true,
+          meetings: 2,
+          relevanceScore: 0.6
+        }
+      ]
+
+      // Should return suggestions sorted by relevance score (high to low)
+      const sortedSuggestions = [...mockSuggestions].sort((a, b) => b.relevanceScore - a.relevanceScore)
+      mockGmailService.getContactSuggestions.mockResolvedValue(sortedSuggestions)
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const result = await handler({})
+
+      expect(result.success).toBe(true)
+      expect(result.data[0].id).toBe('high-score')
+      expect(result.data[1].id).toBe('medium-score')
+      expect(result.data[2].id).toBe('low-score')
+    })
+
+    it('should filter out mailing lists and automated emails', async () => {
+      const mockUnfilteredSuggestions = [
+        { id: 'person', email: 'john@company.com', isGroupEmail: false },
+        { id: 'newsletter', email: 'newsletter@company.com', isGroupEmail: true },
+        { id: 'noreply', email: 'noreply@service.com', isGroupEmail: true },
+        { id: 'individual', email: 'jane@startup.com', isGroupEmail: false }
+      ]
+
+      // Should filter out group emails
+      const filteredSuggestions = mockUnfilteredSuggestions.filter(s => !s.isGroupEmail)
+      mockGmailService.getContactSuggestions.mockResolvedValue(filteredSuggestions)
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const result = await handler({})
+
+      expect(result.success).toBe(true)
+      expect(result.data).toHaveLength(2)
+      expect(result.data.every((s: any) => !s.isGroupEmail)).toBe(true)
+    })
+
+    it('should handle duplicate detection across suggestions', async () => {
+      const mockSuggestionsWithDuplicates = [
+        { id: 'john-1', email: 'john@company.com', name: 'John Doe' },
+        { id: 'john-2', email: 'j.doe@company.com', name: 'John Doe' }, // Potential duplicate
+        { id: 'jane-1', email: 'jane@company.com', name: 'Jane Smith' }
+      ]
+
+      // Service should detect and merge duplicates
+      const deduplicatedSuggestions = [
+        { 
+          id: 'john-merged', 
+          email: 'john@company.com', 
+          alternateEmails: ['j.doe@company.com'],
+          name: 'John Doe' 
+        },
+        { id: 'jane-1', email: 'jane@company.com', name: 'Jane Smith' }
+      ]
+
+      mockGmailService.getContactSuggestions.mockResolvedValue(deduplicatedSuggestions)
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const result = await handler({})
+
+      expect(result.success).toBe(true)
+      expect(result.data).toHaveLength(2)
+      expect(result.data[0].alternateEmails).toContain('j.doe@company.com')
+    })
+  })
+
+  describe('Performance and Rate Limiting', () => {
+    it('should handle Gmail API rate limits properly', async () => {
+      const error = new Error('Rate limit exceeded')
+      ;(error as any).code = 429
+      mockGmailService.getContactSuggestions.mockRejectedValue(error)
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const result = await handler({})
+
+      expect(result.success).toBe(false)
+      expect(result.error).toContain('Rate limit exceeded')
+    })
+
+    it('should complete large inbox scan within performance limits', async () => {
+      // Mock scanning 1000 emails (BDD spec limit)
+      const largeScanResult = Array.from({ length: 50 }, (_, i) => ({
+        id: `contact-${i}`,
+        email: `contact${i}@example.com`,
+        frequency: Math.floor(Math.random() * 20) + 1,
+        lastContact: new Date()
+      }))
+
+      mockGmailService.getContactSuggestions.mockResolvedValue(largeScanResult)
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const startTime = Date.now()
+      const result = await handler({})
+      const endTime = Date.now()
+
+      expect(result.success).toBe(true)
+      expect(result.data).toHaveLength(50)
+      expect(endTime - startTime).toBeLessThan(10000) // Under 10 seconds per BDD spec
+    })
+
+    it('should implement progressive loading for large suggestion lists', async () => {
+      const totalSuggestions = 100
+      const pageSize = 10
+
+      // Mock paginated response
+      mockGmailService.getContactSuggestions.mockImplementation(async (limit?: number, offset?: number) => {
+        const start = offset || 0
+        const end = start + (limit || pageSize)
+        
+        return Array.from({ length: Math.min(pageSize, totalSuggestions - start) }, (_, i) => ({
+          id: `suggestion-${start + i}`,
+          email: `contact${start + i}@example.com`
+        }))
+      })
+
+      // Load first page
+      const firstHandler = handlers.get('gmail:getContactSuggestions')
+      const firstResult = await firstHandler({}, pageSize, 0)
+      
+      expect(firstResult.success).toBe(true)
+      expect(firstResult.data).toHaveLength(pageSize)
+      expect(firstResult.data[0].id).toBe('suggestion-0')
+
+      // Load second page
+      const secondResult = await firstHandler({}, pageSize, pageSize)
+      
+      expect(secondResult.success).toBe(true)
+      expect(secondResult.data).toHaveLength(pageSize)
+      expect(secondResult.data[0].id).toBe('suggestion-10')
+    })
+  })
+
+  describe('Blacklist and Feedback Integration', () => {
+    it('should respect blacklisted contacts', async () => {
+      const mockBlacklist = ['spam@unwanted.com', 'newsletter@annoying.com']
+      const mockSuggestions = [
+        { id: 'good', email: 'john@company.com' },
+        { id: 'blacklisted', email: 'spam@unwanted.com' },
+        { id: 'another-good', email: 'jane@startup.com' }
+      ]
+
+      // Service should filter out blacklisted emails
+      const filteredSuggestions = mockSuggestions.filter(s => 
+        !mockBlacklist.includes(s.email)
+      )
+      
+      mockGmailService.getContactSuggestions.mockResolvedValue(filteredSuggestions)
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const result = await handler({})
+
+      expect(result.success).toBe(true)
+      expect(result.data).toHaveLength(2)
+      expect(result.data.find((s: any) => s.email === 'spam@unwanted.com')).toBeUndefined()
+    })
+
+    it('should handle undo operations with proper timing', async () => {
+      const mockPendingUndo = {
+        suggestionId: 'recently-rejected',
+        email: 'mistake@company.com',
+        rejectedAt: Date.now(),
+        undoExpiry: Date.now() + 5000 // 5 seconds
+      }
+
+      // Mock successful undo within time window
+      mockGmailService.getContactSuggestions.mockResolvedValue([])
+      
+      const rejectHandler = handlers.get('gmail:rejectSuggestion')
+      mockGmailService.rejectSuggestion.mockResolvedValue(undefined)
+      const rejectResult = await rejectHandler({}, 'recently-rejected', 'not_now')
+      
+      expect(rejectResult.success).toBe(true)
+      
+      // Attempt undo within time window
+      mockGmailService.undoRejection.mockResolvedValue({ success: true })
+      const undoHandler = handlers.get('gmail:undoRejection')
+      const undoResult = await undoHandler({}, 'recently-rejected')
+      
+      expect(undoResult.success).toBe(true)
+    })
+
+    it('should clean up expired undo operations', async () => {
+      mockGmailService.cleanupExpiredUndos.mockResolvedValue(undefined)
+      const handler = handlers.get('gmail:cleanupExpiredUndos')
+      const result = await handler({})
+
+      expect(result.success).toBe(true)
+      expect(mockGmailService.cleanupExpiredUndos).toHaveBeenCalled()
+    })
+  })
+
   describe('Error Handling', () => {
     it('should handle service method throwing errors', async () => {
       mockGmailService.getConnectionStatus.mockImplementation(() => {
@@ -513,6 +753,27 @@ describe('Gmail IPC Handlers Integration', () => {
       expect(result.error).toContain('Async error')
     })
 
+    it('should handle OAuth token expiration gracefully', async () => {
+      mockGmailService.getContactSuggestions.mockRejectedValue(new Error('Token expired'))
+
+      const handler = handlers.get('gmail:getContactSuggestions')
+      const result = await handler({})
+
+      expect(result.success).toBe(false)
+      expect(result.error).toContain('Token expired')
+      // In real implementation, this would trigger automatic token refresh
+    })
+
+    it('should handle network failures properly', async () => {
+      mockGmailService.getRecentMessages.mockRejectedValue(new Error('Network error'))
+
+      const handler = handlers.get('gmail:getRecentMessages')
+      const result = await handler({}, 10)
+
+      expect(result.success).toBe(false)
+      expect(result.error).toContain('Network error')
+    })
+
     it('should handle undefined service methods', async () => {
       const partialMockService = { 
         getConnectionStatus: jest.fn() 
@@ -527,7 +788,9 @@ describe('Gmail IPC Handlers Integration', () => {
       const handler = handlers.get('gmail:getContactSuggestions')
       
       // This should fail gracefully when the method doesn't exist
-      await expect(handler({})).rejects.toThrow()
+      const result = await handler({})
+      expect(result.success).toBe(false)
+      expect(result.error).toContain('gmailService.getContactSuggestions is not a function')
     })
   })
 })

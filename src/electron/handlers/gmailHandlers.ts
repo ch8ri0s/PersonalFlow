@@ -66,6 +66,7 @@ export function registerGmailHandlers(
       gmailService,
       async () => {
         const status = await gmailService.getConnectionStatus();
+        logger.info('📡 Gmail connection status from service:', { status });
         return createSuccessResult(status);
       },
       { operation: 'get connection status' }
@@ -190,26 +191,25 @@ export function registerGmailHandlers(
   registeredEvents.push('gmail:getContactDetail');
 
   // Reject contact suggestion
-  ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string, email: string, reason?: string) => {
+  ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string, reason?: string, permanent?: boolean) => {
     console.log('🎯 Gmail handler rejectSuggestion called with:', {
       suggestionId,
-      email,
       reason,
+      permanent,
       suggestionIdType: typeof suggestionId,
-      emailType: typeof email,
       suggestionIdLength: suggestionId?.length
     });
     
-    if (!suggestionId || !email) {
-      console.log('❌ Validation failed:', { suggestionId, email });
-      return createErrorResult('Suggestion ID and email are required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
+    if (!suggestionId) {
+      console.log('❌ Validation failed:', { suggestionId });
+      return createErrorResult('Suggestion ID is required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
     }
 
     return await withServiceCall(
       'GmailService',
       gmailService,
       async () => {
-        await gmailService.rejectSuggestion(suggestionId, email, reason);
+        await gmailService.rejectSuggestion(suggestionId, reason, permanent);
         return createSuccessResult({ rejected: true }, 'Contact suggestion rejected successfully');
       },
       { operation: 'reject contact suggestion' }

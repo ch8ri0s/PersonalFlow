@@ -114,6 +114,7 @@ export default [
       '**/release/**',
       // Debug and utility files
       '*.cjs',
+      '*.js',
       'debug/**',
       'cypress/**',
       'src/__mocks__/**',
@@ -123,6 +124,12 @@ export default [
       'debug-electron-launch.js',
       'test-contact-methods.cjs',
       'ts-migration-helper.js',
+      'diagnose.js',
+      'diagnostic-test.js',
+      'emergency-patch.js',
+      'fix-ui-attributes.js',
+      'migrate-to-typescript.js',
+      'run-migration.js',
     ],
   },
 ]; 

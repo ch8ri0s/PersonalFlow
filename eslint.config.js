@@ -112,6 +112,17 @@ export default [
       '**/*.config.js',
       '**/build/**',
       '**/release/**',
+      // Debug and utility files
+      '*.cjs',
+      'debug/**',
+      'cypress/**',
+      'src/__mocks__/**',
+      // Project-specific ignores
+      'check-backups.cjs',
+      'debug-database-connection.cjs',
+      'debug-electron-launch.js',
+      'test-contact-methods.cjs',
+      'ts-migration-helper.js',
     ],
   },
 ]; 

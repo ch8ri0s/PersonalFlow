@@ -2,7 +2,7 @@ import React, { useState, useEffect, createContext } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
-import Organizations from './pages/Organizations';
+import Companies from './pages/Companies';
 import Reminders from './pages/Reminders';
 import Settings from './pages/Settings';
 import { NotFound } from './pages/NotFound';
@@ -29,6 +29,7 @@ import { ContextualDrawer } from './components/Drawer';
 import FeedbackWidget from './components/FeedbackWidget';
 import { AddContactModal } from './components/AddContactModal';
 import AIAssistantPanel from './components/AIAssistant/AIAssistantPanel';
+import CompanyIntelligencePanel from './components/CompanyIntelligence/CompanyIntelligencePanel';
 
 // Styles and utilities
 import './styles/tailwind.css';
@@ -131,12 +132,15 @@ const AppLayout: React.FC<{
     if (path === '/contacts') return 'contacts';
     if (path.startsWith('/contacts/') && !path.includes('/edit') && !path.includes('/new')) return 'contact-detail';
     if (path.startsWith('/contacts')) return 'contacts';
-    if (path.startsWith('/organizations')) return 'companies';
+    if (path.startsWith('/companies') || path.startsWith('/organizations')) return 'companies';
     if (path.startsWith('/reminders')) return 'reminders';
     if (path.startsWith('/reports')) return 'reports';
     if (path.startsWith('/settings')) return 'settings';
     return 'dashboard';
   };
+
+  // Check if current page is companies page
+  const isCompaniesPage = location.pathname.startsWith('/companies') || location.pathname.startsWith('/organizations');
 
   // Update CSS variable when AI assistant width changes
   React.useEffect(() => {
@@ -384,14 +388,22 @@ const AppLayout: React.FC<{
           />
         )}
         
-        {/* AI Assistant Panel */}
-        <AIAssistantPanel
-          isOpen={aiAssistantOpen}
-          onClose={() => setAiAssistantOpen(false)}
-          currentPage={getCurrentPage()}
-          selectedData={selectedData}
-          onWidthChange={setAiAssistantWidth}
-        />
+        {/* AI Assistant Panel or Company Intelligence Panel */}
+        {isCompaniesPage ? (
+          <CompanyIntelligencePanel
+            isOpen={aiAssistantOpen}
+            onClose={() => setAiAssistantOpen(false)}
+            onWidthChange={setAiAssistantWidth}
+          />
+        ) : (
+          <AIAssistantPanel
+            isOpen={aiAssistantOpen}
+            onClose={() => setAiAssistantOpen(false)}
+            currentPage={getCurrentPage()}
+            selectedData={selectedData}
+            onWidthChange={setAiAssistantWidth}
+          />
+        )}
         
         {/* Feedback Widget */}
         <FeedbackWidget />
@@ -471,11 +483,12 @@ const App: React.FC = () => {
             <EditContactWrapper />
           </AppLayout>
         } />
-        <Route path="/organizations" element={
+        <Route path="/companies" element={
           <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
-            <Organizations />
+            <Companies />
           </AppLayout>
         } />
+        <Route path="/organizations" element={<Navigate to="/companies" replace />} />
         <Route path="/reminders" element={
           <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Reminders />

@@ -39,7 +39,7 @@ interface Company {
 type ViewMode = 'overview' | 'table';
 
 const CompanyTrackingInterface: React.FC = () => {
-  const { tOrganizations, tCommon } = useTranslation();
+  const { tCompanies, tCommon } = useTranslation();
   const [viewMode, setViewMode] = useState<ViewMode>('overview');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isClusteringAI, setIsClusteringAI] = useState(false);
@@ -172,17 +172,17 @@ const CompanyTrackingInterface: React.FC = () => {
             className="mb-4 flex items-center gap-2 text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="w-4 h-4" />
-            {tOrganizations('backToOverview')}
+            {tCompanies('backToOverview')}
           </Button>
         )}
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
           <Building2 className="w-8 h-8 text-blue-600 dark:text-blue-400" />
-          {viewMode === 'table' ? tOrganizations('tableTitle') : tOrganizations('title')}
+          {viewMode === 'table' ? tCompanies('tableTitle') : tCompanies('title')}
         </h1>
         <p className="text-muted-foreground text-lg">
           {viewMode === 'table' 
-            ? tOrganizations('tableDescription')
-            : tOrganizations('description')
+            ? tCompanies('tableDescription')
+            : tCompanies('description')
           }
         </p>
       </div>
@@ -203,7 +203,7 @@ const CompanyTrackingInterface: React.FC = () => {
             <div className="grid gap-6 md:grid-cols-3 mb-8">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">{tOrganizations('totalCompanies')}</CardTitle>
+                  <CardTitle className="text-sm font-medium">{tCompanies('totalCompanies')}</CardTitle>
                   <Building2 className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
@@ -213,7 +213,7 @@ const CompanyTrackingInterface: React.FC = () => {
               
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">{tOrganizations('totalEmployments')}</CardTitle>
+                  <CardTitle className="text-sm font-medium">{tCompanies('totalEmployments')}</CardTitle>
                   <Users className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
@@ -223,12 +223,12 @@ const CompanyTrackingInterface: React.FC = () => {
               
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">{tOrganizations('sectorBreakdown')}</CardTitle>
+                  <CardTitle className="text-sm font-medium">{tCompanies('sectorBreakdown')}</CardTitle>
                   <TrendingUp className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
                   <div className="text-2xl font-bold">
-                    {stats?.sectorBreakdown?.length || 0} {tOrganizations('sectors')}
+                    {stats?.sectorBreakdown?.length || 0} {tCompanies('sectors')}
                   </div>
                 </CardContent>
               </Card>
@@ -241,7 +241,7 @@ const CompanyTrackingInterface: React.FC = () => {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Zap className="w-5 h-5 text-yellow-600 dark:text-yellow-400" />
-                  {tOrganizations('quickActions')}
+                  {tCompanies('quickActions')}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -258,10 +258,10 @@ const CompanyTrackingInterface: React.FC = () => {
                       ) : (
                         <Zap className="w-4 h-4" />
                       )}
-                      <span className="font-medium">{tOrganizations('processContacts')}</span>
+                      <span className="font-medium">{tCompanies('processContacts')}</span>
                     </div>
                     <p className="text-sm text-muted-foreground text-left">
-                      {tOrganizations('processContactsDescription')}
+                      {tCompanies('processContactsDescription')}
                     </p>
                   </Button>
                   
@@ -272,10 +272,10 @@ const CompanyTrackingInterface: React.FC = () => {
                   >
                     <div className="flex items-center gap-2 w-full">
                       <Building2 className="w-4 h-4" />
-                      <span className="font-medium">{tOrganizations('viewCompaniesTable')}</span>
+                      <span className="font-medium">{tCompanies('viewCompaniesTable')}</span>
                     </div>
                     <p className="text-sm text-muted-foreground text-left">
-                      {tOrganizations('viewCompaniesTableDescription')}
+                      {tCompanies('viewCompaniesTableDescription')}
                     </p>
                   </Button>
                 </div>

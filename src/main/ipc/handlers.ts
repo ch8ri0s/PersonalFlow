@@ -182,13 +182,18 @@ function registerCompanyTrackingHandlers(companyTrackingService: any): void {
   ipcMain.handle(channels.COMPANY_GET_STATS, async () => {
     try {
       const db = companyTrackingService.db;
-      const totalCompanies = await db.dbGet('SELECT COUNT(*) as count FROM companies');
-      const totalEmployments = await db.dbGet('SELECT COUNT(*) as count FROM people_companies');
+      const totalCompanies = await db.dbGet('SELECT COUNT(*) as count FROM entities WHERE type = \'Company\'');
+      const totalEmployments = await db.dbGet('SELECT COUNT(*) as count FROM relations WHERE type = \'employment\'');
       const sectorBreakdown = await db.dbAll(`
-        SELECT industry, sector, COUNT(*) as count 
-        FROM companies 
-        WHERE industry IS NOT NULL AND industry != ''
-        GROUP BY industry, sector
+        SELECT 
+          JSON_EXTRACT(metadata, '$.industry') as industry,
+          JSON_EXTRACT(metadata, '$.sector') as sector,
+          COUNT(*) as count 
+        FROM entities 
+        WHERE type = 'Company' 
+          AND JSON_EXTRACT(metadata, '$.industry') IS NOT NULL 
+          AND JSON_EXTRACT(metadata, '$.industry') != ''
+        GROUP BY JSON_EXTRACT(metadata, '$.industry'), JSON_EXTRACT(metadata, '$.sector')
         ORDER BY industry, count DESC
       `);
       

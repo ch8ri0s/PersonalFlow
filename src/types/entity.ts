@@ -7,6 +7,9 @@ export interface PersonCompany {
   id: string;
   role?: string;
   is_primary?: boolean;
+  start_date?: string;
+  end_date?: string;
+  confidence_score?: number;
 }
 
 export interface PersonData {

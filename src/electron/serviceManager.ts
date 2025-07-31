@@ -17,7 +17,6 @@ import {
   PaymentService as PaymentServiceType,
   ReportingService as ReportingServiceType,
   UserService as UserServiceType,
-  OrganizationService as OrganizationServiceType,
   TransformersService as TransformersServiceType,
   AgentManager as AgentManagerType,
   GmailService as GmailServiceType,
@@ -30,7 +29,6 @@ import { ensureDatabaseConsistency } from '../utils/ensureDatabaseConsistency';
 import DatabaseService from '../services/database';
 import SettingsService from '../services/SettingsService';
 import UserService from '../services/UserService';
-import OrganizationService from '../services/OrganizationService';
 import ContactService from '../services/ContactService';
 import KnowledgeGraphService from '../services/KnowledgeGraphService';
 import AIService from '../services/AIService';
@@ -56,7 +54,6 @@ const services: Services = {
   db: null,
   settingsService: null,
   userService: null,
-  organizationService: null,
   contactService: null,
   knowledgeGraphService: null,
   aiService: null,
@@ -121,7 +118,7 @@ export async function initializeServices(): Promise<boolean> {
 
     // 1) Database
     progress(10, 'Initializing database');
-    services.db = await DatabaseService.getInstance() as any;
+    services.db = await DatabaseService.getInstance();
     await services.db!.initialize();
     if (!services.db!.isConnected()) {
       throw new Error('Database failed to connect');
@@ -137,13 +134,8 @@ export async function initializeServices(): Promise<boolean> {
     services.userService = new UserService(services.db!, services.settingsService!);
     await services.userService.initialize();
 
-    // 4) Organization
-    progress(40, 'Initializing organization service');
-    services.organizationService = new OrganizationService(services.db!);
-    await services.organizationService.initialize();
-    
-    // 5) Contact Service (Original and Enhanced)
-    progress(50, 'Initializing contact service');
+    // 4) Contact Service (Original and Enhanced)
+    progress(40, 'Initializing contact service');
     const originalContactService = new ContactService(services.db!);
     await originalContactService.initialize();
 
@@ -273,7 +265,6 @@ export async function initializeServices(): Promise<boolean> {
               });
           } catch (error) {
               // Log the full error details
-              console.error('Gmail service initialization failed - Full error:', error);
               logger.error('Gmail service initialization failed', { 
                 error: error instanceof Error ? error.message : String(error),
                 stack: error instanceof Error ? error.stack : undefined,
@@ -293,7 +284,7 @@ export async function initializeServices(): Promise<boolean> {
       }},
       { name: 'Contact Enhancement', percent: 85, init: async () => {
           // @ts-ignore - Temporary interface mismatch suppression
-          services.contactEnhancementService = new ContactService(services.aiService, services.linkedInScraperService, services.contactService, services.db);
+          services.contactEnhancementService = new ContactService(services.db!);
           // @ts-ignore - Potential null check suppression
           await services.contactEnhancementService.initialize();
       }},
@@ -363,6 +354,14 @@ export async function initializeServices(): Promise<boolean> {
             if (services.gmailService) {
                 services.gmailService.setBiometricService(services.biometricAuthenticationService, 'default-user');
                 logger.info('Configured biometric authentication for Gmail service');
+                
+                // Force a reload of stored credentials now that biometric service is available
+                try {
+                    await services.gmailService.reloadCredentials();
+                    logger.info('Forced reload of Gmail credentials after biometric service configuration');
+                } catch (error) {
+                    logger.warn('Failed to reload Gmail credentials after biometric setup', { error });
+                }
             }
             
             // Configure Gmail service with LLM analyzer
@@ -414,7 +413,7 @@ export async function shutdownServices(): Promise<boolean> {
     'performanceMonitoringService', 'analyticsService', 'gmailService', 'contactEnhancementService', 'agentManager',
     'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
-    'organizationService', 'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'
+    'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'
   ];
   
   let allShutdown = true;

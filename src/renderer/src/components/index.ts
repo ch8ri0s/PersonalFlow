@@ -12,10 +12,8 @@ export { ContactForm } from './ContactForm';
 export { AddContactModal } from './AddContactModal';
 export { EditContactModal } from './EditContactModal';
 
-// Export organization-related components
-export { default as OrganizationList } from './OrganizationList';
-export { default as OrganizationForm } from './OrganizationForm';
-export { default as OrganizationDetail } from './OrganizationDetail';
+// Export company-related components
+export { default as CompaniesTable } from './CompaniesTable';
 
 // Export reminder and task components
 export { default as ReminderList } from './ReminderList';

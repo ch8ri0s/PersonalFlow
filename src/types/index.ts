@@ -5,4 +5,5 @@ import { IpcCommands, IpcEvents } from './ipc';
 // This provides the comprehensive ElectronAPI interface with all methods
 
 // Re-export main types from database.ts for consistency
-export type { Contact, ContactEmail, ContactPhone, ContactMeetingId, ContactCompany, Organization, Company } from './database'; 
+export type { Contact, ContactEmail, ContactPhone, ContactMeetingId, ContactCompany, Organization } from './database';
+export type { Company } from '../services/company/CompanyService'; 

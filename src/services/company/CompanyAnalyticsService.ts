@@ -2,6 +2,7 @@
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 
@@ -94,6 +95,8 @@ export interface IndustryTrends {
  * Implements BDD scenarios for industry distribution analysis and portfolio insights
  */
 export class CompanyAnalyticsService extends DatabaseTransactionMixin {
+  private companyEntityHelper = new CompanyEntityMixin();
+
   constructor(db: DatabaseService) {
     super(db);
   }
@@ -122,11 +125,12 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
       // Get industry counts
       const industryData = await this.db.dbAll(`
         SELECT 
-          COALESCE(industry, 'Unclassified') as industry,
+          COALESCE(JSON_EXTRACT(properties, '$.industry'), 'Unclassified') as industry,
           COUNT(*) as count,
-          AVG(confidence_score) as avg_confidence
-        FROM companies 
-        GROUP BY industry 
+          AVG(COALESCE(JSON_EXTRACT(properties, '$.confidence_score'), 1.0)) as avg_confidence
+        FROM entities 
+        WHERE type = 'company'
+        GROUP BY JSON_EXTRACT(properties, '$.industry')
         ORDER BY count DESC
       `);
 
@@ -135,12 +139,18 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
 
       for (const item of industryData) {
         // Get companies in this industry
-        const companies = await this.db.dbAll<{ id: string; name: string; confidence_score?: number }>(`
-          SELECT id, name, confidence_score 
-          FROM companies 
-          WHERE COALESCE(industry, 'Unclassified') = ? 
-          ORDER BY confidence_score DESC, name ASC
+        const companyEntities = await this.db.dbAll(`
+          SELECT id, name, properties
+          FROM entities 
+          WHERE type = 'company' AND COALESCE(JSON_EXTRACT(properties, '$.industry'), 'Unclassified') = ? 
+          ORDER BY COALESCE(JSON_EXTRACT(properties, '$.confidence_score'), 1.0) DESC, name ASC
         `, [item.industry]);
+        
+        const companies = companyEntities.map(entity => ({
+          id: entity.id,
+          name: entity.name,
+          confidence_score: JSON.parse(entity.properties || '{}').confidence_score
+        }));
 
         // Calculate trend (placeholder - would need historical data)
         const trend = this.calculateIndustryTrend(item.industry, item.count);
@@ -184,7 +194,7 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
    */
   async getPortfolioAnalysis(): Promise<ServiceResult<PortfolioAnalysis>> {
     return withServiceErrorHandling(async () => {
-      const companies = await this.db.dbAll<Company>('SELECT * FROM companies');
+      const companies = await this.companyEntityHelper['getAllCompanies'](this.db);
       
       // Industry analysis
       const industryMap = new Map<string, number>();
@@ -265,10 +275,7 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
    */
   async getCompanyInsights(companyId: string): Promise<ServiceResult<CompanyInsights>> {
     return withServiceErrorHandling(async () => {
-      const company = await this.db.dbGet<Company>(
-        'SELECT * FROM companies WHERE id = ?',
-        [companyId]
-      );
+      const company = await this.companyEntityHelper['getCompanyById'](this.db, companyId);
 
       if (!company) {
         throw new Error('Company not found');
@@ -305,10 +312,11 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
    */
   async getIndustryTrends(industry: string, timeframe = '6months'): Promise<ServiceResult<IndustryTrends>> {
     return withServiceErrorHandling(async () => {
-      const companies = await this.db.dbAll<Company>(
-        'SELECT * FROM companies WHERE industry = ? ORDER BY created_at DESC',
+      const companyEntities = await this.db.dbAll(
+        'SELECT * FROM entities WHERE type = \'Company\' AND JSON_EXTRACT(properties, \'$.industry\') = ? ORDER BY created_at DESC',
         [industry]
       );
+      const companies = companyEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
       // Calculate trends (placeholder - would need historical data)
       const trends = [
@@ -358,11 +366,12 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
       const alerts = [];
 
       // Find recently added companies
-      const recentCompanies = await this.db.dbAll<Company>(`
-        SELECT * FROM companies 
-        WHERE created_at > datetime('now', '-7 days')
+      const recentCompanyEntities = await this.db.dbAll(`
+        SELECT * FROM entities 
+        WHERE type = 'company' AND created_at > datetime('now', '-7 days')
         ORDER BY created_at DESC
       `);
+      const recentCompanies = recentCompanyEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
       for (const company of recentCompanies) {
         alerts.push({
@@ -382,12 +391,13 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
       }
 
       // Find companies with low confidence scores
-      const lowConfidenceCompanies = await this.db.dbAll<Company>(`
-        SELECT * FROM companies 
-        WHERE confidence_score < 0.5 
-        ORDER BY confidence_score ASC
+      const lowConfidenceEntities = await this.db.dbAll(`
+        SELECT * FROM entities 
+        WHERE type = 'company' AND COALESCE(JSON_EXTRACT(properties, '$.confidence_score'), 1.0) < 0.5 
+        ORDER BY COALESCE(JSON_EXTRACT(properties, '$.confidence_score'), 1.0) ASC
         LIMIT 5
       `);
+      const lowConfidenceCompanies = lowConfidenceEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
       for (const company of lowConfidenceCompanies) {
         alerts.push({
@@ -449,10 +459,11 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
     // Get sector distribution
     const sectorData = await this.db.dbAll(`
       SELECT 
-        COALESCE(sector, 'Unclassified') as sector,
+        COALESCE(JSON_EXTRACT(properties, '$.sector'), 'Unclassified') as sector,
         COUNT(*) as count
-      FROM companies 
-      GROUP BY sector 
+      FROM entities 
+      WHERE type = 'company'
+      GROUP BY JSON_EXTRACT(properties, '$.sector')
       ORDER BY count DESC
       LIMIT 5
     `);
@@ -503,7 +514,7 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
 
     // Industry position insight
     const industryCount = await this.db.dbGet(
-      'SELECT COUNT(*) as count FROM companies WHERE industry = ?',
+      'SELECT COUNT(*) as count FROM entities WHERE type = \'Company\' AND JSON_EXTRACT(properties, \'$.industry\') = ?',
       [company.industry || '']
     );
 
@@ -555,10 +566,11 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
   }>> {
     if (!company.industry) return [];
 
-    const competitors = await this.db.dbAll<Company>(
-      'SELECT * FROM companies WHERE industry = ? AND id != ? LIMIT 5',
+    const competitorEntities = await this.db.dbAll(
+      'SELECT * FROM entities WHERE type = \'Company\' AND JSON_EXTRACT(properties, \'$.industry\') = ? AND id != ? LIMIT 5',
       [company.industry, company.id]
     );
+    const competitors = competitorEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
     return competitors.map(competitor => ({
       id: competitor.id,
@@ -577,10 +589,11 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
 
     // Find companies in same industry
     if (company.industry) {
-      const sameIndustry = await this.db.dbAll<Company>(
-        'SELECT id, name FROM companies WHERE industry = ? AND id != ? LIMIT 3',
+      const sameIndustryEntities = await this.db.dbAll(
+        'SELECT id, name FROM entities WHERE type = \'Company\' AND JSON_EXTRACT(properties, \'$.industry\') = ? AND id != ? LIMIT 3',
         [company.industry, company.id]
       );
+      const sameIndustry = sameIndustryEntities;
 
       for (const comp of sameIndustry) {
         related.push({

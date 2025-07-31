@@ -39,7 +39,7 @@ export const useTranslation = () => {
   const tNavigation = (key: string) => t(`navigation.${key}`);
   const tDashboard = (key: string) => t(`dashboard.${key}`);
   const tContacts = (key: string) => t(`contacts.${key}`);
-  const tOrganizations = (key: string) => t(`organizations.${key}`);
+  const tCompanies = (key: string) => t(`companies.${key}`);
   const tSettings = (key: string) => t(`settings.${key}`);
   const tForms = (key: string) => t(`forms.${key}`);
   const tMessages = (key: string) => t(`messages.${key}`);
@@ -52,7 +52,7 @@ export const useTranslation = () => {
     tNavigation,
     tDashboard,
     tContacts,
-    tOrganizations,
+    tCompanies,
     tSettings,
     tForms,
     tMessages,

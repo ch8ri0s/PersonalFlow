@@ -60,11 +60,18 @@ class EntityService implements EntityServiceInterface {
 
     if (data.companies) {
       for (const company of data.companies) {
-        await this.db.createRelationship('people_companies', {
-          contact_id: id,
-          company_id: company.id,
-          role: company.role,
-          is_primary: company.is_primary || false,
+        await this.db.createRelationship('relations', {
+          id: uuidv4(),
+          from_entity_id: id,
+          to_entity_id: company.id,
+          type: 'employment',
+          properties: JSON.stringify({
+            role: company.role,
+            is_primary: company.is_primary || false,
+            start_date: company.start_date || null,
+            end_date: company.end_date || null,
+          }),
+          confidence: company.confidence_score || 1.0,
         });
       }
     }
@@ -87,13 +94,20 @@ class EntityService implements EntityServiceInterface {
 
     // Update company relationships if provided
     if (data.companies) {
-      await this.cleanupRelationships('people_companies', 'contact_id', id);
+      await this.cleanupEmploymentRelationships(id);
       for (const company of data.companies) {
-        await this.db.createRelationship('people_companies', {
-          contact_id: id,
-          company_id: company.id,
-          role: company.role,
-          is_primary: company.is_primary || false,
+        await this.db.createRelationship('relations', {
+          id: uuidv4(),
+          from_entity_id: id,
+          to_entity_id: company.id,
+          type: 'employment',
+          properties: JSON.stringify({
+            role: company.role,
+            is_primary: company.is_primary || false,
+            start_date: company.start_date || null,
+            end_date: company.end_date || null,
+          }),
+          confidence: company.confidence_score || 1.0,
         });
       }
     }
@@ -455,6 +469,17 @@ class EntityService implements EntityServiceInterface {
     await this.db.dbRun(`DELETE FROM ${table} WHERE ${keyField} = ?`, [
       keyValue,
     ]);
+  }
+
+  /**
+   * Delete employment relationships for a person
+   * @param personId - Person entity ID
+   */
+  async cleanupEmploymentRelationships(personId: string): Promise<void> {
+    await this.db.dbRun(
+      'DELETE FROM relations WHERE from_entity_id = ? AND type = ?',
+      [personId, 'employment']
+    );
   }
 
   // Validation methods

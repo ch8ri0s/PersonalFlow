@@ -7,7 +7,6 @@ import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
 import { registerContactHandlers } from './contactHandlers';
 import { registerUserHandlers } from './userHandlers';
-import { registerOrganizationHandlers } from './organizationHandlers';
 import { registerSystemHandlers } from './systemHandlers';
 import { registerExportHandlers } from './exportHandlers';
 import { registerSyncHandlers } from './syncHandlers';
@@ -82,12 +81,6 @@ export async function registerAllHandlers(
         requires: ['userService'],
       },
       {
-        name: 'organization',
-        register: () => services.organizationService && 
-          registerOrganizationHandlers(ipcMain, services),
-        requires: ['organizationService'],
-      },
-      {
         name: 'contact',
         register: async () => {
           if (!services.contactService) {
@@ -101,7 +94,7 @@ export async function registerAllHandlers(
           logger.info('Contact handlers registered', { handlers });
           return handlers;
         },
-        requires: ['contactService', 'userService', 'organizationService'],
+        requires: ['contactService', 'userService'],
       },
       {
         name: 'reminder',

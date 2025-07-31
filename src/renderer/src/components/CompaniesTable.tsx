@@ -116,7 +116,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   onRetry: propOnRetry,
 }, ref) => {
   // Internal state for data fetching
-  const [companies, setCompanies] = useState<Company[]>(propCompanies || []);
+  const [companies, setCompanies] = useState<Company[]>(Array.isArray(propCompanies) ? propCompanies : []);
   const [isLoading, setIsLoading] = useState(propIsLoading || false);
   const [error, setError] = useState<string | null>(propError || null);
 
@@ -126,11 +126,11 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
       setIsLoading(true);
       setError(null);
       
-      if (window.api && typeof (window.api as any)['company:getAll'] === 'function') {
-        const response = await (window.api as any)['company:getAll']();
+      if (window.api && typeof (window.api as any).invoke === 'function') {
+        const response = await (window.api as any).invoke('company:getAll');
         
         if (response && response.success) {
-          const companiesData = response.data || [];
+          const companiesData = Array.isArray(response.data) ? response.data : [];
           setCompanies(companiesData);
         } else {
           throw new Error(response?.error || 'Failed to fetch companies');
@@ -157,7 +157,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   // Update internal state when props change
   useEffect(() => {
     if (propCompanies) {
-      setCompanies(propCompanies);
+      setCompanies(Array.isArray(propCompanies) ? propCompanies : []);
     }
   }, [propCompanies]);
 
@@ -208,42 +208,49 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
 
   // Filter and sort companies
   const filteredAndSortedCompanies = useMemo(() => {
-    let filtered = companies;
+    // Ensure companies is always an array
+    if (!Array.isArray(companies)) {
+      console.warn('CompaniesTable: companies is not an array:', typeof companies, companies);
+    }
+    const companiesArray = Array.isArray(companies) ? companies : [];
+    let filtered = companiesArray;
 
     // Search filter
     if (searchValue.trim()) {
       const searchLower = searchValue.toLowerCase();
-      filtered = companies.filter(company =>
-        company.name.toLowerCase().includes(searchLower) ||
-        company.industry?.toLowerCase().includes(searchLower) ||
-        company.sector?.toLowerCase().includes(searchLower) ||
-        company.domain?.toLowerCase().includes(searchLower)
+      filtered = companiesArray.filter(company =>
+        company?.name?.toLowerCase().includes(searchLower) ||
+        company?.industry?.toLowerCase().includes(searchLower) ||
+        company?.sector?.toLowerCase().includes(searchLower) ||
+        company?.domain?.toLowerCase().includes(searchLower)
       );
     }
 
-    // Sort
-    filtered.sort((a, b) => {
-      let aValue: any = a[sortField as keyof Company];
-      let bValue: any = b[sortField as keyof Company];
+    // Sort - ensure filtered is an array before sorting
+    if (Array.isArray(filtered)) {
+      filtered.sort((a, b) => {
+        let aValue: any = a[sortField as keyof Company];
+        let bValue: any = b[sortField as keyof Company];
 
-      // Handle null/undefined values
-      if (aValue == null) aValue = '';
-      if (bValue == null) bValue = '';
+        // Handle null/undefined values
+        if (aValue == null) aValue = '';
+        if (bValue == null) bValue = '';
 
-      // Convert to strings for comparison if needed
-      if (typeof aValue === 'string') {
-        aValue = aValue.toLowerCase();
-      }
-      if (typeof bValue === 'string') {
-        bValue = bValue.toLowerCase();
-      }
+        // Convert to strings for comparison if needed
+        if (typeof aValue === 'string') {
+          aValue = aValue.toLowerCase();
+        }
+        if (typeof bValue === 'string') {
+          bValue = bValue.toLowerCase();
+        }
 
-      let comparison = 0;
-      if (aValue < bValue) comparison = -1;
-      if (aValue > bValue) comparison = 1;
+        let comparison = 0;
+        if (aValue < bValue) comparison = -1;
+        if (aValue > bValue) comparison = 1;
 
-      return sortDirection === 'asc' ? comparison : -comparison;
-    });
+        return sortDirection === 'asc' ? comparison : -comparison;
+      });
+    }
 
     return filtered;
   }, [companies, searchValue, sortField, sortDirection]);

@@ -822,12 +822,12 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           for (const selector of searchResultSelectors) {
             searchResults = document.querySelectorAll(selector);
             if (searchResults.length > 0) {
-              console.log('[LinkedInDebug] Using selector:', selector, 'found', searchResults.length, 'results');
+              logger.debug('LinkedInDebug: Using selector', { selector, resultsCount: searchResults.length });
               break;
             }
           }
           
-          console.log('[LinkedInDebug] Total search results found:', searchResults.length);
+          logger.debug('LinkedInDebug: Total search results found', { resultsCount: searchResults.length });
           
           searchResults.forEach((result, index) => {
             try {
@@ -836,7 +836,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
               const profileUrl = linkElement ? linkElement.href : '';
               
               if (!profileUrl) {
-                console.log('[LinkedInDebug] Skipping result', index, '- no profile URL found');
+                logger.debug('LinkedInDebug: Skipping result - no profile URL found', { resultIndex: index });
                 return;
               }
               
@@ -916,7 +916,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
                 
                 if (matches > 0) {
                   confidenceScore = Math.min(60, matches * 25);
-                  matchReason = \`\${matches} name component match(es)\`;
+                  matchReason = matches + ' name component match(es)';
                 } else {
                   confidenceScore = 10;
                   matchReason = 'No direct name match';
@@ -934,10 +934,10 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
               };
               
               results.push(candidate);
-              console.log('[LinkedInDebug] Found candidate:', name, '- Confidence:', confidenceScore + '%');
+              logger.debug('LinkedInDebug: Found candidate', { name, confidenceScore: confidenceScore + '%' });
               
             } catch (err) {
-              console.error('[LinkedInDebug] Error processing search result', index, ':', err);
+              logger.error('LinkedInDebug: Error processing search result', { resultIndex: index, error: err instanceof Error ? err.message : String(err) });
             }
           });
           
@@ -946,7 +946,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
             window.linkedInDebug.updateFindings(results.length);
           }
           
-          console.log('[LinkedInDebug] Final candidates extracted:', results.length);
+          logger.debug('LinkedInDebug: Final candidates extracted', { candidatesCount: results.length });
           return results;
         })();
       `);

@@ -74,8 +74,16 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
     const retryTimeout = setTimeout(() => {
       checkGmailStatus();
     }, 2000);
+
+    // Additional retry after 5 seconds for slow initialization
+    const longRetryTimeout = setTimeout(() => {
+      checkGmailStatus();
+    }, 5000);
     
-    return () => clearTimeout(retryTimeout);
+    return () => {
+      clearTimeout(retryTimeout);
+      clearTimeout(longRetryTimeout);
+    };
   }, []);
 
   const checkGmailStatus = async () => {
@@ -97,11 +105,26 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           tokenExpiry: response.data.tokenExpiry,
           lastConnected: response.data.lastConnected
         });
-        setGmailStatus({
-          isConnected: response.data.isConnected || false,
-          userEmail: response.data.userEmail || undefined,
-          loading: false
-        });
+        
+        // Special handling for the case where we have email but undefined connection status
+        // This indicates successful authentication but timing issues with biometric service
+        const hasEmail = response.data.userEmail && response.data.userEmail !== undefined;
+        const isConnectedStatus = response.data.isConnected;
+        
+        if (hasEmail && isConnectedStatus === undefined) {
+          console.log('⚠️ Detected email with undefined connection status - treating as connected');
+          setGmailStatus({
+            isConnected: true,
+            userEmail: response.data.userEmail,
+            loading: false
+          });
+        } else {
+          setGmailStatus({
+            isConnected: response.data.isConnected || false,
+            userEmail: response.data.userEmail || undefined,
+            loading: false
+          });
+        }
       } else {
         console.log('❌ Gmail status check failed:', response?.error);
         setGmailStatus({

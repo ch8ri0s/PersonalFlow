@@ -172,6 +172,14 @@ export class GmailService extends BaseService {
     logger.info('Biometric service configured for Gmail authentication');
   }
 
+  /**
+   * Force reload of stored credentials - useful after biometric service setup
+   */
+  async reloadCredentials(): Promise<void> {
+    logger.info('Force reloading Gmail credentials after biometric service setup');
+    return this.authService.forceReloadCredentials();
+  }
+
   // Authentication methods
   async startOAuthFlow(): Promise<string> {
     return this.authService.startOAuthFlow();

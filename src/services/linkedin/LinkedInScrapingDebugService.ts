@@ -208,9 +208,9 @@ export class LinkedInScrapingDebugService {
           \`;
           debugIndicator.textContent = '🔍 LinkedIn Debug Active';
           document.body.appendChild(debugIndicator);
-          console.log('LinkedIn debug indicator added');
+          logger.debug('LinkedIn debug indicator added');
         } catch (e) {
-          console.warn('Failed to add debug indicator:', e);
+          logger.warn('Failed to add debug indicator', { error: e instanceof Error ? e.message : String(e) });
         }
       `);
     } catch (error) {

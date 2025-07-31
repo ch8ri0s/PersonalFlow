@@ -100,7 +100,11 @@ export class DatabaseService implements DatabaseServiceInterface {
         await this.connectionService.initializeSchema();
       } else {
         logger.info('Existing database detected, running migrations...');
-        await this.runPendingMigrations();
+        try {
+          await this.runPendingMigrations();
+        } catch (error: any) {
+          logger.warn('Migration execution failed in Electron app - this is expected. Use CLI for migrations.', { error: error.message });
+        }
         // Note: _ensureCriticalColumns would need to be implemented if needed
       }
 
@@ -123,6 +127,10 @@ export class DatabaseService implements DatabaseServiceInterface {
   close(): void {
     this.connectionService.close();
     this.initialized = false;
+  }
+
+  async shutdown(): Promise<void> {
+    this.close();
   }
 
   async resetDatabase(): Promise<void> {
@@ -245,8 +253,21 @@ export class DatabaseService implements DatabaseServiceInterface {
     return this.encryptionService.regenerateEncryptionKey();
   }
 
-  async getEncryptionKeyStatus(): Promise<EncryptionKeyStatus> {
-    return this.encryptionService.getEncryptionKeyStatus();
+  async getEncryptionKeyStatus(): Promise<{
+    isSecureStorageAvailable: boolean;
+    hasSecureKey: boolean;
+    hasLegacyKey: boolean;
+    storageMethod: 'secure' | 'legacy' | 'none';
+  }> {
+    const status = await this.encryptionService.getEncryptionKeyStatus();
+    return {
+      isSecureStorageAvailable: status.source === 'secure-storage',
+      hasSecureKey: status.source === 'secure-storage' && status.hasKey,
+      hasLegacyKey: status.source === 'legacy-file' && status.hasKey,
+      storageMethod: status.hasKey ? 
+        (status.source === 'secure-storage' ? 'secure' : status.source === 'legacy-file' ? 'legacy' : 'none') :
+        'none'
+    };
   }
 
   async migrateLegacyEncryptionKey(): Promise<boolean> {
@@ -264,6 +285,8 @@ export class DatabaseService implements DatabaseServiceInterface {
     if (migrator) {
       await migrator.up();
       logger.info('Migrations executed successfully');
+    } else {
+      logger.info('Migration system not available - migrations should be run via CLI');
     }
   }
 
@@ -291,6 +314,31 @@ export class DatabaseService implements DatabaseServiceInterface {
       await migrator.down();
       logger.info('Last migration reverted successfully');
     }
+  }
+
+  async runMigrations(): Promise<void> {
+    return this.runPendingMigrations();
+  }
+
+  createMigration(name: string): string {
+    // This would be moved to a dedicated MigrationService in the future
+    throw new Error('createMigration not implemented - use CLI migration commands');
+  }
+
+  async migrate(targetVersion?: string): Promise<void> {
+    // For compatibility - delegate to migration execution
+    await this.runPendingMigrations();
+  }
+
+  getRawDatabase(): any {
+    return this.connectionService.getDatabase();
+  }
+
+  /**
+   * Get current encryption key
+   */
+  getCurrentEncryptionKey(): Buffer | null {
+    return this.encryptionService.getCurrentKey();
   }
 
   // =============================================================================

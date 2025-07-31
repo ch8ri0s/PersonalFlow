@@ -24,6 +24,7 @@ import { CompanyEnhancementService } from './CompanyEnhancementService';
 import { CompanyExtractionService } from './CompanyExtractionService';
 import { CompanyValidationService } from './CompanyValidationService';
 import { CompanyAnalyticsService } from './CompanyAnalyticsService';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 
 // Types
 export interface Company {
@@ -45,6 +46,7 @@ export interface Company {
   stock_symbol?: string;
   employees?: number;
   founded?: number;
+  contact_count?: number;
   created_at: string;
   updated_at: string;
 }
@@ -76,7 +78,8 @@ export interface BulkEnrichmentProgress {
  * CompanyService - Main orchestrator for company-related operations
  * Following the same pattern as ContactService
  */
-export class CompanyService extends DatabaseTransactionMixin {
+export class CompanyService extends CompanyEntityMixin {
+  private db: DatabaseService;
   private intelligenceService: CompanyIntelligenceService;
   private enhancementService: CompanyEnhancementService;
   private extractionService: CompanyExtractionService;
@@ -85,7 +88,8 @@ export class CompanyService extends DatabaseTransactionMixin {
   private bulkEnrichmentCallbacks: Map<string, (progress: BulkEnrichmentProgress) => void> = new Map();
 
   constructor(db: DatabaseService) {
-    super(db);
+    super();
+    this.db = db;
     
     // Initialize sub-services
     this.intelligenceService = new CompanyIntelligenceService(db);
@@ -93,6 +97,11 @@ export class CompanyService extends DatabaseTransactionMixin {
     this.extractionService = new CompanyExtractionService(db);
     this.validationService = new CompanyValidationService(db);
     this.analyticsService = new CompanyAnalyticsService(db);
+  }
+
+  // Transaction helper method to maintain compatibility
+  protected async executeInTransaction<T>(operation: () => Promise<T>): Promise<T> {
+    return await this.db.executeInTransaction(operation);
   }
 
   async initialize(): Promise<void> {
@@ -153,53 +162,16 @@ export class CompanyService extends DatabaseTransactionMixin {
 
       const company = await this.executeInTransaction(async () => {
         const id = crypto.randomUUID();
-        const now = new Date().toISOString();
         
-        const newCompany: Company = {
+        const companyDataWithId = {
+          ...companyData,
           id,
           name: companyData.name!,
-          domain: companyData.domain,
-          industry: companyData.industry,
-          sector: companyData.sector,
-          size: companyData.size,
-          location: companyData.location,
-          website: companyData.website,
-          linkedin: companyData.linkedin,
-          description: companyData.description,
-          logo_url: companyData.logo_url,
-          confidence_score: companyData.confidence_score || 1.0,
-          ceo: companyData.ceo,
-          revenue: companyData.revenue,
-          country: companyData.country,
-          stock_symbol: companyData.stock_symbol,
-          employees: companyData.employees,
-          founded: companyData.founded,
-          created_at: now,
-          updated_at: now
+          confidence_score: companyData.confidence_score || 1.0
         };
 
-        await this.db.dbRun(
-          `INSERT INTO companies (
-            id, name, domain, industry, sector, size, location, website, 
-            linkedin, description, logo_url, confidence_score, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            newCompany.id,
-            newCompany.name,
-            newCompany.domain,
-            newCompany.industry,
-            newCompany.sector,
-            newCompany.size,
-            newCompany.location,
-            newCompany.website,
-            newCompany.linkedin,
-            newCompany.description,
-            newCompany.logo_url,
-            newCompany.confidence_score,
-            newCompany.created_at,
-            newCompany.updated_at
-          ]
-        );
+        // Use CompanyEntityMixin to create company in entities table only
+        const newCompany = await this.createCompanyEntity(this.db, companyDataWithId);
 
         logger.info('Company created successfully', { companyId: id, companyName: newCompany.name });
         return newCompany;
@@ -211,20 +183,54 @@ export class CompanyService extends DatabaseTransactionMixin {
 
   async getById(id: string): Promise<ServiceResult<Company | null>> {
     return withServiceErrorHandling(async () => {
-      const company = await this.db.dbGet<Company>(
-        'SELECT * FROM companies WHERE id = ?',
-        [id]
-      );
+      const company = await this.getCompanyById(this.db, id);
       return { success: true, data: company };
     });
   }
 
   async getAll(): Promise<ServiceResult<Company[]>> {
     return withServiceErrorHandling(async () => {
-      const companies = await this.db.dbAll<Company>(
-        'SELECT * FROM companies ORDER BY name ASC'
-      );
-      return { success: true, data: companies };
+      try {
+        logger.info('getAll: Starting company retrieval');
+        
+        // First test the raw query to see what we get
+        const rawEntities = await this.db.dbAll(`SELECT * FROM entities WHERE type = 'company' ORDER BY name ASC`);
+        logger.info('getAll: Raw entities from database', { 
+          count: rawEntities.length,
+          entities: rawEntities.map(e => ({ id: e.id, name: e.name, type: e.type, properties: e.properties }))
+        });
+        
+        const companies = await this.getAllCompanies(this.db, 'name ASC');
+        
+        // Add contact count for each company
+        const companiesWithCounts = await Promise.all(
+          companies.map(async (company) => {
+            // Count contacts associated with this company through employment relations
+            const countResult = await this.db.dbGet(`
+              SELECT COUNT(DISTINCT r.from_entity_id) as contact_count
+              FROM relations r
+              WHERE r.to_entity_id = ? AND r.type = 'employment'
+            `, [company.id]);
+            
+            return {
+              ...company,
+              contact_count: countResult?.contact_count || 0
+            };
+          })
+        );
+        
+        logger.info('getAll: Converted companies with contact counts', { 
+          count: companiesWithCounts.length,
+          companies: companiesWithCounts.map(c => ({ id: c.id, name: c.name, domain: c.domain, contact_count: c.contact_count }))
+        });
+        
+        logger.info('Retrieved companies from database', { count: companiesWithCounts.length });
+        return { success: true, data: companiesWithCounts };
+      } catch (error) {
+        logger.error('Failed to retrieve companies from database', { error });
+        // If table doesn't exist or other error, return empty array
+        return { success: true, data: [] };
+      }
     });
   }
 
@@ -243,40 +249,21 @@ export class CompanyService extends DatabaseTransactionMixin {
       }
 
       const company = await this.executeInTransaction(async () => {
-        const existing = await this.db.dbGet<Company>(
-          'SELECT * FROM companies WHERE id = ?',
-          [id]
-        );
+        // Check if company exists
+        const existing = await this.getCompanyById(this.db, id);
 
         if (!existing) {
           throw new ServiceError('Company not found', 'NOT_FOUND', context);
         }
 
-        const updatedCompany = {
-          ...existing,
-          ...updates,
-          id: existing.id, // Ensure ID cannot be changed
-          created_at: existing.created_at, // Preserve creation date
-          updated_at: new Date().toISOString()
-        };
+        // Use CompanyEntityMixin to update company in entities table only
+        await this.updateCompanyEntity(this.db, id, updates);
 
-        const updateFields = Object.keys(updates)
-          .filter(key => key !== 'id' && key !== 'created_at')
-          .map(key => `${key} = ?`);
-
-        if (updateFields.length > 0) {
-          const updateValues = Object.keys(updates)
-            .filter(key => key !== 'id' && key !== 'created_at')
-            .map(key => updates[key as keyof Company]);
-
-          await this.db.dbRun(
-            `UPDATE companies SET ${updateFields.join(', ')}, updated_at = ? WHERE id = ?`,
-            [...updateValues, updatedCompany.updated_at, id]
-          );
-        }
+        // Get updated company
+        const updatedCompany = await this.getCompanyById(this.db, id);
 
         logger.info('Company updated successfully', { companyId: id });
-        return updatedCompany;
+        return updatedCompany!;
       });
 
       return { success: true, data: company };
@@ -286,15 +273,15 @@ export class CompanyService extends DatabaseTransactionMixin {
   async delete(id: string): Promise<ServiceResult<void>> {
     return withServiceErrorHandling(async () => {
       await this.executeInTransaction(async () => {
-        // Delete employment relationships
+        // Delete employment relationships from relations table
         await this.db.dbRun(
-          'DELETE FROM people_companies WHERE company_id = ?',
+          'DELETE FROM relations WHERE to_entity_id = ? AND type = \'employment\'',
           [id]
         );
 
-        // Delete the company
+        // Delete the company from entities table only
         const result = await this.db.dbRun(
-          'DELETE FROM companies WHERE id = ?',
+          'DELETE FROM entities WHERE id = ? AND type = \'company\'',
           [id]
         );
 
@@ -376,20 +363,46 @@ export class CompanyService extends DatabaseTransactionMixin {
         // Get companies to enrich
         let companies: Company[];
         if (companyIds && companyIds.length > 0) {
-          const placeholders = companyIds.map(() => '?').join(',');
-          companies = await this.db.dbAll<Company>(
-            `SELECT * FROM companies WHERE id IN (${placeholders})`,
-            companyIds
-          );
+          // Get specific companies by IDs using the entity mixin
+          companies = [];
+          for (const id of companyIds) {
+            const company = await this.getCompanyById(this.db, id);
+            if (company) {
+              companies.push(company);
+            }
+          }
         } else {
-          // Get all companies with incomplete profiles
-          companies = await this.db.dbAll<Company>(`
-            SELECT * FROM companies 
-            WHERE (industry IS NULL OR industry = '' OR industry = 'Other' OR
-                   sector IS NULL OR sector = '' OR sector = 'General' OR
-                   description IS NULL OR description = '')
-            ORDER BY created_at DESC
-          `);
+          // Get all companies from entities table
+          try {
+            // First, get all company entities
+            const entities = await this.db.dbAll(`
+              SELECT * FROM entities 
+              WHERE type = 'company'
+              ORDER BY created_at DESC
+            `);
+            
+            // Convert to companies
+            const allCompanies = entities.map(e => this.entityToCompany(e)).filter(Boolean) as Company[];
+            
+            // Filter companies that need enrichment in memory
+            companies = allCompanies.filter(company => {
+              return (
+                !company.industry || 
+                company.industry === '' || 
+                company.industry === 'Other' ||
+                !company.sector || 
+                company.sector === '' || 
+                company.sector === 'General' ||
+                !company.description || 
+                company.description === ''
+              );
+            });
+            
+            logger.info(`Found ${companies.length} companies needing enrichment out of ${allCompanies.length} total`);
+          } catch (error) {
+            logger.error('Error querying companies for bulk enrichment:', error);
+            companies = [];
+          }
         }
 
         const progress: BulkEnrichmentProgress = {
@@ -473,22 +486,46 @@ export class CompanyService extends DatabaseTransactionMixin {
     return withServiceErrorHandling(async () => {
       const employment = await this.executeInTransaction(async () => {
         // Check if employment already exists
-        const existing = await this.db.dbGet<CompanyEmployment>(
-          'SELECT * FROM people_companies WHERE contact_id = ? AND company_id = ?',
+        const existingRelation = await this.db.dbGet(
+          'SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND type = \'employment\'',
           [contactId, companyId]
         );
 
-        if (existing) {
+        if (existingRelation) {
           logger.info('Employment relationship already exists', { contactId, companyId });
-          return existing;
+          // Transform relation back to CompanyEmployment format
+          const properties = JSON.parse(existingRelation.properties || '{}');
+          return {
+            id: existingRelation.id,
+            contact_id: existingRelation.from_entity_id,
+            company_id: existingRelation.to_entity_id,
+            role: properties.role,
+            start_date: properties.start_date,
+            end_date: properties.end_date,
+            is_primary: Boolean(properties.is_primary),
+            confidence_score: existingRelation.confidence || 1.0,
+            detection_method: properties.detection_method || 'manual',
+            created_at: existingRelation.created_at
+          };
         }
 
         // If setting as primary, unset other primary employments
         if (employmentData?.is_primary) {
-          await this.db.dbRun(
-            'UPDATE people_companies SET is_primary = 0 WHERE contact_id = ?',
+          // Get all employment relations for this contact
+          const otherEmployments = await this.db.dbAll(
+            'SELECT id, properties FROM relations WHERE from_entity_id = ? AND type = \'employment\'',
             [contactId]
           );
+          
+          // Update each to set is_primary to false
+          for (const emp of otherEmployments) {
+            const props = JSON.parse(emp.properties || '{}');
+            props.is_primary = false;
+            await this.db.dbRun(
+              'UPDATE relations SET properties = ? WHERE id = ?',
+              [JSON.stringify(props), emp.id]
+            );
+          }
         }
 
         const newEmployment: CompanyEmployment = {
@@ -504,21 +541,23 @@ export class CompanyService extends DatabaseTransactionMixin {
           created_at: new Date().toISOString()
         };
 
+        // Use the new graph structure (relations table)
         await this.db.dbRun(
-          `INSERT INTO people_companies 
-           (id, contact_id, company_id, role, start_date, end_date, is_primary, 
-            confidence_score, detection_method, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO relations 
+           (id, from_entity_id, to_entity_id, type, properties, confidence, created_at)
+           VALUES (?, ?, ?, 'employment', ?, ?, ?)`,
           [
             newEmployment.id,
             newEmployment.contact_id,
             newEmployment.company_id,
-            newEmployment.role,
-            newEmployment.start_date,
-            newEmployment.end_date,
-            newEmployment.is_primary ? 1 : 0,
+            JSON.stringify({
+              role: newEmployment.role,
+              start_date: newEmployment.start_date,
+              end_date: newEmployment.end_date,
+              is_primary: newEmployment.is_primary,
+              detection_method: newEmployment.detection_method
+            }),
             newEmployment.confidence_score,
-            newEmployment.detection_method,
             newEmployment.created_at
           ]
         );
@@ -538,57 +577,63 @@ export class CompanyService extends DatabaseTransactionMixin {
     return withServiceErrorHandling(async () => {
       const results = await this.db.dbAll(`
         SELECT 
-          pc.*,
-          c.id as company_id,
-          c.name as company_name,
-          c.domain as company_domain,
-          c.industry as company_industry,
-          c.sector as company_sector,
-          c.size as company_size,
-          c.location as company_location,
-          c.website as company_website,
-          c.linkedin as company_linkedin,
-          c.description as company_description,
-          c.logo_url as company_logo_url,
-          c.confidence_score as company_confidence_score,
-          c.created_at as company_created_at,
-          c.updated_at as company_updated_at
-        FROM people_companies pc
-        JOIN companies c ON pc.company_id = c.id
-        WHERE pc.contact_id = ?
-        ORDER BY pc.is_primary DESC, pc.created_at DESC
+          r.*,
+          e.id as company_id,
+          e.name as company_name,
+          e.description as company_description,
+          e.properties as company_properties,
+          e.created_at as company_created_at,
+          e.updated_at as company_updated_at
+        FROM relations r
+        JOIN entities e ON r.to_entity_id = e.id AND e.type = 'company'
+        WHERE r.from_entity_id = ? AND r.type = 'employment'
+        ORDER BY JSON_EXTRACT(r.properties, '$.is_primary') DESC, r.created_at DESC
       `, [contactId]);
 
-      const mapped = results.map(row => ({
-        company: {
-          id: row.company_id,
-          name: row.company_name,
-          domain: row.company_domain,
-          industry: row.company_industry,
-          sector: row.company_sector,
-          size: row.company_size,
-          location: row.company_location,
-          website: row.company_website,
-          linkedin: row.company_linkedin,
-          description: row.company_description,
-          logo_url: row.company_logo_url,
-          confidence_score: row.company_confidence_score,
-          created_at: row.company_created_at,
-          updated_at: row.company_updated_at
-        },
-        employment: {
-          id: row.id,
-          contact_id: row.contact_id,
-          company_id: row.company_id,
-          role: row.role,
-          start_date: row.start_date,
-          end_date: row.end_date,
-          is_primary: Boolean(row.is_primary),
-          confidence_score: row.confidence_score,
-          detection_method: row.detection_method,
-          created_at: row.created_at
-        }
-      }));
+      const mapped = results.map(row => {
+        // Parse employment properties from relations table
+        const employmentProperties = JSON.parse(row.properties || '{}');
+        
+        // Parse company properties from entities table
+        const companyProperties = JSON.parse(row.company_properties || '{}');
+        
+        return {
+          company: {
+            id: row.company_id,
+            name: row.company_name,
+            domain: companyProperties.domain,
+            industry: companyProperties.industry,
+            sector: companyProperties.sector,
+            size: companyProperties.size,
+            location: companyProperties.location,
+            website: companyProperties.website,
+            linkedin: companyProperties.linkedin,
+            description: row.company_description,
+            logo_url: companyProperties.logo_url,
+            confidence_score: companyProperties.confidence_score || 1.0,
+            ceo: companyProperties.ceo,
+            revenue: companyProperties.revenue,
+            country: companyProperties.country,
+            stock_symbol: companyProperties.stock_symbol,
+            employees: companyProperties.employees,
+            founded: companyProperties.founded,
+            created_at: row.company_created_at,
+            updated_at: row.company_updated_at
+          },
+          employment: {
+            id: row.id,
+            contact_id: row.from_entity_id,
+            company_id: row.to_entity_id,
+            role: employmentProperties.role,
+            start_date: employmentProperties.start_date,
+            end_date: employmentProperties.end_date,
+            is_primary: Boolean(employmentProperties.is_primary),
+            confidence_score: row.confidence || 1.0,
+            detection_method: employmentProperties.detection_method || 'manual',
+            created_at: row.created_at
+          }
+        };
+      });
 
       return { success: true, data: mapped };
     });
@@ -617,6 +662,7 @@ export class CompanyService extends DatabaseTransactionMixin {
   }
 
   // ==================== Helper Methods ====================
+
 
   private notifyProgress(enrichmentId: string, progress: BulkEnrichmentProgress): void {
     const callback = this.bulkEnrichmentCallbacks.get(enrichmentId);

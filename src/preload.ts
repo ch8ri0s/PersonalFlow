@@ -313,6 +313,13 @@ interface ElectronAPI {
   posthogGetStatus: () => Promise<any>;
   posthogReloadSettings: () => Promise<any>;
 
+  // Migration Management
+  'migration:up': () => Promise<any>;
+  'migration:down': () => Promise<any>;
+  'migration:create': (name: string) => Promise<any>;
+  'migration:pending': () => Promise<any>;
+  'migration:executed': () => Promise<any>;
+
   // Gmail Integration
   'gmail:startOAuth': () => Promise<any>;
   'gmail:handleCallback': (code: string) => Promise<any>;
@@ -646,6 +653,13 @@ const api: ElectronAPI = {
   getAvailablePrompts: () => ipcRenderer.invoke('getAvailablePrompts'),
   saveCustomPrompt: (category: string, key: string, template: string) => ipcRenderer.invoke('saveCustomPrompt', category, key, template),
   resetPrompts: () => ipcRenderer.invoke('resetPrompts'),
+
+  // Migration Management
+  'migration:up': () => ipcRenderer.invoke('migration:up'),
+  'migration:down': () => ipcRenderer.invoke('migration:down'),
+  'migration:create': (name: string) => ipcRenderer.invoke('migration:create', name),
+  'migration:pending': () => ipcRenderer.invoke('migration:pending'),
+  'migration:executed': () => ipcRenderer.invoke('migration:executed'),
 
   // Gmail Integration
   'gmail:startOAuth': () => ipcRenderer.invoke('gmail:startOAuth'),

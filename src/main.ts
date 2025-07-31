@@ -134,7 +134,7 @@ app.whenReady().then(async () => {
     let services: Services;
     try {
       services = getServices();
-      const requiredServices = ['db', 'contactService', 'organizationService'];
+      const requiredServices = ['db', 'contactService'];
       const missingServices = requiredServices.filter(svc => !services[svc as keyof Services]);
       
       if (missingServices.length > 0) {

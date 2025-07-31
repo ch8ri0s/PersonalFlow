@@ -192,7 +192,7 @@ export function registerGmailHandlers(
 
   // Reject contact suggestion
   ipcMain.handle('gmail:rejectSuggestion', withErrorHandling(async (_event, suggestionId: string, reason?: string, permanent?: boolean) => {
-    console.log('🎯 Gmail handler rejectSuggestion called with:', {
+    logger.info('Gmail handler rejectSuggestion called', {
       suggestionId,
       reason,
       permanent,
@@ -201,7 +201,7 @@ export function registerGmailHandlers(
     });
     
     if (!suggestionId) {
-      console.log('❌ Validation failed:', { suggestionId });
+      logger.warn('Gmail handler validation failed', { suggestionId });
       return createErrorResult('Suggestion ID is required', IpcErrorCode.VALIDATION_ERROR, 'Reject Suggestion');
     }
 

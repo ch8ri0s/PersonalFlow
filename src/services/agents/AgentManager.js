@@ -7,7 +7,6 @@ import path from 'path';
 import { logger } from '../../utils/logger';
 import ContactImportAgent from './ContactImportAgent.js';
 import LinkedInEnrichmentAgent from './LinkedInEnrichmentAgent.js';
-import OrganizationAgent from './OrganizationAgent.js';
 
 class AgentManager {
   /**
@@ -45,12 +44,6 @@ class AgentManager {
         this.services.linkedInScraperService || null
       );
 
-      // Initialize OrganizationAgent
-      this.agents.organization = new OrganizationAgent(
-        this.services.transformersService,
-        this.services.contactService,
-        this.services.organizationService
-      );
 
       this.initialized = true;
       logger.info('AI Agents initialized successfully');

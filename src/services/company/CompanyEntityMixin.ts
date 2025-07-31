@@ -1,0 +1,199 @@
+/**
+ * Shared utility for converting between Company and Entity models
+ * This eliminates duplication across all company services
+ */
+
+import { Company } from './CompanyService';
+
+export class CompanyEntityMixin {
+  /**
+   * Convert entity (from graph model) to Company interface
+   */
+  protected entityToCompany(entity: any): Company | null {
+    if (!entity) return null;
+    
+    // Handle both properties and metadata columns for compatibility
+    const properties = JSON.parse(entity.properties || entity.metadata || '{}');
+    return {
+      id: entity.id,
+      name: entity.name,
+      domain: properties.domain,
+      industry: properties.industry,
+      sector: properties.sector,
+      size: properties.size,
+      location: properties.location,
+      website: properties.website,
+      linkedin: properties.linkedin,
+      description: properties.description,
+      logo_url: properties.logo_url,
+      confidence_score: properties.confidence_score || 1.0,
+      ceo: properties.ceo,
+      revenue: properties.revenue,
+      country: properties.country,
+      stock_symbol: properties.stock_symbol,
+      employees: properties.employees,
+      founded: properties.founded,
+      created_at: entity.created_at,
+      updated_at: entity.updated_at
+    };
+  }
+
+  /**
+   * Convert Company to entity properties for storage
+   */
+  protected companyToEntityProperties(company: Partial<Company>): { 
+    name: string;
+    properties: string;
+  } {
+    const properties = {
+      description: company.description,
+      domain: company.domain,
+      industry: company.industry,
+      sector: company.sector,
+      size: company.size,
+      location: company.location,
+      website: company.website,
+      linkedin: company.linkedin,
+      logo_url: company.logo_url,
+      confidence_score: company.confidence_score || 1.0,
+      ceo: company.ceo,
+      revenue: company.revenue,
+      country: company.country,
+      stock_symbol: company.stock_symbol,
+      employees: company.employees,
+      founded: company.founded
+    };
+
+    // Remove undefined values
+    Object.keys(properties).forEach(key => {
+      if (properties[key as keyof typeof properties] === undefined) {
+        delete properties[key as keyof typeof properties];
+      }
+    });
+
+    return {
+      name: company.name || '',
+      properties: JSON.stringify(properties)
+    };
+  }
+
+  /**
+   * Get company by ID from entities table
+   */
+  protected async getCompanyById(db: any, companyId: string): Promise<Company | null> {
+    const entity = await db.dbGet(
+      'SELECT * FROM entities WHERE id = ? AND type = \'company\'',
+      [companyId]
+    );
+    return this.entityToCompany(entity);
+  }
+
+  /**
+   * Get all companies from entities table
+   */
+  protected async getAllCompanies(db: any, orderBy: string = 'name ASC'): Promise<Company[]> {
+    const entities = await db.dbAll(
+      `SELECT * FROM entities WHERE type = 'company' ORDER BY ${orderBy}`
+    );
+    return entities.map((e: any) => this.entityToCompany(e)).filter(Boolean) as Company[];
+  }
+
+  /**
+   * Update company entity properties
+   */
+  protected async updateCompanyEntity(
+    db: any, 
+    companyId: string, 
+    updates: Partial<Company>
+  ): Promise<void> {
+    // Get current entity
+    const entity = await db.dbGet(
+      'SELECT properties FROM entities WHERE id = ? AND type = \'company\'',
+      [companyId]
+    );
+    
+    if (!entity) {
+      throw new Error(`Company entity not found: ${companyId}`);
+    }
+    
+    const currentProperties = JSON.parse(entity.properties || '{}');
+    
+    // Merge updates with current properties
+    Object.entries(updates).forEach(([key, value]) => {
+      if (key === 'name' || key === 'description') {
+        // These go directly on the entity, not in properties
+      } else if (value !== undefined) {
+        currentProperties[key] = value;
+      }
+    });
+    
+    // Update entity
+    await db.dbRun(
+      `UPDATE entities 
+       SET name = ?, properties = ?, updated_at = ? 
+       WHERE id = ? AND type = 'company'`,
+      [
+        updates.name || entity.name,
+        JSON.stringify(currentProperties),
+        new Date().toISOString(),
+        companyId
+      ]
+    );
+  }
+
+  /**
+   * Create new company entity
+   */
+  protected async createCompanyEntity(
+    db: any, 
+    companyData: Partial<Company>
+  ): Promise<Company> {
+    const entityData = this.companyToEntityProperties(companyData);
+    const id = companyData.id || require('crypto').randomUUID();
+    const now = new Date().toISOString();
+
+    await db.dbRun(
+      `INSERT INTO entities 
+       (id, type, name, properties, created_at, updated_at)
+       VALUES (?, 'company', ?, ?, ?, ?)`,
+      [
+        id,
+        entityData.name,
+        entityData.properties,
+        now,
+        now
+      ]
+    );
+
+    // Return the created company
+    const createdCompany = await this.getCompanyById(db, id);
+    if (createdCompany) {
+      return createdCompany;
+    }
+    
+    // Fallback: construct company object manually
+    const parsedProperties = JSON.parse(entityData.properties);
+    return {
+      id,
+      name: entityData.name,
+      description: parsedProperties.description,
+      created_at: now,
+      updated_at: now,
+      domain: parsedProperties.domain,
+      industry: parsedProperties.industry,
+      sector: parsedProperties.sector,
+      size: parsedProperties.size,
+      location: parsedProperties.location,
+      website: parsedProperties.website,
+      linkedin: parsedProperties.linkedin,
+      logo_url: parsedProperties.logo_url,
+      confidence_score: parsedProperties.confidence_score || 1.0,
+      ceo: parsedProperties.ceo,
+      revenue: parsedProperties.revenue,
+      country: parsedProperties.country,
+      stock_symbol: parsedProperties.stock_symbol,
+      employees: parsedProperties.employees,
+      founded: parsedProperties.founded
+    } as Company;
+  }
+}

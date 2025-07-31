@@ -15,7 +15,9 @@
       "Bash(npm run dev:*)",
       "Bash(npx jest:*)",
       "Bash(curl:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(npm run lint)",
+      "Bash(jq:*)"
     ],
     "deny": []
   }

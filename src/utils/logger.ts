@@ -37,19 +37,33 @@ class AppLogger implements Logger {
       if (app && app.isReady()) {
         this.logDir = path.join(app.getPath('userData'), 'logs');
       } else if (app) {
-        // If app exists but not ready, wait for it to be ready
-        this.logDir = path.join(process.cwd(), '.logs'); // Temporary fallback
+        // If app exists but not ready, wait for it to be ready and use shared location
+        this.logDir = path.join(app.getPath('userData'), 'logs');
         app.whenReady().then(() => {
+          // Ensure directory is set up once app is ready
           this.logDir = path.join(app.getPath('userData'), 'logs');
         });
       } else {
         // Fallback for renderer process or when app is not available
-        this.logDir = path.join(process.cwd(), '.logs');
+        // Try to get userData path from process env or use temp location
+        const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
+        if (userDataPath) {
+          const appName = 'PersonalFlow CRM';
+          this.logDir = path.join(userDataPath, appName, 'logs');
+        } else {
+          this.logDir = path.join(process.cwd(), '.logs');
+        }
       }
     } catch (error) {
-      // Fallback to project root if app.getPath fails
-      console.warn('Failed to get userData path, using project root for logs:', error);
-      this.logDir = path.join(process.cwd(), '.logs');
+      // Fallback to shared location if app.getPath fails
+      console.warn('Failed to get userData path, trying alternative shared location:', error);
+      const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
+      if (userDataPath) {
+        const appName = 'PersonalFlow CRM';
+        this.logDir = path.join(userDataPath, appName, 'logs');
+      } else {
+        this.logDir = path.join(process.cwd(), '.logs');
+      }
     }
   }
 
@@ -308,6 +322,20 @@ class AppLogger implements Logger {
 
   getOptions(): LogOptions {
     return { ...this.options };
+  }
+
+  /**
+   * Get the current log directory path
+   */
+  getLogDirectory(): string {
+    return this.logDir;
+  }
+
+  /**
+   * Get the current active log file path
+   */
+  getCurrentLogFile(): string | null {
+    return this.currentLogFile;
   }
 }
 

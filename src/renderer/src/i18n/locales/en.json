@@ -34,7 +34,6 @@
     "dashboard": "Dashboard",
     "contacts": "Contacts",
     "companies": "Companies",
-    "organizations": "Organizations",
     "reminders": "Reminders",
     "reports": "Reports",
     "settings": "Settings",
@@ -45,6 +44,7 @@
     "title": "Dashboard",
     "description": "Your high-level overview and quick stats",
     "totalContacts": "Total Contacts",
+    "totalCompanies": "Total Companies",
     "recentActivity": "Recent Activity",
     "upcomingReminders": "Upcoming Reminders",
     "loadingData": "Loading dashboard data..."
@@ -89,7 +89,7 @@
     "editModalTitle": "Edit Contact",
     "editModalDescription": "Update contact information."
   },
-  "organizations": {
+  "companies": {
     "title": "Company Tracking AI Agent",
     "tableTitle": "Companies Table",
     "description": "Automatically extract and organize company information from your contact database using AI-powered analysis.",
@@ -179,7 +179,7 @@
   "tooltips": {
     "dashboard": "Your high-level overview and quick stats",
     "contacts": "Every person record in your workspace in one place",
-    "companies": "All organizations and companies you track",
+    "companies": "All companies you track",
     "tasks": "Your to-dos and follow-ups",
     "timeline": "Chronological view of all interactions",
     "reminders": "Scheduled follow-ups and reminders",

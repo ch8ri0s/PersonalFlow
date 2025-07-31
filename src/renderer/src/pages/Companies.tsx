@@ -9,14 +9,11 @@ import {
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 
-const Organizations: React.FC = () => {
+const Companies: React.FC = () => {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const companiesTableRef = useRef<{ refreshData: () => void }>(null);
-  const { tOrganizations } = useTranslation();
+  const { tCompanies } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
-
-  // Track page view
-  useAnalytics();
 
   const handleAIRefresh = async () => {
     try {
@@ -50,10 +47,10 @@ const Organizations: React.FC = () => {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">
-            {tOrganizations('title') || 'Companies'}
+            Companies
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {tOrganizations('description') || 'Track companies and their relationships with your contacts'}
+            Track companies and their relationships with your contacts
           </p>
         </div>
         <div className="flex items-center space-x-3">
@@ -79,4 +76,4 @@ const Organizations: React.FC = () => {
   );
 };
 
-export default Organizations;
+export default Companies;

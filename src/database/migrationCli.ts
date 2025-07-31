@@ -9,9 +9,8 @@
  *   npm run migration:executed
  */
 import { join } from 'path';
-import Database from 'better-sqlite3';
-import { createMigrator, createMigrationFile } from './migrationConfig.js';
-import { logger } from '../utils/logger.js';
+import * as Database from 'better-sqlite3';
+import { createMigrator, createMigrationFile } from './migrationConfig';
 
 const dbPath = 
   process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
@@ -32,7 +31,7 @@ async function main() {
   try {
     // Connect to the database directly, without encryption for CLI purposes
     // In production environment, you'd want to use the DatabaseService properly
-    const db = new Database(dbPath);
+    const db = new (Database as any)(dbPath);
     const migrator = createMigrator(db);
 
     switch (command) {

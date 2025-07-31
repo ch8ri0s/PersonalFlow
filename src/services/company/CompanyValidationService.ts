@@ -2,6 +2,7 @@
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { Company } from './CompanyService';
 
 export interface ValidationResult {
@@ -30,6 +31,8 @@ export interface DataQualityReport {
  * CompanyValidationService - Validates company data integrity and quality
  */
 export class CompanyValidationService extends DatabaseTransactionMixin {
+  private companyEntityHelper = new CompanyEntityMixin();
+  
   // Required fields for basic company profile
   private readonly REQUIRED_FIELDS = ['name'];
   
@@ -187,10 +190,7 @@ export class CompanyValidationService extends DatabaseTransactionMixin {
    * Generate comprehensive data quality report for a company
    */
   async generateDataQualityReport(companyId: string): Promise<DataQualityReport> {
-    const company = await this.db.dbGet<Company>(
-      'SELECT * FROM companies WHERE id = ?',
-      [companyId]
-    );
+    const company = await this.companyEntityHelper['getCompanyById'](this.db, companyId);
 
     if (!company) {
       throw new Error('Company not found');
@@ -247,10 +247,11 @@ export class CompanyValidationService extends DatabaseTransactionMixin {
   async validateBatch(companyIds: string[]): Promise<Map<string, ValidationResult>> {
     const results = new Map<string, ValidationResult>();
 
-    const companies = await this.db.dbAll<Company>(
-      `SELECT * FROM companies WHERE id IN (${companyIds.map(() => '?').join(',')})`,
+    const entities = await this.db.dbAll(
+      `SELECT * FROM entities WHERE type = 'company' AND id IN (${companyIds.map(() => '?').join(',')})`,
       companyIds
     );
+    const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
     for (const company of companies) {
       const validation = await this.validateCompany(company, true);
@@ -270,7 +271,7 @@ export class CompanyValidationService extends DatabaseTransactionMixin {
     averageDataQualityScore: number;
     commonIssues: Array<{ issue: string; count: number }>;
   }> {
-    const companies = await this.db.dbAll<Company>('SELECT * FROM companies');
+    const companies = await this.companyEntityHelper['getAllCompanies'](this.db);
     
     let validCount = 0;
     let totalCompleteness = 0;
@@ -508,18 +509,20 @@ export class CompanyValidationService extends DatabaseTransactionMixin {
     const duplicates: Company[] = [];
 
     if (company.name) {
-      const nameMatches = await this.db.dbAll<Company>(
-        'SELECT * FROM companies WHERE id != ? AND LOWER(name) LIKE ? LIMIT 5',
+      const nameEntities = await this.db.dbAll(
+        'SELECT * FROM entities WHERE type = \'Company\' AND id != ? AND LOWER(name) LIKE ? LIMIT 5',
         [company.id || 'new', `%${company.name.toLowerCase()}%`]
       );
+      const nameMatches = nameEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
       duplicates.push(...nameMatches);
     }
 
     if (company.domain) {
-      const domainMatches = await this.db.dbAll<Company>(
-        'SELECT * FROM companies WHERE id != ? AND LOWER(domain) = ? LIMIT 5',
+      const domainEntities = await this.db.dbAll(
+        'SELECT * FROM entities WHERE type = \'Company\' AND id != ? AND JSON_EXTRACT(properties, \'$.domain\') = ? LIMIT 5',
         [company.id || 'new', company.domain.toLowerCase()]
       );
+      const domainMatches = domainEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
       duplicates.push(...domainMatches);
     }
 

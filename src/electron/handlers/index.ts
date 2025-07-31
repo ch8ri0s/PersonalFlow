@@ -5,7 +5,6 @@ import { logger } from '../../utils/logger';
 // Re-export legacy handler registration functions for backward compatibility
 export { registerSystemHandlers } from './systemHandlers';
 export { registerContactHandlers } from './contactHandlers';
-export { registerOrganizationHandlers } from './organizationHandlers';
 export { registerAIHandlers } from './aiHandlers';
 export { registerContactEnhancementHandlers } from './contactEnhancementHandlers';
 export { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';

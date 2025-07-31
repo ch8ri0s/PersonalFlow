@@ -4,8 +4,16 @@ This directory contains detailed BDD (Behavior-Driven Development) specification
 
 ## Structure
 
+- **`analytics/`** - Analytics and observability integrations
+  - `opik-llm-observability-spec.md` - LLM performance tracking and optimization
+  - `posthog-product-analytics-spec.md` - Privacy-first product analytics
+
+- **`contact-management/`** - Core contact management features
+  - `add-contact-modal-bdd-spec.md` - Unified contact creation interface
+  - `csv-import-export-bdd-spec.md` - Bulk contact import/export functionality
+  
 - **`gmail-integration/`** - Gmail integration features
-  - `contact-suggestions.md` - Contact discovery and suggestions from Gmail
+  - `gmail-contact-suggestions-bdd-spec.md` - Contact discovery and suggestions from Gmail
   
 - **`linkedin-integration/`** - LinkedIn integration features (coming soon)
   
@@ -29,8 +37,12 @@ This directory contains detailed BDD (Behavior-Driven Development) specification
 ## Specification Status
 
 | Feature | Status | Last Updated | Version |
-|---------|--------|--------------|---------|
+|---------|--------|--------------|---------|  
+| Add Contact Modal | Ready for Implementation | Jan 2025 | 1.0.0 |
+| CSV Import/Export | Ready for Implementation | Jan 2025 | 1.0.0 |
 | Gmail Contact Suggestions | Ready for Implementation | Jan 2025 | 1.0.0 |
+| Opik LLM Observability | Ready for Implementation | Jan 2025 | 1.0.0 |
+| PostHog Product Analytics | Ready for Implementation | Jan 2025 | 1.0.0 |
 | LinkedIn Profile Scraping | In Progress | - | - |
 | Office365 Integration | Planned | - | - |
 

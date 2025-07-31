@@ -55,4 +55,4 @@ asarUnpack:
   - '**/node_modules/onnxruntime-node/**/*'
   - '**/node_modules/@xenova/transformers/**/*'
   - '**/database/migrations/**/*'
-electronVersion: 37.2.1
+electronVersion: 37.2.3

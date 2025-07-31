@@ -2,7 +2,7 @@
  * TypeScript definitions for service-related types
  */
 import type { Database as SqliteDatabase } from 'better-sqlite3';
-import { User, Contact, Organization, Settings, EnhancementResult, Relationship } from './database';
+import { User, Contact, Settings, EnhancementResult, Relationship } from './database';
 import { 
   Entity, 
   Observation, 
@@ -32,7 +32,7 @@ export interface AnalyticsUser {
   properties?: Record<string, any>;
 }
 
-export interface AnalyticsOrganization {
+export interface AnalyticsCompany {
   id: string;
   properties?: Record<string, any>;
 }
@@ -246,19 +246,6 @@ export interface ContactService extends BaseService {
   exportContactDetails(contactId: string, filePath: string, format: string): Promise<void>;
 }
 
-// Organization service types
-export interface OrganizationService extends BaseService {
-  getAll(filters?: any): Promise<Organization[]>;
-  getById(id: string): Promise<Organization | null>;
-  getByUser(userId: string): Promise<Organization[]>;
-  create(orgData: Partial<Organization>): Promise<ServiceResult<Organization>>;
-  update(
-    id: string,
-    orgData: Partial<Organization>
-  ): Promise<ServiceResult<Organization>>;
-  delete(id: string): Promise<ServiceResult<boolean>>;
-  search(query: string, filters?: any): Promise<Organization[]>;
-}
 
 // Settings service types
 export interface SettingsService extends BaseService {
@@ -505,7 +492,6 @@ export interface Services {
   paymentService: PaymentService | null;
   reportingService: ReportingService | null;
   userService: UserService | null;
-  organizationService: OrganizationService | null;
   transformersService: TransformersService | null;
   agentManager: AgentManager | null;
   contactEnhancementService: ContactEnhancementService | null;

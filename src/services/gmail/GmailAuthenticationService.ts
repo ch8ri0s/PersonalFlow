@@ -189,6 +189,25 @@ export class GmailAuthenticationService {
       }
     }
 
+    // If we still don't have credentials but have biometric service, 
+    // wait a moment and retry - biometric service might still be initializing
+    if (!this.credentials && this.biometricService) {
+      logger.info('🔄 Retrying credential loading after short delay for biometric service...');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      try {
+        await this.loadStoredCredentials();
+        if (this.credentials) {
+          logger.info('✅ Successfully loaded credentials from storage on retry', {
+            userEmail: this.userEmail,
+            hasAccessToken: !!this.credentials.access_token,
+            hasRefreshToken: !!this.credentials.refresh_token
+          });
+        }
+      } catch (error) {
+        logger.warn('Failed to load credentials on retry', { error });
+      }
+    }
+
     const isConnected = this.isConnected();
     
     logger.info('🔍 Building connection status', {
@@ -226,6 +245,29 @@ export class GmailAuthenticationService {
 
     logger.info('📤 Final connection status being returned:', status);
     return status;
+  }
+
+  /**
+   * Force reload credentials from storage - useful after biometric setup
+   */
+  async forceReloadCredentials(): Promise<void> {
+    logger.info('🔄 Force reloading Gmail credentials from storage...');
+    // Clear current credentials to force reload
+    this.credentials = null;
+    this.userEmail = null;
+    
+    // Try to load from storage
+    await this.loadStoredCredentials();
+    
+    if (this.credentials) {
+      logger.info('✅ Successfully force-reloaded credentials', {
+        userEmail: this.userEmail,
+        hasAccessToken: !!this.credentials.access_token,
+        hasRefreshToken: !!this.credentials.refresh_token
+      });
+    } else {
+      logger.warn('❌ No credentials found during force reload');
+    }
   }
 
   /**

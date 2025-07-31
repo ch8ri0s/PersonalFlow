@@ -91,11 +91,11 @@
     "rebuild-all": "node scripts/rebuild-native.cjs both",
     "check-versions": "node scripts/node-version-manager.cjs status",
     "switch-node": "node scripts/node-version-manager.cjs switch",
-    "migration:create": "node --loader ts-node/esm src/database/migrationCli.ts create",
-    "migration:up": "node --loader ts-node/esm src/database/migrationCli.ts up",
-    "migration:down": "node --loader ts-node/esm src/database/migrationCli.ts down",
-    "migration:pending": "node --loader ts-node/esm src/database/migrationCli.ts pending",
-    "migration:executed": "node --loader ts-node/esm src/database/migrationCli.ts executed",
+    "migration:create": "ts-node --transpile-only src/database/migrationCli.ts create",
+    "migration:up": "ts-node --transpile-only src/database/migrationCli.ts up",
+    "migration:down": "ts-node --transpile-only src/database/migrationCli.ts down",
+    "migration:pending": "ts-node --transpile-only src/database/migrationCli.ts pending",
+    "migration:executed": "ts-node --transpile-only src/database/migrationCli.ts executed",
     "migrate": "node scripts/migrate.cjs",
     "migrate:status": "npm run migration:pending",
     "migration:test": "node --loader ts-node/esm src/database/migrationsTest.ts",
@@ -256,6 +256,9 @@
       "gatekeeperAssess": false,
       "entitlements": "assets/entitlements.plist",
       "entitlementsInherit": "assets/entitlements.plist",
+      "notarize": {
+        "teamId": "${APPLE_TEAM_ID}"
+      },
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",

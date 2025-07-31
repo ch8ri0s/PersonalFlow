@@ -17,7 +17,7 @@ interface ReminderApiResponse {
 
 interface DashboardMetrics {
   totalContacts: number;
-  totalOrganizations: number;
+  totalCompanies: number;
   pendingReminders: number;
 }
 
@@ -32,7 +32,7 @@ export const Dashboard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalContacts: 0,
-    totalOrganizations: 0,
+    totalCompanies: 0,
     pendingReminders: 0,
   });
 
@@ -69,28 +69,28 @@ export const Dashboard: React.FC = () => {
           totalContacts = Array.isArray(allContactsResult) ? allContactsResult.length : 0;
         }
 
-        // Fetch companies - use company tracking API instead of organizations
-        const companiesResponse = await (window.api as any).invoke('company:getStats');
-        let totalOrganizations = 0;
+        // Fetch companies - use company:getAll instead of getStats for accurate count
+        const companiesResponse = await (window.api as any).invoke('company:getAll');
+        let totalCompanies = 0;
 
         // Handle the ServiceResult wrapper format
         if (companiesResponse && companiesResponse.success && companiesResponse.data) {
-          totalOrganizations = companiesResponse.data.totalCompanies || 0;
-          console.log('Companies loaded successfully:', { totalOrganizations, response: companiesResponse.data });
-        } else if (companiesResponse && typeof companiesResponse === 'object' && 'totalCompanies' in companiesResponse) {
-          // Fallback for direct response format (backwards compatibility)
-          totalOrganizations = companiesResponse.totalCompanies;
-          console.log('Companies loaded (direct format):', { totalOrganizations });
+          totalCompanies = Array.isArray(companiesResponse.data) ? companiesResponse.data.length : 0;
+          console.log('Companies loaded successfully:', { totalCompanies, companiesCount: companiesResponse.data.length });
+        } else if (companiesResponse && Array.isArray(companiesResponse)) {
+          // Fallback for direct array format (backwards compatibility)
+          totalCompanies = companiesResponse.length;
+          console.log('Companies loaded (direct format):', { totalCompanies });
         } else {
           console.error('Failed to load companies: Unexpected response format', companiesResponse);
           // Set to 0 as fallback
-          totalOrganizations = 0;
+          totalCompanies = 0;
         }
 
         // Set all metrics
         setMetrics({
           totalContacts,
-          totalOrganizations,
+          totalCompanies,
           pendingReminders: remindersResult.length,
         });
       } catch (err) {
@@ -136,13 +136,13 @@ export const Dashboard: React.FC = () => {
 
         <div 
           className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
-          onClick={() => navigate('/organizations')}
+          onClick={() => navigate('/companies')}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              navigate('/organizations');
+              navigate('/companies');
             }
           }}
         >
@@ -150,7 +150,7 @@ export const Dashboard: React.FC = () => {
             <FaBuilding className="h-6 w-6" />
           </div>
           <div className="ml-4">
-            <h3 className="text-2xl font-semibold">{metrics.totalOrganizations}</h3>
+            <h3 className="text-2xl font-semibold">{metrics.totalCompanies}</h3>
             <p className="text-sm text-muted-foreground">{tNavigation('companies')}</p>
           </div>
         </div>

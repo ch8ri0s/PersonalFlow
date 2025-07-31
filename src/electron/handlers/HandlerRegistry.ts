@@ -10,7 +10,6 @@ import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { EnhancedHandlerFactory, EnhancedEntityConfig, HandlerRegistrationResult } from './EnhancedHandlerFactory';
 import ContactService from '../../services/ContactService';
-import OrganizationService from '../../services/OrganizationService';
 import { ReminderService } from '../../services/ReminderService';
 import UserService from '../../services/UserService';
 
@@ -19,7 +18,6 @@ import UserService from '../../services/UserService';
  */
 export interface HandlerRegistryConfig {
   contact?: boolean | EnhancedEntityConfig;
-  organization?: boolean | EnhancedEntityConfig;
   reminder?: boolean | EnhancedEntityConfig;
   user?: boolean | EnhancedEntityConfig;
   note?: boolean | EnhancedEntityConfig;
@@ -50,13 +48,6 @@ export class HandlerRegistry {
       entityName: 'Contact',
       eventPrefix: 'contact',
       requiredCreateFields: ['first_name'],
-      enableMetrics: true,
-      middleware: [EnhancedHandlerFactory.middleware.logging]
-    },
-    organization: {
-      entityName: 'Organization',
-      eventPrefix: 'organization',
-      requiredCreateFields: ['name'],
       enableMetrics: true,
       middleware: [EnhancedHandlerFactory.middleware.logging]
     },
@@ -108,7 +99,6 @@ export class HandlerRegistry {
     // Default to all handlers enabled if no config provided
     const effectiveConfig = config || {
       contact: true,
-      organization: true,
       reminder: true,
       user: true,
       ai: true,
@@ -129,15 +119,6 @@ export class HandlerRegistry {
       }
     }
 
-    if (effectiveConfig.organization && services.organizationService) {
-      try {
-        const result = await this.registerOrganizationHandlers(ipcMain, services, effectiveConfig.organization);
-        results.push(result);
-        totalHandlers += result.registeredEvents.length;
-      } catch (error) {
-        errors.push({ entity: 'organization', error: String(error) });
-      }
-    }
 
     if (effectiveConfig.reminder && services.db) {
       try {
@@ -243,30 +224,6 @@ export class HandlerRegistry {
     return EnhancedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
   }
 
-  /**
-   * Register organization handlers
-   */
-  private static async registerOrganizationHandlers(
-    ipcMain: IpcMain,
-    services: Services,
-    config: boolean | EnhancedEntityConfig
-  ): Promise<HandlerRegistrationResult> {
-    const baseConfig = this.defaultConfigs.organization;
-    const finalConfig: EnhancedEntityConfig = typeof config === 'boolean'
-      ? { ...baseConfig, service: services.organizationService as any } as EnhancedEntityConfig
-      : { ...baseConfig, ...config, service: config.service || services.organizationService as any } as EnhancedEntityConfig;
-
-    finalConfig.customHandlers = [
-      {
-        eventName: 'organization:search',
-        handler: (query: string) => services.organizationService!.search(query),
-        requiredParams: ['query'],
-        description: 'Search organizations'
-      }
-    ];
-
-    return EnhancedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
-  }
 
   /**
    * Register reminder handlers

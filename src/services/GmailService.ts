@@ -270,6 +270,13 @@ export class GmailService extends BaseService {
   }
 
   /**
+   * Reload credentials from storage - useful after biometric service setup
+   */
+  async reloadCredentials(): Promise<void> {
+    return this.modularService.reloadCredentials();
+  }
+
+  /**
    * Set LLM analyzer for enhanced contact analysis
    */
   setLLMAnalyzer(promptManager: PromptManager, aiService: any): void {

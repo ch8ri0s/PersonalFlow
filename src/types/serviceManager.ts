@@ -5,7 +5,6 @@ import {
   AIService,
   SyncService,
   UserService,
-  OrganizationService,
   OpikService,
 } from './services';
 
@@ -25,7 +24,6 @@ export interface Services {
   paymentService: any | null;
   reportingService: any | null;
   userService: UserService | null;
-  organizationService: OrganizationService | null;
   transformersService: any | null;
   agentManager: any | null;
   contactEnhancementService: any | null;

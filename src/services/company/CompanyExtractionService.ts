@@ -2,6 +2,7 @@
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 
@@ -39,6 +40,7 @@ export interface ExtractionResult {
  * CompanyExtractionService - Extracts company information from emails and domains
  */
 export class CompanyExtractionService extends DatabaseTransactionMixin {
+  private companyEntityHelper = new CompanyEntityMixin();
   // Known domain mappings for common services that aren't companies
   private readonly NON_COMPANY_DOMAINS = new Set([
     'gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com',
@@ -137,12 +139,20 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       
       if (!company) {
         // Create new company from domain
-        company = await this.createCompanyFromDomain(domain);
-        logger.info('Created new company from domain', { 
-          domain, 
-          companyName: company.name,
-          companyId: company.id 
-        });
+        try {
+          company = await this.createCompanyFromDomain(domain);
+          if (!company || !company.id) {
+            throw new Error('Company creation returned null or invalid company');
+          }
+          logger.info('Created new company from domain', { 
+            domain, 
+            companyName: company.name,
+            companyId: company.id 
+          });
+        } catch (error) {
+          logger.error('Failed to create company from domain', { domain, error });
+          throw error;
+        }
       }
 
       return { success: true, data: company };
@@ -204,12 +214,14 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     errors: string[];
   }>> {
     return withServiceErrorHandling(async () => {
-      // Get contacts with emails
+      // Get contacts with emails from contact_methods table
       const contacts = await this.db.dbAll(`
-        SELECT DISTINCT c.*, ce.email 
+        SELECT DISTINCT c.*, cm.value as email 
         FROM contacts c 
-        JOIN contact_emails ce ON c.id = ce.contact_id 
-        WHERE ce.email IS NOT NULL AND ce.email != ''
+        JOIN contact_methods cm ON c.id = cm.contact_id 
+        WHERE cm.method_type = 'email' 
+          AND cm.value IS NOT NULL 
+          AND cm.value != ''
         ORDER BY c.created_at DESC
       `);
       
@@ -229,10 +241,28 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         
         await Promise.all(batch.map(async (contact) => {
           try {
+            logger.info('Processing contact for company extraction', { 
+              contactId: contact.id, 
+              email: contact.email 
+            });
+            
             const extractResult = await this.extractFromEmail(contact.email);
+            
+            logger.info('Extract result', { 
+              contactId: contact.id,
+              success: extractResult.success,
+              hasData: !!extractResult.data,
+              companyId: extractResult.data?.id,
+              companyName: extractResult.data?.name
+            });
             
             if (extractResult.success && extractResult.data) {
               const company = extractResult.data;
+              
+              // Validate company data before proceeding
+              if (!company.id || !contact.id) {
+                throw new Error(`Invalid IDs - Company: ${company.id}, Contact: ${contact.id}`);
+              }
               
               // Check if this is a new company
               const isNewCompany = await this.isNewlyCreatedCompany(company.id);
@@ -345,25 +375,29 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     return data;
   }
 
+
   private async findCompanyByDomain(domain: string): Promise<Company | null> {
-    // First check by exact domain match
-    let company = await this.db.dbGet<Company>(
-      'SELECT * FROM companies WHERE LOWER(domain) = ? OR LOWER(website) LIKE ?',
+    // First check by exact domain match in entities table
+    let entity = await this.db.dbGet(
+      `SELECT * FROM entities 
+       WHERE type = 'company' 
+       AND (LOWER(JSON_EXTRACT(properties, '$.domain')) = ? 
+            OR LOWER(JSON_EXTRACT(properties, '$.website')) LIKE ?)`,
       [domain, `%${domain}%`]
     );
 
-    if (!company) {
+    if (!entity) {
       // Try to find by company name if it's a known mapping
       const knownName = this.DOMAIN_COMPANY_MAP.get(domain);
       if (knownName) {
-        company = await this.db.dbGet<Company>(
-          'SELECT * FROM companies WHERE LOWER(name) = ?',
+        entity = await this.db.dbGet(
+          'SELECT * FROM entities WHERE type = \'company\' AND LOWER(name) = ?',
           [knownName.toLowerCase()]
         );
       }
     }
 
-    return company;
+    return this.companyEntityHelper['entityToCompany'](entity);
   }
 
   private async findCompanyByNameAndDomain(name: string, domain: string): Promise<Company | null> {
@@ -372,23 +406,32 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     }
 
     // Try exact name match first
-    let company = await this.db.dbGet<Company>(
-      'SELECT * FROM companies WHERE LOWER(name) = ? OR (LOWER(name) = ? AND LOWER(domain) = ?)',
+    let entity = await this.db.dbGet(
+      `SELECT * FROM entities 
+       WHERE type = 'company' 
+       AND (LOWER(name) = ? 
+            OR (LOWER(name) = ? AND LOWER(JSON_EXTRACT(properties, '$.domain')) = ?))`,
       [name.toLowerCase(), name.toLowerCase(), domain]
     );
 
-    if (!company) {
+    if (!entity) {
       // Try fuzzy name match
-      company = await this.db.dbGet<Company>(
-        'SELECT * FROM companies WHERE LOWER(name) LIKE ? AND (domain IS NULL OR LOWER(domain) = ?)',
+      entity = await this.db.dbGet(
+        `SELECT * FROM entities 
+         WHERE type = 'company' 
+         AND LOWER(name) LIKE ? 
+         AND (JSON_EXTRACT(properties, '$.domain') IS NULL 
+              OR LOWER(JSON_EXTRACT(properties, '$.domain')) = ?)`,
         [`%${name.toLowerCase()}%`, domain]
       );
     }
 
-    return company;
+    return this.companyEntityHelper['entityToCompany'](entity);
   }
 
   private async createCompanyFromDomain(domain: string): Promise<Company> {
+    logger.info('Creating company from domain', { domain });
+    
     const companyName = this.inferCompanyName(domain);
     
     const company: Company = {
@@ -401,21 +444,29 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       updated_at: new Date().toISOString()
     };
 
-    await this.db.dbRun(`
-      INSERT INTO companies 
-      (id, name, domain, website, confidence_score, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `, [
-      company.id,
-      company.name,
-      company.domain,
-      company.website,
-      company.confidence_score,
-      company.created_at,
-      company.updated_at
-    ]);
+    logger.info('Company data prepared', { 
+      id: company.id, 
+      name: company.name, 
+      domain: company.domain 
+    });
 
-    return company;
+    try {
+      // Use the helper to create the entity
+      const createdCompany = await this.companyEntityHelper['createCompanyEntity'](this.db, company);
+      logger.info('Company entity created successfully', { 
+        id: createdCompany.id, 
+        name: createdCompany.name 
+      });
+      return createdCompany;
+    } catch (error) {
+      logger.error('Failed to create company entity', { 
+        domain, 
+        companyName, 
+        error: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined
+      });
+      throw error;
+    }
   }
 
   private async createCompanyFromSignature(
@@ -435,50 +486,26 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       updated_at: new Date().toISOString()
     };
 
-    await this.db.dbRun(`
-      INSERT INTO companies 
-      (id, name, domain, website, location, confidence_score, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      company.id,
-      company.name,
-      company.domain,
-      company.website,
-      company.location,
-      company.confidence_score,
-      company.created_at,
-      company.updated_at
-    ]);
-
-    return company;
+    // Use the helper to create the entity
+    return await this.companyEntityHelper['createCompanyEntity'](this.db, company);
   }
 
   private async updateCompanyFromSignature(
     companyId: string,
     signatureData: EmailSignatureData
   ): Promise<void> {
-    const updates: string[] = [];
-    const values: any[] = [];
-
+    const updates: Partial<Company> = {};
+    
     if (signatureData.address) {
-      updates.push('location = ?');
-      values.push(signatureData.address);
+      updates.location = signatureData.address;
     }
-
+    
     if (signatureData.website) {
-      updates.push('website = ?');
-      values.push(signatureData.website);
+      updates.website = signatureData.website;
     }
-
-    if (updates.length > 0) {
-      updates.push('updated_at = ?');
-      values.push(new Date().toISOString());
-      values.push(companyId);
-
-      await this.db.dbRun(
-        `UPDATE companies SET ${updates.join(', ')} WHERE id = ?`,
-        values
-      );
+    
+    if (Object.keys(updates).length > 0) {
+      await this.companyEntityHelper['updateCompanyEntity'](this.db, companyId, updates);
     }
   }
 
@@ -534,22 +561,47 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       detectionMethod?: CompanyEmployment['detection_method'];
     }
   ): Promise<{ employment: CompanyEmployment; isNew: boolean }> {
-    // Check if employment already exists
-    const existing = await this.db.dbGet<CompanyEmployment>(
-      'SELECT * FROM people_companies WHERE contact_id = ? AND company_id = ?',
+    // Check if employment already exists in relations table
+    const existingRelation = await this.db.dbGet(
+      'SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND type = \'employment\'',
       [contactId, companyId]
     );
 
-    if (existing) {
-      return { employment: existing, isNew: false };
+    if (existingRelation) {
+      // Transform relation back to CompanyEmployment format
+      const properties = JSON.parse(existingRelation.properties || '{}');
+      const employment: CompanyEmployment = {
+        id: existingRelation.id,
+        contact_id: existingRelation.from_entity_id,
+        company_id: existingRelation.to_entity_id,
+        role: properties.role,
+        start_date: properties.start_date,
+        end_date: properties.end_date,
+        is_primary: Boolean(properties.is_primary),
+        confidence_score: existingRelation.confidence || 1.0,
+        detection_method: properties.detection_method || 'manual',
+        created_at: existingRelation.created_at
+      };
+      return { employment, isNew: false };
     }
 
     // If setting as primary, unset other primary employments
     if (options.isPrimary) {
-      await this.db.dbRun(
-        'UPDATE people_companies SET is_primary = 0 WHERE contact_id = ?',
+      // Get all employment relations for this contact
+      const otherEmployments = await this.db.dbAll(
+        'SELECT id, properties FROM relations WHERE from_entity_id = ? AND type = \'employment\'',
         [contactId]
       );
+      
+      // Update each to set is_primary to false
+      for (const emp of otherEmployments) {
+        const props = JSON.parse(emp.properties || '{}');
+        props.is_primary = false;
+        await this.db.dbRun(
+          'UPDATE relations SET properties = ? WHERE id = ?',
+          [JSON.stringify(props), emp.id]
+        );
+      }
     }
 
     const employment: CompanyEmployment = {
@@ -563,18 +615,21 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       created_at: new Date().toISOString()
     };
 
+    // Insert into relations table
     await this.db.dbRun(
-      `INSERT INTO people_companies 
-       (id, contact_id, company_id, role, is_primary, confidence_score, detection_method, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO relations 
+       (id, from_entity_id, to_entity_id, type, properties, confidence, created_at)
+       VALUES (?, ?, ?, 'employment', ?, ?, ?)`,
       [
         employment.id,
         employment.contact_id,
         employment.company_id,
-        employment.role,
-        employment.is_primary ? 1 : 0,
+        JSON.stringify({
+          role: employment.role,
+          is_primary: employment.is_primary,
+          detection_method: employment.detection_method
+        }),
         employment.confidence_score,
-        employment.detection_method,
         employment.created_at
       ]
     );
@@ -583,15 +638,15 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
   }
 
   private async isNewlyCreatedCompany(companyId: string): Promise<boolean> {
-    const company = await this.db.dbGet<Company>(
-      'SELECT created_at FROM companies WHERE id = ?',
+    const entity = await this.db.dbGet(
+      'SELECT created_at FROM entities WHERE id = ? AND type = \'company\'',
       [companyId]
     );
 
-    if (!company) return false;
+    if (!entity) return false;
 
     // Consider it new if created in the last minute
-    const createdAt = new Date(company.created_at).getTime();
+    const createdAt = new Date(entity.created_at).getTime();
     const now = Date.now();
     return (now - createdAt) < 60000; // 1 minute
   }

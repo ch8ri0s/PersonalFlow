@@ -304,16 +304,16 @@ export class EnhancedLinkedInScraperService {
                     extractedAt: new Date().toISOString()
                   };
                   
-                  console.log('Enhanced search result:', result);
+                  logger.debug('Enhanced search result found', { result });
                   resolve(result);
                 } else {
-                  console.log('No profile results found with any selector');
+                  logger.debug('No profile results found with any selector');
                   resolve(null);
                 }
               }, 2000);
             });
           } catch (e) {
-            console.error('Error in enhanced profile extraction:', e);
+            logger.error('Error in enhanced profile extraction', { error: e instanceof Error ? e.message : String(e) });
             return null;
           }
         })()
@@ -362,7 +362,7 @@ export class EnhancedLinkedInScraperService {
             }
             return null;
           } catch (e) {
-            console.error('Error extracting profile data:', e);
+            logger.error('Error extracting profile data', { error: e instanceof Error ? e.message : String(e) });
             return null;
           }
         })()
@@ -541,7 +541,7 @@ export class EnhancedLinkedInScraperService {
                                          document.querySelector('a:contains("Use a different email")');
             
             if (useDifferentEmailLink) {
-              console.log('Found "use different email" link, clicking it...');
+              logger.debug('Found "use different email" link, clicking it');
               useDifferentEmailLink.click();
               await new Promise(resolve => setTimeout(resolve, 2000)); // Wait for form to reload
             }
@@ -567,7 +567,7 @@ export class EnhancedLinkedInScraperService {
             
             // Check if email field has wrong pre-filled value and clear it
             if (emailField.value && emailField.value !== targetEmail) {
-              console.log('Clearing pre-filled email:', emailField.value);
+              logger.debug('Clearing pre-filled email', { email: emailField.value });
               emailField.value = '';
               emailField.dispatchEvent(new Event('input', { bubbles: true }));
               await new Promise(resolve => setTimeout(resolve, 500));
@@ -1420,7 +1420,7 @@ export class EnhancedLinkedInScraperService {
             // If we're on the feed page or have LinkedIn header, and no login forms, we're logged in
             const loggedIn = (url.includes('/feed/') || hasLinkedInHeader || hasFeedContent) && !hasLoginForm && !hasSignInButton;
             
-            console.log('Login status check:', {
+            logger.debug('Login status check', {
               url,
               hasLoginForm,
               hasSignInButton, 
@@ -1431,7 +1431,7 @@ export class EnhancedLinkedInScraperService {
             
             return loggedIn;
           } catch (e) {
-            console.error('Error checking login status:', e);
+            logger.error('Error checking login status', { error: e instanceof Error ? e.message : String(e) });
             return false;
           }
         })()

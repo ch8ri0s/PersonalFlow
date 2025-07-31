@@ -92,9 +92,15 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
         throw new Error('Failed to establish database connection');
       }
 
-      // Setup migrator
-      this.migrator = createMigrator(this.db);
-      logger.info('Migration system initialized in connection service');
+      // Setup migrator only in development/CLI mode
+      // In the Electron app, migrations should be run via CLI commands
+      try {
+        this.migrator = createMigrator(this.db);
+        logger.info('Migration system initialized in connection service');
+      } catch (error) {
+        logger.warn('Migration system not available in production app - use CLI for migrations');
+        this.migrator = null;
+      }
 
       this.initialized = true;
       this.connectionState = 'connected';

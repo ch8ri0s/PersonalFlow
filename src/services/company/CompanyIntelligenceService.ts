@@ -2,6 +2,7 @@
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 
@@ -48,6 +49,7 @@ export interface MergeOptions {
  * CompanyIntelligenceService - Handles duplicate detection and intelligent merging
  */
 export class CompanyIntelligenceService extends DatabaseTransactionMixin {
+  private companyEntityHelper = new CompanyEntityMixin();
   constructor(db: DatabaseService) {
     super(db);
   }
@@ -60,6 +62,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     logger.info('CompanyIntelligenceService shut down');
   }
 
+
   /**
    * Find potential duplicate companies
    */
@@ -69,10 +72,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       
       if (targetCompany) {
         // Find duplicates for a specific company
-        const companies = await this.db.dbAll<Company>(
-          'SELECT * FROM companies WHERE id != ? ORDER BY created_at DESC',
+        const entities = await this.db.dbAll(
+          'SELECT * FROM entities WHERE type = \'Company\' AND id != ? ORDER BY created_at DESC',
           [targetCompany.id || 'new']
         );
+        const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
         for (const company of companies) {
           const similarity = this.calculateSimilarity(targetCompany, company);
@@ -82,9 +86,10 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         }
       } else {
         // Find all duplicates in the database
-        const companies = await this.db.dbAll<Company>(
-          'SELECT * FROM companies ORDER BY created_at DESC'
+        const entities = await this.db.dbAll(
+          'SELECT * FROM entities WHERE type = \'Company\' ORDER BY created_at DESC'
         );
+        const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
         const processedPairs = new Set<string>();
 
@@ -112,10 +117,13 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
    */
   async getMergePreview(primaryId: string, duplicateId: string): Promise<ServiceResult<CompanyMergePreview>> {
     return withServiceErrorHandling(async () => {
-      const [primary, duplicate] = await Promise.all([
-        this.db.dbGet<Company>('SELECT * FROM companies WHERE id = ?', [primaryId]),
-        this.db.dbGet<Company>('SELECT * FROM companies WHERE id = ?', [duplicateId])
+      const [primaryEntity, duplicateEntity] = await Promise.all([
+        this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [primaryId]),
+        this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
       ]);
+      
+      const primary = this.companyEntityHelper['entityToCompany'](primaryEntity);
+      const duplicate = this.companyEntityHelper['entityToCompany'](duplicateEntity);
 
       if (!primary || !duplicate) {
         throw new Error('One or both companies not found');
@@ -136,10 +144,13 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   ): Promise<ServiceResult<Company>> {
     return withServiceErrorHandling(async () => {
       const mergedCompany = await this.executeInTransaction(async () => {
-        const [primary, duplicate] = await Promise.all([
-          this.db.dbGet<Company>('SELECT * FROM companies WHERE id = ?', [primaryId]),
-          this.db.dbGet<Company>('SELECT * FROM companies WHERE id = ?', [duplicateId])
+        const [primaryEntity, duplicateEntity] = await Promise.all([
+          this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [primaryId]),
+          this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
         ]);
+        
+        const primary = this.entityToCompany(primaryEntity);
+        const duplicate = this.entityToCompany(duplicateEntity);
 
         if (!primary || !duplicate) {
           throw new Error('One or both companies not found');
@@ -158,10 +169,8 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
             .filter(key => key !== 'id' && key !== 'created_at' && mergeData[key as keyof Company] !== undefined)
             .map(key => mergeData[key as keyof Company]);
 
-          await this.db.dbRun(
-            `UPDATE companies SET ${updateFields.join(', ')}, updated_at = ? WHERE id = ?`,
-            [...updateValues, new Date().toISOString(), primaryId]
-          );
+          // Update using the mixin helper
+          await this.companyEntityHelper['updateCompanyEntity'](this.db, primaryId, mergeData);
         }
 
         // Transfer all relationships from duplicate to primary
@@ -170,14 +179,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         // Create audit trail
         await this.createMergeAuditTrail(primaryId, duplicateId, mergeData);
 
-        // Delete the duplicate company
-        await this.db.dbRun('DELETE FROM companies WHERE id = ?', [duplicateId]);
+        // Delete the duplicate entity
+        await this.db.dbRun('DELETE FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId]);
 
-        // Get the updated company
-        const updatedCompany = await this.db.dbGet<Company>(
-          'SELECT * FROM companies WHERE id = ?',
-          [primaryId]
-        );
+        // Get the updated company using the helper
+        const updatedCompany = await this.companyEntityHelper['getCompanyById'](this.db, primaryId);
 
         logger.info('Companies merged successfully', {
           primaryId,
@@ -472,31 +478,31 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   }
 
   private async transferRelationships(fromCompanyId: string, toCompanyId: string): Promise<void> {
-    // Transfer employment relationships
+    // Transfer employment relationships in relations table
     await this.db.dbRun(
-      'UPDATE people_companies SET company_id = ? WHERE company_id = ?',
+      'UPDATE relations SET to_entity_id = ? WHERE to_entity_id = ? AND type = \'employment\'',
       [toCompanyId, fromCompanyId]
     );
 
     // Handle duplicate employment relationships
     const duplicateEmployments = await this.db.dbAll(`
-      SELECT contact_id, COUNT(*) as count
-      FROM people_companies
-      WHERE company_id = ?
-      GROUP BY contact_id
+      SELECT from_entity_id, COUNT(*) as count
+      FROM relations
+      WHERE to_entity_id = ? AND type = 'employment'
+      GROUP BY from_entity_id
       HAVING count > 1
     `, [toCompanyId]);
 
     // Keep only the most recent employment for each contact
     for (const dup of duplicateEmployments) {
       const employments = await this.db.dbAll(
-        'SELECT id FROM people_companies WHERE company_id = ? AND contact_id = ? ORDER BY created_at DESC',
-        [toCompanyId, dup.contact_id]
+        'SELECT id FROM relations WHERE to_entity_id = ? AND from_entity_id = ? AND type = \'employment\' ORDER BY created_at DESC',
+        [toCompanyId, dup.from_entity_id]
       );
 
       // Delete all but the first (most recent)
       for (let i = 1; i < employments.length; i++) {
-        await this.db.dbRun('DELETE FROM people_companies WHERE id = ?', [employments[i].id]);
+        await this.db.dbRun('DELETE FROM relations WHERE id = ?', [employments[i].id]);
       }
     }
 

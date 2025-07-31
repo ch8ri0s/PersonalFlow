@@ -27,6 +27,13 @@ describe('ContactService - Enhanced Validation & Formatting', () => {
 
   beforeEach(async () => {
     // Create comprehensive mock database service
+    const mockStatement = {
+      run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 'mock-id' }),
+      get: jest.fn().mockReturnValue(null),
+      all: jest.fn().mockReturnValue([]),
+      finalize: jest.fn()
+    };
+
     mockDbService = {
       isConnected: jest.fn<() => boolean>().mockReturnValue(true),
       initialize: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
@@ -34,6 +41,7 @@ describe('ContactService - Enhanced Validation & Formatting', () => {
         .mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
       dbGet: jest.fn<(sql: string, params?: any[]) => Promise<any>>().mockResolvedValue(null),
       dbAll: jest.fn<(sql: string, params?: any[]) => Promise<any[]>>().mockResolvedValue([]),
+      prepare: jest.fn().mockReturnValue(mockStatement),
       encrypt: jest.fn<(data: any) => string>().mockImplementation((data: any) => `encrypted:${data}`),
       decrypt: jest.fn<(data: any) => string>().mockImplementation((data: any) => 
         typeof data === 'string' ? data.replace('encrypted:', '') : ''),

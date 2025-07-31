@@ -2,6 +2,7 @@
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { ServiceError } from '../../utils/errors';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
@@ -67,6 +68,7 @@ export interface ManualVerification {
  * CompanyEnhancementService - AI-powered company data enrichment and classification
  */
 export class CompanyEnhancementService extends DatabaseTransactionMixin {
+  private companyEntityHelper = new CompanyEntityMixin();
   private aiService: AIService | null = null;
   private transformersService: TransformersService | null = null;
   private initialized = false;
@@ -133,16 +135,18 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
     logger.info('CompanyEnhancementService shut down');
   }
 
+
   /**
    * Enhance company data using AI
    */
   async enhanceCompany(companyId: string): Promise<ServiceResult<EnhancementResult>> {
     return withServiceErrorHandling(async () => {
-      const company = await this.db.dbGet<Company>(
-        'SELECT * FROM companies WHERE id = ?',
+      const entity = await this.db.dbGet(
+        'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
+      const company = this.companyEntityHelper['entityToCompany'](entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -199,16 +203,19 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
           updateFields.push('confidence_score = ?');
           updateValues.push(newConfidence);
 
-          await this.db.dbRun(
-            `UPDATE companies SET ${updateFields.join(', ')}, updated_at = ? WHERE id = ?`,
-            [...updateValues, new Date().toISOString(), companyId]
-          );
+          // Update entity using helper
+          const updatesWithConfidence = {
+            ...enhancedData,
+            confidence_score: newConfidence
+          };
+          await this.companyEntityHelper['updateCompanyEntity'](this.db, companyId, updatesWithConfidence);
         }
 
-        return await this.db.dbGet<Company>(
-          'SELECT * FROM companies WHERE id = ?',
+        const updatedEntity = await this.db.dbGet(
+          'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
+        return this.companyEntityHelper['entityToCompany'](updatedEntity);
       });
 
       const result: EnhancementResult = {
@@ -233,11 +240,12 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
    */
   async classifyIndustry(companyId: string): Promise<ServiceResult<IndustryClassification>> {
     return withServiceErrorHandling(async () => {
-      const company = await this.db.dbGet<Company>(
-        'SELECT * FROM companies WHERE id = ?',
+      const entity = await this.db.dbGet(
+        'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
+      const company = this.companyEntityHelper['entityToCompany'](entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -259,17 +267,27 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         classification = this.classifyWithRules(company, context);
       }
 
-      // Update company with classification
-      await this.db.dbRun(
-        'UPDATE companies SET industry = ?, sector = ?, confidence_score = ?, updated_at = ? WHERE id = ?',
-        [
-          classification.industry,
-          classification.sector,
-          classification.confidence,
-          new Date().toISOString(),
-          companyId
-        ]
+      // Update entity with classification
+      const currentEntity = await this.db.dbGet(
+        'SELECT properties FROM entities WHERE id = ? AND type = \'Company\'',
+        [companyId]
       );
+      
+      if (currentEntity) {
+        const properties = JSON.parse(currentEntity.properties || '{}');
+        properties.industry = classification.industry;
+        properties.sector = classification.sector;
+        properties.confidence_score = classification.confidence;
+        
+        await this.db.dbRun(
+          'UPDATE entities SET properties = ?, updated_at = ? WHERE id = ?',
+          [
+            JSON.stringify(properties),
+            new Date().toISOString(),
+            companyId
+          ]
+        );
+      }
 
       logger.info('Company industry classified', {
         companyId,
@@ -294,11 +312,12 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
     }
   ): Promise<ServiceResult<Company>> {
     return withServiceErrorHandling(async () => {
-      const company = await this.db.dbGet<Company>(
-        'SELECT * FROM companies WHERE id = ?',
+      const entity = await this.db.dbGet(
+        'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
         [companyId]
       );
 
+      const company = this.companyEntityHelper['entityToCompany'](entity);
       if (!company) {
         throw new ServiceError('Company not found', 'NOT_FOUND');
       }
@@ -317,31 +336,37 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
         feedback: verificationData.feedback
       };
 
-      // Update company with verified data
+      // Update entity with verified data
       const updatedCompany = await this.executeInTransaction(async () => {
-        await this.db.dbRun(
-          `UPDATE companies SET 
-           industry = ?, 
-           sector = ?, 
-           confidence_score = ?,
-           updated_at = ? 
-           WHERE id = ?`,
-          [
-            verification.verifiedClassification.industry,
-            verification.verifiedClassification.sector,
-            1.0, // Maximum confidence for manually verified data
-            new Date().toISOString(),
-            companyId
-          ]
+        const currentEntity = await this.db.dbGet(
+          'SELECT properties FROM entities WHERE id = ? AND type = \'Company\'',
+          [companyId]
         );
+        
+        if (currentEntity) {
+          const properties = JSON.parse(currentEntity.properties || '{}');
+          properties.industry = verification.verifiedClassification.industry;
+          properties.sector = verification.verifiedClassification.sector;
+          properties.confidence_score = 1.0; // Maximum confidence for manually verified data
+          
+          await this.db.dbRun(
+            'UPDATE entities SET properties = ?, updated_at = ? WHERE id = ?',
+            [
+              JSON.stringify(properties),
+              new Date().toISOString(),
+              companyId
+            ]
+          );
+        }
 
         // Store verification feedback for model improvement
         await this.storeVerificationFeedback(verification);
 
-        return await this.db.dbGet<Company>(
-          'SELECT * FROM companies WHERE id = ?',
+        const updatedEntity = await this.db.dbGet(
+          'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
           [companyId]
         );
+        return this.companyEntityHelper['entityToCompany'](updatedEntity);
       });
 
       logger.info('Company manually verified', {
@@ -397,12 +422,13 @@ export class CompanyEnhancementService extends DatabaseTransactionMixin {
     if (company.website) contextParts.push(`Website: ${company.website}`);
     if (company.description) contextParts.push(`Description: ${company.description}`);
 
-    // Get employee titles from contacts
+    // Get employee titles from contacts using relations table
     const employees = await this.db.dbAll(`
       SELECT c.job_title
       FROM contacts c
-      JOIN people_companies pc ON c.id = pc.contact_id
-      WHERE pc.company_id = ?
+      JOIN relations r ON c.id = r.from_entity_id
+      WHERE r.to_entity_id = ?
+      AND r.type = 'employment'
       AND c.job_title IS NOT NULL
     `, [company.id]);
 

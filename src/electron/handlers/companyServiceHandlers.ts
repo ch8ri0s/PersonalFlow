@@ -180,6 +180,7 @@ export function registerCompanyServiceHandlers(db: DatabaseService) {
 
   // ==================== Enhancement Operations ====================
 
+
   ipcMain.handle('company:enhanceWithAI', async (event, companyId: string) => {
     try {
       logger.info('IPC: company:enhanceWithAI called', { companyId });

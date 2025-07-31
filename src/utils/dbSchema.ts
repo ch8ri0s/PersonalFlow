@@ -337,20 +337,24 @@ export const INDEXES: string[] = [
 
 // Views for common queries
 export const VIEWS: ViewDefinitions = {
-  // View for contact details with primary company
+  // View for contact details with primary company (using new graph structure)
   contact_details: `
     CREATE VIEW IF NOT EXISTS contact_details AS
     SELECT 
       c.*,
-      co.name as company_name,
-      co.id as company_id,
-      ce.email as primary_email,
-      cp.phone as primary_phone
+      e.name as company_name,
+      e.id as company_id,
+      email_cm.value as primary_email,
+      phone_cm.value as primary_phone
     FROM contacts c
-    LEFT JOIN people_companies pc ON c.id = pc.contact_id AND pc.is_primary = 1
-    LEFT JOIN companies co ON pc.company_id = co.id
-    LEFT JOIN contact_emails ce ON c.id = ce.contact_id AND ce.is_primary = 1
-    LEFT JOIN contact_phones cp ON c.id = cp.contact_id AND cp.is_primary = 1
+    LEFT JOIN relations r ON c.id = r.from_entity_id 
+      AND r.type = 'employment' 
+      AND JSON_EXTRACT(r.properties, '$.is_primary') = 1
+    LEFT JOIN entities e ON r.to_entity_id = e.id AND e.type = 'Company'
+    LEFT JOIN contact_methods email_cm ON c.id = email_cm.contact_id 
+      AND email_cm.method_type = 'email' AND email_cm.is_primary = 1
+    LEFT JOIN contact_methods phone_cm ON c.id = phone_cm.contact_id 
+      AND phone_cm.method_type = 'phone' AND phone_cm.is_primary = 1
   `,
 
   // View for deal overview with participants
@@ -375,10 +379,10 @@ export const VIEWS: ViewDefinitions = {
     CREATE VIEW IF NOT EXISTS activity_timeline AS
     SELECT 
       a.*,
-      COALESCE(c.first_name || ' ' || c.last_name, co.name) as entity_name
+      COALESCE(c.first_name || ' ' || c.last_name, e.name) as entity_name
     FROM activities a
     LEFT JOIN contacts c ON a.entity_type = 'contact' AND a.entity_id = c.id
-    LEFT JOIN companies co ON a.entity_type = 'company' AND a.entity_id = co.id
+    LEFT JOIN entities e ON a.entity_type = 'company' AND a.entity_id = e.id AND e.type = 'Company'
     ORDER BY a.created_at DESC
   `,
 
@@ -397,14 +401,15 @@ export const VIEWS: ViewDefinitions = {
 
   company_summary: `
     CREATE VIEW IF NOT EXISTS company_summary AS
-    SELECT c.*,
-           COUNT(DISTINCT pc.contact_id) as contact_count,
+    SELECT e.*,
+           COUNT(DISTINCT r.from_entity_id) as contact_count,
            GROUP_CONCAT(DISTINCT t.name) as tags
-    FROM companies c
-    LEFT JOIN people_companies pc ON c.id = pc.company_id
-    LEFT JOIN entity_tags et ON c.id = et.entity_id AND et.entity_type = 'company'
+    FROM entities e
+    LEFT JOIN relations r ON e.id = r.to_entity_id AND r.type = 'employment'
+    LEFT JOIN entity_tags et ON e.id = et.entity_id AND et.entity_type = 'company'
     LEFT JOIN tags t ON et.tag_id = t.id
-    GROUP BY c.id
+    WHERE e.type = 'Company'
+    GROUP BY e.id
   `,
 
   contact_timeline: `
@@ -424,20 +429,22 @@ export const VIEWS: ViewDefinitions = {
   company_contacts: `
     CREATE VIEW IF NOT EXISTS company_contacts AS
     SELECT 
-      c.id AS company_id,
-      c.name AS company_name,
+      e.id AS company_id,
+      e.name AS company_name,
       con.id AS contact_id,
       con.first_name,
       con.last_name,
-      ce.email,
-      pc.role,
-      pc.start_date,
-      pc.end_date,
-      pc.is_primary
-    FROM companies c
-    JOIN people_companies pc ON c.id = pc.company_id
-    JOIN contacts con ON pc.contact_id = con.id
-    LEFT JOIN contact_emails ce ON con.id = ce.contact_id AND ce.is_primary = 1
+      cm.value as email,
+      JSON_EXTRACT(r.properties, '$.role') as role,
+      JSON_EXTRACT(r.properties, '$.start_date') as start_date,
+      JSON_EXTRACT(r.properties, '$.end_date') as end_date,
+      JSON_EXTRACT(r.properties, '$.is_primary') as is_primary
+    FROM entities e
+    JOIN relations r ON e.id = r.to_entity_id AND r.type = 'employment'
+    JOIN contacts con ON r.from_entity_id = con.id
+    LEFT JOIN contact_methods cm ON con.id = cm.contact_id 
+      AND cm.method_type = 'email' AND cm.is_primary = 1
+    WHERE e.type = 'Company'
     ORDER BY con.last_name, con.first_name
   `,
 };

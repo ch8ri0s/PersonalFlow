@@ -51,7 +51,7 @@ try {
     },
   };
 
-  console.log('Running in Node.js environment with mock Electron app');
+  logger.info('Running in Node.js environment with mock Electron app');
 }
 
 /**

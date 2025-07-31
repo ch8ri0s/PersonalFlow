@@ -149,7 +149,9 @@ export interface ContactCompany {
   company_website?: string;
 }
 
-export interface Organization {
+// Company interface is now defined in CompanyService.ts
+// This type alias is kept for backward compatibility
+export type Organization = {
   id: string;
   name: string;
   domain?: string;
@@ -168,10 +170,7 @@ export interface Organization {
   confidence_score?: number;
   created_at: string;
   updated_at: string;
-}
-
-// Alias for consistency with schema
-export type Company = Organization;
+};
 
 // Graph-first company (entity)
 export interface CompanyEntity extends Entity {

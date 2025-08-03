@@ -18,7 +18,7 @@
     "dev:tailwind": "cross-env FORCE_COLOR=1 NODE_ENV=development VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
     "dev:simple": "cross-env NODE_ENV=development DEBUG=vite:* VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 npm run copy-native-deps && electron-vite dev",
     "run-electron": "electron dist-electron/main/index.js",
-    "postinstall": "node scripts/rebuild-native.cjs electron",
+    "postinstall": "electron-builder install-app-deps && node scripts/rebuild-native.cjs electron",
     "debug-rebuilds": "node scripts/debug-slow-rebuilds.cjs",
     "debug-rebuilds:time": "node scripts/debug-slow-rebuilds.cjs --time",
     "rebuild-fast": "node scripts/rebuild-native-fast.cjs",
@@ -211,7 +211,6 @@
     "cypress": "^14.4.0",
     "electron": "^37.2.0",
     "electron-builder": "^26.0.12",
-    "electron-rebuild": "^3.2.9",
     "electron-reload": "^2.0.0-alpha.1",
     "electron-vite": "^4.0.0",
     "eslint": "^9.30.1",
@@ -256,9 +255,7 @@
       "gatekeeperAssess": false,
       "entitlements": "assets/entitlements.plist",
       "entitlementsInherit": "assets/entitlements.plist",
-      "notarize": {
-        "teamId": "${APPLE_TEAM_ID}"
-      },
+      "notarize": false,
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",

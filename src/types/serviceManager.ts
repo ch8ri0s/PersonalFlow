@@ -36,6 +36,7 @@ export interface Services {
   opikService: OpikService | null;
   promptManager: any | null;
   postHogAnalyticsService: any | null;
+  companyService: any | null;
 }
 
 /**

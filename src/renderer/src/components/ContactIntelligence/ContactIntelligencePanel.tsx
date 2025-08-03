@@ -7,7 +7,7 @@ import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
 import { withComponentErrorHandling } from '../../../../utils/errorHandling';
 import DuplicateMergeModal from './DuplicateMergeModal';
 import GmailContactModal from './GmailContactModal';
-import ContactModal from '../ContactModal';
+import UnifiedAddContactModal from '../UnifiedAddContactModal';
 import { 
   sanitizeContactForLog, 
   sanitizeContactName, 
@@ -87,7 +87,8 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   // Modal states (keeping separate for backward compatibility)
   const [standardModalOpen, setStandardModalOpen] = useState(false);
-  const [standardModalContact, setStandardModalContact] = useState<Partial<Contact> | null>(null);
+  const [standardModalContact, setStandardModalContact] = useState<any>(null);
+  const [enrichmentData, setEnrichmentData] = useState<any>(null);
 
   useEffect(() => {
     if (selectedContactId) {
@@ -830,16 +831,35 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       hasLLMSuggestions: !!(suggestion.additionalData?.suggestedFirstName || suggestion.additionalData?.suggestedLastName)
     });
     
-    // Convert suggestion to contact data - use simple email string for ContactModal
-    const contactData: Partial<Contact> = {
-      first_name: firstName,
-      last_name: lastName,
-      email: suggestion.email, // Use simple email field for ContactModal
-      company: suggestion.additionalData?.company,
+    // Convert suggestion to UnifiedContactFormData format
+    const contactData = {
+      firstName: firstName,
+      lastName: lastName,
+      displayName: suggestion.name,
+      emails: [{ id: 'email-0', value: suggestion.email, isPrimary: true }],
+      phones: [],
+      addresses: [],
+      meetingIds: [],
+      company: suggestion.additionalData?.company || '',
+      jobTitle: '',
+      linkedinUrl: '',
       notes: `Gmail contact suggestion - ${suggestion.frequency} interactions, last contact: ${new Date(suggestion.lastContact).toLocaleDateString()}`
     };
     
+    // Set enrichment data from Gmail
+    const enrichment = {
+      source: 'gmail' as const,
+      fields: contactData,
+      confidence: 90,
+      metadata: {
+        frequency: suggestion.frequency,
+        lastContact: suggestion.lastContact,
+        suggestedAction: suggestion.suggestedAction
+      }
+    };
+    
     setStandardModalContact(contactData);
+    setEnrichmentData(enrichment);
     setStandardModalOpen(true);
     
     // Track modal opening event
@@ -897,19 +917,82 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     });
   };
 
-  const handleStandardModalSubmit = async (contactData: Partial<Contact>) => {
+  const handleStandardModalSubmit = async (formData: any) => {
     try {
       const api = window.api as any;
+      
+      // Convert UnifiedContactFormData to Contact format
+      const contactData = {
+        first_name: formData.firstName?.trim() || '',
+        last_name: formData.lastName?.trim() || '',
+        display_name: formData.displayName?.trim() || undefined,
+        email: formData.emails?.find((e: any) => e.isPrimary)?.value || formData.emails?.[0]?.value || undefined,
+        phone: formData.phones?.find((p: any) => p.isPrimary)?.value || formData.phones?.[0]?.value || undefined,
+        company: formData.company || undefined,
+        job_title: formData.jobTitle || undefined,
+        linkedin: formData.linkedinUrl || undefined,
+        notes: formData.notes || undefined,
+      };
+      
       const result = await api.createContact(contactData);
       
-      if (result.success) {
+      if (result.success && result.data) {
+        const contactId = result.data.id;
         console.log('✅ Contact created successfully:', result.data);
         
+        // Add contact methods
+        try {
+          // Add all emails
+          if (formData.emails && formData.emails.length > 0) {
+            for (const emailEntry of formData.emails) {
+              if (emailEntry.value) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'email',
+                  subtype: 'work',
+                  value: emailEntry.value,
+                  is_primary: emailEntry.isPrimary
+                });
+              }
+            }
+          }
+          
+          // Add all phones
+          if (formData.phones && formData.phones.length > 0) {
+            for (const phoneEntry of formData.phones) {
+              if (phoneEntry.value) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'phone',
+                  subtype: 'work',
+                  value: phoneEntry.value,
+                  is_primary: phoneEntry.isPrimary
+                });
+              }
+            }
+          }
+          
+          // Add meeting IDs
+          if (formData.meetingIds && formData.meetingIds.length > 0) {
+            for (const meeting of formData.meetingIds) {
+              if (meeting.meetingId) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'meeting',
+                  subtype: meeting.platform,
+                  value: meeting.meetingId,
+                  is_primary: meeting.isPrimary
+                });
+              }
+            }
+          }
+        } catch (methodError) {
+          console.error('Error adding contact methods:', methodError);
+        }
+        
         // Remove the suggestion from the list if it matches
-        if (standardModalContact?.email) {
+        const primaryEmail = formData.emails?.[0]?.value;
+        if (primaryEmail) {
           updateState({
             gmailSuggestions: state.gmailSuggestions.filter(s => 
-              s.email.toLowerCase() !== standardModalContact.email?.toLowerCase()
+              s.email.toLowerCase() !== primaryEmail.toLowerCase()
             )
           });
         }
@@ -917,17 +1000,20 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         // Close modal and reset state
         setStandardModalOpen(false);
         setStandardModalContact(null);
+        setEnrichmentData(null);
         
         // Track success
         safeTrackEvent('gmail_suggestion_contact_created', {
-          email: contactData.email,
-          source: 'standard_modal'
+          email: primaryEmail,
+          source: 'unified_modal'
         });
       } else {
         console.error('Failed to create contact:', result.error);
+        throw new Error(result.error || 'Failed to create contact');
       }
     } catch (error) {
       console.error('Error creating contact:', error);
+      throw error; // Re-throw to let modal handle error display
     }
   };
 
@@ -1093,12 +1179,15 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         loading={false}
       />
 
-      <ContactModal
+      <UnifiedAddContactModal
         open={standardModalOpen}
         onOpenChange={setStandardModalOpen}
         onSubmit={handleStandardModalSubmit}
-        contact={standardModalContact as Contact | null}
-        title="Add Contact from Gmail"
+        mode="create"
+        source="gmail"
+        initialData={standardModalContact}
+        enrichmentData={enrichmentData}
+        loading={false}
       />
     </div>
   );

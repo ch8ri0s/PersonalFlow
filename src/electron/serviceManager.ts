@@ -48,6 +48,7 @@ import BiometricAuthenticationService from '../services/BiometricAuthenticationS
 import { OpikService } from '../services/OpikService';
 import { PostHogAnalyticsService } from '../services/PostHogAnalyticsService';
 import { PerformanceMonitoringService } from '../services/PerformanceMonitoringService';
+import { CompanyService } from '../services/company/CompanyService';
 
 // Global references to service instances
 const services: Services = {
@@ -75,7 +76,8 @@ const services: Services = {
   postHogAnalyticsService: null,
   relationshipIntelligenceService: null,
   promptManager: null,
-  performanceMonitoringService: null
+  performanceMonitoringService: null,
+  companyService: null
 };
 
 // Initialization state management
@@ -138,6 +140,11 @@ export async function initializeServices(): Promise<boolean> {
     progress(40, 'Initializing contact service');
     const originalContactService = new ContactService(services.db!);
     await originalContactService.initialize();
+
+    // 4.1) Company Service
+    progress(42, 'Initializing company service');
+    services.companyService = new CompanyService(services.db! as any);
+    await services.companyService.initialize();
 
     try {
       progress(55, 'Initializing knowledge graph service');

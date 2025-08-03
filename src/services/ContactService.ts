@@ -140,30 +140,86 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
             custom_fields
           } = validatedData;
 
-          // Insert contact
+          // Insert contact (new schema with only core fields)
           const stmt = db.prepare(`
             INSERT INTO contacts (
-              id, first_name, last_name, email, phone, company, 
-              job_title, notes, website, linkedin_url, twitter_url, custom_fields, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              id, first_name, last_name, display_name, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
           `);
           
           stmt.run(
             contactId,
             first_name,
             last_name,
-            email,
-            phone,
-            company,
-            job_title,
+            validatedData.display_name || `${first_name} ${last_name}`,
             notes,
-            website,
-            linkedin_url,
-            twitter_url,
-            custom_fields ? JSON.stringify(custom_fields) : null,
             now,
             now
           );
+
+          // Add email as contact method if provided
+          if (email) {
+            const result = await this.methodService.addContactMethod(contactId, {
+              method_type: 'email',
+              value: email,
+              subtype: 'work',
+              is_primary: true
+            });
+            if (!result.success) {
+              logger.warn('Failed to add primary email method', { contactId, email, error: result.error });
+            }
+          }
+
+          // Add phone as contact method if provided
+          if (phone) {
+            const result = await this.methodService.addContactMethod(contactId, {
+              method_type: 'phone',
+              value: phone,
+              subtype: 'work',
+              is_primary: true
+            });
+            if (!result.success) {
+              logger.warn('Failed to add primary phone method', { contactId, phone, error: result.error });
+            }
+          }
+
+          // Add LinkedIn URL as contact method if provided
+          if (linkedin_url) {
+            const result = await this.methodService.addContactMethod(contactId, {
+              method_type: 'social',
+              value: linkedin_url,
+              subtype: 'linkedin',
+              is_primary: false
+            });
+            if (!result.success) {
+              logger.warn('Failed to add LinkedIn method', { contactId, linkedin_url, error: result.error });
+            }
+          }
+
+          // Add website as contact method if provided
+          if (website) {
+            const result = await this.methodService.addContactMethod(contactId, {
+              method_type: 'website',
+              value: website,
+              subtype: 'company',
+              is_primary: false
+            });
+            if (!result.success) {
+              logger.warn('Failed to add website method', { contactId, website, error: result.error });
+            }
+          }
+
+          // Handle company relation (TODO: implement with CompanyService)
+          if (company) {
+            logger.info('Company relation needs to be created', { contactId, company });
+            // This will be handled by employment/company relationships in the future
+          }
+
+          // Handle job title (TODO: implement with PositionService/EmploymentService)
+          if (job_title) {
+            logger.info('Job title needs to be stored in employment record', { contactId, job_title });
+            // This will be handled by employment records in the future
+          }
 
           // Handle additional emails
           if (emails && emails.length > 0) {

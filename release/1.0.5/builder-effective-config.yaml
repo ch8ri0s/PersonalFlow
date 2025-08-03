@@ -17,6 +17,7 @@ mac:
   gatekeeperAssess: false
   entitlements: assets/entitlements.plist
   entitlementsInherit: assets/entitlements.plist
+  notarize: false
   asarUnpack:
     - '**/*.node'
     - '**/node_modules/onnxruntime-node/**/*'
@@ -55,4 +56,4 @@ asarUnpack:
   - '**/node_modules/onnxruntime-node/**/*'
   - '**/node_modules/@xenova/transformers/**/*'
   - '**/database/migrations/**/*'
-electronVersion: 37.2.3
+electronVersion: 37.2.4

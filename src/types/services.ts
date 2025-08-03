@@ -505,6 +505,7 @@ export interface Services {
   opikService: OpikService | null;
   promptManager: any | null;
   performanceMonitoringService: PerformanceMonitoringService | null;
+  companyService: any | null;
 }
 
 // Knowledge Graph Service types

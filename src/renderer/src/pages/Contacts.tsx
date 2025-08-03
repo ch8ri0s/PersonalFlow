@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { Contact, ContactUpdateResponse } from '../types';
 import ContactTable from '../components/ContactTable';
-import { AddContactModal } from '../components/AddContactModal';
+import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
 import { Button } from '../components/ui/button';
 import { 
   Plus, 
@@ -101,12 +101,134 @@ const Contacts: React.FC = () => {
     }
   };
 
-  const handleCreate = async (newContact: Partial<Contact>) => {
-
+  const handleCreate = async (formData: any) => {
+    setSubmitting(true);
     try {
+      // Ensure first_name and last_name are strings, not undefined
+      const firstName = formData.firstName?.trim();
+      const lastName = formData.lastName?.trim();
+      
+      // Validation should have already ensured these are not empty
+      if (!firstName || !lastName) {
+        throw new Error('First name and last name are required');
+      }
+      
+      // Convert UnifiedContactFormData to Contact format
+      const newContact: Partial<Contact> = {
+        first_name: firstName,
+        last_name: lastName,
+        display_name: formData.displayName?.trim() || undefined,
+        email: formData.emails?.find((e: any) => e.isPrimary)?.value || formData.emails?.[0]?.value || undefined,
+        phone: formData.phones?.find((p: any) => p.isPrimary)?.value || formData.phones?.[0]?.value || undefined,
+        company: formData.company || undefined,
+        job_title: formData.jobTitle || undefined,
+        linkedin: formData.linkedinUrl || undefined,
+        notes: formData.notes || undefined,
+      };
+
+      console.log('Creating contact with data:', {
+        formData: {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          firstNameLength: formData.firstName?.length,
+          lastNameLength: formData.lastName?.length
+        },
+        newContact: {
+          first_name: newContact.first_name,
+          last_name: newContact.last_name,
+          firstNameLength: newContact.first_name?.length,
+          lastNameLength: newContact.last_name?.length
+        }
+      });
+
       const result = await window.api.invoke('contact:create', newContact);
+      
+      console.log('Contact creation result:', {
+        success: result?.success,
+        hasData: !!result?.data,
+        error: result?.error,
+        code: result?.code,
+        fullResult: result
+      });
+      
+      // Log full error details if available
+      if (!result?.success) {
+        console.error('Full error details:', {
+          error: result?.error,
+          message: result?.message,
+          code: result?.code,
+          data: result?.data,
+          stack: result?.stack,
+          details: result?.details,
+          allKeys: result ? Object.keys(result) : 'no result'
+        });
+      }
 
       if (result.success && result.data) {
+        const contactId = result.data.id;
+        
+        // Add contact methods
+        try {
+          // Add all emails
+          if (formData.emails && formData.emails.length > 0) {
+            for (const emailEntry of formData.emails) {
+              if (emailEntry.value) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'email',
+                  subtype: 'work',
+                  value: emailEntry.value,
+                  is_primary: emailEntry.isPrimary
+                });
+              }
+            }
+          }
+          
+          // Add all phones
+          if (formData.phones && formData.phones.length > 0) {
+            for (const phoneEntry of formData.phones) {
+              if (phoneEntry.value) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'phone',
+                  subtype: 'work',
+                  value: phoneEntry.value,
+                  is_primary: phoneEntry.isPrimary
+                });
+              }
+            }
+          }
+          
+          // Add all addresses
+          if (formData.addresses && formData.addresses.length > 0) {
+            for (const addressEntry of formData.addresses) {
+              if (addressEntry.value) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'address',
+                  subtype: 'work',
+                  value: addressEntry.value,
+                  is_primary: addressEntry.isPrimary
+                });
+              }
+            }
+          }
+          
+          // Add all meeting IDs
+          if (formData.meetingIds && formData.meetingIds.length > 0) {
+            for (const meeting of formData.meetingIds) {
+              if (meeting.meetingId) {
+                await window.api.invoke('contact:addContactMethod', contactId, {
+                  method_type: 'meeting',
+                  subtype: meeting.platform,
+                  value: meeting.meetingId,
+                  is_primary: meeting.isPrimary
+                });
+              }
+            }
+          }
+        } catch (methodError) {
+          console.error('Error adding contact methods:', methodError);
+          // Don't fail the whole operation
+        }
+
         // Refresh list
         const updatedResult = await window.api.invoke('contact:getAll');
         if (updatedResult && updatedResult.success && updatedResult.data) {
@@ -119,6 +241,9 @@ const Contacts: React.FC = () => {
     } catch (error) {
       const err = error as Error
       setError('Error creating contact: ' + (err.message || String(err)));
+      throw error; // Re-throw to let modal handle error
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -180,11 +305,13 @@ const Contacts: React.FC = () => {
         />
       </div>
       
-      <AddContactModal
+      <UnifiedAddContactModal
         open={showAddModal}
         onOpenChange={setShowAddModal}
         onSubmit={handleCreate}
         loading={submitting}
+        mode="create"
+        source="contact-list"
       />
     </div>
   );

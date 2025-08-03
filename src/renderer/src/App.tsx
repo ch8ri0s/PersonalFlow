@@ -27,7 +27,7 @@ import Sidebar from './components/Sidebar';
 import { Toolbar } from './components/Toolbar/Toolbar';
 import { ContextualDrawer } from './components/Drawer';
 import FeedbackWidget from './components/FeedbackWidget';
-import { AddContactModal } from './components/AddContactModal';
+import UnifiedAddContactModal from './components/UnifiedAddContactModal';
 import AIAssistantPanel from './components/AIAssistant/AIAssistantPanel';
 import CompanyIntelligencePanel from './components/CompanyIntelligence/CompanyIntelligencePanel';
 
@@ -152,7 +152,7 @@ const AppLayout: React.FC<{
   }, [aiAssistantWidth, aiAssistantOpen]);
   
   // Handle global add contact modal
-  const handleAddContact = async (form: any) => {
+  const handleAddContact = async (formData: any) => {
     setSubmittingContact(true);
     try {
       const api = window.api as any;
@@ -173,18 +173,40 @@ const AppLayout: React.FC<{
       }
       
       // Create basic contact first
+      // Ensure first_name and last_name are strings, not undefined
+      const firstName = formData.firstName?.trim() || '';
+      const lastName = formData.lastName?.trim() || '';
+      
+      // Validation should have already ensured these are not empty
+      if (!firstName || !lastName) {
+        logger.error('Missing required fields', { firstName, lastName });
+        throw new Error('First name and last name are required');
+      }
+      
       const newContact = {
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
-        email: (form.emails && form.emails.length > 0) ? form.emails[0] : null, // Primary email for backward compatibility
-        notes: form.notes || null,
-        company: form.company || null,
-        phone: (form.phones && form.phones.length > 0) ? form.phones[0] : null, // Primary phone for backward compatibility
-        linkedin: form.linkedin_link || null,
+        first_name: firstName,
+        last_name: lastName,
+        display_name: formData.displayName?.trim() || undefined,
+        email: formData.emails?.find((e: any) => e.isPrimary)?.value || formData.emails?.[0]?.value || null,
+        notes: formData.notes || null,
+        company: formData.company || null,
+        job_title: formData.jobTitle || null,
+        phone: formData.phones?.find((p: any) => p.isPrimary)?.value || formData.phones?.[0]?.value || null,
+        linkedin: formData.linkedinUrl || null,
       };
       
+      // Log the actual values being sent
+      logger.debug('Contact data before sending:', {
+        firstName: formData.firstName,
+        firstNameLength: formData.firstName?.length,
+        lastName: formData.lastName,
+        lastNameLength: formData.lastName?.length,
+        newContactFirstName: newContact.first_name,
+        newContactLastName: newContact.last_name
+      });
+      
       const sanitizedContact = sanitizeContactForLog(newContact);
-      const sanitizedForm = sanitizeFormDataForLog(form);
+      const sanitizedForm = sanitizeFormDataForLog(formData);
       
       logger.debug('Creating contact with data:', { 
         contact: sanitizedContact,
@@ -194,10 +216,20 @@ const AppLayout: React.FC<{
       logger.debug('Contact creation result:', { 
         success: result?.success,
         hasId: !!(result?.data?.id),
-        error: result?.error?.message || result?.message
+        error: result?.error?.message || result?.message,
+        fullResult: result,
+        resultKeys: result ? Object.keys(result) : 'null result'
       });
       
       if (!result || result.error || !result.success) {
+        logger.error('Contact creation failed with result:', {
+          result,
+          hasResult: !!result,
+          hasError: !!result?.error,
+          hasSuccess: !!result?.success,
+          errorMessage: result?.error?.message || result?.message || 'No error message',
+          errorDetails: result?.error
+        });
         throw new Error(result?.error?.message || result?.message || 'Failed to create contact');
       }
       
@@ -208,41 +240,58 @@ const AppLayout: React.FC<{
       
       try {
         // Add all emails as contact methods
-        if (form.emails && form.emails.length > 0) {
-          for (let i = 0; i < form.emails.length; i++) {
-            const email = form.emails[i];
-            await window.api.invoke('contact:addContactMethod', contactId, {
-              method_type: 'email',
-              subtype: 'work',
-              value: email,
-              is_primary: i === 0 // First email is primary
-            });
+        if (formData.emails && formData.emails.length > 0) {
+          for (const emailEntry of formData.emails) {
+            if (emailEntry.value) {
+              await window.api.invoke('contact:addContactMethod', contactId, {
+                method_type: 'email',
+                subtype: 'work',
+                value: emailEntry.value,
+                is_primary: emailEntry.isPrimary
+              });
+            }
           }
         }
         
         // Add all phones as contact methods
-        if (form.phones && form.phones.length > 0) {
-          for (let i = 0; i < form.phones.length; i++) {
-            const phone = form.phones[i];
-            await window.api.invoke('contact:addContactMethod', contactId, {
-              method_type: 'phone',
-              subtype: 'work',
-              value: phone,
-              is_primary: i === 0 // First phone is primary
-            });
+        if (formData.phones && formData.phones.length > 0) {
+          for (const phoneEntry of formData.phones) {
+            if (phoneEntry.value) {
+              await window.api.invoke('contact:addContactMethod', contactId, {
+                method_type: 'phone',
+                subtype: 'work',
+                value: phoneEntry.value,
+                is_primary: phoneEntry.isPrimary
+              });
+            }
+          }
+        }
+        
+        // Add all addresses as contact methods
+        if (formData.addresses && formData.addresses.length > 0) {
+          for (const addressEntry of formData.addresses) {
+            if (addressEntry.value) {
+              await window.api.invoke('contact:addContactMethod', contactId, {
+                method_type: 'address',
+                subtype: 'work',
+                value: addressEntry.value,
+                is_primary: addressEntry.isPrimary
+              });
+            }
           }
         }
         
         // Add all meeting IDs as contact methods
-        if (form.meeting_ids && form.meeting_ids.length > 0) {
-          for (let i = 0; i < form.meeting_ids.length; i++) {
-            const meeting = form.meeting_ids[i];
-            await window.api.invoke('contact:addContactMethod', contactId, {
-              method_type: 'meeting',
-              subtype: meeting.platform,
-              value: meeting.meeting_id,
-              is_primary: i === 0 // First meeting is primary
-            });
+        if (formData.meetingIds && formData.meetingIds.length > 0) {
+          for (const meeting of formData.meetingIds) {
+            if (meeting.meetingId) {
+              await window.api.invoke('contact:addContactMethod', contactId, {
+                method_type: 'meeting',
+                subtype: meeting.platform,
+                value: meeting.meetingId,
+                is_primary: meeting.isPrimary
+              });
+            }
           }
         }
         
@@ -409,11 +458,13 @@ const AppLayout: React.FC<{
         <FeedbackWidget />
         
         {/* Global Add Contact Modal */}
-        <AddContactModal
+        <UnifiedAddContactModal
           open={showGlobalAddModal}
           onOpenChange={setShowGlobalAddModal}
           onSubmit={handleAddContact}
           loading={submittingContact}
+          mode="create"
+          source="navigation"
         />
       </div>
     </SidebarContext.Provider>

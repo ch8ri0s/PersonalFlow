@@ -27,6 +27,9 @@ import { registerEnrichmentHandlers } from './enrichmentHandlers';
 import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
 import { registerPromptHandlers } from './promptHandlers';
 import { registerPerformanceHandlers } from './performanceHandlers';
+import { registerContactDeduplicationHandlers } from './contactDeduplicationHandlers';
+import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandlers';
+import HandlerRegistry from './HandlerRegistry';
 import { Services } from '../../types/services';
 
 // Define types for handler registration
@@ -87,14 +90,35 @@ export async function registerAllHandlers(
             logger.error('Contact service not available during handler registration');
             return [];
           }
-          logger.info('Registering contact handlers with service', { 
+          logger.info('Registering contact handlers through HandlerRegistry', { 
             contactServiceAvailable: !!services.contactService 
           });
-          const handlers = await registerContactHandlers(ipcMain, services);
-          logger.info('Contact handlers registered', { handlers });
-          return handlers;
+          
+          // Use the unified HandlerRegistry system
+          const registryResult = await HandlerRegistry.registerAll(ipcMain, services, {
+            contact: true,
+            // Disable other services to avoid conflicts during contact registration
+            reminder: false,
+            user: false,
+            ai: false,
+            linkedInScraper: false,
+            companyTracking: false,
+            contactEnhancement: false,
+            contactIntelligence: false
+          });
+          
+          const contactHandlers = registryResult.entities
+            .filter(entity => entity.entityName === 'Contact')
+            .flatMap(entity => entity.registeredEvents);
+          
+          logger.info('Contact handlers registered through HandlerRegistry', { 
+            handlers: contactHandlers,
+            totalHandlers: registryResult.totalHandlers
+          });
+          
+          return contactHandlers;
         },
-        requires: ['contactService', 'userService'],
+        requires: ['contactService'],
       },
       {
         name: 'reminder',
@@ -333,6 +357,42 @@ export async function registerAllHandlers(
           return performanceEvents;
         },
         requires: ['performanceMonitoringService'],
+      },
+      {
+        name: 'contactDeduplication',
+        register: () => {
+          if (!services.promptManager || !services.aiService || !services.contactService) {
+            logger.warn('Required services not available for contact deduplication handlers');
+            return [];
+          }
+          logger.info('Registering contact deduplication handlers');
+          const deduplicationEvents = registerContactDeduplicationHandlers(
+            ipcMain, 
+            services.promptManager, 
+            services.aiService as any, 
+            services.contactService as any
+          );
+          logger.info('Contact deduplication handlers registered', { events: deduplicationEvents });
+          return deduplicationEvents;
+        },
+        requires: ['promptManager', 'aiService', 'contactService'],
+      },
+      {
+        name: 'companyAutocomplete',
+        register: () => {
+          if (!services.companyService) {
+            logger.warn('Company service not available for company autocomplete handlers');
+            return [];
+          }
+          logger.info('Registering company autocomplete handlers');
+          const companyEvents = registerCompanyAutocompleteHandlers(
+            ipcMain,
+            services.companyService
+          );
+          logger.info('Company autocomplete handlers registered', { events: companyEvents });
+          return companyEvents;
+        },
+        requires: ['companyService'],
       },
     ];
 

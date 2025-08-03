@@ -168,6 +168,9 @@ export class HandlerRegistry {
       }
     }
 
+    // Contact deduplication and company autocomplete handlers are now registered in indexHandlers.ts
+    // They have been migrated to use the unified HandlerFactory pattern
+
     const registrationTime = Date.now() - startTime;
 
     const registryResults: RegistryResults = {

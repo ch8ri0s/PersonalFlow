@@ -283,6 +283,27 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
 
     // Enhanced CREATE handler with rate limiting and validation
     ipcMain.handle(CONTACT_EVENTS.CREATE, withErrorHandling(async (event, data: any) => {
+      logger.info('🚀 Contact CREATE handler called!', {
+        hasData: !!data,
+        dataType: typeof data,
+        timestamp: new Date().toISOString()
+      });
+      
+      // Also log to console for immediate feedback
+      console.log('🚀 Contact CREATE handler called!', {
+        hasData: !!data,
+        dataType: typeof data,
+        timestamp: new Date().toISOString()
+      });
+      
+      // Immediate return to test if handler is being called
+      if (data?.first_name === 'TEST_HANDLER') {
+        return {
+          success: true,
+          data: { id: 'test-123', first_name: 'TEST_HANDLER' },
+          message: 'Handler is being called successfully'
+        };
+      }
       // Apply rate limiting for contact creation
       const rateLimitResult = rateLimiterManager.checkLimit('contact_creation', { userId: 'default' });
       
@@ -303,7 +324,12 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       const sanitizedFormData = sanitizeFormDataForLog(data);
       logger.info('Contact create handler - rate limit passed, processing request:', {
         formData: sanitizedFormData,
-        remainingRequests: rateLimitResult.remainingRequests
+        remainingRequests: rateLimitResult.remainingRequests,
+        dataType: typeof data,
+        hasFirstName: !!data?.first_name,
+        hasLastName: !!data?.last_name,
+        firstNameLength: data?.first_name?.length,
+        lastNameLength: data?.last_name?.length
       });
       
       // Transform frontend data format to backend format
@@ -314,11 +340,27 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       });
       
       // Enhanced validation
-      if (!validateContactCreate(transformedData)) {
+      const isValidContact = validateContactCreate(transformedData);
+      logger.info('Contact validation result:', {
+        isValid: isValidContact,
+        transformedFirstName: transformedData?.first_name,
+        transformedLastName: transformedData?.last_name,
+        transformedDataKeys: transformedData ? Object.keys(transformedData) : 'null'
+      });
+      
+      if (!isValidContact) {
         rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, false);
         
+        // Get detailed validation error
+        const validationResult = validateContact(transformedData);
+        logger.error('Detailed validation errors:', {
+          errors: validationResult.errors,
+          warnings: validationResult.warnings,
+          isValid: validationResult.isValid
+        });
+        
         return createErrorResult(
-          'Invalid contact data - validation failed. Please check required fields and data format.',
+          `Invalid contact data - validation failed: ${validationResult.errors.join(', ')}`,
           IpcErrorCode.VALIDATION_ERROR,
           'Contact Creation'
         );
@@ -326,7 +368,21 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       
       try {
         // Create the contact with the validated data
+        logger.info('About to call contactService.create with:', {
+          transformedData: sanitizeContactForLog(transformedData),
+          serviceAvailable: !!extendedContactService,
+          serviceType: extendedContactService?.constructor?.name
+        });
+        
         const result = await extendedContactService.create(transformedData);
+        
+        logger.info('ContactService.create result:', {
+          success: result?.success,
+          hasData: !!result?.data,
+          contactId: result?.data?.id || 'none',
+          error: result?.error,
+          resultKeys: result ? Object.keys(result) : 'null result'
+        });
         
         // Record successful rate limit usage
         rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, result.success);
@@ -340,7 +396,19 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       } catch (error) {
         // Record failed rate limit usage
         rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, false);
-        throw error;
+        
+        logger.error('ContactService.create threw an exception:', {
+          error: error instanceof Error ? error.message : String(error),
+          stack: error instanceof Error ? error.stack : 'No stack trace',
+          errorType: error?.constructor?.name
+        });
+        
+        // Return a proper error result instead of throwing
+        return createErrorResult(
+          `Contact creation failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          IpcErrorCode.INTERNAL_ERROR,
+          'Contact Creation'
+        );
       }
     }, { 
       context: 'Contact Handler', 

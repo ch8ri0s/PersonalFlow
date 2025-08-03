@@ -4,7 +4,7 @@
   "description": "A personal productivity and management tool",
   "main": "dist-electron/main/index.js",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.0.0 <23.0.0"
   },
   "scripts": {
     "start": "electron .",

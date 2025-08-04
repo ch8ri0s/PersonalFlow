@@ -29,7 +29,7 @@
     "setup-enhanced": "node scripts/setup-enhanced-models.cjs",
     "test-lamini": "node scripts/setup-enhanced-models.cjs",
     "generate-csp-hashes": "node scripts/generate-csp-hashes.cjs",
-    "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder",
+    "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && DOTENV_CONFIG_PATH=.env.local node -r dotenv/config node_modules/.bin/electron-builder",
     "build:signed": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --publish=never",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
@@ -262,11 +262,6 @@
         "**/node_modules/@xenova/transformers/**/*",
         "**/database/migrations/**/*"
       ],
-      "signIgnore": [
-        "node_modules/better-sqlite3/build/Release/better_sqlite3.node",
-        "node_modules/onnxruntime-node/*",
-        "node_modules/*.node"
-      ],
       "extendInfo": {
         "LSMinimumSystemVersion": "10.15.0",
         "NSCameraUsageDescription": "This app does not use the camera.",
@@ -303,6 +298,7 @@
       "buildResources": "assets",
       "output": "release/${version}"
     },
+    "afterSign": "scripts/afterSign.js",
     "asarUnpack": [
       "**/*.node",
       "**/node_modules/onnxruntime-node/**/*",

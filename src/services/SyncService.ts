@@ -679,6 +679,12 @@ class SyncService implements ISyncService {
     entity: any
   ): Promise<boolean> {
     try {
+      // Validate entity type to prevent SQL injection
+      const validEntityTypes = ['contacts', 'notes', 'reminders', 'organizations', 'entities'];
+      if (!validEntityTypes.includes(entityType)) {
+        throw new Error(`Invalid entity type: ${entityType}. Must be one of: ${validEntityTypes.join(', ')}`);
+      }
+
       // Remove sync metadata but keep a reference to check operation type if needed
       const { _sync, ...entityData } = entity;
       // Use _sync here to avoid the unused variable warning
@@ -697,6 +703,13 @@ class SyncService implements ISyncService {
           return true; // Nothing to update
         }
 
+        // Validate column names to prevent SQL injection
+        for (const key of keys) {
+          if (!/^[a-zA-Z0-9_]+$/.test(key)) {
+            throw new Error(`Invalid column name: ${key}. Only alphanumeric characters and underscores are allowed.`);
+          }
+        }
+
         const setClause = keys.map((k) => `${k} = ?`).join(', ');
         const values = keys.map((k) => entityData[k]);
 
@@ -710,6 +723,14 @@ class SyncService implements ISyncService {
       } else {
         // Insert new entity
         const keys = Object.keys(entityData);
+        
+        // Validate column names to prevent SQL injection
+        for (const key of keys) {
+          if (!/^[a-zA-Z0-9_]+$/.test(key)) {
+            throw new Error(`Invalid column name: ${key}. Only alphanumeric characters and underscores are allowed.`);
+          }
+        }
+        
         const placeholders = keys.map(() => '?').join(', ');
         const values = keys.map((k) => entityData[k]);
 
@@ -739,6 +760,12 @@ class SyncService implements ISyncService {
     entityId: string
   ): Promise<boolean> {
     try {
+      // Validate entity type to prevent SQL injection
+      const validEntityTypes = ['contacts', 'notes', 'reminders', 'organizations', 'entities'];
+      if (!validEntityTypes.includes(entityType)) {
+        throw new Error(`Invalid entity type: ${entityType}. Must be one of: ${validEntityTypes.join(', ')}`);
+      }
+
       // Special handling for certain entity types
       switch (entityType) {
         case 'contacts':
@@ -791,6 +818,18 @@ class SyncService implements ISyncService {
     value: string
   ): Promise<boolean> {
     try {
+      // Validate table and column names to prevent SQL injection
+      const validTables = ['contact_tags', 'notes', 'reminders', 'contact_methods', 'contacts'];
+      const validColumns = ['contact_id', 'user_id', 'org_id', 'id'];
+      
+      if (!validTables.includes(table)) {
+        throw new Error(`Invalid table name: ${table}. Must be one of: ${validTables.join(', ')}`);
+      }
+      
+      if (!validColumns.includes(foreignKey)) {
+        throw new Error(`Invalid column name: ${foreignKey}. Must be one of: ${validColumns.join(', ')}`);
+      }
+      
       const query = `DELETE FROM ${table} WHERE ${foreignKey} = ?`;
       await this.db.dbRun(query, [value]);
       return true;

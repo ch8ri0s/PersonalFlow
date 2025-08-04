@@ -768,6 +768,17 @@ export class UnifiedHandlerFactory {
   }
 
   /**
+   * Create contact-specific handlers (compatibility method)
+   */
+  static createContactSpecificHandlers(
+    ipcMain: IpcMain,
+    service: any,
+    eventPrefix: string
+  ): string[] {
+    return ContactHandlerFactory.createContactSpecificHandlers(ipcMain, service, eventPrefix);
+  }
+
+  /**
    * Standard middleware functions
    */
   static middleware = {

@@ -92,8 +92,20 @@ export class CompanyEntityMixin {
    * Get all companies from entities table
    */
   protected async getAllCompanies(db: any, orderBy: string = 'name ASC'): Promise<Company[]> {
+    // Validate and sanitize orderBy to prevent SQL injection
+    const validOrderFields = ['name', 'created_at', 'updated_at', 'id'];
+    const validOrderDirections = ['ASC', 'DESC'];
+    
+    const [field, direction = 'ASC'] = orderBy.split(' ');
+    
+    if (!validOrderFields.includes(field.toLowerCase()) || !validOrderDirections.includes(direction.toUpperCase())) {
+      throw new Error(`Invalid order by clause: ${orderBy}. Must be one of: ${validOrderFields.join(', ')} followed by ASC or DESC`);
+    }
+    
+    const sanitizedOrderBy = `${field.toLowerCase()} ${direction.toUpperCase()}`;
+    
     const entities = await db.dbAll(
-      `SELECT * FROM entities WHERE type = 'company' ORDER BY ${orderBy}`
+      `SELECT * FROM entities WHERE type = 'company' ORDER BY ${sanitizedOrderBy}`
     );
     return entities.map((e: any) => this.entityToCompany(e)).filter(Boolean) as Company[];
   }

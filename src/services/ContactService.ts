@@ -138,7 +138,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         if (data.email) {
           const emailValidation = validateEmail(data.email);
           // Handle both boolean return (real implementation) and object return (test mock)
-          const isValidEmail = typeof emailValidation === 'boolean' ? emailValidation : emailValidation.isValid;
+          const isValidEmail = typeof emailValidation === 'boolean' ? emailValidation : (emailValidation as any).isValid;
           if (!isValidEmail) {
             throw new Error('Invalid email');
           }
@@ -227,9 +227,12 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
             throw new Error('Failed to retrieve created contact');
           }
 
+          // Use the database-returned ID if available, otherwise use generated ID
+          const finalContactId = insertResult.lastID || contactId;
+          
           // Return the contact data
           return {
-            id: contactId,
+            id: finalContactId,
             first_name: sanitizedData.first_name,
             last_name: sanitizedData.last_name,
             email: sanitizedData.email,
@@ -242,13 +245,16 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
 
         // Check if transaction failed and throw error for test expectations
         if (!result || (typeof result === 'object' && 'success' in result && !result.success)) {
-          const errorMsg = (result && typeof result === 'object' && 'error' in result) ? result.error : 'Transaction failed';
+          const errorMsg = (result && typeof result === 'object' && 'error' in result) ? (result as any).error : 'Transaction failed';
           throw new Error(errorMsg);
         }
 
+        // Extract contact data from result (could be Contact or ServiceResult)
+        const contactData = (result as any).data || result;
+        
         // Log creation with sanitized PII - sanitize the created contact data
         const contactToSanitize = {
-          id: result.id,
+          id: (contactData as any).id,
           first_name: data.first_name,
           last_name: data.last_name, 
           email: data.email,
@@ -259,7 +265,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           contact: sanitizeContactForLog(contactToSanitize)
         });
 
-      return { success: true, data: result };
+      return { success: true, data: contactData as Contact };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       

@@ -131,10 +131,10 @@ export function extractCompanyFromEmail(email: string): string | null {
  * Format contact name for display
  */
 export function formatContactName(firstName: string, lastName: string, company?: string): string {
-  const nameParts = [];
+  const nameParts: string[] = [];
   
-  if (firstName) nameParts.push(firstName);
-  if (lastName) nameParts.push(lastName);
+  if (firstName) nameParts.push(firstName as string);
+  if (lastName) nameParts.push(lastName as string);
   
   const fullName = nameParts.join(' ');
   
@@ -149,14 +149,14 @@ export function formatContactName(firstName: string, lastName: string, company?:
  * Generate initials from name
  */
 export function getInitials(firstName: string, lastName: string): string {
-  const initials = [];
+  const initials: string[] = [];
   
   if (firstName && firstName.length > 0) {
-    initials.push(firstName[0].toUpperCase());
+    initials.push((firstName as string)[0].toUpperCase());
   }
   
   if (lastName && lastName.length > 0) {
-    initials.push(lastName[0].toUpperCase());
+    initials.push((lastName as string)[0].toUpperCase());
   }
   
   return initials.join('') || '?';

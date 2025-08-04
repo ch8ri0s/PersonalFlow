@@ -5,7 +5,7 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { ReportingService } from '../../types/services';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 interface ReportingDateRange {
   startDate?: string;

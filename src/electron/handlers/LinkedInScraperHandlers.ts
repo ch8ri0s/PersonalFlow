@@ -6,7 +6,7 @@ import { getServices } from '../serviceManager';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
 import { LinkedIn2FAHelper } from '../../utils/linkedIn2FAHelper';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 /**
  * LinkedIn scraper service wrapper for HandlerFactory

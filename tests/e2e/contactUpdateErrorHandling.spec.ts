@@ -9,7 +9,7 @@ let page: Page;
 test.describe('Contact Update Error Handling E2E Tests', () => {
   test.beforeAll(async () => {
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../src/main.ts')],
+      args: [path.join(__dirname, '../../src/main/index.ts')],
       env: {
         ...process.env,
         NODE_ENV: 'test',

@@ -7,7 +7,7 @@ import { logger, logError } from '../../utils/logger';
 import { UserService } from '../../types/services';
 import { User } from '../../types/database';
 import { Services } from '../../types/serviceManager';
-import { HandlerFactory, EntityConfig } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
 
 interface UserResponse<T = User> {
   success: boolean;

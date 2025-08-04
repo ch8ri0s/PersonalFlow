@@ -10,7 +10,7 @@ import { Services } from '../../types/serviceManager';
 import { ServiceResult, SettingsService, DatabaseService } from '../../types/services';
 import { spawn } from 'child_process';
 import path from 'path';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 // Define our own SystemResponse type to avoid conflicts
 interface SystemResponse<T = any> {

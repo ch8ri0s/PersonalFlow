@@ -25,7 +25,6 @@
     "dist-electron*",
     "**/*.test.*",
     "tests",
-    "src/main.ts",
     "src/electron/**/*"
   ]
 }

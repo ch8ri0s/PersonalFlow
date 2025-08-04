@@ -4,7 +4,7 @@ import { PromptManager } from '../../services/PromptManager';
 import AIService from '../../services/AIService';
 import { ContactService } from '../../services/ContactService';
 import { logger } from '../../utils/logger';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { createSuccessResult } from '../../utils/ipcErrorHandler';
 import { UnifiedContactFormData } from '../../renderer/src/types/UnifiedContactModal';
 

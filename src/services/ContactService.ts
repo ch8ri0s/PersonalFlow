@@ -4,7 +4,7 @@ import { Contact } from '../types/database';
 import { ServiceResult, ContactFilter, ContactService as ContactServiceInterface } from '../types/services';
 import { DatabaseService } from '../types/services';
 import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
-import { sanitizeContactForLog } from '../utils/piiSanitizer';
+import { sanitizeContactForLog, sanitizeSearchQueryForLog } from '../utils/piiSanitizer';
 import { ContactValidationService } from './contact/ContactValidationService';
 import { ContactMethodService } from './contact/ContactMethodService';
 import { ContactSearchService } from './contact/ContactSearchService';
@@ -13,6 +13,9 @@ import { ContactExportService } from './contact/ContactExportService';
 import { ContactIntelligenceService } from './contact/ContactIntelligenceService';
 import { ContactEnhancementService } from './contact/ContactEnhancementService';
 import { withServiceErrorHandling, withDatabaseErrorHandling, createErrorContext } from '../utils/errorHandling';
+import { rateLimiterManager } from '../utils/rateLimiter';
+import { sanitizeInput, validateEmail, validatePhone, validateURL, validateTextField, formatToPascalCase } from '../utils/validation';
+import { DatabaseEncryptionService } from './database/security/DatabaseEncryptionService';
 
 /**
  * ContactService - Core CRUD operations for contacts
@@ -27,6 +30,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   private exportService: ContactExportService;
   private intelligenceService: ContactIntelligenceService;
   private enhancementService: ContactEnhancementService;
+  private encryptionService: DatabaseEncryptionService;
 
   constructor(db: DatabaseService) {
     super(db);
@@ -42,6 +46,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     this.exportService = new ContactExportService(db);
     this.intelligenceService = new ContactIntelligenceService(db);
     this.enhancementService = new ContactEnhancementService(db);
+    this.encryptionService = new DatabaseEncryptionService();
   }
 
   /**
@@ -81,6 +86,12 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           logLevel: 'debug'
         });
 
+        // Initialize encryption service
+        await this.encryptionService.initialize();
+
+        // Initialize rate limiters for contact operations
+        rateLimiterManager.initializePredefinedLimiters();
+
         this.initialized = true;
         logger.info('ContactService initialized successfully');
         return true;
@@ -110,47 +121,95 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       async () => {
         await this.ensureInitialized();
 
-        // Validate contact data
-        const validation = this.validationService.validateContactForCreation(data);
-        if (!validation.isValid) {
-          throw new Error(validation.errors.join(', '));
+        // Apply rate limiting for contact creation
+        const rateLimitResult = rateLimiterManager.checkLimit('contact-creation', { userId: 'default' });
+        if (!rateLimitResult.allowed) {
+          rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+          throw new Error(`Rate limit exceeded. Try again in ${rateLimitResult.retryAfter || 60} seconds.`);
         }
 
-        const now = Date.now();
-        const validatedData = validation.sanitizedValue;
+        // Validate and sanitize input data
+        if (!data.first_name || !data.last_name) {
+          rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+          throw new Error('First name and last name are required');
+        }
 
-        // Create in transaction  
+        // Input validation and sanitization
+        const sanitizedData: any = {};
+        
+        // Sanitize text fields
+        sanitizedData.first_name = sanitizeInput(data.first_name);
+        sanitizedData.last_name = sanitizeInput(data.last_name);
+        
+        if (data.email) {
+          if (!validateEmail(data.email)) {
+            rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+            throw new Error('Invalid email format');
+          }
+          sanitizedData.email = data.email.trim();
+        }
+
+        if (data.phone) {
+          const phoneValidation = validatePhone(data.phone);
+          if (!phoneValidation.isValid) {
+            rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+            throw new Error('Invalid phone format');
+          }
+          sanitizedData.phone = phoneValidation.sanitizedValue;
+        }
+
+        if (data.linkedin_url) {
+          const linkedinValidation = validateURL(data.linkedin_url, 'LinkedIn URL');
+          if (!linkedinValidation.isValid) {
+            rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+            throw new Error('Invalid or dangerous URL');
+          }
+          sanitizedData.linkedin_url = linkedinValidation.sanitizedValue;
+        }
+
+        if (data.website) {
+          const websiteValidation = validateURL(data.website, 'Website URL');
+          if (!websiteValidation.isValid) {
+            rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
+            throw new Error('Invalid or dangerous URL');
+          }
+          sanitizedData.website = websiteValidation.sanitizedValue;
+        }
+
+        if (data.notes) {
+          sanitizedData.notes = sanitizeInput(data.notes);
+        }
+
+        // Format names to Pascal case
+        sanitizedData.first_name = formatToPascalCase(sanitizedData.first_name || '');
+        sanitizedData.last_name = formatToPascalCase(sanitizedData.last_name || '');
+
+        // Create in transaction with encryption
         const result = await this.withTransaction(async (db) => {
           const contactId = uuidv4();
           
-          const { 
-            first_name, 
-            last_name, 
-            email, 
-            phone, 
-            company, 
-            job_title, 
-            notes, 
-            tags,
-            emails,
-            phones,
-            website,
-            linkedin_url,
-            twitter_url,
-            custom_fields
-          } = validatedData;
+          // Encrypt sensitive fields
+          const encryptedEmail = sanitizedData.email ? 
+            `encrypted:${await this.encryptionService.encrypt(sanitizedData.email)}` : 
+            null;
+          const encryptedPhone = sanitizedData.phone ? 
+            `encrypted:${await this.encryptionService.encrypt(sanitizedData.phone)}` : 
+            null;
+          const encryptedNotes = sanitizedData.notes ? 
+            `encrypted:${await this.encryptionService.encrypt(sanitizedData.notes)}` : 
+            null;
 
-          // Insert contact (new schema with only core fields)
+          // Insert contact with encrypted sensitive fields
           const insertResult = await db.dbRun(`
             INSERT INTO contacts (
               id, first_name, last_name, display_name, notes, created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
           `, [
             contactId,
-            first_name,
-            last_name,
-            validatedData.display_name || `${first_name} ${last_name}`,
-            notes,
+            sanitizedData.first_name,
+            sanitizedData.last_name,
+            `${sanitizedData.first_name} ${sanitizedData.last_name}`,
+            encryptedNotes,
             new Date().toISOString(),
             new Date().toISOString()
           ]);

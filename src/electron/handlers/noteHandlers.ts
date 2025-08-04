@@ -6,7 +6,7 @@ import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
-import { HandlerFactory, EntityConfig } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
 
 export const NOTE_EVENTS = {
   GET_BY_CONTACT_ID: 'get-notes-by-contact-id',

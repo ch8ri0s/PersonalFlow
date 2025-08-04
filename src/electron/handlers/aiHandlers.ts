@@ -7,7 +7,7 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { createErrorResult, createSuccessResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { getServices } from '../serviceManager';
 import { 
   sanitizeContactForLog, 

@@ -2,7 +2,7 @@ import { IpcMain } from 'electron';
 import { CompanyAutocompleteService } from '../../services/contact/CompanyAutocompleteService';
 import { CompanyService } from '../../services/company/CompanyService';
 import { logger } from '../../utils/logger';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
 
 export function registerCompanyAutocompleteHandlers(

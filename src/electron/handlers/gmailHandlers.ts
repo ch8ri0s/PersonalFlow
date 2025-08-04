@@ -5,7 +5,7 @@
 import { IpcMain } from 'electron';
 import { logError, logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import {
   createSuccessResult,
   createErrorResult,

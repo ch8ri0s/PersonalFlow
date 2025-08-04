@@ -15,6 +15,55 @@ jest.mock('electron', () => ({
   }
 }));
 
+// Mock the entire Gmail authentication and API services
+jest.mock('../../../src/services/gmail/GmailAuthenticationService', () => ({
+  GmailAuthenticationService: jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    startOAuthFlow: jest.fn().mockResolvedValue('OAuth authorization successful'),
+    completeOAuthFlow: jest.fn().mockResolvedValue(undefined),
+    getConnectionStatus: jest.fn().mockResolvedValue({ connected: true, email: 'test@example.com' }),
+    disconnect: jest.fn().mockResolvedValue(undefined),
+    isAuthenticated: jest.fn().mockReturnValue(true),
+    getOAuth2Client: jest.fn().mockReturnValue({
+      credentials: { access_token: 'mock-token' }
+    }),
+    setBiometricService: jest.fn()
+  }))
+}));
+
+jest.mock('../../../src/services/gmail/GmailApiService', () => ({
+  GmailApiService: jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    getUserProfile: jest.fn().mockResolvedValue({ emailAddress: 'test@example.com' }),
+    getMessages: jest.fn().mockResolvedValue([]),
+    getMessage: jest.fn().mockResolvedValue({}),
+    setBiometricService: jest.fn()
+  }))
+}));
+
+jest.mock('../../../src/services/gmail/GmailContactSuggestionService', () => ({
+  GmailContactSuggestionService: jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    generateSuggestions: jest.fn().mockResolvedValue([]),
+    setBiometricService: jest.fn()
+  }))
+}));
+
+jest.mock('../../../src/services/gmail/GmailSyncService', () => ({
+  GmailSyncService: jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    syncContacts: jest.fn().mockResolvedValue({ added: 0, updated: 0, errors: [] }),
+    setBiometricService: jest.fn()
+  }))
+}));
+
+jest.mock('../../../src/services/gmail/GmailFeedbackService', () => ({
+  GmailFeedbackService: jest.fn().mockImplementation(() => ({
+    initialize: jest.fn().mockResolvedValue(undefined),
+    setBiometricService: jest.fn()
+  }))
+}));
+
 // Mock electron-store
 jest.mock('electron-store', () => {
   return jest.fn().mockImplementation(() => ({
@@ -42,6 +91,28 @@ jest.mock('../../../src/services/secureStorage', () => ({
     setCredentials: jest.fn().mockResolvedValue(undefined),
     deleteCredentials: jest.fn().mockResolvedValue(undefined)
   }))
+}));
+
+// Mock DatabaseService
+const mockDatabaseService = {
+  getInstance: jest.fn().mockResolvedValue({
+    db: {
+      prepare: jest.fn().mockReturnValue({
+        all: jest.fn().mockReturnValue([]),
+        get: jest.fn().mockReturnValue(null),
+        run: jest.fn().mockReturnValue({ changes: 0 })
+      })
+    }
+  })
+};
+
+jest.mock('../../../src/services/database/index', () => ({
+  default: mockDatabaseService
+}));
+
+// Also mock the dynamic import path pattern
+jest.doMock('../database/index', () => ({
+  default: mockDatabaseService
 }));
 
 // Mock ContactEmailMatcher

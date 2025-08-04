@@ -75,7 +75,7 @@ test.describe('Working Contact CRUD Test', () => {
     
     // Launch Electron app
     const electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../src/main.ts')],
+      args: [path.join(__dirname, '../../src/main/index.ts')],
       executablePath: require('electron'),
     });
     

@@ -8,7 +8,7 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
-import { EnhancedHandlerFactory, EnhancedEntityConfig, HandlerRegistrationResult } from './EnhancedHandlerFactory';
+import { UnifiedHandlerFactory, EntityConfig as EnhancedEntityConfig, HandlerRegistrationResult } from './UnifiedHandlerFactory';
 import ContactService from '../../services/ContactService';
 import { ReminderService } from '../../services/ReminderService';
 import UserService from '../../services/UserService';
@@ -49,14 +49,14 @@ export class HandlerRegistry {
       eventPrefix: 'contact',
       requiredCreateFields: ['first_name'],
       enableMetrics: true,
-      middleware: [EnhancedHandlerFactory.middleware.logging]
+      middleware: [UnifiedHandlerFactory.middleware.logging]
     },
     reminder: {
       entityName: 'Reminder',
       eventPrefix: 'reminder',
       requiredCreateFields: ['contact_id', 'remind_at'],
       enableMetrics: true,
-      middleware: [EnhancedHandlerFactory.middleware.logging]
+      middleware: [UnifiedHandlerFactory.middleware.logging]
     },
     user: {
       entityName: 'User',
@@ -66,8 +66,8 @@ export class HandlerRegistry {
       enableCaching: true,
       cacheTTL: 600000, // 10 minutes
       middleware: [
-        EnhancedHandlerFactory.middleware.logging,
-        EnhancedHandlerFactory.middleware.validation(['email'])
+        UnifiedHandlerFactory.middleware.logging,
+        UnifiedHandlerFactory.middleware.validation(['email'])
       ]
     },
     contactIntelligence: {
@@ -77,8 +77,8 @@ export class HandlerRegistry {
       enableCaching: true,
       cacheTTL: 300000, // 5 minutes for duplicate detection results
       middleware: [
-        EnhancedHandlerFactory.middleware.logging,
-        EnhancedHandlerFactory.middleware.rateLimit(10, 60000) // 10 requests per minute
+        UnifiedHandlerFactory.middleware.logging,
+        UnifiedHandlerFactory.middleware.rateLimit(10, 60000) // 10 requests per minute
       ]
     }
   };
@@ -248,7 +248,7 @@ export class HandlerRegistry {
       }
     ];
 
-    return EnhancedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
+    return UnifiedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
   }
 
 
@@ -280,7 +280,7 @@ export class HandlerRegistry {
       }
     ];
 
-    return EnhancedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
+    return UnifiedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
   }
 
   /**
@@ -304,7 +304,7 @@ export class HandlerRegistry {
       }
     ];
 
-    return EnhancedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
+    return UnifiedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
   }
 
   /**
@@ -341,7 +341,7 @@ export class HandlerRegistry {
       }
     ];
 
-    return EnhancedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
+    return UnifiedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
   }
 
   /**
@@ -349,7 +349,7 @@ export class HandlerRegistry {
    */
   static getStatistics(): any {
     return {
-      performanceMetrics: EnhancedHandlerFactory.getPerformanceMetrics(),
+      performanceMetrics: UnifiedHandlerFactory.getPerformanceMetrics(),
       timestamp: new Date().toISOString()
     };
   }
@@ -358,7 +358,7 @@ export class HandlerRegistry {
    * Clear all caches
    */
   static clearAllCaches(): void {
-    EnhancedHandlerFactory.clearCache();
+    UnifiedHandlerFactory.clearCache();
     logger.info('All handler caches cleared');
   }
 }

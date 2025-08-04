@@ -125,7 +125,7 @@ export default {
   collectCoverageFrom: [
     'src/**/*.{js,jsx,ts,tsx}',
     '!src/**/*.d.ts',
-    '!src/main.ts',
+    '!src/main/index.ts',
     '!src/preload.ts',
     '!src/main/preload.ts',
     '!src/**/types/**',

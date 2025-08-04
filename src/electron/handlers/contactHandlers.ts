@@ -8,7 +8,7 @@ import { Contact } from '../../types/database';
 import { ContactService as ContactServiceInterface, ServiceResult, ContactFilter } from '../../types/services';
 import { IpcEvents } from '../../types/ipc';
 import { Services } from '../../types/serviceManager';
-import { HandlerFactory, ContactHandlerFactory, EntityConfig } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory, UnifiedHandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
 import { ContactValidationService } from '../../services/contact/ContactValidationService';
 import {
   withErrorHandling,
@@ -566,7 +566,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     registeredEvents.push(...searchEvents);
 
     // Create contact-specific handlers
-    const contactSpecificEvents = ContactHandlerFactory.createContactSpecificHandlers(
+    const contactSpecificEvents = UnifiedHandlerFactory.createContactSpecificHandlers(
       ipcMain,
       extendedContactService,
       'contact'

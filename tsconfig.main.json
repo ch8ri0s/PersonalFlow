@@ -18,7 +18,6 @@
   },
   "include": [
     "src/main/**/*",
-    "src/main.ts",
     "src/preload.ts",
     "src/electron/**/*",
     "src/types/**/*",

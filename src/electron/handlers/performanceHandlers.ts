@@ -1,7 +1,7 @@
 import { IpcMain } from 'electron';
 import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 /**
  * IPC handlers for Performance Monitoring operations

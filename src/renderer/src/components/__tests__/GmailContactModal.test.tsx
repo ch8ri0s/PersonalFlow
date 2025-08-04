@@ -88,6 +88,7 @@ describe('GmailContactModal', () => {
       data: mockContactDetail
     })
     mockElectronAPI.createContact.mockResolvedValue({ success: true, data: { id: 'new-contact-1' } })
+    mockElectronAPI['gmail:rejectSuggestion'].mockResolvedValue({ success: true })
   })
 
   describe('Email Address Population', () => {
@@ -352,7 +353,7 @@ describe('GmailContactModal', () => {
       const onContactAdded = jest.fn()
       
       const suggestionWithoutEmail = {
-        ...mockSuggestion,
+        ...mockSuggestionWithoutId, // Use suggestion without ID to avoid API call
         email: ''
       }
       
@@ -367,7 +368,7 @@ describe('GmailContactModal', () => {
 
       // Wait for data to load
       await waitFor(() => {
-        expect(screen.getByDisplayValue('John')).toBeInTheDocument()
+        expect(screen.getByDisplayValue('Jane')).toBeInTheDocument()
       })
 
       // Email field should exist but be empty
@@ -483,7 +484,10 @@ describe('GmailContactModal', () => {
         })
       })
 
-      expect(onContactAdded).toHaveBeenCalledWith(mockSuggestion)
+      // Wait for the setTimeout callback to execute (1000ms delay)
+      await waitFor(() => {
+        expect(onContactAdded).toHaveBeenCalledWith(mockSuggestion)
+      }, { timeout: 2000 })
     })
 
     it('should show feedback prompt after successful contact creation', async () => {
@@ -613,7 +617,10 @@ describe('GmailContactModal', () => {
         expect(mockElectronAPI['gmail:rejectSuggestion']).toHaveBeenCalledWith(mockSuggestion.id)
       })
 
-      expect(onSuggestionRejected).toHaveBeenCalledWith(mockSuggestion)
+      // Wait for the setTimeout callback to execute (5000ms delay for undo)
+      await waitFor(() => {
+        expect(onSuggestionRejected).toHaveBeenCalledWith(mockSuggestion)
+      }, { timeout: 6000 })
       expect(onClose).toHaveBeenCalled()
     })
 

@@ -7,7 +7,7 @@ import { join } from 'path';
 import { logger, logError } from '../../utils/logger';
 import { ContactService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 interface ExportContactsOptions {
   format?: 'csv' | 'json' | 'vcf';

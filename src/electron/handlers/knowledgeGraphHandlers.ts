@@ -7,7 +7,7 @@
 import { ipcMain, IpcMainInvokeEvent } from 'electron';
 import { logger, logError } from '../../utils/logger';
 import { getServices } from '../serviceManager';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 /**
  * Knowledge Graph service wrapper for HandlerFactory

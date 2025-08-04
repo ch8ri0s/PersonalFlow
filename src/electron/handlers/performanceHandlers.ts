@@ -1,140 +1,172 @@
-import { ipcMain } from 'electron';
+import { IpcMain } from 'electron';
 import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
+import { HandlerFactory } from './HandlerFactory';
 
 /**
  * IPC handlers for Performance Monitoring operations
  */
-export function registerPerformanceHandlers(): void {
+export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
+  const registeredEvents: string[] = [];
   logger.info('Registering performance monitoring IPC handlers');
 
   // Get current system metrics
-  ipcMain.handle('performance:getCurrentMetrics', async () => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:getCurrentMetrics',
+    async () => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       const metrics = services.performanceMonitoringService.getCurrentMetrics();
       return { success: true, data: metrics };
-    } catch (error) {
-      logger.error('Failed to get current metrics', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Get Current Metrics'
     }
-  });
+  ));
 
   // Get recent metrics history
-  ipcMain.handle('performance:getRecentMetrics', async (_, count = 50) => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:getRecentMetrics',
+    async (count = 50) => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       const metrics = services.performanceMonitoringService.getRecentMetrics(count);
       return { success: true, data: metrics };
-    } catch (error) {
-      logger.error('Failed to get recent metrics', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Get Recent Metrics'
     }
-  });
+  ));
 
   // Get service health status
-  ipcMain.handle('performance:getServiceHealth', async () => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:getServiceHealth',
+    async () => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       const health = services.performanceMonitoringService.getServiceHealth();
       return { success: true, data: health };
-    } catch (error) {
-      logger.error('Failed to get service health', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Get Service Health'
     }
-  });
+  ));
 
   // Get recent alerts
-  ipcMain.handle('performance:getRecentAlerts', async (_, count = 20) => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:getRecentAlerts',
+    async (count = 20) => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       const alerts = services.performanceMonitoringService.getRecentAlerts(count);
       return { success: true, data: alerts };
-    } catch (error) {
-      logger.error('Failed to get recent alerts', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Get Recent Alerts'
     }
-  });
+  ));
 
   // Get current thresholds
-  ipcMain.handle('performance:getThresholds', async () => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:getThresholds',
+    async () => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       const thresholds = services.performanceMonitoringService.getThresholds();
       return { success: true, data: thresholds };
-    } catch (error) {
-      logger.error('Failed to get thresholds', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Get Thresholds'
     }
-  });
+  ));
 
   // Update thresholds
-  ipcMain.handle('performance:updateThresholds', async (_, newThresholds) => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:updateThresholds',
+    async (newThresholds: any) => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       services.performanceMonitoringService.updateThresholds(newThresholds);
       return { success: true, message: 'Thresholds updated successfully' };
-    } catch (error) {
-      logger.error('Failed to update thresholds', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Update Thresholds',
+      requiredParams: ['newThresholds']
     }
-  });
+  ));
 
   // Start monitoring
-  ipcMain.handle('performance:startMonitoring', async () => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:startMonitoring',
+    async () => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       services.performanceMonitoringService.startMonitoring();
       return { success: true, message: 'Monitoring started' };
-    } catch (error) {
-      logger.error('Failed to start monitoring', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Start Monitoring'
     }
-  });
+  ));
 
   // Stop monitoring
-  ipcMain.handle('performance:stopMonitoring', async () => {
-    try {
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'performance:stopMonitoring',
+    async () => {
       const services = getServices();
       if (!services.performanceMonitoringService) {
-        return { success: false, error: 'Performance monitoring service not available' };
+        throw new Error('Performance monitoring service not available');
       }
       
       services.performanceMonitoringService.stopMonitoring();
       return { success: true, message: 'Monitoring stopped' };
-    } catch (error) {
-      logger.error('Failed to stop monitoring', error as Error);
-      return { success: false, error: (error as Error).message };
+    },
+    {
+      context: 'Performance Handler',
+      operation: 'Stop Monitoring'
     }
-  });
+  ));
 
-  logger.info('Performance monitoring IPC handlers registered successfully');
+  logger.info('Performance monitoring IPC handlers registered successfully', {
+    eventCount: registeredEvents.length,
+    events: registeredEvents
+  });
+  
+  return registeredEvents;
 }

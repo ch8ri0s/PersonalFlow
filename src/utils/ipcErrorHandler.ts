@@ -71,41 +71,11 @@ export function withErrorHandling<TArgs extends any[], TResult>(
     try {
       return await handler(...args);
     } catch (error) {
-      return handleIpcError<TResult>(error, options);
+      const errorMessage = extractErrorMessage(error);
+      const errorCode = determineErrorCode(error, errorMessage);
+      return createErrorResult<TResult>(error, errorCode, options.context);
     }
   };
-}
-
-/**
- * Handles IPC errors consistently across all handlers
- */
-export function handleIpcError<T>(
-  error: unknown,
-  options: ErrorHandlingOptions = {}
-): ServiceResult<T> {
-  const {
-    context = 'IPC Handler',
-    operation = 'Unknown operation',
-    logLevel = 'error',
-    includeStack = true
-  } = options;
-
-  const errorMessage = extractErrorMessage(error);
-  const errorCode = determineErrorCode(error, errorMessage);
-  
-  // Log the error with appropriate context
-  const logContext = {
-    operation,
-    context,
-    errorCode,
-    ...(includeStack && error instanceof Error && { stack: error.stack })
-  };
-
-  if (logLevel === 'error') {
-    logError(`${context} - ${operation} failed`, error as Error, logContext);
-  }
-
-  return createErrorResult<T>(error, errorCode, context);
 }
 
 /**
@@ -188,11 +158,9 @@ export async function withServiceCall<T>(
     // If the service returns raw data, wrap it in a success result
     return createSuccessResult(result as T);
   } catch (error) {
-    return handleIpcError<T>(error, {
-      ...options,
-      context: `${serviceName} Service`,
-      operation: options.operation || 'Service Operation'
-    });
+    const errorMessage = extractErrorMessage(error);
+    const errorCode = determineErrorCode(error, errorMessage);
+    return createErrorResult<T>(error, errorCode, `${serviceName} Service`);
   }
 }
 
@@ -243,18 +211,3 @@ function determineErrorCode(error: unknown, errorMessage: string): IpcErrorCode 
   return IpcErrorCode.INTERNAL_ERROR;
 }
 
-/**
- * Helper for handlers that need to return arrays with error handling
- */
-export function createEmptyArrayResult<T>(): ServiceResult<T[]> {
-  return createSuccessResult<T[]>([]);
-}
-
-/**
- * Helper for handlers that need to return boolean results
- */
-export function createBooleanResult(success: boolean, message?: string): ServiceResult<boolean> {
-  return success 
-    ? createSuccessResult(true, message || 'Operation completed successfully')
-    : createErrorResult<boolean>(new Error(message || 'Operation failed'));
-}

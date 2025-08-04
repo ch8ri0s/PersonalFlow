@@ -29,6 +29,7 @@ import { registerPromptHandlers } from './promptHandlers';
 import { registerPerformanceHandlers } from './performanceHandlers';
 import { registerContactDeduplicationHandlers } from './contactDeduplicationHandlers';
 import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandlers';
+import { registerOpikHandlers } from './opikHandlers';
 import HandlerRegistry from './HandlerRegistry';
 import { Services } from '../../types/services';
 
@@ -158,7 +159,7 @@ export async function registerAllHandlers(
       {
         name: 'ai',
         register: () => services.aiService && services.transformersService &&
-          registerAIHandlers(ipcMain, services),
+          registerAIHandlers(ipcMain),
         requires: ['aiService', 'transformersService'],
       },
       {
@@ -184,18 +185,13 @@ export async function registerAllHandlers(
             logger.warn('Database not available for company service handlers');
             return [];
           }
-          logger.info('Registering new company service handlers');
+          logger.info('Registering company service handlers with unified HandlerFactory');
           try {
-            registerCompanyServiceHandlers(services.db);
-            const companyEvents = [
-              'company:create', 'company:getById', 'company:getAll', 'company:getAllCompanies', 'company:update', 'company:delete',
-              'company:extractFromEmail', 'company:extractFromEmailSignature', 'company:processAllContacts',
-              'company:findDuplicates', 'company:getMergePreview', 'company:mergeDuplicates',
-              'company:enhanceWithAI', 'company:classifyIndustry', 'company:verifyManually', 'company:bulkEnrichment',
-              'company:getStats', 'company:getIndustryDistribution', 'company:getPortfolioAnalysis', 'company:getCompanyInsights',
-              'company:linkContactToCompany', 'company:getContactCompanies', 'company:validateCompany'
-            ];
-            logger.info('New company service handlers registered', { events: companyEvents });
+            const companyEvents = registerCompanyServiceHandlers(ipcMain, services.db);
+            logger.info('Company service handlers registered successfully', { 
+              events: companyEvents,
+              eventCount: companyEvents.length 
+            });
             return companyEvents;
           } catch (error) {
             logger.error('Failed to register company service handlers', { error });
@@ -253,13 +249,9 @@ export async function registerAllHandlers(
         name: 'analytics',
         register: () => {
           logger.info('Registering Analytics handlers');
-          registerAnalyticsHandlers();
-          logger.info('Analytics handlers registered');
-          return [
-            'analytics:enable', 'analytics:disable', 'analytics:track',
-            'analytics:identify', 'analytics:page', 'analytics:trackError',
-            'analytics:getStatus', 'analytics:flush'
-          ];
+          const analyticsEvents = registerAnalyticsHandlers(ipcMain);
+          logger.info('Analytics handlers registered', { events: analyticsEvents });
+          return analyticsEvents;
         },
         requires: [], // Analytics is optional - can work without other services
       },
@@ -271,13 +263,9 @@ export async function registerAllHandlers(
             return [];
           }
           logger.info('Registering PostHog handlers');
-          registerPostHogHandlers();
-          logger.info('PostHog handlers registered successfully');
-          return [
-            'posthog:trackEvent', 'posthog:trackPageView', 'posthog:identifyUser',
-            'posthog:setOrganizationContext', 'posthog:isFeatureEnabled', 'posthog:trackBatch',
-            'posthog:flush', 'posthog:getStatus'
-          ];
+          const postHogEvents = registerPostHogHandlers(ipcMain);
+          logger.info('PostHog handlers registered successfully', { events: postHogEvents });
+          return postHogEvents;
         },
         requires: ['postHogAnalyticsService'],
       },
@@ -289,7 +277,7 @@ export async function registerAllHandlers(
             return [];
           }
           logger.info('Registering enrichment handlers');
-          const handlers = registerEnrichmentHandlers();
+          const handlers = registerEnrichmentHandlers(ipcMain);
           logger.info('Enrichment handlers registered', { handlers });
           return handlers;
         },
@@ -308,13 +296,7 @@ export async function registerAllHandlers(
             initializeBiometricService(services.db);
             
             // Register the handlers
-            registerBiometricHandlers();
-            
-            const biometricEvents = [
-              'biometric:getCapabilities', 'biometric:getStatus', 'biometric:authenticate', 
-              'biometric:enable', 'biometric:disable', 'biometric:isAuthenticated', 
-              'biometric:getSettings', 'biometric:testAvailability', 'biometric:prompt'
-            ];
+            const biometricEvents = registerBiometricHandlers(ipcMain);
             
             logger.info('Biometric authentication handlers registered', { events: biometricEvents });
             return biometricEvents;
@@ -347,12 +329,7 @@ export async function registerAllHandlers(
             return [];
           }
           logger.info('Registering performance monitoring handlers');
-          registerPerformanceHandlers();
-          const performanceEvents = [
-            'performance:getCurrentMetrics', 'performance:getRecentMetrics', 'performance:getServiceHealth',
-            'performance:getRecentAlerts', 'performance:getThresholds', 'performance:updateThresholds',
-            'performance:startMonitoring', 'performance:stopMonitoring'
-          ];
+          const performanceEvents = registerPerformanceHandlers(ipcMain);
           logger.info('Performance monitoring handlers registered', { events: performanceEvents });
           return performanceEvents;
         },
@@ -393,6 +370,20 @@ export async function registerAllHandlers(
           return companyEvents;
         },
         requires: ['companyService'],
+      },
+      {
+        name: 'opik',
+        register: () => {
+          if (!services.opikService) {
+            logger.warn('Opik service not available during handler registration');
+            return [];
+          }
+          logger.info('Registering Opik handlers');
+          const opikEvents = registerOpikHandlers(ipcMain);
+          logger.info('Opik handlers registered successfully', { events: opikEvents });
+          return opikEvents;
+        },
+        requires: ['opikService'],
       },
     ];
 

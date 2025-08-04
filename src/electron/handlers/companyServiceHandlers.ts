@@ -1,16 +1,18 @@
-import { ipcMain, BrowserWindow } from 'electron';
+import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
 import DatabaseService from '../../services/database';
 import { CompanyService, BulkEnrichmentProgress } from '../../services/company';
+import { HandlerFactory } from './HandlerFactory';
 import {
   createSuccessResult,
   createErrorResult,
+  IpcErrorCode,
 } from '../../utils/ipcErrorHandler';
 
 let companyService: CompanyService | null = null;
 let dbService: DatabaseService | null = null;
 
-export function registerCompanyServiceHandlers(db: DatabaseService) {
+export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseService): string[] {
   logger.info('🏭 Registering company service handlers');
   
   try {
@@ -24,381 +26,425 @@ export function registerCompanyServiceHandlers(db: DatabaseService) {
     throw error;
   }
 
+  const registeredEvents: string[] = [];
+
   // ==================== Core CRUD Operations ====================
 
-  ipcMain.handle('company:create', async (event, companyData) => {
-    try {
+  // Create company
+  const createEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:create',
+    async (companyData: any) => {
       logger.info('IPC: company:create called', { companyName: companyData?.name });
       const result = await companyService!.create(companyData);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:create error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Create Company',
+      requiredParams: ['companyData']
     }
-  });
+  );
+  registeredEvents.push(createEvent);
 
-  ipcMain.handle('company:getById', async (event, id: string) => {
-    try {
+  // Get company by ID
+  const getByIdEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getById',
+    async (id: string) => {
       logger.info('IPC: company:getById called', { id });
       const result = await companyService!.getById(id);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getById error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get Company By ID',
+      requiredParams: ['id']
     }
-  });
+  );
+  registeredEvents.push(getByIdEvent);
 
-  ipcMain.handle('company:getAll', async (event) => {
-    try {
+  // Get all companies
+  const getAllEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getAll',
+    async () => {
       logger.info('IPC: company:getAll called');
       const result = await companyService!.getAll();
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getAll error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get All Companies'
     }
-  });
+  );
+  registeredEvents.push(getAllEvent);
 
-  // Alias for company:getAll (some parts of the app expect this name)
-  ipcMain.handle('company:getAllCompanies', async (event) => {
-    try {
-      logger.info('IPC: company:getAllCompanies called (alias for getAll)');
+  // Get all companies (alias)
+  const getAllCompaniesEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getAllCompanies',
+    async () => {
+      logger.info('IPC: company:getAllCompanies called');
       const result = await companyService!.getAll();
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getAllCompanies error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get All Companies (Alias)'
     }
-  });
+  );
+  registeredEvents.push(getAllCompaniesEvent);
 
-  ipcMain.handle('company:update', async (event, id: string, updates) => {
-    try {
+  // Update company
+  const updateEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:update',
+    async (id: string, updates: any) => {
       logger.info('IPC: company:update called', { id });
       const result = await companyService!.update(id, updates);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:update error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Update Company',
+      requiredParams: ['id', 'updates']
     }
-  });
+  );
+  registeredEvents.push(updateEvent);
 
-  ipcMain.handle('company:delete', async (event, id: string) => {
-    try {
+  // Delete company
+  const deleteEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:delete',
+    async (id: string) => {
       logger.info('IPC: company:delete called', { id });
       const result = await companyService!.delete(id);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:delete error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Delete Company',
+      requiredParams: ['id']
     }
-  });
+  );
+  registeredEvents.push(deleteEvent);
 
-  // ==================== Extraction Operations ====================
+  // ==================== Company Extraction & Processing ====================
 
-  ipcMain.handle('company:extractFromEmail', async (event, email: string) => {
-    try {
-      logger.info('IPC: company:extractFromEmail called', { email });
+  // Extract company from email
+  const extractFromEmailEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:extractFromEmail',
+    async (email: string) => {
+      logger.info('IPC: company:extractFromEmail called', { email: email?.substring(0, 20) + '...' });
       const result = await companyService!.extractFromEmail(email);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:extractFromEmail error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Extract Company from Email',
+      requiredParams: ['email']
     }
-  });
+  );
+  registeredEvents.push(extractFromEmailEvent);
 
-  ipcMain.handle('company:extractFromEmailSignature', async (event, signature: string, email: string) => {
-    try {
+  // Extract company from email signature
+  const extractFromEmailSignatureEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:extractFromEmailSignature',
+    async (signature: string, email: string) => {
       logger.info('IPC: company:extractFromEmailSignature called');
       const result = await companyService!.extractFromEmailSignature(signature, email);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:extractFromEmailSignature error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Extract Company from Email Signature',
+      requiredParams: ['signature', 'email']
     }
-  });
+  );
+  registeredEvents.push(extractFromEmailSignatureEvent);
 
-  ipcMain.handle('company:processAllContacts', async (event) => {
-    try {
+  // Process all contacts
+  const processAllContactsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:processAllContacts',
+    async () => {
       logger.info('IPC: company:processAllContacts called');
       const result = await companyService!.processAllContacts();
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:processAllContacts error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Process All Contacts'
     }
-  });
+  );
+  registeredEvents.push(processAllContactsEvent);
 
-  // ==================== Intelligence Operations ====================
+  // ==================== Duplicate Detection & Merging ====================
 
-  ipcMain.handle('company:findDuplicates', async (event, companyData?) => {
-    try {
-      logger.info('🔍 IPC: company:findDuplicates called', { 
-        hasCompanyService: !!companyService,
-        companyData 
-      });
-      
-      if (!companyService) {
-        logger.error('❌ Company service not initialized');
-        return createErrorResult('Company service not initialized');
-      }
-
-      const result = await companyService.findDuplicates(companyData);
-      logger.info('✅ IPC: company:findDuplicates completed', { 
-        success: result.success,
-        dataLength: result.data?.length || 0 
-      });
+  // Find duplicates
+  const findDuplicatesEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:findDuplicates',
+    async (companyData?: any) => {
+      logger.info('IPC: company:findDuplicates called');
+      const result = await companyService!.findDuplicates(companyData);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('❌ IPC: company:findDuplicates error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Find Duplicate Companies'
     }
-  });
-  
-  logger.info('📝 Registered company:findDuplicates handler');
+  );
+  registeredEvents.push(findDuplicatesEvent);
 
-  ipcMain.handle('company:getMergePreview', async (event, primaryId: string, duplicateId: string) => {
-    try {
+  // Get merge preview
+  const getMergePreviewEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getMergePreview',
+    async (primaryId: string, duplicateId: string) => {
       logger.info('IPC: company:getMergePreview called', { primaryId, duplicateId });
       const result = await companyService!.getMergePreview(primaryId, duplicateId);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getMergePreview error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get Merge Preview',
+      requiredParams: ['primaryId', 'duplicateId']
     }
-  });
+  );
+  registeredEvents.push(getMergePreviewEvent);
 
-  ipcMain.handle('company:mergeDuplicates', async (event, primaryId: string, duplicateId: string, mergeOptions?) => {
-    try {
+  // Merge duplicates
+  const mergeDuplicatesEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:mergeDuplicates',
+    async (primaryId: string, duplicateId: string, mergeOptions?: any) => {
       logger.info('IPC: company:mergeDuplicates called', { primaryId, duplicateId });
       const result = await companyService!.mergeDuplicates(primaryId, duplicateId, mergeOptions);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:mergeDuplicates error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Merge Duplicate Companies',
+      requiredParams: ['primaryId', 'duplicateId']
     }
-  });
+  );
+  registeredEvents.push(mergeDuplicatesEvent);
 
-  // ==================== Enhancement Operations ====================
+  // ==================== AI Enhancement ====================
 
-
-  ipcMain.handle('company:enhanceWithAI', async (event, companyId: string) => {
-    try {
+  // Enhance with AI
+  const enhanceWithAIEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:enhanceWithAI',
+    async (companyId: string) => {
       logger.info('IPC: company:enhanceWithAI called', { companyId });
       const result = await companyService!.enhanceWithAI(companyId);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:enhanceWithAI error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Enhance Company with AI',
+      requiredParams: ['companyId']
     }
-  });
+  );
+  registeredEvents.push(enhanceWithAIEvent);
 
-  ipcMain.handle('company:classifyIndustry', async (event, companyId: string) => {
-    try {
+  // Classify industry
+  const classifyIndustryEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:classifyIndustry',
+    async (companyId: string) => {
       logger.info('IPC: company:classifyIndustry called', { companyId });
       const result = await companyService!.classifyIndustry(companyId);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:classifyIndustry error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Classify Company Industry',
+      requiredParams: ['companyId']
     }
-  });
+  );
+  registeredEvents.push(classifyIndustryEvent);
 
-  ipcMain.handle('company:verifyManually', async (event, companyId: string, verificationData) => {
-    try {
+  // Verify manually
+  const verifyManuallyEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:verifyManually',
+    async (companyId: string, verificationData: any) => {
       logger.info('IPC: company:verifyManually called', { companyId });
       const result = await companyService!.verifyManually(companyId, verificationData);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:verifyManually error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Verify Company Manually',
+      requiredParams: ['companyId', 'verificationData']
     }
-  });
+  );
+  registeredEvents.push(verifyManuallyEvent);
 
-  // Bulk enrichment with progress tracking
-  ipcMain.handle('company:bulkEnrichment', async (event, companyIds?: string[]) => {
-    try {
-      logger.info('IPC: company:bulkEnrichment called', { companyCount: companyIds?.length || 'all' });
-      
-      // Set up progress callback to send updates to renderer
-      const progressCallback = (progress: BulkEnrichmentProgress) => {
-        const focusedWindow = BrowserWindow.getFocusedWindow();
-        if (focusedWindow) {
-          focusedWindow.webContents.send('company:bulkEnrichmentProgress', progress);
-        }
-      };
-
-      const result = await companyService!.bulkEnrichment(companyIds, progressCallback);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:bulkEnrichment error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
-    }
-  });
-
-  // ==================== Analytics Operations ====================
-
-  ipcMain.handle('company:getStats', async (event) => {
-    try {
-      logger.info('IPC: company:getStats called');
-      
-      // Get comprehensive company statistics
-      const [companiesResult, industryDistResult, portfolioResult] = await Promise.allSettled([
-        companyService!.getAll(),
-        companyService!.getIndustryDistribution(),
-        companyService!.getPortfolioAnalysis()
-      ]);
-
-      const stats = {
-        totalCompanies: 0,
-        totalEmployments: 0,
-        sectorBreakdown: [],
-        industryDistribution: null,
-        portfolioAnalysis: null
-      };
-
-      // Extract total companies
-      if (companiesResult.status === 'fulfilled' && companiesResult.value.success) {
-        stats.totalCompanies = companiesResult.value.data?.length || 0;
-      }
-
-      // Extract industry distribution
-      if (industryDistResult.status === 'fulfilled' && industryDistResult.value.success) {
-        stats.industryDistribution = industryDistResult.value.data;
-        // Convert to old format for backward compatibility
-        stats.sectorBreakdown = industryDistResult.value.data?.distribution?.map((item: any) => ({
-          industry: item.industry,
-          sector: item.industry, // Use industry as sector for compatibility
-          count: item.count
-        })) || [];
-      }
-
-      // Extract portfolio analysis
-      if (portfolioResult.status === 'fulfilled' && portfolioResult.value.success) {
-        stats.portfolioAnalysis = portfolioResult.value.data;
-      }
-
-      // Get employment count from database directly
-      try {
-        if (dbService) {
-          const employmentCount = await dbService.dbGet('SELECT COUNT(*) as count FROM people_companies');
-          stats.totalEmployments = employmentCount?.count || 0;
-        }
-      } catch (dbError) {
-        logger.warn('Could not get employment count', { error: dbError });
-        stats.totalEmployments = 0;
-      }
-
-      logger.info('IPC: company:getStats completed', { 
-        totalCompanies: stats.totalCompanies,
-        totalEmployments: stats.totalEmployments,
-        sectorCount: stats.sectorBreakdown.length
+  // Bulk enrichment
+  const bulkEnrichmentEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:bulkEnrichment',
+    async (companyIds?: string[]) => {
+      logger.info('IPC: company:bulkEnrichment called', { 
+        companyCount: companyIds?.length || 'all' 
       });
       
-      return createSuccessResult(stats);
-    } catch (error) {
-      logger.error('IPC: company:getStats error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+      const result = await companyService!.bulkEnrichment(companyIds, (progress: BulkEnrichmentProgress) => {
+        // Send progress updates to renderer via BrowserWindow if available
+        const mainWindow = BrowserWindow.getAllWindows()[0];
+        if (mainWindow) {
+          mainWindow.webContents.send('company:bulkEnrichmentProgress', progress);
+        }
+      });
+      
+      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+    },
+    {
+      context: 'Company Service',
+      operation: 'Bulk Company Enrichment'
     }
-  });
+  );
+  registeredEvents.push(bulkEnrichmentEvent);
 
-  ipcMain.handle('company:getIndustryDistribution', async (event) => {
-    try {
+  // ==================== Analytics & Insights ====================
+
+  // Note: getStats method not available in CompanyService - removed
+
+  // Get industry distribution
+  const getIndustryDistributionEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getIndustryDistribution',
+    async () => {
       logger.info('IPC: company:getIndustryDistribution called');
       const result = await companyService!.getIndustryDistribution();
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getIndustryDistribution error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get Industry Distribution'
     }
-  });
+  );
+  registeredEvents.push(getIndustryDistributionEvent);
 
-  ipcMain.handle('company:getPortfolioAnalysis', async (event) => {
-    try {
+  // Get portfolio analysis
+  const getPortfolioAnalysisEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getPortfolioAnalysis',
+    async () => {
       logger.info('IPC: company:getPortfolioAnalysis called');
       const result = await companyService!.getPortfolioAnalysis();
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getPortfolioAnalysis error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get Portfolio Analysis'
     }
-  });
+  );
+  registeredEvents.push(getPortfolioAnalysisEvent);
 
-  ipcMain.handle('company:getCompanyInsights', async (event, companyId: string) => {
-    try {
+  // Get company insights
+  const getCompanyInsightsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getCompanyInsights',
+    async (companyId: string) => {
       logger.info('IPC: company:getCompanyInsights called', { companyId });
       const result = await companyService!.getCompanyInsights(companyId);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getCompanyInsights error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get Company Insights',
+      requiredParams: ['companyId']
     }
-  });
+  );
+  registeredEvents.push(getCompanyInsightsEvent);
 
-  // ==================== Employment Operations ====================
+  // ==================== Contact-Company Relations ====================
 
-  ipcMain.handle('company:linkContactToCompany', async (event, contactId: string, companyId: string, employmentData?) => {
-    try {
+  // Link contact to company
+  const linkContactToCompanyEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:linkContactToCompany',
+    async (contactId: string, companyId: string, employmentData?: any) => {
       logger.info('IPC: company:linkContactToCompany called', { contactId, companyId });
       const result = await companyService!.linkContactToCompany(contactId, companyId, employmentData);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:linkContactToCompany error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Link Contact to Company',
+      requiredParams: ['contactId', 'companyId']
     }
-  });
+  );
+  registeredEvents.push(linkContactToCompanyEvent);
 
-  ipcMain.handle('company:getContactCompanies', async (event, contactId: string) => {
-    try {
+  // Get contact companies
+  const getContactCompaniesEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:getContactCompanies',
+    async (contactId: string) => {
       logger.info('IPC: company:getContactCompanies called', { contactId });
       const result = await companyService!.getContactCompanies(contactId);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:getContactCompanies error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Get Contact Companies',
+      requiredParams: ['contactId']
     }
-  });
+  );
+  registeredEvents.push(getContactCompaniesEvent);
 
-  // ==================== Validation Operations ====================
+  // ==================== Validation ====================
 
-  ipcMain.handle('company:validateCompany', async (event, companyData: any, isUpdate = false) => {
-    try {
+  // Validate company
+  const validateCompanyEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:validateCompany',
+    async (companyData: any) => {
       logger.info('IPC: company:validateCompany called');
       const result = await companyService!.validateCompany(companyData);
       return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
-    } catch (error) {
-      logger.error('IPC: company:validateCompany error', { error });
-      return createErrorResult(error instanceof Error ? error.message : String(error));
+    },
+    {
+      context: 'Company Service',
+      operation: 'Validate Company Data',
+      requiredParams: ['companyData']
     }
+  );
+  registeredEvents.push(validateCompanyEvent);
+
+  logger.info('✅ Company service handlers registered successfully', {
+    eventCount: registeredEvents.length,
+    events: registeredEvents
   });
 
-  logger.info('Company service handlers registered successfully');
+  return registeredEvents;
 }
 
-export function unregisterCompanyServiceHandlers() {
-  logger.info('Unregistering company service handlers');
+export function unregisterCompanyServiceHandlers(ipcMain: IpcMain) {
+  logger.info('🧹 Unregistering company service handlers');
   
-  // Shutdown service
-  if (companyService) {
-    companyService.shutdown();
-    companyService = null;
-  }
-  
-  // Clear database reference
-  dbService = null;
-
-  // Remove all handlers
-  const handlerNames = [
+  // List of all company service events
+  const companyEvents = [
     'company:create', 'company:getById', 'company:getAll', 'company:getAllCompanies', 'company:update', 'company:delete',
     'company:extractFromEmail', 'company:extractFromEmailSignature', 'company:processAllContacts',
     'company:findDuplicates', 'company:getMergePreview', 'company:mergeDuplicates',
     'company:enhanceWithAI', 'company:classifyIndustry', 'company:verifyManually', 'company:bulkEnrichment',
-    'company:getStats', 'company:getIndustryDistribution', 'company:getPortfolioAnalysis', 'company:getCompanyInsights',
+    'company:getIndustryDistribution', 'company:getPortfolioAnalysis', 'company:getCompanyInsights',
     'company:linkContactToCompany', 'company:getContactCompanies', 'company:validateCompany'
   ];
 
-  handlerNames.forEach(name => {
-    ipcMain.removeAllListeners(name);
+  companyEvents.forEach(event => {
+    ipcMain.removeAllListeners(event);
   });
 
-  logger.info('Company service handlers unregistered');
+  logger.info('✅ Company service handlers unregistered successfully');
 }

@@ -34,7 +34,7 @@ export class ContactMethodService extends DatabaseTransactionMixin {
   /**
    * Add a contact method (email, phone, etc.)
    */
-  async addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>> {
+  async addContactMethod(contactId: string, method: any, skipTransaction = false): Promise<ServiceResult<string>> {
     try {
       // Validate method data
       const validation = this.validationService.validateContactMethod(method);
@@ -54,8 +54,10 @@ export class ContactMethodService extends DatabaseTransactionMixin {
       const subtype = validation.sanitizedData.subtype || 'work';
       const metadata = validation.sanitizedData.metadata || null;
 
-      // Begin transaction for atomic operation
-      await this.db.beginTransaction();
+      if (!skipTransaction) {
+        // Begin transaction for atomic operation only if not skipping
+        await this.db.beginTransaction();
+      }
 
       try {
         // If this is primary, unset other primary methods of the same type
@@ -73,7 +75,9 @@ export class ContactMethodService extends DatabaseTransactionMixin {
           [methodId, contactId, methodType, subtype, value, isPrimary, JSON.stringify(metadata), now, now]
         );
 
-        await this.db.commitTransaction();
+        if (!skipTransaction) {
+          await this.db.commitTransaction();
+        }
 
         logger.info('Contact method added successfully', {
           contactId: sanitizeContactForLog({ id: contactId }),
@@ -83,7 +87,9 @@ export class ContactMethodService extends DatabaseTransactionMixin {
 
         return { success: true, data: methodId };
       } catch (error) {
-        await this.db.rollbackTransaction();
+        if (!skipTransaction) {
+          await this.db.rollbackTransaction();
+        }
         throw error;
       }
     } catch (error) {
@@ -97,6 +103,7 @@ export class ContactMethodService extends DatabaseTransactionMixin {
       };
     }
   }
+
 
   /**
    * Get contact methods by contact ID and optional type filter

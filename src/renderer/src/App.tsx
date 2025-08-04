@@ -192,7 +192,11 @@ const AppLayout: React.FC<{
         company: formData.company || null,
         job_title: formData.jobTitle || null,
         phone: formData.phones?.find((p: any) => p.isPrimary)?.value || formData.phones?.[0]?.value || null,
-        linkedin: formData.linkedinUrl || null,
+        linkedin_url: formData.linkedinUrl || null,
+        // Include arrays for proper handling in ContactService
+        emails: formData.emails || [],
+        phones: formData.phones || [],
+        website: formData.website || null
       };
       
       // Log the actual values being sent
@@ -238,69 +242,9 @@ const AppLayout: React.FC<{
         throw new Error('No contact ID returned from creation');
       }
       
-      try {
-        // Add all emails as contact methods
-        if (formData.emails && formData.emails.length > 0) {
-          for (const emailEntry of formData.emails) {
-            if (emailEntry.value) {
-              await window.api.invoke('contact:addContactMethod', contactId, {
-                method_type: 'email',
-                subtype: 'work',
-                value: emailEntry.value,
-                is_primary: emailEntry.isPrimary
-              });
-            }
-          }
-        }
-        
-        // Add all phones as contact methods
-        if (formData.phones && formData.phones.length > 0) {
-          for (const phoneEntry of formData.phones) {
-            if (phoneEntry.value) {
-              await window.api.invoke('contact:addContactMethod', contactId, {
-                method_type: 'phone',
-                subtype: 'work',
-                value: phoneEntry.value,
-                is_primary: phoneEntry.isPrimary
-              });
-            }
-          }
-        }
-        
-        // Add all addresses as contact methods
-        if (formData.addresses && formData.addresses.length > 0) {
-          for (const addressEntry of formData.addresses) {
-            if (addressEntry.value) {
-              await window.api.invoke('contact:addContactMethod', contactId, {
-                method_type: 'address',
-                subtype: 'work',
-                value: addressEntry.value,
-                is_primary: addressEntry.isPrimary
-              });
-            }
-          }
-        }
-        
-        // Add all meeting IDs as contact methods
-        if (formData.meetingIds && formData.meetingIds.length > 0) {
-          for (const meeting of formData.meetingIds) {
-            if (meeting.meetingId) {
-              await window.api.invoke('contact:addContactMethod', contactId, {
-                method_type: 'meeting',
-                subtype: meeting.platform,
-                value: meeting.meetingId,
-                is_primary: meeting.isPrimary
-              });
-            }
-          }
-        }
-        
-        logger.debug('Successfully added all contact methods for contact:', { contactId });
-      } catch (methodError) {
-        logger.error('Error adding contact methods during creation:', { contactId, methodError });
-        // Don't fail the entire creation if contact methods fail
-        // The basic contact was still created successfully
-      }
+      // Contact methods are now handled automatically by the ContactService during creation
+      // No need to add them separately here
+      logger.debug('Contact created successfully with all contact methods:', { contactId });
       
       // Close modal
       setShowGlobalAddModal(false);

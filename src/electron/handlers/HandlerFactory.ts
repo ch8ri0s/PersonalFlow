@@ -9,8 +9,6 @@ import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import {
-  withErrorHandling,
-  withServiceCall,
   validateRequiredParams,
   validateParamTypes,
   createSuccessResult,
@@ -64,175 +62,198 @@ export class HandlerFactory {
     const registeredEvents: string[] = [];
 
     // CREATE handler
-    ipcMain.handle(events.CREATE, withErrorHandling(async (event: IpcMainInvokeEvent, data: Partial<T>) => {
-      // Validate required parameters
-      const validation = validateRequiredParams({ data }, ['data']);
-      if (validation) return validation;
+    ipcMain.handle(events.CREATE, async (event: IpcMainInvokeEvent, data: Partial<T>) => {
+      try {
+        // Validate required parameters
+        const validation = validateRequiredParams({ data }, ['data']);
+        if (validation) return validation;
 
-      // Validate required fields if specified
-      if (config.requiredCreateFields) {
-        const fieldValidation = validateRequiredParams(
-          data as any, 
-          config.requiredCreateFields
-        );
-        if (fieldValidation) return fieldValidation;
-      }
+        // Validate required fields if specified
+        if (config.requiredCreateFields) {
+          const fieldValidation = validateRequiredParams(
+            data as any, 
+            config.requiredCreateFields
+          );
+          if (fieldValidation) return fieldValidation;
+        }
 
-      // Custom validation if provided
-      if (config.validateCreate && !config.validateCreate(data)) {
+        // Custom validation if provided
+        if (config.validateCreate && !config.validateCreate(data)) {
+          return createErrorResult(
+            `Invalid ${config.entityName} data`,
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Creation`
+          );
+        }
+
+        logger.info(`Creating new ${config.entityName}:`, data);
+        
+        if (!service || typeof service.create !== 'function') {
+          throw new Error(`${config.entityName}Service is not available or missing create method`);
+        }
+
+        const result = await service.create(data);
+        return createSuccessResult(result);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        logger.error(`${config.entityName} creation failed:`, { error: errorMessage });
         return createErrorResult(
-          `Invalid ${config.entityName} data`,
-          IpcErrorCode.VALIDATION_ERROR,
+          errorMessage,
+          IpcErrorCode.INTERNAL_ERROR,
           `${config.entityName} Creation`
         );
       }
-
-      logger.info(`Creating new ${config.entityName}:`, data);
-      
-      return await withServiceCall(
-        `${config.entityName}Service`,
-        service,
-        () => service.create(data),
-        { operation: `create ${config.entityName}` }
-      );
-    }, { 
-      context: `${config.entityName} Handler`, 
-      operation: `Create ${config.entityName}` 
-    }));
+    });
     registeredEvents.push(events.CREATE);
 
     // UPDATE handler
-    ipcMain.handle(events.UPDATE, withErrorHandling(async (event: IpcMainInvokeEvent, id: string, data: Partial<T>) => {
-      // Validate required parameters
-      const validation = validateRequiredParams({ id, data }, ['id', 'data']);
-      if (validation) return validation;
+    ipcMain.handle(events.UPDATE, async (event: IpcMainInvokeEvent, id: string, data: Partial<T>) => {
+      try {
+        // Validate required parameters
+        const validation = validateRequiredParams({ id, data }, ['id', 'data']);
+        if (validation) return validation;
 
-      // Validate parameter types
-      const typeValidation = validateParamTypes({ id }, { id: 'string' });
-      if (typeValidation) return typeValidation;
+        // Validate parameter types
+        const typeValidation = validateParamTypes({ id }, { id: 'string' });
+        if (typeValidation) return typeValidation;
 
-      // Validate required fields if specified
-      if (config.requiredUpdateFields) {
-        const fieldValidation = validateRequiredParams(
-          data as any,
-          config.requiredUpdateFields
-        );
-        if (fieldValidation) return fieldValidation;
-      }
+        // Validate required fields if specified
+        if (config.requiredUpdateFields) {
+          const fieldValidation = validateRequiredParams(
+            data as any,
+            config.requiredUpdateFields
+          );
+          if (fieldValidation) return fieldValidation;
+        }
 
-      // Custom validation if provided
-      if (config.validateUpdate && !config.validateUpdate(data)) {
+        // Custom validation if provided
+        if (config.validateUpdate && !config.validateUpdate(data)) {
+          return createErrorResult(
+            `Invalid ${config.entityName} update data`,
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Update`
+          );
+        }
+
+        logger.info(`Updating ${config.entityName}:`, { id, data });
+
+        if (!service || typeof service.update !== 'function') {
+          throw new Error(`${config.entityName}Service is not available or missing update method`);
+        }
+
+        const result = await service.update(id, data);
+        return createSuccessResult(result);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        logger.error(`${config.entityName} update failed:`, { error: errorMessage, id });
         return createErrorResult(
-          `Invalid ${config.entityName} update data`,
-          IpcErrorCode.VALIDATION_ERROR,
+          errorMessage,
+          IpcErrorCode.INTERNAL_ERROR,
           `${config.entityName} Update`
         );
       }
-
-      logger.info(`Updating ${config.entityName}:`, { id, data });
-
-      return await withServiceCall(
-        `${config.entityName}Service`,
-        service,
-        () => service.update(id, data),
-        { operation: `update ${config.entityName}` }
-      );
-    }, { 
-      context: `${config.entityName} Handler`, 
-      operation: `Update ${config.entityName}` 
-    }));
+    });
     registeredEvents.push(events.UPDATE);
 
     // DELETE handler
-    ipcMain.handle(events.DELETE, withErrorHandling(async (event: IpcMainInvokeEvent, id: string) => {
-      // Validate required parameters
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
+    ipcMain.handle(events.DELETE, async (event: IpcMainInvokeEvent, id: string) => {
+      try {
+        // Validate required parameters
+        const validation = validateRequiredParams({ id }, ['id']);
+        if (validation) return validation;
 
-      // Validate parameter types
-      const typeValidation = validateParamTypes({ id }, { id: 'string' });
-      if (typeValidation) return typeValidation;
+        // Validate parameter types
+        const typeValidation = validateParamTypes({ id }, { id: 'string' });
+        if (typeValidation) return typeValidation;
 
-      logger.info(`Deleting ${config.entityName}:`, { id });
+        logger.info(`Deleting ${config.entityName}:`, { id });
 
-      return await withServiceCall(
-        `${config.entityName}Service`,
-        service,
-        () => service.delete(id),
-        { operation: `delete ${config.entityName}` }
-      );
-    }, { 
-      context: `${config.entityName} Handler`, 
-      operation: `Delete ${config.entityName}` 
-    }));
+        if (!service || typeof service.delete !== 'function') {
+          throw new Error(`${config.entityName}Service is not available or missing delete method`);
+        }
+
+        const result = await service.delete(id);
+        return createSuccessResult(result);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        logger.error(`${config.entityName} deletion failed:`, { error: errorMessage, id });
+        return createErrorResult(
+          errorMessage,
+          IpcErrorCode.INTERNAL_ERROR,
+          `${config.entityName} Deletion`
+        );
+      }
+    });
     registeredEvents.push(events.DELETE);
 
     // GET_BY_ID handler
-    ipcMain.handle(events.GET_BY_ID, withErrorHandling(async (event: IpcMainInvokeEvent, id: string) => {
-      // Validate required parameters
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
+    ipcMain.handle(events.GET_BY_ID, async (event: IpcMainInvokeEvent, id: string) => {
+      try {
+        // Validate required parameters
+        const validation = validateRequiredParams({ id }, ['id']);
+        if (validation) return validation;
 
-      // Validate parameter types
-      const typeValidation = validateParamTypes({ id }, { id: 'string' });
-      if (typeValidation) return typeValidation;
+        // Validate parameter types
+        const typeValidation = validateParamTypes({ id }, { id: 'string' });
+        if (typeValidation) return typeValidation;
 
-      logger.debug(`Getting ${config.entityName} by ID:`, { id });
+        logger.debug(`Getting ${config.entityName} by ID:`, { id });
 
-      const result = await withServiceCall(
-        `${config.entityName}Service`,
-        service,
-        () => service.getById(id),
-        { operation: `get ${config.entityName} by ID` }
-      );
+        if (!service || typeof service.getById !== 'function') {
+          throw new Error(`${config.entityName}Service is not available or missing getById method`);
+        }
 
-      // Convert direct result to ServiceResult format
-      if (result && typeof result === 'object' && 'success' in result) {
-        return result;
-      }
+        const result = await service.getById(id);
 
-      // Wrap raw data in ServiceResult
-      if (result) {
-        return createSuccessResult(result);
-      } else {
+        // Wrap raw data in ServiceResult
+        if (result) {
+          return createSuccessResult(result);
+        } else {
+          return createErrorResult(
+            `${config.entityName} not found`,
+            IpcErrorCode.NOT_FOUND,
+            `Get ${config.entityName}`
+          );
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        logger.error(`${config.entityName} get by ID failed:`, { error: errorMessage, id });
         return createErrorResult(
-          `${config.entityName} not found`,
-          IpcErrorCode.NOT_FOUND,
-          `Get ${config.entityName}`
+          errorMessage,
+          IpcErrorCode.INTERNAL_ERROR,
+          `Get ${config.entityName} by ID`
         );
       }
-    }, { 
-      context: `${config.entityName} Handler`, 
-      operation: `Get ${config.entityName} by ID` 
-    }));
+    });
     registeredEvents.push(events.GET_BY_ID);
 
     // GET_ALL handler
-    ipcMain.handle(events.GET_ALL, withErrorHandling(async (event: IpcMainInvokeEvent, filters?: any) => {
-      logger.debug(`Getting all ${config.entityName}s:`, { filters });
+    ipcMain.handle(events.GET_ALL, async (event: IpcMainInvokeEvent, filters?: any) => {
+      try {
+        logger.debug(`Getting all ${config.entityName}s:`, { filters });
 
-      const result = await withServiceCall(
-        `${config.entityName}Service`,
-        service,
-        () => service.getAll(filters),
-        { operation: `get all ${config.entityName}s` }
-      );
+        if (!service || typeof service.getAll !== 'function') {
+          throw new Error(`${config.entityName}Service is not available or missing getAll method`);
+        }
 
-      // Convert direct result to ServiceResult format
-      if (result && typeof result === 'object' && 'success' in result) {
-        return result;
+        const result = await service.getAll(filters);
+
+        // Wrap raw array data in ServiceResult
+        if (Array.isArray(result)) {
+          return createSuccessResult(result);
+        } else {
+          return createSuccessResult([]);
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        logger.error(`${config.entityName} get all failed:`, { error: errorMessage, filters });
+        return createErrorResult(
+          errorMessage,
+          IpcErrorCode.INTERNAL_ERROR,
+          `Get All ${config.entityName}s`
+        );
       }
-
-      // Wrap raw array data in ServiceResult
-      if (Array.isArray(result)) {
-        return createSuccessResult(result);
-      } else {
-        return createSuccessResult([]);
-      }
-    }, { 
-      context: `${config.entityName} Handler`, 
-      operation: `Get All ${config.entityName}s` 
-    }));
+    });
     registeredEvents.push(events.GET_ALL);
 
     logger.info(`Registered ${config.entityName} CRUD handlers:`, registeredEvents);
@@ -253,54 +274,71 @@ export class HandlerFactory {
       requiredParams?: string[];
     }
   ): string {
-    ipcMain.handle(eventName, withErrorHandling(async (event: IpcMainInvokeEvent, ...args: TParams) => {
-      // Validate required parameters if specified
-      if (options.requiredParams && args.length > 0) {
-        let paramObj: Record<string, any>;
-        
-        // Handle different parameter patterns
-        if (args.length === 1 && typeof args[0] === 'object' && !Array.isArray(args[0])) {
-          // Single object parameter
-          paramObj = args[0] as any;
-        } else {
-          // Multiple separate parameters - map them to expected names
-          paramObj = {};
-          options.requiredParams.forEach((paramName, index) => {
-            if (index < args.length) {
-              paramObj[paramName] = args[index];
-            }
-          });
-        }
-        
-        const validation = validateRequiredParams(paramObj, options.requiredParams);
-        if (validation) return validation;
-      }
+    ipcMain.handle(eventName, async (event: IpcMainInvokeEvent, ...args: TParams) => {
+      try {
+        logger.debug(`Executing handler: ${eventName}`, {
+          context: options.context,
+          operation: options.operation,
+          argsCount: args.length
+        });
 
-      // Custom parameter validation if provided
-      if (options.validateParams && !options.validateParams(args)) {
+        // Validate required parameters if specified
+        if (options.requiredParams && args.length > 0) {
+          let paramObj: Record<string, any>;
+          
+          // Handle different parameter patterns
+          if (args.length === 1 && typeof args[0] === 'object' && !Array.isArray(args[0])) {
+            // Single object parameter
+            paramObj = args[0] as any;
+          } else {
+            // Multiple separate parameters - map them to expected names
+            paramObj = {};
+            options.requiredParams.forEach((paramName, index) => {
+              if (index < args.length) {
+                paramObj[paramName] = args[index];
+              }
+            });
+          }
+          
+          const validation = validateRequiredParams(paramObj, options.requiredParams);
+          if (validation) return validation;
+        }
+
+        // Custom parameter validation if provided
+        if (options.validateParams && !options.validateParams(args)) {
+          return createErrorResult(
+            'Invalid parameters',
+            IpcErrorCode.VALIDATION_ERROR,
+            options.context
+          );
+        }
+
+        // Execute handler
+        const result = await handler(...args);
+
+        // Return result as-is if it's already a ServiceResult
+        if (result && typeof result === 'object' && result !== null && 'success' in result && typeof (result as any).success === 'boolean') {
+          return result as ServiceResult<any>;
+        }
+
+        // Wrap raw result in ServiceResult
+        return createSuccessResult(result);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        logger.error(`Handler error in ${eventName}:`, {
+          context: options.context,
+          operation: options.operation,
+          error: errorMessage,
+          stack: error instanceof Error ? error.stack : undefined
+        });
+
         return createErrorResult(
-          'Invalid parameters',
-          IpcErrorCode.VALIDATION_ERROR,
+          errorMessage,
+          IpcErrorCode.INTERNAL_ERROR,
           options.context
         );
       }
-
-      logger.debug(`Executing custom handler: ${eventName}`, { args });
-
-      // Execute handler
-      const result = await handler(...args);
-
-      // Return result as-is if it's already a ServiceResult
-      if (result && typeof result === 'object' && result !== null && 'success' in result && typeof (result as any).success === 'boolean') {
-        return result as ServiceResult<any>;
-      }
-
-      // Wrap raw result in ServiceResult
-      return createSuccessResult(result);
-    }, {
-      context: options.context,
-      operation: options.operation
-    }));
+    });
 
     logger.info(`Registered custom handler: ${eventName}`);
     return eventName;

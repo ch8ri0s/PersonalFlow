@@ -295,6 +295,23 @@ export class EnhancedContactService implements ContactServiceType {
     return this.originalContactService.exportContactDetails(contactId, filePath, format);
   }
 
+  // Contact method operations
+  async addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>> {
+    return this.originalContactService.addContactMethod(contactId, method);
+  }
+
+  async getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<any[]>> {
+    return this.originalContactService.getContactMethods(contactId, methodType);
+  }
+
+  async updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>> {
+    return this.originalContactService.updateContactMethod(methodId, updates);
+  }
+
+  async removeContactMethod(methodId: string): Promise<ServiceResult<boolean>> {
+    return this.originalContactService.removeContactMethod(methodId);
+  }
+
   // Enhanced methods for accessing knowledge graph features
   
   /**

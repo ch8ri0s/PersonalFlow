@@ -339,6 +339,13 @@ export const RATE_LIMIT_CONFIGS = {
     blockDuration: 10 * 60 * 1000  // 10 minutes block
   },
 
+  CONTACT_DELETION: {
+    windowMs: 60 * 1000,      // 1 minute
+    maxRequests: 10,           // 10 deletions per minute (more restrictive)
+    enableBurst: false,
+    blockDuration: 15 * 60 * 1000  // 15 minutes block
+  },
+
   // External API calls
   LINKEDIN_ENRICHMENT: {
     windowMs: 60 * 1000,      // 1 minute

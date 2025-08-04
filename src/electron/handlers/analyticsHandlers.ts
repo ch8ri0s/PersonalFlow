@@ -1,182 +1,238 @@
-import { ipcMain } from 'electron';
+import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 import { AnalyticsService } from '../../services/AnalyticsService';
+import { HandlerFactory } from './HandlerFactory';
 import {
-  withErrorHandling,
-  withServiceCall,
   createSuccessResult,
   createErrorResult,
   IpcErrorCode
 } from '../../utils/ipcErrorHandler';
 
 /**
- * Register analytics-related IPC handlers
+ * Register analytics-related IPC handlers using HandlerFactory pattern
  * Provides secure access to analytics functionality from the renderer
  */
-export function registerAnalyticsHandlers(): void {
+export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
+  const registeredEvents: string[] = [];
   logger.info('Registering analytics handlers');
 
-  /**
-   * Enable analytics with user consent
-   */
-  ipcMain.handle('analytics:enable', withErrorHandling(async (event, apiKey?: string, host?: string) => {
-    logger.info('Analytics enable request received');
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    return await withServiceCall(
-      'AnalyticsService',
-      analyticsService,
-      () => analyticsService!.enableAnalytics(apiKey, host),
-      { operation: 'enable analytics' }
-    );
-  }, { context: 'Analytics Handler', operation: 'Enable Analytics' }));
-
-  /**
-   * Disable analytics and clear data
-   */
-  ipcMain.handle('analytics:disable', withErrorHandling(async (event) => {
-    logger.info('Analytics disable request received');
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    return await withServiceCall(
-      'AnalyticsService',
-      analyticsService,
-      () => analyticsService!.disableAnalytics(),
-      { operation: 'disable analytics' }
-    );
-  }, { context: 'Analytics Handler', operation: 'Disable Analytics' }));
-
-  /**
-   * Track an analytics event
-   */
-  ipcMain.handle('analytics:track', withErrorHandling(async (event, eventName: string, properties?: Record<string, any>) => {
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    if (!analyticsService) {
-      // Silently return success if analytics service is not available
-      return createSuccessResult(undefined, 'Analytics service not available');
+  // Enable analytics with user consent
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:enable',
+    async (apiKey?: string, host?: string) => {
+      logger.info('Analytics enable request received');
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        throw new Error('Analytics service not available');
+      }
+      
+      await analyticsService.enableAnalytics(apiKey, host);
+      return createSuccessResult(undefined, 'Analytics enabled successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Enable Analytics'
     }
+  ));
 
-    await analyticsService.track(eventName, properties);
-    logger.debug('Analytics event tracked:', { event: eventName });
-    return createSuccessResult(undefined, 'Event tracked successfully');
-  }, { context: 'Analytics Handler', operation: 'Track Event', logLevel: 'warn' }));
-
-  /**
-   * Identify a user
-   */
-  ipcMain.handle('analytics:identify', withErrorHandling(async (event, userId?: string, properties?: Record<string, any>) => {
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    if (!analyticsService) {
-      return createSuccessResult(undefined, 'Analytics service not available');
+  // Disable analytics and clear data
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:disable',
+    async () => {
+      logger.info('Analytics disable request received');
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        throw new Error('Analytics service not available');
+      }
+      
+      await analyticsService.disableAnalytics();
+      return createSuccessResult(undefined, 'Analytics disabled successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Disable Analytics'
     }
+  ));
 
-    await analyticsService.identify(userId, properties);
-    logger.debug('User identified:', { userId });
-    return createSuccessResult(undefined, 'User identified successfully');
-  }, { context: 'Analytics Handler', operation: 'Identify User', logLevel: 'warn' }));
+  // Track an analytics event
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:track',
+    async (eventName: string, properties?: Record<string, any>) => {
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        // Silently return success if analytics service is not available
+        return createSuccessResult(undefined, 'Analytics service not available');
+      }
 
-  /**
-   * Track page view
-   */
-  ipcMain.handle('analytics:page', withErrorHandling(async (event, pageName: string, properties?: Record<string, any>) => {
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    if (!analyticsService) {
-      return createSuccessResult(undefined, 'Analytics service not available');
+      await analyticsService.track(eventName, properties);
+      logger.debug('Analytics event tracked:', { event: eventName });
+      return createSuccessResult(undefined, 'Event tracked successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Track Event',
+      requiredParams: ['eventName']
     }
+  ));
 
-    await analyticsService.page(pageName, properties);
-    logger.debug('Page view tracked:', { page: pageName });
-    return createSuccessResult(undefined, 'Page view tracked successfully');
-  }, { context: 'Analytics Handler', operation: 'Track Page View', logLevel: 'warn' }));
+  // Identify a user
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:identify',
+    async (userId?: string, properties?: Record<string, any>) => {
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        return createSuccessResult(undefined, 'Analytics service not available');
+      }
 
-  /**
-   * Track error
-   */
-  ipcMain.handle('analytics:trackError', withErrorHandling(async (event, errorData: {
-    error: { name: string; message: string; stack?: string };
-    context?: Record<string, any>;
-    userId?: string;
-    service?: string;
-    action?: string;
-  }) => {
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    if (!analyticsService) {
-      return createSuccessResult(undefined, 'Analytics service not available');
+      await analyticsService.identify(userId, properties);
+      logger.debug('User identified:', { userId });
+      return createSuccessResult(undefined, 'User identified successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Identify User'
     }
+  ));
 
-    // Convert plain object back to Error for the service
-    const error = new Error(errorData.error.message);
-    error.name = errorData.error.name;
-    if (errorData.error.stack) {
-      error.stack = errorData.error.stack;
+  // Track page view
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:page',
+    async (pageName: string, properties?: Record<string, any>) => {
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        return createSuccessResult(undefined, 'Analytics service not available');
+      }
+
+      await analyticsService.page(pageName, properties);
+      logger.debug('Page view tracked:', { page: pageName });
+      return createSuccessResult(undefined, 'Page view tracked successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Track Page View',
+      requiredParams: ['pageName']
     }
+  ));
 
-    await analyticsService.trackError({
-      error,
-      context: errorData.context,
-      userId: errorData.userId,
-      service: errorData.service,
-      action: errorData.action
-    });
-    
-    logger.debug('Error tracked in analytics:', { 
-      errorName: error.name, 
-      service: errorData.service 
-    });
-    
-    return createSuccessResult(undefined, 'Error tracked successfully');
-  }, { context: 'Analytics Handler', operation: 'Track Error', logLevel: 'warn' }));
+  // Track error
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:trackError',
+    async (errorData: {
+      error: { name: string; message: string; stack?: string };
+      context?: Record<string, any>;
+      userId?: string;
+      service?: string;
+      action?: string;
+    }) => {
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        return createSuccessResult(undefined, 'Analytics service not available');
+      }
 
-  /**
-   * Get analytics status
-   */
-  ipcMain.handle('analytics:getStatus', withErrorHandling(async (event) => {
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    if (!analyticsService) {
-      return createSuccessResult({ enabled: false, userId: null, sessionId: '' });
+      // Convert plain object back to Error for the service
+      const error = new Error(errorData.error.message);
+      error.name = errorData.error.name;
+      if (errorData.error.stack) {
+        error.stack = errorData.error.stack;
+      }
+
+      await analyticsService.trackError({
+        error,
+        context: errorData.context,
+        userId: errorData.userId,
+        service: errorData.service,
+        action: errorData.action
+      });
+      
+      logger.debug('Error tracked in analytics:', { 
+        errorName: error.name, 
+        service: errorData.service 
+      });
+      
+      return createSuccessResult(undefined, 'Error tracked successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Track Error',
+      requiredParams: ['errorData']
     }
+  ));
 
-    const status = analyticsService.getStatus();
-    logger.debug('Analytics status requested:', status);
-    return createSuccessResult(status);
-  }, { context: 'Analytics Handler', operation: 'Get Analytics Status', logLevel: 'warn' }));
+  // Get analytics status
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:getStatus',
+    async () => {
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        return createSuccessResult({ enabled: false, userId: null, sessionId: '' });
+      }
 
-  /**
-   * Flush pending analytics events
-   */
-  ipcMain.handle('analytics:flush', withErrorHandling(async (event) => {
-    const services = getServices();
-    const analyticsService = services.analyticsService;
-    
-    if (!analyticsService) {
-      return createSuccessResult(undefined, 'Analytics service not available');
+      const status = analyticsService.getStatus();
+      logger.debug('Analytics status requested:', status);
+      return createSuccessResult(status);
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Get Analytics Status'
     }
+  ));
 
-    await analyticsService.flush();
-    logger.debug('Analytics events flushed');
-    return createSuccessResult(undefined, 'Analytics events flushed successfully');
-  }, { context: 'Analytics Handler', operation: 'Flush Analytics', logLevel: 'warn' }));
+  // Flush pending analytics events
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'analytics:flush',
+    async () => {
+      const services = getServices();
+      const analyticsService = services.analyticsService;
+      
+      if (!analyticsService) {
+        return createSuccessResult(undefined, 'Analytics service not available');
+      }
 
-  logger.info('Analytics handlers registered successfully');
+      await analyticsService.flush();
+      logger.debug('Analytics events flushed');
+      return createSuccessResult(undefined, 'Analytics events flushed successfully');
+    },
+    {
+      context: 'Analytics Handler',
+      operation: 'Flush Analytics'
+    }
+  ));
+
+  logger.info('Analytics handlers registered successfully', {
+    eventCount: registeredEvents.length,
+    events: registeredEvents
+  });
+  
+  return registeredEvents;
 }
 
 /**
  * Unregister analytics handlers
  */
-export function unregisterAnalyticsHandlers(): void {
+export function unregisterAnalyticsHandlers(ipcMain: IpcMain): void {
   const handlers = [
     'analytics:enable',
     'analytics:disable',

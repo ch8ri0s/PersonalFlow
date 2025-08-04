@@ -219,6 +219,8 @@ const ContactModal: React.FC<ContactModalProps> = ({
               onChange={(e) => updateItem(type, item.id, e.target.value)}
               className="flex-1 bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800"
               placeholder={placeholder}
+              data-testid={`${type.slice(0, -1)}-input`}
+              aria-label={label}
             />
             <button
               type="button"
@@ -245,11 +247,12 @@ const ContactModal: React.FC<ContactModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div className="fixed inset-0 z-50" data-testid="add-contact-modal">
       {/* Overlay */}
       <div 
         className="fixed inset-0 bg-zinc-900/20 backdrop-blur-sm transition-opacity"
         onClick={handleOverlayClick}
+        data-testid="modal-backdrop"
       />
       
       {/* Modal */}
@@ -263,13 +266,14 @@ const ContactModal: React.FC<ContactModalProps> = ({
         >
           {/* Header */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-white/20">
-            <h2 id="modalTitle" className="text-xl font-semibold tracking-tight text-zinc-800">
+            <h2 id="modalTitle" className="text-xl font-semibold tracking-tight text-zinc-800" data-testid="modal-title">
               {title || (contact ? 'Update Contact' : 'Add Contact')}
             </h2>
             <button
               onClick={() => onOpenChange(false)}
               className="text-zinc-600 hover:text-zinc-800 transition"
               aria-label="Close"
+              data-testid="modal-close-btn"
             >
               <X className="w-5 h-5" />
             </button>
@@ -293,6 +297,8 @@ const ContactModal: React.FC<ContactModalProps> = ({
                   onChange={(e) => setForm(prev => ({ ...prev, first_name: e.target.value }))}
                   placeholder="Dana"
                   className="w-full rounded-lg bg-white/30 focus:bg-white/50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition text-zinc-800 placeholder-zinc-500"
+                  data-testid="first-name-input"
+                  aria-label="First name"
                 />
               </div>
               <div>
@@ -305,6 +311,8 @@ const ContactModal: React.FC<ContactModalProps> = ({
                   onChange={(e) => setForm(prev => ({ ...prev, last_name: e.target.value }))}
                   placeholder="Scully"
                   className="w-full rounded-lg bg-white/30 focus:bg-white/50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition text-zinc-800 placeholder-zinc-500"
+                  data-testid="last-name-input"
+                  aria-label="Last name"
                 />
               </div>
             </div>
@@ -327,6 +335,8 @@ const ContactModal: React.FC<ContactModalProps> = ({
                   onChange={(e) => setForm(prev => ({ ...prev, company: e.target.value }))}
                   placeholder="Acme Inc."
                   className="w-full rounded-lg bg-white/30 focus:bg-white/50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition text-zinc-800 placeholder-zinc-500"
+                  data-testid="company-input"
+                  aria-label="Company"
                 />
               </div>
               <div>
@@ -336,6 +346,8 @@ const ContactModal: React.FC<ContactModalProps> = ({
                   onChange={(e) => setForm(prev => ({ ...prev, linkedin: e.target.value }))}
                   placeholder="https://linkedin.com/in/"
                   className="w-full rounded-lg bg-white/30 focus:bg-white/50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500 transition text-zinc-800 placeholder-zinc-500"
+                  data-testid="linkedin-input"
+                  aria-label="LinkedIn URL"
                 />
               </div>
             </div>
@@ -369,6 +381,7 @@ const ContactModal: React.FC<ContactModalProps> = ({
               onClick={handleSubmit}
               disabled={loading}
               className="px-4 py-2 bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+              data-testid="create-contact-btn"
             >
               {loading ? 'Saving...' : 'Save'}
             </button>

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import BiometricAuthenticationService from '../../services/BiometricAuthenticationService';
 import { HandlerFactory } from './HandlerFactory';
@@ -40,11 +40,12 @@ async function ensureServiceAvailable(): Promise<BiometricAuthenticationService>
 }
 
 // Register all biometric authentication handlers
-export function registerBiometricHandlers(): void {
+export function registerBiometricHandlers(ipcMain: IpcMain): string[] {
+  const registeredEvents: string[] = [];
   logger.info('Registering biometric authentication IPC handlers');
   
   // Get biometric authentication capabilities
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:getCapabilities',
     async () => {
@@ -65,10 +66,10 @@ export function registerBiometricHandlers(): void {
       context: 'BiometricAuthentication',
       operation: 'getCapabilities'
     }
-  );
+  ));
 
   // Get biometric authentication status for a user
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:getStatus',
     async (userId: string) => {
@@ -96,10 +97,10 @@ export function registerBiometricHandlers(): void {
       operation: 'getStatus',
       requiredParams: ['userId']
     }
-  );
+  ));
 
   // Authenticate user using biometrics
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:authenticate',
     async (reason?: string) => {
@@ -119,10 +120,10 @@ export function registerBiometricHandlers(): void {
       context: 'BiometricAuthentication',
       operation: 'authenticate'
     }
-  );
+  ));
 
   // Enable biometric authentication for a user
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:enable',
     async (userId: string) => {
@@ -150,10 +151,10 @@ export function registerBiometricHandlers(): void {
       operation: 'enable',
       requiredParams: ['userId']
     }
-  );
+  ));
 
   // Disable biometric authentication for a user
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:disable',
     async (userId: string) => {
@@ -181,10 +182,10 @@ export function registerBiometricHandlers(): void {
       operation: 'disable',
       requiredParams: ['userId']
     }
-  );
+  ));
 
   // Check if user is currently authenticated (session check)
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:isAuthenticated',
     async () => {
@@ -205,10 +206,10 @@ export function registerBiometricHandlers(): void {
       context: 'BiometricAuthentication',
       operation: 'isAuthenticated'
     }
-  );
+  ));
 
   // Get current biometric settings
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:getSettings',
     async () => {
@@ -232,10 +233,10 @@ export function registerBiometricHandlers(): void {
       context: 'BiometricAuthentication',
       operation: 'getSettings'
     }
-  );
+  ));
 
   // Test biometric availability (non-authenticating check)
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:testAvailability',
     async () => {
@@ -267,10 +268,10 @@ export function registerBiometricHandlers(): void {
       context: 'BiometricAuthentication',
       operation: 'testAvailability'
     }
-  );
+  ));
 
   // Prompt user for biometric authentication with custom message
-  HandlerFactory.createCustomHandler(
+  registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'biometric:prompt',
     async (message: string, userId?: string) => {
@@ -313,13 +314,18 @@ export function registerBiometricHandlers(): void {
       operation: 'prompt',
       requiredParams: ['message']
     }
-  );
+  ));
   
-  logger.info('Biometric authentication IPC handlers registered successfully');
+  logger.info('Biometric authentication IPC handlers registered successfully', {
+    eventCount: registeredEvents.length,
+    events: registeredEvents
+  });
+  
+  return registeredEvents;
 }
 
 // Clean up handlers on app shutdown
-export function unregisterBiometricHandlers(): void {
+export function unregisterBiometricHandlers(ipcMain: IpcMain): void {
   logger.info('Unregistering biometric authentication IPC handlers');
   
   const channels = [

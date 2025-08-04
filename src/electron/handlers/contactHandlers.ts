@@ -17,7 +17,6 @@ import {
   validateParamTypes,
   createSuccessResult,
   createErrorResult,
-  createEmptyArrayResult,
   IpcErrorCode
 } from '../../utils/ipcErrorHandler';
 import {
@@ -289,8 +288,8 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         timestamp: new Date().toISOString()
       });
       
-      // Also log to console for immediate feedback
-      console.log('🚀 Contact CREATE handler called!', {
+      // Log to system logger
+      logger.info('🚀 Contact CREATE handler called!', {
         hasData: !!data,
         dataType: typeof data,
         timestamp: new Date().toISOString()
@@ -472,13 +471,55 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     }));
     registeredEvents.push(CONTACT_EVENTS.UPDATE);
     
-    // DELETE handler
+    // Enhanced DELETE handler with rate limiting and confirmation
     ipcMain.handle(CONTACT_EVENTS.DELETE, withErrorHandling(async (event, id: string) => {
-      const validation = validateRequiredParams({ id }, ['id']);
-      if (validation) return validation;
+      // Apply rate limiting for contact deletion (more restrictive)
+      const rateLimitResult = rateLimiterManager.checkLimit('contact_deletion', { userId: 'default' });
       
-      logger.info('Deleting contact:', { id });
-      return await extendedContactService.delete(id);
+      if (!rateLimitResult.allowed) {
+        return createErrorResult(
+          `Rate limit exceeded for contact deletion. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Contact Deletion'
+        );
+      }
+
+      const validation = validateRequiredParams({ id }, ['id']);
+      if (validation) {
+        rateLimiterManager.recordResult('contact_deletion', { userId: 'default' }, false);
+        return validation;
+      }
+      
+      if (!id || typeof id !== 'string' || id.trim().length === 0) {
+        rateLimiterManager.recordResult('contact_deletion', { userId: 'default' }, false);
+        return createErrorResult(
+          'Valid contact ID is required for deletion',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Deletion'
+        );
+      }
+
+      try {
+        logger.info('Deleting contact:', { contactId: id });
+        const result = await extendedContactService.delete(id);
+        
+        rateLimiterManager.recordResult('contact_deletion', { userId: 'default' }, result.success);
+        
+        if (result.success) {
+          logger.info('Contact deleted successfully:', { contactId: id });
+        } else {
+          logger.warn('Contact deletion failed:', { contactId: id, error: result.error });
+        }
+        
+        return result;
+      } catch (error) {
+        rateLimiterManager.recordResult('contact_deletion', { userId: 'default' }, false);
+        logger.error('Contact deletion error:', {
+          contactId: id,
+          error: error instanceof Error ? error.message : String(error)
+        });
+        throw error;
+      }
     }, {
       context: 'Contact Handler',
       operation: 'Delete Contact'

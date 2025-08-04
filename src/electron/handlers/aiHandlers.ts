@@ -6,7 +6,9 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
-import { withErrorHandling, createErrorResult, createSuccessResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
+import { createErrorResult, createSuccessResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
+import { HandlerFactory } from './HandlerFactory';
+import { getServices } from '../serviceManager';
 import { 
   sanitizeContactForLog, 
   sanitizeForLog 
@@ -162,370 +164,338 @@ function validateAIOptions(options: any): ValidationResult {
   };
 }
 
-export function registerAIHandlers(ipcMain: IpcMain, services: Services): string[] {
+export function registerAIHandlers(ipcMain: IpcMain): string[] {
   const registeredEvents: string[] = [];
 
   // Enhanced AI text generation with rate limiting
-  ipcMain.handle('ai:generateText', withErrorHandling(async (event, prompt: string, options: any = {}) => {
-    // Apply rate limiting for AI requests
-    const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
-    
-    if (!rateLimitResult.allowed) {
-      logger.warn('AI request rate limit exceeded:', {
-        remainingRequests: rateLimitResult.remainingRequests,
-        resetTime: rateLimitResult.resetTime,
-        retryAfter: rateLimitResult.retryAfter
-      });
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'ai:generateText',
+    async (prompt: string, options: any = {}) => {
+      // Apply rate limiting for AI requests
+      const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
       
-      return createErrorResult(
-        `AI request rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds before making another request.`,
-        IpcErrorCode.RATE_LIMIT_EXCEEDED,
-        'AI Text Generation'
-      );
-    }
-
-    // Validate prompt
-    const promptValidation = validateAIPrompt(prompt);
-    if (!promptValidation.isValid) {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        `Prompt validation failed: ${promptValidation.errors.join('; ')}`,
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Text Generation'
-      );
-    }
-
-    // Validate options
-    const optionsValidation = validateAIOptions(options);
-    if (!optionsValidation.isValid) {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        `Options validation failed: ${optionsValidation.errors.join('; ')}`,
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Text Generation'
-      );
-    }
-
-    try {
-      // Validate AI service availability
-      if (!services.aiService) {
-        return createErrorResult(
-          'AI service is not available',
-          IpcErrorCode.SERVICE_UNAVAILABLE
-        );
+      if (!rateLimitResult.allowed) {
+        logger.warn('AI request rate limit exceeded:', {
+          remainingRequests: rateLimitResult.remainingRequests,
+          resetTime: rateLimitResult.resetTime,
+          retryAfter: rateLimitResult.retryAfter
+        });
+        
+        throw new Error(`AI request rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds before making another request.`);
       }
 
-      const result = await services.aiService.generateText(
-        promptValidation.sanitizedValue || prompt,
-        optionsValidation.sanitizedValue
-      );
-      
-      // Record successful rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
-      
-      logger.info('AI text generation completed:', {
-        success: true,
-        prompt: promptValidation.sanitizedValue || prompt,
-        responseLength: result?.text?.length || 0
-      });
+      // Validate prompt
+      const promptValidation = validateAIPrompt(prompt);
+      if (!promptValidation.isValid) {
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        throw new Error(`Prompt validation failed: ${promptValidation.errors.join('; ')}`);
+      }
 
-      return createSuccessResult(result);
-    } catch (error) {
-      // Record failed rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      
-      const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
-      logger.error('AI text generation failed:', {
-        prompt: promptValidation.sanitizedValue || prompt,
-        error: errorMessage
-      });
-      throw error;
+      // Validate options
+      const optionsValidation = validateAIOptions(options);
+      if (!optionsValidation.isValid) {
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        throw new Error(`Options validation failed: ${optionsValidation.errors.join('; ')}`);
+      }
+
+      try {
+        const services = getServices();
+        
+        // Validate AI service availability
+        if (!services.aiService) {
+          throw new Error('AI service is not available');
+        }
+
+        const result = await services.aiService.generateText(
+          promptValidation.sanitizedValue || prompt,
+          optionsValidation.sanitizedValue
+        );
+        
+        // Record successful rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
+        
+        logger.info('AI text generation completed:', {
+          success: true,
+          prompt: promptValidation.sanitizedValue || prompt,
+          responseLength: result?.text?.length || 0
+        });
+
+        return { success: true, data: result };
+      } catch (error) {
+        // Record failed rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        
+        const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
+        logger.error('AI text generation failed:', {
+          prompt: promptValidation.sanitizedValue || prompt,
+          error: errorMessage
+        });
+        throw error;
+      }
+    },
+    {
+      context: 'AI Handler',
+      operation: 'Generate Text',
+      requiredParams: ['prompt']
     }
-  }, {
-    context: 'AI Handler',
-    operation: 'Generate Text'
-  }));
-  registeredEvents.push('ai:generateText');
+  ));
 
   // Enhanced AI contact enrichment with rate limiting
-  ipcMain.handle('ai:enrichContact', withErrorHandling(async (event, contactData: any, options: any = {}) => {
-    // Apply rate limiting for AI requests
-    const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
-    
-    if (!rateLimitResult.allowed) {
-      return createErrorResult(
-        `AI enrichment rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-        IpcErrorCode.RATE_LIMIT_EXCEEDED,
-        'AI Contact Enrichment'
-      );
-    }
-
-    // Validate contact data
-    if (!contactData || typeof contactData !== 'object') {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        'Contact data is required for AI enrichment',
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Contact Enrichment'
-      );
-    }
-
-    // Validate options
-    const optionsValidation = validateAIOptions(options);
-    if (!optionsValidation.isValid) {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        `Options validation failed: ${optionsValidation.errors.join('; ')}`,
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Contact Enrichment'
-      );
-    }
-
-    const sanitizedContact = sanitizeContactForLog(contactData);
-    logger.info('AI contact enrichment request:', {
-      contact: sanitizedContact,
-      options: optionsValidation.sanitizedValue,
-      remainingRequests: rateLimitResult.remainingRequests
-    });
-
-    try {
-      // Validate AI service availability
-      if (!services.aiService) {
-        return createErrorResult(
-          'AI service is not available',
-          IpcErrorCode.SERVICE_UNAVAILABLE
-        );
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'ai:enrichContact',
+    async (contactData: any, options: any = {}) => {
+      // Apply rate limiting for AI requests
+      const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
+        throw new Error(`AI enrichment rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`);
       }
 
-      const result = await services.aiService.enrichContact(contactData, optionsValidation.sanitizedValue);
-      
-      // Record successful rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
-      
-      logger.info('AI contact enrichment completed:', {
-        success: true,
+      // Validate contact data
+      if (!contactData || typeof contactData !== 'object') {
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        throw new Error('Contact data is required for AI enrichment');
+      }
+
+      // Validate options
+      const optionsValidation = validateAIOptions(options);
+      if (!optionsValidation.isValid) {
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        throw new Error(`Options validation failed: ${optionsValidation.errors.join('; ')}`);
+      }
+
+      const sanitizedContact = sanitizeContactForLog(contactData);
+      logger.info('AI contact enrichment request:', {
         contact: sanitizedContact,
-        hasEnrichmentData: !!(result.enrichedData)
+        options: optionsValidation.sanitizedValue,
+        remainingRequests: rateLimitResult.remainingRequests
       });
 
-      return createSuccessResult(result);
-    } catch (error) {
-      // Record failed rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      
-      const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
-      logger.error('AI contact enrichment failed:', {
-        contact: sanitizedContact,
-        error: errorMessage
-      });
-      throw error;
+      try {
+        const services = getServices();
+        
+        // Validate AI service availability
+        if (!services.aiService) {
+          throw new Error('AI service is not available');
+        }
+
+        const result = await services.aiService.enrichContact(contactData, optionsValidation.sanitizedValue);
+        
+        // Record successful rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
+        
+        logger.info('AI contact enrichment completed:', {
+          success: true,
+          contact: sanitizedContact,
+          hasEnrichmentData: !!(result.enrichedData)
+        });
+
+        return { success: true, data: result };
+      } catch (error) {
+        // Record failed rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        
+        const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
+        logger.error('AI contact enrichment failed:', {
+          contact: sanitizedContact,
+          error: errorMessage
+        });
+        throw error;
+      }
+    },
+    {
+      context: 'AI Handler',
+      operation: 'Enrich Contact',
+      requiredParams: ['contactData']
     }
-  }, {
-    context: 'AI Handler',
-    operation: 'Enrich Contact'
-  }));
-  registeredEvents.push('ai:enrichContact');
+  ));
 
   // Enhanced AI email template generation with rate limiting
-  ipcMain.handle('ai:generateEmailTemplate', withErrorHandling(async (event, templateRequest: any) => {
-    // Apply rate limiting for AI requests
-    const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
-    
-    if (!rateLimitResult.allowed) {
-      return createErrorResult(
-        `AI template generation rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-        IpcErrorCode.RATE_LIMIT_EXCEEDED,
-        'AI Email Template'
-      );
-    }
-
-    // Validate template request
-    if (!templateRequest || typeof templateRequest !== 'object') {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        'Template request data is required',
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Email Template'
-      );
-    }
-
-    // Validate subject if provided
-    if (templateRequest.subject) {
-      const subjectValidation = validateTextField(templateRequest.subject, 'Email subject', {
-        required: false,
-        maxLength: 200,
-        sanitize: true
-      });
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'ai:generateEmailTemplate',
+    async (templateRequest: any) => {
+      // Apply rate limiting for AI requests
+      const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
       
-      if (!subjectValidation.isValid) {
+      if (!rateLimitResult.allowed) {
+        throw new Error(`AI template generation rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`);
+      }
+
+      // Validate template request
+      if (!templateRequest || typeof templateRequest !== 'object') {
         rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-        return createErrorResult(
-          `Subject validation failed: ${subjectValidation.errors.join('; ')}`,
-          IpcErrorCode.VALIDATION_ERROR,
-          'AI Email Template'
-        );
-      }
-      templateRequest.subject = subjectValidation.sanitizedValue;
-    }
-
-    // Validate context/instructions if provided
-    if (templateRequest.context) {
-      const contextValidation = validateAIPrompt(templateRequest.context, 1000);
-      if (!contextValidation.isValid) {
-        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-        return createErrorResult(
-          `Context validation failed: ${contextValidation.errors.join('; ')}`,
-          IpcErrorCode.VALIDATION_ERROR,
-          'AI Email Template'
-        );
-      }
-      templateRequest.context = contextValidation.sanitizedValue;
-    }
-
-    const sanitizedRequest = sanitizeForLog(templateRequest);
-    logger.info('AI email template generation request:', {
-      request: sanitizedRequest,
-      remainingRequests: rateLimitResult.remainingRequests
-    });
-
-    try {
-      // Validate AI service availability
-      if (!services.aiService) {
-        return createErrorResult(
-          'AI service is not available',
-          IpcErrorCode.SERVICE_UNAVAILABLE
-        );
+        throw new Error('Template request data is required');
       }
 
-      const result = await services.aiService.generateEmailTemplate(templateRequest);
-      
-      // Record successful rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
-      
-      logger.info('AI email template generation completed:', {
-        success: true,
-        hasTemplate: !!(result?.template),
-        templateLength: result?.template?.length || 0
-      });
+      // Validate subject if provided
+      if (templateRequest.subject) {
+        const subjectValidation = validateTextField(templateRequest.subject, 'Email subject', {
+          required: false,
+          maxLength: 200,
+          sanitize: true
+        });
+        
+        if (!subjectValidation.isValid) {
+          rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+          throw new Error(`Subject validation failed: ${subjectValidation.errors.join('; ')}`);
+        }
+        templateRequest.subject = subjectValidation.sanitizedValue;
+      }
 
-      return createSuccessResult(result);
-    } catch (error) {
-      // Record failed rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      
-      const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
-      logger.error('AI email template generation failed:', {
+      // Validate context/instructions if provided
+      if (templateRequest.context) {
+        const contextValidation = validateAIPrompt(templateRequest.context, 1000);
+        if (!contextValidation.isValid) {
+          rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+          throw new Error(`Context validation failed: ${contextValidation.errors.join('; ')}`);
+        }
+        templateRequest.context = contextValidation.sanitizedValue;
+      }
+
+      const sanitizedRequest = sanitizeForLog(templateRequest);
+      logger.info('AI email template generation request:', {
         request: sanitizedRequest,
-        error: errorMessage
+        remainingRequests: rateLimitResult.remainingRequests
       });
-      throw error;
+
+      try {
+        const services = getServices();
+        
+        // Validate AI service availability
+        if (!services.aiService) {
+          throw new Error('AI service is not available');
+        }
+
+        const result = await services.aiService.generateEmailTemplate(templateRequest);
+        
+        // Record successful rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
+        
+        logger.info('AI email template generation completed:', {
+          success: true,
+          hasTemplate: !!(result?.template),
+          templateLength: result?.template?.length || 0
+        });
+
+        return { success: true, data: result };
+      } catch (error) {
+        // Record failed rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        
+        const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
+        logger.error('AI email template generation failed:', {
+          request: sanitizedRequest,
+          error: errorMessage
+        });
+        throw error;
+      }
+    },
+    {
+      context: 'AI Handler',
+      operation: 'Generate Email Template',
+      requiredParams: ['templateRequest']
     }
-  }, {
-    context: 'AI Handler',
-    operation: 'Generate Email Template'
-  }));
-  registeredEvents.push('ai:generateEmailTemplate');
+  ));
 
   // Enhanced AI summarization with rate limiting
-  ipcMain.handle('ai:summarize', withErrorHandling(async (event, content: string, options: any = {}) => {
-    // Apply rate limiting for AI requests
-    const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
-    
-    if (!rateLimitResult.allowed) {
-      return createErrorResult(
-        `AI summarization rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-        IpcErrorCode.RATE_LIMIT_EXCEEDED,
-        'AI Summarization'
-      );
-    }
-
-    // Validate content to summarize
-    const contentValidation = validateAIPrompt(content, 10000); // Allow longer content for summarization
-    if (!contentValidation.isValid) {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        `Content validation failed: ${contentValidation.errors.join('; ')}`,
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Summarization'
-      );
-    }
-
-    // Validate options
-    const optionsValidation = validateAIOptions(options);
-    if (!optionsValidation.isValid) {
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      return createErrorResult(
-        `Options validation failed: ${optionsValidation.errors.join('; ')}`,
-        IpcErrorCode.VALIDATION_ERROR,
-        'AI Summarization'
-      );
-    }
-
-    const sanitizedContent = sanitizeForLog(contentValidation.sanitizedValue || content);
-    logger.info('AI summarization request:', {
-      contentLength: (contentValidation.sanitizedValue || content).length,
-      options: optionsValidation.sanitizedValue,
-      remainingRequests: rateLimitResult.remainingRequests
-    });
-
-    try {
-      // Validate AI service availability
-      if (!services.aiService) {
-        return createErrorResult(
-          'AI service is not available',
-          IpcErrorCode.SERVICE_UNAVAILABLE
-        );
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'ai:summarize',
+    async (content: string, options: any = {}) => {
+      // Apply rate limiting for AI requests
+      const rateLimitResult = rateLimiterManager.checkLimit('ai_requests', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
+        throw new Error(`AI summarization rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`);
       }
 
-      const result = await services.aiService.summarize(
-        contentValidation.sanitizedValue || content,
-        optionsValidation.sanitizedValue
-      );
-      
-      // Record successful rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
-      
-      logger.info('AI summarization completed:', {
-        success: true,
-        originalLength: (contentValidation.sanitizedValue || content).length,
-        summaryLength: result?.summary?.length || 0
+      // Validate content to summarize
+      const contentValidation = validateAIPrompt(content, 10000); // Allow longer content for summarization
+      if (!contentValidation.isValid) {
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        throw new Error(`Content validation failed: ${contentValidation.errors.join('; ')}`);
+      }
+
+      // Validate options
+      const optionsValidation = validateAIOptions(options);
+      if (!optionsValidation.isValid) {
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        throw new Error(`Options validation failed: ${optionsValidation.errors.join('; ')}`);
+      }
+
+      const sanitizedContent = sanitizeForLog(contentValidation.sanitizedValue || content);
+      logger.info('AI summarization request:', {
+        contentLength: (contentValidation.sanitizedValue || content).length,
+        options: optionsValidation.sanitizedValue,
+        remainingRequests: rateLimitResult.remainingRequests
       });
 
-      return createSuccessResult(result);
-    } catch (error) {
-      // Record failed rate limit usage
-      rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
-      
-      const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
-      logger.error('AI summarization failed:', {
-        contentLength: (contentValidation.sanitizedValue || content).length,
-        error: errorMessage
-      });
-      throw error;
+      try {
+        const services = getServices();
+        
+        // Validate AI service availability
+        if (!services.aiService) {
+          throw new Error('AI service is not available');
+        }
+
+        const result = await services.aiService.summarize(
+          contentValidation.sanitizedValue || content,
+          optionsValidation.sanitizedValue
+        );
+        
+        // Record successful rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, true);
+        
+        logger.info('AI summarization completed:', {
+          success: true,
+          originalLength: (contentValidation.sanitizedValue || content).length,
+          summaryLength: result?.summary?.length || 0
+        });
+
+        return { success: true, data: result };
+      } catch (error) {
+        // Record failed rate limit usage
+        rateLimiterManager.recordResult('ai_requests', { userId: 'default' }, false);
+        
+        const errorMessage = error instanceof Error ? error.message : 'Unknown AI error';
+        logger.error('AI summarization failed:', {
+          contentLength: (contentValidation.sanitizedValue || content).length,
+          error: errorMessage
+        });
+        throw error;
+      }
+    },
+    {
+      context: 'AI Handler',
+      operation: 'Summarize Content',
+      requiredParams: ['content']
     }
-  }, {
-    context: 'AI Handler',
-    operation: 'Summarize Content'
-  }));
-  registeredEvents.push('ai:summarize');
+  ));
 
   // AI rate limit statistics handler
-  ipcMain.handle('ai:getRateLimitStats', withErrorHandling(async (event) => {
-    const stats = rateLimiterManager.getAllStats();
-    const aiStats = {
-      ai_requests: stats['ai_requests'] || null,
-      linkedin_enrichment: stats['linkedin_enrichment'] || null,
-      search_operations: stats['search_operations'] || null
-    };
-    
-    logger.debug('AI rate limit statistics requested:', aiStats);
-    
-    return createSuccessResult(aiStats);
-  }, {
-    context: 'AI Handler',
-    operation: 'Get Rate Limit Stats'
-  }));
-  registeredEvents.push('ai:getRateLimitStats');
+  registeredEvents.push(HandlerFactory.createCustomHandler(
+    ipcMain,
+    'ai:getRateLimitStats',
+    async () => {
+      const stats = rateLimiterManager.getAllStats();
+      const aiStats = {
+        ai_requests: stats['ai_requests'] || null,
+        linkedin_enrichment: stats['linkedin_enrichment'] || null,
+        search_operations: stats['search_operations'] || null
+      };
+      
+      logger.debug('AI rate limit statistics requested:', aiStats);
+      
+      return { success: true, data: aiStats };
+    },
+    {
+      context: 'AI Handler',
+      operation: 'Get Rate Limit Stats'
+    }
+  ));
 
   logger.info('AI handlers registered successfully with rate limiting:', {
     handlersCount: registeredEvents.length,

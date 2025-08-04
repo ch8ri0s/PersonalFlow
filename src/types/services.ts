@@ -241,6 +241,11 @@ export interface ContactService extends BaseService {
   updateContact(id: string, data: Partial<Contact>): Promise<Contact | null>;
   deleteContact(id: string): Promise<boolean>;
   searchContacts(query: string): Promise<Contact[]>;
+  // Contact method operations
+  addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>>;
+  getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<any[]>>;
+  updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>>;
+  removeContactMethod(methodId: string): Promise<ServiceResult<boolean>>;
   // Export methods
   exportContacts(filePath: string, format: string): Promise<void>;
   exportContactDetails(contactId: string, filePath: string, format: string): Promise<void>;

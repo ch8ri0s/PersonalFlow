@@ -155,7 +155,7 @@ export class HandlerRegistry {
     if (effectiveConfig.ai) {
       try {
         const { registerAIHandlers } = await import('./aiHandlers');
-        const events = registerAIHandlers(ipcMain, services);
+        const events = registerAIHandlers(ipcMain);
         results.push({
           entityName: 'AI',
           registeredEvents: events,
@@ -221,6 +221,30 @@ export class HandlerRegistry {
         handler: (id: string, date?: string) => services.contactService!.updateLastContacted(id, date),
         requiredParams: ['id'],
         description: 'Update last contacted date'
+      },
+      {
+        eventName: 'contact:addContactMethod',
+        handler: (contactId: string, method: any) => services.contactService!.addContactMethod(contactId, method),
+        requiredParams: ['contactId', 'method'],
+        description: 'Add contact method (email, phone, etc.)'
+      },
+      {
+        eventName: 'contact:getContactMethods',
+        handler: (contactId: string, methodType?: string) => services.contactService!.getContactMethods(contactId, methodType),
+        requiredParams: ['contactId'],
+        description: 'Get contact methods'
+      },
+      {
+        eventName: 'contact:updateContactMethod',
+        handler: (methodId: string, updates: any) => services.contactService!.updateContactMethod(methodId, updates),
+        requiredParams: ['methodId', 'updates'],
+        description: 'Update contact method'
+      },
+      {
+        eventName: 'contact:removeContactMethod',
+        handler: (methodId: string) => services.contactService!.removeContactMethod(methodId),
+        requiredParams: ['methodId'],
+        description: 'Remove contact method'
       }
     ];
 

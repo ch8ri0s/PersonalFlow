@@ -4,7 +4,7 @@
  * IPC handlers for managing contact enrichment history
  */
 
-import { ipcMain } from 'electron';
+import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 import { HandlerFactory } from './HandlerFactory';
@@ -122,7 +122,7 @@ class EnrichmentServiceWrapper {
 /**
  * Register all enrichment IPC handlers
  */
-export function registerEnrichmentHandlers(): string[] {
+export function registerEnrichmentHandlers(ipcMain: IpcMain): string[] {
   logger.info('Starting registration of enrichment IPC handlers');
   const registeredEvents: string[] = [];
 

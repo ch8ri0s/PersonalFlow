@@ -141,43 +141,45 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           } = validatedData;
 
           // Insert contact (new schema with only core fields)
-          const stmt = db.prepare(`
+          const insertResult = await db.dbRun(`
             INSERT INTO contacts (
               id, first_name, last_name, display_name, notes, created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
-          `);
-          
-          stmt.run(
+          `, [
             contactId,
             first_name,
             last_name,
             validatedData.display_name || `${first_name} ${last_name}`,
             notes,
-            now,
-            now
-          );
+            new Date().toISOString(),
+            new Date().toISOString()
+          ]);
 
-          // Add email as contact method if provided
-          if (email) {
+          if (!insertResult || insertResult.changes === 0) {
+            throw new Error('Failed to insert contact into database');
+          }
+
+          // Add email as contact method if provided (only if not in emails array)
+          if (email && (!emails || !emails.some((e: any) => e.email === email))) {
             const result = await this.methodService.addContactMethod(contactId, {
               method_type: 'email',
               value: email,
               subtype: 'work',
               is_primary: true
-            });
+            }, true); // Skip transaction since we're already in one
             if (!result.success) {
               logger.warn('Failed to add primary email method', { contactId, email, error: result.error });
             }
           }
 
-          // Add phone as contact method if provided
-          if (phone) {
+          // Add phone as contact method if provided (only if not in phones array)
+          if (phone && (!phones || !phones.some((p: any) => p.phone === phone))) {
             const result = await this.methodService.addContactMethod(contactId, {
               method_type: 'phone',
               value: phone,
               subtype: 'work',
               is_primary: true
-            });
+            }, true); // Skip transaction since we're already in one
             if (!result.success) {
               logger.warn('Failed to add primary phone method', { contactId, phone, error: result.error });
             }
@@ -190,7 +192,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
               value: linkedin_url,
               subtype: 'linkedin',
               is_primary: false
-            });
+            }, true); // Skip transaction since we're already in one
             if (!result.success) {
               logger.warn('Failed to add LinkedIn method', { contactId, linkedin_url, error: result.error });
             }
@@ -203,7 +205,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
               value: website,
               subtype: 'company',
               is_primary: false
-            });
+            }, true); // Skip transaction since we're already in one
             if (!result.success) {
               logger.warn('Failed to add website method', { contactId, website, error: result.error });
             }
@@ -223,30 +225,36 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
 
           // Handle additional emails
           if (emails && emails.length > 0) {
-            for (const email of emails) {
-              const result = await this.methodService.addContactMethod(contactId, {
-                method_type: 'email',
-                value: email.email,
-                subtype: email.label,
-                is_primary: email.is_primary || false
-              });
-              if (!result.success) {
-                logger.warn('Failed to add email method', { contactId, email: email.email, error: result.error });
+            for (const emailEntry of emails) {
+              const emailValue = emailEntry.value || emailEntry.email; // Support both formats
+              if (emailValue) {
+                const result = await this.methodService.addContactMethod(contactId, {
+                  method_type: 'email',
+                  value: emailValue,
+                  subtype: emailEntry.label || 'work',
+                  is_primary: emailEntry.isPrimary || emailEntry.is_primary || false
+                }, true); // Skip transaction since we're already in one
+                if (!result.success) {
+                  logger.warn('Failed to add email method', { contactId, email: emailValue, error: result.error });
+                }
               }
             }
           }
 
           // Handle additional phones
           if (phones && phones.length > 0) {
-            for (const phone of phones) {
-              const result = await this.methodService.addContactMethod(contactId, {
-                method_type: 'phone',
-                value: phone.phone,
-                subtype: phone.label,
-                is_primary: phone.is_primary || false
-              });
-              if (!result.success) {
-                logger.warn('Failed to add phone method', { contactId, phone: phone.phone, error: result.error });
+            for (const phoneEntry of phones) {
+              const phoneValue = phoneEntry.value || phoneEntry.phone; // Support both formats
+              if (phoneValue) {
+                const result = await this.methodService.addContactMethod(contactId, {
+                  method_type: 'phone',
+                  value: phoneValue,
+                  subtype: phoneEntry.label || 'work',
+                  is_primary: phoneEntry.isPrimary || phoneEntry.is_primary || false
+                }, true); // Skip transaction since we're already in one
+                if (!result.success) {
+                  logger.warn('Failed to add phone method', { contactId, phone: phoneValue, error: result.error });
+                }
               }
             }
           }
@@ -382,7 +390,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
               method_type: 'email',
               value: data.email,
               is_primary: true
-            });
+            }, true); // Skip transaction since we're already in one
             if (!result.success) {
               logger.warn('Failed to add email method', { contactId: id, error: result.error });
             }
@@ -402,7 +410,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
               method_type: 'phone',
               value: data.phone,
               is_primary: true
-            });
+            }, true); // Skip transaction since we're already in one
             if (!result.success) {
               logger.warn('Failed to add phone method', { contactId: id, error: result.error });
             }
@@ -578,20 +586,56 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
    */
   
   // Contact methods
-  async addContactMethod(contactId: string, method: any) {
-    return this.methodService.addContactMethod(contactId, method);
+  async addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>> {
+    try {
+      await this.ensureInitialized();
+      return await this.methodService.addContactMethod(contactId, method);
+    } catch (error) {
+      logger.error('❌ Error adding contact method', { error, contactId });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to add contact method'
+      };
+    }
   }
 
-  async getContactMethods(contactId: string, methodType?: string) {
-    return this.methodService.getContactMethods(contactId, methodType);
+  async getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<any[]>> {
+    try {
+      await this.ensureInitialized();
+      return await this.methodService.getContactMethods(contactId, methodType);
+    } catch (error) {
+      logger.error('❌ Error getting contact methods', { error, contactId });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get contact methods'
+      };
+    }
   }
 
-  async updateContactMethod(methodId: string, updates: any) {
-    return this.methodService.updateContactMethod(methodId, updates);
+  async updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>> {
+    try {
+      await this.ensureInitialized();
+      return await this.methodService.updateContactMethod(methodId, updates);
+    } catch (error) {
+      logger.error('❌ Error updating contact method', { error, methodId });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to update contact method'
+      };
+    }
   }
 
-  async removeContactMethod(methodId: string) {
-    return this.methodService.removeContactMethod(methodId);
+  async removeContactMethod(methodId: string): Promise<ServiceResult<boolean>> {
+    try {
+      await this.ensureInitialized();
+      return await this.methodService.removeContactMethod(methodId);
+    } catch (error) {
+      logger.error('❌ Error removing contact method', { error, methodId });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to remove contact method'
+      };
+    }
   }
 
   // Tags
@@ -852,6 +896,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       };
     }
   }
+
 }
 
 export default ContactService;

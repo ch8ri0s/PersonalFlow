@@ -314,10 +314,29 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         ORDER BY is_primary DESC, created_at ASC
       `, [id]);
 
-      // Attach methods to contact
+      // Convert contact methods to expected format
+      const emails = methods.filter(m => m.method_type === 'email').map(m => ({
+        email: m.value,
+        is_primary: m.is_primary === 1,
+        subtype: m.subtype || 'work'
+      }));
+
+      const phones = methods.filter(m => m.method_type === 'phone').map(m => ({
+        phone: m.value,
+        is_primary: m.is_primary === 1,
+        subtype: m.subtype || 'work'
+      }));
+
+      // Attach methods to contact in both new and legacy formats
       return {
         ...contact,
-        contact_methods: methods
+        contact_methods: methods,
+        // Legacy format for backward compatibility
+        email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
+        phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
+        // Modern format for UI components
+        emails: emails.length > 0 ? emails : undefined,
+        phones: phones.length > 0 ? phones : undefined
       };
     } catch (error) {
       logger.error('Error getting contact by ID', { id, error });
@@ -339,7 +358,42 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         ORDER BY c.last_name, c.first_name
       `);
 
-      return contacts || [];
+      // For each contact, populate the email and phone fields for UI compatibility
+      const populatedContacts = await Promise.all(
+        (contacts || []).map(async (contact) => {
+          // Get contact methods for this contact
+          const methods = await this.db.dbAll(`
+            SELECT * FROM contact_methods 
+            WHERE contact_id = ? 
+            ORDER BY is_primary DESC, created_at ASC
+          `, [contact.id]);
+
+          // Convert contact methods to expected format
+          const emails = methods.filter(m => m.method_type === 'email').map(m => ({
+            email: m.value,
+            is_primary: m.is_primary === 1,
+            subtype: m.subtype || 'work'
+          }));
+
+          const phones = methods.filter(m => m.method_type === 'phone').map(m => ({
+            phone: m.value,
+            is_primary: m.is_primary === 1,
+            subtype: m.subtype || 'work'
+          }));
+
+          return {
+            ...contact,
+            // Legacy format for backward compatibility
+            email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
+            phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
+            // Modern format for UI components
+            emails: emails.length > 0 ? emails : undefined,
+            phones: phones.length > 0 ? phones : undefined
+          };
+        })
+      );
+
+      return populatedContacts;
     } catch (error) {
       logger.error('Error getting all contacts', { error });
       return [];

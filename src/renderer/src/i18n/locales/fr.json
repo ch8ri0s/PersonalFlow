@@ -162,7 +162,7 @@
     "dark": "Thème sombre",
     "system": "Thème système"
   },
-  "organizations": {
+  "companies": {
     "title": "Agent IA de Suivi d'Entreprises",
     "tableTitle": "Tableau des Entreprises",
     "description": "Extraire et organiser automatiquement les informations d'entreprise de votre base de données de contacts en utilisant l'analyse alimentée par l'IA.",

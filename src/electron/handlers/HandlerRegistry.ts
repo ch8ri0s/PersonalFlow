@@ -217,6 +217,19 @@ export class HandlerRegistry {
         description: 'Get contacts by user'
       },
       {
+        eventName: 'contact:getRecent',
+        handler: (limit: number = 10, filters?: any) => {
+          const recentFilters = { 
+            ...filters, 
+            sort: 'updated_at', 
+            order: 'DESC' as const, 
+            limit: Math.max(1, Math.min(limit, 50))
+          };
+          return services.contactService!.getAll(recentFilters);
+        },
+        description: 'Get recent contacts'
+      },
+      {
         eventName: 'contact:updateLastContacted',
         handler: (id: string, date?: string) => services.contactService!.updateLastContacted(id, date),
         requiredParams: ['id'],

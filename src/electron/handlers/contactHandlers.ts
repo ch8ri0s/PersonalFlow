@@ -642,7 +642,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
         throw error;
       }
-    }, 'Get Recent Contacts', 'Contact Handler'));
+    }, { context: 'Get Recent Contacts - Contact Handler' }));
     registeredEvents.push(CONTACT_EVENTS.GET_RECENT);
 
     // Enhanced IMPORT handler with rate limiting and file validation

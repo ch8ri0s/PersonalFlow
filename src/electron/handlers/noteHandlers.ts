@@ -92,7 +92,7 @@ export function registerNoteHandlers(
       }
       
       // Get notes from the notes table
-      const databaseService = services.database;
+      const databaseService = services.db;
       if (!databaseService) {
         logger.error('Database service not available');
         return [];

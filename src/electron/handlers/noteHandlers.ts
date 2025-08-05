@@ -81,8 +81,39 @@ export function registerNoteHandlers(
 
   const registeredEvents: string[] = [];
 
-  // Note service is not implemented yet - return early
-  logger.warn('Note service not implemented, skipping note handlers');
+  // Basic handler for get-notes-by-contact-id using database service
+  ipcMain.handle(NOTE_EVENTS.GET_BY_CONTACT_ID, async (event: IpcMainInvokeEvent, contactId: string) => {
+    try {
+      logger.debug('Getting notes for contact', { contactId });
+      
+      if (!contactId) {
+        logger.warn('No contact ID provided for notes query');
+        return [];
+      }
+      
+      // Get notes from the notes table
+      const databaseService = services.database;
+      if (!databaseService) {
+        logger.error('Database service not available');
+        return [];
+      }
+      
+      const notes = await databaseService.dbAll(
+        'SELECT * FROM notes WHERE contact_id = ? ORDER BY created_at DESC',
+        [contactId]
+      );
+      
+      logger.debug('Notes retrieved', { contactId, count: notes?.length || 0 });
+      return notes || [];
+    } catch (error) {
+      logger.error('Error getting notes by contact ID:', { error, contactId });
+      return [];
+    }
+  });
+
+  registeredEvents.push(NOTE_EVENTS.GET_BY_CONTACT_ID);
+  logger.info('Note handlers registered (basic implementation)', { count: registeredEvents.length });
+  
   return registeredEvents;
 }
 

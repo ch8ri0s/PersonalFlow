@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Contact } from '../../types/contacts';
 import { usePostHogAnalytics } from '../../hooks/usePostHogAnalytics';
+import { logger } from '../../utils/logger';
 import { withComponentErrorHandling } from '../../../../utils/errorHandling';
 import DuplicateMergeModal from './DuplicateMergeModal';
 import GmailContactModal from './GmailContactModal';
@@ -39,10 +40,10 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       try {
         trackEvent(eventName, properties);
       } catch (error) {
-        console.log('📊 Analytics tracking failed (non-critical):', error);
+        logger.debug('Analytics tracking failed (non-critical):', error as Error);
       }
     } else {
-      console.log('📊 Analytics not ready, event would be:', eventName, properties);
+      logger.debug('Analytics not ready, event would be:', { eventName, properties });
     }
   };
 
@@ -115,7 +116,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         updateState({ contact: result.data });
       }
     } catch (err) {
-      console.error('Failed to load contact:', err);
+      logger.error('Failed to load contact:', err as Error);
     }
   };
 
@@ -222,14 +223,14 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         updateState({ duplicates: response.data || [] });
       }
     } catch (error) {
-      console.error('Error loading duplicates:', error);
+      logger.error('Error loading duplicates:', error as Error);
     } finally {
       updateState({ isLoadingDuplicates: false });
     }
   };
 
   const loadGmailSuggestions = async (isRefresh = false) => {
-    console.log('🔄 Loading Gmail suggestions, isRefresh:', isRefresh);
+    logger.debug('Loading Gmail suggestions', { isRefresh });
     
     if (isRefresh) {
       // Track refresh action
@@ -249,9 +250,9 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       const api = window.api as any;
       const limit = 10;
       const offset = isRefresh ? 0 : state.gmailOffset;
-      console.log('📡 Calling Gmail API with limit:', limit, 'offset:', offset);
+      logger.debug('Calling Gmail API', { limit, offset });
       const response = await api['gmail:getContactSuggestions'](limit, offset);
-      console.log('📡 Gmail API response:', response);
+      logger.debug('Gmail API response received', { success: response.success, dataLength: response.data?.length || 0 });
       
       if (response.success) {
         // Get rejected suggestions from database
@@ -265,7 +266,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
               rejectedEmails.add(rejected.email.toLowerCase());
               rejectedSuggestionIds.add(rejected.suggestion_id);
             });
-            console.log('📋 Filtered out rejected suggestions:', {
+            logger.debug('Filtered out rejected suggestions', {
               rejectedEmails: rejectedEmails.size,
               rejectedSuggestionIds: rejectedSuggestionIds.size
             });
@@ -282,7 +283,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             !rejectedSuggestionIds.has(suggestion.id)
         );
         
-        console.log('📊 Suggestion filtering results:', {
+        logger.debug('Suggestion filtering results', {
           originalCount: (response.data || []).length,
           afterBlacklistFilter: filteredSuggestions.length,
           localBlacklisted: state.blacklistedGmailIds.size,
@@ -312,7 +313,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('❌ Error loading Gmail suggestions:', error);
+      logger.error('Error loading Gmail suggestions:', error as Error);
       updateState({ error: 'Failed to load Gmail suggestions' });
     } finally {
       updateState({ isLoadingGmail: false });
@@ -320,7 +321,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   };
 
   const loadMoreGmailSuggestions = async () => {
-    console.log('📄 Loading more Gmail suggestions, hasMore:', state.gmailHasMore, 'loading:', state.loadingMoreGmail);
+    logger.debug('Loading more Gmail suggestions', { hasMore: state.gmailHasMore, loading: state.loadingMoreGmail });
     if (state.loadingMoreGmail || !state.gmailHasMore) return;
     
     // Track load more action
@@ -365,7 +366,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('Error loading more Gmail suggestions:', error);
+      logger.error('Error loading more Gmail suggestions:', error as Error);
     } finally {
       updateState({ loadingMoreGmail: false });
     }
@@ -373,7 +374,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   const scanForDuplicates = async () => {
     const startTime = Date.now();
-    console.log('🔄 [UI] Starting duplicate scan process', { 
+    logger.debug('[UI] Starting duplicate scan process', { 
       timestamp: new Date().toISOString(),
       selectedContactId 
     });
@@ -389,25 +390,25 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       updateState({ isScanning: true });
       const api = window.api as any;
       
-      console.log('📊 [UI] Getting total contact count...');
+      logger.debug('[UI] Getting total contact count');
       // Get total contact count first
       const contactsResponse = await api.invoke('contact:getAll');
       const totalContacts = contactsResponse.success ? (contactsResponse.data || []).length : 0;
       
-      console.log('📈 [UI] Contact count retrieved', { 
+      logger.debug('[UI] Contact count retrieved', { 
         success: contactsResponse.success,
         totalContacts,
         hasError: !contactsResponse.success ? contactsResponse.error : null
       });
       
-      console.log('🔍 [UI] Invoking duplicate scan backend service...');
+      logger.debug('[UI] Invoking duplicate scan backend service');
       // Then scan for duplicates
       const response = await api.invoke('contact:scanDuplicates');
       
       const endTime = Date.now();
       const executionTime = endTime - startTime;
       
-      console.log('📊 [UI] Duplicate scan response received', {
+      logger.debug('[UI] Duplicate scan response received', {
         success: response.success,
         duplicatesFound: response.success ? (response.data || []).length : 0,
         executionTimeMs: executionTime,
@@ -419,7 +420,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         const duplicatesData = response.data || [];
         updateState({ duplicates: duplicatesData, scannedContactsCount: totalContacts });
         
-        console.log('✅ [UI] Duplicate detection completed successfully', {
+        logger.debug('[UI] Duplicate detection completed successfully', {
           duplicatesFound: duplicatesData.length,
           scannedContacts: totalContacts,
           duplicatesList: duplicatesData.map((d: DuplicateContact) => ({
@@ -430,7 +431,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           }))
         });
       } else {
-        console.error('❌ [UI] Duplicate scan failed', { 
+        logger.error('[UI] Duplicate scan failed', { 
           error: response.error,
           code: response.code 
         });
@@ -442,7 +443,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       const endTime = Date.now();
       const executionTime = endTime - startTime;
       
-      console.error('❌ [UI] Error during duplicate scan process', { 
+      logger.error('[UI] Error during duplicate scan process', { 
         error: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined,
         executionTimeMs: executionTime
@@ -452,7 +453,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       updateState({ duplicates: [], scannedContactsCount: null });
     } finally {
       updateState({ isScanning: false });
-      console.log('🏁 [UI] Duplicate scan process finished');
+      logger.debug('[UI] Duplicate scan process finished');
     }
   };
 
@@ -489,7 +490,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('Error merging duplicate:', error);
+      logger.error('Error merging duplicate:', error as Error);
       
       // Track merge error
       safeTrackEvent('duplicate_merge_error', {
@@ -504,7 +505,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   };
 
   const addGmailContact = async (contactData: any) => {
-    console.log('➕ Adding Gmail contact via modal:', contactData);
+    logger.debug('Adding Gmail contact via modal', { contactData: sanitizeContactForLog(contactData) });
     try {
       const api = window.api as any;
       const response = await api.createContact(contactData);
@@ -516,7 +517,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         updateState({ selectedGmailSuggestion: null });
       }
     } catch (error) {
-      console.error('Error adding Gmail contact:', error);
+      logger.error('Error adding Gmail contact:', error as Error);
     }
   };
 
@@ -539,7 +540,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('Error loading merge preview:', error);
+      logger.error('Error loading merge preview:', error as Error);
     }
   };
 
@@ -593,7 +594,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('Error merging duplicate:', error);
+      logger.error('Error merging duplicate:', error as Error);
       
       // Track merge error from preview modal
       safeTrackEvent('duplicate_merge_error', {
@@ -611,18 +612,22 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   // Enhanced reject suggestion function with undo
   const rejectGmailSuggestion = async (suggestion: GmailContactSuggestion) => {
-    console.log('❌ Rejecting Gmail suggestion:', suggestion.name, 'ID:', suggestion.id, 'Email:', suggestion.email);
-    console.log('📧 Full suggestion object:', JSON.stringify(suggestion, null, 2));
+    logger.debug('Rejecting Gmail suggestion', { 
+      name: sanitizeContactName(suggestion.name), 
+      id: suggestion.id, 
+      email: suggestion.email?.split('@')[0] + '@***' 
+    });
+    logger.debug('Full suggestion object', { suggestion: sanitizeContactForLog(suggestion) });
     
     if (!suggestion.id) {
-      console.error('❌ Cannot reject suggestion: missing ID');
+      logger.error('Cannot reject suggestion: missing ID');
       return;
     }
     
     try {
       const api = window.api as any;
       const result = await api['gmail:rejectSuggestion'](suggestion.id, suggestion.email);
-      console.log('📡 Reject API result:', result);
+      logger.debug('Reject API result', { success: result.success, error: result.error });
       
       if (result && result.success) {
         // Track rejection event
@@ -665,9 +670,9 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('❌ Error rejecting Gmail suggestion:', error);
+      logger.error('Error rejecting Gmail suggestion:', error as Error);
       // Still remove from UI even if there's an error
-      console.log('🔄 Removing from UI despite error');
+      logger.debug('Removing from UI despite error');
       updateState({ 
         gmailSuggestions: state.gmailSuggestions.filter(s => s.id !== suggestion.id),
         blacklistedGmailIds: new Set(state.blacklistedGmailIds).add(suggestion.id)
@@ -719,13 +724,13 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       
       return suggestions;
     } catch (error) {
-      console.error('Error checking existing contacts:', error);
+      logger.error('Error checking existing contacts:', error as Error);
       return suggestions;
     }
   };
 
   const openStandardContactModal = (suggestion: GmailContactSuggestion) => {
-    console.log('📧 Opening standard contact modal for Gmail suggestion:', suggestion.email);
+    logger.debug('Opening standard contact modal for Gmail suggestion', { email: suggestion.email?.split('@')[0] + '@***' });
     
     // Enhanced intelligent name parsing
     let firstName = '';
@@ -822,7 +827,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
     firstName = firstName.replace(/[^\w\s\-']/g, '').replace(/\d+/g, '').trim();
     lastName = lastName.replace(/[^\w\s\-']/g, '').replace(/\d+/g, '').trim();
     
-    console.log('👤 Parsed contact names:', {
+    logger.debug('Parsed contact names', {
       original: suggestion.name,
       email: suggestion.email,
       firstName: firstName,
@@ -873,7 +878,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   };
 
   const showEnhancedGmailContactDetail = (suggestion: GmailContactSuggestion) => {
-    console.log('📧 Opening enhanced Gmail contact detail for:', suggestion.name);
+    logger.debug('Opening enhanced Gmail contact detail', { name: sanitizeContactName(suggestion.name) });
     
     // Track modal opening event
     safeTrackEvent('gmail_suggestion_modal_opened', {
@@ -938,7 +943,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       
       if (result.success && result.data) {
         const contactId = result.data.id;
-        console.log('✅ Contact created successfully:', result.data);
+        logger.debug('Contact created successfully', { contactId: result.data?.id });
         
         // Add contact methods
         try {
@@ -984,7 +989,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             }
           }
         } catch (methodError) {
-          console.error('Error adding contact methods:', methodError);
+          logger.error('Error adding contact methods:', methodError as Error);
         }
         
         // Remove the suggestion from the list if it matches
@@ -1008,17 +1013,17 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           source: 'unified_modal'
         });
       } else {
-        console.error('Failed to create contact:', result.error);
+        logger.error('Failed to create contact:', { error: result.error });
         throw new Error(result.error || 'Failed to create contact');
       }
     } catch (error) {
-      console.error('Error creating contact:', error);
+      logger.error('Error creating contact:', error as Error);
       throw error; // Re-throw to let modal handle error display
     }
   };
 
   const resetGmailBlacklist = () => {
-    console.log('🔄 Resetting Gmail blacklist');
+    logger.debug('Resetting Gmail blacklist');
     if (window.confirm('Are you sure you want to reset the blacklist? This will clear all previously dismissed suggestions.')) {
       // Track blacklist reset
       safeTrackEvent('gmail_blacklist_reset', {
@@ -1035,7 +1040,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
   // Add direct contact creation without modal
   const addGmailContactDirect = async (suggestion: GmailContactSuggestion) => {
-    console.log('➕ Adding Gmail contact directly:', suggestion.name);
+    logger.debug('Adding Gmail contact directly', { name: sanitizeContactName(suggestion.name) });
     try {
       const api = window.api as any;
       
@@ -1058,7 +1063,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         // Show success feedback could be added here
       }
     } catch (error) {
-      console.error('Error adding Gmail contact:', error);
+      logger.error('Error adding Gmail contact:', error as Error);
     }
   };
 

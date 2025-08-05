@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React, { useState, useEffect } from 'react'
 import '../../styles/BulkAddContactModal.css'
+import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
 interface ContactFormData {
@@ -124,7 +125,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
             errors.push(`${suggestion.name}: ${(result as any).error || 'Failed to create contact'}`)
           }
         } catch (error) {
-          console.error('Error creating contact:', error)
+          logger.error('Error creating contact:', error as Error)
           errors.push(`${suggestion.name}: Failed to create contact`)
         }
       }
@@ -138,7 +139,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
       }
 
     } catch (error) {
-      console.error('Bulk add failed:', error)
+      logger.error('Bulk add failed:', error as Error)
       setError('Failed to add contacts. Please try again.')
     } finally {
       setLoading(false)

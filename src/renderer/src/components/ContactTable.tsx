@@ -62,6 +62,7 @@ import {
 
 // Import analytics hooks
 import { useContactTableAnalytics } from './ContactTable.analytics';
+import { logger } from '../utils/logger';
 
 // Storage key for persisting column calculations (moved to TableShared for consistency)
 const CALCULATIONS_STORAGE_KEY = 'personalflow-contacts-calculations';
@@ -102,7 +103,7 @@ function getStoredCalculations(): { [key: string]: string } {
       company: 'none',
     };
   } catch (e) {
-    console.error('Error reading calculation preferences', e);
+    logger.error('Error reading calculation preferences', e as Error);
     return {
       first_name: 'none',
       last_name: 'none',
@@ -120,7 +121,7 @@ function storeCalculations(calculations: { [key: string]: string }): void {
   try {
     localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
   } catch (e) {
-    console.error('Error storing calculation preferences', e);
+    logger.error('Error storing calculation preferences', e as Error);
   }
 }
 
@@ -283,16 +284,14 @@ const ContactTable: React.FC<ContactTableProps> = ({
     sortDirection
   });
 
-  // Debug log analytics initialization
+  // Analytics initialization - log once when analytics becomes available
   useEffect(() => {
-    console.log('[ContactTable] Analytics hooks initialized', {
-      analyticsAvailable: !!analytics,
-      analyticsKeys: analytics ? Object.keys(analytics) : [],
-      contactCount: contacts.length,
-      currentPage,
-      searchValue
-    });
-  }, [analytics, contacts.length, currentPage, searchValue]);
+    if (analytics) {
+      logger.debug('[ContactTable] Analytics hooks initialized', {
+        analyticsKeys: Object.keys(analytics)
+      });
+    }
+  }, [!!analytics]); // Only log when analytics availability changes
   
   // Update local state when settings change (excluding calculations - now handled by localStorage)
   useEffect(() => {
@@ -546,7 +545,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
       // Update successful
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error(`Error updating ${columnId} for contact ${contactId}: ${errorMessage}`);
+      logger.error('Error updating contact field', { columnId, contactId, error: errorMessage });
       throw error;
     }
   };

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import '../../styles/GmailContactModal.css'
+import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
 interface ContactDetail {
@@ -170,7 +171,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
         })
       } else {
         setError('Error loading contact details')
-        console.error('Failed to load contact details:', error)
+        logger.error('Failed to load contact details:', error as Error)
       }
     } finally {
       setLoading(false)
@@ -247,7 +248,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       }
     } catch (error) {
       setError('Failed to create contact')
-      console.error('Failed to create contact:', error)
+      logger.error('Failed to create contact:', error as Error)
     } finally {
       setSubmitting(false)
     }
@@ -279,7 +280,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       }
     } catch (error) {
       setError('Failed to reject suggestion')
-      console.error('Failed to reject suggestion:', error)
+      logger.error('Failed to reject suggestion:', error as Error)
     } finally {
       setRejecting(false)
     }

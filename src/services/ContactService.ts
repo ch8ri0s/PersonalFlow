@@ -347,16 +347,32 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   /**
    * Get all contacts with basic info
    */
-  async getAll(): Promise<Contact[]> {
+  async getAll(filters?: any): Promise<Contact[]> {
     try {
       await this.ensureInitialized();
 
-      const contacts = await this.db.dbAll(`
+      // Build dynamic query based on filters
+      let query = `
         SELECT c.*, 
           (SELECT COUNT(*) FROM contact_methods cm WHERE cm.contact_id = c.id) as method_count
         FROM contacts c
-        ORDER BY c.last_name, c.first_name
-      `);
+      `;
+      
+      // Add ORDER BY clause based on filters
+      if (filters?.sort) {
+        const sortField = filters.sort === 'updated_at' ? 'c.updated_at' : 'c.last_name, c.first_name';
+        const sortOrder = filters.order === 'DESC' ? 'DESC' : 'ASC';
+        query += ` ORDER BY ${sortField} ${sortOrder}`;
+      } else {
+        query += ` ORDER BY c.last_name, c.first_name`;
+      }
+      
+      // Add LIMIT clause based on filters
+      if (filters?.limit && typeof filters.limit === 'number') {
+        query += ` LIMIT ${Math.max(1, Math.min(filters.limit, 100))}`;
+      }
+
+      const contacts = await this.db.dbAll(query);
 
       // For each contact, populate the email and phone fields for UI compatibility
       const populatedContacts = await Promise.all(

@@ -17,6 +17,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
 import { Alert, AlertDescription } from '../ui/alert';
+import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
 interface GmailSuggestionsPanelProps {
@@ -90,13 +91,13 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
     try {
       setGmailStatus(prev => ({ ...prev, loading: true, error: undefined }));
       const api = window.api as any;
-      console.log('🔍 Checking Gmail connection status...');
-      console.log('🔍 Available API methods:', Object.keys(api).filter(key => key.includes('gmail')));
+      logger.debug('Checking Gmail connection status');
+      logger.debug('Available API methods', { gmailMethods: Object.keys(api).filter(key => key.includes('gmail')) });
       
       const response = await api['gmail:getConnectionStatus']();
-      console.log('📡 Gmail status API response:', response);
-      console.log('📡 Response data keys:', response?.data ? Object.keys(response.data) : 'no data');
-      console.log('📡 Full response data:', JSON.stringify(response?.data, null, 2));
+      logger.debug('Gmail status API response', { success: response?.success, connected: response?.data?.connected });
+      logger.debug('Response data keys', { keys: response?.data ? Object.keys(response.data) : 'no data' });
+      logger.debug('Full response data', { data: response?.data });
       
       if (response && response.success && response.data !== undefined) {
         console.log('✅ Gmail status check successful:', {

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect } from 'react'
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics'
 import { Contact } from '../../../types/database'
+import { logger } from '../utils/logger'
 
 interface ContactTableAnalyticsProps {
   contacts: Contact[]
@@ -25,7 +26,7 @@ export const useContactTableAnalytics = ({
 
   // Track page view when component mounts
   useEffect(() => {
-    console.log('[ContactTable Analytics] Tracking page view', {
+    logger.debug('[ContactTable Analytics] Tracking page view', {
       contactCount: contacts.length,
       currentPage,
       itemsPerPage,
@@ -58,7 +59,7 @@ export const useContactTableAnalytics = ({
   // Track contact view
   const trackContactView = useCallback(
     (contactId: string) => {
-      console.log('[ContactTable Analytics] Tracking contact view', {
+      logger.debug('[ContactTable Analytics] Tracking contact view', {
         contactId,
         source: 'contact_table',
         currentPage,
@@ -80,7 +81,7 @@ export const useContactTableAnalytics = ({
   // Track contact field edit
   const trackContactFieldEdit = useCallback(
     (contactId: string, fieldName: string, oldValue: string, newValue: string) => {
-      console.log('[ContactTable Analytics] Tracking contact field edit', {
+      logger.debug('[ContactTable Analytics] Tracking contact field edit', {
         contactId,
         fieldName,
         oldValue,
@@ -117,7 +118,7 @@ export const useContactTableAnalytics = ({
   // Track search activity
   const trackContactSearch = useCallback(
     (query: string, resultsCount: number) => {
-      console.log('[ContactTable Analytics] Tracking contact search', {
+      logger.debug('[ContactTable Analytics] Tracking contact search', {
         query,
         resultsCount,
         searchLength: query.length,

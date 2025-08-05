@@ -87,13 +87,6 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     isEnrichmentLoading: false
   });
 
-  // Company autocomplete state
-  const [companyOptions, setCompanyOptions] = useState<CompanyOption[]>([]);
-  const [showCompanyDropdown, setShowCompanyDropdown] = useState(false);
-  const [isLoadingCompanies, setIsLoadingCompanies] = useState(false);
-  const companyInputRef = useRef<HTMLInputElement>(null);
-  const companyDropdownRef = useRef<HTMLDivElement>(null);
-
   // Deduplication state
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
@@ -104,17 +97,6 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
   // Utility instances with debouncing
   const duplicateCheckerRef = useRef(new DuplicateChecker(500));
-  const companySearcherRef = useRef(new CompanySearcher(300));
-
-  // LinkedIn enrichment state
-  const [isLinkedInEnriching, setIsLinkedInEnriching] = useState(false);
-  const [linkedInSuggestions, setLinkedInSuggestions] = useState<Array<{
-    field: string;
-    currentValue: string;
-    suggestedValue: string;
-    confidence: number;
-  }>>([]);
-  const [showLinkedInSuggestions, setShowLinkedInSuggestions] = useState(false);
 
   // Create stable references for data objects using JSON serialization
   const initialDataString = useMemo(() => JSON.stringify(initialData), [JSON.stringify(initialData)]);
@@ -469,65 +451,22 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     });
   }, []);
 
-  // Company autocomplete search
-  const handleCompanySearch = useCallback(async (query: string) => {
-    if (!query || query.length < 2) {
-      setCompanyOptions([]);
-      setShowCompanyDropdown(false);
-      return;
-    }
-
-    setIsLoadingCompanies(true);
-    try {
-      // Call backend company autocomplete service
-      const api = window.api as any;
-      if (api && api.invoke) {
-        const results = await api.invoke('company:autocomplete', query, 10);
-        setCompanyOptions(results || []);
-        setShowCompanyDropdown(true);
-      }
-    } catch (error) {
-      console.error('Company autocomplete search failed:', error);
-      setCompanyOptions([]);
-    } finally {
-      setIsLoadingCompanies(false);
-    }
-  }, []);
-
-  // Handle company selection
-  const handleCompanySelect = useCallback(async (company: CompanyOption) => {
-    if (company.isExisting) {
-      // Select existing company
-      updateFormField('company', company.name);
-    } else {
-      // Create new company
-      try {
-        const api = window.api as any;
-        if (api && api.invoke) {
-          const newCompany = await api.invoke('company:create', {
-            name: company.name,
-            domain: company.domain,
-            industry: company.industry,
-            description: company.description
-          });
-          updateFormField('company', newCompany.name);
-        }
-      } catch (error) {
-        console.error('Failed to create company:', error);
-        // Fallback to just setting the name
-        updateFormField('company', company.name);
-      }
-    }
-    
-    setShowCompanyDropdown(false);
-    setCompanyOptions([]);
-  }, [updateFormField]);
 
   // Check for duplicates before submission using utility
   const checkForDuplicatesInternal = useCallback(async (): Promise<boolean> => {
     setIsCheckingDuplicates(true);
     try {
+      console.log('🔍 FRONTEND: About to check duplicates with data:', {
+        firstName: modalState.formData.firstName,
+        lastName: modalState.formData.lastName,
+        emails: modalState.formData.emails,
+        phones: modalState.formData.phones,
+        company: modalState.formData.company
+      });
+      
       const duplicateResult = await checkForDuplicates(modalState.formData);
+      
+      console.log('🔍 FRONTEND: Duplicate check result:', duplicateResult);
       
       setModalState(prev => ({
         ...prev,
@@ -578,100 +517,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     onOpenChange(false);
   }, [onOpenChange]);
 
-  // LinkedIn enrichment handler
-  const handleLinkedInEnrichment = useCallback(async (linkedinUrl: string) => {
-    if (!linkedinUrl.trim()) {
-      setLinkedInSuggestions([]);
-      setShowLinkedInSuggestions(false);
-      return;
-    }
 
-    const validation = validateLinkedInURL(linkedinUrl);
-    if (!validation.isValid) {
-      logger.warn('Invalid LinkedIn URL for enrichment', { url: linkedinUrl, error: validation.error });
-      return;
-    }
-
-    setIsLinkedInEnriching(true);
-    setShowLinkedInSuggestions(false);
-
-    try {
-      logger.info('Starting LinkedIn enrichment', { url: validation.cleanUrl });
-      
-      const result = await enrichFromLinkedIn(validation.cleanUrl!);
-      
-      if (result.success && result.profile) {
-        const suggestions = getLinkedInFieldSuggestions(result.profile, modalState.formData);
-        
-        if (suggestions.length > 0) {
-          setLinkedInSuggestions(suggestions);
-          setShowLinkedInSuggestions(true);
-          
-          logger.info('LinkedIn enrichment suggestions generated', {
-            suggestionsCount: suggestions.length,
-            suggestions: suggestions.map(s => ({ field: s.field, confidence: s.confidence }))
-          });
-        } else {
-          logger.info('No LinkedIn enrichment suggestions (data already matches)', { 
-            profile: result.profile 
-          });
-        }
-      } else {
-        logger.warn('LinkedIn enrichment failed or returned no data', { 
-          success: result.success, 
-          error: result.error 
-        });
-      }
-    } catch (error) {
-      logger.error('LinkedIn enrichment error', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        url: linkedinUrl
-      });
-    } finally {
-      setIsLinkedInEnriching(false);
-    }
-  }, [modalState.formData]);
-
-  // Apply LinkedIn suggestion
-  const applyLinkedInSuggestion = useCallback((field: string, value: string) => {
-    updateFormField(field, value);
-    
-    // Remove applied suggestion from list
-    setLinkedInSuggestions(prev => prev.filter(s => s.field !== field));
-    
-    // Hide suggestions if none left
-    if (linkedInSuggestions.length <= 1) {
-      setShowLinkedInSuggestions(false);
-    }
-  }, [updateFormField, linkedInSuggestions.length]);
-
-  // Dismiss all LinkedIn suggestions
-  const dismissLinkedInSuggestions = useCallback(() => {
-    setLinkedInSuggestions([]);
-    setShowLinkedInSuggestions(false);
-  }, []);
-
-  // Click outside handler for company dropdown
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        companyDropdownRef.current &&
-        !companyDropdownRef.current.contains(event.target as Node) &&
-        companyInputRef.current &&
-        !companyInputRef.current.contains(event.target as Node)
-      ) {
-        setShowCompanyDropdown(false);
-      }
-    };
-
-    if (showCompanyDropdown) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showCompanyDropdown]);
 
   // All contact method and meeting ID management functions are handled above in the comprehensive section
 
@@ -1016,22 +862,22 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       />
       
       {/* Modal */}
-      <div className="fixed inset-0 flex items-start justify-center pt-8 overflow-y-auto pointer-events-none">
+      <div className="fixed inset-0 flex items-start justify-center pt-4 sm:pt-8 overflow-y-auto pointer-events-none">
         <div
           ref={modalRef}
-          className="w-full max-w-4xl mx-4 max-h-[calc(100vh-4rem)] flex flex-col overflow-hidden rounded-2xl border border-white/30 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl shadow-2xl ring-1 ring-white/20 dark:ring-zinc-800 pointer-events-auto"
+          className="w-full max-w-sm sm:max-w-md md:max-w-3xl lg:max-w-5xl mx-2 sm:mx-4 max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-4rem)] flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-white/30 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl shadow-2xl ring-1 ring-white/20 dark:ring-zinc-800 pointer-events-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modalTitle"
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-white/20 dark:border-zinc-800">
-            <div className="flex items-center gap-3">
-              <h2 id="modalTitle" className="text-xl font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+          <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4 border-b border-white/20 dark:border-zinc-800">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <h2 id="modalTitle" className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
                 {getModalTitle()}
               </h2>
               {getSourceBadge() && (
-                <span className="px-2 py-1 text-xs font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 rounded-full">
+                <span className="px-2 py-1 text-xs font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 rounded-full whitespace-nowrap">
                   {getSourceBadge()}
                 </span>
               )}
@@ -1047,10 +893,10 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 p-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 p-4 md:p-6">
               {/* Column 1: Basic Information */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2">
+              <div className="space-y-4 md:col-span-2 lg:col-span-1">
+                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
                   Basic Information
                 </h3>
                 
@@ -1108,7 +954,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
               {/* Column 2: Contact Methods */}
               <div className="space-y-4">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2">
+                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
                   Contact Methods
                 </h3>
                 
@@ -1119,85 +965,21 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
               {/* Column 3: Professional & Communication */}
               <div className="space-y-4">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2">
+                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
                   Professional
                 </h3>
                 
                 <div className="space-y-3">
-                  <div className="relative">
+                  <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       Company
                     </label>
-                    <div className="relative">
-                      <input
-                        ref={companyInputRef}
-                        value={modalState.formData.company}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          updateFormField('company', value);
-                          if (value.length >= 2) {
-                            handleCompanySearch(value);
-                          } else {
-                            setCompanyOptions([]);
-                            setShowCompanyDropdown(false);
-                          }
-                        }}
-                        onFocus={() => {
-                          if (modalState.formData.company.length >= 2) {
-                            handleCompanySearch(modalState.formData.company);
-                          }
-                        }}
-                        className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 pr-8 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
-                        placeholder="Acme Inc."
-                        autoComplete="off"
-                      />
-                      <div className="absolute inset-y-0 right-0 flex items-center pr-2">
-                        {isLoadingCompanies ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />
-                        ) : (
-                          <Building2 className="w-4 h-4 text-zinc-400" />
-                        )}
-                      </div>
-                    </div>
-                    
-                    {/* Company Autocomplete Dropdown */}
-                    {showCompanyDropdown && companyOptions.length > 0 && (
-                      <div
-                        ref={companyDropdownRef}
-                        className="absolute z-50 w-full mt-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg max-h-60 overflow-y-auto"
-                      >
-                        {companyOptions.map((company, index) => (
-                          <button
-                            key={company.id || `${company.name}-${index}`}
-                            type="button"
-                            onClick={() => handleCompanySelect(company)}
-                            className="w-full px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-2 first:rounded-t-lg last:rounded-b-lg"
-                          >
-                            {company.isExisting ? (
-                              <Building2 className="w-4 h-4 text-indigo-500 flex-shrink-0" />
-                            ) : (
-                              <Plus className="w-4 h-4 text-green-500 flex-shrink-0" />
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <div className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                                {company.name}
-                              </div>
-                              {company.domain && (
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                                  {company.domain}
-                                  {company.employees && ` • ${company.employees} employees`}
-                                </div>
-                              )}
-                              {company.description && (
-                                <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                                  {company.description}
-                                </div>
-                              )}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <CompanyAutocomplete
+                      value={modalState.formData.company}
+                      onChange={(value) => updateFormField('company', value)}
+                      emails={modalState.formData.emails.map(e => e.value).filter(Boolean)}
+                      placeholder="Acme Inc."
+                    />
                   </div>
                   
                   <div>
@@ -1216,24 +998,15 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       LinkedIn URL
                     </label>
-                    <div className="relative">
-                      <input
-                        value={modalState.formData.linkedinUrl}
-                        onChange={(e) => updateFormField('linkedinUrl', e.target.value)}
-                        onBlur={(e) => handleLinkedInEnrichment(e.target.value)}
-                        className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500 pr-10"
-                        placeholder="https://linkedin.com/in/username"
-                      />
-                      {isLinkedInEnriching && (
-                        <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                          <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
-                        </div>
-                      )}
-                    </div>
+                    <LinkedInEnrichment
+                      linkedinUrl={modalState.formData.linkedinUrl}
+                      currentFormData={modalState.formData}
+                      onFieldUpdate={updateFormField}
+                    />
                   </div>
                 </div>
 
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mt-6">
+                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1 mt-6">
                   Communication
                 </h3>
                 
@@ -1256,7 +1029,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           </form>
 
           {/* Footer */}
-          <div className="flex items-center justify-between px-6 py-4 border-t border-white/20 dark:border-zinc-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6 py-4 border-t border-white/20 dark:border-zinc-800">
             <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
               <input
                 type="checkbox"
@@ -1267,11 +1040,11 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
               Add another contact
             </label>
             
-            <div className="flex gap-3">
+            <div className="flex gap-3 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-4 py-2 text-sm rounded-lg hover:bg-white/30 dark:hover:bg-zinc-800/30 transition text-zinc-700 dark:text-zinc-300"
+                className="flex-1 sm:flex-none px-4 py-2 text-sm rounded-lg hover:bg-white/30 dark:hover:bg-zinc-800/30 transition text-zinc-700 dark:text-zinc-300"
                 disabled={modalState.isSubmitting || isCheckingDuplicates}
               >
                 Cancel
@@ -1280,7 +1053,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 type="submit"
                 onClick={handleSubmit}
                 disabled={modalState.isSubmitting || isCheckingDuplicates || !modalState.validation.isValid}
-                className="flex items-center gap-2 px-4 py-2 bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {(modalState.isSubmitting || isCheckingDuplicates) && <Loader2 className="w-4 h-4 animate-spin" />}
                 {isCheckingDuplicates ? 'Checking for duplicates...' : 
@@ -1296,7 +1069,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       {showDuplicateDialog && modalState.duplicateCheck && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center">
           <div className="fixed inset-0 bg-zinc-900/50 backdrop-blur-sm" />
-          <div className="relative bg-white dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-2xl max-w-md w-full mx-4 p-6">
+          <div className="relative bg-white dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-2xl max-w-sm sm:max-w-md w-full mx-2 sm:mx-4 p-4 sm:p-6">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
                 <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400" />

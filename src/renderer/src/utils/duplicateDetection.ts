@@ -17,22 +17,32 @@ export async function checkForDuplicates(formData: UnifiedContactFormData): Prom
 
     // Prepare contact data for duplicate check
     const contactData = {
-      firstName: formData.firstName,
-      lastName: formData.lastName,
-      emails: formData.emails.map(e => e.value),
-      phones: formData.phones.map(p => p.value),
-      company: formData.company,
-      jobTitle: formData.jobTitle
+      firstName: formData.firstName?.trim() || '',
+      lastName: formData.lastName?.trim() || '',
+      emails: formData.emails?.filter(e => e.value?.trim()).map(e => e.value.trim()) || [],
+      phones: formData.phones?.filter(p => p.value?.trim()).map(p => p.value.trim()) || [],
+      company: formData.company?.trim() || '',
+      jobTitle: formData.jobTitle?.trim() || ''
     };
+    
+    console.log('🔍 DUPLICATE DETECTION: Prepared contact data for backend:', contactData);
 
     logger.info('Checking for duplicate contacts', { contactData });
 
-    const result = await api.invoke('contact:checkDuplicate', contactData);
+    const response = await api.invoke('contact:checkDuplicates', contactData);
+    
+    // Handle the ServiceResult structure from IPC
+    const result = response.success ? response.data : {
+      hasDuplicates: false,
+      confidence: 0,
+      possibleDuplicates: [],
+      reasoning: response.error || 'Duplicate check failed'
+    };
     
     logger.info('Duplicate check completed', { 
       hasDuplicates: result.hasDuplicates,
       confidence: result.confidence,
-      duplicatesFound: result.possibleDuplicates.length
+      duplicatesFound: result.possibleDuplicates?.length || 0
     });
 
     return result;

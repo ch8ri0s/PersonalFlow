@@ -127,8 +127,13 @@ export default class AIService {
     if (this.initialized) return;
     
     try {
-      // Load API keys from settings
-      const settings = await this.settingsService.getAll();
+      // Load API keys from settings (if settingsService is available)
+      let settings: any = {};
+      if (this.settingsService) {
+        settings = await this.settingsService.getAll();
+      } else {
+        logger.warn('AIService initialized without settingsService - API keys will not be available');
+      }
       this.apiKeys = {
         mistral: settings.mistralApiKey || null,
         openai: settings.openaiApiKey || null,
@@ -180,9 +185,12 @@ export default class AIService {
     purpose: string
   ): Promise<string> {
     try {
-      // Get AI model from settings
-      const settings = await this.settingsService.getAll();
-      const aiModel = settings.aiModel || 'local';
+      // Get AI model from settings (if available)
+      let aiModel = 'local';
+      if (this.settingsService) {
+        const settings = await this.settingsService.getAll();
+        aiModel = settings.aiModel || 'local';
+      }
 
       // Generate prompt
       const prompt = this.createOutreachPrompt(contact, purpose);
@@ -219,9 +227,12 @@ export default class AIService {
    */
   async summarizeNotes(contact: Contact, notes: Note[]): Promise<string> {
     try {
-      // Get AI model from settings
-      const settings = await this.settingsService.getAll();
-      const aiModel = settings.aiModel || 'local';
+      // Get AI model from settings (if available)
+      let aiModel = 'local';
+      if (this.settingsService) {
+        const settings = await this.settingsService.getAll();
+        aiModel = settings.aiModel || 'local';
+      }
 
       // Generate prompt
       const prompt = this.createSummaryPrompt(contact, notes);
@@ -789,9 +800,14 @@ Please suggest:
         );
       }
 
-      // Get AI model from settings or options
-      const settings = await this.settingsService.getAll();
-      const aiModel = options.useLocal ? 'local' : (settings.aiModel || 'local');
+      // Get AI model from settings or options (if available)
+      let aiModel = 'local';
+      if (this.settingsService) {
+        const settings = await this.settingsService.getAll();
+        aiModel = options.useLocal ? 'local' : (settings.aiModel || 'local');
+      } else {
+        aiModel = options.useLocal ? 'local' : 'local';
+      }
       const latencyStart = Date.now();
 
       let response: string;

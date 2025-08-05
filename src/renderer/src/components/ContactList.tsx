@@ -9,6 +9,7 @@ interface ContactListProps {
   onContactClick?: (contact: Contact) => void;
   onCreateContact?: () => void;
   onDeleteContact?: (contactId: string) => void;
+  onEditContact?: (contact: Contact) => void;
 }
 
 const ContactList: React.FC<ContactListProps> = ({
@@ -17,6 +18,7 @@ const ContactList: React.FC<ContactListProps> = ({
   onContactClick,
   onCreateContact,
   onDeleteContact,
+  onEditContact,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -135,13 +137,26 @@ const ContactList: React.FC<ContactListProps> = ({
 
           {showActions && (
             <div className="mt-4 flex items-center justify-end space-x-2 border-t pt-3">
-              <Link 
-                to={`/contacts/${contact.id}/edit`} 
-                className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
-              >
-                <FaEdit className="mr-1.5 h-3.5 w-3.5" />
-                Edit
-              </Link>
+              {onEditContact ? (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditContact(contact);
+                  }}
+                  className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
+                >
+                  <FaEdit className="mr-1.5 h-3.5 w-3.5" />
+                  Edit
+                </button>
+              ) : (
+                <Link 
+                  to={`/contacts/${contact.id}/edit`} 
+                  className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
+                >
+                  <FaEdit className="mr-1.5 h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              )}
               <Link 
                 to={`/contacts/${contact.id}/notes`} 
                 className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"

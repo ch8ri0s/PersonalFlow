@@ -8,6 +8,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import ReminderList from '../components/ReminderList';
 import ContactList from '../components/ContactList';
+import EditContactModal from '../components/EditContactModal';
 
 interface ReminderApiResponse {
   success: boolean;
@@ -35,6 +36,8 @@ export const Dashboard: React.FC = () => {
     totalCompanies: 0,
     pendingReminders: 0,
   });
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -102,6 +105,31 @@ export const Dashboard: React.FC = () => {
 
     fetchDashboardData();
   }, []);
+
+  const handleEditContact = (contact: Contact) => {
+    setSelectedContact(contact);
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateContact = async (contactData: Partial<Contact>) => {
+    if (!selectedContact) return;
+    
+    try {
+      const result = await (window.api as any).invoke('contact:update', selectedContact.id, contactData);
+      if (result && result.success) {
+        // Update the contact in the recent contacts list
+        setRecentContacts(prev => 
+          prev.map(c => c.id === selectedContact.id ? { ...c, ...contactData } : c)
+        );
+        setIsEditModalOpen(false);
+        setSelectedContact(null);
+      } else {
+        console.error('Failed to update contact:', result?.message);
+      }
+    } catch (error) {
+      console.error('Error updating contact:', error);
+    }
+  };
 
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorMessage message={error} />;
@@ -189,7 +217,11 @@ export const Dashboard: React.FC = () => {
 
             <div>
               {recentContacts.length > 0 ? (
-                <ContactList contacts={recentContacts} onDeleteContact={() => {}} />
+                <ContactList 
+                  contacts={recentContacts} 
+                  onDeleteContact={() => {}} 
+                  onEditContact={handleEditContact}
+                />
               ) : (
                 <p className="py-6 text-center text-sm text-muted-foreground">{tMessages('noContactsFound')}</p>
               )}
@@ -216,6 +248,21 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Edit Contact Modal */}
+      {isEditModalOpen && selectedContact && (
+        <EditContactModal
+          open={isEditModalOpen}
+          onOpenChange={(open) => {
+            if (!open) {
+              setIsEditModalOpen(false);
+              setSelectedContact(null);
+            }
+          }}
+          onSubmit={handleUpdateContact}
+          contact={selectedContact}
+        />
+      )}
     </div>
   );
 };

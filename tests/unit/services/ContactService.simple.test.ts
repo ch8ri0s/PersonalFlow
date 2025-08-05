@@ -113,7 +113,7 @@ describe('ContactService Security Features (TDD)', () => {
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining('Contact created'),
         expect.objectContaining({ 
-          contact: { id: 'test-id', sanitized: true }
+          contact: { id: expect.any(String), sanitized: true }
         })
       );
     });

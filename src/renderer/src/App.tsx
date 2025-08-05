@@ -222,7 +222,10 @@ const AppLayout: React.FC<{
         hasId: !!(result?.data?.id),
         error: result?.error?.message || result?.message,
         fullResult: result,
-        resultKeys: result ? Object.keys(result) : 'null result'
+        resultKeys: result ? Object.keys(result) : 'null result',
+        dataKeys: result?.data ? Object.keys(result.data) : 'no data',
+        dataId: result?.data?.id,
+        resultData: result?.data
       });
       
       if (!result || result.error || !result.success) {

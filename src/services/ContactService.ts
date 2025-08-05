@@ -83,7 +83,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   /**
    * Create a new contact with the modern schema approach
    */
-  async create(data: Partial<Contact>): Promise<ServiceResult<Contact>> {
+    async create(data: Partial<Contact>): Promise<ServiceResult<Contact>> {
     return withServiceErrorHandling(async () => {
       await this.ensureInitialized();
 

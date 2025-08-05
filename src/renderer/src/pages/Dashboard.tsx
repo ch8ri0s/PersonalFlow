@@ -131,6 +131,26 @@ export const Dashboard: React.FC = () => {
     }
   };
 
+  const handleDeleteContact = async (contactId: string) => {
+    try {
+      const result = await (window.api as any).invoke('contact:delete', contactId);
+      if (result && result.success) {
+        // Remove the contact from the recent contacts list
+        setRecentContacts(prev => prev.filter(c => c.id !== contactId));
+        
+        // Update the total contacts count
+        setMetrics(prev => ({
+          ...prev,
+          totalContacts: Math.max(0, prev.totalContacts - 1)
+        }));
+      } else {
+        console.error('Failed to delete contact:', result?.message || 'Unknown error');
+      }
+    } catch (error) {
+      console.error('Error deleting contact:', error);
+    }
+  };
+
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorMessage message={error} />;
 
@@ -219,7 +239,7 @@ export const Dashboard: React.FC = () => {
               {recentContacts.length > 0 ? (
                 <ContactList 
                   contacts={recentContacts} 
-                  onDeleteContact={() => {}} 
+                  onDeleteContact={handleDeleteContact} 
                   onEditContact={handleEditContact}
                 />
               ) : (

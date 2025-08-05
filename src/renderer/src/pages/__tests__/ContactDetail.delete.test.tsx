@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter } from 'react-router-dom';
 import ContactDetail from '../ContactDetail';
 import { Contact } from '../../types/contacts';
 
@@ -9,34 +9,42 @@ import { Contact } from '../../types/contacts';
 const mockNavigate = jest.fn();
 const mockUseParams = jest.fn();
 
-jest.mock('react-router', () => ({
-  ...jest.requireActual('react-router'),
+jest.mock('react-router-dom', () => ({
+  ...jest.requireActual('react-router-dom'),
   useNavigate: () => mockNavigate,
   useParams: () => mockUseParams(),
 }));
 
 // Mock toast notifications
+jest.mock('react-hot-toast', () => ({
+  toast: {
+    success: jest.fn(),
+    error: jest.fn(),
+  },
+  Toaster: () => null,
+}));
+
 const mockToast = {
   success: jest.fn(),
   error: jest.fn(),
 };
 
-jest.mock('react-hot-toast', () => ({
-  toast: mockToast,
-  Toaster: () => null,
+// Mock logger
+jest.mock('../../utils/logger', () => ({
+  logger: {
+    info: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+    warn: jest.fn(),
+  },
 }));
 
-// Mock logger
 const mockLogger = {
   info: jest.fn(),
   error: jest.fn(),
   debug: jest.fn(),
   warn: jest.fn(),
 };
-
-jest.mock('../../utils/logger', () => ({
-  logger: mockLogger,
-}));
 
 // Mock window.api
 const mockApi = {

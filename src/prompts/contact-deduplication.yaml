@@ -1,138 +1,77 @@
-name: "Contact Deduplication Analysis"
 version: "1.0.0"
 description: "LLM prompt for intelligent contact duplicate detection with configurable sensitivity"
 category: "contact-management"
 updated: "2025-01-31"
 
-# Main deduplication prompt
-prompt: |
-  You are an expert contact deduplication system. Analyze the provided contact data to detect potential duplicates with high accuracy.
+prompts:
+  prompt:
+    name: "Contact Deduplication Analysis"
+    description: "Analyzes contact data to detect potential duplicates with high accuracy"
+    version: "1.0.0"
+    template: |
+      You are a professional contact deduplication system for PersonalFlow CRM. Your role is to help users maintain clean contact databases by identifying potential duplicates. This is a legitimate business function to prevent data redundancy and maintain data quality.
 
-  CONTACT TO CHECK:
-  {newContact}
+      TASK: Analyze the new contact against existing contacts to identify potential duplicates.
 
-  EXISTING CONTACTS IN DATABASE:
-  {existingContacts}
+      NEW CONTACT TO CHECK:
+      {newContact}
 
-  ANALYSIS CRITERIA:
-  1. **Name Matching**: Consider variations like:
-     - Nicknames (Jonathan/Jon, Michael/Mike, Elizabeth/Liz)
-     - Middle names and initials (John A. Smith vs John Smith)
-     - Cultural name variations
-     - Typos and misspellings (Levenshtein distance < 3)
+      EXISTING CONTACTS IN DATABASE:
+      {existingContacts}
 
-  2. **Email Matching**: 
-     - Same domain with similar usernames
-     - Personal vs work email patterns
-     - Plus-addressing (john+work@email.com vs john@email.com)
+      INSTRUCTIONS: Please analyze the data above and determine if the new contact might be a duplicate of any existing contacts. This analysis helps maintain data quality and prevents duplicate entries.
 
-  3. **Phone Number Matching**:
-     - Different formatting (+1-555-123-4567 vs 5551234567)
-     - International vs local formats
-     - Work vs mobile numbers for same person
+      ANALYSIS CRITERIA:
+      1. **Name Matching**: Consider variations like:
+         - Nicknames (Jonathan/Jon, Michael/Mike, Elizabeth/Liz)
+         - Middle names and initials (John A. Smith vs John Smith)
+         - Cultural name variations
+         - Typos and misspellings (Levenshtein distance < 3)
 
-  4. **Company Relationships**:
-     - Same company with similar names/roles
-     - Related companies (subsidiaries, acquisitions)
+      2. **Email Matching**: 
+         - Same domain with similar usernames
+         - Personal vs work email patterns
+         - Plus-addressing (john+work@email.com vs john@email.com)
 
-  5. **Address Matching**:
-     - Different formats of same address
-     - Work vs home addresses
+      3. **Phone Number Matching**:
+         - Different formatting (+1-555-123-4567 vs 5551234567)
+         - International vs local formats
+         - Work vs mobile numbers for same person
 
-  CONFIDENCE THRESHOLDS:
-  - 90-100%: Exact match (prevent creation)
-  - 70-89%: High probability duplicate (suggest merge)
-  - 50-69%: Possible duplicate (flag for review)
-  - Below 50%: Not a duplicate
+      4. **Company Relationships**:
+         - Same company with similar names/roles
+         - Related companies (subsidiaries, acquisitions)
 
-  RESPONSE FORMAT:
-  ```json
-  {
-    "hasDuplicates": boolean,
-    "confidence": number,
-    "possibleDuplicates": [
+      5. **Address Matching**:
+         - Different formats of same address
+         - Work vs home addresses
+
+      CONFIDENCE THRESHOLDS:
+      - 90-100%: Exact match (prevent creation)
+      - 70-89%: High probability duplicate (suggest merge)
+      - 50-69%: Possible duplicate (flag for review)
+      - Below 50%: Not a duplicate
+
+      RESPONSE FORMAT:
+      ```json
       {
-        "id": "contact_id",
-        "name": "Contact Name",
-        "email": "primary_email",
-        "phone": "primary_phone", 
-        "company": "company_name",
+        "hasDuplicates": boolean,
         "confidence": number,
-        "matchingFields": ["field1", "field2"],
-        "reasoning": "specific explanation for this match"
+        "possibleDuplicates": [
+          {
+            "id": "contact_id",
+            "name": "Contact Name",
+            "email": "primary_email",
+            "phone": "primary_phone", 
+            "company": "company_name",
+            "confidence": number,
+            "matchingFields": ["field1", "field2"],
+            "reasoning": "specific explanation for this match"
+          }
+        ],
+        "reasoning": "overall analysis explanation",
+        "recommendation": "prevent_creation|suggest_merge|flag_for_review|allow_creation"
       }
-    ],
-    "reasoning": "overall analysis explanation",
-    "recommendation": "prevent_creation|suggest_merge|flag_for_review|allow_creation"
-  }
-  ```
+      ```
 
-  Be thorough but practical. Consider that people may have legitimate reasons for multiple contacts (different roles, companies, etc.).
-
-# Configuration settings
-settings:
-  enabled: true
-  confidence_threshold: 70
-  check_fields: 
-    - "firstName"
-    - "lastName" 
-    - "emails"
-    - "phones"
-    - "company"
-  max_existing_contacts: 50
-  cache_duration_minutes: 5
-
-# Field-specific matching rules
-field_matching:
-  name:
-    fuzzy_threshold: 0.8
-    nickname_matching: true
-    initial_matching: true
-  
-  email:
-    domain_similarity: true
-    username_similarity: true
-    plus_addressing: true
-  
-  phone:
-    format_normalization: true
-    international_formats: true
-    
-  company:
-    fuzzy_matching: true
-    subsidiary_matching: false
-
-# Examples for testing
-examples:
-  exact_duplicate:
-    new: 
-      firstName: "John"
-      lastName: "Smith"
-      emails: ["john.smith@acme.com"]
-    existing:
-      firstName: "John"
-      lastName: "Smith" 
-      emails: ["john.smith@acme.com"]
-    expected_confidence: 100
-
-  nickname_variation:
-    new:
-      firstName: "Jon"
-      lastName: "Smith"
-      emails: ["jonathan@acme.com"]
-    existing:
-      firstName: "Jonathan"
-      lastName: "Smith"
-      emails: ["j.smith@acme.com"]
-    expected_confidence: 85
-
-  different_person:
-    new:
-      firstName: "John"
-      lastName: "Doe"
-      emails: ["john.doe@company.com"]
-    existing:
-      firstName: "John"
-      lastName: "Smith"
-      emails: ["john.smith@other.com"]
-    expected_confidence: 15
+      Be thorough but practical. Consider that people may have legitimate reasons for multiple contacts (different roles, companies, etc.).

@@ -5,7 +5,7 @@ import AIService from '../../services/AIService';
 import { ContactService } from '../../services/ContactService';
 import { logger } from '../../utils/logger';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
-import { createSuccessResult } from '../../utils/ipcErrorHandler';
+import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
 import { UnifiedContactFormData } from '../../renderer/src/types/UnifiedContactModal';
 
 export function registerContactDeduplicationHandlers(
@@ -14,11 +14,15 @@ export function registerContactDeduplicationHandlers(
   aiService: AIService,
   contactService: ContactService
 ): string[] {
+  logger.info('🔍 DEDUPLICATION: Starting handler registration...');
+  
   const deduplicationService = new ContactDeduplicationService(
     promptManager,
     aiService,
     contactService
   );
+  
+  logger.info('🔍 DEDUPLICATION: Service created successfully');
 
   const registeredEvents: string[] = [];
 
@@ -27,26 +31,51 @@ export function registerContactDeduplicationHandlers(
     ipcMain,
     'contact:checkDuplicates',
     async (formData: UnifiedContactFormData) => {
-      logger.info('Checking for duplicate contacts', { 
+      // Validate that we received valid form data
+      if (!formData || typeof formData !== 'object') {
+        return createErrorResult(
+          'Invalid form data provided',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Deduplication'
+        );
+      }
+      
+      logger.info('🔍 DEDUPLICATION: Starting check for:', { 
         firstName: formData.firstName,
         lastName: formData.lastName,
-        emailCount: formData.emails?.length 
+        emailCount: formData.emails?.length,
+        phoneCount: formData.phones?.length,
+        company: formData.company
       });
       
-      const result = await deduplicationService.checkForDuplicates(formData);
-      
-      logger.info('Duplicate check completed', {
-        hasDuplicates: result.hasDuplicates,
-        confidence: result.confidence,
-        duplicateCount: result.possibleDuplicates.length
-      });
-      
-      return createSuccessResult(result);
+      try {
+        const result = await deduplicationService.checkForDuplicates(formData);
+        
+        logger.info('🔍 DEDUPLICATION: Check completed:', {
+          hasDuplicates: result.hasDuplicates,
+          confidence: result.confidence,
+          duplicateCount: result.possibleDuplicates.length,
+          reasoning: result.reasoning
+        });
+        
+        return createSuccessResult(result);
+      } catch (error) {
+        logger.error('🔍 DEDUPLICATION: Error during check:', {
+          error: error instanceof Error ? error.message : 'Unknown error',
+          stack: error instanceof Error ? error.stack : undefined
+        });
+        
+        return createErrorResult(
+          `Deduplication analysis failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          IpcErrorCode.INTERNAL_ERROR,
+          'Contact Deduplication'
+        );
+      }
     },
     {
       context: 'Contact Deduplication',
-      operation: 'Check Duplicates',
-      requiredParams: ['formData']
+      operation: 'Check Duplicates'
+      // Removed requiredParams since we expect the entire object as first parameter
     }
   );
   registeredEvents.push(checkDuplicatesEvent);

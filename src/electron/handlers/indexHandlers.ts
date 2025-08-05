@@ -338,19 +338,39 @@ export async function registerAllHandlers(
       {
         name: 'contactDeduplication',
         register: () => {
+          logger.info('🔍 DEDUPLICATION: Attempting to register handlers...', {
+            hasPromptManager: !!services.promptManager,
+            hasAiService: !!services.aiService,
+            hasContactService: !!services.contactService
+          });
+          
           if (!services.promptManager || !services.aiService || !services.contactService) {
-            logger.warn('Required services not available for contact deduplication handlers');
+            logger.warn('🔍 DEDUPLICATION: Required services not available for contact deduplication handlers', {
+              promptManager: !!services.promptManager,
+              aiService: !!services.aiService,
+              contactService: !!services.contactService
+            });
             return [];
           }
-          logger.info('Registering contact deduplication handlers');
-          const deduplicationEvents = registerContactDeduplicationHandlers(
-            ipcMain, 
-            services.promptManager, 
-            services.aiService as any, 
-            services.contactService as any
-          );
-          logger.info('Contact deduplication handlers registered', { events: deduplicationEvents });
-          return deduplicationEvents;
+          
+          logger.info('🔍 DEDUPLICATION: All services available, registering handlers...');
+          
+          try {
+            const deduplicationEvents = registerContactDeduplicationHandlers(
+              ipcMain, 
+              services.promptManager, 
+              services.aiService as any, 
+              services.contactService as any
+            );
+            logger.info('🔍 DEDUPLICATION: Handlers registered successfully', { events: deduplicationEvents });
+            return deduplicationEvents;
+          } catch (error) {
+            logger.error('🔍 DEDUPLICATION: Error registering handlers', {
+              error: error instanceof Error ? error.message : 'Unknown error',
+              stack: error instanceof Error ? error.stack : undefined
+            });
+            return [];
+          }
         },
         requires: ['promptManager', 'aiService', 'contactService'],
       },

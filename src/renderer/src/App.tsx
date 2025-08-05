@@ -8,6 +8,7 @@ import Settings from './pages/Settings';
 import { NotFound } from './pages/NotFound';
 import { NewContact } from './pages/NewContact';
 import { EditContactWrapper } from './components/EditContactWrapper';
+import { ConfirmationModalProvider } from './contexts/ConfirmationModalContext';
 
 // i18n setup
 import './i18n';
@@ -449,9 +450,10 @@ const App: React.FC = () => {
   }, [themeMode]);
   
   return (
-    <div className="App">
-      <Routes>
-        <Route path="/" element={
+    <ConfirmationModalProvider>
+      <div className="App">
+        <Routes>
+          <Route path="/" element={
           <AppLayout themeMode={themeMode} setThemeMode={setThemeMode} selectedData={selectedData} setSelectedData={setSelectedData}>
             <Dashboard />
           </AppLayout>
@@ -504,6 +506,7 @@ const App: React.FC = () => {
         } />
       </Routes>
     </div>
+    </ConfirmationModalProvider>
   );
 };
 

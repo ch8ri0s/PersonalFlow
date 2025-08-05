@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router';
 import { FaSearch, FaPlus, FaTrash, FaEdit, FaEnvelope, FaPhone, FaStickyNote, FaVideo } from 'react-icons/fa';
 import { Contact } from '../types/contacts';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 interface ContactListProps {
   contacts?: Contact[];
@@ -21,6 +22,34 @@ const ContactList: React.FC<ContactListProps> = ({
   onEditContact,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{
+    isOpen: boolean;
+    contactId: string | null;
+    contactName: string;
+  }>({
+    isOpen: false,
+    contactId: null,
+    contactName: ''
+  });
+
+  const handleDeleteClick = (contact: Contact) => {
+    setDeleteConfirmation({
+      isOpen: true,
+      contactId: contact.id,
+      contactName: `${contact.first_name} ${contact.last_name}`.trim()
+    });
+  };
+
+  const handleDeleteConfirm = () => {
+    if (deleteConfirmation.contactId && onDeleteContact) {
+      onDeleteContact(deleteConfirmation.contactId);
+    }
+    setDeleteConfirmation({ isOpen: false, contactId: null, contactName: '' });
+  };
+
+  const handleDeleteCancel = () => {
+    setDeleteConfirmation({ isOpen: false, contactId: null, contactName: '' });
+  };
 
   if (!contacts || contacts.length === 0) {
     return (
@@ -169,13 +198,7 @@ const ContactList: React.FC<ContactListProps> = ({
                   className="inline-flex items-center rounded-md bg-destructive/10 px-2.5 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/20"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (
-                      window.confirm(
-                        'Are you sure you want to delete this contact?'
-                      )
-                    ) {
-                      onDeleteContact(contact.id);
-                    }
+                    handleDeleteClick(contact);
                   }}
                 >
                   <FaTrash className="mr-1.5 h-3.5 w-3.5" />
@@ -186,6 +209,17 @@ const ContactList: React.FC<ContactListProps> = ({
           )}
         </div>
       ))}
+
+      <ConfirmationModal
+        isOpen={deleteConfirmation.isOpen}
+        onClose={handleDeleteCancel}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Contact"
+        message={`Are you sure you want to delete ${deleteConfirmation.contactName}? This action cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+      />
     </div>
   );
 };

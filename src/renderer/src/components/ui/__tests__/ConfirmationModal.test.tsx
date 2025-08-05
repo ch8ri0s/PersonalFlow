@@ -102,10 +102,16 @@ describe('ConfirmationModal', () => {
       const user = userEvent.setup();
       render(<ConfirmationModal {...defaultProps} />);
       
-      // Tab should move between buttons
+      // Tab should move through focusable elements
+      // First tab goes to close button (X)
+      await user.tab();
+      expect(screen.getByLabelText('Close')).toHaveFocus();
+      
+      // Second tab goes to cancel button
       await user.tab();
       expect(screen.getByText('Cancel')).toHaveFocus();
       
+      // Third tab goes to confirm button
       await user.tab();
       expect(screen.getByText('Confirm')).toHaveFocus();
     });

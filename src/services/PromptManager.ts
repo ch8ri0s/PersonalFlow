@@ -61,6 +61,13 @@ export class PromptManager extends BaseService {
       logger.error('Failed to load company-analysis:', { error });
     }
     
+    try {
+      await this.loadPromptConfig('contact-deduplication');
+      logger.info('contact-deduplication loaded successfully');
+    } catch (error) {
+      logger.error('Failed to load contact-deduplication:', { error });
+    }
+    
     logger.info('PromptManager initialized with available prompt configs');
   }
 

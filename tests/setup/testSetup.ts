@@ -1,7 +1,16 @@
 import { jest } from '@jest/globals';
 import { webcrypto } from 'crypto';
+import { TextEncoder, TextDecoder } from 'util';
 // Import Jest DOM for testing library matchers
 import '@testing-library/jest-dom';
+
+// Add TextEncoder/TextDecoder polyfill for jsdom
+if (!global.TextEncoder) {
+  global.TextEncoder = TextEncoder;
+}
+if (!global.TextDecoder) {
+  global.TextDecoder = TextDecoder;
+}
 
 // Ensure crypto is available in test environment
 if (!global.crypto) {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter } from 'react-router-dom';
 import ContactTable from '../ContactTable';
 import { Contact } from '../../types/contacts';
 
@@ -20,15 +20,21 @@ jest.mock('../ContactTable.analytics', () => ({
 }));
 
 // Mock logger
+jest.mock('../../utils/logger', () => ({
+  logger: {
+    info: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+    warn: jest.fn(),
+  },
+}));
+
 const mockLogger = {
   info: jest.fn(),
   error: jest.fn(),
   debug: jest.fn(),
   warn: jest.fn(),
 };
-jest.mock('../../utils/logger', () => ({
-  logger: mockLogger,
-}));
 
 // Mock ConfirmationModal
 jest.mock('../ui/ConfirmationModal', () => {
@@ -127,7 +133,7 @@ describe('ContactTable Delete Functionality', () => {
     it('should show delete option in dropdown menu for each contact', () => {
       renderContactTable();
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       expect(dropdownButtons).toHaveLength(mockContacts.length);
       
       // Click first dropdown
@@ -139,7 +145,7 @@ describe('ContactTable Delete Functionality', () => {
     it('should not show delete option when onDeleteContact is not provided', () => {
       renderContactTable({ onDeleteContact: undefined });
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       fireEvent.click(dropdownButtons[0]);
       
       // Delete option should not be present or should be disabled
@@ -153,7 +159,7 @@ describe('ContactTable Delete Functionality', () => {
       const user = userEvent.setup();
       renderContactTable();
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       
       const deleteButton = screen.getByText('Delete contact');
@@ -169,7 +175,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Click on second contact's dropdown
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[1]);
       
       const deleteButton = screen.getByText('Delete contact');
@@ -183,7 +189,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       
@@ -200,7 +206,7 @@ describe('ContactTable Delete Functionality', () => {
       const user = userEvent.setup();
       renderContactTable();
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       
@@ -217,7 +223,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal for first contact
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       
@@ -239,7 +245,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal and confirm
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       await user.click(screen.getByTestId('confirm-button'));
@@ -263,7 +269,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal and confirm
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       await user.click(screen.getByTestId('confirm-button'));
@@ -280,7 +286,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal and confirm
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       await user.click(screen.getByTestId('confirm-button'));
@@ -300,7 +306,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal and confirm
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       await user.click(screen.getByTestId('confirm-button'));
@@ -323,7 +329,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Open delete modal and confirm
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       await user.click(screen.getByTestId('confirm-button'));
@@ -348,7 +354,7 @@ describe('ContactTable Delete Functionality', () => {
       
       renderContactTable();
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       await user.click(screen.getByTestId('confirm-button'));
@@ -434,7 +440,7 @@ describe('ContactTable Delete Functionality', () => {
       renderContactTable();
       
       // Tab to first action dropdown
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       dropdownButtons[0].focus();
       
       await user.keyboard('{Enter}');
@@ -452,7 +458,7 @@ describe('ContactTable Delete Functionality', () => {
       const user = userEvent.setup();
       renderContactTable();
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       
@@ -502,7 +508,7 @@ describe('ContactTable Delete Functionality', () => {
         />
       );
       
-      const dropdownButtons = screen.getAllByLabelText('Actions');
+      const dropdownButtons = screen.getAllByRole('button', { name: /Open menu for/i });
       await user.click(dropdownButtons[0]);
       await user.click(screen.getByText('Delete contact'));
       

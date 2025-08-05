@@ -15,7 +15,7 @@ beforeAll(() => {
 
 // Mock analytics service
 const mockTrackFeatureUsage = jest.fn();
-jest.mock('../../../src/renderer/src/services/analytics', () => ({
+jest.mock('../../../src/renderer/src/utils/analytics', () => ({
   trackFeatureUsage: mockTrackFeatureUsage,
   trackError: jest.fn(),
   trackPageView: jest.fn(),
@@ -32,12 +32,14 @@ jest.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: mockLogger,
 }));
 
+// Store the delete handler outside of the mock factory
+let mockExposedOnDeleteContact: any = null;
+
 // Mock ContactTable component to focus on delete handler testing
-const mockOnDeleteContact = jest.fn();
 jest.mock('../../../src/renderer/src/components/ContactTable', () => {
   return function MockContactTable({ contacts, onDeleteContact, ...props }: any) {
     // Expose the onDeleteContact handler for testing
-    (window as any).testOnDeleteContact = onDeleteContact;
+    mockExposedOnDeleteContact = onDeleteContact;
     
     return (
       <div data-testid="contact-table">
@@ -59,15 +61,9 @@ jest.mock('../../../src/renderer/src/components/ContactTable', () => {
 });
 
 // Mock other components to isolate Contacts page
-jest.mock('../../../src/renderer/src/components/SearchBar', () => {
-  return function MockSearchBar() {
-    return <div data-testid="search-bar" />;
-  };
-});
-
-jest.mock('../../../src/renderer/src/components/FilterPanel', () => {
-  return function MockFilterPanel() {
-    return <div data-testid="filter-panel" />;
+jest.mock('../../../src/renderer/src/components/SearchAndFilter', () => {
+  return function MockSearchAndFilter() {
+    return <div data-testid="search-and-filter" />;
   };
 });
 
@@ -139,11 +135,10 @@ describe('Contacts Page Delete Handler', () => {
       });
 
       // Get the delete handler from the mocked component
-      const onDeleteContact = (window as any).testOnDeleteContact;
-      expect(onDeleteContact).toBeDefined();
+      expect(mockExposedOnDeleteContact).toBeDefined();
 
       // Execute delete
-      await onDeleteContact('contact-1');
+      await mockExposedOnDeleteContact('contact-1');
 
       expect(mockApi.invoke).toHaveBeenCalledWith('contact:delete', 'contact-1');
     });
@@ -155,8 +150,7 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
-      await onDeleteContact('contact-2');
+      await mockExposedOnDeleteContact('contact-2');
 
       expect(mockApi.invoke).toHaveBeenCalledWith('contact:delete', 'contact-2');
     });
@@ -180,8 +174,7 @@ describe('Contacts Page Delete Handler', () => {
         return Promise.resolve({});
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
-      await onDeleteContact('contact-1');
+      await mockExposedOnDeleteContact('contact-1');
 
       // Contact should be removed from UI
       await waitFor(() => {
@@ -196,8 +189,7 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
-      await onDeleteContact('contact-1');
+      await mockExposedOnDeleteContact('contact-1');
 
       await waitFor(() => {
         expect(mockTrackFeatureUsage).toHaveBeenCalledWith('contact_delete', {
@@ -225,9 +217,9 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
-      await expect(onDeleteContact('contact-1')).rejects.toThrow('Database error');
+      await expect(mockExposedOnDeleteContact('contact-1')).rejects.toThrow('Database error');
       
       // Contact should still be in the list
       expect(screen.getByTestId('contact-contact-1')).toBeInTheDocument();
@@ -251,9 +243,9 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
-      await expect(onDeleteContact('contact-1')).rejects.toThrow('Network error');
+      await expect(mockExposedOnDeleteContact('contact-1')).rejects.toThrow('Network error');
     });
 
     it('should handle unknown error format gracefully', async () => {
@@ -273,9 +265,9 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
-      await expect(onDeleteContact('contact-1')).rejects.toThrow('Unknown error');
+      await expect(mockExposedOnDeleteContact('contact-1')).rejects.toThrow('Unknown error');
     });
 
     it('should not track analytics on deletion failure', async () => {
@@ -295,10 +287,10 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
       try {
-        await onDeleteContact('contact-1');
+        await mockExposedOnDeleteContact('contact-1');
       } catch (error) {
         // Expected to throw
       }
@@ -317,8 +309,7 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-contact-2')).toBeInTheDocument();
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
-      await onDeleteContact('contact-1');
+      await mockExposedOnDeleteContact('contact-1');
 
       // Should still have contact-2
       await waitFor(() => {
@@ -333,13 +324,13 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
       // Delete first contact
-      await onDeleteContact('contact-1');
+      await mockExposedOnDeleteContact('contact-1');
       
       // Delete second contact
-      await onDeleteContact('contact-2');
+      await mockExposedOnDeleteContact('contact-2');
 
       expect(mockApi.invoke).toHaveBeenCalledWith('contact:delete', 'contact-1');
       expect(mockApi.invoke).toHaveBeenCalledWith('contact:delete', 'contact-2');
@@ -355,9 +346,9 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
-      await expect(onDeleteContact('')).rejects.toThrow();
+      await expect(mockExposedOnDeleteContact('')).rejects.toThrow();
       
       // Should not make API call with empty ID
       expect(mockApi.invoke).not.toHaveBeenCalledWith('contact:delete', '');
@@ -370,10 +361,10 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
-      await expect(onDeleteContact(null)).rejects.toThrow();
-      await expect(onDeleteContact(undefined)).rejects.toThrow();
+      await expect(mockExposedOnDeleteContact(null)).rejects.toThrow();
+      await expect(mockExposedOnDeleteContact(undefined)).rejects.toThrow();
     });
 
     it('should handle deletion of non-existent contact', async () => {
@@ -383,10 +374,10 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
       // Try to delete a contact that doesn't exist
-      await onDeleteContact('non-existent-contact');
+      await mockExposedOnDeleteContact('non-existent-contact');
       
       expect(mockApi.invoke).toHaveBeenCalledWith('contact:delete', 'non-existent-contact');
     });
@@ -400,10 +391,10 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
       // Delete should be efficient and not cause multiple API calls
-      await onDeleteContact('contact-1');
+      await mockExposedOnDeleteContact('contact-1');
       
       // Should only call delete API once
       expect(mockApi.invoke).toHaveBeenCalledWith('contact:delete', 'contact-1');
@@ -417,7 +408,7 @@ describe('Contacts Page Delete Handler', () => {
         expect(screen.getByTestId('contact-count')).toHaveTextContent('2');
       });
 
-      const onDeleteContact = (window as any).testOnDeleteContact;
+      // Using mockExposedOnDeleteContact
       
       // Attempt to delete the same contact multiple times concurrently
       const deletePromises = [

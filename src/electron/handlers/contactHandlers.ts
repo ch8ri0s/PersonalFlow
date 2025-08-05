@@ -607,51 +607,43 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     );
     registeredEvents.push(getByOrgEvent);
 
-    // GET_RECENT handler with rate limiting
-    const getRecentEvent = HandlerFactory.createCustomHandler(
-      ipcMain,
-      CONTACT_EVENTS.GET_RECENT,
-      async (limit: number = 10, filters?: ContactFilter) => {
-        // Apply rate limiting for contact operations
-        const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
-        
-        if (!rateLimitResult.allowed) {
-          return createErrorResult(
-            `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-            IpcErrorCode.RATE_LIMIT_EXCEEDED,
-            'Get Recent Contacts'
-          );
-        }
-
-        try {
-          // Get recent contacts ordered by updated_at DESC, limited by count
-          const recentFilters: ContactFilter = { 
-            ...filters, 
-            sort: 'updated_at', 
-            order: 'DESC' as const, 
-            limit: Math.max(1, Math.min(limit, 50)) // Limit between 1-50
-          };
-          const contacts = await extendedContactService.getAll(recentFilters);
-          
-          rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, true);
-          
-          logger.info('Recent contacts retrieved:', {
-            requestedLimit: limit,
-            actualReturned: contacts.length
-          });
-          
-          return createSuccessResult(contacts);
-        } catch (error) {
-          rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
-          throw error;
-        }
-      },
-      {
-        context: 'Contact Handler',
-        operation: 'Get Recent Contacts'
+    // GET_RECENT handler with direct registration (bypassing HandlerFactory)
+    ipcMain.handle(CONTACT_EVENTS.GET_RECENT, withErrorHandling(async (event, limit: number = 10, filters?: ContactFilter) => {
+      // Apply rate limiting for contact operations
+      const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
+      
+      if (!rateLimitResult.allowed) {
+        return createErrorResult(
+          `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
+          IpcErrorCode.RATE_LIMIT_EXCEEDED,
+          'Get Recent Contacts'
+        );
       }
-    );
-    registeredEvents.push(getRecentEvent);
+
+      try {
+        // Get recent contacts ordered by updated_at DESC, limited by count
+        const recentFilters: ContactFilter = { 
+          ...filters, 
+          sort: 'updated_at', 
+          order: 'DESC' as const, 
+          limit: Math.max(1, Math.min(limit, 50)) // Limit between 1-50
+        };
+        const contacts = await extendedContactService.getAll(recentFilters);
+        
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, true);
+        
+        logger.info('Recent contacts retrieved:', {
+          requestedLimit: limit,
+          actualReturned: contacts.length
+        });
+        
+        return createSuccessResult(contacts);
+      } catch (error) {
+        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, false);
+        throw error;
+      }
+    }, 'Get Recent Contacts', 'Contact Handler'));
+    registeredEvents.push(CONTACT_EVENTS.GET_RECENT);
 
     // Enhanced IMPORT handler with rate limiting and file validation
     ipcMain.handle(CONTACT_EVENTS.IMPORT, withErrorHandling(async (event, importData: { filePath: string; fileType: string; options?: any }) => {

@@ -359,9 +359,9 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       `;
       
       // Add ORDER BY clause based on filters
-      if (filters?.sort) {
-        const sortField = filters.sort === 'updated_at' ? 'c.updated_at' : 'c.last_name, c.first_name';
-        const sortOrder = filters.order === 'DESC' ? 'DESC' : 'ASC';
+      if (filters?.sort || filters?.sortBy) {
+        const sortField = (filters.sort === 'updated_at' || filters.sortBy === 'updated_at') ? 'c.updated_at' : 'c.last_name, c.first_name';
+        const sortOrder = (filters.order === 'DESC' || filters.sortOrder === 'DESC') ? 'DESC' : 'ASC';
         query += ` ORDER BY ${sortField} ${sortOrder}`;
       } else {
         query += ` ORDER BY c.last_name, c.first_name`;
@@ -370,6 +370,11 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       // Add LIMIT clause based on filters
       if (filters?.limit && typeof filters.limit === 'number') {
         query += ` LIMIT ${Math.max(1, Math.min(filters.limit, 100))}`;
+      }
+      
+      // Add OFFSET clause based on filters  
+      if (filters?.offset && typeof filters.offset === 'number') {
+        query += ` OFFSET ${Math.max(0, filters.offset)}`;
       }
 
       const contacts = await this.db.dbAll(query);

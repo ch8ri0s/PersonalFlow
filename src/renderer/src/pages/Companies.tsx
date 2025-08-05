@@ -8,35 +8,75 @@ import {
 } from 'lucide-react';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
+import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
+import { logger } from '../utils/logger';
 
 const Companies: React.FC = () => {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const companiesTableRef = useRef<{ refreshData: () => void }>(null);
   const { tCompanies } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
+  const { trackEvent, trackPageView } = usePostHogAnalytics();
+
+  // Track page view on mount
+  React.useEffect(() => {
+    trackPageView('/companies', {
+      source: 'companies_overview'
+    });
+    logger.debug('Companies page viewed');
+  }, [trackPageView]);
 
   const handleAIRefresh = async () => {
     try {
       setIsProcessingAI(true);
+      
+      // Track analytics for AI processing
       trackFeatureUsage('ai_company_processing');
+      trackEvent('company_ai_processing_started', {
+        source: 'companies_overview',
+        processingType: 'extract_from_contacts'
+      });
+      
+      logger.debug('Starting AI company processing from contacts');
       
       // Process all contacts to extract companies based on employment history
       const result = await (window.api as any).invoke('company:processAllContacts');
       
-      console.log('AI Processing completed:', result);
+      logger.debug('AI Processing completed', {
+        processed: result.processed,
+        companiesCreated: result.companiesCreated,
+        employmentsCreated: result.employmentsCreated
+      });
+      
+      // Track completion analytics
+      trackEvent('company_ai_processing_completed', {
+        source: 'companies_overview',
+        processed: result.processed,
+        companiesCreated: result.companiesCreated,
+        employmentsCreated: result.employmentsCreated,
+        success: true
+      });
       
       // Trigger refresh in CompaniesTable component
       companiesTableRef.current?.refreshData();
       
       // Show success message if needed
       if (result.companiesCreated > 0 || result.employmentsCreated > 0) {
-        // You could add a toast notification here
-        console.log(`AI processed ${result.processed} contacts, created ${result.companiesCreated} companies and ${result.employmentsCreated} employment records`);
+        logger.debug('AI processing results', {
+          message: `AI processed ${result.processed} contacts, created ${result.companiesCreated} companies and ${result.employmentsCreated} employment records`
+        });
       }
       
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      console.error('AI company processing error:', error);
+      logger.error('AI company processing error:', error as Error);
+      
+      // Track error analytics
+      trackEvent('company_ai_processing_failed', {
+        source: 'companies_overview',
+        error: errorMessage,
+        success: false
+      });
     } finally {
       setIsProcessingAI(false);
     }

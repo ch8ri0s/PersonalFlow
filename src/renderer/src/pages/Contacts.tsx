@@ -101,6 +101,28 @@ const Contacts: React.FC = () => {
     }
   };
 
+  const handleDelete = async (contactId: string): Promise<void> => {
+    try {
+      const response = await window.api.invoke('contact:delete', contactId);
+      if (!response.success) {
+        const errorMsg = response.error || 'Unknown error';
+        setError(`Failed to delete contact: ${errorMsg}`);
+        throw new Error(errorMsg);
+      }
+      
+      // Remove contact from local state immediately for better UX
+      setContacts(prev => prev.filter(contact => contact.id !== contactId));
+      
+      // Track analytics
+      trackFeatureUsage('contact_delete', { contactId });
+      
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
+      setError(`Error deleting contact: ${errorMessage}`);
+      throw err; // Re-throw to allow ContactTable to handle UI state
+    }
+  };
+
   const handleCreate = async (formData: any) => {
     setSubmitting(true);
     try {
@@ -302,6 +324,7 @@ const Contacts: React.FC = () => {
           isLoading={loading}
           error={error}
           onUpdateContact={handleUpdate}
+          onDeleteContact={handleDelete}
         />
       </div>
       

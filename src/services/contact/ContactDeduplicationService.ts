@@ -202,7 +202,7 @@ export class ContactDeduplicationService extends BaseService {
       
       for (const term of searchTerms.slice(0, 3)) { // Limit search terms to avoid too many queries
         try {
-          const searchResults = await this.contactService.searchContacts(term);
+          const searchResults = await this.contactService.search(term);
           
           // Add unique contacts
           searchResults.forEach(contact => {

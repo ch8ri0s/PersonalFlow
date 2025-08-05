@@ -38,6 +38,10 @@ import {
   TableFooter
 } from './ui/TableShared';
 
+// Import analytics hooks
+import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
+import { logger } from '../utils/logger';
+
 // Storage key for persisting column calculations
 const CALCULATIONS_STORAGE_KEY = 'personalflow-companies-calculations';
 
@@ -64,7 +68,7 @@ function getStoredCalculations(): { [key: string]: string } {
       website: 'none',
     };
   } catch (e) {
-    console.error('Error reading calculation preferences', e);
+    logger.error('Error reading calculation preferences', e as Error);
     return {
       name: 'none',
       industry: 'none',
@@ -81,7 +85,7 @@ function storeCalculations(calculations: { [key: string]: string }): void {
   try {
     localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
   } catch (e) {
-    console.error('Error storing calculation preferences', e);
+    logger.error('Error storing calculation preferences', e as Error);
   }
 }
 
@@ -139,7 +143,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
         throw new Error('Company API not available');
       }
     } catch (fetchError) {
-      console.error('Error fetching companies:', fetchError);
+      logger.error('Error fetching companies:', fetchError as Error);
       setError(fetchError instanceof Error ? fetchError.message : 'Unknown error occurred');
       setCompanies([]);
     } finally {
@@ -197,6 +201,26 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     getStoredCalculations()
   );
 
+  // Initialize analytics hooks
+  const analytics = useCompaniesTableAnalytics({
+    companies,
+    currentPage,
+    itemsPerPage,
+    searchQuery: searchValue,
+    appliedFilters: {}, // Add filters when implemented
+    sortField,
+    sortDirection
+  });
+
+  // Analytics initialization - log once when analytics becomes available
+  useEffect(() => {
+    if (analytics) {
+      logger.debug('[CompaniesTable] Analytics hooks initialized', {
+        analyticsKeys: Object.keys(analytics)
+      });
+    }
+  }, [!!analytics]); // Only log when analytics availability changes
+
   // Define table columns
   const columns: TableColumn[] = [
     { id: 'name', label: 'Company', sortable: true },
@@ -210,7 +234,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const filteredAndSortedCompanies = useMemo(() => {
     // Ensure companies is always an array
     if (!Array.isArray(companies)) {
-      console.warn('CompaniesTable: companies is not an array:', typeof companies, companies);
+      logger.warn('CompaniesTable: companies is not an array', { type: typeof companies, companies });
     }
     const companiesArray = Array.isArray(companies) ? companies : [];
     let filtered = companiesArray;
@@ -272,11 +296,18 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   }
 
   const handleSort = (field: string) => {
+    const newDirection = sortField === field 
+      ? (sortDirection === 'asc' ? 'desc' : 'asc')
+      : 'asc';
+    
+    // Track sorting analytics
+    analytics.trackCompanySort(field, newDirection);
+    
     if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+      setSortDirection(newDirection);
     } else {
       setSortField(field);
-      setSortDirection('asc');
+      setSortDirection(newDirection);
     }
   };
 
@@ -293,6 +324,9 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   };
 
   const handlePageChange = (page: number) => {
+    // Track pagination analytics
+    analytics.trackCompanyPagination(page, itemsPerPage);
+    
     setCurrentPage(page);
   };
 
@@ -325,11 +359,17 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
         setContactTooltips(prev => ({ ...prev, [companyId]: contactNames }));
       }
     } catch (error) {
-      console.error('Failed to load contact names:', error);
+      logger.error('Failed to load contact names:', error as Error);
     }
   };
 
   const handleContactCountClick = (company: Company) => {
+    // Track analytics for viewing company contacts
+    analytics.trackCompanyAction('view_contacts', company.id, {
+      contactCount: company.contact_count,
+      companyName: company.name
+    });
+    
     setSelectedCompany({ id: company.id, name: company.name });
     setIsContactsModalOpen(true);
   };
@@ -341,7 +381,27 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
 
   // New handler for company name click
   const handleCompanyNameClick = (company: Company) => {
+    // Track company view analytics
+    analytics.trackCompanyView(company.id);
+    
     setSelectedCompanyForDetail(company);
+  };
+
+  // Search handler with analytics
+  const handleSearchChange = (query: string) => {
+    setSearchValue(query);
+    
+    // Track search analytics when query is not empty
+    if (query.trim()) {
+      const filteredCount = companies.filter(company => {
+        const searchLower = query.toLowerCase();
+        return (company.name && company.name.toLowerCase().includes(searchLower)) ||
+               (company.industry && company.industry.toLowerCase().includes(searchLower)) ||
+               (company.domain && company.domain.toLowerCase().includes(searchLower));
+      }).length;
+      
+      analytics.trackCompanySearch(query, filteredCount);
+    }
   };
 
   const renderTableContent = () => {
@@ -524,7 +584,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                       className="text-red-600 dark:text-red-400"
                       onClick={() => {
                         // TODO: Implement delete company
-                        console.log('Delete company:', company.id);
+                        logger.debug('Delete company action triggered', { companyId: company.id, companyName: company.name });
                       }}
                     >
                       Delete company
@@ -551,7 +611,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
       {/* Search Bar */}
       <TableSearchBar
         searchValue={searchValue}
-        onSearchChange={setSearchValue}
+        onSearchChange={handleSearchChange}
         placeholder="Search companies..."
         resultCount={filteredAndSortedCompanies.length}
         resultLabel="companies"

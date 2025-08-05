@@ -29,6 +29,7 @@ import type { ServiceResult } from '../../../types/services';
 import { EditContactModal } from '../components/EditContactModal';
 import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
 import { Button } from '../components/ui/button';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Toaster, toast } from 'react-hot-toast';
 import { enhanceContact } from '../utils/contactEnhancement';
 import { 
@@ -57,17 +58,7 @@ interface ContactDetailProps {
   setSelectedData?: (data: any) => void;
 }
 
-interface FormData {
-  first_name: string;
-  last_name?: string;
-  email?: string;
-  emails?: string[];
-  phone?: string;
-  phones?: string[];
-  company?: string;
-  job_title?: string;
-  meeting_ids?: MeetingID[];
-}
+// Remove old FormData interface - using Contact type directly
 
 // Helper function to synchronize contact methods
 const syncContactMethods = async (
@@ -203,6 +194,15 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   const [enhancementResults, setEnhancementResults] = useState<EnhancementResult[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [showInlineEnhancement, setShowInlineEnhancement] = useState(false);
+  
+  // Delete confirmation modal state
+  const [deleteModal, setDeleteModal] = useState<{
+    isOpen: boolean;
+    isDeleting: boolean;
+  }>({
+    isOpen: false,
+    isDeleting: false
+  });
   
   // Use sidebar context to manage sidebars state
   const { 
@@ -514,65 +514,68 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     }
   };
 
-  // Handle contact update
-  const handleUpdateContact = async (formData: FormData) => {
+  // Handle contact update - unified format only
+  const handleUpdateContact = async (contactData: Partial<Contact>) => {
     try {
       if (!contact || !contact.id) {
         toast.error('Cannot update - contact data is missing');
         return;
       }
       
-      const contactData: Partial<Contact> = {
-        first_name: formData.first_name,
-        last_name: formData.last_name || '', // Ensure last_name is never undefined
+      // Add timestamp to the contact data
+      const updatedContactData: Partial<Contact> = {
+        ...contactData,
         updated_at: new Date().toISOString()
-        // Note: email, phone, company, job_title are handled via contact_methods table in the sync step below
-        // user_id is not part of the current contacts table schema
       };
 
       // Optimistically update the contact in state, preserving tags
       setContact(prev => prev ? { 
         ...prev, 
-        ...contactData,
+        ...updatedContactData,
         tags: prev.tags // Preserve existing tags
       } as Contact : null);
       setIsEditModalOpen(false);
       
       try {
         // Log the data being sent
-        logger.info('Updating contact with data:', { contactId: contact.id, formData, contactData });
+        logger.info('Updating contact with data:', { contactId: contact.id, contactData: updatedContactData });
         
         // Send update for core contact data
-        const result = await window.api.invoke('contact:update', contact.id, contactData);
+        const result = await window.api.invoke('contact:update', contact.id, updatedContactData);
         
         if (result && result.success) {
           try {
             // Log before syncing contact methods
             logger.info('Syncing contact methods:', { 
-              emails: formData.emails, 
-              phones: formData.phones,
-              meetings: formData.meeting_ids 
+              emails: contactData.emails, 
+              phones: contactData.phones,
+              meetings: contactData.meeting_ids 
             });
             
             // Synchronize all contact methods in order
-            // Filter out empty/invalid values before syncing
-            const emailsToSync = (formData.emails || []).filter(email => email && email.trim().length > 0);
-            const phonesToSync = (formData.phones || []).filter(phone => phone && phone.trim().length > 0);
+            // Extract email and phone strings from Contact objects
+            const emailsToSync = (contactData.emails || [])
+              .map(email => typeof email === 'string' ? email : email.email)
+              .filter(email => email && email.trim().length > 0);
+            const phonesToSync = (contactData.phones || [])
+              .map(phone => typeof phone === 'string' ? phone : phone.phone)
+              .filter(phone => phone && phone.trim().length > 0);
             
             logger.info('About to sync contact methods:', { 
               emailsToSync, 
               phonesToSync,
-              originalEmails: formData.emails,
-              originalPhones: formData.phones
+              originalEmails: contactData.emails,
+              originalPhones: contactData.phones
             });
             
             await syncContactMethods(contact.id, 'email', emailsToSync, 'work');
             await syncContactMethods(contact.id, 'phone', phonesToSync, 'work');
             
-            if (formData.meeting_ids && formData.meeting_ids.length > 0) {
-              const meetingValues = formData.meeting_ids.map(m => ({
+            // Handle meeting IDs - unified format
+            if (contactData.meeting_ids && contactData.meeting_ids.length > 0) {
+              const meetingValues = contactData.meeting_ids.map(m => ({
                 value: m.meeting_id,
-                subtype: m.platform
+                subtype: m.platform === 'google_meet' ? 'google_meet' : m.platform // Map back to DB format
               }));
               await syncContactMethodsWithSubtype(contact.id, 'meeting', meetingValues);
             } else {
@@ -630,6 +633,57 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     // Save to backend (this would be an API call in a real app)
     toast.success('Contact enhanced successfully');
     setEnhancementSidebarOpen(false);
+  };
+
+  // Delete handlers
+  const handleDeleteClick = () => {
+    setDeleteModal({
+      isOpen: true,
+      isDeleting: false
+    });
+  };
+
+  const handleDeleteCancel = () => {
+    setDeleteModal({
+      isOpen: false,
+      isDeleting: false
+    });
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!contact || !contact.id) {
+      return;
+    }
+
+    setDeleteModal(prev => ({ ...prev, isDeleting: true }));
+
+    try {
+      const response = await window.api.invoke('contact:delete', contact.id);
+      if (!response.success) {
+        const errorMsg = response.error || 'Unknown error';
+        toast.error(`Failed to delete contact: ${errorMsg}`);
+        throw new Error(errorMsg);
+      }
+
+      toast.success(`${contact.first_name} ${contact.last_name} has been deleted`);
+      
+      logger.info('Contact deleted successfully', {
+        contactId: contact.id,
+        contactName: `${contact.first_name} ${contact.last_name}`
+      });
+
+      // Navigate back to contacts list
+      navigate('/contacts');
+      
+    } catch (error) {
+      logger.error('Failed to delete contact', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        contactId: contact.id
+      });
+      
+      // Keep modal open but stop loading state
+      setDeleteModal(prev => ({ ...prev, isDeleting: false }));
+    }
   };
 
   // Loading state
@@ -773,6 +827,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
               <Button 
                 variant="destructive" 
                 size="sm"
+                onClick={handleDeleteClick}
                 className="flex items-center gap-2"
               >
                 <Trash size={16} />
@@ -1068,8 +1123,8 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       {/* Edit modal */}
       {isEditModalOpen && (
         <EditContactModal
-          isOpen={isEditModalOpen}
-          onClose={() => setIsEditModalOpen(false)}
+          open={isEditModalOpen}
+          onOpenChange={(open) => setIsEditModalOpen(open)}
           onSubmit={handleUpdateContact}
           contact={contact}
         />
@@ -1082,6 +1137,23 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
           onClose={() => setIsLinkedInModalOpen(false)}
         />
       )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={deleteModal.isOpen}
+        onClose={handleDeleteCancel}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Contact"
+        message={
+          contact
+            ? `Are you sure you want to delete ${contact.first_name} ${contact.last_name}? This action cannot be undone and will remove all associated data including notes, relationships, and contact methods.`
+            : 'Are you sure you want to delete this contact? This action cannot be undone.'
+        }
+        confirmText="Delete Contact"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={deleteModal.isDeleting}
+      />
     </div>
   );
 };

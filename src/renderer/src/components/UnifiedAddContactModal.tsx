@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { X, Plus, GripVertical, Trash2, Check, AlertCircle, Loader2, Building2, ChevronDown } from 'lucide-react';
+import { Reorder, AnimatePresence } from 'framer-motion';
 import {
   UnifiedContactModalProps,
   UnifiedContactFormData,
@@ -8,6 +9,7 @@ import {
   ContactModalState,
   ValidationState,
   ValidationError,
+  DuplicateContact,
   DuplicateCheckResult,
   EnrichmentData
 } from '../types/UnifiedContactModal';
@@ -29,17 +31,16 @@ import {
 } from '../utils/contactValidation';
 import { convertSuggestionToFormData } from '../utils/suggestionDataConverter';
 import { logger } from '../utils/logger';
+import { MergeContactDialog } from './MergeContactDialog';
+import { LinkedInEnrichment } from './LinkedInEnrichment';
+import { CompanyAutocomplete } from './CompanyAutocomplete';
+import { 
+  checkForDuplicates, 
+  getHighestConfidenceDuplicate, 
+  shouldShowMergeDialog, 
+  DuplicateChecker 
+} from '../utils/duplicateDetection';
 
-interface CompanyOption {
-  id?: string;
-  name: string;
-  domain?: string;
-  employees?: number;
-  industry?: string;
-  description?: string;
-  isExisting: boolean;
-  matchScore: number;
-}
 
 const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   open,
@@ -96,6 +97,24 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   // Deduplication state
   const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
+  
+  // Merge functionality state
+  const [showMergeDialog, setShowMergeDialog] = useState(false);
+  const [selectedDuplicateForMerge, setSelectedDuplicateForMerge] = useState<DuplicateContact | null>(null);
+
+  // Utility instances with debouncing
+  const duplicateCheckerRef = useRef(new DuplicateChecker(500));
+  const companySearcherRef = useRef(new CompanySearcher(300));
+
+  // LinkedIn enrichment state
+  const [isLinkedInEnriching, setIsLinkedInEnriching] = useState(false);
+  const [linkedInSuggestions, setLinkedInSuggestions] = useState<Array<{
+    field: string;
+    currentValue: string;
+    suggestedValue: string;
+    confidence: number;
+  }>>([]);
+  const [showLinkedInSuggestions, setShowLinkedInSuggestions] = useState(false);
 
   // Create stable references for data objects using JSON serialization
   const initialDataString = useMemo(() => JSON.stringify(initialData), [JSON.stringify(initialData)]);
@@ -386,31 +405,6 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     });
   }, []);
 
-  const reorderContactMethods = useCallback((type: 'emails' | 'phones' | 'addresses', fromIndex: number, toIndex: number) => {
-    setModalState(prev => {
-      const items = [...prev.formData[type]];
-      const [movedItem] = items.splice(fromIndex, 1);
-      items.splice(toIndex, 0, movedItem);
-      
-      // Update primary designation - first item is always primary
-      const updatedItems = items.map((item, index) => ({
-        ...item,
-        isPrimary: index === 0
-      }));
-      
-      const newFormData = {
-        ...prev.formData,
-        [type]: updatedItems
-      };
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true
-      };
-    });
-  }, []);
-
   // Meeting ID management functions
   const addMeetingId = useCallback(() => {
     setModalState(prev => {
@@ -529,40 +523,41 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     setCompanyOptions([]);
   }, [updateFormField]);
 
-  // Check for duplicates before submission
-  const checkForDuplicates = useCallback(async (): Promise<boolean> => {
+  // Check for duplicates before submission using utility
+  const checkForDuplicatesInternal = useCallback(async (): Promise<boolean> => {
     setIsCheckingDuplicates(true);
     try {
-      const api = window.api as any;
-      if (api && api.invoke) {
-        const duplicateResult: DuplicateCheckResult = await api.invoke('contact:checkDuplicates', modalState.formData);
-        
-        setModalState(prev => ({
-          ...prev,
-          duplicateCheck: duplicateResult
-        }));
+      const duplicateResult = await checkForDuplicates(modalState.formData);
+      
+      setModalState(prev => ({
+        ...prev,
+        duplicateCheck: duplicateResult
+      }));
 
-        if (duplicateResult.hasDuplicates && duplicateResult.confidence >= 70) {
-          setShowDuplicateDialog(true);
+      if (shouldShowMergeDialog(duplicateResult)) {
+        const bestMatch = getHighestConfidenceDuplicate(duplicateResult.possibleDuplicates);
+        if (bestMatch) {
+          setSelectedDuplicateForMerge(bestMatch);
+          setShowMergeDialog(true);
           return false; // Block submission
         }
       }
+      
       return true; // Allow submission
     } catch (error) {
-      console.error('Duplicate check failed:', error);
+      logger.error('Duplicate check failed', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        formData: modalState.formData
+      });
       return true; // Allow submission on error
     } finally {
       setIsCheckingDuplicates(false);
     }
   }, [modalState.formData]);
 
-  // Handle duplicate resolution
+  // Handle duplicate resolution (deprecated - now handled by MergeContactDialog)
   const handleDuplicateResolution = useCallback((action: 'merge' | 'create-separate' | 'cancel') => {
-    if (action === 'merge') {
-      // TODO: Implement merge functionality
-      console.log('Merge contacts');
-      setShowDuplicateDialog(false);
-    } else if (action === 'create-separate') {
+    if (action === 'create-separate') {
       // Continue with creation
       setShowDuplicateDialog(false);
       // Proceed with submission
@@ -571,6 +566,89 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       // Cancel
       setShowDuplicateDialog(false);
     }
+  }, []);
+
+  // Handle merge completion from MergeContactDialog
+  const handleMergeComplete = useCallback((mergedData: UnifiedContactFormData) => {
+    // Update form with merged data and close modal
+    setModalState(prev => ({
+      ...prev,
+      formData: mergedData
+    }));
+    onOpenChange(false);
+  }, [onOpenChange]);
+
+  // LinkedIn enrichment handler
+  const handleLinkedInEnrichment = useCallback(async (linkedinUrl: string) => {
+    if (!linkedinUrl.trim()) {
+      setLinkedInSuggestions([]);
+      setShowLinkedInSuggestions(false);
+      return;
+    }
+
+    const validation = validateLinkedInURL(linkedinUrl);
+    if (!validation.isValid) {
+      logger.warn('Invalid LinkedIn URL for enrichment', { url: linkedinUrl, error: validation.error });
+      return;
+    }
+
+    setIsLinkedInEnriching(true);
+    setShowLinkedInSuggestions(false);
+
+    try {
+      logger.info('Starting LinkedIn enrichment', { url: validation.cleanUrl });
+      
+      const result = await enrichFromLinkedIn(validation.cleanUrl!);
+      
+      if (result.success && result.profile) {
+        const suggestions = getLinkedInFieldSuggestions(result.profile, modalState.formData);
+        
+        if (suggestions.length > 0) {
+          setLinkedInSuggestions(suggestions);
+          setShowLinkedInSuggestions(true);
+          
+          logger.info('LinkedIn enrichment suggestions generated', {
+            suggestionsCount: suggestions.length,
+            suggestions: suggestions.map(s => ({ field: s.field, confidence: s.confidence }))
+          });
+        } else {
+          logger.info('No LinkedIn enrichment suggestions (data already matches)', { 
+            profile: result.profile 
+          });
+        }
+      } else {
+        logger.warn('LinkedIn enrichment failed or returned no data', { 
+          success: result.success, 
+          error: result.error 
+        });
+      }
+    } catch (error) {
+      logger.error('LinkedIn enrichment error', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        url: linkedinUrl
+      });
+    } finally {
+      setIsLinkedInEnriching(false);
+    }
+  }, [modalState.formData]);
+
+  // Apply LinkedIn suggestion
+  const applyLinkedInSuggestion = useCallback((field: string, value: string) => {
+    updateFormField(field, value);
+    
+    // Remove applied suggestion from list
+    setLinkedInSuggestions(prev => prev.filter(s => s.field !== field));
+    
+    // Hide suggestions if none left
+    if (linkedInSuggestions.length <= 1) {
+      setShowLinkedInSuggestions(false);
+    }
+  }, [updateFormField, linkedInSuggestions.length]);
+
+  // Dismiss all LinkedIn suggestions
+  const dismissLinkedInSuggestions = useCallback(() => {
+    setLinkedInSuggestions([]);
+    setShowLinkedInSuggestions(false);
   }, []);
 
   // Click outside handler for company dropdown
@@ -636,7 +714,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
     // Check for duplicates unless explicitly skipped
     if (!skipDuplicateCheck) {
-      const canProceed = await checkForDuplicates();
+      const canProceed = await checkForDuplicatesInternal();
       if (!canProceed) {
         return; // Duplicate dialog will handle next steps
       }
@@ -669,7 +747,85 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     }
   };
 
-  // Render contact method list
+  // Handle reordering with proper state update
+  const handleContactMethodReorder = useCallback((type: 'emails' | 'phones' | 'addresses', newItems: ContactMethodEntry[]) => {
+    // Update primary designation - first item is always primary
+    const updatedItems = newItems.map((item, index) => ({
+      ...item,
+      isPrimary: index === 0
+    }));
+
+    setModalState(prev => {
+      const newFormData = {
+        ...prev.formData,
+        [type]: updatedItems
+      };
+      
+      // Run validation
+      const validationResult = validateContactForm(newFormData);
+      const errors: Record<string, ValidationError> = {};
+      
+      Object.entries(validationResult.errors).forEach(([key, error]) => {
+        errors[key] = {
+          field: error.field,
+          message: error.message,
+          severity: error.severity
+        };
+      });
+      
+      return {
+        ...prev,
+        formData: newFormData,
+        isDirty: true,
+        validation: {
+          errors,
+          isValid: validationResult.isValid,
+          isValidating: false
+        }
+      };
+    });
+  }, []);
+
+  // Handle meeting ID reordering
+  const handleMeetingIdReorder = useCallback((newItems: MeetingIDEntry[]) => {
+    // Update primary designation - first item is always primary
+    const updatedItems = newItems.map((item, index) => ({
+      ...item,
+      isPrimary: index === 0
+    }));
+
+    setModalState(prev => {
+      const newFormData = {
+        ...prev.formData,
+        meetingIds: updatedItems
+      };
+      
+      // Run validation
+      const validationResult = validateContactForm(newFormData);
+      const errors: Record<string, ValidationError> = {};
+      
+      Object.entries(validationResult.errors).forEach(([key, error]) => {
+        errors[key] = {
+          field: error.field,
+          message: error.message,
+          severity: error.severity
+        };
+      });
+      
+      return {
+        ...prev,
+        formData: newFormData,
+        isDirty: true,
+        validation: {
+          errors,
+          isValid: validationResult.isValid,
+          isValidating: false
+        }
+      };
+    });
+  }, []);
+
+  // Render contact method list with Framer Motion drag-and-drop
   const renderContactMethodList = (
     type: 'emails' | 'phones' | 'addresses',
     items: ContactMethodEntry[],
@@ -682,63 +838,59 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         {label}
       </label>
       <div className="space-y-2">
-        {items.map((item, index) => (
-          <div
-            key={item.id}
-            className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors"
-          >
-            <GripVertical
-              className="w-4 h-4 text-zinc-400 cursor-grab opacity-0 group-hover:opacity-100 transition-opacity"
-              onMouseDown={(e) => {
-                // Simplified drag implementation for now
-                let startY = e.clientY;
-                const handleMouseMove = (e: MouseEvent) => {
-                  const deltaY = e.clientY - startY;
-                  if (Math.abs(deltaY) > 30) {
-                    const direction = deltaY > 0 ? 1 : -1;
-                    const newIndex = Math.max(0, Math.min(items.length - 1, index + direction));
-                    if (newIndex !== index) {
-                      reorderContactMethods(type, index, newIndex);
-                      startY = e.clientY;
-                    }
-                  }
-                };
-                const handleMouseUp = () => {
-                  document.removeEventListener('mousemove', handleMouseMove);
-                  document.removeEventListener('mouseup', handleMouseUp);
-                };
-                document.addEventListener('mousemove', handleMouseMove);
-                document.addEventListener('mouseup', handleMouseUp);
-              }}
-            />
-            
-            <div className="flex-1 relative">
-              <input
-                type={inputType}
-                value={item.value}
-                onChange={(e) => updateContactMethod(type, item.id, e.target.value)}
-                className="w-full bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
-                placeholder={placeholder}
-              />
-              {item.isPrimary && (
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                  Primary
-                </span>
-              )}
-            </div>
-            
-            {items.length > 1 && (
-              <button
-                type="button"
-                onClick={() => removeContactMethod(type, item.id)}
-                className="text-zinc-500 hover:text-red-600 transition opacity-0 group-hover:opacity-100"
-                aria-label="Remove"
+        <Reorder.Group 
+          axis="y" 
+          values={items} 
+          onReorder={(newItems) => handleContactMethodReorder(type, newItems)}
+          className="space-y-2"
+        >
+          <AnimatePresence>
+            {items.map((item, index) => (
+              <Reorder.Item
+                key={item.id}
+                value={item}
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-grab active:cursor-grabbing"
+                whileDrag={{ 
+                  scale: 1.02, 
+                  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+                  zIndex: 10
+                }}
               >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        ))}
+                <GripVertical className="w-4 h-4 text-zinc-400 transition-opacity opacity-60 group-hover:opacity-100" />
+                
+                <div className="flex-1 relative">
+                  <input
+                    type={inputType}
+                    value={item.value}
+                    onChange={(e) => updateContactMethod(type, item.id, e.target.value)}
+                    className="w-full bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
+                    placeholder={placeholder}
+                  />
+                  {item.isPrimary && (
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-indigo-600 dark:text-indigo-400 font-medium">
+                      Primary
+                    </span>
+                  )}
+                </div>
+                
+                {items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeContactMethod(type, item.id)}
+                    className="text-zinc-500 hover:text-red-600 transition opacity-0 group-hover:opacity-100"
+                    aria-label="Remove"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </Reorder.Item>
+            ))}
+          </AnimatePresence>
+        </Reorder.Group>
         
         <button
           type="button"
@@ -752,56 +904,75 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     </div>
   );
 
-  // Render meeting IDs
+  // Render meeting IDs with Framer Motion drag-and-drop
   const renderMeetingIds = () => (
     <div className="space-y-3">
       <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
         Meeting IDs
       </label>
       <div className="space-y-2">
-        {modalState.formData.meetingIds.map((meeting, index) => (
-          <div
-            key={meeting.id}
-            className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors"
-          >
-            <GripVertical className="w-4 h-4 text-zinc-400 cursor-grab opacity-0 group-hover:opacity-100 transition-opacity" />
-            
-            <select
-              value={meeting.platform}
-              onChange={(e) => updateMeetingId(meeting.id, 'platform', e.target.value as any)}
-              className="bg-transparent text-sm outline-none text-zinc-800 dark:text-zinc-200 min-w-0"
-            >
-              <option value="zoom">Zoom</option>
-              <option value="google-meet">Google Meet</option>
-              <option value="teams">Teams</option>
-              <option value="webex">WebEx</option>
-              <option value="other">Other</option>
-            </select>
-            
-            <input
-              type="text"
-              value={meeting.meetingId}
-              onChange={(e) => updateMeetingId(meeting.id, 'meetingId', e.target.value)}
-              className="flex-1 bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
-              placeholder="Meeting ID or URL"
-            />
-            
-            {meeting.isPrimary && (
-              <span className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                Primary
-              </span>
-            )}
-            
-            <button
-              type="button"
-              onClick={() => removeMeetingId(meeting.id)}
-              className="text-zinc-500 hover:text-red-600 transition opacity-0 group-hover:opacity-100"
-              aria-label="Remove"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
+        <Reorder.Group 
+          axis="y" 
+          values={modalState.formData.meetingIds} 
+          onReorder={handleMeetingIdReorder}
+          className="space-y-2"
+        >
+          <AnimatePresence>
+            {modalState.formData.meetingIds.map((meeting, index) => (
+              <Reorder.Item
+                key={meeting.id}
+                value={meeting}
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-grab active:cursor-grabbing"
+                whileDrag={{ 
+                  scale: 1.02, 
+                  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
+                  zIndex: 10
+                }}
+              >
+                <GripVertical className="w-4 h-4 text-zinc-400 transition-opacity opacity-60 group-hover:opacity-100" />
+                
+                <select
+                  value={meeting.platform}
+                  onChange={(e) => updateMeetingId(meeting.id, 'platform', e.target.value as any)}
+                  className="bg-transparent text-sm outline-none text-zinc-800 dark:text-zinc-200 min-w-0"
+                >
+                  <option value="zoom">Zoom</option>
+                  <option value="google-meet">Google Meet</option>
+                  <option value="teams">Teams</option>
+                  <option value="webex">WebEx</option>
+                  <option value="other">Other</option>
+                </select>
+                
+                <input
+                  type="text"
+                  value={meeting.meetingId}
+                  onChange={(e) => updateMeetingId(meeting.id, 'meetingId', e.target.value)}
+                  className="flex-1 bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
+                  placeholder="Meeting ID or URL"
+                />
+                
+                {meeting.isPrimary && (
+                  <span className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
+                    Primary
+                  </span>
+                )}
+                
+                <button
+                  type="button"
+                  onClick={() => removeMeetingId(meeting.id)}
+                  className="text-zinc-500 hover:text-red-600 transition opacity-0 group-hover:opacity-100"
+                  aria-label="Remove"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </Reorder.Item>
+            ))}
+          </AnimatePresence>
+        </Reorder.Group>
         
         <button
           type="button"
@@ -1045,12 +1216,20 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       LinkedIn URL
                     </label>
-                    <input
-                      value={modalState.formData.linkedinUrl}
-                      onChange={(e) => updateFormField('linkedinUrl', e.target.value)}
-                      className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
-                      placeholder="https://linkedin.com/in/username"
-                    />
+                    <div className="relative">
+                      <input
+                        value={modalState.formData.linkedinUrl}
+                        onChange={(e) => updateFormField('linkedinUrl', e.target.value)}
+                        onBlur={(e) => handleLinkedInEnrichment(e.target.value)}
+                        className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500 pr-10"
+                        placeholder="https://linkedin.com/in/username"
+                      />
+                      {isLinkedInEnriching && (
+                        <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
+                          <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -1171,14 +1350,25 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
               </button>
               <button
                 onClick={() => handleDuplicateResolution('merge')}
-                className="flex-1 px-4 py-2 text-sm bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition"
-                disabled={true} // TODO: Enable when merge functionality is implemented
+                className="flex-1 px-4 py-2 text-sm bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!modalState.duplicateCheck?.possibleDuplicates.length}
               >
-                Merge (Soon)
+                Merge Contacts
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Merge Contact Dialog */}
+      {showMergeDialog && selectedDuplicateForMerge && (
+        <MergeContactDialog
+          open={showMergeDialog}
+          onOpenChange={setShowMergeDialog}
+          duplicate={selectedDuplicateForMerge}
+          currentForm={modalState.formData}
+          onMergeComplete={handleMergeComplete}
+        />
       )}
     </div>
   );

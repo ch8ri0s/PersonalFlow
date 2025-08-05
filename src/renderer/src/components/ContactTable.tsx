@@ -63,6 +63,7 @@ import {
 // Import analytics hooks
 import { useContactTableAnalytics } from './ContactTable.analytics';
 import { logger } from '../utils/logger';
+import ConfirmationModal from './ui/ConfirmationModal';
 
 // Storage key for persisting column calculations (moved to TableShared for consistency)
 const CALCULATIONS_STORAGE_KEY = 'personalflow-contacts-calculations';
@@ -132,6 +133,7 @@ interface ContactTableProps {
   settings?: any;
   onSettingsChange?: (newSettings: any) => void;
   onUpdateContact?: (id: string, data: Partial<Contact>) => Promise<ContactUpdateResponse>;
+  onDeleteContact?: (contactId: string) => Promise<void>;
   onRetry?: () => void;
   onEnhanceContact?: (contactId: string) => void;
 }
@@ -256,6 +258,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   settings,
   onSettingsChange,
   onUpdateContact,
+  onDeleteContact,
   onRetry,
   onEnhanceContact,
 }) => {
@@ -272,6 +275,17 @@ const ContactTable: React.FC<ContactTableProps> = ({
   );
   const [currentPage, setCurrentPage] = useState(1);
   const [contactsPerPage, setContactsPerPage] = useState(settings?.contactsPerPage || 20);
+  
+  // Delete confirmation modal state
+  const [deleteModal, setDeleteModal] = useState<{
+    isOpen: boolean;
+    contact: Contact | null;
+    isDeleting: boolean;
+  }>({
+    isOpen: false,
+    contact: null,
+    isDeleting: false
+  });
   
   // Initialize analytics hooks
   const analytics = useContactTableAnalytics({
@@ -583,6 +597,61 @@ const ContactTable: React.FC<ContactTableProps> = ({
     storeCalculations(newCalculations);
   };
 
+  // Delete handlers
+  const handleDeleteClick = (contact: Contact) => {
+    setDeleteModal({
+      isOpen: true,
+      contact,
+      isDeleting: false
+    });
+  };
+
+  const handleDeleteCancel = () => {
+    setDeleteModal({
+      isOpen: false,
+      contact: null,
+      isDeleting: false
+    });
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteModal.contact || !onDeleteContact) {
+      return;
+    }
+
+    setDeleteModal(prev => ({ ...prev, isDeleting: true }));
+
+    try {
+      await onDeleteContact(deleteModal.contact.id);
+      
+      // Track analytics
+      analytics.trackContactAction('delete', deleteModal.contact.id, {
+        contactName: `${deleteModal.contact.first_name} ${deleteModal.contact.last_name}`,
+        source: 'contact_table'
+      });
+
+      logger.info('Contact deleted successfully', {
+        contactId: deleteModal.contact.id,
+        contactName: `${deleteModal.contact.first_name} ${deleteModal.contact.last_name}`
+      });
+
+      // Close modal
+      setDeleteModal({
+        isOpen: false,
+        contact: null,
+        isDeleting: false
+      });
+    } catch (error) {
+      logger.error('Failed to delete contact', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        contactId: deleteModal.contact.id
+      });
+      
+      // Keep modal open but stop loading state
+      setDeleteModal(prev => ({ ...prev, isDeleting: false }));
+    }
+  };
+
   // Render loading, error or empty states
   const renderTableContent = () => {
     if (isLoading) {
@@ -757,7 +826,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
                         Enhance with AI
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-red-600 dark:text-red-400">
+                      <DropdownMenuItem 
+                        className="text-red-600 dark:text-red-400"
+                        onClick={() => handleDeleteClick(contact)}
+                      >
                         <Trash2 className="mr-2 h-4 w-4" />
                         Delete contact
                       </DropdownMenuItem>
@@ -908,6 +980,23 @@ const ContactTable: React.FC<ContactTableProps> = ({
       <div className="flex-1 overflow-hidden">
         {renderTableContent()}
       </div>
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={deleteModal.isOpen}
+        onClose={handleDeleteCancel}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Contact"
+        message={
+          deleteModal.contact
+            ? `Are you sure you want to delete ${deleteModal.contact.first_name} ${deleteModal.contact.last_name}? This action cannot be undone.`
+            : 'Are you sure you want to delete this contact? This action cannot be undone.'
+        }
+        confirmText="Delete Contact"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={deleteModal.isDeleting}
+      />
     </div>
   );
 };

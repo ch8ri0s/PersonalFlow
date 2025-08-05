@@ -151,13 +151,11 @@ export async function initializeServices(): Promise<boolean> {
       services.knowledgeGraphService = new KnowledgeGraphService(services.db!) as any;
       await services.knowledgeGraphService!.initialize();
       
-      progress(58, 'Initializing enhanced contact service');
-      const enhancedContactService = originalContactService;
-      await enhancedContactService.initialize();
-      services.contactService = enhancedContactService;
+      progress(58, 'Setting up contact service');
+      services.contactService = originalContactService as any;
     } catch (kgError) {
       logError('Knowledge Graph or Enhanced Contact Service failed. Falling back to basic contact service.', kgError as Error);
-      services.contactService = originalContactService;
+      services.contactService = originalContactService as any;
     }
 
     // 6) Transformers

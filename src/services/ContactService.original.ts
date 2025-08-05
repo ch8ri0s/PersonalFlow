@@ -196,7 +196,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         const result = await this.withTransaction(async (db) => {
           const contactId = uuidv4();
           
-          logger.debug('Creating contact with ID:', contactId);
+          logger.debug('Creating contact with ID', { contactId });
           
           // Encrypt sensitive fields (mock in test environment)
           const encryptedEmail = sanitizedData.email ? 

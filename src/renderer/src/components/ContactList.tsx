@@ -22,33 +22,16 @@ const ContactList: React.FC<ContactListProps> = ({
   onEditContact,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [deleteConfirmation, setDeleteConfirmation] = useState<{
-    isOpen: boolean;
-    contactId: string | null;
-    contactName: string;
-  }>({
-    isOpen: false,
-    contactId: null,
-    contactName: ''
-  });
+  const confirmDelete = useDeleteConfirmation();
 
   const handleDeleteClick = (contact: Contact) => {
-    setDeleteConfirmation({
-      isOpen: true,
-      contactId: contact.id,
-      contactName: `${contact.first_name} ${contact.last_name}`.trim()
-    });
-  };
-
-  const handleDeleteConfirm = () => {
-    if (deleteConfirmation.contactId && onDeleteContact) {
-      onDeleteContact(deleteConfirmation.contactId);
+    if (onDeleteContact) {
+      confirmDelete({
+        itemType: 'contact',
+        itemName: `${contact.first_name} ${contact.last_name}`.trim() || 'this contact',
+        onConfirm: () => onDeleteContact(contact.id),
+      });
     }
-    setDeleteConfirmation({ isOpen: false, contactId: null, contactName: '' });
-  };
-
-  const handleDeleteCancel = () => {
-    setDeleteConfirmation({ isOpen: false, contactId: null, contactName: '' });
   };
 
   if (!contacts || contacts.length === 0) {
@@ -209,17 +192,6 @@ const ContactList: React.FC<ContactListProps> = ({
           )}
         </div>
       ))}
-
-      <ConfirmationModal
-        isOpen={deleteConfirmation.isOpen}
-        onClose={handleDeleteCancel}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Contact"
-        message={`Are you sure you want to delete ${deleteConfirmation.contactName}? This action cannot be undone.`}
-        confirmText="Delete"
-        cancelText="Cancel"
-        variant="danger"
-      />
     </div>
   );
 };

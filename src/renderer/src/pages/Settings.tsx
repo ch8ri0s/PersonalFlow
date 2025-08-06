@@ -157,26 +157,96 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   useEffect(() => {
     const loadGmailStatus = async () => {
       try {
+        console.log('🔍 SETTINGS: Checking Gmail connection status...');
         if (window.api?.['gmail:getConnectionStatus']) {
           const result = await window.api['gmail:getConnectionStatus']();
+          console.log('📧 SETTINGS: Gmail status result:', result);
+          
           if (result.success) {
+            console.log('✅ SETTINGS: Gmail status data:', result.data);
             setGmailStatus(result.data);
             setSettings(prev => ({
               ...prev,
               gmailConnected: result.data.connected,
               gmailEmail: result.data.email,
             }));
+            console.log('🔄 SETTINGS: Updated settings with Gmail status:', {
+              connected: result.data.connected,
+              email: result.data.email
+            });
+          } else {
+            console.log('❌ SETTINGS: Gmail status check failed:', result.error);
           }
+        } else {
+          console.log('⚠️ SETTINGS: Gmail API not available');
         }
       } catch (error) {
-        console.error('Failed to get Gmail status:', error);
+        console.error('💥 SETTINGS: Failed to get Gmail status:', error);
       }
     };
 
     if (!isLoading) {
+      console.log('🚀 SETTINGS: isLoading=false, checking Gmail status...');
       loadGmailStatus();
+    } else {
+      console.log('⏳ SETTINGS: Still loading, skipping Gmail status check...');
     }
   }, [isLoading]);
+
+  // Add a periodic check for Gmail status in case services initialize after component mount
+  useEffect(() => {
+    let intervalId: NodeJS.Timeout;
+
+    if (!isLoading && !gmailStatus?.connected) {
+      console.log('🔄 SETTINGS: Starting periodic Gmail status checks...');
+      
+      const checkGmailStatus = async () => {
+        try {
+          if (window.api?.['gmail:getConnectionStatus']) {
+            const result = await window.api['gmail:getConnectionStatus']();
+            
+            if (result.success && result.data.connected) {
+              console.log('🎉 SETTINGS: Gmail connection detected during periodic check!', result.data);
+              setGmailStatus(result.data);
+              setSettings(prev => ({
+                ...prev,
+                gmailConnected: result.data.connected,
+                gmailEmail: result.data.email,
+              }));
+              
+              // Clear the interval once we detect a connection
+              if (intervalId) {
+                clearInterval(intervalId);
+                console.log('🛑 SETTINGS: Stopping periodic checks - Gmail connected');
+              }
+            } else {
+              console.log('🔍 SETTINGS: Periodic check - Gmail still not connected');
+            }
+          }
+        } catch (error) {
+          console.error('💥 SETTINGS: Periodic Gmail check failed:', error);
+        }
+      };
+
+      // Check every 2 seconds for up to 30 seconds
+      intervalId = setInterval(checkGmailStatus, 2000);
+      
+      // Clear after 30 seconds to avoid infinite checking
+      setTimeout(() => {
+        if (intervalId) {
+          clearInterval(intervalId);
+          console.log('⏰ SETTINGS: Stopped periodic Gmail checks after 30 seconds');
+        }
+      }, 30000);
+    }
+
+    return () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+        console.log('🧹 SETTINGS: Cleaned up Gmail status interval on unmount');
+      }
+    };
+  }, [isLoading, gmailStatus?.connected]);
 
   // Load available AI prompts
   useEffect(() => {

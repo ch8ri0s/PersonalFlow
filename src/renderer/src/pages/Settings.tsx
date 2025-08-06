@@ -8,9 +8,6 @@ import {
   Bell,
   Palette,
   Check,
-  Laptop,
-  Sun,
-  Moon,
   Info,
   AlertCircle,
   Loader2,
@@ -92,7 +89,7 @@ interface PromptCategory {
 const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
-    theme: 'system',
+    theme: themeMode || 'system', // Initialize with current theme
     contactsPerPage: 20,
     companiesPerPage: 20,
     aiModel: 'embedded',
@@ -110,6 +107,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>([]);
   const [selectedPrompt, setSelectedPrompt] = useState<{ category: string; key: string; template: PromptTemplate } | null>(null);
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
+
   const [editedPromptText, setEditedPromptText] = useState('');
   
   const { t, tSettings, tContacts, currentLanguage, supportedLanguages, setLanguage } = useTranslation();
@@ -367,10 +365,6 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     setSettings(prev => ({ ...prev, language }));
   };
 
-  const handleThemeChange = (theme: 'light' | 'dark' | 'system') => {
-    setThemeMode(theme);
-    setSettings(prev => ({ ...prev, theme }));
-  };
 
   const handleAiModelChange = (aiModel: 'embedded' | 'openai') => {
     setSettings(prev => ({ ...prev, aiModel }));
@@ -642,34 +636,6 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
                     <SelectItem value="100">100 companies</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-
-              {/* Theme Selection */}
-              <div className="space-y-4">
-                <Label>Theme</Label>
-                <div className="grid grid-cols-3 gap-4">
-                  {[
-                    { value: 'light', label: 'Light', icon: Sun, bgClass: 'bg-background' },
-                    { value: 'dark', label: 'Dark', icon: Moon, bgClass: 'bg-gray-900' },
-                    { value: 'system', label: 'System', icon: Laptop, bgClass: 'bg-gradient-to-br from-background to-gray-900' }
-                  ].map(({ value, label, icon: Icon, bgClass }) => (
-                    <button
-                      key={value}
-                      onClick={() => handleThemeChange(value as 'light' | 'dark' | 'system')}
-                      className={cn(
-                        "flex flex-col items-center space-y-3 p-4 rounded-lg border-2 transition-all hover:border-primary/50",
-                        themeMode === value 
-                          ? "border-primary bg-primary/5" 
-                          : "border-border"
-                      )}
-                    >
-                      <div className={cn("h-12 w-12 rounded-full border flex items-center justify-center shadow-sm", bgClass)}>
-                        <Icon className="h-6 w-6" />
-                      </div>
-                      <span className="text-sm font-medium">{label}</span>
-                    </button>
-                  ))}
-                </div>
               </div>
             </CardContent>
           </Card>

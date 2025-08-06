@@ -248,7 +248,7 @@ export class ContactDeduplicationService extends BaseService {
   ): Promise<Contact[]> {
     const relevantContacts: Contact[] = [];
     
-    logger.info('🔍 INTELLIGENT SAMPLING: Starting with', allContacts.length, 'contacts');
+    logger.info('🔍 INTELLIGENT SAMPLING: Starting with ' + allContacts.length + ' contacts');
     logger.info('🔍 INTELLIGENT SAMPLING: Looking for matches to:', {
       firstName: contactData.firstName,
       lastName: contactData.lastName
@@ -262,7 +262,7 @@ export class ContactDeduplicationService extends BaseService {
       return firstNameMatch && lastNameMatch;
     });
     
-    logger.info('🔍 INTELLIGENT SAMPLING: Exact matches found:', exactNameMatches.length, exactNameMatches.map(c => `${c.first_name} ${c.last_name}`));
+    logger.info('🔍 INTELLIGENT SAMPLING: Exact matches found: ' + exactNameMatches.length + ' - ' + exactNameMatches.map(c => `${c.first_name} ${c.last_name}`).join(', '));
     relevantContacts.push(...exactNameMatches);
     
     // 2. Fuzzy name matches (medium priority) - more permissive for LLM analysis
@@ -285,7 +285,7 @@ export class ContactDeduplicationService extends BaseService {
       return firstNameSimilar || lastNameSimilar;
     });
     
-    logger.info('🔍 INTELLIGENT SAMPLING: Fuzzy matches found:', fuzzyNameMatches.length, fuzzyNameMatches.map(c => `${c.first_name} ${c.last_name}`));
+    logger.info('🔍 INTELLIGENT SAMPLING: Fuzzy matches found: ' + fuzzyNameMatches.length + ' - ' + fuzzyNameMatches.map(c => `${c.first_name} ${c.last_name}`).join(', '));
     relevantContacts.push(...fuzzyNameMatches);
     
     // 3. Email domain matches (if we have email data)
@@ -368,9 +368,9 @@ export class ContactDeduplicationService extends BaseService {
       
       try {
         const promptText = await this.promptManager.getPrompt('contact-deduplication', 'prompt');
-        logger.info('🔍 DEDUPLICATION: Prompt loaded successfully, length:', promptText.length);
+        logger.info('🔍 DEDUPLICATION: Prompt loaded successfully, length: ' + promptText.length);
       } catch (promptError) {
-        logger.error('🔍 DEDUPLICATION: Failed to load prompt:', promptError);
+        logger.error('🔍 DEDUPLICATION: Failed to load prompt:', { error: promptError });
         throw new Error(`Prompt configuration not found: contact-deduplication`);
       }
       
@@ -703,7 +703,7 @@ export class ContactDeduplicationService extends BaseService {
     if (str1.length === 0) return str2.length;
     if (str2.length === 0) return str1.length;
 
-    const matrix = [];
+    const matrix: number[][] = [];
     for (let i = 0; i <= str2.length; i++) {
       matrix[i] = [i];
     }

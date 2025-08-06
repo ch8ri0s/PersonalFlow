@@ -55,9 +55,10 @@ export class TransformersService implements TransformersServiceInterface {
 
   constructor(options?: TransformersOptions) {
     this.initialized = false;
-    // Use a compatible model for text-generation - DistilGPT-2 works well for this
-    // T5 models require text2text-generation pipeline which is more complex
-    this.modelId = options?.modelName || 'Xenova/distilgpt2';
+    // Use LaMini-Flan-T5-248M - a much better instruction-tuned model
+    // This model is specifically designed for following instructions and structured reasoning
+    // Much better for deduplication, company extraction, and other complex tasks than DistilGPT-2
+    this.modelId = options?.modelName || 'Xenova/LaMini-Flan-T5-248M';
     this.cacheDir = options?.cacheDir || './ai-models-cache';
     this.useLocalModels = options?.useLocalModels || false;
   }
@@ -130,10 +131,12 @@ export class TransformersService implements TransformersServiceInterface {
       // Determine pipeline type based on model type
       let pipelineType: PipelineType = 'text-generation';
       
-      // T5 models need text2text-generation pipeline
-      if (modelId.toLowerCase().includes('t5') || modelId.toLowerCase().includes('flan')) {
+      // T5 and LaMini models need text2text-generation pipeline
+      if (modelId.toLowerCase().includes('t5') || 
+          modelId.toLowerCase().includes('flan') || 
+          modelId.toLowerCase().includes('lamini')) {
         pipelineType = 'text2text-generation';
-        logger.info(`Using text2text-generation pipeline for T5-based model: ${modelId}`);
+        logger.info(`Using text2text-generation pipeline for T5/LaMini-based model: ${modelId}`);
       }
 
       this.model = await transformers.pipeline(pipelineType, modelId, options);

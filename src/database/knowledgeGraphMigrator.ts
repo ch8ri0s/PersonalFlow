@@ -153,7 +153,7 @@ export class KnowledgeGraphMigrator {
             if (obsResult.success) {
               obsCreated++;
             } else {
-              logger.warn(`Failed to create observation for contact ${contact.id}:`, obsResult.error);
+              logger.warn(`Failed to create observation for contact ${contact.id}: ${obsResult.error}`);
             }
           }
 
@@ -185,7 +185,7 @@ export class KnowledgeGraphMigrator {
           observations_created += contactResult.data!.observations;
           contact_links_created += contactResult.data!.links;
         } else {
-          logger.warn(`Failed to migrate contact ${contact.id}:`, contactResult.error);
+          logger.warn(`Failed to migrate contact ${contact.id}: ${contactResult.error}`);
         }
       }
 
@@ -250,7 +250,7 @@ export class KnowledgeGraphMigrator {
             if (obsResult.success) {
               obsCreated++;
             } else {
-              logger.warn(`Failed to create observation for company ${company.id}:`, obsResult.error);
+              logger.warn(`Failed to create observation for company ${company.id}: ${obsResult.error}`);
             }
           }
 
@@ -282,7 +282,7 @@ export class KnowledgeGraphMigrator {
           observations_created += companyResult.data!.observations;
           company_links_created += companyResult.data!.links;
         } else {
-          logger.warn(`Failed to migrate company ${company.id}:`, companyResult.error);
+          logger.warn(`Failed to migrate company ${company.id}: ${companyResult.error}`);
         }
       }
 
@@ -352,7 +352,7 @@ export class KnowledgeGraphMigrator {
         if (relationResult.success) {
           relations_created += relationResult.data!;
         } else {
-          logger.warn(`Failed to migrate employment relationship ${employment.id}:`, relationResult.error);
+          logger.warn(`Failed to migrate employment relationship ${employment.id}: ${relationResult.error}`);
         }
       }
 

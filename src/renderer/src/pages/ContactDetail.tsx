@@ -27,7 +27,7 @@ import {
 } from '../types/contacts';
 import type { ServiceResult } from '../../../types/services';
 import { EditContactModal } from '../components/EditContactModal';
-import { LinkedInCredentialsModal } from '../components/LinkedInCredentialsModal';
+// LinkedInCredentialsModal removed - using public scraping only
 import { Button } from '../components/ui/button';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Toaster, toast } from 'react-hot-toast';
@@ -1130,13 +1130,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         />
       )}
       
-      {/* LinkedIn credentials modal */}
-      {isLinkedInModalOpen && (
-        <LinkedInCredentialsModal
-          isOpen={isLinkedInModalOpen}
-          onClose={() => setIsLinkedInModalOpen(false)}
-        />
-      )}
+      {/* LinkedIn credentials modal removed - using public scraping only */}
 
       {/* Delete Confirmation Modal */}
       <ConfirmationModal

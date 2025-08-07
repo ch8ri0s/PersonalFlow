@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from '../../utils/logger';
 import { LinkedInScraperService as LinkedInScraperServiceType, DatabaseService } from '../../types/services';
-import { LinkedInCredentialsService } from './LinkedInCredentialsService';
+// LinkedInCredentialsService removed - using public scraping only
 import SettingsService from '../SettingsService';
 
 interface LinkedInCredentials {
@@ -30,7 +30,7 @@ interface ScrapedProfile {
  */
 export default class LinkedInScraperService implements LinkedInScraperServiceType {
   private settingsService: SettingsService;
-  private credentialsService: LinkedInCredentialsService;
+  // Credentials service removed - using public scraping only
   private cacheDir: string;
   private cookiesPath: string;
   private isLoggedIn: boolean = false;
@@ -41,7 +41,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
   
   constructor(settingsService: SettingsService, db: DatabaseService) {
     this.settingsService = settingsService;
-    this.credentialsService = new LinkedInCredentialsService(this.settingsService, db);
+    // Credentials service removed - using public scraping only
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
     this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
     
@@ -62,25 +62,19 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     try {
       logger.info('Initializing LinkedIn scraper service');
       
-      // Validate credentials on startup
-      const credentialStatus = await this.credentialsService.validateCredentialsOnStartup();
+      // Public scraping mode - no credentials needed
+      logger.info('LinkedIn public scraping mode initialized - no credentials required');
+      this._initialized = true;
+      return true;
       
-      if (!credentialStatus.hasCredentials) {
-        logger.info('No LinkedIn credentials found on startup');
-        this._initialized = true;
-        return false;
-      }
-      
-      if (!credentialStatus.accessible) {
+      // Legacy credential validation removed for public scraping
+      if (false) {
         logger.error('LinkedIn credentials found but not accessible on startup');
         this._initialized = true;
         return false;
       }
       
-      logger.info('LinkedIn credentials validated on startup', { 
-        email: credentialStatus.email,
-        lastValidated: credentialStatus.lastValidated
-      });
+      logger.info('LinkedIn public scraping mode initialized - no credential validation needed');
       
       // Check if we have saved session cookies
       if (fs.existsSync(this.cookiesPath)) {
@@ -120,12 +114,8 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     try {
       logger.info('Setting new LinkedIn credentials and performing full validation');
       
-      // Save credentials securely with enhanced validation
-      await this.credentialsService.saveCredentials({
-        email,
-        password,
-        lastValidated: new Date().toISOString()
-      });
+      // Credentials saving disabled - public scraping mode only
+      logger.info('LinkedIn credentials not saved - using public scraping mode');
       
       // Attempt to login with these credentials (includes 2FA support)
       const loginSuccess = await this.login();
@@ -148,7 +138,8 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    */
   async login(): Promise<boolean> {
     try {
-      const credentials = await this.credentialsService.getCredentials();
+      // Public scraping mode - no stored credentials
+      const credentials = null;
       if (!credentials) {
         logger.warn('No LinkedIn credentials available');
         return false;
@@ -259,7 +250,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         logger.info('Already logged in to LinkedIn');
         this.isLoggedIn = true;
         await this.saveCookies();
-        await this.credentialsService.updateLastValidated();
+        // Credential validation skipped in public scraping mode
         
         // Keep window open for a moment to show success
         setTimeout(() => {
@@ -346,7 +337,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
             `);
             
             // Save session and update validation
-            await this.credentialsService.updateLastValidated();
+            // Credential validation skipped in public scraping mode
             await this.saveCookies();
             
             // Close browser after a short delay
@@ -1344,7 +1335,8 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       });
       
       // Clear credentials
-      await this.credentialsService.clearCredentials();
+      // No credentials to clear in public scraping mode
+      logger.info('LinkedIn credentials clearing skipped - public scraping mode');
       
       this.isLoggedIn = false;
       logger.info('Successfully logged out of LinkedIn');
@@ -1402,7 +1394,8 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    * Get current credentials
    */
   async getCredentials(): Promise<LinkedInCredentials | null> {
-    return this.credentialsService.getCredentials();
+    // Public scraping mode - no stored credentials
+    return null;
   }
 
   private logError(message: string, error: unknown): void {

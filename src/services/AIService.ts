@@ -9,7 +9,8 @@ import type { ContactEnrichmentConfig, CompanyTrackingConfig } from '../types/ya
 import { TransformersService } from './TransformersService';
 import { EnhancementResult, Relationship } from '../types/database';
 import { OpikService } from './OpikService';
-import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
+import { withApiErrorHandling, createErrorContext } from '../utils/errorHandling';
+import { ErrorMigrationHelpers } from '../utils/modernErrorHandling';
 
 // Define the response types to avoid any
 interface MistralResponse {
@@ -66,9 +67,14 @@ class MistralClient {
 
       if (!response.ok) {
         const error = (await response.json()) as { message?: string };
-        throw new Error(
-          `Mistral API error: ${error.message || response.statusText}`
+        const apiErrorCheck = ErrorMigrationHelpers.validateCondition(
+          response.ok,
+          `Mistral API error: ${error.message || response.statusText}`,
+          { service: 'AIService', operation: 'mistralChat' }
         );
+        if (apiErrorCheck && 'error' in apiErrorCheck) {
+          throw new Error(apiErrorCheck.error!);
+        }
       }
 
       return (await response.json()) as MistralResponse;
@@ -330,7 +336,14 @@ export default class AIService {
         if (this.apiKeys.mistral) {
           this.mistralClient = new MistralClient(this.apiKeys.mistral);
         } else {
-          throw new Error('Mistral API key not configured');
+          const apiKeyCheck = ErrorMigrationHelpers.validateCondition(
+            false,
+            'Mistral API key not configured',
+            { service: 'AIService', operation: 'generateTextWithMistral' }
+          );
+          if (apiKeyCheck && 'error' in apiKeyCheck) {
+            throw new Error(apiKeyCheck.error!);
+          }
         }
       }
 
@@ -355,7 +368,14 @@ export default class AIService {
    */
   private async generateWithOpenAI(prompt: string): Promise<string> {
     if (!this.apiKeys.openai) {
-      throw new Error('OpenAI API key not configured');
+      const openaiKeyCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        'OpenAI API key not configured',
+        { service: 'AIService', operation: 'generateTextWithOpenAI' }
+      );
+      if (openaiKeyCheck && 'error' in openaiKeyCheck) {
+        throw new Error(openaiKeyCheck.error!);
+      }
     }
 
     const result = await withApiErrorHandling(
@@ -383,9 +403,14 @@ export default class AIService {
         const data = (await response.json()) as OpenAIResponse;
 
         if (!response.ok) {
-          throw new Error(
-            `OpenAI API error: ${data.error?.message || response.statusText}`
+          const openaiErrorCheck = ErrorMigrationHelpers.validateCondition(
+            response.ok,
+            `OpenAI API error: ${data.error?.message || response.statusText}`,
+            { service: 'AIService', operation: 'generateTextWithOpenAI' }
           );
+          if (openaiErrorCheck && 'error' in openaiErrorCheck) {
+            throw new Error(openaiErrorCheck.error!);
+          }
         }
 
         return data.choices[0].message.content;
@@ -398,7 +423,14 @@ export default class AIService {
     );
 
     if (!result.success) {
-      throw new Error(result.error || 'Failed to generate text with OpenAI');
+      const resultCheck = ErrorMigrationHelpers.validateCondition(
+        result.success,
+        result.error || 'Failed to generate text with OpenAI',
+        { service: 'AIService', operation: 'generateTextWithOpenAI' }
+      );
+      if (resultCheck && 'error' in resultCheck) {
+        throw new Error(resultCheck.error!);
+      }
     }
 
     return result.data || '';
@@ -411,7 +443,14 @@ export default class AIService {
    */
   private async generateWithAnthropic(prompt: string): Promise<string> {
     if (!this.apiKeys.anthropic) {
-      throw new Error('Anthropic API key not configured');
+      const anthropicKeyCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        'Anthropic API key not configured',
+        { service: 'AIService', operation: 'generateWithAnthropic' }
+      );
+      if (anthropicKeyCheck && 'error' in anthropicKeyCheck) {
+        throw new Error(anthropicKeyCheck.error!);
+      }
     }
 
     const result = await withApiErrorHandling(
@@ -433,9 +472,14 @@ export default class AIService {
         const data = (await response.json()) as AnthropicResponse;
 
         if (!response.ok) {
-          throw new Error(
-            `Anthropic API error: ${data.error?.message || response.statusText}`
+          const anthropicErrorCheck = ErrorMigrationHelpers.validateCondition(
+            response.ok,
+            `Anthropic API error: ${data.error?.message || response.statusText}`,
+            { service: 'AIService', operation: 'generateWithAnthropic' }
           );
+          if (anthropicErrorCheck && 'error' in anthropicErrorCheck) {
+            throw new Error(anthropicErrorCheck.error!);
+          }
         }
 
         return data.content[0].text;
@@ -448,7 +492,14 @@ export default class AIService {
     );
 
     if (!result.success) {
-      throw new Error(result.error || 'Failed to generate text with Anthropic');
+      const anthropicResultCheck = ErrorMigrationHelpers.validateCondition(
+        result.success,
+        result.error || 'Failed to generate text with Anthropic',
+        { service: 'AIService', operation: 'generateWithAnthropic' }
+      );
+      if (anthropicResultCheck && 'error' in anthropicResultCheck) {
+        throw new Error(anthropicResultCheck.error!);
+      }
     }
 
     return result.data || '';
@@ -651,7 +702,14 @@ Best regards,
         this.contactEnrichmentConfig = this.loadContactEnrichmentConfig();
       }
       const config = this.contactEnrichmentConfig;
-      if (!config) throw new Error('Contact enrichment config not loaded');
+      const configCheck = ErrorMigrationHelpers.validateCondition(
+        !!config,
+        'Contact enrichment config not loaded',
+        { service: 'AIService', operation: 'enrichContact' }
+      );
+      if (configCheck && 'error' in configCheck) {
+        throw new Error(configCheck.error!);
+      }
 
       // Build prompt from YAML template (placeholder logic)
       const prompt = config.prompt_template.replace('{contact_info}', JSON.stringify(contact));
@@ -675,7 +733,14 @@ Best regards,
         this.companyTrackingConfig = this.loadCompanyTrackingConfig();
       }
       const config = this.companyTrackingConfig;
-      if (!config) throw new Error('Company tracking config not loaded');
+      const companyConfigCheck = ErrorMigrationHelpers.validateCondition(
+        !!config,
+        'Company tracking config not loaded',
+        { service: 'AIService', operation: 'trackCompany' }
+      );
+      if (companyConfigCheck && 'error' in companyConfigCheck) {
+        throw new Error(companyConfigCheck.error!);
+      }
 
       // Extract domain from email (simple placeholder)
       const domain = email.split('@')[1] || email;
@@ -699,7 +764,14 @@ Best regards,
   }> {
     try {
       if (!this.initialized) {
-        throw new Error('AI service not initialized');
+        const initCheck = ErrorMigrationHelpers.validateCondition(
+          this.initialized,
+          'AI service not initialized',
+          { service: 'AIService', operation: 'generateText' }
+        );
+        if (initCheck && 'error' in initCheck) {
+          throw new Error(initCheck.error!);
+        }
       }
 
       // Prepare the prompt
@@ -981,17 +1053,17 @@ Please suggest:
   /**
    * Summarize - wrapper for backward compatibility
    */
-  async summarize(content: string, options: any = {}): Promise<{ summary: string }> {
+  async summarize(content: string, _options: any = {}): Promise<{ summary: string }> {
     try {
       let summary: string;
       
       // If we have a contact and notes structure, use the specific method
-      if (options.contact && options.notes) {
-        summary = await this.summarizeNotes(options.contact, options.notes);
+      if (_options.contact && _options.notes) {
+        summary = await this.summarizeNotes(_options.contact, _options.notes);
       } else {
         // Otherwise, use general text generation
-        const prompt = `Please provide a concise summary of the following content:\n\n${content}`;
-        const result = await this.generateText(prompt);
+        const _prompt = `Please provide a concise summary of the following content:\n\n${content}`;
+        const result = await this.generateText(_prompt);
         summary = result.text;
       }
       

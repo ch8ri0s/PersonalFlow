@@ -350,19 +350,6 @@ export interface LinkedInScraperService extends BaseService {
   testBrowserVisibility(): Promise<boolean>;
 }
 
-// LinkedIn credentials service types
-export interface LinkedInCredentialsService extends BaseService {
-  saveCredentials(credentials: { email: string; password: string; lastValidated?: string }): Promise<void>;
-  getCredentials(): Promise<{ email: string; password: string; lastValidated?: string } | null>;
-  clearCredentials(): Promise<void>;
-  validateCredentialsOnStartup(): Promise<{
-    hasCredentials: boolean;
-    accessible: boolean;
-    lastValidated: string | null;
-    email?: string;
-  }>;
-  updateLastValidated(timestamp?: string): Promise<void>;
-}
 
 // Payment service types
 export interface PaymentService extends BaseService {
@@ -493,7 +480,6 @@ export interface Services {
   linkedInService: LinkedInService | null;
   linkedInScraperService: LinkedInScraperService | null;
   publicLinkedInScraperService: any | null;
-  linkedInCredentialsService: LinkedInCredentialsService | null;
   paymentService: PaymentService | null;
   reportingService: ReportingService | null;
   userService: UserService | null;

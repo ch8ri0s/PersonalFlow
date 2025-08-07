@@ -4,7 +4,6 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from '../../utils/logger';
 import { DatabaseService } from '../../types/services';
-import { LinkedInCredentialsService } from './LinkedInCredentialsService';
 import { LinkedInScrapingDebugService, ProfileCandidate, DebugControls } from './LinkedInScrapingDebugService';
 import SettingsService from '../SettingsService';
 
@@ -72,7 +71,6 @@ interface ScrapingOptions {
  */
 export class EnhancedLinkedInScraperService {
   private settingsService: SettingsService;
-  private credentialsService: LinkedInCredentialsService;
   private debugService: LinkedInScrapingDebugService;
   private cacheDir: string;
   private cookiesPath: string;
@@ -82,9 +80,8 @@ export class EnhancedLinkedInScraperService {
   private currentProgress: ScrapingProgress | null = null;
   private activeDebugSession: string | null = null;
   
-  constructor(settingsService: SettingsService, db: DatabaseService) {
+  constructor(settingsService: SettingsService) {
     this.settingsService = settingsService;
-    this.credentialsService = new LinkedInCredentialsService(this.settingsService, db);
     this.debugService = new LinkedInScrapingDebugService();
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
     this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
@@ -121,12 +118,8 @@ export class EnhancedLinkedInScraperService {
 
       updateProgress('initialize', 'Starting enhanced scraping...', 5);
       
-      // Check credentials first
-      updateProgress('initialize', 'Checking LinkedIn credentials...', 10);
-      const credentials = await this.credentialsService.getCredentials();
-      if (!credentials) {
-        throw new Error('LinkedIn credentials not found');
-      }
+      // Public scraping mode - no credentials required
+      updateProgress('initialize', 'Initializing public LinkedIn scraping...', 10);
 
       updateProgress('setup', 'Setting up browser session...', 15);
       
@@ -477,8 +470,8 @@ export class EnhancedLinkedInScraperService {
     if (!this.browser) return false;
 
     try {
-      const credentials = await this.credentialsService.getCredentials();
-      if (!credentials) return false;
+      // Public scraping mode - no credentials required
+      logger.info('Using public scraping mode');
 
       this.reportProgress(progressCallback, {
         step: 'login',
@@ -533,8 +526,8 @@ export class EnhancedLinkedInScraperService {
               return true;
             };
             
-            // Check for "use a different email" link and click it if needed
-            const targetEmail = '${credentials.email}';
+            // Public scraping mode - manual login required
+            logger.info('Public scraping mode - manual credential entry required');
             const useDifferentEmailLink = document.querySelector('a[href*="different-email"]') || 
                                          document.querySelector('button[data-action="different-email"]') ||
                                          document.querySelector('a[data-test-id="sign-in-form__email-change"]') ||
@@ -579,7 +572,7 @@ export class EnhancedLinkedInScraperService {
             
             await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
             
-            const passwordSuccess = await typeText(passwordField, '${credentials.password}');
+            logger.info('Public scraping mode - manual password entry required');
             if (!passwordSuccess) throw new Error('Failed to fill password field');
             
             await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 2000));
@@ -1355,28 +1348,19 @@ export class EnhancedLinkedInScraperService {
 
   // Existing methods compatibility
   async setCredentials(email: string, password: string): Promise<boolean> {
-    return await this.credentialsService.saveCredentials({
-      email,
-      password,
-      lastValidated: new Date().toISOString()
-    }).then(() => true).catch(() => false);
+    throw new Error('Credential-based scraping is not supported. This service only supports public LinkedIn scraping.');
   }
 
   async getCredentials() {
-    return await this.credentialsService.getCredentials();
+    return null;
   }
 
   async initialize(): Promise<boolean> {
     if (this.isInitialized) return true;
 
     try {
-      await this.credentialsService.initialize();
-      const credentials = await this.credentialsService.getCredentials();
-      
-      if (!credentials) {
-        logger.warn('LinkedIn credentials not set, scraper will not initialize.');
-        return false;
-      }
+      // Public scraping mode - no credentials required
+      logger.info('Initializing public LinkedIn scraper service');
       
       await this.setupBrowser(false); // Start hidden
       

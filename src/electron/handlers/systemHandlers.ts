@@ -283,20 +283,10 @@ class SystemServiceWrapper {
     }
   }
 
-  async executeSQL(sql: string) {
-    if (!this.services.db) {
-      throw new Error('Database service not available');
-    }
-    
-    // Only allow specific table creation SQL for security
-    if (!sql.toLowerCase().includes('create table if not exists linkedin_credentials')) {
-      throw new Error('Only LinkedIn credentials table creation is allowed');
-    }
-    
-    logger.info('Executing SQL:', { sql });
-    await this.services.db.dbExec(sql);
-    logger.info('SQL executed successfully');
-    return { success: true };
+  async initializeLinkedInCredentials(): Promise<SystemResponse> {
+    // LinkedIn credentials service has been removed - public scraping only
+    logger.info('LinkedIn credentials service no longer supported - using public scraping only');
+    return { success: true, message: 'LinkedIn credentials service no longer supported - using public scraping only' };
   }
 
   async openExternalURL(url: string): Promise<SystemResponse> {
@@ -434,22 +424,17 @@ export function registerSystemHandlers(
   );
   registeredEvents.push(logEvent);
 
-  // Add database execution handler for manual table creation
-  const dbExecEvent = HandlerFactory.createCustomHandler(
+  // LinkedIn credentials initialization handler - deprecated (using public scraping only)
+  const initLinkedInEvent = HandlerFactory.createCustomHandler(
     ipcMain,
-    'db:exec',
-    (sql: string) => wrapper.executeSQL(sql),
+    'linkedin:initialize-credentials-table',
+    () => wrapper.initializeLinkedInCredentials(),
     {
       context: 'System Handler',
-      operation: 'Execute SQL',
-      requiredParams: ['sql'],
-      validateParams: (args) => {
-        const [sql] = args;
-        return typeof sql === 'string' && sql.trim().length > 0;
-      }
+      operation: 'Initialize LinkedIn Credentials Table (Deprecated)'
     }
   );
-  registeredEvents.push(dbExecEvent);
+  registeredEvents.push(initLinkedInEvent);
 
   // External URL handler for opening links in the default browser
   const openExternalURLEvent = HandlerFactory.createCustomHandler(

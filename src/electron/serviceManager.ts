@@ -13,7 +13,6 @@ import {
   SyncService as SyncServiceType,
   LinkedInService as LinkedInServiceType,
   LinkedInScraperService as LinkedInScraperServiceType,
-  LinkedInCredentialsService as LinkedInCredentialsServiceType,
   PaymentService as PaymentServiceType,
   ReportingService as ReportingServiceType,
   UserService as UserServiceType,
@@ -41,7 +40,6 @@ import TransformersService from '../services/TransformersService';
 // @ts-ignore
 import AgentManager from '../services/agents/AgentManager';
 import LinkedInService from '../services/linkedin/LinkedInService';
-import { LinkedInCredentialsService } from '../services/linkedin/LinkedInCredentialsService';
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
@@ -62,7 +60,6 @@ const services: Services = {
   linkedInService: null,
   linkedInScraperService: null,
   publicLinkedInScraperService: null,
-  linkedInCredentialsService: null,
   paymentService: null,
   reportingService: null,
   transformersService: null,
@@ -204,13 +201,9 @@ export async function initializeServices(): Promise<boolean> {
               await services.syncService.initialize();
           }
       }},
-      { name: 'LinkedIn Credentials', percent: 65, init: async () => {
-          services.linkedInCredentialsService = new LinkedInCredentialsService(services.settingsService! as any, services.db!);
-          await services.linkedInCredentialsService.initialize();
-      }},
       { name: 'LinkedIn Scraper', percent: 77, init: async () => {
           if(services.settingsService && services.db){
-              services.linkedInScraperService = new EnhancedLinkedInScraperService(services.settingsService as any, services.db);
+              services.linkedInScraperService = new EnhancedLinkedInScraperService(services.settingsService as any);
               await services.linkedInScraperService.initialize();
           }
       }},
@@ -221,7 +214,7 @@ export async function initializeServices(): Promise<boolean> {
           logger.info('Public LinkedIn Scraper Service initialized successfully');
       }},
       { name: 'LinkedIn Service', percent: 70, init: async () => {
-          services.linkedInService = new LinkedInService(services.settingsService! as any, services.linkedInCredentialsService! as any);
+          services.linkedInService = new LinkedInService(services.settingsService! as any, services.contactService! as any);
           await services.linkedInService.initialize();
       }},
       { name: 'Payment', percent: 80, init: async () => {
@@ -239,7 +232,7 @@ export async function initializeServices(): Promise<boolean> {
           // @ts-expect-error - Temporary interface mismatch suppression
           services.enhancedLinkedInService = new EnhancedLinkedInScraperService(
               // @ts-expect-error - Potential null check suppression
-              services.settingsService, services.linkedInCredentialsService, services.contactService
+              services.settingsService, services.contactService
           );
           services.knowledgeGraphService = new KnowledgeGraphService(
               // @ts-expect-error - Potential null check suppression
@@ -344,16 +337,6 @@ export async function initializeServices(): Promise<boolean> {
         try {
             progress(95, 'Configuring biometric authentication...');
             
-            // Configure LinkedIn credentials service with biometric auth
-            if (services.linkedInCredentialsService) {
-                try {
-                    (services.linkedInCredentialsService as any).setBiometricService?.(services.biometricAuthenticationService);
-                    (services.linkedInCredentialsService as any).setUserId?.('default-user');
-                    logger.info('Configured biometric authentication for LinkedIn credentials');
-                } catch (error) {
-                    logger.warn('LinkedIn credentials service does not support biometric authentication', { error });
-                }
-            }
             
             // Configure Gmail service with biometric auth
             if (services.gmailService) {
@@ -416,7 +399,7 @@ export async function shutdownServices(): Promise<boolean> {
   
   const shutdownOrder: (keyof Services)[] = [
     'performanceMonitoringService', 'analyticsService', 'gmailService', 'contactEnhancementService', 'agentManager',
-    'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
+    'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService',
     'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
     'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'
   ];

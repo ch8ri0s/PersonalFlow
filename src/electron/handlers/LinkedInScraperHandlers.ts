@@ -7,235 +7,96 @@ import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
 import { LinkedIn2FAHelper } from '../../utils/linkedIn2FAHelper';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { 
+  createFailureResult, 
+  createSuccessResult, 
+  ErrorMigrationHelpers,
+  safeExecute 
+} from '../../utils/modernErrorHandling';
 
 /**
  * LinkedIn scraper service wrapper for HandlerFactory
  */
 class LinkedInScraperServiceWrapper {
   constructor(private services: Services) {
-    if (!services.linkedInScraperService) {
-      throw new Error('LinkedIn scraper service not initialized');
+    const serviceCheck = ErrorMigrationHelpers.requireService(
+      services.linkedInScraperService,
+      'LinkedInScraperService',
+      { service: 'LinkedInScraperHandlers', operation: 'constructor' }
+    );
+    if (typeof serviceCheck !== 'object') {
+      throw new Error(serviceCheck.error!);
     }
   }
 
-  async getCredentialStatus() {
-    try {
-      // Get comprehensive credential status including startup validation
-      const startupValidation = await this.services.linkedInCredentialsService!.validateCredentialsOnStartup();
+  async getCredentialStatus(): Promise<ServiceResult<any>> {
+    return safeExecute(async () => {
+      // Public scraping mode - no credentials needed
+      logger.info('LinkedIn public scraping mode - credentials not required');
       
-      // Check current login status if credentials are accessible
-      let isLoggedIn = false;
-      if (startupValidation.accessible && this.services.linkedInScraperService) {
+      // Check if scraper service is initialized
+      let isInitialized = false;
+      if (this.services.linkedInScraperService) {
         try {
-          isLoggedIn = await this.services.linkedInScraperService.initialize();
+          isInitialized = await this.services.linkedInScraperService!.initialize();
         } catch (error) {
-          logger.warn('Failed to check login status during credential status check:', { error: error instanceof Error ? error.message : String(error) });
+          logger.warn('Failed to initialize scraper service:', { error: error instanceof Error ? error.message : String(error) });
         }
       }
       
       return {
-        hasCredentials: startupValidation.hasCredentials,
-        accessible: startupValidation.accessible,
-        isLoggedIn,
-        lastChecked: startupValidation.lastValidated,
-        email: startupValidation.email,
-        supports2FA: true,
-        credentialIntegrity: startupValidation.accessible ? 'valid' : 'invalid'
+        hasCredentials: false, // Public scraping mode
+        accessible: true, // Always accessible for public scraping
+        isLoggedIn: false, // Public scraping doesn't require login
+        lastChecked: new Date().toISOString(),
+        email: null, // No credentials in public mode
+        supports2FA: false, // Not applicable for public scraping
+        credentialIntegrity: 'not_required', // Public scraping mode
+        scrapingMode: 'public',
+        serviceInitialized: isInitialized
       };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error getting LinkedIn credential status:', { error: errorMessage });
-      return {
-        hasCredentials: false,
-        accessible: false,
-        isLoggedIn: false,
-        lastChecked: null,
-        supports2FA: true,
-        credentialIntegrity: 'unknown',
-        error: errorMessage
-      };
-    }
+    }, {
+      service: 'LinkedInScraperHandlers',
+      operation: 'getCredentialStatus'
+    });
   }
 
-  async getCredentials() {
-    try {
-      const credentials = await this.services.linkedInCredentialsService!.getCredentials();
-      
-      if (!credentials) {
-        return null;
-      }
-      
-      return {
-        email: credentials.email,
-        lastValidated: credentials.lastValidated,
-        hasPassword: true,
-        passwordLength: credentials.password.length
-      };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error getting LinkedIn credentials:', { error: errorMessage });
-      return null;
-    }
+  async getCredentials(): Promise<ServiceResult<any>> {
+    return createSuccessResult(null, {
+      service: 'LinkedInScraperHandlers',
+      operation: 'getCredentials',
+      context: 'Public scraping mode - credentials not used'
+    });
   }
 
-  async saveCredentials(credentials: { email: string; password: string }) {
-    try {
-      const { email, password } = credentials;
-      
-      if (!email || !password) {
-        return {
-          success: false,
-          message: 'Email and password are required',
-          validationErrors: {
-            email: !email ? 'Email is required' : null,
-            password: !password ? 'Password is required' : null
-          }
-        };
-      }
-      
-      logger.info('Saving LinkedIn credentials with comprehensive validation');
-      
-      // Enhanced input validation
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
-        return {
-          success: false,
-          message: 'Please enter a valid email address',
-          validationErrors: {
-            email: 'Invalid email format'
-          }
-        };
-      }
-      
-      if (password.length < 8) {
-        return {
-          success: false,
-          message: 'Password must be at least 8 characters long',
-          validationErrors: {
-            password: 'Password too short (minimum 8 characters)'
-          }
-        };
-      }
-      
-      // Save credentials using the enhanced service
-      await this.services.linkedInCredentialsService!.saveCredentials({
-        email,
-        password,
-        lastValidated: new Date().toISOString()
-      });
-      
-      logger.info('Credentials saved successfully, now performing login validation');
-      
-      // Attempt login validation
-      let loginResult = {
-        success: false,
-        requires2FA: false,
-        message: 'Login validation failed'
-      };
-      
-      try {
-        const loginSuccess = await this.services.linkedInScraperService!.login();
-        
-        loginResult = {
-          success: loginSuccess,
-          requires2FA: false,
-          message: loginSuccess 
-            ? 'Login validation successful' 
-            : 'Login validation failed - please check your credentials'
-        };
-      } catch (loginError) {
-        const loginErrorMessage = loginError instanceof Error ? loginError.message : String(loginError);
-        logger.warn('Login validation failed after saving credentials:', { error: loginErrorMessage });
-        
-        const is2FAError = loginErrorMessage.toLowerCase().includes('two-factor') || 
-                          loginErrorMessage.toLowerCase().includes('verification') ||
-                          loginErrorMessage.toLowerCase().includes('challenge');
-        
-        loginResult = {
-          success: false,
-          requires2FA: is2FAError,
-          message: is2FAError 
-            ? 'Credentials saved. Please complete 2FA verification in the browser window.'
-            : `Login validation failed: ${loginErrorMessage}`
-        };
-      }
-      
-      return {
-        success: true,
-        loginValidation: loginResult,
-        message: loginResult.success 
-          ? 'Credentials saved and login validated successfully' 
-          : `Credentials saved but ${loginResult.message}`,
-        requires2FA: loginResult.requires2FA,
-        timestamp: new Date().toISOString()
-      };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error saving LinkedIn credentials:', { error: errorMessage });
-      
-      return {
-        success: false,
-        message: `Failed to save credentials: ${errorMessage}`,
-        validationErrors: {
-          general: errorMessage
-        }
-      };
-    }
-  }
+  // Credential saving removed - using public scraping only
 
-  async clearCredentials() {
-    try {
-      logger.info('Clearing LinkedIn credentials with enhanced cleanup');
-      
-      // Clear from database and keychain
-      await this.services.linkedInCredentialsService!.clearCredentials();
-      
-      // Logout from LinkedIn session
-      try {
-        await this.services.linkedInScraperService!.logout();
-      } catch (logoutError) {
-        logger.warn('Error during LinkedIn logout (credentials already cleared):', { error: logoutError instanceof Error ? logoutError.message : String(logoutError) });
-      }
-      
-      // Verify credentials were actually cleared
-      const verificationStatus = await this.services.linkedInCredentialsService!.validateCredentialsOnStartup();
-      
-      if (verificationStatus.hasCredentials) {
-        logger.error('Credentials appear to still exist after clearing');
-        return {
-          success: false,
-          message: 'Failed to completely clear credentials - please try again',
-          verified: false
-        };
-      }
-      
-      return {
-        success: true,
-        message: 'LinkedIn credentials cleared successfully',
-        verified: true,
-        timestamp: new Date().toISOString()
-      };
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error clearing LinkedIn credentials:', { error: errorMessage });
-      return {
-        success: false,
-        message: `Failed to clear credentials: ${errorMessage}`,
-        verified: false
-      };
-    }
-  }
+  // Credential clearing removed - using public scraping only
 
-  async scrapeProfile(query: string) {
-    try {
+  async scrapeProfile(query: string): Promise<ServiceResult<any>> {
+    return safeExecute(async () => {
       const services = getServices();
-      if (!services.linkedInScraperService) {
-        throw new Error('LinkedIn scraper service not initialized');
+      const serviceCheck = ErrorMigrationHelpers.requireService(
+        services.linkedInScraperService,
+        'LinkedInScraperService',
+        { service: 'LinkedInScraperHandlers', operation: 'scrapeProfile' }
+      );
+      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+        throw new Error(serviceCheck.error!);
+      }
+
+      const queryCheck = ErrorMigrationHelpers.requireParam(
+        query,
+        'Search query',
+        { service: 'LinkedInScraperHandlers', operation: 'scrapeProfile' }
+      );
+      if (typeof queryCheck === 'object' && 'error' in queryCheck) {
+        throw new Error(queryCheck.error!);
       }
 
       logger.info('Basic LinkedIn profile scraping:', { query });
 
-      const result = await services.linkedInScraperService.scrapeProfile(query);
+      const result = await services.linkedInScraperService!.scrapeProfile(query);
 
       return {
         success: !!result,
@@ -244,21 +105,22 @@ class LinkedInScraperServiceWrapper {
           total: 0
         }
       };
-    } catch (error: any) {
-      logger.error('LinkedIn profile scraping failed:', { 
-        message: error?.message || String(error),
-        stack: error?.stack,
-        query 
-      });
-      throw new Error(`Profile scraping failed: ${error?.message || String(error)}`);
-    }
+    }, {
+      service: 'LinkedInScraperHandlers',
+      operation: 'scrapeProfile'
+    });
   }
 
-  async enhanceContact(contactData: any) {
-    try {
+  async enhanceContact(contactData: any): Promise<ServiceResult<any>> {
+    return safeExecute(async () => {
       const services = getServices();
-      if (!services.linkedInScraperService) {
-        throw new Error('LinkedIn scraper service not initialized');
+      const serviceCheck = ErrorMigrationHelpers.requireService(
+        services.linkedInScraperService,
+        'LinkedInScraperService',
+        { service: 'LinkedInScraperHandlers', operation: 'enhanceContact' }
+      );
+      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+        throw new Error(serviceCheck.error!);
       }
 
       logger.info('Enhancing contact via LinkedIn scraping:', { 
@@ -274,12 +136,17 @@ class LinkedInScraperServiceWrapper {
         contactData.job_title
       ].filter(Boolean).join(' ');
 
-      if (!searchQuery.trim()) {
-        throw new Error('Insufficient contact data for LinkedIn search');
+      const queryValidation = ErrorMigrationHelpers.validateCondition(
+        searchQuery.trim().length > 0,
+        'Insufficient contact data for LinkedIn search',
+        { service: 'LinkedInScraperHandlers', operation: 'enhanceContact' }
+      );
+      if (queryValidation && 'error' in queryValidation) {
+        throw new Error(queryValidation.error!);
       }
 
       // Use regular scraping method
-      const profile = await services.linkedInScraperService.scrapeProfile(searchQuery, false);
+      const profile = await services.linkedInScraperService!.scrapeProfile(searchQuery, false);
       
       const result = {
         success: !!profile,
@@ -306,32 +173,30 @@ class LinkedInScraperServiceWrapper {
           }
         };
       } else {
-        throw new Error('LinkedIn enhancement failed');
+        throw new Error('LinkedIn enhancement failed - no profile data returned');
       }
-    } catch (error: any) {
-      logger.error('Error enhancing contact with LinkedIn:', { 
-        error: error?.message || String(error),
-        stack: error?.stack,
-        contactId: contactData?.id
-      });
-      return {
-        success: false,
-        error: error?.message || String(error)
-      };
-    }
+    }, {
+      service: 'LinkedInScraperHandlers',
+      operation: 'enhanceContact'
+    });
   }
 
-  async manualLogin() {
-    try {
+  async manualLogin(): Promise<ServiceResult<any>> {
+    return safeExecute(async () => {
       const services = getServices();
-      if (!services.linkedInScraperService) {
-        throw new Error('LinkedIn scraper service not initialized');
+      const serviceCheck = ErrorMigrationHelpers.requireService(
+        services.linkedInScraperService,
+        'LinkedInScraperService',
+        { service: 'LinkedInScraperHandlers', operation: 'manualLogin' }
+      );
+      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+        throw new Error(serviceCheck.error!);
       }
 
       logger.info('Opening LinkedIn for manual login');
       
       // Initialize the scraper service
-      await services.linkedInScraperService.initialize();
+      await services.linkedInScraperService!.initialize();
       
       // Create a dedicated manual login browser window
       const manualLoginWindow = new BrowserWindow({
@@ -361,28 +226,27 @@ class LinkedInScraperServiceWrapper {
         success: true,
         message: 'LinkedIn manual login window opened and focused. Please complete login manually.'
       };
-    } catch (error: any) {
-      logger.error('Error opening manual LinkedIn login:', { 
-        error: error?.message || String(error),
-        stack: error?.stack 
-      });
-      return {
-        success: false,
-        message: `Failed to open manual login: ${error?.message || String(error)}`
-      };
-    }
+    }, {
+      service: 'LinkedInScraperHandlers',
+      operation: 'manualLogin'
+    });
   }
 
-  async testBrowserVisibility() {
-    try {
+  async testBrowserVisibility(): Promise<ServiceResult<any>> {
+    return safeExecute(async () => {
       const services = getServices();
-      if (!services.linkedInScraperService) {
-        throw new Error('LinkedIn scraper service not initialized');
+      const serviceCheck = ErrorMigrationHelpers.requireService(
+        services.linkedInScraperService,
+        'LinkedInScraperService',
+        { service: 'LinkedInScraperHandlers', operation: 'testBrowserVisibility' }
+      );
+      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+        throw new Error(serviceCheck.error!);
       }
 
       logger.info('Testing browser window visibility');
       
-      const result = await services.linkedInScraperService.testBrowserVisibility();
+      const result = await services.linkedInScraperService!.testBrowserVisibility();
       
       return {
         success: result,
@@ -390,16 +254,10 @@ class LinkedInScraperServiceWrapper {
           ? 'Browser visibility test started - check if you can see the test window!' 
           : 'Browser visibility test failed - check logs for details'
       };
-    } catch (error: any) {
-      logger.error('Error testing browser visibility:', { 
-        error: error?.message || String(error),
-        stack: error?.stack 
-      });
-      return {
-        success: false,
-        message: `Browser visibility test failed: ${error?.message || String(error)}`
-      };
-    }
+    }, {
+      service: 'LinkedInScraperHandlers',
+      operation: 'testBrowserVisibility'
+    });
   }
 }
 
@@ -437,36 +295,10 @@ export function registerLinkedInScraperHandlers(
   );
   registeredEvents.push(getCredentialsEvent);
 
-  // Save LinkedIn credentials with comprehensive validation
-  const saveCredentialsEvent = HandlerFactory.createCustomHandler(
-    ipcMain,
-    'linkedin:saveCredentials',
-    (credentials: { email: string; password: string }) => wrapper.saveCredentials(credentials),
-    {
-      context: 'LinkedIn Scraper Handler',
-      operation: 'Save Credentials',
-      requiredParams: ['credentials'],
-      validateParams: (args) => {
-        const [credentials] = args;
-        return credentials && typeof credentials === 'object' &&
-               typeof credentials.email === 'string' && credentials.email.length > 0 &&
-               typeof credentials.password === 'string' && credentials.password.length > 0;
-      }
-    }
-  );
-  registeredEvents.push(saveCredentialsEvent);
+  // LinkedIn credentials saving removed - using public scraping only
 
   // Clear LinkedIn credentials with enhanced cleanup
-  const clearCredentialsEvent = HandlerFactory.createCustomHandler(
-    ipcMain,
-    'linkedin:clearCredentials',
-    () => wrapper.clearCredentials(),
-    {
-      context: 'LinkedIn Scraper Handler',
-      operation: 'Clear Credentials'
-    }
-  );
-  registeredEvents.push(clearCredentialsEvent);
+  // LinkedIn credentials clearing removed - using public scraping only
 
   // Basic LinkedIn profile scraping
   const scrapeProfileEvent = HandlerFactory.createCustomHandler(

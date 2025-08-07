@@ -2,6 +2,7 @@ import { Umzug } from 'umzug';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as BetterSqlite3 from 'better-sqlite3';
+import { safeExecute, ErrorMigrationHelpers } from '../utils/modernErrorHandling';
 type Database = BetterSqlite3.Database;
 
 // Simple logger to avoid circular dependencies
@@ -124,9 +125,9 @@ export function createMigrator(db: Database) {
               if (typeof migration.default?.up === 'function') {
                 return migration.default.up(db);
               }
-              throw new Error(
-                `Migration ${params.name} does not have an up function`
-              );
+              const error = new Error(`Migration ${params.name} does not have an up function`);
+              simpleLogger.error('Migration validation failed:', error.message);
+              throw error;
             } catch (error) {
               const errorMessage = error instanceof Error ? error.message : String(error);
               simpleLogger.error(`Failed to load migration ${params.name}:`, errorMessage);
@@ -147,9 +148,9 @@ export function createMigrator(db: Database) {
               if (typeof migration.default?.down === 'function') {
                 return migration.default.down(db);
               }
-              throw new Error(
-                `Migration ${params.name} does not have a down function`
-              );
+              const error = new Error(`Migration ${params.name} does not have a down function`);
+              simpleLogger.error('Migration validation failed:', error.message);
+              throw error;
             } catch (error) {
               const errorMessage = error instanceof Error ? error.message : String(error);
               simpleLogger.error(`Failed to load migration ${params.name}:`, errorMessage);
@@ -191,6 +192,19 @@ export function generateMigrationName(name: string): string {
  * @returns The path to the created migration file
  */
 export function createMigrationFile(name: string): string {
+  // Validate migration name
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    const error = new Error('Migration name is required and must be a non-empty string');
+    simpleLogger.error('Migration creation failed:', error.message);
+    throw error;
+  }
+
+  // Sanitize migration name
+  const sanitizedName = name.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (sanitizedName !== name.trim()) {
+    simpleLogger.warn(`Migration name sanitized from '${name}' to '${sanitizedName}'`);
+  }
+
   const migrationsDir = getMigrationsDirectory();
 
   // Ensure migrations directory exists
@@ -198,8 +212,15 @@ export function createMigrationFile(name: string): string {
     fs.mkdirSync(migrationsDir, { recursive: true });
   }
 
-  const filename = generateMigrationName(name);
+  const filename = generateMigrationName(sanitizedName);
   const filePath = path.join(migrationsDir, filename);
+
+  // Check if file already exists
+  if (fs.existsSync(filePath)) {
+    const error = new Error(`Migration file already exists: ${filename}`);
+    simpleLogger.error('Migration creation failed:', error.message);
+    throw error;
+  }
 
   const template = `/**
  * Migration: ${name}

@@ -623,45 +623,13 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       
       reportDebug({ currentStep: 'credentials', message: 'Checking credentials...' });
       
-      // Check if we have credentials first
-      logger.info('Debug: About to call credentialsService.getCredentials()...');
-      let credentials;
-      try {
-        credentials = await this.credentialsService.getCredentials();
-        logger.info('Debug: getCredentials() completed successfully');
-      } catch (credError) {
-        logger.error('Debug: Error in getCredentials():', { error: credError instanceof Error ? credError.message : String(credError) });
-        throw new Error(`Failed to get credentials: ${credError instanceof Error ? credError.message : String(credError)}`);
-      }
+      // Public scraping mode - no credentials required
+      logger.info('Debug: Using public scraping mode - no credentials required');
+      reportDebug({ currentStep: 'public_mode', message: 'Using public LinkedIn scraping...' });
       
-      if (!credentials) {
-        logger.info('Debug: No credentials found');
-        throw new Error('No LinkedIn credentials found. Please add your credentials in Settings.');
-      }
-      
-      logger.info('Debug: Credentials found, proceeding to login check...');
-      reportDebug({ currentStep: 'login_check', message: 'Checking LinkedIn login status...' });
-      
-      if (!this.isLoggedIn) {
-        reportDebug({ currentStep: 'login_start', message: 'Logging in to LinkedIn...' });
-        
-        logger.info('Debug: About to call login()...');
-        let loginResult;
-        try {
-          loginResult = await this.login();
-          logger.info('Debug: login() completed, result:', loginResult);
-        } catch (loginError) {
-          logger.error('Debug: Error in login():', { error: loginError instanceof Error ? loginError.message : String(loginError) });
-          throw new Error(`Login failed: ${loginError instanceof Error ? loginError.message : String(loginError)}`);
-        }
-        
-        if (!loginResult) {
-          throw new Error('Failed to login to LinkedIn');
-        }
-        reportDebug({ currentStep: 'login_complete', message: 'Successfully logged in to LinkedIn' });
-      } else {
-        logger.info('Debug: Already logged in, skipping login step');
-      }
+      // Public scraping mode - login not required
+      logger.info('Debug: Public scraping mode - no login required');
+      reportDebug({ currentStep: 'ready', message: 'Ready for public scraping' });
 
       reportDebug({ currentStep: 'search_start', message: `Starting profile search for: ${query}` });
       

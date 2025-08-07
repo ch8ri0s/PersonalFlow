@@ -11,6 +11,7 @@
 import { join } from 'path';
 import * as Database from 'better-sqlite3';
 import { createMigrator, createMigrationFile } from './migrationConfig';
+import { safeExecute, createFailureResult } from '../utils/modernErrorHandling';
 
 const dbPath = 
   process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
@@ -19,27 +20,39 @@ const dbPath =
  * Main CLI entry point
  */
 async function main() {
-  const command = process.argv[2];
-  const args = process.argv.slice(3);
+  const result = await safeExecute(async () => {
+    const command = process.argv[2];
+    const args = process.argv.slice(3);
 
-  if (!command) {
-    console.error('No command specified');
-    printUsage();
-    process.exit(1);
-  }
+    if (!command) {
+      throw new Error('No command specified');
+    }
 
-  try {
     // Connect to the database directly, without encryption for CLI purposes
     // In production environment, you'd want to use the DatabaseService properly
     const db = new (Database as any)(dbPath);
     const migrator = createMigrator(db);
 
+    return { command, args, db, migrator };
+  }, {
+    service: 'MigrationCLI',
+    operation: 'initialize'
+  });
+
+  if (!result.success) {
+    console.error('Initialization failed:', result.error);
+    printUsage();
+    process.exit(1);
+  }
+
+  const { command, args, db, migrator } = result.data!;
+
+  const commandResult = await safeExecute(async () => {
+
     switch (command) {
       case 'create': {
         if (args.length === 0) {
-          console.error('Migration name is required');
-          printUsage();
-          process.exit(1);
+          throw new Error('Migration name is required');
         }
         const name = args[0];
         const migrationPath = createMigrationFile(name);
@@ -93,15 +106,21 @@ async function main() {
       }
 
       default:
-        console.error(`Unknown command: ${command}`);
-        printUsage();
-        process.exit(1);
+        throw new Error(`Unknown command: ${command}`);
     }
 
     // Close the database connection
     db.close();
-  } catch (error) {
-    console.error('Error:', error);
+  }, {
+    service: 'MigrationCLI',
+    operation: 'executeCommand'
+  });
+
+  if (!commandResult.success) {
+    console.error('Command failed:', commandResult.error);
+    if (commandResult.error?.includes('Migration name is required') || commandResult.error?.includes('Unknown command')) {
+      printUsage();
+    }
     process.exit(1);
   }
 }
@@ -120,8 +139,8 @@ function printUsage() {
   `);
 }
 
-// Run the CLI
+// Run the CLI with modern error handling
 main().catch((error) => {
-  console.error('Unhandled error:', error);
+  console.error('Unhandled error:', error instanceof Error ? error.message : String(error));
   process.exit(1);
 });

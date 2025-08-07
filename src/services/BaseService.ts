@@ -1,5 +1,12 @@
 import { logger } from '../utils/logger';
-import { DatabaseService as DatabaseServiceType } from '../types/services';
+import { DatabaseService as DatabaseServiceType, ServiceResult } from '../types/services';
+import { 
+  createFailureResult, 
+  createSuccessResult, 
+  safeExecute,
+  requireValue,
+  isServiceResult
+} from '../utils/modernErrorHandling';
 
 /**
  * Abstract base class for all services
@@ -62,13 +69,41 @@ export abstract class BaseService {
 
   /**
    * Ensure service is initialized before operations
+   * Returns ServiceResult for modern error handling
    */
-  protected async ensureInitialized(): Promise<void> {
+  protected async ensureInitialized(): Promise<ServiceResult<void>> {
+    return safeExecute(async () => {
+      if (!this.initialized) {
+        await this.initialize();
+      }
+
+      // Double check initialization
+      const initCheck = requireValue(
+        this.initialized, 
+        `${this.serviceName} not properly initialized`,
+        { service: this.serviceName, operation: 'ensureInitialized' }
+      );
+      if (isServiceResult(initCheck)) throw new Error(initCheck.error!);
+
+      // Check database connection if required
+      if (this.db && !this.db.isConnected()) {
+        throw new Error(`${this.serviceName} database connection lost`);
+      }
+    }, {
+      service: this.serviceName,
+      operation: 'ensureInitialized'
+    });
+  }
+
+  /**
+   * Legacy version for backward compatibility - throws errors
+   * @deprecated Use ensureInitialized() which returns ServiceResult
+   */
+  protected async ensureInitializedLegacy(): Promise<void> {
     if (!this.initialized) {
       await this.initialize();
     }
 
-    // Double check initialization and database connection if required
     if (!this.initialized) {
       throw new Error(`${this.serviceName} not properly initialized`);
     }
@@ -144,14 +179,36 @@ export abstract class BaseService {
   }
 
   /**
-   * Common error handling wrapper for service operations
+   * Modern error handling wrapper for service operations
+   * Returns ServiceResult instead of throwing
    */
   protected async withErrorHandling<T>(
     operation: () => Promise<T>,
     operationName: string
+  ): Promise<ServiceResult<T>> {
+    return safeExecute(async () => {
+      const initResult = await this.ensureInitialized();
+      if (!initResult.success) {
+        throw new Error(initResult.error!);
+      }
+      
+      return await operation();
+    }, {
+      service: this.serviceName,
+      operation: operationName
+    });
+  }
+
+  /**
+   * Legacy error handling wrapper - throws errors for backward compatibility
+   * @deprecated Use withErrorHandling() which returns ServiceResult
+   */
+  protected async withErrorHandlingLegacy<T>(
+    operation: () => Promise<T>,
+    operationName: string
   ): Promise<T> {
     try {
-      await this.ensureInitialized();
+      await this.ensureInitializedLegacy();
       return await operation();
     } catch (error) {
       const err = error as Error;

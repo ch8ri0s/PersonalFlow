@@ -1,6 +1,7 @@
 // src/renderer/components/LinkedInDebugInterface.tsx
 import React, { useState, useCallback, useEffect } from 'react';
 import { Camera, Play, Pause, SkipForward, Download, Users, CheckCircle, AlertCircle, Eye } from 'lucide-react';
+import { logger } from '../../utils/logger';
 
 interface ProfileCandidate {
   profileUrl: string;
@@ -157,7 +158,7 @@ export const LinkedInDebugInterface: React.FC = () => {
         } : null);
       }
     } catch (err) {
-      console.error('Failed to capture screenshot:', err);
+      logger.error('Failed to capture screenshot:', { error: err });
     }
   }, [debugSession]);
 
@@ -174,7 +175,7 @@ export const LinkedInDebugInterface: React.FC = () => {
         setDebugSession(null);
       }
     } catch (err) {
-      console.error('Failed to end debug session:', err);
+      logger.error('Failed to end debug session:', { error: err });
     }
   }, [debugSession]);
 

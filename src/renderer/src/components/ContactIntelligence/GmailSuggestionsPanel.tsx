@@ -100,7 +100,7 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
       logger.debug('Full response data', { data: response?.data });
       
       if (response && response.success && response.data !== undefined) {
-        console.log('✅ Gmail status check successful:', {
+        logger.info('✅ Gmail status check successful:', {
           isConnected: response.data.isConnected,
           userEmail: response.data.userEmail,
           tokenExpiry: response.data.tokenExpiry,
@@ -113,7 +113,7 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
         const isConnectedStatus = response.data.isConnected;
         
         if (hasEmail && isConnectedStatus === undefined) {
-          console.log('⚠️ Detected email with undefined connection status - treating as connected');
+          logger.info('⚠️ Detected email with undefined connection status - treating as connected');
           setGmailStatus({
             isConnected: true,
             userEmail: response.data.userEmail,
@@ -127,7 +127,7 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           });
         }
       } else {
-        console.log('❌ Gmail status check failed:', response?.error);
+        logger.info('❌ Gmail status check failed:', response?.error);
         setGmailStatus({
           isConnected: false,
           loading: false,
@@ -135,7 +135,7 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
         });
       }
     } catch (error) {
-      console.error('💥 Error checking Gmail status:', error);
+      logger.error('💥 Error checking Gmail status:', { error });
       setGmailStatus({
         isConnected: false,
         loading: false,
@@ -163,7 +163,7 @@ export const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
         }));
       }
     } catch (error) {
-      console.error('Error connecting to Gmail:', error);
+      logger.error('Error connecting to Gmail:', { error });
       setGmailStatus(prev => ({
         ...prev,
         loading: false,

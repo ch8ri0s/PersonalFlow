@@ -272,7 +272,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             });
           }
         } catch (error) {
-          console.warn('Could not fetch rejected suggestions:', error);
+          logger.warn('Could not fetch rejected suggestions:', { error });
         }
         
         // Filter out blacklisted suggestions (both local state and database)
@@ -662,7 +662,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
           recentlyRejectedGmail: { suggestion, timeout }
         });
       } else {
-        console.warn('⚠️ Reject API failed, but removing from UI anyway');
+        logger.warn('⚠️ Reject API failed, but removing from UI anyway');
         // Still remove from UI even if API call failed
         updateState({ 
           gmailSuggestions: state.gmailSuggestions.filter(s => s.id !== suggestion.id),

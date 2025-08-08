@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { X, Plus, GripVertical, Trash2, Check, AlertCircle, Loader2, Building2, ChevronDown } from 'lucide-react';
+import { X, Plus, GripVertical, Trash2, AlertCircle, Loader2 } from 'lucide-react';
 import { Reorder, AnimatePresence } from 'framer-motion';
 import {
   UnifiedContactModalProps,
@@ -7,28 +7,10 @@ import {
   ContactMethodEntry,
   MeetingIDEntry,
   ContactModalState,
-  ValidationState,
   ValidationError,
-  DuplicateContact,
-  DuplicateCheckResult,
-  EnrichmentData
+  DuplicateContact
 } from '../types/UnifiedContactModal';
-import {
-  validateContactForm,
-  validateField,
-  validateEmail,
-  validatePhoneNumber,
-  validateLinkedInUrl,
-  validateMeetingId,
-  contactValidationRules,
-  formatPhoneNumber,
-  formatPhoneNumberForStorage,
-  extractDomainFromEmail,
-  generateContactMethodId,
-  detectChanges,
-  createDebouncedValidator,
-  VALIDATION_CONSTANTS
-} from '../utils/contactValidation';
+import { validateContactForm, generateContactMethodId } from '../utils/contactValidation';
 import { convertSuggestionToFormData } from '../utils/suggestionDataConverter';
 import { logger } from '../utils/logger';
 import { MergeContactDialog } from './MergeContactDialog';
@@ -50,7 +32,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   initialData = {},
   enrichmentData,
   source = 'navigation',
-  loading = false,
+  loading: _loading = false,
   onDraftSave,
   suggestionData
 }) => {
@@ -96,12 +78,12 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   const [selectedDuplicateForMerge, setSelectedDuplicateForMerge] = useState<DuplicateContact | null>(null);
 
   // Utility instances with debouncing
-  const duplicateCheckerRef = useRef(new DuplicateChecker(500));
+  const _duplicateCheckerRef = useRef(new DuplicateChecker(500));
 
   // Create stable references for data objects using JSON serialization
-  const initialDataString = useMemo(() => JSON.stringify(initialData), [JSON.stringify(initialData)]);
-  const enrichmentDataString = useMemo(() => JSON.stringify(enrichmentData), [JSON.stringify(enrichmentData)]);
-  const suggestionDataString = useMemo(() => JSON.stringify(suggestionData), [JSON.stringify(suggestionData)]);
+  const initialDataString = useMemo(() => JSON.stringify(initialData), [initialData]);
+  const enrichmentDataString = useMemo(() => JSON.stringify(enrichmentData), [enrichmentData]);
+  const suggestionDataString = useMemo(() => JSON.stringify(suggestionData), [suggestionData]);
   
   // Track previous values to prevent unnecessary re-initialization
   const prevOpenRef = useRef(open);
@@ -116,6 +98,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     : null;
   
   // Initialize form data when modal opens
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Only initialize if modal is transitioning from closed to open
     // or if the data has actually changed (not just a new object reference)
@@ -456,7 +439,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   const checkForDuplicatesInternal = useCallback(async (): Promise<boolean> => {
     setIsCheckingDuplicates(true);
     try {
-      console.log('🔍 FRONTEND: About to check duplicates with data:', {
+      logger.info('🔍 FRONTEND: About to check duplicates with data:', {
         firstName: modalState.formData.firstName,
         lastName: modalState.formData.lastName,
         emails: modalState.formData.emails,
@@ -466,7 +449,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       
       const duplicateResult = await checkForDuplicates(modalState.formData);
       
-      console.log('🔍 FRONTEND: Duplicate check result:', duplicateResult);
+      logger.info('🔍 FRONTEND: Duplicate check result:', duplicateResult);
       
       setModalState(prev => ({
         ...prev,
@@ -494,6 +477,69 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     }
   }, [modalState.formData]);
 
+  // Form submission with duplicate checking - moved here to fix hoisting issue
+  const handleSubmitInternal = useCallback(async (skipDuplicateCheck: boolean = false) => {
+    // Inline validation to avoid dependency on validateForm that's defined later
+    const validationResult = validateContactForm(modalState.formData);
+    const errors: Record<string, ValidationError> = {};
+    
+    // Convert validation errors to modal error format
+    Object.entries(validationResult.errors).forEach(([key, error]) => {
+      errors[key] = {
+        field: error.field,
+        message: error.message,
+        severity: error.severity
+      };
+    });
+
+    setModalState(prev => ({
+      ...prev,
+      validation: {
+        errors,
+        isValid: validationResult.isValid,
+        isValidating: false
+      }
+    }));
+    
+    if (!validationResult.isValid) {
+      return;
+    }
+
+    // Check for duplicates unless explicitly skipped
+    if (!skipDuplicateCheck) {
+      const canProceed = await checkForDuplicatesInternal();
+      if (!canProceed) {
+        return; // Duplicate dialog will handle next steps
+      }
+    }
+
+    setModalState(prev => ({ ...prev, isSubmitting: true }));
+
+    try {
+      await onSubmit(modalState.formData);
+      
+      if (modalState.showAddAnother) {
+        // Reset form but keep modal open
+        setModalState(prev => ({
+          ...prev,
+          formData: createInitialFormData(),
+          isDirty: false,
+          isSubmitting: false,
+          validation: { errors: {}, isValid: false, isValidating: false },
+          duplicateCheck: null
+        }));
+        setTimeout(() => {
+          firstInputRef.current?.focus();
+        }, 100);
+      } else {
+        onOpenChange(false);
+      }
+    } catch (error) {
+      logger.error('Error submitting contact:', { error });
+      setModalState(prev => ({ ...prev, isSubmitting: false }));
+    }
+  }, [modalState.formData, modalState.showAddAnother, checkForDuplicatesInternal, onSubmit, onOpenChange, createInitialFormData]);
+
   // Handle duplicate resolution (deprecated - now handled by MergeContactDialog)
   const handleDuplicateResolution = useCallback((action: 'merge' | 'create-separate' | 'cancel') => {
     if (action === 'create-separate') {
@@ -505,7 +551,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       // Cancel
       setShowDuplicateDialog(false);
     }
-  }, []);
+  }, [handleSubmitInternal]);
 
   // Handle merge completion from MergeContactDialog
   const handleMergeComplete = useCallback((mergedData: UnifiedContactFormData) => {
@@ -553,45 +599,6 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     await handleSubmitInternal(false);
   };
 
-  const handleSubmitInternal = async (skipDuplicateCheck: boolean = false) => {
-    if (!validateForm()) {
-      return;
-    }
-
-    // Check for duplicates unless explicitly skipped
-    if (!skipDuplicateCheck) {
-      const canProceed = await checkForDuplicatesInternal();
-      if (!canProceed) {
-        return; // Duplicate dialog will handle next steps
-      }
-    }
-
-    setModalState(prev => ({ ...prev, isSubmitting: true }));
-
-    try {
-      await onSubmit(modalState.formData);
-      
-      if (modalState.showAddAnother) {
-        // Reset form but keep modal open
-        setModalState(prev => ({
-          ...prev,
-          formData: createInitialFormData(),
-          isDirty: false,
-          isSubmitting: false,
-          validation: { errors: {}, isValid: false, isValidating: false },
-          duplicateCheck: null
-        }));
-        setTimeout(() => {
-          firstInputRef.current?.focus();
-        }, 100);
-      } else {
-        onOpenChange(false);
-      }
-    } catch (error) {
-      console.error('Error submitting contact:', error);
-      setModalState(prev => ({ ...prev, isSubmitting: false }));
-    }
-  };
 
   // Handle reordering with proper state update
   const handleContactMethodReorder = useCallback((type: 'emails' | 'phones' | 'addresses', newItems: ContactMethodEntry[]) => {
@@ -691,7 +698,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           className="space-y-2"
         >
           <AnimatePresence>
-            {items.map((item, index) => (
+            {items.map((item, _index) => (
               <Reorder.Item
                 key={item.id}
                 value={item}
@@ -764,7 +771,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           className="space-y-2"
         >
           <AnimatePresence>
-            {modalState.formData.meetingIds.map((meeting, index) => (
+            {modalState.formData.meetingIds.map((meeting, _index) => (
               <Reorder.Item
                 key={meeting.id}
                 value={meeting}
@@ -1089,8 +1096,8 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                   <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
                     Similar contacts found:
                   </p>
-                  {modalState.duplicateCheck.possibleDuplicates.slice(0, 3).map((duplicate, index) => (
-                    <div key={duplicate.id || index} className="p-3 bg-zinc-50 dark:bg-zinc-700/50 rounded-lg">
+                  {modalState.duplicateCheck.possibleDuplicates.slice(0, 3).map((duplicate, _index) => (
+                    <div key={duplicate.id || _index} className="p-3 bg-zinc-50 dark:bg-zinc-700/50 rounded-lg">
                       <div className="font-medium text-zinc-800 dark:text-zinc-200">
                         {duplicate.name}
                       </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { logger } from '../../utils/logger';
 import { 
   BarChart3, 
   TrendingUp, 
@@ -81,7 +82,7 @@ const IndustryAnalyticsDashboard: React.FC<IndustryAnalyticsDashboardProps> = ({
         setPortfolioAnalysis(portfolioResponse.data);
       }
     } catch (error) {
-      console.error('Error loading industry analytics:', error);
+      logger.error('Error loading industry analytics:', { error });
     } finally {
       setIsLoading(false);
     }

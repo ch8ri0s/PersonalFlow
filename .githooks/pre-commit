@@ -117,22 +117,34 @@ if [ -n "$STAGED_JS_FILES" ]; then
     
     # Try to fix issues automatically
     log "info" "Attempting to auto-fix ESLint issues..."
-    if npx eslint $STAGED_JS_FILES --fix --quiet; then
-        log "success" "ESLint auto-fix completed"
-        
-        # Re-stage fixed files
-        for file in $STAGED_JS_FILES; do
-            if [ -f "$file" ]; then
-                git add "$file"
-                log "info" "Re-staged fixed file: $file"
-            fi
-        done
-    else
-        log "warning" "Some ESLint issues could not be auto-fixed"
-    fi
+    # Create a temporary file with the list of files to lint
+    ESLINT_FILES_LIST=""
+    for file in $STAGED_JS_FILES; do
+        if [ -f "$file" ]; then
+            ESLINT_FILES_LIST="$ESLINT_FILES_LIST \"$file\""
+        fi
+    done
     
-    # Run final lint check
-    run_check "ESLint" "npx eslint $STAGED_JS_FILES --quiet"
+    if [ -n "$ESLINT_FILES_LIST" ]; then
+        if eval "npx eslint $ESLINT_FILES_LIST --fix --quiet"; then
+            log "success" "ESLint auto-fix completed"
+            
+            # Re-stage fixed files
+            for file in $STAGED_JS_FILES; do
+                if [ -f "$file" ]; then
+                    git add "$file"
+                    log "info" "Re-staged fixed file: $file"
+                fi
+            done
+        else
+            log "warning" "Some ESLint issues could not be auto-fixed"
+        fi
+        
+        # Run final lint check
+        run_check "ESLint" "eval \"npx eslint $ESLINT_FILES_LIST --quiet\""
+    else
+        log "warning" "No valid JavaScript/TypeScript files to lint"
+    fi
 fi
 
 # 3. Prettier formatting
@@ -141,19 +153,31 @@ if [ -n "$STAGED_JS_FILES" ]; then
     
     # Auto-format files
     log "info" "Auto-formatting files..."
-    if npx prettier --write $STAGED_JS_FILES; then
-        log "success" "Prettier formatting completed"
-        
-        # Re-stage formatted files
-        for file in $STAGED_JS_FILES; do
-            if [ -f "$file" ]; then
-                git add "$file"
-                log "info" "Re-staged formatted file: $file"
-            fi
-        done
+    # Create a temporary file with the list of files to format
+    PRETTIER_FILES_LIST=""
+    for file in $STAGED_JS_FILES; do
+        if [ -f "$file" ]; then
+            PRETTIER_FILES_LIST="$PRETTIER_FILES_LIST \"$file\""
+        fi
+    done
+    
+    if [ -n "$PRETTIER_FILES_LIST" ]; then
+        if eval "npx prettier --write $PRETTIER_FILES_LIST"; then
+            log "success" "Prettier formatting completed"
+            
+            # Re-stage formatted files
+            for file in $STAGED_JS_FILES; do
+                if [ -f "$file" ]; then
+                    git add "$file"
+                    log "info" "Re-staged formatted file: $file"
+                fi
+            done
+        else
+            log "error" "Prettier formatting failed"
+            ERRORS=$((ERRORS + 1))
+        fi
     else
-        log "error" "Prettier formatting failed"
-        ERRORS=$((ERRORS + 1))
+        log "warning" "No valid files to format"
     fi
 fi
 
@@ -187,20 +211,24 @@ if [ -n "$SECRETS_FOUND" ]; then
 fi
 
 # Check for console.log statements (except in specific allowed files)
-CONSOLE_LOGS=$(git diff --cached $STAGED_JS_FILES | grep "^+" | grep -E "console\.(log|debug|info)" || true)
-if [ -n "$CONSOLE_LOGS" ]; then
-    log "warning" "console.log statements found in staged changes:"
-    echo "$CONSOLE_LOGS"
-    log "warning" "Consider using the centralized logger instead"
-    # Don't block commit, just warn
+if [ -n "$STAGED_JS_FILES" ]; then
+    CONSOLE_LOGS=$(git diff --cached -- $STAGED_JS_FILES 2>/dev/null | grep "^+" | grep -E "console\.(log|debug|info)" || true)
+    if [ -n "$CONSOLE_LOGS" ]; then
+        log "warning" "console.log statements found in staged changes:"
+        echo "$CONSOLE_LOGS"
+        log "warning" "Consider using the centralized logger instead"
+        # Don't block commit, just warn
+    fi
 fi
 
 # Check for TODO/FIXME comments
-TODOS_FOUND=$(git diff --cached $STAGED_JS_FILES | grep "^+" | grep -i -E "(TODO|FIXME|XXX|HACK)" || true)
-if [ -n "$TODOS_FOUND" ]; then
-    log "info" "TODO/FIXME comments found:"
-    echo "$TODOS_FOUND"
-    # Don't block commit, just inform
+if [ -n "$STAGED_JS_FILES" ]; then
+    TODOS_FOUND=$(git diff --cached -- $STAGED_JS_FILES 2>/dev/null | grep "^+" | grep -i -E "(TODO|FIXME|XXX|HACK)" || true)
+    if [ -n "$TODOS_FOUND" ]; then
+        log "info" "TODO/FIXME comments found:"
+        echo "$TODOS_FOUND"
+        # Don't block commit, just inform
+    fi
 fi
 
 # 6. Commit message validation (if available)

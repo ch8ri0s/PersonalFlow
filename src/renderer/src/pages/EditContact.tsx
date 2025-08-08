@@ -3,6 +3,7 @@ import { Link, useParams, useNavigate } from 'react-router';
 import { FaArrowLeft } from 'react-icons/fa';
 import { ContactForm } from '../components/ContactForm';
 import { Contact } from '../types';
+import { logger } from '../utils/logger';
 
 interface ContactApiResponse {
   success: boolean;
@@ -23,7 +24,7 @@ const EditContact: React.FC = () => {
         const result = await window.api.getContactById(id!) as Contact;
         setContact(result);
       } catch (error) {
-        console.error('Error loading contact:', error);
+        logger.error('Error loading contact:', { error });
         window.alert(
           'Error loading contact: ' +
             (error instanceof Error ? error.message : 'Unknown error')
@@ -44,7 +45,7 @@ const EditContact: React.FC = () => {
 
   const handleSave = (contactData: any) => {
     // Handle contact update
-    console.log('Updating contact:', contactData);
+    logger.info('Updating contact:', contactData);
     navigate(`/contacts/${id}`);
   };
 

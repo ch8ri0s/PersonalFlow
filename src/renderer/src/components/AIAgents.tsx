@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import '../styles/AIAgents.css';
+import { logger } from '../utils/logger';
 
 interface AgentCapabilities {
   contactImport?: boolean;
@@ -78,10 +79,10 @@ const AIAgents: React.FC = () => {
         if (response.success) {
           setAgentStatus(response.data);
         } else {
-          console.error('Error checking agent availability:', response.message);
+          logger.error('Error checking agent availability:', response.message);
         }
       } catch (error: unknown) {
-        console.error('Error checking agent availability:', error);
+        logger.error('Error checking agent availability:', { error });
       } finally {
         setIsLoading(false);
       }

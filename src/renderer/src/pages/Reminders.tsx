@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { FaPlus, FaCheck, FaClock, FaBell } from 'react-icons/fa';
 import '../styles/Reminders.css';
 import { Reminder } from '../types';
+import { logger } from '../utils/logger';
 
 interface ReminderApiResponse {
   success: boolean;
@@ -29,13 +30,13 @@ const Reminders: React.FC = () => {
           if (apiResult.success) {
             setReminders(apiResult.data || []);
           } else {
-            console.error('Failed to load reminders:', apiResult.message);
+            logger.error('Failed to load reminders:', { message: apiResult.message });
           }
         } else {
-          console.error('Invalid response format:', result);
+          logger.error('Invalid response format:', { result });
         }
       } catch (error) {
-        console.error('Error loading reminders:', error);
+        logger.error('Error loading reminders:', { error });
       } finally {
         setIsLoading(false);
       }
@@ -47,7 +48,7 @@ const Reminders: React.FC = () => {
   const handleMarkComplete = async (id: string): Promise<void> => {
     try {
       // In a real implementation, this would update the reminder status in the backend
-      console.log('Marking reminder as complete:', id);
+      logger.info('Marking reminder as complete:', { id });
       // Optimistically update UI
       setReminders((prevReminders) =>
         prevReminders.map((reminder) =>
@@ -55,7 +56,7 @@ const Reminders: React.FC = () => {
         )
       );
     } catch (error) {
-      console.error('Error marking reminder as complete:', error);
+      logger.error('Error marking reminder as complete:', { error });
     }
   };
 

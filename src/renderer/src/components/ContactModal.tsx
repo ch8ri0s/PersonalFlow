@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Plus, GripVertical, Trash2 } from 'lucide-react';
 import { Contact } from '../types';
+import { logger } from '../utils/logger';
 
 interface ContactModalProps {
   open: boolean;
@@ -174,7 +175,7 @@ const ContactModal: React.FC<ContactModalProps> = ({
     try {
       await onSubmit(contactData);
     } catch (error) {
-      console.error('Error submitting contact:', error);
+      logger.error('Error submitting contact:', { error });
     }
   };
 

@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { ReportContextData } from '../../types/aiContext';
+import { logger } from '../../utils/logger';
 
 interface ReportInsightsPanelProps {
   contextData?: ReportContextData;
@@ -161,7 +162,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
       setSuggestions(mockSuggestions);
       setQuickMetrics(mockMetrics);
     } catch (error) {
-      console.error('Failed to generate report insights:', error);
+      logger.error('Failed to generate report insights:', error);
     } finally {
       setIsLoading(false);
     }
@@ -185,7 +186,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
           break;
         case 'filter':
           // Apply filter logic
-          console.log('Applying filter:', suggestion.action);
+          logger.info('Applying filter:', suggestion.action);
           break;
         case 'schedule':
           if (api && typeof api.scheduleReport === 'function') {
@@ -197,10 +198,10 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
           }
           break;
         default:
-          console.log('Executing suggestion:', suggestion.action);
+          logger.info('Executing suggestion:', suggestion.action);
       }
     } catch (error) {
-      console.error('Failed to execute suggestion:', error);
+      logger.error('Failed to execute suggestion:', error);
     } finally {
       setIsGenerating(false);
     }

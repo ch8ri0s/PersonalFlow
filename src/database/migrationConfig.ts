@@ -3,14 +3,15 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as BetterSqlite3 from 'better-sqlite3';
 import { safeExecute, ErrorMigrationHelpers } from '../utils/modernErrorHandling';
+import { logger } from '../utils/logger';
 type Database = BetterSqlite3.Database;
 
 // Simple logger to avoid circular dependencies
 const simpleLogger = {
-  info: (message: string, ...args: any[]) => console.log(`[INFO] ${message}`, ...args),
-  warn: (message: string, ...args: any[]) => console.warn(`[WARN] ${message}`, ...args),
-  error: (message: string, ...args: any[]) => console.error(`[ERROR] ${message}`, ...args),
-  debug: (message: string, ...args: any[]) => console.debug(`[DEBUG] ${message}`, ...args),
+  info: (message: string, ...args: any[]) => logger.info(`[INFO] ${message}`, ...args),
+  warn: (message: string, ...args: any[]) => logger.warn(`[WARN] ${message}`, ...args),
+  error: (message: string, ...args: any[]) => logger.error(`[ERROR] ${message}`, ...args),
+  debug: (message: string, ...args: any[]) => logger.debug(`[DEBUG] ${message}`, ...args),
 };
 
 /**

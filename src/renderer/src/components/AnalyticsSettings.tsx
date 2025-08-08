@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { analytics } from '../utils/analytics';
+import { logger } from '../utils/logger';
 
 interface AnalyticsSettingsProps {
   onSettingsChange?: (enabled: boolean) => void;
@@ -25,7 +26,7 @@ export const AnalyticsSettings: React.FC<AnalyticsSettingsProps> = ({ onSettings
       setStatus(currentStatus);
       setEnabled(currentStatus.enabled);
     } catch (err) {
-      console.error('Failed to load analytics status:', err);
+      logger.error('Failed to load analytics status:', { error: err });
     }
   };
 

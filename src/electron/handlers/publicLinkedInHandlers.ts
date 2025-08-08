@@ -119,9 +119,9 @@ function validateLinkedInURL(url: string): ValidationResult {
 
     // Check for valid LinkedIn profile path patterns
     const validPatterns = [
-      /\/in\/[a-zA-Z0-9\-]+\/?$/,           // Personal profiles
-      /\/company\/[a-zA-Z0-9\-]+\/?$/,      // Company pages
-      /\/school\/[a-zA-Z0-9\-]+\/?$/        // School pages
+      /\/in\/[a-zA-Z0-9-]+\/?$/,           // Personal profiles
+      /\/company\/[a-zA-Z0-9-]+\/?$/,      // Company pages
+      /\/school\/[a-zA-Z0-9-]+\/?$/        // School pages
     ];
 
     const hasValidPattern = validPatterns.some(pattern => pattern.test(urlObj.pathname));

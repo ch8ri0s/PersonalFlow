@@ -1,6 +1,6 @@
 import { logger, logError } from '../../../utils/logger';
 import { SettingsError, SettingsErrorCode, SettingsErrorFactory } from '../errors/SettingsErrors';
-import { Result, ResultHelpers } from '../utils/Result';
+import { Result, ResultHelpers, ResultFactory } from '../utils/Result';
 import { SettingsData } from '../core/SettingsTypes';
 import { getDefaultSettings } from '../core/SettingsDefaults';
 
@@ -27,7 +27,7 @@ export class ErrorRecoveryService {
 
     if (currentAttempts >= this.maxRetryAttempts) {
       logger.error(`Max recovery attempts reached for database operation: ${operation}`);
-      return Result.failure(
+      return ResultFactory.failure(
         SettingsErrorFactory.operationTimeout(operation, this.maxRetryAttempts * 1000)
       );
     }
@@ -53,7 +53,7 @@ export class ErrorRecoveryService {
     }
     
     // Should never reach here, but for TypeScript safety
-    return Result.failure(new SettingsError(
+    return ResultFactory.failure(new SettingsError(
       SettingsErrorCode.UNKNOWN_ERROR,
       'Unexpected error state in recovery',
       { operation }
@@ -75,16 +75,16 @@ export class ErrorRecoveryService {
     // For read operations, return cached/default settings
     if (operation.includes('get') || operation.includes('load')) {
       const fallbackData = this.backupSettings || this.fallbackSettings;
-      return Result.success(fallbackData as T);
+      return ResultFactory.success(fallbackData as T);
     }
 
     // For write operations in degraded mode, cache locally
     if (operation.includes('set') || operation.includes('save')) {
       logger.warn('Write operation in degraded mode - changes will be lost on restart');
-      return Result.success(true as T);
+      return ResultFactory.success(true as T);
     }
 
-    return Result.failure(originalError);
+    return ResultFactory.failure(originalError);
   }
 
   /**
@@ -94,9 +94,9 @@ export class ErrorRecoveryService {
     try {
       this.backupSettings = { ...settings };
       logger.debug('Settings backup created successfully');
-      return Result.success(undefined);
+      return ResultFactory.success(undefined);
     } catch (error) {
-      return Result.failure(new SettingsError(
+      return ResultFactory.failure(new SettingsError(
         SettingsErrorCode.BACKUP_CREATION_FAILED,
         'Failed to create settings backup',
         { operation: 'create_backup' },
@@ -111,11 +111,11 @@ export class ErrorRecoveryService {
   restoreFromBackup(): Result<SettingsData, SettingsError> {
     if (!this.backupSettings) {
       logger.info('No backup available, using fallback settings');
-      return Result.success(this.fallbackSettings);
+      return ResultFactory.success(this.fallbackSettings);
     }
 
     logger.info('Restoring settings from backup');
-    return Result.success({ ...this.backupSettings });
+    return ResultFactory.success({ ...this.backupSettings });
   }
 
   /**
@@ -154,9 +154,9 @@ export class ErrorRecoveryService {
         logger.warn('Settings sanitization completed with errors:', errors);
       }
 
-      return Result.success(result);
+      return ResultFactory.success(result);
     } catch (error) {
-      return Result.failure(new SettingsError(
+      return ResultFactory.failure(new SettingsError(
         SettingsErrorCode.VALIDATION_FAILED,
         'Failed to sanitize corrupted settings',
         { operation: 'sanitize_corrupted' },
@@ -180,11 +180,11 @@ export class ErrorRecoveryService {
     if (isDecryption) {
       // For decryption failures, clear the value and warn user
       logger.warn(`Clearing corrupted encrypted value for: ${key}`);
-      return Result.success(null);
+      return ResultFactory.success(null);
     } else {
       // For encryption failures, store as plain text with warning
       logger.warn(`Storing ${key} as plain text due to encryption failure`);
-      return Result.success(value);
+      return ResultFactory.success(value);
     }
   }
 
@@ -237,9 +237,9 @@ export class ErrorRecoveryService {
       // Clear recovery state
       this.resetRecoveryState();
 
-      return Result.success(undefined);
+      return ResultFactory.success(undefined);
     } catch (shutdownError) {
-      return Result.failure(new SettingsError(
+      return ResultFactory.failure(new SettingsError(
         SettingsErrorCode.SERVICE_SHUTDOWN_FAILED,
         'Failed to handle shutdown gracefully',
         { operation: 'shutdown_error_handling' },

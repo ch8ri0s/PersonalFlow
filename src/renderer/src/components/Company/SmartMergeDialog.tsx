@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Label } from '../ui/label';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
+import { logger } from '../../utils/logger';
 
 interface DuplicateCompany {
   id: string;
@@ -96,7 +97,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
         throw new Error(result.error || 'Failed to merge companies');
       }
     } catch (error) {
-      console.error('Failed to merge companies:', error);
+      logger.error('Failed to merge companies:', { error });
       // Could show error toast here
     } finally {
       setIsMerging(false);

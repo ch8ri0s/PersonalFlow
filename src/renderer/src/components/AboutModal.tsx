@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Info, Download, ExternalLink, X, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { cn } from "../utils/cn";
+import { logger } from '../utils/logger';
 
 interface AboutModalProps {
   isOpen: boolean;
@@ -42,7 +43,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
         setAppVersion(fallbackResponse?.success ? fallbackResponse.data : '1.0.0');
       }
     } catch (error) {
-      console.error('Error getting app version:', error);
+      logger.error('Error getting app version:', { error });
       setAppVersion('1.0.0'); // Fallback version
     }
   };
@@ -87,7 +88,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
       });
 
     } catch (error) {
-      console.error('Error checking for updates:', error);
+      logger.error('Error checking for updates:', { error });
       
       // Provide more specific error messaging
       let errorMessage = 'Unable to check for updates';
@@ -132,7 +133,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
     try {
       window.api.invoke('open-external-url', url);
     } catch (error) {
-      console.warn('Failed to open URL via Electron, using fallback:', error);
+      logger.warn('Failed to open URL via Electron, using fallback:', { error });
       window.open(url, '_blank');
     }
   };

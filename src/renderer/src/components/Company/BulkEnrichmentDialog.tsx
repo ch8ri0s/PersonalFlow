@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Progress } from '../ui/progress';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
+import { logger } from '../../utils/logger';
 
 interface BulkEnrichmentProgress {
   total: number;
@@ -82,7 +83,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
         throw new Error(result.error || 'Failed to start bulk enrichment');
       }
     } catch (error) {
-      console.error('Failed to start bulk enrichment:', error);
+      logger.error('Failed to start bulk enrichment:', { error });
       setProgress(prev => prev ? {
         ...prev,
         status: 'failed',

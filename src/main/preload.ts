@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
+import { logger } from '../utils/logger';
 
 // Define types for our API methods
 interface ContactAPI {
@@ -287,7 +288,7 @@ contextBridge.exposeInMainWorld('api', {
       return ipcRenderer.invoke(channel, ...args);
     }
     // Optionally, you could throw an error for disallowed channels
-    console.error(`Channel "${channel}" is not allowed.`);
+    logger.error(`Channel "${channel}" is not allowed.`);
     return Promise.reject(new Error(`Channel "${channel}" is not allowed.`));
   },
   on: (channel: keyof IpcEvents, listener: (...args: any[]) => void) => {
@@ -308,7 +309,7 @@ contextBridge.exposeInMainWorld('api', {
         };
     }
     
-    console.error(`Channel "${channel}" is not a valid event channel.`);
+    logger.error(`Channel "${channel}" is not a valid event channel.`);
     return () => {}; // Return a no-op function for disallowed channels
   },
 });

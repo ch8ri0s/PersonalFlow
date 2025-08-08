@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { logger } from '../utils/logger';
 import { 
   BarChart3, 
   TrendingUp, 
@@ -173,7 +174,7 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       setOpportunities(opportunityData);
 
     } catch (error) {
-      console.error('Error loading analytics:', error);
+      logger.error('Error loading analytics:', { error });
     } finally {
       setLoading(false);
     }

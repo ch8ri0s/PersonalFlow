@@ -4,12 +4,8 @@ import { Contact, ContactUpdateResponse } from '../types';
 import ContactTable from '../components/ContactTable';
 import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
 import { Button } from '../components/ui/button';
-import { 
-  Plus, 
-  Download, 
-  Upload,
-  ChevronDown 
-} from 'lucide-react';
+import { logger } from '../utils/logger';
+import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
 import { 
   DropdownMenu,
   DropdownMenuContent,
@@ -148,7 +144,7 @@ const Contacts: React.FC = () => {
         notes: formData.notes || undefined,
       };
 
-      console.log('Creating contact with data:', {
+      logger.info('Creating contact with data:', {
         formData: {
           firstName: formData.firstName,
           lastName: formData.lastName,
@@ -165,7 +161,7 @@ const Contacts: React.FC = () => {
 
       const result = await window.api.invoke('contact:create', newContact);
       
-      console.log('Contact creation result:', {
+      logger.info('Contact creation result:', {
         success: result?.success,
         hasData: !!result?.data,
         error: result?.error,
@@ -175,7 +171,7 @@ const Contacts: React.FC = () => {
       
       // Log full error details if available
       if (!result?.success) {
-        console.error('Full error details:', {
+        logger.error('Full error details:', {
           error: result?.error,
           message: result?.message,
           code: result?.code,
@@ -247,7 +243,7 @@ const Contacts: React.FC = () => {
             }
           }
         } catch (methodError) {
-          console.error('Error adding contact methods:', methodError);
+          logger.error('Error adding contact methods:', { error: methodError });
           // Don't fail the whole operation
         }
 
@@ -292,14 +288,14 @@ const Contacts: React.FC = () => {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
               <DropdownMenuItem
-                onClick={() => console.log('Import contacts clicked')}
+                onClick={() => logger.info('Import contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Upload className="h-4 w-4 mr-2" />
                 {tCommon('import')} {tContacts('title')}
               </DropdownMenuItem>
               <DropdownMenuItem
-                onClick={() => console.log('Export contacts clicked')}
+                onClick={() => logger.info('Export contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
               >
                 <Download className="h-4 w-4 mr-2" />

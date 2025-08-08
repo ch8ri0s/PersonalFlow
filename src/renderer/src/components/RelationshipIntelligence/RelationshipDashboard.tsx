@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Progress } from '../ui/progress';
 import { Badge } from '../ui/badge';
+import { logger } from '../../utils/logger';
 
 interface RelationshipAnalysis {
   id: string;
@@ -98,7 +99,7 @@ export const RelationshipDashboard: React.FC = () => {
         toast.error('Failed to load relationship dashboard data');
       }
     } catch (error) {
-      console.error('Error loading dashboard data:', error);
+      logger.error('Error loading dashboard data:', { error });
       toast.error('Failed to load relationship dashboard data');
     } finally {
       setLoading(false);
@@ -119,7 +120,7 @@ export const RelationshipDashboard: React.FC = () => {
         toast.error('Failed to analyze contact relationships');
       }
     } catch (error) {
-      console.error('Error analyzing contacts:', error);
+      logger.error('Error analyzing contacts:', { error });
       toast.error('Failed to analyze contact relationships');
     } finally {
       setAnalyzing(false);

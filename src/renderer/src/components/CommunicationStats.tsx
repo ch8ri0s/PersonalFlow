@@ -29,7 +29,7 @@ interface CommunicationEvent {
   metadata: Record<string, any>;
 }
 
-interface CommunicationStats {
+interface CommunicationStatsSummary {
   totalEvents: number;
   byType: Record<string, number>;
   byDirection: Record<string, number>;
@@ -48,7 +48,7 @@ interface CommunicationStatsProps {
   loading?: boolean;
 }
 
-export const calculateCommunicationStats = (events: CommunicationEvent[]): CommunicationStats => {
+export const calculateCommunicationStats = (events: CommunicationEvent[]): CommunicationStatsSummary => {
   if (events.length === 0) {
     return {
       totalEvents: 0,

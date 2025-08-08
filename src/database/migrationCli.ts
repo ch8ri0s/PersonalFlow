@@ -12,6 +12,7 @@ import { join } from 'path';
 import * as Database from 'better-sqlite3';
 import { createMigrator, createMigrationFile } from './migrationConfig';
 import { safeExecute, createFailureResult } from '../utils/modernErrorHandling';
+import { logger } from '../utils/logger';
 
 const dbPath = 
   process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
@@ -40,7 +41,7 @@ async function main() {
   });
 
   if (!result.success) {
-    console.error('Initialization failed:', result.error);
+    logger.error('Initialization failed:', { error: result.error });
     printUsage();
     process.exit(1);
   }
@@ -56,51 +57,51 @@ async function main() {
         }
         const name = args[0];
         const migrationPath = createMigrationFile(name);
-        console.log(`Created migration: ${migrationPath}`);
+        logger.info(`Created migration: ${migrationPath}`);
         break;
       }
 
       case 'up': {
-        console.log('Running pending migrations...');
+        logger.info('Running pending migrations...');
         const results = await migrator.up();
         if (results.length === 0) {
-          console.log('No migrations to run');
+          logger.info('No migrations to run');
         } else {
-          console.log(`Ran ${results.length} migrations:`);
-          results.forEach((migration) => console.log(`- ${migration.name}`));
+          logger.info(`Ran ${results.length} migrations:`);
+          results.forEach((migration) => logger.info(`- ${migration.name}`));
         }
         break;
       }
 
       case 'down': {
-        console.log('Reverting last migration...');
+        logger.info('Reverting last migration...');
         const downResult = await migrator.down();
         if (downResult.length === 0) {
-          console.log('No migrations to revert');
+          logger.info('No migrations to revert');
         } else {
-          console.log(`Reverted: ${downResult[0].name}`);
+          logger.info(`Reverted: ${downResult[0].name}`);
         }
         break;
       }
 
       case 'pending': {
-        console.log('Pending migrations:');
+        logger.info('Pending migrations:');
         const pending = await migrator.pending();
         if (pending.length === 0) {
-          console.log('No pending migrations');
+          logger.info('No pending migrations');
         } else {
-          pending.forEach((migration) => console.log(`- ${migration.name}`));
+          pending.forEach((migration) => logger.info(`- ${migration.name}`));
         }
         break;
       }
 
       case 'executed': {
-        console.log('Executed migrations:');
+        logger.info('Executed migrations:');
         const executed = await migrator.executed();
         if (executed.length === 0) {
-          console.log('No executed migrations');
+          logger.info('No executed migrations');
         } else {
-          executed.forEach((name) => console.log(`- ${name}`));
+          executed.forEach((name) => logger.info(`- ${name}`));
         }
         break;
       }
@@ -117,7 +118,7 @@ async function main() {
   });
 
   if (!commandResult.success) {
-    console.error('Command failed:', commandResult.error);
+    logger.error('Command failed:', { error: commandResult.error });
     if (commandResult.error?.includes('Migration name is required') || commandResult.error?.includes('Unknown command')) {
       printUsage();
     }
@@ -129,7 +130,7 @@ async function main() {
  * Prints usage information
  */
 function printUsage() {
-  console.log(`
+  logger.info(`
   Migration CLI Usage:
     npm run migration:create <migration-name>  - Create a new migration file
     npm run migration:up                       - Run all pending migrations
@@ -141,6 +142,6 @@ function printUsage() {
 
 // Run the CLI with modern error handling
 main().catch((error) => {
-  console.error('Unhandled error:', error instanceof Error ? error.message : String(error));
+  logger.error('Unhandled error:', { error: error instanceof Error ? error.message : String(error) });
   process.exit(1);
 });

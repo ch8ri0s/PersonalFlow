@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { logger } from '../../../utils/logger';
 import type { 
   UseContactModalStateReturn, 
   ContactModalStates,
@@ -26,7 +27,7 @@ export const useContactModalState = (): UseContactModalStateReturn => {
         window.api.analytics.track(eventName, data);
       }
     } catch (error) {
-      console.warn('Analytics tracking failed:', error);
+      logger.warn('Analytics tracking failed:', { error });
     }
   }, []);
 

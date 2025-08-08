@@ -132,8 +132,7 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
     arr.findIndex(i => i.value === item.value) === index
   );
 
-  if (uniqueItems.length === 0) return null;
-
+  // Define hooks before any conditional return
   const toggleItem = useCallback((item: ContactMethodEntry) => {
     const isSelected = selectedItems.some(selected => selected.value === item.value);
     
@@ -143,6 +142,8 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
       onSelect([...selectedItems, item]);
     }
   }, [selectedItems, onSelect]);
+
+  if (uniqueItems.length === 0) return null;
 
   return (
     <div className="space-y-3">

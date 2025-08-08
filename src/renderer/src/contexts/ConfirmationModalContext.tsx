@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { ConfirmationModal } from '../components/ui/ConfirmationModal';
+import { logger } from '../utils/logger';
 
 interface ConfirmationOptions {
   title: string;
@@ -56,7 +57,7 @@ export const ConfirmationModalProvider: React.FC<ConfirmationModalProviderProps>
       await options.onConfirm();
       setIsOpen(false);
     } catch (error) {
-      console.error('Confirmation action failed:', error);
+      logger.error('Confirmation action failed:', { error });
       // Keep modal open on error so user can see what happened
     } finally {
       setIsLoading(false);

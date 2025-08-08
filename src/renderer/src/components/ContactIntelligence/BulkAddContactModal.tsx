@@ -119,13 +119,13 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
                 true
               )
             } catch (feedbackError) {
-              console.warn('Failed to submit feedback:', feedbackError)
+              logger.warn('Failed to submit feedback:', feedbackError)
             }
           } else {
             errors.push(`${suggestion.name}: ${(result as any).error || 'Failed to create contact'}`)
           }
         } catch (error) {
-          logger.error('Error creating contact:', error as Error)
+          logger.error('Error creating contact:', { error: error as Error })
           errors.push(`${suggestion.name}: Failed to create contact`)
         }
       }
@@ -139,7 +139,7 @@ const BulkAddContactModal: React.FC<BulkAddContactModalProps> = ({
       }
 
     } catch (error) {
-      logger.error('Bulk add failed:', error as Error)
+      logger.error('Bulk add failed:', { error: error as Error })
       setError('Failed to add contacts. Please try again.')
     } finally {
       setLoading(false)

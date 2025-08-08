@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { logger } from '../utils/logger';
 import { 
   Brain, 
   TrendingUp, 
@@ -104,7 +105,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
           }
         }
       } catch (aiError) {
-        console.log('AI insights not available, using local analysis');
+        logger.info('AI insights not available, using local analysis');
       }
 
       // Combine insights
@@ -122,7 +123,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
       setMetrics(companyMetrics);
 
     } catch (err) {
-      console.error('Error generating insights:', err);
+      logger.error('Error generating insights:', { error: err });
       setError('Failed to generate insights');
     } finally {
       setLoading(false);

@@ -4,9 +4,10 @@
  * Creates required tables for Knowledge Graph Service
  */
 import { Database } from 'better-sqlite3';
+import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {
-  console.log('🔄 Creating Knowledge Graph tables...');
+  logger.info('🔄 Creating Knowledge Graph tables...');
   
   db.exec(`
     -- Create observations table for tracking entity observations
@@ -82,11 +83,11 @@ export async function up(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_company_entities_type ON company_entities(relationship_type);
   `);
   
-  console.log('✅ Knowledge Graph tables created successfully!');
+  logger.info('✅ Knowledge Graph tables created successfully!');
 }
 
 export async function down(db: Database): Promise<void> {
-  console.log('🔄 Dropping Knowledge Graph tables...');
+  logger.info('🔄 Dropping Knowledge Graph tables...');
   
   db.exec(`
     -- Drop indexes first
@@ -112,5 +113,5 @@ export async function down(db: Database): Promise<void> {
     DROP TABLE IF EXISTS observations;
   `);
   
-  console.log('✅ Knowledge Graph tables rollback completed!');
+  logger.info('✅ Knowledge Graph tables rollback completed!');
 }

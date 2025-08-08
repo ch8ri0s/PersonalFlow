@@ -3,6 +3,7 @@ import '../styles/Header.css';
 import { HeaderProps } from '../types/index';
 import { Bell, Search } from 'lucide-react';
 import { UserNav } from './UserNav';
+import { logger } from '../utils/logger';
 
 const Header: React.FC<HeaderProps> = ({
   darkMode,
@@ -19,7 +20,7 @@ const Header: React.FC<HeaderProps> = ({
     try {
       await (window.api as any).invoke('sync:start');
     } catch (error) {
-      console.error('Sync error:', error);
+      logger.error('Sync error:', { error });
       // Show error notification
     }
   };

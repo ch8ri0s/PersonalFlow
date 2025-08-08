@@ -5,6 +5,7 @@ import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { ReminderContextData } from '../../types/aiContext';
+import { logger } from '../../utils/logger';
 
 interface ReminderIntelligencePanelProps {
   contextData?: ReminderContextData;
@@ -103,7 +104,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
       setSuggestions(mockSuggestions);
       setInsights(mockInsights);
     } catch (error) {
-      console.error('Failed to generate reminder intelligence:', error);
+      logger.error('Failed to generate reminder intelligence:', error);
     } finally {
       setIsLoading(false);
     }
@@ -126,7 +127,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
         generateReminderIntelligence();
       }
     } catch (error) {
-      console.error('Failed to create reminder:', error);
+      logger.error('Failed to create reminder:', error);
     }
   };
 

@@ -81,7 +81,7 @@ export class Failure<E = SettingsError> {
 /**
  * Factory functions for creating Results
  */
-export const Result = {
+export const ResultFactory = {
   success<T>(data: T): Success<T> {
     return new Success(data);
   },
@@ -95,12 +95,12 @@ export const Result = {
    */
   try<T>(fn: () => T): Result<T, SettingsError> {
     try {
-      return Result.success(fn());
+      return ResultFactory.success(fn());
     } catch (error) {
       if (error instanceof SettingsError) {
-        return Result.failure(error);
+        return ResultFactory.failure(error);
       }
-      return Result.failure(new SettingsError(
+      return ResultFactory.failure(new SettingsError(
         SettingsErrorCode.UNKNOWN_ERROR,
         error instanceof Error ? error.message : String(error),
         { operation: 'try_wrapper' },
@@ -115,12 +115,12 @@ export const Result = {
   async tryAsync<T>(fn: () => Promise<T>): Promise<Result<T, SettingsError>> {
     try {
       const data = await fn();
-      return Result.success(data);
+      return ResultFactory.success(data);
     } catch (error) {
       if (error instanceof SettingsError) {
-        return Result.failure(error);
+        return ResultFactory.failure(error);
       }
-      return Result.failure(new SettingsError(
+      return ResultFactory.failure(new SettingsError(
         SettingsErrorCode.UNKNOWN_ERROR,
         error instanceof Error ? error.message : String(error),
         { operation: 'try_async_wrapper' },
@@ -146,7 +146,7 @@ export const Result = {
       }
     }
     
-    return Result.success(values as unknown as T);
+    return ResultFactory.success(values as unknown as T);
   },
 
   /**
@@ -165,7 +165,7 @@ export const Result = {
     }
     
     // If all failed, return the first error
-    return Result.failure(errors[0] || new SettingsError(
+    return ResultFactory.failure(errors[0] || new SettingsError(
       SettingsErrorCode.UNKNOWN_ERROR,
       'All operations failed',
       { operation: 'any_combinator' }
@@ -176,7 +176,7 @@ export const Result = {
    * Convert a Promise<T> to Promise<Result<T, SettingsError>>
    */
   async fromPromise<T>(promise: Promise<T>): Promise<Result<T, SettingsError>> {
-    return Result.tryAsync(() => promise);
+    return ResultFactory.tryAsync(() => promise);
   },
 
   /**
@@ -184,10 +184,10 @@ export const Result = {
    */
   fromServiceResult<T>(serviceResult: ServiceResult<T>): Result<T, SettingsError> {
     if (serviceResult.success && serviceResult.data !== undefined) {
-      return Result.success(serviceResult.data);
+      return ResultFactory.success(serviceResult.data);
     }
     
-    return Result.failure(new SettingsError(
+    return ResultFactory.failure(new SettingsError(
       SettingsErrorCode.UNKNOWN_ERROR,
       serviceResult.error || serviceResult.message || 'Operation failed',
       { 
@@ -297,7 +297,7 @@ export const ResultHelpers = {
     }
     
     // Fallback - should never reach here
-    return Result.failure(new SettingsError(
+    return ResultFactory.failure(new SettingsError(
       SettingsErrorCode.UNKNOWN_ERROR,
       'Unexpected chain state'
     ));
@@ -330,7 +330,7 @@ export const ResultHelpers = {
       return result;
     }
     
-    return Result.failure(new SettingsError(
+    return ResultFactory.failure(new SettingsError(
       SettingsErrorCode.OPERATION_TIMEOUT,
       `Operation failed after ${attempts} attempts`,
       { operation: 'retry', metadata: { attempts, delay } }
@@ -348,7 +348,7 @@ export const ResultHelpers = {
       fn(),
       new Promise<Result<T, SettingsError>>(resolve => {
         setTimeout(() => {
-          resolve(Result.failure(new SettingsError(
+          resolve(ResultFactory.failure(new SettingsError(
             SettingsErrorCode.OPERATION_TIMEOUT,
             `Operation timed out after ${timeoutMs}ms`,
             { operation: 'timeout', metadata: { timeoutMs } }
@@ -373,6 +373,6 @@ export const ResultHelpers = {
       }
     }
     
-    return Result.success(successes);
+    return ResultFactory.success(successes);
   },
 };

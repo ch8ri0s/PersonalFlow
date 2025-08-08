@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router';
 import App from './App';
 import './index.css';
 import './styles/tailwind.css';
+import { logger } from './utils/logger';
 // You might need to uncomment this if you're using index.css for global styles
 // import './index.css';
 
@@ -22,7 +23,7 @@ class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('React Error Boundary caught an error:', error, errorInfo);
+    logger.error('React Error Boundary caught an error:', { error, errorInfo });
     this.setState({ errorInfo });
   }
 

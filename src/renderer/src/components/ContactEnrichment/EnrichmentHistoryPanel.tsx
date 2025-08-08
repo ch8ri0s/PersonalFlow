@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, TrendingUp, Filter, AlertCircle, CheckCircle, Eye } from 'lucide-react';
+import { logger } from '../../utils/logger';
 
 interface EnrichmentLog {
   id: string;
@@ -58,7 +59,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
       const errorMessage = err instanceof Error ? err.message : String(err);
       
       // Log detailed error information for debugging
-      console.error('Detailed error loading enrichment history:', {
+      logger.error('Detailed error loading enrichment history:', {
         error: err,
         message: errorMessage,
         contactId,
@@ -74,7 +75,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
         setError(`Failed to retrieve enrichment history: ${errorMessage}`);
       }
       
-      console.error('Error loading enrichment history:', err);
+      logger.error('Error loading enrichment history:', { error: err });
     } finally {
       setLoading(false);
     }

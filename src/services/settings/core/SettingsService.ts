@@ -21,7 +21,7 @@ import { SettingsPathManager } from '../utils/SettingsPathManager';
 import { BackwardCompatibilityAdapter } from '../compatibility/BackwardCompatibilityAdapter';
 import { SettingsCRUDOperations } from '../operations/SettingsCRUDOperations';
 import { SettingsError, SettingsErrorCode, SettingsErrorFactory } from '../errors/SettingsErrors';
-import { Result } from '../utils/Result';
+import { Result, ResultFactory } from '../utils/Result';
 import { ErrorRecoveryService } from '../recovery/ErrorRecoveryService';
 
 /**
@@ -107,13 +107,13 @@ export class SettingsService implements ISettingsService {
         async () => {
           const initialized = await this.storage.initialize();
           if (!initialized) {
-            return Result.failure(new SettingsError(
+            return ResultFactory.failure(new SettingsError(
               SettingsErrorCode.DATABASE_INITIALIZATION_FAILED,
               'Failed to initialize database storage for settings',
               { operation: 'storage_initialization' }
             ));
           }
-          return Result.success(initialized);
+          return ResultFactory.success(initialized);
         }
       );
 
@@ -170,7 +170,7 @@ export class SettingsService implements ISettingsService {
       'load_settings',
       async () => {
         const settings = await this.crudOperations.loadSettings(this.defaultSettings);
-        return Result.success(settings);
+        return ResultFactory.success(settings);
       }
     );
 
@@ -196,7 +196,7 @@ export class SettingsService implements ISettingsService {
       'get_all_settings',
       async () => {
         const cloneableSettings = IPCDataSerializer.makeCloneable({ ...this.settings! });
-        return Result.success(cloneableSettings);
+        return ResultFactory.success(cloneableSettings);
       }
     );
 
@@ -228,7 +228,7 @@ export class SettingsService implements ISettingsService {
       'get_setting',
       async () => {
         const value = this.crudOperations.get(this.settings!, key, defaultValue);
-        return Result.success(value);
+        return ResultFactory.success(value);
       }
     );
 
@@ -247,7 +247,7 @@ export class SettingsService implements ISettingsService {
       'set_setting',
       async () => {
         const result = await this.crudOperations.set(this.settings!, key, value, encrypt);
-        return Result.fromServiceResult(result);
+        return ResultFactory.fromServiceResult(result);
       }
     );
 
@@ -272,7 +272,7 @@ export class SettingsService implements ISettingsService {
       'save_settings',
       async () => {
         const result = await this.crudOperations.saveSettings(this.settings, newSettings, this.defaultSettings);
-        return Result.fromServiceResult(result);
+        return ResultFactory.fromServiceResult(result);
       }
     );
 
@@ -301,7 +301,7 @@ export class SettingsService implements ISettingsService {
       'delete_setting',
       async () => {
         const result = await this.crudOperations.delete(this.settings!, key);
-        return Result.fromServiceResult(result);
+        return ResultFactory.fromServiceResult(result);
       }
     );
 
@@ -326,7 +326,7 @@ export class SettingsService implements ISettingsService {
       'reset_settings',
       async () => {
         const result = await this.crudOperations.resetSettings(this.defaultSettings);
-        return Result.fromServiceResult(result);
+        return ResultFactory.fromServiceResult(result);
       }
     );
 
@@ -401,7 +401,7 @@ export class SettingsService implements ISettingsService {
       'ensure_settings_table',
       async () => {
         const result = await this.compatibilityAdapter.ensureSettingsTable();
-        return Result.success(result);
+        return ResultFactory.success(result);
       }
     );
 
@@ -416,7 +416,7 @@ export class SettingsService implements ISettingsService {
       'load_settings_from_db',
       async () => {
         const settings = await this.compatibilityAdapter.loadSettingsFromDb();
-        return Result.success(settings);
+        return ResultFactory.success(settings);
       }
     );
 
@@ -436,7 +436,7 @@ export class SettingsService implements ISettingsService {
       'save_settings_to_db',
       async () => {
         const result = await this.compatibilityAdapter.saveSettingsToDb(this.settings!);
-        return Result.success(result);
+        return ResultFactory.success(result);
       }
     );
 

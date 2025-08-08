@@ -8,6 +8,7 @@ import { Badge } from './ui/badge';
 import { AlertCircle, CheckCircle, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { Alert, AlertDescription } from './ui/alert';
 import { Separator } from './ui/separator';
+import { logger } from '../utils/logger';
 
 interface OpikConfiguration {
   enabled: boolean;
@@ -62,7 +63,7 @@ export const OpikSettings: React.FC = () => {
       }
     } catch (err) {
       setError('Failed to communicate with backend');
-      console.error('Error loading Opik configuration:', err);
+      logger.error('Error loading Opik configuration:', { error: err });
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ export const OpikSettings: React.FC = () => {
       }
     } catch (err) {
       setError('Failed to save configuration');
-      console.error('Error saving Opik configuration:', err);
+      logger.error('Error saving Opik configuration:', { error: err });
     } finally {
       setSaving(false);
     }
@@ -113,7 +114,7 @@ export const OpikSettings: React.FC = () => {
     } catch (err) {
       setError('Failed to test connection');
       setConnectionStatus(null);
-      console.error('Error testing Opik connection:', err);
+      logger.error('Error testing Opik connection:', { error: err });
     } finally {
       setTesting(false);
     }

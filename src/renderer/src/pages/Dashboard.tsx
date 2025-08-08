@@ -9,6 +9,7 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import ReminderList from '../components/ReminderList';
 import ContactList from '../components/ContactList';
 import EditContactModal from '../components/EditContactModal';
+import { logger } from '../utils/logger';
 
 interface ReminderApiResponse {
   success: boolean;
@@ -52,7 +53,7 @@ export const Dashboard: React.FC = () => {
           if (contactsResult.success && contactsResult.data) {
             setRecentContacts(Array.isArray(contactsResult.data) ? contactsResult.data : []);
           } else {
-            console.error('Failed to load recent contacts:', contactsResult.message);
+            logger.error('Failed to load recent contacts:', contactsResult.message);
             setRecentContacts([]);
           }
         } else {
@@ -79,13 +80,13 @@ export const Dashboard: React.FC = () => {
         // Handle the ServiceResult wrapper format
         if (companiesResponse && companiesResponse.success && companiesResponse.data) {
           totalCompanies = Array.isArray(companiesResponse.data) ? companiesResponse.data.length : 0;
-          console.log('Companies loaded successfully:', { totalCompanies, companiesCount: companiesResponse.data.length });
+          logger.info('Companies loaded successfully:', { totalCompanies, companiesCount: companiesResponse.data.length });
         } else if (companiesResponse && Array.isArray(companiesResponse)) {
           // Fallback for direct array format (backwards compatibility)
           totalCompanies = companiesResponse.length;
-          console.log('Companies loaded (direct format):', { totalCompanies });
+          logger.info('Companies loaded (direct format):', { totalCompanies });
         } else {
-          console.error('Failed to load companies: Unexpected response format', companiesResponse);
+          logger.error('Failed to load companies: Unexpected response format', companiesResponse);
           // Set to 0 as fallback
           totalCompanies = 0;
         }
@@ -124,10 +125,10 @@ export const Dashboard: React.FC = () => {
         setIsEditModalOpen(false);
         setSelectedContact(null);
       } else {
-        console.error('Failed to update contact:', result?.message);
+        logger.error('Failed to update contact:', result?.message);
       }
     } catch (error) {
-      console.error('Error updating contact:', error);
+      logger.error('Error updating contact:', { error });
     }
   };
 
@@ -144,10 +145,10 @@ export const Dashboard: React.FC = () => {
           totalContacts: Math.max(0, prev.totalContacts - 1)
         }));
       } else {
-        console.error('Failed to delete contact:', result?.message || 'Unknown error');
+        logger.error('Failed to delete contact:', result?.message || 'Unknown error');
       }
     } catch (error) {
-      console.error('Error deleting contact:', error);
+      logger.error('Error deleting contact:', { error });
     }
   };
 

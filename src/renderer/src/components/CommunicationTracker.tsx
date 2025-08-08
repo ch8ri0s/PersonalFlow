@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { logger } from '../utils/logger';
 import { 
   Mail, 
   Phone, 
@@ -177,7 +178,7 @@ const CommunicationTracker: React.FC<CommunicationTrackerProps> = ({
       setContactSummaries(summariesData);
 
     } catch (error) {
-      console.error('Error loading communication data:', error);
+      logger.error('Error loading communication data:', { error });
     } finally {
       setLoading(false);
     }

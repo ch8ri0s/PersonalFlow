@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * Enhanced logging utility for the application with async support and file logging
  */
@@ -6,6 +7,7 @@ import { app } from 'electron';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
+// (removed self-import to avoid recursion)
 
 const appendFileAsync = promisify(fs.appendFile);
 const mkdirAsync = promisify(fs.mkdir);
@@ -154,7 +156,7 @@ class AppLogger implements Logger {
   info(message: string, data: Record<string, any> = {}): void {
     const logMessage = this.formatLogMessage('info', message, data);
     if (this.options.console) {
-      console.log(logMessage);
+      console.info(logMessage);
     }
     // Trigger async write but don't wait
     this.writeToFile(logMessage);
@@ -250,7 +252,7 @@ class AppLogger implements Logger {
   ): Promise<void> {
     const logMessage = this.formatLogMessage('info', message, data);
     if (this.options.console) {
-      console.log(logMessage);
+      console.info(logMessage);
     }
     await this.writeToFile(logMessage);
   }

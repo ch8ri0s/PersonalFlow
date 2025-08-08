@@ -1,17 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import { 
-  X, 
-  User, 
-  Mail, 
-  Phone, 
-  Briefcase, 
-  Linkedin, 
-  ExternalLink,
-  Loader2,
-  AlertCircle,
-  Crown
-} from 'lucide-react';
+import { logger } from '../utils/logger';
+import { X, User, Mail, Phone, Briefcase, Linkedin, ExternalLink, Loader2, AlertCircle, Crown } from 'lucide-react';
 
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Button } from './ui/button';
@@ -67,7 +57,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
         setContacts(contactsData);
       }
     } catch (error) {
-      console.error('Failed to load contacts:', error);
+      logger.error('Failed to load contacts:', { error });
       setError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsLoading(false);

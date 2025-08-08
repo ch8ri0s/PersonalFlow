@@ -5,6 +5,7 @@ import GmailContactModal from './ContactIntelligence/GmailContactModal'
 import BulkAddContactModal from './ContactIntelligence/BulkAddContactModal'
 import '../styles/GmailIntegration.css'
 import type { ContactSuggestion } from '../../../types/shared/ContactSuggestion';
+import { logger } from '../utils/logger';
 
 interface ConnectionStatus {
   connected: boolean
@@ -40,7 +41,7 @@ const GmailIntegration: React.FC = () => {
         setConnectionStatus(result.data)
       }
     } catch (error) {
-      console.error('Failed to check connection status:', error)
+      logger.error('Failed to check connection status:', error)
     }
   }, [])
 
@@ -77,7 +78,7 @@ const GmailIntegration: React.FC = () => {
       }
     } catch (error) {
       setError('Error loading suggestions')
-      console.error('Failed to load suggestions:', error)
+      logger.error('Failed to load suggestions:', error)
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -107,7 +108,7 @@ const GmailIntegration: React.FC = () => {
       }
     } catch (error) {
       setError('Failed to connect to Gmail')
-      console.error('OAuth failed:', error)
+      logger.error('OAuth failed:', error)
     }
   }
 
@@ -119,7 +120,7 @@ const GmailIntegration: React.FC = () => {
         setSuggestions([])
       }
     } catch (error) {
-      console.error('Failed to disconnect:', error)
+      logger.error('Failed to disconnect:', error)
     }
   }
 
@@ -170,7 +171,7 @@ const GmailIntegration: React.FC = () => {
       }
     } catch (error) {
       setError('Failed to reject suggestion')
-      console.error('Failed to reject suggestion:', error)
+      logger.error('Failed to reject suggestion:', error)
     }
   }
 
@@ -225,7 +226,7 @@ const GmailIntegration: React.FC = () => {
       }
     } catch (error) {
       setError('Error loading more suggestions')
-      console.error('Failed to load more suggestions:', error)
+      logger.error('Failed to load more suggestions:', error)
     } finally {
       setLoadingMore(false)
     }

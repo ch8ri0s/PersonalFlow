@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router';
 import { FaArrowLeft } from 'react-icons/fa';
 import { ContactForm } from '../components/ContactForm';
+import { logger } from '../utils/logger';
 
 const CreateContact = () => {
   const navigate = useNavigate();
@@ -12,7 +13,7 @@ const CreateContact = () => {
 
   const handleSave = (contact: any) => {
     // Handle contact creation
-    console.log('Creating contact:', contact);
+    logger.info('Creating contact:', contact);
     navigate('/contacts');
   };
 

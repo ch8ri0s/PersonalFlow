@@ -7,7 +7,8 @@ import eslintJs from '@eslint/js';
 export default [
   eslintJs.configs.recommended,
   {
-    files: ['**/*.{ts,tsx,js,jsx}'],
+    // Limit lint target files to TypeScript only to avoid TS parser on JS files
+    files: ['**/*.ts', '**/*.tsx'],
     languageOptions: {
       parser: typescriptParser,
       parserOptions: {
@@ -115,10 +116,12 @@ export default [
       // Debug and utility files
       '*.cjs',
       '*.js',
+      '**/*.cjs',
+      '**/*.js',
+      '**/*.jsx',
       'debug/**',
-      'cypress/**',
-      'src/__mocks__/**',
       // Project-specific ignores
+      'src/services/agents/**',
       'check-backups.cjs',
       'debug-database-connection.cjs',
       'debug-electron-launch.js',

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from './ui/button';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 import { Download, AlertCircle, CheckCircle } from 'lucide-react';
+import { logger } from '../utils/logger';
 
 interface UpdateInfo {
   version: string;
@@ -61,7 +62,7 @@ const UpdateNotification: React.FC = () => {
         await window.api.invoke('check-for-updates');
       }
     } catch (error) {
-      console.error('Error checking for updates:', error);
+      logger.error('Error checking for updates:', { error });
     } finally {
       setIsChecking(false);
     }

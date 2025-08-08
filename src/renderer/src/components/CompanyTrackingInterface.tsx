@@ -5,6 +5,7 @@ import { Badge } from './ui/badge';
 import { Loader2, Building2, Users, TrendingUp, Zap, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
 import CompaniesTable from './CompaniesTable';
 import { useTranslation } from '../hooks/useTranslation';
+import { logger } from '../utils/logger';
 
 interface CompanyStats {
   totalCompanies: number;
@@ -66,7 +67,7 @@ const CompanyTrackingInterface: React.FC = () => {
         setStats(statsData);
       }
     } catch (error) {
-      console.error('Failed to load company stats:', error);
+      logger.error('Failed to load company stats:', { error });
       addLog(`Failed to load stats: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
@@ -80,7 +81,7 @@ const CompanyTrackingInterface: React.FC = () => {
         setCompanies(companiesData);
       }
     } catch (error) {
-      console.error('Failed to load companies:', error);
+      logger.error('Failed to load companies:', { error });
       setCompaniesError(error instanceof Error ? error.message : String(error));
     } finally {
       setIsLoadingCompanies(false);
@@ -114,7 +115,7 @@ const CompanyTrackingInterface: React.FC = () => {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       addLog(`Error: ${errorMessage}`);
-      console.error('Company processing error:', error);
+      logger.error('Company processing error:', { error });
     } finally {
       setIsProcessing(false);
     }
@@ -137,7 +138,7 @@ const CompanyTrackingInterface: React.FC = () => {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       addLog(`Error: ${errorMessage}`);
-      console.error('AI clustering error:', error);
+      logger.error('AI clustering error:', { error });
     } finally {
       setIsClusteringAI(false);
     }

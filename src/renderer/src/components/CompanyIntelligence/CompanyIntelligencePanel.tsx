@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { logger } from '../../utils/logger';
 import { 
   Building2, 
   RefreshCw, 
@@ -86,14 +87,14 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     // Debug: log available API methods
     if ((window as any).api) {
       const apiMethods = Object.keys((window as any).api).filter(key => key.startsWith('company:'));
-      console.log('Available company API methods:', apiMethods);
+      logger.info('Available company API methods:', apiMethods);
     }
     
     loadCompanies();
     // Only try to load duplicates if the handler is available
     loadDuplicates().catch(() => {
       // Silently fail - duplicates feature may not be available
-      console.info('Duplicates feature not available');
+      logger.info('Duplicates feature not available');
     });
   }, []);
 
@@ -108,7 +109,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       
       // Use preload API to get all companies
       const response = await (window as any).api['company:getAll']();
-      console.log('Companies response:', response);
+      logger.info('Companies response:', response);
       if (response && response.success) {
         // Handle different possible data structures
         let companiesData = [];
@@ -118,11 +119,11 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
           // Handle nested data structure
           companiesData = response.data.data;
         } else if (response.data) {
-          console.log('Unexpected data structure:', response.data);
+          logger.info('Unexpected data structure:', response.data);
           companiesData = [];
         }
-        console.log('Setting companies data:', companiesData);
-        console.log('Company data analysis:', {
+        logger.info('Setting companies data:', companiesData);
+        logger.info('Company data analysis:', {
           count: companiesData.length,
           firstCompany: companiesData[0],
           companies: companiesData.map((c: any) => ({
@@ -135,11 +136,11 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         });
         setCompanies(companiesData);
       } else {
-        console.error('Failed to load companies:', response);
+        logger.error('Failed to load companies:', { response });
         setCompanies([]);
       }
     } catch (error) {
-      console.error('Error loading companies:', error);
+      logger.error('Error loading companies:', { error });
       setCompanies([]);
     } finally {
       setIsLoading(false);
@@ -155,22 +156,22 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       
       // Check if the specific method exists
       if (typeof (window as any).api['company:findDuplicates'] !== 'function') {
-        console.warn('company:findDuplicates method not available in API');
+        logger.warn('company:findDuplicates method not available in API');
         setDuplicates([]);
         return;
       }
       
       const response = await (window as any).api['company:findDuplicates']();
-      console.log('Duplicates response:', response);
+      logger.info('Duplicates response:', response);
       if (response && response.success) {
         const duplicatesData = Array.isArray(response.data) ? response.data : [];
         setDuplicates(duplicatesData);
       } else {
-        console.error('Failed to load duplicates:', response);
+        logger.error('Failed to load duplicates:', { response });
         setDuplicates([]);
       }
     } catch (error) {
-      console.error('Error loading duplicates:', error);
+      logger.error('Error loading duplicates:', { error });
       // If duplicates can't be loaded, set to empty array so the rest of the component works
       setDuplicates([]);
     }
@@ -182,7 +183,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       setAnalysisProgress(10);
       
       // Step 1: Extract companies from contact email addresses
-      console.log('🏢 Extracting companies from contact emails...');
+      logger.info('🏢 Extracting companies from contact emails...');
       const extractionResponse = await (window as any).api['company:processAllContacts']();
       
       if (!extractionResponse.success) {
@@ -191,8 +192,8 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       
       // Handle nested response structure
       const actualData = extractionResponse.data?.data || extractionResponse.data;
-      console.log('✅ Company extraction completed:', actualData);
-      console.log('📊 Extraction details:', {
+      logger.info('✅ Company extraction completed:', actualData);
+      logger.info('📊 Extraction details:', {
         processed: actualData?.processed,
         companiesCreated: actualData?.companiesCreated,
         employmentsCreated: actualData?.employmentsCreated,
@@ -202,11 +203,11 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       setAnalysisProgress(50);
       
       // Step 2: Enhance company information with AI
-      console.log('🤖 Enhancing company information...');
+      logger.info('🤖 Enhancing company information...');
       const enhancementResponse = await (window as any).api['company:bulkEnrichment']();
       
       if (enhancementResponse.success) {
-        console.log('✅ Bulk enhancement completed:', enhancementResponse.data);
+        logger.info('✅ Bulk enhancement completed:', enhancementResponse.data);
         setAnalysisProgress(90);
         
         // Step 3: Reload data to reflect changes
@@ -214,23 +215,23 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         await loadDuplicates();
         setAnalysisProgress(100);
         
-        console.log('🎉 Company intelligence refresh completed successfully');
+        logger.info('🎉 Company intelligence refresh completed successfully');
       } else {
-        console.error('⚠️ Enhancement failed with error:', enhancementResponse.error);
-        console.error('Full response:', enhancementResponse);
+        logger.error('⚠️ Enhancement failed with error:', { error: enhancementResponse.error });
+        logger.error('Full response:', { response: enhancementResponse });
         // Still reload data even if enhancement had issues
         await loadCompanies();
         await loadDuplicates();
       }
       
     } catch (error) {
-      console.error('💥 Error refreshing company intelligence:', error);
+      logger.error('💥 Error refreshing company intelligence:', { error });
       // Try to reload data anyway in case extraction worked but enhancement failed
       try {
         await loadCompanies();
         await loadDuplicates();
       } catch (reloadError) {
-        console.error('Failed to reload data after error:', reloadError);
+        logger.error('Failed to reload data after error:', { error: reloadError });
       }
     } finally {
       setIsAnalyzing(false);
@@ -245,13 +246,13 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       const response = await (window as any).api['company:enhanceWithAI'](company.id);
       
       if (response.success) {
-        console.log('Company enhanced:', response.data);
+        logger.info('Company enhanced:', response.data);
         
         // Reload companies to get updated data
         await loadCompanies();
       }
     } catch (error) {
-      console.error('Error analyzing specific company:', error);
+      logger.error('Error analyzing specific company:', { error });
     }
   };
 
@@ -277,11 +278,11 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
 
   const filteredCompanies = React.useMemo(() => {
     if (!Array.isArray(companies)) {
-      console.warn('Companies is not an array:', companies);
+      logger.warn('Companies is not an array:', companies);
       return [];
     }
     
-    console.log('Filtering companies:', {
+    logger.info('Filtering companies:', {
       companiesCount: companies.length,
       searchTerm,
       selectedIndustry,
@@ -290,7 +291,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     
     return companies.filter(company => {
       if (!company || typeof company !== 'object') {
-        console.log('Filtering out non-object company:', company);
+        logger.info('Filtering out non-object company:', company);
         return false;
       }
       
@@ -304,7 +305,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       const passes = matchesSearch && matchesIndustry;
       
       if (!passes) {
-        console.log('Company filtered out:', {
+        logger.info('Company filtered out:', {
           name: company.name,
           matchesSearch,
           matchesIndustry,

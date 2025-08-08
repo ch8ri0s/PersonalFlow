@@ -3,18 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Alert, AlertDescription } from '../components/ui/alert';
-import { 
-  Loader2, 
-  BarChart4, 
-  TrendingUp, 
-  Users, 
-  Calendar, 
-  Target,
-  AlertCircle,
-  RefreshCw,
-  Download,
-  FileText
-} from 'lucide-react';
+import { logger } from '../utils/logger';
+import { Loader2, BarChart4, TrendingUp, Users, Calendar, Target, AlertCircle, RefreshCw, Download, FileText } from 'lucide-react';
 
 interface ContactGrowthData {
   timeframe: string;
@@ -102,7 +92,7 @@ const Reports: React.FC = () => {
         throw new Error('API not available');
       }
     } catch (err) {
-      console.error('Failed to load dashboard data:', err);
+      logger.error('Failed to load dashboard data:', { error: err });
       setError(err instanceof Error ? err.message : 'Failed to load dashboard data');
     } finally {
       setIsLoading(false);
@@ -123,11 +113,11 @@ const Reports: React.FC = () => {
         const response = await window.api.invoke('reporting:exportContacts', { format: 'csv' });
         if (response.success) {
           // Show success message or notification
-          console.log('Contacts exported successfully');
+          logger.info('Contacts exported successfully');
         }
       }
     } catch (err) {
-      console.error('Failed to export contacts:', err);
+      logger.error('Failed to export contacts:', { error: err });
     }
   };
 

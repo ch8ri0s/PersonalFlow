@@ -1,32 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Building2, 
-  Globe, 
-  Users, 
-  MapPin, 
-  Calendar,
-  DollarSign,
-  TrendingUp,
-  ExternalLink,
-  ArrowLeft,
-  Eye,
-  EyeOff,
-  Network,
-  Info,
-  Phone,
-  Mail,
-  Linkedin,
-  UserCheck,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  BarChart3,
-  Brain,
-  Settings,
-  Share,
-  BookmarkPlus,
-  AlertCircle
-} from 'lucide-react';
+import { logger } from '../utils/logger';
+import { Building2, Globe, Users, MapPin, Calendar, DollarSign, TrendingUp, ExternalLink, ArrowLeft, Eye, EyeOff, Network, Info, Phone, Mail, Linkedin, UserCheck, ChevronDown, ChevronUp, Sparkles, BarChart3, Brain, Settings, Share, BookmarkPlus, AlertCircle } from 'lucide-react';
 import { cn } from "../utils/cn";
 
 import { Button } from './ui/button';
@@ -179,7 +153,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
           }
         }
       } catch (kgError) {
-        console.log('Knowledge graph data not available for this company');
+        logger.info('Knowledge graph data not available for this company');
       }
 
       // Check if company is bookmarked
@@ -189,7 +163,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
       }
 
     } catch (err) {
-      console.error('Error loading company details:', err);
+      logger.error('Error loading company details:', { error: err });
       setError('Failed to load company details');
     } finally {
       setLoading(false);
@@ -211,7 +185,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
           url: shareUrl
         });
       } catch (err) {
-        console.log('Error sharing:', err);
+        logger.info('Error sharing:', { error: err });
         fallbackShare();
       }
     } else {
@@ -222,7 +196,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
   const fallbackShare = () => {
     navigator.clipboard.writeText(shareUrl);
     // You could show a toast notification here
-    console.log('URL copied to clipboard');
+    logger.info('URL copied to clipboard');
   };
 
   const handleBookmark = async () => {
@@ -232,7 +206,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
         setBookmarked(!bookmarked);
       }
     } catch (err) {
-      console.error('Error toggling bookmark:', err);
+      logger.error('Error toggling bookmark:', { error: err });
     }
   };
 
@@ -350,7 +324,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
           <Button
             variant="outline"
             size="sm"
-            onClick={() => console.log('Company enhancement coming soon')}
+            onClick={() => logger.info('Company enhancement coming soon')}
             className="flex items-center gap-2"
             disabled
           >
@@ -524,7 +498,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                       variant="outline" 
                       size="sm" 
                       className="w-full"
-                      onClick={() => console.log('Company enhancement coming soon')}
+                      onClick={() => logger.info('Company enhancement coming soon')}
                       disabled
                     >
                       <Sparkles className="h-4 w-4 mr-2" />
@@ -658,7 +632,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                   </p>
                   <Button 
                     className="mt-4" 
-                    onClick={() => console.log('Company enhancement coming soon')}
+                    onClick={() => logger.info('Company enhancement coming soon')}
                     disabled
                   >
                     <Sparkles className="h-4 w-4 mr-2" />
@@ -792,7 +766,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                     onNodeClick={(nodeId) => {
                       const clickedEntity = entityNetwork.entities.find(e => e.id === nodeId);
                       if (clickedEntity) {
-                        console.log('Clicked entity:', clickedEntity);
+                        logger.info('Clicked entity:', clickedEntity);
                       }
                     }}
                   />

@@ -1,3 +1,4 @@
+import { logger } from './logger';
 /**
  * Contact table sorting utilities
  */
@@ -44,7 +45,7 @@ export function getStoredSort(): SortState | null {
     
     return null;
   } catch (e) {
-    console.error('Error reading sort preferences', e);
+    logger.error('Error reading sort preferences', { error: e });
     return null;
   }
 }
@@ -56,7 +57,7 @@ export function storeSort(sort: SortState): void {
   try {
     localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify(sort));
   } catch (e) {
-    console.error('Error storing sort preferences', e);
+    logger.error('Error storing sort preferences', { error: e });
   }
 }
 

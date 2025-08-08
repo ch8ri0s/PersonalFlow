@@ -3,9 +3,10 @@
  * Created at: 2025-08-05T10:55:24.037Z
  */
 import { Database } from 'better-sqlite3';
+import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {
-  console.log('🔄 Creating notes table...');
+  logger.info('🔄 Creating notes table...');
   
   db.exec(`
     -- Create notes table with contact_id reference
@@ -23,11 +24,11 @@ export async function up(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_notes_created_at ON notes(created_at);
   `);
   
-  console.log('✅ Notes table created successfully!');
+  logger.info('✅ Notes table created successfully!');
 }
 
 export async function down(db: Database): Promise<void> {
-  console.log('🔄 Dropping notes table...');
+  logger.info('🔄 Dropping notes table...');
   
   db.exec(`
     -- Drop notes table and indexes
@@ -36,5 +37,5 @@ export async function down(db: Database): Promise<void> {
     DROP TABLE IF EXISTS notes;
   `);
   
-  console.log('✅ Notes table dropped successfully!');
+  logger.info('✅ Notes table dropped successfully!');
 }

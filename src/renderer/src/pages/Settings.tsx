@@ -1,43 +1,8 @@
 import React, { FC, useState, useEffect } from 'react';
-import { Link } from 'react-router';
-import {
-  Save,
-  Settings as SettingsIcon,
-  Cloud,
-  Bot,
-  Bell,
-  Palette,
-  Check,
-  Info,
-  AlertCircle,
-  Loader2,
-  Mail,
-  Shield,
-  Key,
-  Trash2,
-  Eye,
-  EyeOff,
-  Edit,
-  RotateCcw
-} from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Switch } from '../components/ui/switch';
-import { Input } from '../components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Check, Info, AlertCircle, Loader2, Mail } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { Label } from '../components/ui/label';
 import { Alert, AlertDescription } from '../components/ui/alert';
-import { TiptapEditor } from '../components/ui/TiptapEditor';
-import { cn } from '../utils/cn';
 import useTranslation from '../hooks/useTranslation';
-import { useAnalytics } from '../hooks/useAnalytics';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
 import IntegrationsPanel from '../components/settings/panels/IntegrationsPanel';
 import AISettingsPanel from '../components/settings/panels/AISettingsPanel';
@@ -46,6 +11,7 @@ import PrivacySettingsPanel from '../components/settings/panels/PrivacySettingsP
 import SyncSettingsPanel from '../components/settings/panels/SyncSettingsPanel';
 import PromptManagementModal from '../components/settings/modals/PromptManagementModal';
 import { IntegrationService, IntegrationActions } from '../components/settings/types';
+import { logger } from '../utils/logger';
 
 interface SettingsProps {
   themeMode: 'light' | 'dark' | 'system';
@@ -93,7 +59,7 @@ interface PromptCategory {
   prompts: Record<string, PromptTemplate>;
 }
 
-const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
+const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMode }) => {
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
     theme: themeMode || 'system', // Initialize with current theme
@@ -112,8 +78,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>([]);
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   
-  const { t, tSettings, tContacts, currentLanguage, supportedLanguages, setLanguage } = useTranslation();
-  const { trackFeatureUsage } = useAnalytics();
+  const { setLanguage } = useTranslation();
   const { refreshStatus: refreshPostHogStatus } = usePostHogAnalytics();
 
   // Integration services configuration
@@ -179,12 +144,12 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        console.log('Loading settings...');
+        logger.info('Loading settings...');
         if (window.api?.getSettings) {
           const response = await window.api.getSettings();
           const savedSettings = response?.data || response;
           
-          console.log('Loaded settings:', savedSettings);
+          logger.debug('Loaded settings:', savedSettings);
           
           if (savedSettings) {
             setSettings(prevSettings => ({
@@ -202,7 +167,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           }
         }
       } catch (error) {
-        console.error('Error loading settings:', error);
+        logger.error('Error loading settings:', { error });
         showMessage('error', 'Failed to load settings');
       } finally {
         setIsLoading(false);
@@ -216,39 +181,39 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   useEffect(() => {
     const loadGmailStatus = async () => {
       try {
-        console.log('🔍 SETTINGS: Checking Gmail connection status...');
+        logger.info('🔍 SETTINGS: Checking Gmail connection status...');
         if (window.api?.['gmail:getConnectionStatus']) {
           const result = await window.api['gmail:getConnectionStatus']();
-          console.log('📧 SETTINGS: Gmail status result:', result);
+          logger.debug('📧 SETTINGS: Gmail status result:', result);
           
           if (result.success) {
-            console.log('✅ SETTINGS: Gmail status data:', result.data);
+            logger.debug('✅ SETTINGS: Gmail status data:', result.data);
             setGmailStatus(result.data);
             setSettings(prev => ({
               ...prev,
               gmailConnected: result.data.connected,
               gmailEmail: result.data.email,
             }));
-            console.log('🔄 SETTINGS: Updated settings with Gmail status:', {
+            logger.debug('🔄 SETTINGS: Updated settings with Gmail status:', {
               connected: result.data.connected,
               email: result.data.email
             });
           } else {
-            console.log('❌ SETTINGS: Gmail status check failed:', result.error);
+            logger.warn('❌ SETTINGS: Gmail status check failed:', result.error);
           }
         } else {
-          console.log('⚠️ SETTINGS: Gmail API not available');
+          logger.warn('⚠️ SETTINGS: Gmail API not available');
         }
       } catch (error) {
-        console.error('💥 SETTINGS: Failed to get Gmail status:', error);
+        logger.error('💥 SETTINGS: Failed to get Gmail status:', { error });
       }
     };
 
     if (!isLoading) {
-      console.log('🚀 SETTINGS: isLoading=false, checking Gmail status...');
+      logger.info('🚀 SETTINGS: isLoading=false, checking Gmail status...');
       loadGmailStatus();
     } else {
-      console.log('⏳ SETTINGS: Still loading, skipping Gmail status check...');
+      logger.info('⏳ SETTINGS: Still loading, skipping Gmail status check...');
     }
   }, [isLoading]);
 
@@ -257,7 +222,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     let intervalId: NodeJS.Timeout;
 
     if (!isLoading && !gmailStatus?.connected) {
-      console.log('🔄 SETTINGS: Starting periodic Gmail status checks...');
+      logger.info('🔄 SETTINGS: Starting periodic Gmail status checks...');
       
       const checkGmailStatus = async () => {
         try {
@@ -265,7 +230,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
             const result = await window.api['gmail:getConnectionStatus']();
             
             if (result.success && result.data.connected) {
-              console.log('🎉 SETTINGS: Gmail connection detected during periodic check!', result.data);
+              logger.info('🎉 SETTINGS: Gmail connection detected during periodic check!', result.data);
               setGmailStatus(result.data);
               setSettings(prev => ({
                 ...prev,
@@ -276,14 +241,14 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
               // Clear the interval once we detect a connection
               if (intervalId) {
                 clearInterval(intervalId);
-                console.log('🛑 SETTINGS: Stopping periodic checks - Gmail connected');
+                logger.info('🛑 SETTINGS: Stopping periodic checks - Gmail connected');
               }
             } else {
-              console.log('🔍 SETTINGS: Periodic check - Gmail still not connected');
+              logger.debug('🔍 SETTINGS: Periodic check - Gmail still not connected');
             }
           }
         } catch (error) {
-          console.error('💥 SETTINGS: Periodic Gmail check failed:', error);
+          logger.error('💥 SETTINGS: Periodic Gmail check failed:', { error });
         }
       };
 
@@ -294,7 +259,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
       setTimeout(() => {
         if (intervalId) {
           clearInterval(intervalId);
-          console.log('⏰ SETTINGS: Stopped periodic Gmail checks after 30 seconds');
+          logger.info('⏰ SETTINGS: Stopped periodic Gmail checks after 30 seconds');
         }
       }, 30000);
     }
@@ -302,7 +267,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
     return () => {
       if (intervalId) {
         clearInterval(intervalId);
-        console.log('🧹 SETTINGS: Cleaned up Gmail status interval on unmount');
+        logger.info('🧹 SETTINGS: Cleaned up Gmail status interval on unmount');
       }
     };
   }, [isLoading, gmailStatus?.connected]);
@@ -311,15 +276,15 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   useEffect(() => {
     const loadPrompts = async () => {
       try {
-        console.log('Loading prompts...', { hasAPI: !!window.api?.getAvailablePrompts });
+        logger.info('Loading prompts...', { hasAPI: !!window.api?.getAvailablePrompts });
         if (window.api?.getAvailablePrompts) {
           const result = await window.api.getAvailablePrompts();
-          console.log('Prompts result:', result);
+          logger.debug('Prompts result:', result);
           if (result.success) {
             setAvailablePrompts(result.data);
-            console.log('Available prompts set:', result.data);
+            logger.debug('Available prompts set:', result.data);
           } else {
-            console.error('Failed to get prompts:', result.error);
+            logger.error('Failed to get prompts:', { error: result.error });
           }
         } else {
           // Mock prompt data for demonstration
@@ -345,7 +310,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           ]);
         }
       } catch (error) {
-        console.error('Failed to load AI prompts:', error);
+        logger.error('Failed to load AI prompts:', { error });
       }
     };
 
@@ -385,7 +350,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           analyticsEnabled: settings.debugTraces, // Backward compatibility
         };
         
-        console.log('Auto-saving settings:', settingsToSave);
+        logger.info('Auto-saving settings:', settingsToSave);
         
         if (window.api?.saveSettings) {
           try {
@@ -394,7 +359,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
             throw new Error(error instanceof Error ? error.message : 'Failed to save settings');
           }
         } else {
-          console.warn('saveSettings API not available');
+          logger.warn('saveSettings API not available');
         }
         
         // Reload PostHog settings after save
@@ -403,12 +368,12 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           await refreshPostHogStatus();
         }
         
-        console.log('Settings saved successfully');
+        logger.info('Settings saved successfully');
         setIsSaving(false);
-      } catch (error) {
-        console.error('Auto-save failed:', error);
+      } catch (_error) {
+        logger.error('Auto-save failed:', { error: _error });
         setIsSaving(false);
-        showMessage('error', `Auto-save failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        showMessage('error', `Auto-save failed: ${_error instanceof Error ? _error.message : 'Unknown error'}`);
       }
     };
 
@@ -440,7 +405,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           showMessage('error', result.message || 'Failed to start Gmail authorization');
         }
       }
-    } catch (error) {
+    } catch (_error) {
       showMessage('error', 'Gmail connection failed');
     }
   };
@@ -455,7 +420,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           showMessage('success', 'Gmail disconnected');
         }
       }
-    } catch (error) {
+    } catch (_error) {
       showMessage('error', 'Failed to disconnect Gmail');
     }
   };
@@ -467,7 +432,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
           await window.api.resetDatabase();
           showMessage('success', 'All data has been deleted');
         }
-      } catch (error) {
+      } catch (_error) {
         showMessage('error', 'Failed to delete data');
       }
     }

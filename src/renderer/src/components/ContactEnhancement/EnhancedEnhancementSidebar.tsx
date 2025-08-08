@@ -12,6 +12,7 @@ import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
 import { Button } from '../ui/button';
 import { Loader2 } from 'lucide-react';
+import { logger } from '../../utils/logger';
 
 interface EnhancementResult {
   field: string;
@@ -146,7 +147,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
 
     // Listen for progress updates from the LinkedIn scraper
     const handleProgress = (progress: any) => {
-      console.log('📈 LinkedIn progress update:', progress);
+      logger.info('📈 LinkedIn progress update:', progress);
       
       if (progress && enhancementInProgress) {
         setScrapingProgress(prev => [...prev, {
@@ -161,7 +162,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
 
     // Listen for debug information updates
     const handleDebugInfo = (info: any) => {
-      console.log('🐛 LinkedIn debug info:', info);
+      logger.info('🐛 LinkedIn debug info:', info);
       
       setDebugInfo(prev => ({
         ...prev,
@@ -171,7 +172,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
 
     // Listen for profile candidates
     const handleProfileCandidates = (candidates: ProfileCandidate[]) => {
-      console.log('👥 Profile candidates received:', candidates);
+      logger.info('👥 Profile candidates received:', candidates);
       setProfileCandidates(candidates);
       setConfirmationStep('confirm');
       setActiveTab('search'); // Stay on search tab for confirmation
@@ -223,7 +224,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     setDebugInfo({});
     
     try {
-      console.log('🔍 Starting LinkedIn People Search with:', { searchQuery, browserVisible: true });
+      logger.info('🔍 Starting LinkedIn People Search with:', { searchQuery, browserVisible: true });
       
       // Add initial progress
       setScrapingProgress([{
@@ -244,7 +245,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         }
       });
       
-      console.log('📊 LinkedIn search result:', result);
+      logger.info('📊 LinkedIn search result:', result);
         
       if (result && result.success && result.candidates && result.candidates.length > 0) {
         setProfileCandidates(result.candidates);
@@ -261,7 +262,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       }
 
     } catch (error) {
-      console.error('❌ LinkedIn search error:', error);
+      logger.error('❌ LinkedIn search error:', { error });
       setScrapingProgress(prev => [...prev, {
         step: 'error',
         message: `Search error: ${error instanceof Error ? error.message : String(error)}`,
@@ -285,7 +286,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     setEnhancementInProgress(true);
     
     try {
-      console.log('✅ Profile confirmed, starting scraping:', profile);
+      logger.info('✅ Profile confirmed, starting scraping:', profile);
       
       setScrapingProgress(prev => [...prev, {
         step: 'scraping',
@@ -301,7 +302,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
       // and results will come through the progress events
       
     } catch (error) {
-      console.error('❌ Profile confirmation error:', error);
+      logger.error('❌ Profile confirmation error:', { error });
       setScrapingProgress(prev => [...prev, {
         step: 'error',
         message: `Confirmation error: ${error instanceof Error ? error.message : String(error)}`,
@@ -400,18 +401,18 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     
     try {
       await navigator.clipboard.writeText(JSON.stringify(debugData, null, 2));
-      console.log('Debug info copied to clipboard');
+      logger.info('Debug info copied to clipboard');
     } catch (error) {
-      console.error('Failed to copy debug info:', error);
+      logger.error('Failed to copy debug info:', { error });
     }
   };
 
   const clearLinkedInCredentials = async () => {
     try {
       await window.api.invoke('linkedin:clearCredentials');
-      console.log('LinkedIn credentials cleared');
+      logger.info('LinkedIn credentials cleared');
     } catch (error) {
-      console.error('Failed to clear LinkedIn credentials:', error);
+      logger.error('Failed to clear LinkedIn credentials:', { error });
     }
   };
 
@@ -419,7 +420,7 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
     try {
       await window.api.invoke('linkedin:manual-login');
     } catch (error) {
-      console.error('Manual login failed:', error);
+      logger.error('Manual login failed:', { error });
     }
   };
 
@@ -444,9 +445,9 @@ export const EnhancedEnhancementSidebar: React.FC<EnhancedEnhancementSidebarProp
         }
       }));
       
-      console.log(`Browser visibility test result: ${isVisible}`);
+      logger.info(`Browser visibility test result: ${isVisible}`);
     } catch (error) {
-      console.error('Browser visibility test failed:', error);
+      logger.error('Browser visibility test failed:', { error });
       
       setScrapingProgress(prev => [...prev, {
         step: 'test_error',

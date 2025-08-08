@@ -11,6 +11,7 @@ import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { Entity, EntityRelation } from '../../../../types/knowledgeGraph';
 import './RelationshipGraph.css';
+import { logger } from '../../utils/logger';
 
 interface GraphLegendProps {
   nodeTypes: { type: string; label: string; color: string }[];
@@ -203,12 +204,12 @@ export const EnhancedGraphView: React.FC<EnhancedGraphViewProps> = ({
         }));
 
       } catch (err) {
-        console.error('Failed to load graph data:', err);
+        logger.error('Failed to load graph data:', { error: err });
         setError(err instanceof Error ? err.message : 'An unknown error occurred');
         
         // Fallback to mock data for development
         if (process.env.NODE_ENV === 'development') {
-          console.warn('Using mock data for development');
+          logger.warn('Using mock data for development');
           setGraphData(getMockGraphData());
         }
       } finally {

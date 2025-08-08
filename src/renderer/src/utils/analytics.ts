@@ -1,3 +1,4 @@
+import { logger } from './logger';
 /**
  * Analytics utility for the renderer process
  * Provides easy-to-use methods for tracking user interactions
@@ -21,7 +22,7 @@ class Analytics {
       this.isEnabled = status.enabled;
       this.userId = status.userId;
     } catch (error) {
-      console.debug('Failed to get analytics status:', error);
+      logger.debug('Failed to get analytics status:', { error });
     }
   }
 
@@ -36,7 +37,7 @@ class Analytics {
         url: window.location.pathname
       });
     } catch (error) {
-      console.debug('Analytics track failed:', error);
+      logger.debug('Analytics track failed:', { error });
     }
   }
 
@@ -52,7 +53,7 @@ class Analytics {
         title: document.title
       });
     } catch (error) {
-      console.debug('Analytics page failed:', error);
+      logger.debug('Analytics page failed:', { error });
     }
   }
 
@@ -64,7 +65,7 @@ class Analytics {
       await window.api.analyticsIdentify(userId, properties);
       this.userId = userId || this.userId;
     } catch (error) {
-      console.debug('Analytics identify failed:', error);
+      logger.debug('Analytics identify failed:', { error });
     }
   }
 
@@ -94,7 +95,7 @@ class Analytics {
         action
       });
     } catch (trackingError) {
-      console.debug('Analytics error tracking failed:', trackingError);
+      logger.debug('Analytics error tracking failed:', { error: trackingError });
     }
   }
 
@@ -110,7 +111,7 @@ class Analytics {
       }
       return result;
     } catch (error) {
-      console.error('Failed to enable analytics:', error);
+      logger.error('Failed to enable analytics:', { error });
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
@@ -127,7 +128,7 @@ class Analytics {
       }
       return result;
     } catch (error) {
-      console.error('Failed to disable analytics:', error);
+      logger.error('Failed to disable analytics:', { error });
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
@@ -142,7 +143,7 @@ class Analytics {
       this.userId = status.userId;
       return status;
     } catch (error) {
-      console.debug('Failed to get analytics status:', error);
+      logger.debug('Failed to get analytics status:', { error });
       return { enabled: false, userId: null, sessionId: '' };
     }
   }
@@ -154,7 +155,7 @@ class Analytics {
     try {
       await window.api.analyticsFlush();
     } catch (error) {
-      console.debug('Analytics flush failed:', error);
+      logger.debug('Analytics flush failed:', { error });
     }
   }
 

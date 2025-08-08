@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { Contact } from './types/database';
 import type { ServiceResult } from './types/services';
 import type { EnhancementResult, Relationship } from './types/database';
+import { logger as loggerUtil } from './utils/logger';
 import { 
   Entity, 
   EntityRelation, 
@@ -27,7 +28,7 @@ let ipcReady = false;
 // Wait for ipcRenderer to be ready
 ipcRenderer.on('ipc-ready', () => {
   ipcReady = true;
-  console.log('[PRELOAD] IPC Ready, logging enabled');
+  loggerUtil.info('[PRELOAD] IPC Ready, logging enabled');
 });
 
 // Queue to store logs until IPC is ready
@@ -61,24 +62,20 @@ const logQueue: Array<{level: string, args: any[]}> = [];
 
 // --- Register additional emergency handlers for critical functions ---
 ipcRenderer.on('app-ready', () => {
-  console.log('[PRELOAD] App ready event received');
+  loggerUtil.info('[PRELOAD] App ready event received');
   ipcReady = true;
   
   // Register a direct fallback handler for contacts
   ipcRenderer.send('register-fallbacks');
 });
-let logger: any = null;
 try {
-  // Dynamically require logger if possible (works in Electron context)
-   
-  logger = require('./utils/logger');
-  if (logger && logger.default) logger = logger.default;
-  logger?.info?.('[PRELOAD] Preload script loaded!');
+  // Use imported logger
+  loggerUtil?.info?.('[PRELOAD] Preload script loaded!');
 } catch (e) {
   // Fallback to console if logger is not available
   // (e.g., in renderer build or if require fails)
   // eslint-disable-next-line no-console
-  console.log('[PRELOAD] Preload script loaded! (no logger available)');
+  console.info('[PRELOAD] Preload script loaded! (no logger available)');
 }
 
 interface ElectronAPI {
@@ -366,39 +363,39 @@ const api: ElectronAPI = {
   // Contact management
   getContacts: () => {
     try {
-      console.log('[PRELOAD] Invoking contact:getAll');
+      loggerUtil.info('[PRELOAD] Invoking contact:getAll');
       return ipcRenderer.invoke('contact:getAll')
         .catch(err => {
-          console.error('[PRELOAD] Error invoking contact:getAll:', err);
+          loggerUtil.error('[PRELOAD] Error invoking contact:getAll:', err);
           // Try using the alternative API
-          console.log('[PRELOAD] Attempting alternative API contacts:getAll');
+          loggerUtil.info('[PRELOAD] Attempting alternative API contacts:getAll');
           return ipcRenderer.invoke('contacts:getAll')
             .catch(altErr => {
-              console.error('[PRELOAD] Alternative API also failed:', altErr);
+              loggerUtil.error('[PRELOAD] Alternative API also failed:', altErr);
               throw err; // Throw original error if both attempts fail
             });
         });
     } catch (err) {
-      console.error('[PRELOAD] Critical error in getContacts:', err);
+      loggerUtil.error('[PRELOAD] Critical error in getContacts:', { error: err });
       throw err;
     }
   },
   getAllContacts: () => {
     try {
-      console.log('[PRELOAD] Invoking contact:getAll');
+      loggerUtil.info('[PRELOAD] Invoking contact:getAll');
       return ipcRenderer.invoke('contact:getAll')
         .catch(err => {
-          console.error('[PRELOAD] Error invoking contact:getAll:', err);
+          loggerUtil.error('[PRELOAD] Error invoking contact:getAll:', err);
           // Try using the alternative API
-          console.log('[PRELOAD] Attempting alternative API contacts:getAll');
+          loggerUtil.info('[PRELOAD] Attempting alternative API contacts:getAll');
           return ipcRenderer.invoke('contacts:getAll')
             .catch(altErr => {
-              console.error('[PRELOAD] Alternative API also failed:', altErr);
+              loggerUtil.error('[PRELOAD] Alternative API also failed:', altErr);
               throw err; // Throw original error if both attempts fail
             });
         });
     } catch (err) {
-      console.error('[PRELOAD] Critical error in getAllContacts:', err);
+      loggerUtil.error('[PRELOAD] Critical error in getAllContacts:', { error: err });
       throw err;
     }
   },
@@ -407,13 +404,13 @@ const api: ElectronAPI = {
   updateContact: (id: string, contactData: Partial<Contact>) => {
     // Basic validation
     if (!id || typeof id !== 'string') {
-      console.error('[preload] Invalid contact ID:', id);
+      loggerUtil.error('[preload] Invalid contact ID:', { id });
       return Promise.reject(new Error('Invalid contact ID'));
     }
     
     // Make sure data is an object
     if (!contactData || typeof contactData !== 'object' || Array.isArray(contactData)) {
-      console.error('[preload] Invalid contact data:', contactData);
+      loggerUtil.error('[preload] Invalid contact data:', contactData);
       return Promise.reject(new Error('Invalid contact data'));
     }
     
@@ -439,15 +436,15 @@ const api: ElectronAPI = {
   clearModelCache: () => ipcRenderer.invoke('clear-model-cache'),
   enhanceContact: (contactId: string) => {
     try {
-      console.log('[PRELOAD] Invoking enhance-contact with ID:', contactId);
+      loggerUtil.info('[PRELOAD] Invoking enhance-contact with ID:', { contactId });
       return ipcRenderer.invoke('enhance-contact', contactId)
         .catch(err => {
-          console.error('[PRELOAD] Error invoking enhance-contact:', err);
-          console.error('[PRELOAD] Stack trace:', err.stack);
+          loggerUtil.error('[PRELOAD] Error invoking enhance-contact:', err);
+          loggerUtil.error('[PRELOAD] Stack trace:', err.stack);
           throw err;
         });
     } catch (err) {
-      console.error('[PRELOAD] Critical error in enhanceContact:', err);
+      loggerUtil.error('[PRELOAD] Critical error in enhanceContact:', { error: err });
       throw err;
     }
   },
@@ -514,38 +511,38 @@ const api: ElectronAPI = {
   // Public LinkedIn Integration (no auth required)
   publicLinkedIn: {
     searchLinkedInProfile: (query: string) => {
-      console.log('[PRELOAD] Invoking public-linkedin:search-profile with query:', query);
+      loggerUtil.info('[PRELOAD] Invoking public-linkedin:search-profile with query:', { query });
       return ipcRenderer.invoke('public-linkedin:search-profile', query)
         .then(result => {
-          console.log('[PRELOAD] search-profile result:', result);
+          loggerUtil.info('[PRELOAD] search-profile result:', result);
           return result;
         })
         .catch(error => {
-          console.error('[PRELOAD] search-profile error:', error);
+          loggerUtil.error('[PRELOAD] search-profile error:', error);
           throw error;
         });
     },
     searchWikipedia: (query: string) => {
-      console.log('[PRELOAD] Invoking public-linkedin:search-wikipedia with query:', query);
+      loggerUtil.info('[PRELOAD] Invoking public-linkedin:search-wikipedia with query:', { query });
       return ipcRenderer.invoke('public-linkedin:search-wikipedia', query)
         .then(result => {
-          console.log('[PRELOAD] search-wikipedia result:', result);
+          loggerUtil.info('[PRELOAD] search-wikipedia result:', result);
           return result;
         })
         .catch(error => {
-          console.error('[PRELOAD] search-wikipedia error:', error);
+          loggerUtil.error('[PRELOAD] search-wikipedia error:', error);
           throw error;
         });
     },
     enhanceContact: (contactData: any) => {
-      console.log('[PRELOAD] Invoking public-linkedin:enhance-contact with contactData:', contactData);
+      loggerUtil.info('[PRELOAD] Invoking public-linkedin:enhance-contact with contactData:', contactData);
       return ipcRenderer.invoke('public-linkedin:enhance-contact', contactData)
         .then(result => {
-          console.log('[PRELOAD] enhance-contact result:', result);
+          loggerUtil.info('[PRELOAD] enhance-contact result:', result);
           return result;
         })
         .catch(error => {
-          console.error('[PRELOAD] enhance-contact error:', error);
+          loggerUtil.error('[PRELOAD] enhance-contact error:', error);
           throw error;
         });
     }

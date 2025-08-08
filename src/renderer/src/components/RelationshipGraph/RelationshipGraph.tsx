@@ -319,13 +319,13 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({
       
       // Continue animation
       if (mergedOptions.animated) {
-        animationFrameRef.current = requestAnimationFrame(updatePositions);
+        animationFrameRef.current = window.requestAnimationFrame(updatePositions);
       }
     };
     
     // Start the simulation
     if (mergedOptions.animated) {
-      animationFrameRef.current = requestAnimationFrame(updatePositions);
+      animationFrameRef.current = window.requestAnimationFrame(updatePositions);
     } else {
       // Just draw once for static mode
       draw();
@@ -334,7 +334,7 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({
     // Clean up animation on unmount
     return () => {
       if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
+        window.cancelAnimationFrame(animationFrameRef.current);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

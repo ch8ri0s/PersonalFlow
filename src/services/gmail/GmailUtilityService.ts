@@ -105,7 +105,7 @@ export class GmailUtilityService {
    * Extract phone numbers from text
    */
   extractPhoneNumbers(text: string): string[] {
-    const phoneRegex = /(\+?[\d\s\-\(\)\.]{10,})/g;
+    const phoneRegex = /(\+?[\d\s\-().]{10,})/g;
     const matches = text.match(phoneRegex) || [];
     
     return matches
@@ -231,7 +231,7 @@ export class GmailUtilityService {
     
     return text
       .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL]')
-      .replace(/\+?[\d\s\-\(\)\.]{10,}/g, '[PHONE]')
+      .replace(/\+?[\d\s\-().]{10,}/g, '[PHONE]')
       .slice(0, 100); // Limit length
   }
 

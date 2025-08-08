@@ -11,7 +11,7 @@ import { logger } from '../utils/logger';
 interface LinkedInEnrichmentProps {
   linkedinUrl: string;
   currentFormData: UnifiedContactFormData;
-  onFieldUpdate: (field: string, value: string) => void;
+  onFieldUpdate: (field: keyof UnifiedContactFormData, value: any) => void;
   className?: string;
 }
 
@@ -86,7 +86,7 @@ export const LinkedInEnrichment: React.FC<LinkedInEnrichmentProps> = ({
   }, [currentFormData]);
 
   const applySuggestion = useCallback((field: string, value: string) => {
-    onFieldUpdate(field, value);
+    onFieldUpdate(field as keyof UnifiedContactFormData, value);
     
     // Remove applied suggestion from list
     setSuggestions(prev => prev.filter(s => s.field !== field));

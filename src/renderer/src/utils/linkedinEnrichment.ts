@@ -57,7 +57,7 @@ export function validateLinkedInUrl(url: string): { isValid: boolean; error?: st
   // Allow various LinkedIn URL formats
   const linkedinPatterns = [
     /^https?:\/\/(www\.)?linkedin\.com\/in\/[\w-]+\/?$/,
-    /^https?:\/\/(www\.)?linkedin\.com\/pub\/[\w-]+\/[\w\/]+\/?$/,
+    /^https?:\/\/(www\.)?linkedin\.com\/pub\/[\w-]+\/[\w/]+\/?$/,
     /^linkedin\.com\/in\/[\w-]+\/?$/,
     /^www\.linkedin\.com\/in\/[\w-]+\/?$/,
     /^\/in\/[\w-]+\/?$/,

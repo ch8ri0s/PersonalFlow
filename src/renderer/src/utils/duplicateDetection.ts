@@ -25,7 +25,28 @@ export async function checkForDuplicates(formData: UnifiedContactFormData): Prom
       jobTitle: formData.jobTitle?.trim() || ''
     };
     
-    console.log('🔍 DUPLICATE DETECTION: Prepared contact data for backend:', contactData);
+    // Debug the email/phone processing
+    logger.debug('🔍 DUPLICATE DETECTION: Email/phone processing details:', {
+      rawEmails: formData.emails,
+      filteredEmails: formData.emails?.filter(e => e.value?.trim()),
+      mappedEmails: formData.emails?.filter(e => e.value?.trim()).map(e => e.value.trim()),
+      finalEmails: contactData.emails,
+      rawPhones: formData.phones,
+      filteredPhones: formData.phones?.filter(p => p.value?.trim()),
+      mappedPhones: formData.phones?.filter(p => p.value?.trim()).map(p => p.value.trim()),
+      finalPhones: contactData.phones
+    });
+    
+    logger.debug('🔍 DUPLICATE DETECTION: Raw form data structure:', {
+      emails: formData.emails,
+      phones: formData.phones,
+      emailsLength: formData.emails?.length,
+      phonesLength: formData.phones?.length,
+      firstEmail: formData.emails?.[0],
+      firstPhone: formData.phones?.[0]
+    });
+    
+    logger.debug('🔍 DUPLICATE DETECTION: Prepared contact data for backend:', contactData);
 
     logger.info('Checking for duplicate contacts', { contactData });
 

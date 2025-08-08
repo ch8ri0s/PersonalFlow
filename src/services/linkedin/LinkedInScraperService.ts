@@ -65,14 +65,6 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       // Public scraping mode - no credentials needed
       logger.info('LinkedIn public scraping mode initialized - no credentials required');
       this._initialized = true;
-      return true;
-      
-      // Legacy credential validation removed for public scraping
-      if (false) {
-        logger.error('LinkedIn credentials found but not accessible on startup');
-        this._initialized = true;
-        return false;
-      }
       
       logger.info('LinkedIn public scraping mode initialized - no credential validation needed');
       

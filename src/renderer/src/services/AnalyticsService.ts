@@ -1,13 +1,13 @@
 import { ServiceResult } from '../../../types/services'
 
-interface AnalyticsService {
+interface IAnalyticsService {
   trackEvent(event: string, properties?: Record<string, any>): Promise<void>
   trackPageView(url: string, properties?: Record<string, any>): Promise<void>
   identifyUser(userId: string, properties?: Record<string, any>): Promise<void>
   flush(): Promise<void>
 }
 
-class AnalyticsService implements AnalyticsService {
+class AnalyticsService implements IAnalyticsService {
   async trackEvent(event: string, properties?: Record<string, any>): Promise<void> {
     if (!window.api?.analyticsTrack) {
       console.warn('Analytics API not available')

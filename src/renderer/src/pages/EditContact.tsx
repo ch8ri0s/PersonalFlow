@@ -24,7 +24,7 @@ const EditContact: React.FC = () => {
         setContact(result);
       } catch (error) {
         console.error('Error loading contact:', error);
-        alert(
+        window.alert(
           'Error loading contact: ' +
             (error instanceof Error ? error.message : 'Unknown error')
         );

@@ -19,7 +19,14 @@ export interface DuplicateContact {
 }
 
 // Re-export shared ContactSuggestion interfaces
-export type { ContactSuggestion, GmailContactSuggestion, SuggestionFilter } from '../../../../../types/shared/ContactSuggestion';
+export type { 
+  ContactSuggestion, 
+  GmailContactSuggestion, 
+  SuggestionFilter 
+} from '../../../../../types/shared/ContactSuggestion';
+
+// Import for use within this file
+import type { GmailContactSuggestion } from '../../../../../types/shared/ContactSuggestion';
 
 export interface LinkedInProfileData {
   name?: string;

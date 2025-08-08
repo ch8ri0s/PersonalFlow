@@ -6,10 +6,10 @@ import { logger } from '../../utils/logger';
 import {
   UnifiedContactFormData,
   DuplicateCheckResult,
-  DuplicateContact,
-  DeduplicationServiceConfig
+  DuplicateContact
 } from '../../renderer/src/types/UnifiedContactModal';
 import { Contact } from '../../types';
+import { parseLLMResponse } from './deduplicationResponseParser';
 
 export interface DeduplicationConfig {
   enabled: boolean;
@@ -157,7 +157,7 @@ export class ContactDeduplicationService extends BaseService {
   /**
    * Update the LLM prompt for deduplication
    */
-  async updatePrompt(newPrompt: string): Promise<void> {
+  async updatePrompt(_newPrompt: string): Promise<void> {
     try {
       // Note: PromptManager doesn't have updatePrompt method yet
       // This would need to be implemented in PromptManager
@@ -387,12 +387,12 @@ export class ContactDeduplicationService extends BaseService {
         + `\n\nADDITIONAL CONTEXT:\n${analysisContext}`;
 
       // Call LLM with higher token limit for comprehensive analysis
-      // Force use of external model (not local) for complex deduplication tasks
+      // Respect user's AI model selection from settings
       const response = await this.aiService.generateResponse(prompt, {
         maxTokens: 2000, // Increased for more detailed analysis
         temperature: 0.1, // Low temperature for consistent analysis
-        feature: 'contact-deduplication',
-        useLocal: false // Force use of external API instead of basic local model
+        feature: 'contact-deduplication'
+        // Let aiService.generateResponse() use the user's configured model from settings
       });
 
       if (!response.success || !response.data) {
@@ -400,7 +400,7 @@ export class ContactDeduplicationService extends BaseService {
       }
 
       // Parse LLM response
-      const analysis = this.parseLLMResponse(response.data);
+      const analysis = parseLLMResponse(response.data, newContact, existingContacts);
       
       // Apply confidence threshold
       const filteredDuplicates = analysis.possibleDuplicates.filter(
@@ -423,15 +423,177 @@ export class ContactDeduplicationService extends BaseService {
       };
     } catch (error) {
       logger.error('LLM deduplication analysis failed:', error as any);
+      logger.info('🔍 DEDUPLICATION: Falling back to enhanced fuzzy matching');
       
-      // Return safe fallback instead of throwing
+      // Fallback to enhanced fuzzy matching using our improved algorithms
+      return this.performFuzzyMatchingFallback(newContact, existingContacts);
+    }
+  }
+
+  /**
+   * Perform fuzzy matching fallback when LLM analysis fails
+   */
+  private performFuzzyMatchingFallback(
+    newContact: UnifiedContactFormData,
+    existingContacts: Contact[]
+  ): DuplicateCheckResult {
+    try {
+      logger.info('🔍 FUZZY FALLBACK: Starting enhanced fuzzy matching', {
+        newContact: { firstName: newContact.firstName, lastName: newContact.lastName },
+        existingContactsCount: existingContacts.length
+      });
+
+      const firstName = newContact.firstName?.toLowerCase() || '';
+      const lastName = newContact.lastName?.toLowerCase() || '';
+
+      if (!firstName && !lastName) {
+        return {
+          hasDuplicates: false,
+          confidence: 0,
+          possibleDuplicates: [],
+          reasoning: 'No name provided for fuzzy matching analysis'
+        };
+      }
+
+      let highestConfidence = 0;
+      const matches: DuplicateContact[] = [];
+      const confidenceDetails: string[] = [];
+
+      for (const contact of existingContacts) {
+        const existingFirst = contact.first_name?.toLowerCase() || '';
+        const existingLast = contact.last_name?.toLowerCase() || '';
+
+        // Calculate similarity for first name and last name
+        const firstNameSimilarity = this.calculateEnhancedStringSimilarity(firstName, existingFirst);
+        const lastNameSimilarity = this.calculateEnhancedStringSimilarity(lastName, existingLast);
+
+        // Weighted average (last name is more important for matching)
+        const overallSimilarity = (firstNameSimilarity * 0.4) + (lastNameSimilarity * 0.6);
+
+        // Convert to confidence percentage
+        const confidence = Math.round(overallSimilarity * 100);
+
+        // Log detailed comparison for debugging
+        logger.debug('🔍 FUZZY FALLBACK: Name similarity comparison', {
+          newContact: { firstName, lastName },
+          existingContact: { firstName: existingFirst, lastName: existingLast },
+          firstNameSimilarity: Math.round(firstNameSimilarity * 100),
+          lastNameSimilarity: Math.round(lastNameSimilarity * 100),
+          overallSimilarity: Math.round(overallSimilarity * 100),
+          confidence
+        });
+
+        if (confidence > highestConfidence) {
+          highestConfidence = confidence;
+        }
+
+        // Add to matches if confidence is above threshold (60% for fuzzy matching)
+        if (confidence > 60) {
+          const matchingFields: string[] = [];
+          if (firstNameSimilarity > 0.8) matchingFields.push('firstName');
+          if (lastNameSimilarity > 0.8) matchingFields.push('lastName');
+
+          matches.push({
+            id: contact.id.toString(),
+            name: `${contact.first_name} ${contact.last_name}`.trim(),
+            email: contact.email || contact.emails?.[0]?.email || '',
+            phone: contact.phone || contact.phones?.[0]?.phone || '',
+            company: contact.company || '',
+            confidence: confidence,
+            matchingFields: matchingFields
+          });
+
+          confidenceDetails.push(
+            `Contact "${existingFirst} ${existingLast}": ${confidence}% similar (first: ${Math.round(firstNameSimilarity * 100)}%, last: ${Math.round(lastNameSimilarity * 100)}%)`
+          );
+        }
+      }
+
+      const reasoning = confidenceDetails.length > 0
+        ? `Enhanced fuzzy matching found potential duplicates: ${confidenceDetails.join('; ')}`
+        : `Fuzzy matching analysis found no close matches. Highest similarity: ${highestConfidence}% (AI service unavailable, using fallback algorithms)`;
+
+      const result: DuplicateCheckResult = {
+        hasDuplicates: matches.length > 0,
+        confidence: highestConfidence,
+        possibleDuplicates: matches,
+        reasoning: reasoning
+      };
+
+      logger.info('🔍 FUZZY FALLBACK: Enhanced fuzzy matching completed', {
+        hasDuplicates: result.hasDuplicates,
+        confidence: result.confidence,
+        matchesFound: matches.length,
+        reasoning: reasoning.substring(0, 100) + '...'
+      });
+
+      return result;
+    } catch (error) {
+      logger.error('🔍 FUZZY FALLBACK: Fuzzy matching fallback failed', { error });
       return {
         hasDuplicates: false,
         confidence: 0,
         possibleDuplicates: [],
-        reasoning: `Deduplication analysis failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+        reasoning: `Fuzzy matching fallback failed: ${error instanceof Error ? error.message : 'Unknown error'}`
       };
     }
+  }
+
+  /**
+   * Enhanced string similarity calculation using multiple algorithms
+   */
+  private calculateEnhancedStringSimilarity(str1: string, str2: string): number {
+    if (!str1 || !str2) return 0;
+    if (str1 === str2) return 1;
+
+    // Levenshtein distance similarity
+    const levenshteinSimilarity = 1 - (this.calculateSimpleLevenshtein(str1, str2) / Math.max(str1.length, str2.length));
+
+    // Check for substring matches (handles cases like "fed" vs "federer")
+    const substringBonus = (str1.includes(str2) || str2.includes(str1)) ? 0.1 : 0;
+
+    // Check for common prefix/suffix (handles typos at the end like "fedrer" vs "federer")
+    const prefixSimilarity = this.calculatePrefixSimilarity(str1, str2);
+    const suffixSimilarity = this.calculateSuffixSimilarity(str1, str2);
+
+    // Combine all factors
+    return Math.min(1, levenshteinSimilarity + substringBonus + (prefixSimilarity * 0.1) + (suffixSimilarity * 0.1));
+  }
+
+  /**
+   * Calculate prefix similarity between two strings
+   */
+  private calculatePrefixSimilarity(str1: string, str2: string): number {
+    let commonPrefix = 0;
+    const minLength = Math.min(str1.length, str2.length);
+
+    for (let i = 0; i < minLength; i++) {
+      if (str1[i] === str2[i]) {
+        commonPrefix++;
+      } else {
+        break;
+      }
+    }
+
+    return commonPrefix / Math.max(str1.length, str2.length);
+  }
+
+  /**
+   * Calculate suffix similarity between two strings
+   */
+  private calculateSuffixSimilarity(str1: string, str2: string): number {
+    let commonSuffix = 0;
+    const minLength = Math.min(str1.length, str2.length);
+
+    for (let i = 1; i <= minLength; i++) {
+      if (str1[str1.length - i] === str2[str2.length - i]) {
+        commonSuffix++;
+      } else {
+        break;
+      }
+    }
+
+    return commonSuffix / Math.max(str1.length, str2.length);
   }
 
   /**
@@ -582,104 +744,7 @@ export class ContactDeduplicationService extends BaseService {
     };
   }
 
-  /**
-   * Parse LLM response into structured result
-   */
-  private parseLLMResponse(response: any): DuplicateCheckResult {
-    try {
-      logger.info('🔍 DEDUPLICATION: Received LLM response', { 
-        responseType: typeof response,
-        isObject: typeof response === 'object',
-        isString: typeof response === 'string',
-        hasTextProperty: response && typeof response === 'object' && 'text' in response,
-        hasContentProperty: response && typeof response === 'object' && 'content' in response,
-        responseKeys: typeof response === 'object' ? Object.keys(response || {}) : null,
-        response: response
-      });
 
-      // Handle different response formats from AIService
-      let responseStr: string;
-      if (typeof response === 'string') {
-        responseStr = response;
-      } else if (response && typeof response === 'object') {
-        // Try common properties that might contain the actual response
-        if ('text' in response) {
-          responseStr = String(response.text);
-        } else if ('content' in response) {
-          responseStr = String(response.content);
-        } else if ('message' in response) {
-          responseStr = String(response.message);
-        } else if ('response' in response) {
-          responseStr = String(response.response);
-        } else {
-          // If it's already a JSON object, try to use it directly
-          try {
-            const jsonResult = this.parseJsonContent(JSON.stringify(response));
-            logger.info('🔍 DEDUPLICATION: Successfully parsed object as JSON', { result: jsonResult });
-            return jsonResult;
-          } catch {
-            responseStr = JSON.stringify(response);
-          }
-        }
-      } else {
-        responseStr = String(response);
-      }
-      
-      logger.info('🔍 DEDUPLICATION: Parsing LLM response string', { 
-        responseLength: responseStr.length,
-        responsePreview: responseStr.substring(0, 200) + '...'
-      });
-      
-      // Extract JSON from response
-      const jsonMatch = responseStr.match(/```json\n(.*?)\n```/s);
-      if (!jsonMatch) {
-        // Try alternative JSON extraction patterns
-        const altJsonMatch = responseStr.match(/```json(.*?)```/s) || 
-                            responseStr.match(/\{.*\}/s);
-        if (!altJsonMatch) {
-          throw new Error(`No JSON found in LLM response. Response: ${responseStr.substring(0, 500)}`);
-        }
-        return this.parseJsonContent(altJsonMatch[0].replace(/```json\n?|\n?```/g, ''));
-      }
-
-      return this.parseJsonContent(jsonMatch[1]);
-    } catch (error) {
-      logger.error('🔍 DEDUPLICATION: Failed to parse LLM response', { 
-        error: error instanceof Error ? error.message : 'Unknown error',
-        responseType: typeof response,
-        responsePreview: typeof response === 'string' ? response.substring(0, 200) : String(response).substring(0, 200)
-      });
-      throw new Error(`Failed to parse LLM response: ${error instanceof Error ? error.message : 'Unknown error'}`);
-    }
-  }
-
-  /**
-   * Parse JSON content and validate structure
-   */
-  private parseJsonContent(jsonStr: string): DuplicateCheckResult {
-    const parsed = JSON.parse(jsonStr);
-      
-      // Validate response structure
-      if (typeof parsed.hasDuplicates !== 'boolean' || typeof parsed.confidence !== 'number') {
-        throw new Error('Invalid response structure from LLM');
-      }
-
-      return {
-        hasDuplicates: parsed.hasDuplicates,
-        confidence: Math.min(100, Math.max(0, parsed.confidence)), // Clamp to 0-100
-        possibleDuplicates: (parsed.possibleDuplicates || []).map((dup: any) => ({
-          id: dup.id || '',
-          name: dup.name || '',
-          email: dup.email || '',
-          phone: dup.phone || '',
-          company: dup.company || '',
-          confidence: Math.min(100, Math.max(0, dup.confidence || 0)),
-          matchingFields: dup.matchingFields || [],
-          reasoning: dup.reasoning || ''
-        } as DuplicateContact)),
-        reasoning: parsed.reasoning || 'No reasoning provided'
-      };
-  }
 
   /**
    * Generate cache key for contact data

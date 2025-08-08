@@ -21,6 +21,11 @@ import {
   createErrorResult,
   IpcErrorCode
 } from '../../utils/ipcErrorHandler';
+import { 
+  safeExecute, 
+  createFailureResult, 
+  ErrorMigrationHelpers 
+} from '../../utils/modernErrorHandling';
 
 /**
  * Standard CRUD operations interface
@@ -145,12 +150,18 @@ export class UnifiedHandlerFactory {
 
         logger.info(`Creating new ${config.entityName}:`, data);
         
-        if (!service || typeof service.create !== 'function') {
-          throw new Error(`${config.entityName}Service is not available or missing create method`);
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          service && typeof service.create === 'function' ? service : null,
+          `${config.entityName}Service`,
+          { service: 'UnifiedHandlerFactory', operation: 'createEntity' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
         }
 
         const result = await service.create(data);
-        return createSuccessResult(result);
+        // Service already returns ServiceResult, so return it directly
+        return result;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         logger.error(`${config.entityName} creation failed:`, { error: errorMessage });
@@ -190,12 +201,18 @@ export class UnifiedHandlerFactory {
 
         logger.info(`Updating ${config.entityName}:`, { id, data });
 
-        if (!service || typeof service.update !== 'function') {
-          throw new Error(`${config.entityName}Service is not available or missing update method`);
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          service && typeof service.update === 'function' ? service : null,
+          `${config.entityName}Service`,
+          { service: 'UnifiedHandlerFactory', operation: 'updateEntity' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
         }
 
         const result = await service.update(id, data);
-        return createSuccessResult(result);
+        // Service already returns ServiceResult, so return it directly
+        return result;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         logger.error(`${config.entityName} update failed:`, { error: errorMessage, id });
@@ -219,12 +236,18 @@ export class UnifiedHandlerFactory {
 
         logger.info(`Deleting ${config.entityName}:`, { id });
 
-        if (!service || typeof service.delete !== 'function') {
-          throw new Error(`${config.entityName}Service is not available or missing delete method`);
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          service && typeof service.delete === 'function' ? service : null,
+          `${config.entityName}Service`,
+          { service: 'UnifiedHandlerFactory', operation: 'deleteEntity' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
         }
 
         const result = await service.delete(id);
-        return createSuccessResult(result);
+        // Service already returns ServiceResult, so return it directly
+        return result;
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         logger.error(`${config.entityName} deletion failed:`, { error: errorMessage, id });
@@ -248,8 +271,13 @@ export class UnifiedHandlerFactory {
 
         logger.debug(`Getting ${config.entityName} by ID:`, { id });
 
-        if (!service || typeof service.getById !== 'function') {
-          throw new Error(`${config.entityName}Service is not available or missing getById method`);
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          service && typeof service.getById === 'function' ? service : null,
+          `${config.entityName}Service`,
+          { service: 'UnifiedHandlerFactory', operation: 'getEntityById' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
         }
 
         const result = await service.getById(id);
@@ -280,8 +308,13 @@ export class UnifiedHandlerFactory {
       try {
         logger.debug(`Getting all ${config.entityName}s:`, { filters });
 
-        if (!service || typeof service.getAll !== 'function') {
-          throw new Error(`${config.entityName}Service is not available or missing getAll method`);
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          service && typeof service.getAll === 'function' ? service : null,
+          `${config.entityName}Service`,
+          { service: 'UnifiedHandlerFactory', operation: 'getAllEntities' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
         }
 
         const result = await service.getAll(filters);
@@ -822,8 +855,13 @@ export class UnifiedHandlerFactory {
         const data = context.args[0];
         if (typeof data === 'object' && data !== null) {
           for (const field of requiredFields) {
-            if (!(field in data)) {
-              throw new Error(`Required field '${field}' is missing`);
+            const fieldValidation = ErrorMigrationHelpers.validateCondition(
+              field in data,
+              `Required field '${field}' is missing`,
+              { service: 'UnifiedHandlerFactory', operation: 'requiredFields' }
+            );
+            if (fieldValidation && 'error' in fieldValidation) {
+              throw new Error(fieldValidation.error!);
             }
           }
         }
@@ -850,8 +888,13 @@ export class UnifiedHandlerFactory {
         const timestamps = requests.get(key)!;
         const validTimestamps = timestamps.filter(t => t > windowStart);
         
-        if (validTimestamps.length >= maxRequests) {
-          throw new Error(`Rate limit exceeded for ${context.eventName}`);
+        const rateLimitValidation = ErrorMigrationHelpers.validateCondition(
+          validTimestamps.length < maxRequests,
+          `Rate limit exceeded for ${context.eventName}`,
+          { service: 'UnifiedHandlerFactory', operation: 'rateLimit' }
+        );
+        if (rateLimitValidation && 'error' in rateLimitValidation) {
+          throw new Error(rateLimitValidation.error!);
         }
 
         validTimestamps.push(now);

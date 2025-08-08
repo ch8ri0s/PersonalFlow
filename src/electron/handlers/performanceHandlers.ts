@@ -1,7 +1,14 @@
 import { IpcMain } from 'electron';
 import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
+import { ServiceResult } from '../../types/services';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { 
+  safeExecute, 
+  createFailureResult, 
+  createSuccessResult,
+  ErrorMigrationHelpers 
+} from '../../utils/modernErrorHandling';
 
 /**
  * IPC handlers for Performance Monitoring operations
@@ -14,14 +21,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:getCurrentMetrics',
-    async () => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      const metrics = services.performanceMonitoringService.getCurrentMetrics();
-      return { success: true, data: metrics };
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'getCurrentMetrics' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        const metrics = services.performanceMonitoringService!.getCurrentMetrics();
+        return { success: true, data: metrics };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'getCurrentMetrics'
+      });
     },
     {
       context: 'Performance Handler',
@@ -33,14 +50,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:getRecentMetrics',
-    async (count = 50) => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      const metrics = services.performanceMonitoringService.getRecentMetrics(count);
-      return { success: true, data: metrics };
+    async (count = 50): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'getRecentMetrics' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        const metrics = services.performanceMonitoringService!.getRecentMetrics(count);
+        return { success: true, data: metrics };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'getRecentMetrics'
+      });
     },
     {
       context: 'Performance Handler',
@@ -52,14 +79,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:getServiceHealth',
-    async () => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      const health = services.performanceMonitoringService.getServiceHealth();
-      return { success: true, data: health };
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'getServiceHealth' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        const health = services.performanceMonitoringService!.getServiceHealth();
+        return { success: true, data: health };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'getServiceHealth'
+      });
     },
     {
       context: 'Performance Handler',
@@ -71,14 +108,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:getRecentAlerts',
-    async (count = 20) => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      const alerts = services.performanceMonitoringService.getRecentAlerts(count);
-      return { success: true, data: alerts };
+    async (count = 20): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'getRecentAlerts' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        const alerts = services.performanceMonitoringService!.getRecentAlerts(count);
+        return { success: true, data: alerts };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'getRecentAlerts'
+      });
     },
     {
       context: 'Performance Handler',
@@ -90,14 +137,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:getThresholds',
-    async () => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      const thresholds = services.performanceMonitoringService.getThresholds();
-      return { success: true, data: thresholds };
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'getThresholds' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        const thresholds = services.performanceMonitoringService!.getThresholds();
+        return { success: true, data: thresholds };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'getThresholds'
+      });
     },
     {
       context: 'Performance Handler',
@@ -109,14 +166,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:updateThresholds',
-    async (newThresholds: any) => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      services.performanceMonitoringService.updateThresholds(newThresholds);
-      return { success: true, message: 'Thresholds updated successfully' };
+    async (newThresholds: any): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'updateThresholds' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        services.performanceMonitoringService!.updateThresholds(newThresholds);
+        return { success: true, message: 'Thresholds updated successfully' };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'updateThresholds'
+      });
     },
     {
       context: 'Performance Handler',
@@ -129,14 +196,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:startMonitoring',
-    async () => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      services.performanceMonitoringService.startMonitoring();
-      return { success: true, message: 'Monitoring started' };
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'startMonitoring' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        services.performanceMonitoringService!.startMonitoring();
+        return { success: true, message: 'Monitoring started' };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'startMonitoring'
+      });
     },
     {
       context: 'Performance Handler',
@@ -148,14 +225,24 @@ export function registerPerformanceHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'performance:stopMonitoring',
-    async () => {
-      const services = getServices();
-      if (!services.performanceMonitoringService) {
-        throw new Error('Performance monitoring service not available');
-      }
-      
-      services.performanceMonitoringService.stopMonitoring();
-      return { success: true, message: 'Monitoring stopped' };
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.performanceMonitoringService,
+          'PerformanceMonitoringService',
+          { service: 'PerformanceHandlers', operation: 'stopMonitoring' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        services.performanceMonitoringService!.stopMonitoring();
+        return { success: true, message: 'Monitoring stopped' };
+      }, {
+        service: 'PerformanceHandlers',
+        operation: 'stopMonitoring'
+      });
     },
     {
       context: 'Performance Handler',

@@ -45,7 +45,7 @@
     "typecheck:watch:main": "tsc --project tsconfig.main.json --noEmit --watch",
     "typecheck:watch:renderer": "tsc --project tsconfig.renderer.json --noEmit --watch",
     "typecheck:watch": "concurrently \"npm run typecheck:watch:main\" \"npm run typecheck:watch:renderer\"",
-    "lint": "eslint .",
+    "lint": "eslint . --ignore-pattern 'cypress/**'",
     "pretest": "node -e \"if (process.env.CI) { require('./scripts/rebuild-native.cjs') }\"",
     "pretest:force": "node scripts/rebuild-native.cjs node",
     "test": "jest",

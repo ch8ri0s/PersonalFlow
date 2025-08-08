@@ -5,22 +5,25 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Contact } from '../../types/database';
-import { ContactService as ContactServiceInterface, ServiceResult, ContactFilter } from '../../types/services';
+import {
+  ContactService as ContactServiceInterface,
+  ServiceResult,
+  ContactFilter,
+} from '../../types/services';
 import { Services } from '../../types/serviceManager';
-import { UnifiedHandlerFactory as HandlerFactory, UnifiedHandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
 import {
-  validateContact,
-  validateFileUpload
-} from '../../utils/validation';
-import {
-  rateLimiterManager
-} from '../../utils/rateLimiter';
+  UnifiedHandlerFactory as HandlerFactory,
+  UnifiedHandlerFactory,
+  EntityConfig,
+} from './UnifiedHandlerFactory';
+import { validateContact, validateFileUpload } from '../../utils/validation';
+import { rateLimiterManager } from '../../utils/rateLimiter';
 import {
   transformContactData,
-  validateContactUpdate
+  validateContactUpdate,
 } from '../../utils/contactHandlerUtils';
 
-interface ContactUpdateData {
+interface _ContactUpdateData {
   first_name?: string;
   last_name?: string;
   email?: string;
@@ -43,21 +46,40 @@ interface ExtendedContactService extends ContactServiceInterface {
   removeTag: (id: string, tag: string) => Promise<any>;
   getContactTags: (id: string) => Promise<string[]>;
   updateLastContacted: (id: string, date?: string) => Promise<any>;
-  update: (id: string, data: Partial<Contact>) => Promise<ServiceResult<Contact>>;
+  update: (
+    id: string,
+    data: Partial<Contact>
+  ) => Promise<ServiceResult<Contact>>;
   addContactAddress: (contactId: string, addressData: any) => Promise<any>;
   updateContactAddress: (addressId: string, updates: any) => Promise<any>;
   removeContactAddress: (addressId: string) => Promise<any>;
   getContactAddresses: (contactId: string) => Promise<any>;
-  addContactMethod: (contactId: string, method: any) => Promise<ServiceResult<string>>;
-  getContactMethods: (contactId: string, methodType?: string) => Promise<ServiceResult<any[]>>;
-  updateContactMethod: (methodId: string, updates: any) => Promise<ServiceResult<boolean>>;
+  addContactMethod: (
+    contactId: string,
+    method: any
+  ) => Promise<ServiceResult<string>>;
+  getContactMethods: (
+    contactId: string,
+    methodType?: string
+  ) => Promise<ServiceResult<any[]>>;
+  updateContactMethod: (
+    methodId: string,
+    updates: any
+  ) => Promise<ServiceResult<boolean>>;
   removeContactMethod: (methodId: string) => Promise<ServiceResult<boolean>>;
   // Add missing import method
-  import: (filePath: string, fileType: string, options?: any) => Promise<ServiceResult<any>>;
+  import: (
+    filePath: string,
+    fileType: string,
+    options?: any
+  ) => Promise<ServiceResult<any>>;
   // Contact intelligence methods
   findDuplicates: (contactId?: string) => Promise<any[]>;
   getMergePreview: (contactIds: string[]) => Promise<any>;
-  mergeDuplicateContacts: (primaryContactId: string, duplicateContactIds: string[]) => Promise<any>;
+  mergeDuplicateContacts: (
+    primaryContactId: string,
+    duplicateContactIds: string[]
+  ) => Promise<any>;
 }
 
 // Initialize rate limiters for contact operations
@@ -87,18 +109,21 @@ export const CONTACT_EVENTS = {
   GET_CONTACT_METHODS: 'contact:getContactMethods',
   UPDATE_CONTACT_METHOD: 'contact:updateContactMethod',
   REMOVE_CONTACT_METHOD: 'contact:removeContactMethod',
-  // Address events  
+  // Address events
   ADD_CONTACT_ADDRESS: 'contact:addContactAddress',
   UPDATE_CONTACT_ADDRESS: 'contact:updateContactAddress',
   REMOVE_CONTACT_ADDRESS: 'contact:removeContactAddress',
-  GET_CONTACT_ADDRESSES: 'contact:getContactAddresses'
+  GET_CONTACT_ADDRESSES: 'contact:getContactAddresses',
 };
 
 /**
  * Register contact-related IPC handlers using factory pattern
  * All handlers now use UnifiedHandlerFactory for consistency and maintainability
  */
-export async function registerContactHandlers(ipcMain: IpcMain, services: Services): Promise<string[]> {
+export async function registerContactHandlers(
+  ipcMain: IpcMain,
+  services: Services
+): Promise<string[]> {
   const registeredEvents: string[] = [];
   const { contactService } = services;
 
@@ -114,7 +139,8 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       entityName: 'Contact',
       eventPrefix: 'contact',
       requiredCreateFields: ['first_name', 'last_name'],
-      validateCreate: (data) => validateContact(transformContactData(data)).isValid,
+      validateCreate: (data) =>
+        validateContact(transformContactData(data)).isValid,
       validateUpdate: (data) => validateContactUpdate(data),
       service: extendedContactService,
       enableMetrics: true,
@@ -122,26 +148,47 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         // Rate limiting middleware for create operations
         async (context, next) => {
           if (context.operation === 'create') {
-            const rateLimitResult = rateLimiterManager.checkLimit('contact_creation', { userId: 'default' });
+            const rateLimitResult = rateLimiterManager.checkLimit(
+              'contact_creation',
+              { userId: 'default' }
+            );
             if (!rateLimitResult.allowed) {
-              throw new Error(`Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds before creating another contact.`);
+              throw new Error(
+                `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds before creating another contact.`
+              );
             }
             const result = await next();
-            rateLimiterManager.recordResult('contact_creation', { userId: 'default' }, result.success !== false);
+            rateLimiterManager.recordResult(
+              'contact_creation',
+              { userId: 'default' },
+              result.success !== false
+            );
             return result;
           } else {
-            const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
+            const rateLimitResult = rateLimiterManager.checkLimit(
+              'contact_operations',
+              { userId: 'default' }
+            );
             if (!rateLimitResult.allowed) {
-              throw new Error(`Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`);
+              throw new Error(
+                `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`
+              );
             }
             const result = await next();
-            rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, result.success !== false);
+            rateLimiterManager.recordResult(
+              'contact_operations',
+              { userId: 'default' },
+              result.success !== false
+            );
             return result;
           }
         },
         // Data transformation middleware
         async (context, next) => {
-          if (context.operation === 'create' || context.operation === 'update') {
+          if (
+            context.operation === 'create' ||
+            context.operation === 'update'
+          ) {
             const [data] = context.args;
             if (data) {
               context.args[0] = transformContactData(data);
@@ -152,26 +199,28 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         // Logging middleware
         async (context, next) => {
           const startTime = Date.now();
-          logger.info(`Contact ${context.operation} started`, { entityName: context.entityName });
+          logger.info(`Contact ${context.operation} started`, {
+            entityName: context.entityName,
+          });
           try {
             const result = await next();
             const duration = Date.now() - startTime;
-            logger.info(`Contact ${context.operation} completed successfully`, { 
-              entityName: context.entityName, 
-              duration: `${duration}ms` 
+            logger.info(`Contact ${context.operation} completed successfully`, {
+              entityName: context.entityName,
+              duration: `${duration}ms`,
             });
             return result;
           } catch (error) {
             const duration = Date.now() - startTime;
-            logger.error(`Contact ${context.operation} failed`, { 
-              entityName: context.entityName, 
+            logger.error(`Contact ${context.operation} failed`, {
+              entityName: context.entityName,
               duration: `${duration}ms`,
-              error: error instanceof Error ? error.message : 'Unknown error'
+              error: error instanceof Error ? error.message : 'Unknown error',
             });
             throw error;
           }
-        }
-      ]
+        },
+      ],
     };
 
     // ==========================================
@@ -207,17 +256,18 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     // ==========================================
     // 4. CONTACT-SPECIFIC HANDLERS (Factory Pattern)
     // ==========================================
-    const contactSpecificEvents = UnifiedHandlerFactory.createContactSpecificHandlers(
-      ipcMain,
-      extendedContactService,
-      'contact'
-    );
+    const contactSpecificEvents =
+      UnifiedHandlerFactory.createContactSpecificHandlers(
+        ipcMain,
+        extendedContactService,
+        'contact'
+      );
     registeredEvents.push(...contactSpecificEvents);
 
     // ==========================================
     // 5. ADDITIONAL CUSTOM HANDLERS (Factory Pattern)
     // ==========================================
-    
+
     // GET_BY_USER and GET_BY_ORG handlers
     const getByUserEvent = HandlerFactory.createCustomHandler(
       ipcMain,
@@ -229,7 +279,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       {
         context: 'Contact Handler',
         operation: 'Get Contacts By User',
-        requiredParams: ['userId']
+        requiredParams: ['userId'],
       }
     );
     registeredEvents.push(getByUserEvent);
@@ -244,7 +294,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       {
         context: 'Contact Handler',
         operation: 'Get Contacts By Organization',
-        requiredParams: ['orgId']
+        requiredParams: ['orgId'],
       }
     );
     registeredEvents.push(getByOrgEvent);
@@ -255,33 +305,42 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       CONTACT_EVENTS.GET_RECENT,
       async (limit: number = 10, filters?: ContactFilter) => {
         // Apply rate limiting for contact operations
-        const rateLimitResult = rateLimiterManager.checkLimit('contact_operations', { userId: 'default' });
-        
+        const rateLimitResult = rateLimiterManager.checkLimit(
+          'contact_operations',
+          { userId: 'default' }
+        );
+
         if (!rateLimitResult.allowed) {
-          throw new Error(`Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`);
+          throw new Error(
+            `Rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`
+          );
         }
 
         // Get recent contacts ordered by updated_at DESC, limited by count
-        const recentFilters: ContactFilter = { 
-          ...filters, 
-          sort: 'updated_at', 
-          order: 'DESC' as const, 
-          limit: Math.max(1, Math.min(limit, 50)) // Limit between 1-50
+        const recentFilters: ContactFilter = {
+          ...filters,
+          sort: 'updated_at',
+          order: 'DESC' as const,
+          limit: Math.max(1, Math.min(limit, 50)), // Limit between 1-50
         };
         const contacts = await extendedContactService.getAll(recentFilters);
-        
-        rateLimiterManager.recordResult('contact_operations', { userId: 'default' }, true);
-        
+
+        rateLimiterManager.recordResult(
+          'contact_operations',
+          { userId: 'default' },
+          true
+        );
+
         logger.info('Recent contacts retrieved:', {
           requestedLimit: limit,
-          actualReturned: contacts.length
+          actualReturned: contacts.length,
         });
-        
+
         return contacts;
       },
       {
         context: 'Contact Handler',
-        operation: 'Get Recent Contacts'
+        operation: 'Get Recent Contacts',
       }
     );
     registeredEvents.push(getRecentEvent);
@@ -292,18 +351,30 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     const importEvent = UnifiedHandlerFactory.createCustomHandler(
       ipcMain,
       CONTACT_EVENTS.IMPORT,
-      async (importData: { filePath: string; fileType: string; options?: any }) => {
+      async (importData: {
+        filePath: string;
+        fileType: string;
+        options?: any;
+      }) => {
         // Apply rate limiting for import operations
-        const rateLimitResult = rateLimiterManager.checkLimit('csv_import', { userId: 'default' });
-        
+        const rateLimitResult = rateLimiterManager.checkLimit('csv_import', {
+          userId: 'default',
+        });
+
         if (!rateLimitResult.allowed) {
-          throw new Error(`Import rate limit exceeded. Please wait ${Math.ceil((rateLimitResult.retryAfter || 900) / 60)} minutes before importing again.`);
+          throw new Error(
+            `Import rate limit exceeded. Please wait ${Math.ceil((rateLimitResult.retryAfter || 900) / 60)} minutes before importing again.`
+          );
         }
 
         const { filePath, fileType, options } = importData;
-        
+
         if (!filePath || !fileType) {
-          rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+          rateLimiterManager.recordResult(
+            'csv_import',
+            { userId: 'default' },
+            false
+          );
           throw new Error('File path and type are required for import');
         }
 
@@ -311,52 +382,73 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
         try {
           const fs = require('fs');
           const path = require('path');
-          
+
           const fileStats = await fs.promises.stat(filePath);
           const fileValidation = validateFileUpload({
             name: path.basename(filePath),
             size: fileStats.size,
-            type: fileType
+            type: fileType,
           });
 
           if (!fileValidation.isValid) {
-            rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
-            throw new Error(`File validation failed: ${fileValidation.errors.join('; ')}`);
+            rateLimiterManager.recordResult(
+              'csv_import',
+              { userId: 'default' },
+              false
+            );
+            throw new Error(
+              `File validation failed: ${fileValidation.errors.join('; ')}`
+            );
           }
 
           logger.info('File validation passed for import:', {
             fileName: path.basename(filePath),
             fileSize: fileStats.size,
             fileType: fileType,
-            isSecure: fileValidation.fileInfo?.isSecure
+            isSecure: fileValidation.fileInfo?.isSecure,
           });
-
-        } catch (fileError) {
-          rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+        } catch (_fileError) {
+          rateLimiterManager.recordResult(
+            'csv_import',
+            { userId: 'default' },
+            false
+          );
           throw new Error('Failed to validate import file');
         }
 
         try {
           // Process the import with rate limiting
-          const result = await extendedContactService.import(filePath, fileType, options);
-          rateLimiterManager.recordResult('csv_import', { userId: 'default' }, result.success);
-          
+          const result = await extendedContactService.import(
+            filePath,
+            fileType,
+            options
+          );
+          rateLimiterManager.recordResult(
+            'csv_import',
+            { userId: 'default' },
+            result.success
+          );
+
           logger.info('Contact import completed:', {
             success: result.success,
             filePath: filePath,
-            recordsImported: result.data?.importedCount || 0
+            recordsImported: result.data?.importedCount || 0,
           });
-          
+
           return result;
         } catch (error) {
-          rateLimiterManager.recordResult('csv_import', { userId: 'default' }, false);
+          rateLimiterManager.recordResult(
+            'csv_import',
+            { userId: 'default' },
+            false
+          );
           throw error;
         }
       },
       {
         context: 'Contact Handler',
         operation: 'Import Contacts',
-        requiredParams: ['importData']
+        requiredParams: ['importData'],
       }
     );
     registeredEvents.push(importEvent);
@@ -371,7 +463,7 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       },
       {
         context: 'Contact Handler',
-        operation: 'Export Contacts'
+        operation: 'Export Contacts',
       }
     );
     registeredEvents.push(exportEvent);
@@ -383,24 +475,31 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       ipcMain,
       'contact:findDuplicates',
       async (contactId?: string) => {
-        logger.info('🔍 [HANDLER] Received findDuplicates request', { 
-          contactId, 
-          timestamp: new Date().toISOString()
+        logger.info('🔍 [HANDLER] Received findDuplicates request', {
+          contactId,
+          timestamp: new Date().toISOString(),
         });
-        
-        logger.info('🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates', { contactId });
-        const duplicates = await extendedContactService.findDuplicates(contactId);
-        
-        logger.info('✅ [HANDLER] ContactIntelligenceService.findDuplicates completed', { 
-          duplicatesFound: duplicates.length,
-          contactId 
-        });
-        
+
+        logger.info(
+          '🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates',
+          { contactId }
+        );
+        const duplicates =
+          await extendedContactService.findDuplicates(contactId);
+
+        logger.info(
+          '✅ [HANDLER] ContactIntelligenceService.findDuplicates completed',
+          {
+            duplicatesFound: duplicates.length,
+            contactId,
+          }
+        );
+
         return duplicates;
       },
       {
         context: 'Contact Handler',
-        operation: 'Find Duplicates'
+        operation: 'Find Duplicates',
       }
     );
     registeredEvents.push(findDuplicatesEvent);
@@ -409,26 +508,31 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       ipcMain,
       'contact:scanDuplicates',
       async () => {
-        logger.info('🔄 [HANDLER] Received scanDuplicates request (full database scan)', { 
-          timestamp: new Date().toISOString()
-        });
-        
-        logger.info('🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates for full scan');
+        logger.info(
+          '🔄 [HANDLER] Received scanDuplicates request (full database scan)',
+          {
+            timestamp: new Date().toISOString(),
+          }
+        );
+
+        logger.info(
+          '🚀 [HANDLER] Invoking ContactIntelligenceService.findDuplicates for full scan'
+        );
         const startTime = Date.now();
         const duplicates = await extendedContactService.findDuplicates();
         const endTime = Date.now();
-        
-        logger.info('✅ [HANDLER] Full duplicate scan completed', { 
+
+        logger.info('✅ [HANDLER] Full duplicate scan completed', {
           duplicatesFound: duplicates.length,
           executionTimeMs: endTime - startTime,
-          executionTimeSec: ((endTime - startTime) / 1000).toFixed(2)
+          executionTimeSec: ((endTime - startTime) / 1000).toFixed(2),
         });
-        
+
         return duplicates;
       },
       {
         context: 'Contact Handler',
-        operation: 'Scan Duplicates'
+        operation: 'Scan Duplicates',
       }
     );
     registeredEvents.push(scanDuplicatesEvent);
@@ -437,13 +541,15 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
       ipcMain,
       'contact:getMergePreview',
       async (duplicateId: string) => {
-        const mergeData = await extendedContactService.getMergePreview([duplicateId]);
+        const mergeData = await extendedContactService.getMergePreview([
+          duplicateId,
+        ]);
         return mergeData;
       },
       {
         context: 'Contact Handler',
         operation: 'Get Merge Preview',
-        requiredParams: ['duplicateId']
+        requiredParams: ['duplicateId'],
       }
     );
     registeredEvents.push(getMergePreviewEvent);
@@ -451,28 +557,30 @@ export async function registerContactHandlers(ipcMain: IpcMain, services: Servic
     const mergeDuplicateEvent = UnifiedHandlerFactory.createCustomHandler(
       ipcMain,
       'contact:mergeDuplicate',
-      async (data: { duplicateId: string, customMerge?: any }) => {
-        const result = await extendedContactService.mergeDuplicateContacts(data.duplicateId, data.customMerge);
+      async (data: { duplicateId: string; customMerge?: any }) => {
+        const result = await extendedContactService.mergeDuplicateContacts(
+          data.duplicateId,
+          data.customMerge
+        );
         return result;
       },
       {
         context: 'Contact Handler',
         operation: 'Merge Duplicate',
-        requiredParams: ['data']
+        requiredParams: ['data'],
       }
     );
     registeredEvents.push(mergeDuplicateEvent);
-
 
     // GET_RECENT handler is already registered above using HandlerFactory.createCustomHandler
 
     // Note: Search handler is already created via HandlerFactory.createSearchHandler above
 
-    logger.info('✅ Contact handlers registered successfully', { 
+    logger.info('✅ Contact handlers registered successfully', {
       totalHandlers: registeredEvents.length,
-      events: registeredEvents 
+      events: registeredEvents,
     });
-    
+
     return registeredEvents;
   } catch (error) {
     logger.error('❌ Failed to register contact handlers', error as Error);

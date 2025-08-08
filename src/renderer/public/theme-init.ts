@@ -18,6 +18,7 @@
     }
   } catch (error) {
     // Fallback to light theme if any error occurs
+    // eslint-disable-next-line no-console
     console.warn('Theme initialization failed, falling back to light theme:', error);
     document.documentElement.classList.remove('dark-mode');
     document.documentElement.classList.remove('dark');

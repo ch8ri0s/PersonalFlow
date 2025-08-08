@@ -1,17 +1,14 @@
 // src/electron/handlers/linkedInScraperHandlers.ts
-import { ipcMain } from 'electron';
 import { BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
-import { LinkedIn2FAHelper } from '../../utils/linkedIn2FAHelper';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
-import { 
-  createFailureResult, 
-  createSuccessResult, 
+import {
+  createSuccessResult,
   ErrorMigrationHelpers,
-  safeExecute 
+  safeExecute,
 } from '../../utils/modernErrorHandling';
 
 /**
@@ -30,42 +27,48 @@ class LinkedInScraperServiceWrapper {
   }
 
   async getCredentialStatus(): Promise<ServiceResult<any>> {
-    return safeExecute(async () => {
-      // Public scraping mode - no credentials needed
-      logger.info('LinkedIn public scraping mode - credentials not required');
-      
-      // Check if scraper service is initialized
-      let isInitialized = false;
-      if (this.services.linkedInScraperService) {
-        try {
-          isInitialized = await this.services.linkedInScraperService!.initialize();
-        } catch (error) {
-          logger.warn('Failed to initialize scraper service:', { error: error instanceof Error ? error.message : String(error) });
+    return safeExecute(
+      async () => {
+        // Public scraping mode - no credentials needed
+        logger.info('LinkedIn public scraping mode - credentials not required');
+
+        // Check if scraper service is initialized
+        let isInitialized = false;
+        if (this.services.linkedInScraperService) {
+          try {
+            isInitialized =
+              await this.services.linkedInScraperService!.initialize();
+          } catch (error) {
+            logger.warn('Failed to initialize scraper service:', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
         }
+
+        return {
+          hasCredentials: false, // Public scraping mode
+          accessible: true, // Always accessible for public scraping
+          isLoggedIn: false, // Public scraping doesn't require login
+          lastChecked: new Date().toISOString(),
+          email: null, // No credentials in public mode
+          supports2FA: false, // Not applicable for public scraping
+          credentialIntegrity: 'not_required', // Public scraping mode
+          scrapingMode: 'public',
+          serviceInitialized: isInitialized,
+        };
+      },
+      {
+        service: 'LinkedInScraperHandlers',
+        operation: 'getCredentialStatus',
       }
-      
-      return {
-        hasCredentials: false, // Public scraping mode
-        accessible: true, // Always accessible for public scraping
-        isLoggedIn: false, // Public scraping doesn't require login
-        lastChecked: new Date().toISOString(),
-        email: null, // No credentials in public mode
-        supports2FA: false, // Not applicable for public scraping
-        credentialIntegrity: 'not_required', // Public scraping mode
-        scrapingMode: 'public',
-        serviceInitialized: isInitialized
-      };
-    }, {
-      service: 'LinkedInScraperHandlers',
-      operation: 'getCredentialStatus'
-    });
+    );
   }
 
   async getCredentials(): Promise<ServiceResult<any>> {
     return createSuccessResult(null, {
       service: 'LinkedInScraperHandlers',
       operation: 'getCredentials',
-      context: 'Public scraping mode - credentials not used'
+      context: 'Public scraping mode - credentials not used',
     });
   }
 
@@ -74,190 +77,217 @@ class LinkedInScraperServiceWrapper {
   // Credential clearing removed - using public scraping only
 
   async scrapeProfile(query: string): Promise<ServiceResult<any>> {
-    return safeExecute(async () => {
-      const services = getServices();
-      const serviceCheck = ErrorMigrationHelpers.requireService(
-        services.linkedInScraperService,
-        'LinkedInScraperService',
-        { service: 'LinkedInScraperHandlers', operation: 'scrapeProfile' }
-      );
-      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-        throw new Error(serviceCheck.error!);
-      }
-
-      const queryCheck = ErrorMigrationHelpers.requireParam(
-        query,
-        'Search query',
-        { service: 'LinkedInScraperHandlers', operation: 'scrapeProfile' }
-      );
-      if (typeof queryCheck === 'object' && 'error' in queryCheck) {
-        throw new Error(queryCheck.error!);
-      }
-
-      logger.info('Basic LinkedIn profile scraping:', { query });
-
-      const result = await services.linkedInScraperService!.scrapeProfile(query);
-
-      return {
-        success: !!result,
-        profile: result || null,
-        timing: {
-          total: 0
+    return safeExecute(
+      async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.linkedInScraperService,
+          'LinkedInScraperService',
+          { service: 'LinkedInScraperHandlers', operation: 'scrapeProfile' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
         }
-      };
-    }, {
-      service: 'LinkedInScraperHandlers',
-      operation: 'scrapeProfile'
-    });
+
+        const queryCheck = ErrorMigrationHelpers.requireParam(
+          query,
+          'Search query',
+          { service: 'LinkedInScraperHandlers', operation: 'scrapeProfile' }
+        );
+        if (typeof queryCheck === 'object' && 'error' in queryCheck) {
+          throw new Error(queryCheck.error!);
+        }
+
+        logger.info('Basic LinkedIn profile scraping:', { query });
+
+        const result =
+          await services.linkedInScraperService!.scrapeProfile(query);
+
+        return {
+          success: !!result,
+          profile: result || null,
+          timing: {
+            total: 0,
+          },
+        };
+      },
+      {
+        service: 'LinkedInScraperHandlers',
+        operation: 'scrapeProfile',
+      }
+    );
   }
 
   async enhanceContact(contactData: any): Promise<ServiceResult<any>> {
-    return safeExecute(async () => {
-      const services = getServices();
-      const serviceCheck = ErrorMigrationHelpers.requireService(
-        services.linkedInScraperService,
-        'LinkedInScraperService',
-        { service: 'LinkedInScraperHandlers', operation: 'enhanceContact' }
-      );
-      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-        throw new Error(serviceCheck.error!);
-      }
+    return safeExecute(
+      async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.linkedInScraperService,
+          'LinkedInScraperService',
+          { service: 'LinkedInScraperHandlers', operation: 'enhanceContact' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
 
-      logger.info('Enhancing contact via LinkedIn scraping:', { 
-        contactId: contactData.id,
-        contactName: `${contactData.first_name} ${contactData.last_name}`.trim()
-      });
-
-      // Build search query from contact data
-      const searchQuery = [
-        contactData.first_name,
-        contactData.last_name,
-        contactData.company,
-        contactData.job_title
-      ].filter(Boolean).join(' ');
-
-      const queryValidation = ErrorMigrationHelpers.validateCondition(
-        searchQuery.trim().length > 0,
-        'Insufficient contact data for LinkedIn search',
-        { service: 'LinkedInScraperHandlers', operation: 'enhanceContact' }
-      );
-      if (queryValidation && 'error' in queryValidation) {
-        throw new Error(queryValidation.error!);
-      }
-
-      // Use regular scraping method
-      const profile = await services.linkedInScraperService!.scrapeProfile(searchQuery, false);
-      
-      const result = {
-        success: !!profile,
-        profile: profile,
-        timing: null
-      };
-
-      if (result.success && result.profile) {
-        logger.info('LinkedIn enhancement successful:', { 
-          profile: result.profile,
-          timing: result.timing
+        logger.info('Enhancing contact via LinkedIn scraping:', {
+          contactId: contactData.id,
+          contactName:
+            `${contactData.first_name} ${contactData.last_name}`.trim(),
         });
 
-        return {
-          success: true,
-          profile: result.profile,
-          timing: result.timing,
-          enhancedFields: {
-            linkedin: result.profile.profileUrl || result.profile.url,
-            headline: result.profile.headline,
-            company: result.profile.company?.name || result.profile.company,
-            title: result.profile.title || result.profile.jobTitle,
-            location: result.profile.location?.name || result.profile.location
-          }
+        // Build search query from contact data
+        const searchQuery = [
+          contactData.first_name,
+          contactData.last_name,
+          contactData.company,
+          contactData.job_title,
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        const queryValidation = ErrorMigrationHelpers.validateCondition(
+          searchQuery.trim().length > 0,
+          'Insufficient contact data for LinkedIn search',
+          { service: 'LinkedInScraperHandlers', operation: 'enhanceContact' }
+        );
+        if (queryValidation && 'error' in queryValidation) {
+          throw new Error(queryValidation.error!);
+        }
+
+        // Use regular scraping method
+        const profile = await services.linkedInScraperService!.scrapeProfile(
+          searchQuery,
+          false
+        );
+
+        const result = {
+          success: !!profile,
+          profile: profile,
+          timing: null,
         };
-      } else {
-        throw new Error('LinkedIn enhancement failed - no profile data returned');
+
+        if (result.success && result.profile) {
+          logger.info('LinkedIn enhancement successful:', {
+            profile: result.profile,
+            timing: result.timing,
+          });
+
+          return {
+            success: true,
+            profile: result.profile,
+            timing: result.timing,
+            enhancedFields: {
+              linkedin: result.profile.profileUrl || result.profile.url,
+              headline: result.profile.headline,
+              company: result.profile.company?.name || result.profile.company,
+              title: result.profile.title || result.profile.jobTitle,
+              location:
+                result.profile.location?.name || result.profile.location,
+            },
+          };
+        } else {
+          throw new Error(
+            'LinkedIn enhancement failed - no profile data returned'
+          );
+        }
+      },
+      {
+        service: 'LinkedInScraperHandlers',
+        operation: 'enhanceContact',
       }
-    }, {
-      service: 'LinkedInScraperHandlers',
-      operation: 'enhanceContact'
-    });
+    );
   }
 
   async manualLogin(): Promise<ServiceResult<any>> {
-    return safeExecute(async () => {
-      const services = getServices();
-      const serviceCheck = ErrorMigrationHelpers.requireService(
-        services.linkedInScraperService,
-        'LinkedInScraperService',
-        { service: 'LinkedInScraperHandlers', operation: 'manualLogin' }
-      );
-      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-        throw new Error(serviceCheck.error!);
-      }
+    return safeExecute(
+      async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.linkedInScraperService,
+          'LinkedInScraperService',
+          { service: 'LinkedInScraperHandlers', operation: 'manualLogin' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
 
-      logger.info('Opening LinkedIn for manual login');
-      
-      // Initialize the scraper service
-      await services.linkedInScraperService!.initialize();
-      
-      // Create a dedicated manual login browser window
-      const manualLoginWindow = new BrowserWindow({
-        width: 1200,
-        height: 800,
-        show: true,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true,
-          partition: 'persist:linkedin',
-          webSecurity: true
-        },
-        title: 'LinkedIn Manual Login - PersonalFlow CRM',
-        resizable: true,
-        alwaysOnTop: true,
-        closable: true
-      });
-      
-      // Show and focus the manual login window
-      manualLoginWindow.show();
-      manualLoginWindow.focus();
-      
-      // Navigate to LinkedIn login page
-      await manualLoginWindow.loadURL('https://www.linkedin.com/login');
-      
-      return {
-        success: true,
-        message: 'LinkedIn manual login window opened and focused. Please complete login manually.'
-      };
-    }, {
-      service: 'LinkedInScraperHandlers',
-      operation: 'manualLogin'
-    });
+        logger.info('Opening LinkedIn for manual login');
+
+        // Initialize the scraper service
+        await services.linkedInScraperService!.initialize();
+
+        // Create a dedicated manual login browser window
+        const manualLoginWindow = new BrowserWindow({
+          width: 1200,
+          height: 800,
+          show: true,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true,
+            partition: 'persist:linkedin',
+            webSecurity: true,
+          },
+          title: 'LinkedIn Manual Login - PersonalFlow CRM',
+          resizable: true,
+          alwaysOnTop: true,
+          closable: true,
+        });
+
+        // Show and focus the manual login window
+        manualLoginWindow.show();
+        manualLoginWindow.focus();
+
+        // Navigate to LinkedIn login page
+        await manualLoginWindow.loadURL('https://www.linkedin.com/login');
+
+        return {
+          success: true,
+          message:
+            'LinkedIn manual login window opened and focused. Please complete login manually.',
+        };
+      },
+      {
+        service: 'LinkedInScraperHandlers',
+        operation: 'manualLogin',
+      }
+    );
   }
 
   async testBrowserVisibility(): Promise<ServiceResult<any>> {
-    return safeExecute(async () => {
-      const services = getServices();
-      const serviceCheck = ErrorMigrationHelpers.requireService(
-        services.linkedInScraperService,
-        'LinkedInScraperService',
-        { service: 'LinkedInScraperHandlers', operation: 'testBrowserVisibility' }
-      );
-      if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-        throw new Error(serviceCheck.error!);
-      }
+    return safeExecute(
+      async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.linkedInScraperService,
+          'LinkedInScraperService',
+          {
+            service: 'LinkedInScraperHandlers',
+            operation: 'testBrowserVisibility',
+          }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
 
-      logger.info('Testing browser window visibility');
-      
-      const result = await services.linkedInScraperService!.testBrowserVisibility();
-      
-      return {
-        success: result,
-        message: result 
-          ? 'Browser visibility test started - check if you can see the test window!' 
-          : 'Browser visibility test failed - check logs for details'
-      };
-    }, {
-      service: 'LinkedInScraperHandlers',
-      operation: 'testBrowserVisibility'
-    });
+        logger.info('Testing browser window visibility');
+
+        const result =
+          await services.linkedInScraperService!.testBrowserVisibility();
+
+        return {
+          success: result,
+          message: result
+            ? 'Browser visibility test started - check if you can see the test window!'
+            : 'Browser visibility test failed - check logs for details',
+        };
+      },
+      {
+        service: 'LinkedInScraperHandlers',
+        operation: 'testBrowserVisibility',
+      }
+    );
   }
 }
 
@@ -278,7 +308,7 @@ export function registerLinkedInScraperHandlers(
     () => wrapper.getCredentialStatus(),
     {
       context: 'LinkedIn Scraper Handler',
-      operation: 'Get Credential Status'
+      operation: 'Get Credential Status',
     }
   );
   registeredEvents.push(getCredentialStatusEvent);
@@ -290,7 +320,7 @@ export function registerLinkedInScraperHandlers(
     () => wrapper.getCredentials(),
     {
       context: 'LinkedIn Scraper Handler',
-      operation: 'Get Credentials'
+      operation: 'Get Credentials',
     }
   );
   registeredEvents.push(getCredentialsEvent);
@@ -312,7 +342,7 @@ export function registerLinkedInScraperHandlers(
       validateParams: (args) => {
         const [query] = args;
         return typeof query === 'string' && query.trim().length > 0;
-      }
+      },
     }
   );
   registeredEvents.push(scrapeProfileEvent);
@@ -328,9 +358,12 @@ export function registerLinkedInScraperHandlers(
       requiredParams: ['contactData'],
       validateParams: (args) => {
         const [contactData] = args;
-        return contactData && typeof contactData === 'object' &&
-               (contactData.first_name || contactData.last_name);
-      }
+        return (
+          contactData &&
+          typeof contactData === 'object' &&
+          (contactData.first_name || contactData.last_name)
+        );
+      },
     }
   );
   registeredEvents.push(enhanceContactEvent);
@@ -342,7 +375,7 @@ export function registerLinkedInScraperHandlers(
     () => wrapper.manualLogin(),
     {
       context: 'LinkedIn Scraper Handler',
-      operation: 'Manual Login'
+      operation: 'Manual Login',
     }
   );
   registeredEvents.push(manualLoginEvent);
@@ -354,14 +387,17 @@ export function registerLinkedInScraperHandlers(
     () => wrapper.testBrowserVisibility(),
     {
       context: 'LinkedIn Scraper Handler',
-      operation: 'Test Browser Visibility'
+      operation: 'Test Browser Visibility',
     }
   );
   registeredEvents.push(testBrowserVisibilityEvent);
 
-  logger.info('LinkedIn scraper handlers registered successfully using HandlerFactory:', {
-    events: registeredEvents
-  });
+  logger.info(
+    'LinkedIn scraper handlers registered successfully using HandlerFactory:',
+    {
+      events: registeredEvents,
+    }
+  );
 
   return registeredEvents;
 }

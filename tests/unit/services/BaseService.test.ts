@@ -2,17 +2,17 @@ import { jest } from '@jest/globals';
 import { BaseService } from '../../../src/services/BaseService';
 import type { DatabaseService as DatabaseServiceType } from '../../../src/types/services';
 
-// Create mock logger before using it
-const mockLogger = {
-  info: jest.fn(),
-  error: jest.fn(),
-  debug: jest.fn(),
-  warn: jest.fn(),
-};
-
-jest.mock('../../../src/utils/logger', () => ({
-  logger: mockLogger,
-}));
+// Mock logger without TDZ
+jest.mock('../../../src/utils/logger', () => {
+  const mock = {
+    info: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+    warn: jest.fn(),
+  };
+  (global as any).__baseServiceLogger = mock;
+  return { logger: mock };
+});
 
 // Create a concrete test service extending BaseService
 class TestService extends BaseService {
@@ -29,11 +29,14 @@ class TestService extends BaseService {
       throw this.initializeServiceError;
     }
     // Simulate some initialization work
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
   }
 
   // Public wrapper for testing protected methods
-  public async testWithErrorHandling<T>(operation: () => Promise<T>, operationName: string): Promise<T> {
+  public async testWithErrorHandling<T>(
+    operation: () => Promise<T>,
+    operationName: string
+  ): Promise<T> {
     return this.withErrorHandling(operation, operationName);
   }
 
@@ -43,7 +46,10 @@ class TestService extends BaseService {
 }
 
 // Mock database service
-const createMockDatabase = (connected: boolean = true, initializeSuccess: boolean = true): DatabaseServiceType => ({
+const createMockDatabase = (
+  connected: boolean = true,
+  initializeSuccess: boolean = true
+): DatabaseServiceType => ({
   isConnected: jest.fn().mockReturnValue(connected),
   initialize: jest.fn().mockImplementation(async () => {
     if (!initializeSuccess) {
@@ -96,7 +102,7 @@ describe('BaseService', () => {
 
     test('should work without database service', () => {
       const service = new TestService('TestService');
-      
+
       expect(service.getServiceName()).toBe('TestService');
       expect(service.isInitialized()).toBe(false);
     });
@@ -110,7 +116,9 @@ describe('BaseService', () => {
 
       expect(service.isInitialized()).toBe(true);
       expect(service.initializeServiceCalled).toBe(true);
-      expect(mockLogger.info).toHaveBeenCalledWith('TestService initialized successfully');
+      expect((global as any).__baseServiceLogger.info).toHaveBeenCalledWith(
+        'TestService initialized successfully'
+      );
     });
 
     test('should initialize successfully with connected database', async () => {
@@ -122,14 +130,18 @@ describe('BaseService', () => {
       expect(service.isInitialized()).toBe(true);
       expect(service.initializeServiceCalled).toBe(true);
       expect(db.initialize).not.toHaveBeenCalled(); // Already connected
-      expect(mockLogger.info).toHaveBeenCalledWith('TestService initialized successfully');
+      expect((global as any).__baseServiceLogger.info).toHaveBeenCalledWith(
+        'TestService initialized successfully'
+      );
     });
 
     test('should initialize database if not connected', async () => {
       const db = createMockDatabase(false);
       // Mock the database to become connected after initialize
-      (db.isConnected as jest.Mock).mockReturnValueOnce(false).mockReturnValue(true);
-      
+      (db.isConnected as jest.Mock)
+        .mockReturnValueOnce(false)
+        .mockReturnValue(true);
+
       const service = new TestService('TestService', db);
 
       await service.initialize();
@@ -146,18 +158,20 @@ describe('BaseService', () => {
       await service.initialize(); // Second call
 
       expect(service.initializeServiceCalled).toBe(true);
-      expect(mockLogger.info).toHaveBeenCalledTimes(1);
+      expect((global as any).__baseServiceLogger.info).toHaveBeenCalledTimes(1);
     });
 
     test('should handle database connection failure', async () => {
       const db = createMockDatabase(false, false);
       (db.isConnected as jest.Mock).mockReturnValue(false);
-      
+
       const service = new TestService('TestService', db);
 
-      await expect(service.initialize()).rejects.toThrow('Database initialization failed');
+      await expect(service.initialize()).rejects.toThrow(
+        'Database initialization failed'
+      );
       expect(service.isInitialized()).toBe(false);
-      expect(mockLogger.error).toHaveBeenCalledWith(
+      expect((global as any).__baseServiceLogger.error).toHaveBeenCalledWith(
         'Failed to initialize TestService:',
         expect.objectContaining({
           error: 'Database initialization failed',
@@ -168,20 +182,26 @@ describe('BaseService', () => {
     test('should handle database failing to connect after initialization', async () => {
       const db = createMockDatabase(false);
       (db.isConnected as jest.Mock).mockReturnValue(false); // Never becomes connected
-      
+
       const service = new TestService('TestService', db);
 
-      await expect(service.initialize()).rejects.toThrow('Database failed to connect after initialization');
+      await expect(service.initialize()).rejects.toThrow(
+        'Database failed to connect after initialization'
+      );
       expect(service.isInitialized()).toBe(false);
     });
 
     test('should handle service-specific initialization errors', async () => {
       const service = new TestService('TestService');
-      service.initializeServiceError = new Error('Service initialization failed');
+      service.initializeServiceError = new Error(
+        'Service initialization failed'
+      );
 
-      await expect(service.initialize()).rejects.toThrow('Service initialization failed');
+      await expect(service.initialize()).rejects.toThrow(
+        'Service initialization failed'
+      );
       expect(service.isInitialized()).toBe(false);
-      expect(mockLogger.error).toHaveBeenCalledWith(
+      expect((global as any).__baseServiceLogger.error).toHaveBeenCalledWith(
         'Failed to initialize TestService:',
         expect.objectContaining({
           error: 'Service initialization failed',
@@ -191,12 +211,18 @@ describe('BaseService', () => {
 
     test('should handle database connectivity test failure with retries', async () => {
       const db = createMockDatabase(false);
-      (db.isConnected as jest.Mock).mockReturnValueOnce(false).mockReturnValue(true);
-      (db.dbGet as jest.Mock).mockRejectedValue(new Error('Connection test failed'));
-      
+      (db.isConnected as jest.Mock)
+        .mockReturnValueOnce(false)
+        .mockReturnValue(true);
+      (db.dbGet as jest.Mock).mockRejectedValue(
+        new Error('Connection test failed')
+      );
+
       const service = new TestService('TestService', db);
 
-      await expect(service.initialize()).rejects.toThrow('Database connectivity test failed');
+      await expect(service.initialize()).rejects.toThrow(
+        'Database connectivity test failed'
+      );
       expect(db.dbGet).toHaveBeenCalledTimes(3); // Should retry 3 times
     });
   });
@@ -215,15 +241,17 @@ describe('BaseService', () => {
     test('should throw if database connection is lost', async () => {
       const db = createMockDatabase(true);
       const service = new TestService('TestService', db);
-      
+
       await service.initialize();
-      
+
       // Simulate database connection loss
       (db.isConnected as jest.Mock).mockReturnValue(false);
 
-      await expect(service.testWithErrorHandling(async () => {
-        return 'success';
-      }, 'test operation')).rejects.toThrow('TestService database connection lost');
+      await expect(
+        service.testWithErrorHandling(async () => {
+          return 'success';
+        }, 'test operation')
+      ).rejects.toThrow('TestService database connection lost');
     });
   });
 
@@ -231,7 +259,9 @@ describe('BaseService', () => {
     test('should throw if not initialized', () => {
       const service = new TestService('TestService');
 
-      expect(() => service.testEnsureInitializedSync()).toThrow('TestService not initialized. Call initialize() first.');
+      expect(() => service.testEnsureInitializedSync()).toThrow(
+        'TestService not initialized. Call initialize() first.'
+      );
     });
 
     test('should not throw if initialized', async () => {
@@ -244,13 +274,15 @@ describe('BaseService', () => {
     test('should throw if database not connected', async () => {
       const db = createMockDatabase(true);
       const service = new TestService('TestService', db);
-      
+
       await service.initialize();
-      
+
       // Simulate database connection loss
       (db.isConnected as jest.Mock).mockReturnValue(false);
 
-      expect(() => service.testEnsureInitializedSync()).toThrow('TestService database not connected');
+      expect(() => service.testEnsureInitializedSync()).toThrow(
+        'TestService database not connected'
+      );
     });
   });
 
@@ -259,7 +291,10 @@ describe('BaseService', () => {
       const service = new TestService('TestService');
       const operation = jest.fn().mockResolvedValue('success');
 
-      const result = await service.testWithErrorHandling(operation, 'test operation');
+      const result = await service.testWithErrorHandling(
+        operation,
+        'test operation'
+      );
 
       expect(result).toBe('success');
       expect(operation).toHaveBeenCalled();
@@ -271,9 +306,11 @@ describe('BaseService', () => {
       const operationError = new Error('Operation failed');
       const operation = jest.fn().mockRejectedValue(operationError);
 
-      await expect(service.testWithErrorHandling(operation, 'test operation')).rejects.toThrow('Operation failed');
-      
-      expect(mockLogger.error).toHaveBeenCalledWith(
+      await expect(
+        service.testWithErrorHandling(operation, 'test operation')
+      ).rejects.toThrow('Operation failed');
+
+      expect((global as any).__baseServiceLogger.error).toHaveBeenCalledWith(
         'TestService test operation failed:',
         expect.objectContaining({
           error: 'Operation failed',
@@ -290,7 +327,9 @@ describe('BaseService', () => {
       await service.shutdown();
 
       expect(service.isInitialized()).toBe(false);
-      expect(mockLogger.info).toHaveBeenCalledWith('TestService shutdown completed');
+      expect((global as any).__baseServiceLogger.info).toHaveBeenCalledWith(
+        'TestService shutdown completed'
+      );
     });
   });
 
@@ -302,12 +341,12 @@ describe('BaseService', () => {
 
     test('isInitialized should return initialization state', async () => {
       const service = new TestService('TestService');
-      
+
       expect(service.isInitialized()).toBe(false);
-      
+
       await service.initialize();
-      
+
       expect(service.isInitialized()).toBe(true);
     });
   });
-}); 
+});

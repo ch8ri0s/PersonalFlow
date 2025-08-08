@@ -1,5 +1,5 @@
 import { logger } from '../utils/logger';
-import { safeStorage, systemPreferences } from 'electron';
+import { systemPreferences } from 'electron';
 import { BaseService } from './BaseService';
 import { ServiceResult, DatabaseService } from '../types/services';
 import crypto from 'crypto';
@@ -45,10 +45,10 @@ export class BiometricAuthenticationService extends BaseService {
    */
   protected async initializeService(): Promise<void> {
     logger.info('Initializing BiometricAuthenticationService');
-    
+
     // Check if platform supports biometric authentication
     const capabilities = await this.getCapabilities();
-    
+
     if (!capabilities.available) {
       logger.warn('Biometric authentication not available on this platform');
       return;
@@ -56,9 +56,9 @@ export class BiometricAuthenticationService extends BaseService {
 
     // Ensure biometric settings table exists
     await this.ensureBiometricTables();
-    
-    logger.info('BiometricAuthenticationService initialized successfully', { 
-      capabilities 
+
+    logger.info('BiometricAuthenticationService initialized successfully', {
+      capabilities,
     });
   }
 
@@ -67,37 +67,43 @@ export class BiometricAuthenticationService extends BaseService {
    */
   async getCapabilities(): Promise<BiometricCapabilities> {
     const platform = os.platform();
-    
+
     try {
       const capabilities: BiometricCapabilities = {
         touchID: false,
         faceID: false,
         windowsHello: false,
         available: false,
-        platform
+        platform,
       };
 
       if (platform === 'darwin') {
         // macOS - Check for Touch ID and Face ID support
         try {
           // Check if Touch ID is available
-          if (systemPreferences.canPromptTouchID && typeof systemPreferences.canPromptTouchID === 'function') {
+          if (
+            systemPreferences.canPromptTouchID &&
+            typeof systemPreferences.canPromptTouchID === 'function'
+          ) {
             capabilities.touchID = systemPreferences.canPromptTouchID();
           }
-          
+
           // Face ID is typically available on newer MacBooks
           // We can't directly detect Face ID, but we can check for biometric availability
           capabilities.faceID = capabilities.touchID; // Simplified detection
           capabilities.available = capabilities.touchID || capabilities.faceID;
         } catch (error) {
-          logger.warn('Failed to check macOS biometric capabilities', { error });
+          logger.warn('Failed to check macOS biometric capabilities', {
+            error,
+          });
         }
       } else if (platform === 'win32') {
         // Windows - Check for Windows Hello
         try {
           // Windows Hello detection (simplified)
           // In a full implementation, you'd use Windows API calls
-          capabilities.windowsHello = await this.checkWindowsHelloAvailability();
+          capabilities.windowsHello =
+            await this.checkWindowsHelloAvailability();
           capabilities.available = capabilities.windowsHello;
         } catch (error) {
           logger.warn('Failed to check Windows Hello availability', { error });
@@ -113,7 +119,7 @@ export class BiometricAuthenticationService extends BaseService {
         faceID: false,
         windowsHello: false,
         available: false,
-        platform
+        platform,
       };
     }
   }
@@ -127,9 +133,9 @@ export class BiometricAuthenticationService extends BaseService {
       // For now, we assume Windows Hello is available on Windows 10/11
       const platform = os.platform();
       const release = os.release();
-      
+
       if (platform !== 'win32') return false;
-      
+
       // Windows 10 version 1903 and later support Windows Hello
       const majorVersion = parseInt(release.split('.')[0]);
       return majorVersion >= 10;
@@ -142,17 +148,19 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Authenticate user using biometrics
    */
-  async authenticate(reason?: string): Promise<ServiceResult<BiometricAuthResult>> {
+  async authenticate(
+    reason?: string
+  ): Promise<ServiceResult<BiometricAuthResult>> {
     try {
       await this.ensureInitialized();
-      
+
       const capabilities = await this.getCapabilities();
-      
+
       if (!capabilities.available) {
         return {
           success: false,
           data: undefined,
-          error: 'Biometric authentication not available on this platform'
+          error: 'Biometric authentication not available on this platform',
         };
       }
 
@@ -162,13 +170,13 @@ export class BiometricAuthenticationService extends BaseService {
         return {
           success: false,
           data: undefined,
-          error: 'Biometric authentication is disabled in settings'
+          error: 'Biometric authentication is disabled in settings',
         };
       }
 
       // Perform platform-specific authentication
       let authResult: BiometricAuthResult;
-      
+
       if (capabilities.touchID || capabilities.faceID) {
         authResult = await this.authenticateMacOS(reason);
       } else if (capabilities.windowsHello) {
@@ -177,7 +185,7 @@ export class BiometricAuthenticationService extends BaseService {
         return {
           success: false,
           data: undefined,
-          error: 'No supported biometric method available'
+          error: 'No supported biometric method available',
         };
       }
 
@@ -190,15 +198,17 @@ export class BiometricAuthenticationService extends BaseService {
       return {
         success: authResult.success,
         data: authResult,
-        message: authResult.success ? 'Authentication successful' : 'Authentication failed',
-        error: authResult.error
+        message: authResult.success
+          ? 'Authentication successful'
+          : 'Authentication failed',
+        error: authResult.error,
       };
     } catch (error) {
       logger.error('Biometric authentication failed', { error });
       return {
         success: false,
         data: undefined,
-        error: error instanceof Error ? error.message : 'Authentication failed'
+        error: error instanceof Error ? error.message : 'Authentication failed',
       };
     }
   }
@@ -206,18 +216,21 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Authenticate using macOS Touch ID/Face ID
    */
-  private async authenticateMacOS(reason?: string): Promise<BiometricAuthResult> {
+  private async authenticateMacOS(
+    reason?: string
+  ): Promise<BiometricAuthResult> {
     try {
-      const defaultReason = reason || 'PersonalFlow CRM needs to verify your identity';
-      
+      const defaultReason =
+        reason || 'PersonalFlow CRM needs to verify your identity';
+
       // Use Electron's systemPreferences.promptTouchID
       if (systemPreferences.promptTouchID) {
         await systemPreferences.promptTouchID(defaultReason);
-        
+
         return {
           success: true,
           method: 'TouchID/FaceID',
-          timestamp: Date.now()
+          timestamp: Date.now(),
         };
       } else {
         throw new Error('Touch ID prompt not available');
@@ -228,7 +241,7 @@ export class BiometricAuthenticationService extends BaseService {
         success: false,
         method: 'TouchID/FaceID',
         timestamp: Date.now(),
-        error: error instanceof Error ? error.message : 'Authentication failed'
+        error: error instanceof Error ? error.message : 'Authentication failed',
       };
     }
   }
@@ -236,22 +249,24 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Authenticate using Windows Hello (simplified implementation)
    */
-  private async authenticateWindows(reason?: string): Promise<BiometricAuthResult> {
+  private async authenticateWindows(
+    reason?: string
+  ): Promise<BiometricAuthResult> {
     try {
       // This is a simplified implementation
       // In production, you'd integrate with Windows Hello APIs
-      
+
       logger.info('Windows Hello authentication requested', { reason });
-      
+
       // For now, we simulate Windows Hello behavior
       // In real implementation, you'd call Windows API
       const mockSuccess = true; // Replace with actual Windows Hello call
-      
+
       if (mockSuccess) {
         return {
           success: true,
           method: 'WindowsHello',
-          timestamp: Date.now()
+          timestamp: Date.now(),
         };
       } else {
         throw new Error('Windows Hello authentication failed');
@@ -262,7 +277,7 @@ export class BiometricAuthenticationService extends BaseService {
         success: false,
         method: 'WindowsHello',
         timestamp: Date.now(),
-        error: error instanceof Error ? error.message : 'Authentication failed'
+        error: error instanceof Error ? error.message : 'Authentication failed',
       };
     }
   }
@@ -273,15 +288,17 @@ export class BiometricAuthenticationService extends BaseService {
   async enable(userId: string): Promise<ServiceResult<void>> {
     try {
       await this.ensureInitialized();
-      
+
       // First verify the user can authenticate
-      const authResult = await this.authenticate('Enable biometric authentication for PersonalFlow CRM');
-      
+      const authResult = await this.authenticate(
+        'Enable biometric authentication for PersonalFlow CRM'
+      );
+
       if (!authResult.success) {
         return {
           success: false,
           data: undefined,
-          error: 'Cannot enable biometric authentication: ' + authResult.error
+          error: 'Cannot enable biometric authentication: ' + authResult.error,
         };
       }
 
@@ -291,7 +308,7 @@ export class BiometricAuthenticationService extends BaseService {
         preferredMethod: authResult.data?.method || 'unknown',
         fallbackToPassword: true,
         autoLockTimeout: 15, // 15 minutes default
-        lastAuthTimestamp: Date.now()
+        lastAuthTimestamp: Date.now(),
       });
 
       // Update user record
@@ -302,19 +319,25 @@ export class BiometricAuthenticationService extends BaseService {
         );
       }
 
-      logger.info('Biometric authentication enabled', { userId, method: authResult.data?.method });
-      
+      logger.info('Biometric authentication enabled', {
+        userId,
+        method: authResult.data?.method,
+      });
+
       return {
         success: true,
         data: undefined,
-        message: 'Biometric authentication enabled successfully'
+        message: 'Biometric authentication enabled successfully',
       };
     } catch (error) {
       logger.error('Failed to enable biometric authentication', { error });
       return {
         success: false,
         data: undefined,
-        error: error instanceof Error ? error.message : 'Failed to enable biometric authentication'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to enable biometric authentication',
       };
     }
   }
@@ -325,14 +348,14 @@ export class BiometricAuthenticationService extends BaseService {
   async disable(userId: string): Promise<ServiceResult<void>> {
     try {
       await this.ensureInitialized();
-      
+
       // Update settings
       await this.updateSettings({
         enabled: false,
         preferredMethod: '',
         fallbackToPassword: true,
         autoLockTimeout: 0,
-        lastAuthTimestamp: 0
+        lastAuthTimestamp: 0,
       });
 
       // Update user record
@@ -347,18 +370,21 @@ export class BiometricAuthenticationService extends BaseService {
       this.authCache.clear();
 
       logger.info('Biometric authentication disabled', { userId });
-      
+
       return {
         success: true,
         data: undefined,
-        message: 'Biometric authentication disabled successfully'
+        message: 'Biometric authentication disabled successfully',
       };
     } catch (error) {
       logger.error('Failed to disable biometric authentication', { error });
       return {
         success: false,
         data: undefined,
-        error: error instanceof Error ? error.message : 'Failed to disable biometric authentication'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to disable biometric authentication',
       };
     }
   }
@@ -369,9 +395,9 @@ export class BiometricAuthenticationService extends BaseService {
   isAuthenticated(): boolean {
     const lastAuth = this.authCache.get('last_auth');
     if (!lastAuth) return false;
-    
+
     const now = Date.now();
-    return (now - lastAuth) < this.CACHE_TIMEOUT;
+    return now - lastAuth < this.CACHE_TIMEOUT;
   }
 
   /**
@@ -383,10 +409,10 @@ export class BiometricAuthenticationService extends BaseService {
         throw new Error('Database not available');
       }
 
-      const result = await this.db.dbGet(
+      const result = (await this.db.dbGet(
         'SELECT value FROM settings WHERE key = ?',
         ['biometric_settings']
-      ) as { value: string } | undefined;
+      )) as { value: string } | undefined;
 
       if (result) {
         return JSON.parse(result.value);
@@ -398,7 +424,7 @@ export class BiometricAuthenticationService extends BaseService {
         preferredMethod: '',
         fallbackToPassword: true,
         autoLockTimeout: 15,
-        lastAuthTimestamp: 0
+        lastAuthTimestamp: 0,
       };
     } catch (error) {
       logger.error('Failed to get biometric settings', { error });
@@ -407,7 +433,7 @@ export class BiometricAuthenticationService extends BaseService {
         preferredMethod: '',
         fallbackToPassword: true,
         autoLockTimeout: 15,
-        lastAuthTimestamp: 0
+        lastAuthTimestamp: 0,
       };
     }
   }
@@ -415,7 +441,9 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Update biometric settings
    */
-  private async updateSettings(settings: Partial<BiometricSettings>): Promise<void> {
+  private async updateSettings(
+    settings: Partial<BiometricSettings>
+  ): Promise<void> {
     try {
       if (!this.db) {
         throw new Error('Database not available');
@@ -468,11 +496,15 @@ export class BiometricAuthenticationService extends BaseService {
       `);
 
       // Ensure users table has biometric_enabled column
-      const userTableInfo = await this.db.dbAll("PRAGMA table_info(users)");
-      const hasBiometricColumn = userTableInfo.some((column: any) => column.name === 'biometric_enabled');
-      
+      const userTableInfo = await this.db.dbAll('PRAGMA table_info(users)');
+      const hasBiometricColumn = userTableInfo.some(
+        (column: any) => column.name === 'biometric_enabled'
+      );
+
       if (!hasBiometricColumn) {
-        await this.db.dbRun('ALTER TABLE users ADD COLUMN biometric_enabled BOOLEAN DEFAULT 0');
+        await this.db.dbRun(
+          'ALTER TABLE users ADD COLUMN biometric_enabled BOOLEAN DEFAULT 0'
+        );
         logger.info('Added biometric_enabled column to users table');
       }
     } catch (error) {
@@ -484,30 +516,32 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Get biometric authentication status for a user
    */
-  async getStatus(userId: string): Promise<ServiceResult<{
-    enabled: boolean;
-    available: boolean;
-    capabilities: BiometricCapabilities;
-    lastAuth: number;
-    isAuthenticated: boolean;
-  }>> {
+  async getStatus(userId: string): Promise<
+    ServiceResult<{
+      enabled: boolean;
+      available: boolean;
+      capabilities: BiometricCapabilities;
+      lastAuth: number;
+      isAuthenticated: boolean;
+    }>
+  > {
     try {
       await this.ensureInitialized();
-      
+
       const capabilities = await this.getCapabilities();
       const settings = await this.getSettings();
-      
+
       // Check user's biometric_enabled setting
       let enabled = false;
       if (this.db) {
-        const userResult = await this.db.dbGet(
+        const userResult = (await this.db.dbGet(
           'SELECT biometric_enabled FROM users WHERE id = ?',
           [userId]
-        ) as { biometric_enabled: number } | undefined;
+        )) as { biometric_enabled: number } | undefined;
 
         enabled = userResult ? Boolean(userResult.biometric_enabled) : false;
       }
-      
+
       return {
         success: true,
         data: {
@@ -515,16 +549,16 @@ export class BiometricAuthenticationService extends BaseService {
           available: capabilities.available,
           capabilities,
           lastAuth: settings.lastAuthTimestamp,
-          isAuthenticated: this.isAuthenticated()
+          isAuthenticated: this.isAuthenticated(),
         },
-        message: 'Biometric status retrieved successfully'
+        message: 'Biometric status retrieved successfully',
       };
     } catch (error) {
       logger.error('Failed to get biometric status', { error });
       return {
         success: false,
         data: undefined,
-        error: error instanceof Error ? error.message : 'Failed to get status'
+        error: error instanceof Error ? error.message : 'Failed to get status',
       };
     }
   }
@@ -532,15 +566,17 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Test biometric availability
    */
-  async testAvailability(): Promise<ServiceResult<{
-    available: boolean;
-    methods: string[];
-    error?: string;
-  }>> {
+  async testAvailability(): Promise<
+    ServiceResult<{
+      available: boolean;
+      methods: string[];
+      error?: string;
+    }>
+  > {
     try {
       const capabilities = await this.getCapabilities();
       const methods: string[] = [];
-      
+
       if (capabilities.touchID) methods.push('TouchID');
       if (capabilities.faceID) methods.push('FaceID');
       if (capabilities.windowsHello) methods.push('WindowsHello');
@@ -549,13 +585,13 @@ export class BiometricAuthenticationService extends BaseService {
         success: true,
         data: {
           available: capabilities.available,
-          methods
-        }
+          methods,
+        },
       };
     } catch (error) {
       return {
         success: false,
-        error: `Failed to test availability: ${error instanceof Error ? error.message : String(error)}`
+        error: `Failed to test availability: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
   }
@@ -563,18 +599,23 @@ export class BiometricAuthenticationService extends BaseService {
   /**
    * Custom authentication prompt
    */
-  async prompt(message: string, userId?: string): Promise<ServiceResult<{
-    success: boolean;
-    timestamp: number;
-    method: string;
-  }>> {
+  async prompt(
+    message: string,
+    userId?: string
+  ): Promise<
+    ServiceResult<{
+      success: boolean;
+      timestamp: number;
+      method: string;
+    }>
+  > {
     try {
       const result = await this.authenticate(message);
       return result;
     } catch (error) {
       return {
         success: false,
-        error: `Authentication prompt failed: ${error instanceof Error ? error.message : String(error)}`
+        error: `Authentication prompt failed: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
   }
@@ -587,9 +628,11 @@ export class BiometricAuthenticationService extends BaseService {
       this.authCache.clear();
       logger.info('BiometricAuthenticationService shutdown complete');
     } catch (error) {
-      logger.error('Error during BiometricAuthenticationService shutdown', { error });
+      logger.error('Error during BiometricAuthenticationService shutdown', {
+        error,
+      });
     }
   }
 }
 
-export default BiometricAuthenticationService; 
+export default BiometricAuthenticationService;

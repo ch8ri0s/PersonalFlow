@@ -8,7 +8,9 @@ import crypto from 'crypto';
 import { logger } from '../utils/logger';
 
 // Check if we're in development mode - be more explicit about detection
-const isDevelopment = process.env.NODE_ENV === 'development' || process.env.NODE_ENV !== 'production';
+const isDevelopment =
+  process.env.NODE_ENV === 'development' ||
+  process.env.NODE_ENV !== 'production';
 
 // Generate a nonce for inline scripts (refreshed on each page load)
 export function generateNonce(): string {
@@ -30,34 +32,62 @@ export function refreshNonce(): string {
 }
 
 // Known script hashes for development (Vite injects these)
-const VITE_SCRIPT_HASHES = [
+const _VITE_SCRIPT_HASHES = [
   "'sha256-MS6/3FCg4WjP9gwgaBGwLpRCY6fZBgwmhVCdrPrNf3E='", // Vite client
   "'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo='", // Vite HMR
 ];
 
 // Development CSP directives (COMPLETELY RELAXED for easier development)
 const developmentDirectives = {
-  'default-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
-  'script-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
-  'script-src-elem': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
-  'style-src': ["'self'", "'unsafe-inline'", "'unsafe-eval'", "data:", "blob:", "*"],
+  'default-src': [
+    "'self'",
+    "'unsafe-inline'",
+    "'unsafe-eval'",
+    'data:',
+    'blob:',
+    '*',
+  ],
+  'script-src': [
+    "'self'",
+    "'unsafe-inline'",
+    "'unsafe-eval'",
+    'data:',
+    'blob:',
+    '*',
+  ],
+  'script-src-elem': [
+    "'self'",
+    "'unsafe-inline'",
+    "'unsafe-eval'",
+    'data:',
+    'blob:',
+    '*',
+  ],
+  'style-src': [
+    "'self'",
+    "'unsafe-inline'",
+    "'unsafe-eval'",
+    'data:',
+    'blob:',
+    '*',
+  ],
   'style-src-elem': [
     "'self'",
     "'https://fonts.googleapis.com'",
     "'https://cdnjs.cloudflare.com'",
     "'https://rsms.me'",
-    'sha256-HhN+Mt24zFOMFZH+C9paxGeRXqxTL3CrfsBEBw67FpU=' // Generated hash
+    'sha256-HhN+Mt24zFOMFZH+C9paxGeRXqxTL3CrfsBEBw67FpU=', // Generated hash
   ],
-  'font-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
-  'img-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
-  'connect-src': ["'self'", "'unsafe-inline'", "*"],
-  'worker-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
-  'frame-src': ["'self'", "'unsafe-inline'", "*"],
-  'media-src': ["'self'", "'unsafe-inline'", "data:", "blob:", "*"],
-  'object-src': ["'self'", "'unsafe-inline'", "*"],
-  'base-uri': ["'self'", "*"],
-  'form-action': ["'self'", "*"],
-  'frame-ancestors': ["'self'", "*"]
+  'font-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
+  'img-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
+  'connect-src': ["'self'", "'unsafe-inline'", '*'],
+  'worker-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
+  'frame-src': ["'self'", "'unsafe-inline'", '*'],
+  'media-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
+  'object-src': ["'self'", "'unsafe-inline'", '*'],
+  'base-uri': ["'self'", '*'],
+  'form-action': ["'self'", '*'],
+  'frame-ancestors': ["'self'", '*'],
 };
 
 // Production CSP directives (STRICT - no unsafe directives allowed)
@@ -66,37 +96,34 @@ const productionDirectives = {
   'script-src': [
     "'self'",
     // Use nonce for controlled inline scripts only
-    () => `'nonce-${currentNonce}'`
+    () => `'nonce-${currentNonce}'`,
     // NO unsafe-eval in production - completely removed for security
   ],
-  'script-src-elem': [
-    "'self'", 
-    () => `'nonce-${currentNonce}'`
-  ],
+  'script-src-elem': ["'self'", () => `'nonce-${currentNonce}'`],
   'style-src': [
     "'self'",
     () => `'nonce-${currentNonce}'`,
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
-    'https://rsms.me'
+    'https://rsms.me',
   ],
   'style-src-elem': [
     "'self'",
     'https://fonts.googleapis.com',
-    'https://cdnjs.cloudflare.com', 
-    'https://rsms.me'
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me',
   ],
   'font-src': [
     "'self'",
     'https://fonts.gstatic.com',
     'https://cdnjs.cloudflare.com',
-    'https://rsms.me'
+    'https://rsms.me',
   ],
   'img-src': [
     "'self'",
     'data:',
     'https://*.googleusercontent.com',
-    'https://*.linkedin.com'
+    'https://*.linkedin.com',
   ],
   'connect-src': [
     "'self'",
@@ -109,7 +136,7 @@ const productionDirectives = {
     'https://gmail.googleapis.com',
     'https://www.googleapis.com',
     'https://api.personalflow.app',
-    'wss://api.personalflow.app'
+    'wss://api.personalflow.app',
   ],
   'worker-src': ["'self'", 'blob:'],
   'frame-src': ["'self'", 'https://accounts.google.com'],
@@ -118,11 +145,13 @@ const productionDirectives = {
   'base-uri': ["'self'"],
   'form-action': ["'self'"],
   'frame-ancestors': ["'none'"],
-  'upgrade-insecure-requests': true
+  'upgrade-insecure-requests': true,
 };
 
 // Export the appropriate directives based on environment
-export const cspDirectives = isDevelopment ? developmentDirectives : productionDirectives;
+export const cspDirectives = isDevelopment
+  ? developmentDirectives
+  : productionDirectives;
 
 /**
  * Generate CSP header string from directives
@@ -134,16 +163,16 @@ export function generateCSP(): string {
       if (typeof values === 'boolean') {
         return values ? key : null;
       }
-      
+
       // Handle array directives
       if (!Array.isArray(values) || values.length === 0) {
         return null;
       }
-      
-      const resolvedValues = values.map(value => 
-        typeof value === 'function' ? value() : value
-      ).join(' ');
-      
+
+      const resolvedValues = values
+        .map((value) => (typeof value === 'function' ? value() : value))
+        .join(' ');
+
       return `${key} ${resolvedValues}`;
     })
     .filter(Boolean)
@@ -153,9 +182,9 @@ export function generateCSP(): string {
   logger.info('[CSP] Configuration', {
     environment: isDevelopment ? 'development' : 'production',
     policy: csp,
-    currentNonce
+    currentNonce,
   });
-  
+
   return csp;
 }
 
@@ -172,4 +201,4 @@ export function getCSPMetaContent(): string {
 export function getCSPWithFreshNonce(): string {
   refreshNonce();
   return generateCSP();
-} 
+}

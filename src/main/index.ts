@@ -2,9 +2,8 @@
  * Main entry point for the Electron application
  * Orchestrates the application startup, window creation, and service initialization
  */
-import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import path from 'path';
 import dotenv from 'dotenv';
 
 // Load environment variables from .env files
@@ -14,12 +13,10 @@ import {
   createWindow,
   showErrorDialog,
   getMainWindow,
-  closeAllWindows,
 } from '../electron/windowManager';
 import {
   setupDevelopmentEnvironment,
   ensureDirectories,
-  sendProgressUpdate,
 } from '../electron/appSetup';
 import {
   initializeServices,
@@ -37,7 +34,7 @@ const isDev =
 if (!isDev) {
   // Only enable auto-updater in production
   autoUpdater.checkForUpdatesAndNotify();
-  
+
   // Set up auto-updater event handlers
   autoUpdater.on('checking-for-update', () => {
     logger.info('Checking for updates...');
@@ -90,7 +87,7 @@ process.on('uncaughtException', (error: Error) => {
   showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
 });
 
-process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
+process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
   logger.error('Unhandled Promise Rejection:', { reason });
 });
 
@@ -128,7 +125,10 @@ app.whenReady().then(async () => {
         logger.info('initializeServices call completed successfully.');
       }
     } catch (serviceError: any) {
-      logger.error('*** IMMEDIATE ERROR DURING initializeServices ***:', serviceError);
+      logger.error(
+        '*** IMMEDIATE ERROR DURING initializeServices ***:',
+        serviceError
+      );
       throw new Error(`Service initialization failed: ${serviceError.message}`);
     }
 
@@ -187,10 +187,12 @@ app.whenReady().then(async () => {
     });
 
     logger.info('Auto-updater handlers registered');
-
   } catch (error: any) {
     logger.error('Error during app initialization:', { error: error.message });
-    showErrorDialog('Startup Error', `Failed to start the application: ${error.message}`);
+    showErrorDialog(
+      'Startup Error',
+      `Failed to start the application: ${error.message}`
+    );
     app.quit();
   }
 });
@@ -220,7 +222,7 @@ app.on('window-all-closed', () => {
 /**
  * Perform cleanup before the app exits
  */
-app.on('before-quit', async (event) => {
+app.on('before-quit', async (_event) => {
   logger.info('Application shutting down...');
   await shutdownServices();
 });

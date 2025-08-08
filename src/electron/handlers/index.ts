@@ -1,7 +1,3 @@
-import { IpcMain } from 'electron';
-import { Services } from '../../types/serviceManager';
-import { logger } from '../../utils/logger';
-
 // Re-export legacy handler registration functions for backward compatibility
 export { registerSystemHandlers } from './systemHandlers';
 export { registerContactHandlers } from './contactHandlers';

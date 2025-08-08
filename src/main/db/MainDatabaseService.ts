@@ -1,7 +1,7 @@
-import { logError } from '../../utils/logger';
+// Removed unused logError import
 
 // Add this import at the top with other imports
 // Replace all instances of:
 // logger.error('message', error)
 // with:
-// logError('message', error) 
+// logError('message', error)

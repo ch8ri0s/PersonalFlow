@@ -1,12 +1,13 @@
 import { logger } from '../utils/logger';
-import { DatabaseService as DatabaseServiceType, ServiceResult } from '../types/services';
-import { 
-  createFailureResult, 
-  createSuccessResult, 
+import {
+  DatabaseService as DatabaseServiceType,
+  ServiceResult,
+} from '../types/services';
+import {
   safeExecute,
   requireValue,
   isServiceResult,
-  ErrorMigrationHelpers
+  ErrorMigrationHelpers,
 } from '../utils/modernErrorHandling';
 
 /**
@@ -36,7 +37,7 @@ export abstract class BaseService {
       // Common database initialization if database is required
       if (this.db && !this.db.isConnected()) {
         await this.db.initialize();
-        
+
         // Verify database connection
         const connectionCheck = ErrorMigrationHelpers.validateCondition(
           this.db.isConnected(),
@@ -53,15 +54,15 @@ export abstract class BaseService {
 
       // Call service-specific initialization
       await this.initializeService();
-      
+
       this.initialized = true;
       logger.info(`${this.serviceName} initialized successfully`);
     } catch (error) {
       const err = error as Error;
       this.initialized = false;
-      logger.error(`Failed to initialize ${this.serviceName}:`, { 
+      logger.error(`Failed to initialize ${this.serviceName}:`, {
         error: err.message,
-        stack: err.stack 
+        stack: err.stack,
       });
       throw error;
     }
@@ -78,43 +79,46 @@ export abstract class BaseService {
    * Returns ServiceResult for modern error handling
    */
   protected async ensureInitialized(): Promise<ServiceResult<void>> {
-    return safeExecute(async () => {
-      if (!this.initialized) {
-        await this.initialize();
-      }
+    return safeExecute(
+      async () => {
+        if (!this.initialized) {
+          await this.initialize();
+        }
 
-      // Double check initialization
-      const initCheck = requireValue(
-        this.initialized, 
-        `${this.serviceName} not properly initialized`,
-        { service: this.serviceName, operation: 'ensureInitialized' }
-      );
-      if (isServiceResult(initCheck)) {
-        const serviceCheck = ErrorMigrationHelpers.validateCondition(
-          false,
-          initCheck.error!,
+        // Double check initialization
+        const initCheck = requireValue(
+          this.initialized,
+          `${this.serviceName} not properly initialized`,
           { service: this.serviceName, operation: 'ensureInitialized' }
         );
-        if (serviceCheck && 'error' in serviceCheck) {
-          throw new Error(serviceCheck.error!);
+        if (isServiceResult(initCheck)) {
+          const serviceCheck = ErrorMigrationHelpers.validateCondition(
+            false,
+            initCheck.error!,
+            { service: this.serviceName, operation: 'ensureInitialized' }
+          );
+          if (serviceCheck && 'error' in serviceCheck) {
+            throw new Error(serviceCheck.error!);
+          }
         }
-      }
 
-      // Check database connection if required
-      if (this.db && !this.db.isConnected()) {
-        const dbConnectionCheck = ErrorMigrationHelpers.validateCondition(
-          false,
-          `${this.serviceName} database connection lost`,
-          { service: this.serviceName, operation: 'ensureInitialized' }
-        );
-        if (dbConnectionCheck && 'error' in dbConnectionCheck) {
-          throw new Error(dbConnectionCheck.error!);
+        // Check database connection if required
+        if (this.db && !this.db.isConnected()) {
+          const dbConnectionCheck = ErrorMigrationHelpers.validateCondition(
+            false,
+            `${this.serviceName} database connection lost`,
+            { service: this.serviceName, operation: 'ensureInitialized' }
+          );
+          if (dbConnectionCheck && 'error' in dbConnectionCheck) {
+            throw new Error(dbConnectionCheck.error!);
+          }
         }
+      },
+      {
+        service: this.serviceName,
+        operation: 'ensureInitialized',
       }
-    }, {
-      service: this.serviceName,
-      operation: 'ensureInitialized'
-    });
+    );
   }
 
   /**
@@ -196,7 +200,7 @@ export abstract class BaseService {
           }
         }
         // Wait 100ms before retry
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }
   }
@@ -239,24 +243,27 @@ export abstract class BaseService {
     operation: () => Promise<T>,
     operationName: string
   ): Promise<ServiceResult<T>> {
-    return safeExecute(async () => {
-      const initResult = await this.ensureInitialized();
-      if (!initResult.success) {
-        const resultCheck = ErrorMigrationHelpers.validateCondition(
-          initResult.success,
-          initResult.error!,
-          { service: this.serviceName, operation: 'withErrorHandling' }
-        );
-        if (resultCheck && 'error' in resultCheck) {
-          throw new Error(resultCheck.error!);
+    return safeExecute(
+      async () => {
+        const initResult = await this.ensureInitialized();
+        if (!initResult.success) {
+          const resultCheck = ErrorMigrationHelpers.validateCondition(
+            initResult.success,
+            initResult.error!,
+            { service: this.serviceName, operation: 'withErrorHandling' }
+          );
+          if (resultCheck && 'error' in resultCheck) {
+            throw new Error(resultCheck.error!);
+          }
         }
+
+        return await operation();
+      },
+      {
+        service: this.serviceName,
+        operation: operationName,
       }
-      
-      return await operation();
-    }, {
-      service: this.serviceName,
-      operation: operationName
-    });
+    );
   }
 
   /**
@@ -274,7 +281,7 @@ export abstract class BaseService {
       const err = error as Error;
       logger.error(`${this.serviceName} ${operationName} failed:`, {
         error: err.message,
-        stack: err.stack
+        stack: err.stack,
       });
       throw error;
     }
@@ -307,4 +314,4 @@ export abstract class DatabaseService extends BaseService {
     this.ensureInitializedSync();
     return this.db;
   }
-} 
+}

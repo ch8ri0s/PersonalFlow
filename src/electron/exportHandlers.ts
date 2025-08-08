@@ -9,7 +9,11 @@ import { dialog, app, IpcMain, BrowserWindow } from 'electron';
 interface Services {
   contactService?: {
     exportContacts: (filePath: string, format: string) => Promise<any>;
-    exportContactDetails: (contactId: string, filePath: string, format: string) => Promise<any>;
+    exportContactDetails: (
+      contactId: string,
+      filePath: string,
+      format: string
+    ) => Promise<any>;
   };
 }
 
@@ -28,7 +32,11 @@ interface ContactDetailsExportRequest {
  * @param services - The services container
  * @param mainWindow - The main application window
  */
-function registerExportHandlers(ipcMain: IpcMain, services: Services, mainWindow: BrowserWindow): void {
+function registerExportHandlers(
+  ipcMain: IpcMain,
+  services: Services,
+  mainWindow: BrowserWindow
+): void {
   const { contactService } = services;
 
   if (contactService) {
@@ -54,7 +62,7 @@ function registerExportHandlers(ipcMain: IpcMain, services: Services, mainWindow
           }
 
           // Execute the export
-          const result = await contactService.exportContacts(filePath, format);
+          const _result = await contactService.exportContacts(filePath, format);
 
           return { success: true, data: { filePath } };
         } catch (error) {
@@ -66,7 +74,10 @@ function registerExportHandlers(ipcMain: IpcMain, services: Services, mainWindow
 
     ipcMain.handle(
       'export-contact-details',
-      async (event, { contactId, format = 'pdf' }: ContactDetailsExportRequest) => {
+      async (
+        event,
+        { contactId, format = 'pdf' }: ContactDetailsExportRequest
+      ) => {
         try {
           if (!contactId) {
             throw new Error('Contact ID is required');
@@ -90,7 +101,7 @@ function registerExportHandlers(ipcMain: IpcMain, services: Services, mainWindow
           }
 
           // Execute the export
-          const result = await contactService.exportContactDetails(
+          const _result = await contactService.exportContactDetails(
             contactId,
             filePath,
             format
@@ -112,6 +123,4 @@ function registerExportHandlers(ipcMain: IpcMain, services: Services, mainWindow
   }
 }
 
-export {
-  registerExportHandlers,
-};
+export { registerExportHandlers };

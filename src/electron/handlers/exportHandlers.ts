@@ -4,7 +4,7 @@
  */
 import { IpcMain, BrowserWindow, dialog, app } from 'electron';
 import { join } from 'path';
-import { logger, logError } from '../../utils/logger';
+import { logger } from '../../utils/logger';
 import { ContactService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
@@ -45,15 +45,20 @@ class ExportServiceWrapper {
     private mainWindow: BrowserWindow
   ) {}
 
-  async exportContacts(options: ExportContactsOptions = {}): Promise<ExportResult> {
+  async exportContacts(
+    options: ExportContactsOptions = {}
+  ): Promise<ExportResult> {
     const format = options.format || 'csv';
 
     // Ask user where to save the file
-    const { canceled, filePath } = await dialog.showSaveDialog(this.mainWindow, {
-      title: 'Export Contacts',
-      defaultPath: join(app.getPath('documents'), `contacts.${format}`),
-      filters: [{ name: format.toUpperCase(), extensions: [format] }],
-    });
+    const { canceled, filePath } = await dialog.showSaveDialog(
+      this.mainWindow,
+      {
+        title: 'Export Contacts',
+        defaultPath: join(app.getPath('documents'), `contacts.${format}`),
+        filters: [{ name: format.toUpperCase(), extensions: [format] }],
+      }
+    );
 
     if (canceled || !filePath) {
       return {
@@ -68,7 +73,9 @@ class ExportServiceWrapper {
     return { success: true, data: { filePath } } as ExportResult;
   }
 
-  async exportContactDetails(options: ExportContactDetailsOptions): Promise<ExportResult> {
+  async exportContactDetails(
+    options: ExportContactDetailsOptions
+  ): Promise<ExportResult> {
     const { contactId, format = 'pdf' } = options;
 
     if (!contactId) {
@@ -76,14 +83,17 @@ class ExportServiceWrapper {
     }
 
     // Ask user where to save the file
-    const { canceled, filePath } = await dialog.showSaveDialog(this.mainWindow, {
-      title: 'Export Contact Details',
-      defaultPath: join(
-        app.getPath('documents'),
-        `contact_${contactId}.${format}`
-      ),
-      filters: [{ name: format.toUpperCase(), extensions: [format] }],
-    });
+    const { canceled, filePath } = await dialog.showSaveDialog(
+      this.mainWindow,
+      {
+        title: 'Export Contact Details',
+        defaultPath: join(
+          app.getPath('documents'),
+          `contact_${contactId}.${format}`
+        ),
+        filters: [{ name: format.toUpperCase(), extensions: [format] }],
+      }
+    );
 
     if (canceled || !filePath) {
       return {
@@ -134,9 +144,13 @@ export function registerExportHandlers(
       validateParams: (args) => {
         const [options] = args;
         // Allow empty options or valid format
-        return !options || (typeof options === 'object' && 
-          (!options.format || ['csv', 'json', 'vcf'].includes(options.format)));
-      }
+        return (
+          !options ||
+          (typeof options === 'object' &&
+            (!options.format ||
+              ['csv', 'json', 'vcf'].includes(options.format)))
+        );
+      },
     }
   );
   registeredEvents.push(exportContactsEvent);
@@ -145,23 +159,28 @@ export function registerExportHandlers(
   const exportContactDetailsEvent = HandlerFactory.createCustomHandler(
     ipcMain,
     'export-contact-details',
-    (options: ExportContactDetailsOptions) => wrapper.exportContactDetails(options),
+    (options: ExportContactDetailsOptions) =>
+      wrapper.exportContactDetails(options),
     {
       context: 'Export Handler',
       operation: 'Export Contact Details',
       requiredParams: ['options'],
       validateParams: (args) => {
         const [options] = args;
-        return options && typeof options === 'object' &&
-               typeof options.contactId === 'string' && options.contactId.length > 0 &&
-               (!options.format || ['pdf', 'html'].includes(options.format));
-      }
+        return (
+          options &&
+          typeof options === 'object' &&
+          typeof options.contactId === 'string' &&
+          options.contactId.length > 0 &&
+          (!options.format || ['pdf', 'html'].includes(options.format))
+        );
+      },
     }
   );
   registeredEvents.push(exportContactDetailsEvent);
 
   logger.info('Export handlers registered successfully using HandlerFactory:', {
-    events: registeredEvents
+    events: registeredEvents,
   });
   return registeredEvents;
 }

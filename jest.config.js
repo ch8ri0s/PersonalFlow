@@ -9,7 +9,7 @@ export default {
         '<rootDir>/tests/unit/services/**/*.test.{js,ts}',
         '<rootDir>/tests/unit/utils/**/*.test.{js,ts}',
         '<rootDir>/tests/integration/**/*.test.{js,ts}',
-        '<rootDir>/src/services/**/*.test.{js,ts}'
+        '<rootDir>/src/services/**/*.test.{js,ts}',
       ],
       setupFilesAfterEnv: ['<rootDir>/tests/setup/testSetup.ts'],
       // Module resolution
@@ -22,31 +22,50 @@ export default {
         '^@tests/(.*)$': '<rootDir>/tests/$1',
         '^@utils/(.*)$': '<rootDir>/src/utils/$1',
         '^@database/(.*)$': '<rootDir>/src/database/$1',
+        // Shim ServiceManager class for tests
+        '^../../src/electron/serviceManager$':
+          '<rootDir>/tests/shims/serviceManager.shim.ts',
+        // Map integration utils TestDatabaseService to shared mock
+        '^\.\./utils/TestDatabaseService$':
+          '<rootDir>/tests/__mocks__/TestDatabaseService.ts',
         // Handle CSS and asset imports
         '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
-        '\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$': '<rootDir>/src/__mocks__/fileMock.js',
+        '\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$':
+          '<rootDir>/src/__mocks__/fileMock.js',
         // Fix .js imports that should be .ts
         '^(.+)\\.js$': '$1',
       },
       // Transform configuration - use Babel instead of ts-jest
       transform: {
-        '^.+\\.(ts|tsx)$': ['babel-jest', {
-          presets: [
-            ['@babel/preset-env', { 
-              targets: { node: 'current' },
-              modules: 'commonjs'
-            }],
-            '@babel/preset-typescript',
-          ],
-        }],
-        '^.+\\.(js|jsx)$': ['babel-jest', {
-          presets: [
-            ['@babel/preset-env', { 
-              targets: { node: 'current' },
-              modules: 'commonjs'
-            }],
-          ],
-        }],
+        '^.+\\.(ts|tsx)$': [
+          'babel-jest',
+          {
+            presets: [
+              [
+                '@babel/preset-env',
+                {
+                  targets: { node: 'current' },
+                  modules: 'commonjs',
+                },
+              ],
+              '@babel/preset-typescript',
+            ],
+          },
+        ],
+        '^.+\\.(js|jsx)$': [
+          'babel-jest',
+          {
+            presets: [
+              [
+                '@babel/preset-env',
+                {
+                  targets: { node: 'current' },
+                  modules: 'commonjs',
+                },
+              ],
+            ],
+          },
+        ],
       },
     },
     {
@@ -55,7 +74,7 @@ export default {
       testMatch: [
         '<rootDir>/tests/unit/components/**/*.test.{js,ts,jsx,tsx}',
         '<rootDir>/tests/unit/pages/**/*.test.{js,ts,jsx,tsx}',
-        '<rootDir>/src/renderer/**/*.test.{js,ts,jsx,tsx}'
+        '<rootDir>/src/renderer/**/*.test.{js,ts,jsx,tsx}',
       ],
       setupFilesAfterEnv: ['<rootDir>/tests/setup/testSetup.ts'],
       // Module resolution
@@ -68,35 +87,54 @@ export default {
         '^@tests/(.*)$': '<rootDir>/tests/$1',
         '^@utils/(.*)$': '<rootDir>/src/utils/$1',
         '^@database/(.*)$': '<rootDir>/src/database/$1',
+        // Shim ServiceManager class for tests
+        '^../../src/electron/serviceManager$':
+          '<rootDir>/tests/shims/serviceManager.shim.ts',
+        // Map integration utils TestDatabaseService to shared mock
+        '^\.\./utils/TestDatabaseService$':
+          '<rootDir>/tests/__mocks__/TestDatabaseService.ts',
         // Handle CSS and asset imports
         '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
-        '\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$': '<rootDir>/src/__mocks__/fileMock.js',
+        '\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$':
+          '<rootDir>/src/__mocks__/fileMock.js',
         // Fix .js imports that should be .ts
         '^(.+)\\.js$': '$1',
       },
       // Transform configuration - use Babel instead of ts-jest
       transform: {
-        '^.+\\.(ts|tsx)$': ['babel-jest', {
-          presets: [
-            ['@babel/preset-env', { 
-              targets: { node: 'current' },
-              modules: 'commonjs'
-            }],
-            '@babel/preset-typescript',
-            '@babel/preset-react',
-          ],
-        }],
-        '^.+\\.(js|jsx)$': ['babel-jest', {
-          presets: [
-            ['@babel/preset-env', { 
-              targets: { node: 'current' },
-              modules: 'commonjs'
-            }],
-            '@babel/preset-react',
-          ],
-        }],
+        '^.+\\.(ts|tsx)$': [
+          'babel-jest',
+          {
+            presets: [
+              [
+                '@babel/preset-env',
+                {
+                  targets: { node: 'current' },
+                  modules: 'commonjs',
+                },
+              ],
+              '@babel/preset-typescript',
+              '@babel/preset-react',
+            ],
+          },
+        ],
+        '^.+\\.(js|jsx)$': [
+          'babel-jest',
+          {
+            presets: [
+              [
+                '@babel/preset-env',
+                {
+                  targets: { node: 'current' },
+                  modules: 'commonjs',
+                },
+              ],
+              '@babel/preset-react',
+            ],
+          },
+        ],
       },
-    }
+    },
   ],
 
   // Ignore old and problematic test files
@@ -172,10 +210,13 @@ export default {
   // Test result reporting
   reporters: [
     'default',
-    ['jest-junit', {
-      outputDirectory: 'coverage',
-      outputName: 'junit.xml',
-    }],
+    [
+      'jest-junit',
+      {
+        outputDirectory: 'coverage',
+        outputName: 'junit.xml',
+      },
+    ],
   ],
 
   // Detect open handles and force exit on CI

@@ -1,0 +1,462 @@
+{
+  "summary": {
+    "totalFiles": 406,
+    "filesWithModern": 53,
+    "filesWithLegacy": 119,
+    "filesNeedingMigration": 132,
+    "modernPatternAdoption": 13,
+    "avgScore": 0.36
+  },
+  "patterns": {
+    "modern": {
+      "withServiceErrorHandling": 68,
+      "withDatabaseErrorHandling": 3,
+      "withApiErrorHandling": 23,
+      "UnifiedHandlerFactory": 100,
+      "withTransaction": 26,
+      "withComponentErrorHandling": 8,
+      "withValidationErrorHandling": 5
+    },
+    "legacy": {
+      "try.*catch.*error": 0,
+      "Promise\\.reject": 6,
+      "\\.catch\\(": 22,
+      "throw new Error": 453
+    },
+    "context": {
+      "ipcMain.handle": 31,
+      "export class.*Service": 60,
+      "db\\.dbRun|db\\.dbGet|db\\.dbAll": 193,
+      "axios\\.|fetch\\(": 10,
+      "React\\.": 430
+    }
+  },
+  "priorityFiles": [
+    {
+      "file": "database/knowledgeGraphMigrator.ts",
+      "lineCount": 542,
+      "patterns": {
+        "modern": [],
+        "legacy": [],
+        "context": [
+          {
+            "pattern": "db\\.dbRun|db\\.dbGet|db\\.dbAll",
+            "count": 11
+          }
+        ]
+      },
+      "score": 0,
+      "recommendations": [
+        "Use DatabaseTransactionMixin for database operations"
+      ]
+    },
+    {
+      "file": "database/migrationCli.ts",
+      "lineCount": 128,
+      "patterns": {
+        "modern": [],
+        "legacy": [
+          {
+            "pattern": "\\.catch\\(",
+            "count": 1
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "database/migrationConfig.ts",
+      "lineCount": 229,
+      "patterns": {
+        "modern": [],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 2
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "database/migrationsTest.ts",
+      "lineCount": 129,
+      "patterns": {
+        "modern": [],
+        "legacy": [
+          {
+            "pattern": "\\.catch\\(",
+            "count": 1
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "electron/handlers/LinkedInScraperHandlers.ts",
+      "lineCount": 535,
+      "patterns": {
+        "modern": [
+          {
+            "pattern": "UnifiedHandlerFactory",
+            "count": 2
+          }
+        ],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 8
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "electron/handlers/UnifiedHandlerFactory.ts",
+      "lineCount": 979,
+      "patterns": {
+        "modern": [
+          {
+            "pattern": "UnifiedHandlerFactory",
+            "count": 5
+          }
+        ],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 7
+          }
+        ],
+        "context": [
+          {
+            "pattern": "ipcMain.handle",
+            "count": 6
+          }
+        ]
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "electron/handlers/aiHandlers.ts",
+      "lineCount": 507,
+      "patterns": {
+        "modern": [
+          {
+            "pattern": "UnifiedHandlerFactory",
+            "count": 2
+          }
+        ],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 17
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "electron/handlers/indexHandlers.ts",
+      "lineCount": 487,
+      "patterns": {
+        "modern": [],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 4
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "electron/handlers/opikHandlers.ts",
+      "lineCount": 238,
+      "patterns": {
+        "modern": [
+          {
+            "pattern": "UnifiedHandlerFactory",
+            "count": 2
+          }
+        ],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 9
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    },
+    {
+      "file": "electron/handlers/performanceHandlers.ts",
+      "lineCount": 172,
+      "patterns": {
+        "modern": [
+          {
+            "pattern": "UnifiedHandlerFactory",
+            "count": 2
+          }
+        ],
+        "legacy": [
+          {
+            "pattern": "throw new Error",
+            "count": 8
+          }
+        ],
+        "context": []
+      },
+      "score": 0,
+      "recommendations": [
+        "PRIORITY: Migrate legacy error handling patterns"
+      ]
+    }
+  ],
+  "recommendations": {
+    "immediate": [
+      {
+        "file": "database/knowledgeGraphMigrator.ts",
+        "lineCount": 542,
+        "patterns": {
+          "modern": [],
+          "legacy": [],
+          "context": [
+            {
+              "pattern": "db\\.dbRun|db\\.dbGet|db\\.dbAll",
+              "count": 11
+            }
+          ]
+        },
+        "score": 0,
+        "recommendations": [
+          "Use DatabaseTransactionMixin for database operations"
+        ]
+      },
+      {
+        "file": "database/migrationCli.ts",
+        "lineCount": 128,
+        "patterns": {
+          "modern": [],
+          "legacy": [
+            {
+              "pattern": "\\.catch\\(",
+              "count": 1
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "database/migrationConfig.ts",
+        "lineCount": 229,
+        "patterns": {
+          "modern": [],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 2
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "database/migrationsTest.ts",
+        "lineCount": 129,
+        "patterns": {
+          "modern": [],
+          "legacy": [
+            {
+              "pattern": "\\.catch\\(",
+              "count": 1
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "electron/handlers/LinkedInScraperHandlers.ts",
+        "lineCount": 535,
+        "patterns": {
+          "modern": [
+            {
+              "pattern": "UnifiedHandlerFactory",
+              "count": 2
+            }
+          ],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 8
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      }
+    ],
+    "next": [
+      {
+        "file": "electron/handlers/UnifiedHandlerFactory.ts",
+        "lineCount": 979,
+        "patterns": {
+          "modern": [
+            {
+              "pattern": "UnifiedHandlerFactory",
+              "count": 5
+            }
+          ],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 7
+            }
+          ],
+          "context": [
+            {
+              "pattern": "ipcMain.handle",
+              "count": 6
+            }
+          ]
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "electron/handlers/aiHandlers.ts",
+        "lineCount": 507,
+        "patterns": {
+          "modern": [
+            {
+              "pattern": "UnifiedHandlerFactory",
+              "count": 2
+            }
+          ],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 17
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "electron/handlers/indexHandlers.ts",
+        "lineCount": 487,
+        "patterns": {
+          "modern": [],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 4
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "electron/handlers/opikHandlers.ts",
+        "lineCount": 238,
+        "patterns": {
+          "modern": [
+            {
+              "pattern": "UnifiedHandlerFactory",
+              "count": 2
+            }
+          ],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 9
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      },
+      {
+        "file": "electron/handlers/performanceHandlers.ts",
+        "lineCount": 172,
+        "patterns": {
+          "modern": [
+            {
+              "pattern": "UnifiedHandlerFactory",
+              "count": 2
+            }
+          ],
+          "legacy": [
+            {
+              "pattern": "throw new Error",
+              "count": 8
+            }
+          ],
+          "context": []
+        },
+        "score": 0,
+        "recommendations": [
+          "PRIORITY: Migrate legacy error handling patterns"
+        ]
+      }
+    ]
+  }
+}

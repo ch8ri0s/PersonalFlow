@@ -39,6 +39,13 @@ import { cn } from '../utils/cn';
 import useTranslation from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
+import IntegrationsPanel from '../components/settings/panels/IntegrationsPanel';
+import AISettingsPanel from '../components/settings/panels/AISettingsPanel';
+import GeneralSettingsPanel from '../components/settings/panels/GeneralSettingsPanel';
+import PrivacySettingsPanel from '../components/settings/panels/PrivacySettingsPanel';
+import SyncSettingsPanel from '../components/settings/panels/SyncSettingsPanel';
+import PromptManagementModal from '../components/settings/modals/PromptManagementModal';
+import { IntegrationService, IntegrationActions } from '../components/settings/types';
 
 interface SettingsProps {
   themeMode: 'light' | 'dark' | 'system';
@@ -86,7 +93,7 @@ interface PromptCategory {
   prompts: Record<string, PromptTemplate>;
 }
 
-const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
+const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
     theme: themeMode || 'system', // Initialize with current theme
@@ -101,18 +108,72 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
   const [activeTab, setActiveTab] = useState('general');
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [gmailStatus, setGmailStatus] = useState<{ connected: boolean; email?: string; lastSync?: Date } | null>(null);
   const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>([]);
-  const [selectedPrompt, setSelectedPrompt] = useState<{ category: string; key: string; template: PromptTemplate } | null>(null);
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
-
-  const [editedPromptText, setEditedPromptText] = useState('');
   
   const { t, tSettings, tContacts, currentLanguage, supportedLanguages, setLanguage } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
   const { refreshStatus: refreshPostHogStatus } = usePostHogAnalytics();
+
+  // Integration services configuration
+  const integrationServices: IntegrationService[] = [
+    {
+      id: 'gmail',
+      name: 'Gmail',
+      description: 'Connect your Gmail account to sync email interactions',
+      icon: Mail,
+      status: {
+        connected: gmailStatus?.connected || false,
+        email: gmailStatus?.email,
+        lastSync: gmailStatus?.lastSync,
+      },
+      isLoading: false,
+    },
+    {
+      id: 'office365',
+      name: 'Office365',
+      description: 'Connect your Office365 account for email and calendar sync',
+      icon: Mail,
+      status: {
+        connected: false,
+      },
+      comingSoon: true,
+    },
+  ];
+
+  // Integration actions
+  const integrationActions: IntegrationActions = {
+    onConnect: async (serviceId: string) => {
+      if (serviceId === 'gmail') {
+        await handleGmailConnect();
+      }
+      // Future integrations can be added here
+    },
+    onDisconnect: async (serviceId: string) => {
+      if (serviceId === 'gmail') {
+        await handleGmailDisconnect();
+      }
+      // Future integrations can be added here
+    },
+    onRefresh: async (serviceId: string) => {
+      if (serviceId === 'gmail') {
+        // Reload Gmail status
+        if (window.api?.['gmail:getConnectionStatus']) {
+          const result = await window.api['gmail:getConnectionStatus']();
+          if (result.success) {
+            setGmailStatus(result.data);
+            setSettings(prev => ({
+              ...prev,
+              gmailConnected: result.data.connected,
+              gmailEmail: result.data.email,
+            }));
+          }
+        }
+      }
+      // Future integrations can be added here
+    },
+  };
 
   // Load settings on component mount
   useEffect(() => {
@@ -366,31 +427,6 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   };
 
 
-  const handleAiModelChange = (aiModel: 'embedded' | 'openai') => {
-    setSettings(prev => ({ ...prev, aiModel }));
-  };
-
-  const handleApiKeyChange = (value: string) => {
-    setSettings(prev => ({ ...prev, openaiApiKey: value }));
-  };
-
-  const testOpenAIConnection = async () => {
-    if (!settings.openaiApiKey) {
-      showMessage('error', 'Please enter an API key first');
-      return;
-    }
-
-    setIsTestingConnection(true);
-    try {
-      // TODO: Implement actual API key validation
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Mock delay
-      showMessage('success', 'Connection successful');
-    } catch (error) {
-      showMessage('error', 'Connection failed');
-    } finally {
-      setIsTestingConnection(false);
-    }
-  };
 
   const handleGmailConnect = async () => {
     try {
@@ -438,86 +474,7 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
   };
 
   const handleViewPrompts = () => {
-    // Show prompt management modal
     setIsEditingPrompt(true);
-  };
-
-  const handleEditPrompt = (category: string, key: string, template: PromptTemplate) => {
-    setSelectedPrompt({ category, key, template });
-    setEditedPromptText(template.template);
-    setIsEditingPrompt(true);
-  };
-
-  const handleSavePrompt = async () => {
-    if (!selectedPrompt) return;
-    
-    try {
-      if (window.api?.saveCustomPrompt) {
-        const result = await window.api.saveCustomPrompt(
-          selectedPrompt.category,
-          selectedPrompt.key,
-          editedPromptText
-        );
-        
-        if (result.success) {
-          // Update local settings
-          setSettings(prev => ({
-            ...prev,
-            customPrompts: {
-              ...prev.customPrompts,
-              [`${selectedPrompt.category}:${selectedPrompt.key}`]: editedPromptText
-            }
-          }));
-          
-          showMessage('success', 'Prompt saved successfully');
-          setIsEditingPrompt(false);
-          setSelectedPrompt(null);
-        } else {
-          showMessage('error', result.error || 'Failed to save prompt');
-        }
-      } else {
-        // Fallback: save locally
-        setSettings(prev => ({
-          ...prev,
-          customPrompts: {
-            ...prev.customPrompts,
-            [`${selectedPrompt.category}:${selectedPrompt.key}`]: editedPromptText
-          }
-        }));
-        
-        showMessage('success', 'Prompt saved successfully');
-        setIsEditingPrompt(false);
-        setSelectedPrompt(null);
-      }
-    } catch (error) {
-      showMessage('error', 'Failed to save prompt');
-    }
-  };
-
-  const handleResetPrompts = async () => {
-    if (window.confirm('Are you sure you want to reset all prompts to defaults? This action cannot be undone.')) {
-      try {
-        if (window.api?.resetPrompts) {
-          const result = await window.api.resetPrompts();
-          if (result.success) {
-            setSettings(prev => ({ ...prev, customPrompts: {} }));
-            showMessage('success', 'All prompts have been reset to defaults');
-            setIsEditingPrompt(false);
-            setSelectedPrompt(null);
-          } else {
-            showMessage('error', result.error || 'Failed to reset prompts');
-          }
-        } else {
-          // Fallback: reset locally
-          setSettings(prev => ({ ...prev, customPrompts: {} }));
-          showMessage('success', 'All prompts have been reset to defaults');
-          setIsEditingPrompt(false);
-          setSelectedPrompt(null);
-        }
-      } catch (error) {
-        showMessage('error', 'Failed to reset prompts');
-      }
-    }
   };
 
   if (isLoading) {
@@ -573,462 +530,111 @@ const Settings: FC<SettingsProps> = ({ themeMode, setThemeMode }) => {
 
         {/* General Settings */}
         <TabsContent value="general" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <SettingsIcon className="h-5 w-5" />
-                General Preferences
-              </CardTitle>
-              <CardDescription>
-                Configure your basic application settings and preferences
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Language Selection */}
-              <div className="space-y-2">
-                <Label htmlFor="language">Language</Label>
-                <Select value={settings.language} onValueChange={handleLanguageChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select language" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="en">English</SelectItem>
-                    <SelectItem value="fr">Français</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              {/* Contacts Per Page */}
-              <div className="space-y-2">
-                <Label htmlFor="contactsPerPage">Contacts per page</Label>
-                <Select 
-                  value={settings.contactsPerPage.toString()} 
-                  onValueChange={(value) => setSettings(prev => ({ ...prev, contactsPerPage: parseInt(value) as 5 | 10 | 20 | 50 | 100 }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="5">5 contacts</SelectItem>
-                    <SelectItem value="10">10 contacts</SelectItem>
-                    <SelectItem value="20">20 contacts</SelectItem>
-                    <SelectItem value="50">50 contacts</SelectItem>
-                    <SelectItem value="100">100 contacts</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Companies Per Page */}
-              <div className="space-y-2">
-                <Label htmlFor="companiesPerPage">Companies per page</Label>
-                <Select 
-                  value={settings.companiesPerPage.toString()} 
-                  onValueChange={(value) => setSettings(prev => ({ ...prev, companiesPerPage: parseInt(value) as 5 | 10 | 20 | 50 | 100 }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="5">5 companies</SelectItem>
-                    <SelectItem value="10">10 companies</SelectItem>
-                    <SelectItem value="20">20 companies</SelectItem>
-                    <SelectItem value="50">50 companies</SelectItem>
-                    <SelectItem value="100">100 companies</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
+          <GeneralSettingsPanel
+            settings={{
+              language: settings.language,
+              contactsPerPage: settings.contactsPerPage,
+              companiesPerPage: settings.companiesPerPage,
+            }}
+            onSettingsChange={(newSettings: any) => 
+              setSettings(prev => ({ ...prev, ...newSettings }))
+            }
+            onLanguageChange={handleLanguageChange}
+          />
         </TabsContent>
 
         {/* Sync Settings */}
         <TabsContent value="sync" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Cloud className="h-5 w-5" />
-                Cloud Synchronization
-              </CardTitle>
-              <CardDescription>
-                Sync your data across multiple devices using cloud storage
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8">
-                <Cloud className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                <p className="text-lg font-medium text-muted-foreground mb-2">Coming soon</p>
-                <p className="text-sm text-muted-foreground">
-                  Cloud synchronization will be available in a future update
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+          <SyncSettingsPanel />
         </TabsContent>
 
         {/* AI Settings */}
         <TabsContent value="ai" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Bot className="h-5 w-5" />
-                AI Model Selection
-              </CardTitle>
-              <CardDescription>
-                Choose your AI model and configure API settings
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* AI Model Selection */}
-              <div className="space-y-2">
-                <Label htmlFor="aiModel">AI Model</Label>
-                <Select value={settings.aiModel} onValueChange={handleAiModelChange}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="embedded">
-                      <div className="flex flex-col">
-                        <span>Enhanced Local Model</span>
-                        <span className="text-xs text-muted-foreground">LaMini-Flan-T5-248M (instruction-tuned, excellent for AI assistance)</span>
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="local">
-                      <div className="flex flex-col">
-                        <span>Advanced Local Model</span>
-                        <span className="text-xs text-muted-foreground">LaMini-Flan-T5-783M (larger, more capable model)</span>
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="openai">
-                      <div className="flex flex-col">
-                        <span>OpenAI</span>
-                        <span className="text-xs text-muted-foreground">GPT-4 (requires API key)</span>
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="mistral">
-                      <div className="flex flex-col">
-                        <span>Mistral</span>
-                        <span className="text-xs text-muted-foreground">Mistral Large (requires API key)</span>
-                      </div>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* OpenAI API Key */}
-              {settings.aiModel === 'openai' && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="openaiApiKey">OpenAI API Key</Label>
-                    <div className="flex space-x-2">
-                      <div className="relative flex-1">
-                        <Input
-                          id="openaiApiKey"
-                          type={showApiKey ? "text" : "password"}
-                          value={settings.openaiApiKey || ''}
-                          onChange={(e) => handleApiKeyChange(e.target.value)}
-                          placeholder="Enter your OpenAI API key"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="absolute right-0 top-0 h-full px-3 py-2"
-                          onClick={() => setShowApiKey(!showApiKey)}
-                        >
-                          {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {/* Test Connection Button */}
-                  <div className="flex space-x-2">
-                    <Button 
-                      onClick={testOpenAIConnection}
-                      disabled={!settings.openaiApiKey || isTestingConnection}
-                      size="sm"
-                    >
-                      {isTestingConnection ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                          Testing...
-                        </>
-                      ) : (
-                        'Test Connection'
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* AI Prompts Management */}
-              <div className="space-y-4 pt-4 border-t">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="text-sm font-medium">AI Prompts</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Customize AI prompts for contact analysis and enhancement
-                    </p>
-                  </div>
-                  <Button onClick={handleViewPrompts} variant="outline" size="sm">
-                    View/Edit Prompts
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <AISettingsPanel
+            settings={{
+              aiModel: settings.aiModel,
+              openaiApiKey: settings.openaiApiKey,
+              customPrompts: settings.customPrompts,
+            }}
+            onSettingsChange={(newSettings: any) => 
+              setSettings(prev => ({ ...prev, ...newSettings }))
+            }
+            onShowMessage={showMessage}
+            onManagePrompts={handleViewPrompts}
+          />
         </TabsContent>
 
         {/* Integrations */}
         <TabsContent value="integrations" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Mail className="h-5 w-5" />
-                Gmail Integration
-              </CardTitle>
-              <CardDescription>
-                Connect your Gmail account to sync email interactions
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-medium">Gmail Connection</h4>
-                  <p className="text-sm text-muted-foreground">
-                    {gmailStatus?.connected 
-                      ? `Connected as ${gmailStatus.email}` 
-                      : 'Not connected to Gmail'
-                    }
-                  </p>
-                  {gmailStatus?.lastSync && (
-                    <p className="text-xs text-muted-foreground">
-                      Last sync: {new Date(gmailStatus.lastSync).toLocaleString()}
-                    </p>
-                  )}
-                </div>
-                
-                <Button 
-                  onClick={gmailStatus?.connected ? handleGmailDisconnect : handleGmailConnect}
-                  variant={gmailStatus?.connected ? "outline" : "default"}
-                  size="sm"
-                >
-                  {gmailStatus?.connected ? 'Disconnect' : 'Connect Gmail'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Office365 Integration</CardTitle>
-              <CardDescription>
-                Connect your Office365 account for email and calendar sync
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-center py-8">
-                <Mail className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                <p className="text-lg font-medium text-muted-foreground mb-2">Coming soon</p>
-                <p className="text-sm text-muted-foreground">
-                  Office365 integration will be available in a future update
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+          <IntegrationsPanel
+            services={integrationServices}
+            actions={integrationActions}
+            onShowMessage={showMessage}
+          />
         </TabsContent>
 
         {/* Privacy Settings */}
         <TabsContent value="privacy" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5" />
-                Data Privacy & Security
-              </CardTitle>
-              <CardDescription>
-                Manage your data privacy settings and security preferences
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Debug Traces Toggle */}
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label className="text-sm font-medium">Send Debug Traces</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Allow sending anonymous debug traces to help improve the application
-                  </p>
-                </div>
-                <Switch
-                  checked={settings.debugTraces}
-                  onCheckedChange={(checked) => setSettings(prev => ({ ...prev, debugTraces: checked }))}
-                />
-              </div>
-
-              {settings.debugTraces && (
-                <Alert>
-                  <Info className="h-4 w-4" />
-                  <AlertDescription>
-                    Anonymous usage and error data will be sent to PostHog to help improve the application. 
-                    No personal contact data is included.
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {/* Clear Data */}
-              <div className="space-y-4 pt-4 border-t">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="flex items-center gap-2 text-destructive">
-                      <Trash2 className="h-4 w-4" />
-                      Delete All Data
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      Permanently delete all your local data. This action cannot be undone.
-                    </p>
-                  </div>
-                  <Button onClick={handleDeleteAllData} variant="destructive" size="sm">
-                    Delete All Data
-                  </Button>
-                </div>
-              </div>
-
-              {/* Privacy Notice */}
-              <Alert>
-                <Info className="h-4 w-4" />
-                <AlertDescription>
-                  PersonalFlow respects your privacy. All your contacts and personal data remain encrypted on your device. 
-                  Debug traces contain only anonymous usage patterns to help us improve the app.
-                </AlertDescription>
-              </Alert>
-            </CardContent>
-          </Card>
+          <PrivacySettingsPanel
+            settings={{
+              debugTraces: settings.debugTraces,
+            }}
+            onSettingsChange={(newSettings: any) => 
+              setSettings(prev => ({ ...prev, ...newSettings }))
+            }
+            onDeleteAllData={handleDeleteAllData}
+          />
         </TabsContent>
       </Tabs>
 
-      {/* Prompt Editing Modal */}
-      {isEditingPrompt && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold">AI Prompt Management</h2>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                onClick={() => {
-                  setIsEditingPrompt(false);
-                  setSelectedPrompt(null);
-                }}
-              >
-                ✕
-              </Button>
-            </div>
-
-            {!selectedPrompt ? (
-              // Prompt List View
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-muted-foreground">
-                    Select a prompt to edit. Changes will be saved automatically.
-                  </p>
-                  <Button onClick={handleResetPrompts} variant="outline" size="sm">
-                    <RotateCcw className="h-4 w-4 mr-2" />
-                    Reset to Defaults
-                  </Button>
-                </div>
-                
-                {availablePrompts.map((category) => (
-                  <div key={category.name} className="border rounded-lg p-4">
-                    <h3 className="font-medium mb-2">{category.name}</h3>
-                    <p className="text-sm text-muted-foreground mb-3">{category.description}</p>
-                    
-                    <div className="space-y-2">
-                      {Object.entries(category.prompts).map(([key, template]) => (
-                        <div key={key} className="flex items-center justify-between p-2 border rounded">
-                          <div>
-                            <p className="font-medium text-sm">{template.name}</p>
-                            <p className="text-xs text-muted-foreground">{template.description}</p>
-                          </div>
-                          <Button 
-                            onClick={() => handleEditPrompt(category.name, key, template)}
-                            variant="outline" 
-                            size="sm"
-                          >
-                            <Edit className="h-4 w-4 mr-2" />
-                            Edit
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              // Prompt Edit View
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-medium">{selectedPrompt.template.name}</h3>
-                    <p className="text-sm text-muted-foreground">{selectedPrompt.template.description}</p>
-                  </div>
-                  <Button 
-                    onClick={() => setSelectedPrompt(null)}
-                    variant="outline" 
-                    size="sm"
-                  >
-                    ← Back to List
-                  </Button>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="promptText">Prompt Template</Label>
-                  <div className="relative">
-                    <TiptapEditor
-                      value={editedPromptText}
-                      onChange={setEditedPromptText}
-                      placeholder="Enter your prompt template..."
-                      mode="code"
-                      language="markdown"
-                      className="h-64 min-h-[16rem]"
-                    />
-                    <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-white dark:bg-gray-800 px-2 py-1 rounded border">
-                      Template Editor
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <p className="text-xs text-muted-foreground">
-                      Use {`{{variableName}}`} for variable substitution
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Example: {`{{#each items}}`} ... {`{{/each}}`} for loops
-                    </p>
-                  </div>
-                  <div className="flex space-x-2">
-                    <Button 
-                      onClick={() => {
-                        setSelectedPrompt(null);
-                        setEditedPromptText('');
-                      }}
-                      variant="outline" 
-                      size="sm"
-                    >
-                      Cancel
-                    </Button>
-                    <Button onClick={handleSavePrompt} size="sm">
-                      Save Changes
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Prompt Management Modal */}
+      <PromptManagementModal
+        isOpen={isEditingPrompt}
+        onClose={() => setIsEditingPrompt(false)}
+        availablePrompts={availablePrompts}
+        onSavePrompt={async (category: string, key: string, template: string) => {
+          // Reuse existing logic
+          if (window.api?.saveCustomPrompt) {
+            const result = await window.api.saveCustomPrompt(category, key, template);
+            if (result.success) {
+              setSettings(prev => ({
+                ...prev,
+                customPrompts: {
+                  ...prev.customPrompts,
+                  [`${category}:${key}`]: template
+                }
+              }));
+            } else {
+              throw new Error(result.error || 'Failed to save prompt');
+            }
+          } else {
+            // Fallback: save locally
+            setSettings(prev => ({
+              ...prev,
+              customPrompts: {
+                ...prev.customPrompts,
+                [`${category}:${key}`]: template
+              }
+            }));
+          }
+        }}
+        onResetPrompts={async () => {
+          if (window.api?.resetPrompts) {
+            const result = await window.api.resetPrompts();
+            if (result.success) {
+              setSettings(prev => ({ ...prev, customPrompts: {} }));
+            } else {
+              throw new Error(result.error || 'Failed to reset prompts');
+            }
+          } else {
+            // Fallback: reset locally
+            setSettings(prev => ({ ...prev, customPrompts: {} }));
+          }
+        }}
+        onShowMessage={showMessage}
+      />
     </div>
   );
 };
 
-export default Settings;
+export default SettingsPage;

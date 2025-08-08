@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { app, shell } from 'electron';
 import { PaymentService as PaymentServiceType } from '../types/services';
+import { ErrorMigrationHelpers } from '../utils/modernErrorHandling';
 
 interface SubscriptionData {
   active: boolean;
@@ -102,7 +103,7 @@ export default class PaymentService implements PaymentServiceType {
       // If we have a customer ID and Stripe is initialized, check subscription on Stripe
       if (subscriptionData.customerId && this.stripe) {
         try {
-          const customer = await this.stripe.customers.retrieve(
+          const customer = await this.stripe!.customers.retrieve(
             subscriptionData.customerId,
             {
               expand: ['subscriptions'],
@@ -167,8 +168,13 @@ export default class PaymentService implements PaymentServiceType {
    * @returns The URL to redirect to for checkout
    */
   async createCheckoutSession(): Promise<string> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'createCheckoutSession' }
+    );
+    if (typeof stripeCheck === 'object' && 'error' in stripeCheck) {
+      throw new Error(stripeCheck.error!);
     }
 
     try {
@@ -180,7 +186,7 @@ export default class PaymentService implements PaymentServiceType {
       const cancelUrl = 'personalflow://payment/cancel';
 
       // Create the session
-      const session = await this.stripe.checkout.sessions.create({
+      const session = await this.stripe!.checkout.sessions.create({
         payment_method_types: ['card'],
         customer: subscriptionData.customerId || undefined,
         line_items: [
@@ -206,21 +212,31 @@ export default class PaymentService implements PaymentServiceType {
    * @returns The URL to the customer portal
    */
   async openCustomerPortal(): Promise<string> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeInitCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'openCustomerPortal' }
+    );
+    if (typeof stripeInitCheck === 'object' && 'error' in stripeInitCheck) {
+      throw new Error(stripeInitCheck.error!);
     }
 
     try {
       const subscriptionData = await this.loadSubscriptionData();
 
-      if (!subscriptionData.customerId) {
-        throw new Error('No customer ID found');
+      const customerIdCheck = ErrorMigrationHelpers.requireParam(
+        subscriptionData.customerId,
+        'Customer ID',
+        { service: 'PaymentService', operation: 'openCustomerPortal' }
+      );
+      if (typeof customerIdCheck === 'object' && 'error' in customerIdCheck) {
+        throw new Error(customerIdCheck.error!);
       }
 
       // Create a portal session
       const returnUrl = 'personalflow://settings';
-      const session = await this.stripe.billingPortal.sessions.create({
-        customer: subscriptionData.customerId,
+      const session = await this.stripe!.billingPortal.sessions.create({
+        customer: subscriptionData.customerId!,
         return_url: returnUrl,
       });
 
@@ -239,18 +255,31 @@ export default class PaymentService implements PaymentServiceType {
    * @param sessionId - The Stripe checkout session ID
    */
   async handleSubscriptionSuccess(sessionId: string): Promise<any> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeSessionCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'handleSubscriptionSuccess' }
+    );
+    if (
+      typeof stripeSessionCheck === 'object' &&
+      'error' in stripeSessionCheck
+    ) {
+      throw new Error(stripeSessionCheck.error!);
     }
 
     try {
       // Retrieve the session from Stripe
-      const session = await this.stripe.checkout.sessions.retrieve(sessionId, {
+      const session = await this.stripe!.checkout.sessions.retrieve(sessionId, {
         expand: ['subscription', 'customer'],
       });
 
-      if (!session) {
-        throw new Error('Invalid session ID');
+      const sessionIdCheck = ErrorMigrationHelpers.requireParam(
+        session,
+        'Session ID',
+        { service: 'PaymentService', operation: 'handleSubscriptionSuccess' }
+      );
+      if (typeof sessionIdCheck === 'object' && 'error' in sessionIdCheck) {
+        throw new Error(sessionIdCheck.error!);
       }
 
       // Update local subscription data
@@ -370,7 +399,7 @@ export default class PaymentService implements PaymentServiceType {
       }
 
       // If Stripe is initialized, fetch real products and prices
-      const products = await this.stripe.products.list({
+      const products = await this.stripe!.products.list({
         active: true,
         expand: ['data.default_price'],
       });
@@ -388,7 +417,9 @@ export default class PaymentService implements PaymentServiceType {
           intervalCount:
             price.type === 'recurring' ? price.recurring?.interval_count : null,
           currency: price.currency,
-          features: (product as any).features ? (product as any).features.map((f: any) => f.name) : [],
+          features: (product as any).features
+            ? (product as any).features.map((f: any) => f.name)
+            : [],
         };
       });
     } catch (error) {
@@ -484,12 +515,20 @@ export default class PaymentService implements PaymentServiceType {
    * @returns The subscription
    */
   async createSubscription(customerId: string, priceId: string): Promise<any> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeSubscriptionCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'createSubscription' }
+    );
+    if (
+      typeof stripeSubscriptionCheck === 'object' &&
+      'error' in stripeSubscriptionCheck
+    ) {
+      throw new Error(stripeSubscriptionCheck.error!);
     }
 
     try {
-      const subscription = await this.stripe.subscriptions.create({
+      const subscription = await this.stripe!.subscriptions.create({
         customer: customerId,
         items: [{ price: priceId }],
         payment_behavior: 'default_incomplete',
@@ -509,14 +548,18 @@ export default class PaymentService implements PaymentServiceType {
    * @returns The canceled subscription
    */
   async cancelSubscription(subscriptionId: string): Promise<any> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeCancelCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'cancelSubscription' }
+    );
+    if (typeof stripeCancelCheck === 'object' && 'error' in stripeCancelCheck) {
+      throw new Error(stripeCancelCheck.error!);
     }
 
     try {
-      const subscription = await this.stripe.subscriptions.cancel(
-        subscriptionId
-      );
+      const subscription =
+        await this.stripe!.subscriptions.cancel(subscriptionId);
 
       // Update local subscription data
       const subscriptionData = await this.loadSubscriptionData();
@@ -538,12 +581,20 @@ export default class PaymentService implements PaymentServiceType {
    * @returns The created customer
    */
   async createCustomer(email: string, name: string): Promise<any> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeCustomerCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'createCustomer' }
+    );
+    if (
+      typeof stripeCustomerCheck === 'object' &&
+      'error' in stripeCustomerCheck
+    ) {
+      throw new Error(stripeCustomerCheck.error!);
     }
 
     try {
-      const customer = await this.stripe.customers.create({
+      const customer = await this.stripe!.customers.create({
         email,
         name,
       });
@@ -565,18 +616,26 @@ export default class PaymentService implements PaymentServiceType {
     customerId: string,
     paymentMethodId: string
   ): Promise<any> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripePaymentCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'updatePaymentMethod' }
+    );
+    if (
+      typeof stripePaymentCheck === 'object' &&
+      'error' in stripePaymentCheck
+    ) {
+      throw new Error(stripePaymentCheck.error!);
     }
 
     try {
       // Attach the payment method to the customer
-      await this.stripe.paymentMethods.attach(paymentMethodId, {
+      await this.stripe!.paymentMethods.attach(paymentMethodId, {
         customer: customerId,
       });
 
       // Set it as the default payment method
-      const customer = await this.stripe.customers.update(customerId, {
+      const customer = await this.stripe!.customers.update(customerId, {
         invoice_settings: {
           default_payment_method: paymentMethodId,
         },
@@ -595,12 +654,20 @@ export default class PaymentService implements PaymentServiceType {
    * @returns List of invoices
    */
   async listInvoices(customerId: string): Promise<any[]> {
-    if (!this.stripe) {
-      throw new Error('Stripe is not initialized');
+    const stripeInvoicesCheck = ErrorMigrationHelpers.requireService(
+      this.stripe,
+      'Stripe',
+      { service: 'PaymentService', operation: 'listInvoices' }
+    );
+    if (
+      typeof stripeInvoicesCheck === 'object' &&
+      'error' in stripeInvoicesCheck
+    ) {
+      throw new Error(stripeInvoicesCheck.error!);
     }
 
     try {
-      const invoices = await this.stripe.invoices.list({
+      const invoices = await this.stripe!.invoices.list({
         customer: customerId,
         limit: 10,
       });
@@ -622,7 +689,7 @@ export default class PaymentService implements PaymentServiceType {
         const subscriptionData = await this.loadSubscriptionData();
         await this.saveSubscriptionData(subscriptionData);
       }
-      
+
       // Clear instance variables
       this.stripe = null;
       this.stripePublicKey = null;
@@ -634,7 +701,9 @@ export default class PaymentService implements PaymentServiceType {
 
       logger.info('Payment service shut down', {});
     } catch (error) {
-      logError('Error shutting down payment service', { error: error instanceof Error ? error.message : String(error) });
+      logError('Error shutting down payment service', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   }

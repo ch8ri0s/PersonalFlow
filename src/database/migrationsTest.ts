@@ -7,7 +7,7 @@
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import { createMigrator, createMigrationFile } from './migrationConfig';
+import { createMigrator } from './migrationConfig';
 import { logger } from '../utils/logger';
 
 // Use an in-memory database for testing
@@ -125,4 +125,6 @@ async function testMigrations() {
 }
 
 // Run the test
-testMigrations().catch(console.error);
+testMigrations().catch((error) => {
+  logger.error('Migration test failed:', error);
+});

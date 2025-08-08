@@ -6,23 +6,16 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { logger, logError } from '../utils/logger';
+import { logger } from '../utils/logger';
 import type { DatabaseService as DatabaseServiceType, ServiceResult } from '../types/services';
 import type { Contact, Organization } from '../types/database';
 import type { 
-  Entity, 
-  Observation, 
-  EntityRelation, 
-  ContactEntity, 
-  CompanyEntity,
   CreateEntityRequest,
   CreateObservationRequest,
   CreateEntityRelationRequest 
 } from '../types/knowledgeGraph';
 import { 
   safeExecute, 
-  createFailureResult, 
-  createSuccessResult,
   ErrorMigrationHelpers 
 } from '../utils/modernErrorHandling';
 

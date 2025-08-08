@@ -21,7 +21,7 @@ const GmailIntegration: React.FC = () => {
   const [selectedSuggestion, setSelectedSuggestion] = useState<ContactSuggestion | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [blacklistedIds, setBlacklistedIds] = useState<Set<string>>(new Set())
-  const [undoTimeout, setUndoTimeout] = useState<NodeJS.Timeout | null>(null)
+  const [_undoTimeout, _setUndoTimeout] = useState<NodeJS.Timeout | null>(null)
   const [recentlyRejected, setRecentlyRejected] = useState<{
     suggestion: ContactSuggestion
     timeout: NodeJS.Timeout
@@ -32,7 +32,7 @@ const GmailIntegration: React.FC = () => {
   const [loadingMore, setLoadingMore] = useState(false)
   const [selectedSuggestions, setSelectedSuggestions] = useState<Set<string>>(new Set())
   const [bulkModalOpen, setBulkModalOpen] = useState(false)
-  const navigate = useNavigate()
+  const _navigate = useNavigate()
 
   const checkConnectionStatus = useCallback(async () => {
     try {

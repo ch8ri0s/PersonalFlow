@@ -250,10 +250,10 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({
           
           const dx = positionsSnapshot[node.id].x - positionsSnapshot[otherNode.id].x;
           const dy = positionsSnapshot[node.id].y - positionsSnapshot[otherNode.id].y;
-          const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+          const _distance = Math.sqrt(dx * dx + dy * dy) || 1;
           
           // Avoid division by very small numbers
-          const normalizedDistance = Math.max(distance, 1);
+          const normalizedDistance = Math.max(_distance, 1);
           
           // Calculate repulsive force (inverse square)
           const force = REPULSION / (normalizedDistance * normalizedDistance);
@@ -272,7 +272,7 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({
             
             const dx = positionsSnapshot[otherNodeId].x - positionsSnapshot[node.id].x;
             const dy = positionsSnapshot[otherNodeId].y - positionsSnapshot[node.id].y;
-            const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+            const _distance2 = Math.sqrt(dx * dx + dy * dy) || 1;
             
             // Edge strength factor (stronger edges pull harder)
             const strengthFactor = edge.strength || 1;
@@ -547,9 +547,9 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({
       
       const dx = pos.x - x;
       const dy = pos.y - y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
+      const _distance = Math.hypot(dx, dy);
       
-      if (distance <= size) {
+      if (_distance <= size) {
         return node.id;
       }
     }

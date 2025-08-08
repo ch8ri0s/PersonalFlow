@@ -14,12 +14,25 @@ module.exports = {
     es2021: true,
     jest: true,
   },
+  globals: {
+    cy: 'readonly',
+    Cypress: 'readonly',
+  },
+  overrides: [
+    {
+      files: ['cypress/**/*.ts', 'cypress/**/*.js'],
+      env: {
+        'cypress/globals': true,
+      },
+      extends: ['plugin:cypress/recommended'],
+    },
+  ],
   settings: {
     react: {
       version: 'detect',
     },
   },
-  plugins: ['@typescript-eslint', 'react', 'react-hooks'],
+  plugins: ['@typescript-eslint', 'react', 'react-hooks', 'cypress'],
   extends: [
     'eslint:recommended',
     'plugin:@typescript-eslint/recommended',

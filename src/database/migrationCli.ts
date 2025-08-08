@@ -11,7 +11,7 @@
 import { join } from 'path';
 import * as Database from 'better-sqlite3';
 import { createMigrator, createMigrationFile } from './migrationConfig';
-import { safeExecute, createFailureResult } from '../utils/modernErrorHandling';
+import { safeExecute } from '../utils/modernErrorHandling';
 import { logger } from '../utils/logger';
 
 const dbPath = 

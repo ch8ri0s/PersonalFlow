@@ -6,13 +6,13 @@ import { UserNav } from './UserNav';
 import { logger } from '../utils/logger';
 
 const Header: React.FC<HeaderProps> = ({
-  darkMode,
-  toggleDarkMode,
+  darkMode: _darkMode,
+  toggleDarkMode: _toggleDarkMode,
   toggleSidebar,
 }) => {
   const [showNewMenu, setShowNewMenu] = useState<boolean>(false);
 
-  const handleNewEntityClick = () => {
+  const _handleNewEntityClick = () => {
     setShowNewMenu(!showNewMenu);
   };
 

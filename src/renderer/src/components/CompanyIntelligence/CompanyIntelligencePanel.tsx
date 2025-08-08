@@ -11,18 +11,13 @@ import {
   Search,
   Loader2,
   ExternalLink,
-  Filter,
   BarChart3,
-  Users,
-  Calendar,
-  Plus,
   GitMerge,
   Zap,
-  AlertTriangle,
   X
 } from 'lucide-react';
 import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
+import { Card, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -70,18 +65,18 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   onWidthChange 
 }) => {
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [analyses, setAnalyses] = useState<CompanyAnalysis[]>([]);
+  const [analyses, _setAnalyses] = useState<CompanyAnalysis[]>([]);
   const [duplicates, setDuplicates] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIndustry, setSelectedIndustry] = useState<string>('all');
-  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [_selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [analysisProgress, setAnalysisProgress] = useState(0);
   const [showBulkEnrichment, setShowBulkEnrichment] = useState(false);
   const [showSmartMerge, setShowSmartMerge] = useState(false);
   const [selectedDuplicate, setSelectedDuplicate] = useState<any>(null);
-  const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
+  const [selectedCompanyIds, _setSelectedCompanyIds] = useState<string[]>([]);
 
   useEffect(() => {
     // Debug: log available API methods
@@ -352,7 +347,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   const [panelWidth, setPanelWidth] = useState(384); // Default width
 
   // Handle width changes
-  const handleWidthChange = (width: number) => {
+  const _handleWidthChange = (width: number) => {
     setPanelWidth(width);
     onWidthChange?.(width);
   };

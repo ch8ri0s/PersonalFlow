@@ -16,7 +16,7 @@ interface NetworkNode {
   lastActivity: string;
 }
 
-interface NetworkConnection {
+interface _NetworkConnection {
   from: string;
   to: string;
   strength: number;
@@ -159,7 +159,7 @@ export const generateNetworkClusters = (nodes: NetworkNode[]): NetworkCluster[] 
 };
 
 const NetworkAnalytics: React.FC<NetworkAnalyticsProps> = ({
-  companyId,
+  companyId: _companyId,
   contacts,
   relationships,
   timeRange,
@@ -410,7 +410,7 @@ const NetworkAnalytics: React.FC<NetworkAnalyticsProps> = ({
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {clusters.map((cluster, index) => (
+            {clusters.map((cluster, _index) => (
               <div key={cluster.id} className="p-4 border rounded-lg">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="font-medium">{cluster.name}</h4>

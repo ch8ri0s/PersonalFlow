@@ -1,29 +1,57 @@
 /**
- * AgentManager.js
+ * AgentManager.ts
  * Service to initialize and manage AI agent instances
  */
 
-import path from 'path';
 import { logger } from '../../utils/logger';
-import ContactImportAgent from './ContactImportAgent.js';
-import LinkedInEnrichmentAgent from './LinkedInEnrichmentAgent.js';
+import { IpcMain } from 'electron';
+import ContactImportAgent from './ContactImportAgent';
+import LinkedInEnrichmentAgent from './LinkedInEnrichmentAgent';
+
+interface Services {
+  db?: any; // DatabaseService
+  transformersService?: any;
+  contactService?: any;
+  linkedInScraperService?: any;
+}
+
+interface AgentCapabilities {
+  contactImport: boolean;
+  linkedInEnrichment: boolean;
+  organization: boolean;
+}
+
+interface AgentAvailability {
+  agentsInitialized: boolean;
+  transformersAvailable: boolean;
+  availableAgents: string[];
+  capabilities: AgentCapabilities;
+}
+
+interface ServiceResult {
+  success: boolean;
+  data?: any;
+  message?: string;
+}
 
 class AgentManager {
+  private services: Services;
+  private agents: Record<string, any> = {};
+  private initialized: boolean = false;
+
   /**
    * Create a new AgentManager instance
-   * @param {Object} services - Object containing required services
+   * @param services - Object containing required services
    */
-  constructor(services) {
+  constructor(services: Services) {
     this.services = services;
-    this.agents = {};
-    this.initialized = false;
   }
 
   /**
    * Initialize all agent instances
-   * @returns {Promise<boolean>} - Success status
+   * @returns Success status
    */
-  async initialize() {
+  async initialize(): Promise<boolean> {
     if (this.initialized) return true;
 
     try {
@@ -44,12 +72,11 @@ class AgentManager {
         this.services.linkedInScraperService || null
       );
 
-
       this.initialized = true;
       logger.info('AI Agents initialized successfully');
       return true;
     } catch (error) {
-      logger.error('Error initializing AI Agents', { error: error.message });
+      logger.error('Error initializing AI Agents', { error: (error as Error).message });
       this.initialized = false;
       return false;
     }
@@ -57,10 +84,10 @@ class AgentManager {
 
   /**
    * Get an agent instance by type
-   * @param {string} agentType - Type of agent to get
-   * @returns {Object|null} - Agent instance or null if not found
+   * @param agentType - Type of agent to get
+   * @returns Agent instance or null if not found
    */
-  getAgent(agentType) {
+  getAgent(agentType: string): any | null {
     if (!this.initialized) {
       throw new Error('AgentManager not initialized');
     }
@@ -70,9 +97,9 @@ class AgentManager {
 
   /**
    * Check if agents are available for use
-   * @returns {Promise<Object>} - Status of agent availability
+   * @returns Status of agent availability
    */
-  async getAgentAvailability() {
+  async getAgentAvailability(): Promise<AgentAvailability> {
     const transformersAvailable = !!(
       this.services.transformersService &&
       this.services.transformersService.initialized
@@ -93,25 +120,25 @@ class AgentManager {
 
   /**
    * Register IPC handlers for agent operations
-   * @param {Object} ipcMain - Electron IPC main instance
+   * @param ipcMain - Electron IPC main instance
    */
-  registerIpcHandlers(ipcMain) {
+  registerIpcHandlers(ipcMain: IpcMain): void {
     if (!ipcMain) {
       throw new Error('ipcMain is required to register handlers');
     }
 
     // Agent availability
-    ipcMain.handle('get-agent-availability', async () => {
+    ipcMain.handle('get-agent-availability', async (): Promise<ServiceResult> => {
       try {
         const availability = await this.getAgentAvailability();
         return { success: true, data: availability };
       } catch (error) {
-        return { success: false, message: error.message };
+        return { success: false, message: (error as Error).message };
       }
     });
 
     // Contact Import Agent
-    ipcMain.handle('import-contacts-from-file', async (event, filePath) => {
+    ipcMain.handle('import-contacts-from-file', async (event, filePath: string): Promise<ServiceResult> => {
       try {
         if (!this.initialized) {
           await this.initialize();
@@ -128,12 +155,12 @@ class AgentManager {
         const result = await agent.importFile(filePath);
         return { success: true, data: result };
       } catch (error) {
-        return { success: false, message: error.message };
+        return { success: false, message: (error as Error).message };
       }
     });
 
     // LinkedIn Enrichment Agent
-    ipcMain.handle('enrich-contact', async (event, contactId, forceRefresh) => {
+    ipcMain.handle('enrich-contact', async (event, contactId: string, forceRefresh?: boolean): Promise<ServiceResult> => {
       try {
         if (!this.initialized) {
           await this.initialize();
@@ -150,13 +177,13 @@ class AgentManager {
         const result = await agent.enrichContact(contactId, forceRefresh);
         return { success: true, data: result };
       } catch (error) {
-        return { success: false, message: error.message };
+        return { success: false, message: (error as Error).message };
       }
     });
 
     ipcMain.handle(
       'batch-enrich-contacts',
-      async (event, contactIds, forceRefresh) => {
+      async (event, contactIds: string[], forceRefresh?: boolean): Promise<ServiceResult> => {
         try {
           if (!this.initialized) {
             await this.initialize();
@@ -176,7 +203,7 @@ class AgentManager {
           );
           return { success: true, data: result };
         } catch (error) {
-          return { success: false, message: error.message };
+          return { success: false, message: (error as Error).message };
         }
       }
     );
@@ -184,7 +211,7 @@ class AgentManager {
     // Organization Agent
     ipcMain.handle(
       'create-organization-from-domain',
-      async (event, domain, contactIds) => {
+      async (event, domain: string, contactIds?: string[]): Promise<ServiceResult> => {
         try {
           if (!this.initialized) {
             await this.initialize();
@@ -199,7 +226,7 @@ class AgentManager {
           }
 
           // Get related contacts if contactIds provided
-          let relatedContacts = [];
+          let relatedContacts: any[] = [];
           if (contactIds && contactIds.length > 0) {
             relatedContacts = await Promise.all(
               contactIds.map((id) =>
@@ -216,14 +243,14 @@ class AgentManager {
           );
           return { success: true, data: result };
         } catch (error) {
-          return { success: false, message: error.message };
+          return { success: false, message: (error as Error).message };
         }
       }
     );
 
     ipcMain.handle(
       'create-organizations-for-all-contacts',
-      async (event, updateExisting) => {
+      async (event, updateExisting?: boolean): Promise<ServiceResult> => {
         try {
           if (!this.initialized) {
             await this.initialize();
@@ -242,7 +269,7 @@ class AgentManager {
           );
           return { success: true, data: result };
         } catch (error) {
-          return { success: false, message: error.message };
+          return { success: false, message: (error as Error).message };
         }
       }
     );

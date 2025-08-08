@@ -2,7 +2,6 @@ import { Umzug } from 'umzug';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as BetterSqlite3 from 'better-sqlite3';
-import { safeExecute, ErrorMigrationHelpers } from '../utils/modernErrorHandling';
 import { logger } from '../utils/logger';
 type Database = BetterSqlite3.Database;
 

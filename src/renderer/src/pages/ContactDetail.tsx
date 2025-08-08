@@ -1,31 +1,8 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
-import {
-  ArrowLeft,
-  Edit,
-  Trash,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  Search,
-  Mail,
-  Phone,
-  Building,
-  UserCircle,
-  MapPin,
-  Tag,
-  Linkedin,
-  Video,
-  Calendar
-} from 'lucide-react';
+import { ArrowLeft, Edit, Trash, ChevronLeft, ChevronRight, Sparkles, Mail, Phone, Building, UserCircle, MapPin, Tag, Video, Calendar } from 'lucide-react';
 import type { Contact, Note, EnhancementResult, Relationship } from '../types/contacts';
-import { 
-  mapDBContactToUIContact, 
-  convertStringArrayToContactEmails,
-  convertStringArrayToContactPhones,
-  convertMeetingIDsToContactMeetingIds
-} from '../types/contacts';
-import type { ServiceResult } from '../../../types/services';
+import { mapDBContactToUIContact } from '../types/contacts';
 import { EditContactModal } from '../components/EditContactModal';
 // LinkedInCredentialsModal removed - using public scraping only
 import { Button } from '../components/ui/button';
@@ -42,17 +19,10 @@ import { SidebarContext } from '../App';
 import '../styles/ContactDetail.css';
 import '../styles/ContactDetailPage.css';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
-import type { NotesAPI } from '../types/electron';
+import { sanitizeContactsForLog } from '../../../utils/piiSanitizer';
 import { logger } from '../utils/logger';
-import { 
-  sanitizeContactForLog, 
-  sanitizeContactsForLog 
-} from '../../../utils/piiSanitizer';
 
-interface MeetingID {
-  meeting_id: string;
-  platform: 'google_meet' | 'zoom' | 'teams' | 'other';
-}
+// (removed unused MeetingID interface)
 
 interface ContactDetailProps {
   setSelectedData?: (data: any) => void;
@@ -208,10 +178,8 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   const { 
     detailsSidebarOpen, 
     enhancementSidebarOpen,
-    aiAssistantOpen,
     setDetailsSidebarOpen,
-    setEnhancementSidebarOpen,
-    setAiAssistantOpen
+    setEnhancementSidebarOpen
   } = useContext(SidebarContext);
 
   // Get all contacts for navigation
@@ -352,7 +320,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     if (id) {
       loadContactDetails();
     }
-  }, [id]);
+  }, [id, setSelectedData]);
 
   // Clear selected data when component unmounts
   useEffect(() => {
@@ -408,7 +376,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   }, [navigateToContact, isEditModalOpen, isLinkedInModalOpen]);
 
   // Enhanced LinkedIn enhancement with progress tracking
-  const handleOpenEnhancement = async () => {
+  const _handleOpenEnhancement = async () => {
     if (!contact) return;
     
     setLoadingEnhancement(true);

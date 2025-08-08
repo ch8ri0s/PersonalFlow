@@ -1,11 +1,11 @@
 // Theme initialization script
 // Immediately set initial theme to prevent flash of wrong theme
-(function() {
+(function(): void {
   'use strict';
   
   try {
-    const savedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const savedTheme: string | null = localStorage.getItem('theme');
+    const prefersDark: boolean = window.matchMedia('(prefers-color-scheme: dark)').matches;
     
     if (savedTheme === 'dark' || (savedTheme === 'system' && prefersDark)) {
       document.documentElement.classList.add('dark-mode');
@@ -23,4 +23,4 @@
     document.documentElement.classList.remove('dark');
     document.documentElement.setAttribute('data-theme', 'light');
   }
-})(); 
+})();

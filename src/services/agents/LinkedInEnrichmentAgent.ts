@@ -1,42 +1,146 @@
-// src/services/agents/LinkedInEnrichmentAgent.js - Updated version
-
 /**
- * LinkedInEnrichmentAgent.js
+ * LinkedInEnrichmentAgent.ts
  * Agent for enriching contact profiles with data from LinkedIn
  */
 
+import { logger } from '../../utils/logger';
+
+interface ProgressCallback {
+  (percent: number, message: string): void;
+}
+
+interface TransformersService {
+  initialized?: boolean;
+  generate: (prompt: string, options?: any) => Promise<string>;
+}
+
+interface ContactService {
+  getContact: (contactId: string) => Promise<any>;
+  updateContact: (contactId: string, updatedContact: any) => Promise<any>;
+}
+
+interface LinkedInScraperService {
+  initialize: () => Promise<boolean>;
+  scrapeProfile: (query: string) => Promise<any>;
+}
+
+interface Contact {
+  id?: string;
+  firstName?: string;
+  lastName?: string;
+  company?: string;
+  jobTitle?: string;
+  email?: string;
+  linkedin?: string;
+  linkedinProfile?: string;
+  location?: string;
+  industry?: string;
+  enriched?: boolean;
+  address?: {
+    city?: string;
+    country?: string;
+  };
+  metadata?: {
+    linkedIn?: {
+      lastUpdated?: string;
+      headline?: string;
+      about?: string;
+      experience?: any[];
+      education?: any[];
+      skills?: string[];
+      profileImageUrl?: string;
+    };
+    [key: string]: any;
+  };
+}
+
+interface EnrichmentResult {
+  success: boolean;
+  message: string;
+  changes: number;
+  linkedInProfile?: string | null;
+}
+
+interface BatchEnrichmentResults {
+  total: number;
+  successful: number;
+  failed: number;
+  skipped: number;
+  details: BatchEnrichmentDetail[];
+}
+
+interface BatchEnrichmentDetail {
+  contactId: string;
+  success: boolean;
+  message: string;
+  fieldsUpdated?: number;
+  linkedInProfile?: string | null;
+}
+
+interface BatchEnrichmentResult {
+  success: boolean;
+  results: BatchEnrichmentResults;
+}
+
+interface ProfileData {
+  firstName?: string;
+  lastName?: string;
+  company?: {
+    name?: string;
+  };
+  headline?: string;
+  location?: {
+    name?: string;
+  };
+  profileUrl?: string;
+  industry?: string;
+  about?: string;
+  experience?: any[];
+  education?: any[];
+  skills?: string[];
+  profileImageUrl?: string;
+}
+
 class LinkedInEnrichmentAgent {
+  private transformersService?: TransformersService;
+  private contactService: ContactService;
+  private linkedInScraperService?: LinkedInScraperService;
+  private isProcessing: boolean = false;
+  private progressCallback: ProgressCallback | null = null;
+  private rateLimitDelay: number = 5000; // Longer delay to avoid LinkedIn rate limits (5 seconds)
+  private maxRetries: number = 3;
+
   /**
    * Create a new LinkedInEnrichmentAgent instance
-   * @param {Object} transformersService - The TransformersService instance for LLM capabilities
-   * @param {Object} contactService - The ContactService for updating contacts
-   * @param {Object} linkedInScraperService - Service for LinkedIn web scraping
+   * @param transformersService - The TransformersService instance for LLM capabilities
+   * @param contactService - The ContactService for updating contacts
+   * @param linkedInScraperService - Service for LinkedIn web scraping
    */
-  constructor(transformersService, contactService, linkedInScraperService) {
+  constructor(
+    transformersService: TransformersService | undefined,
+    contactService: ContactService,
+    linkedInScraperService: LinkedInScraperService | null
+  ) {
     this.transformersService = transformersService;
     this.contactService = contactService;
-    this.linkedInScraperService = linkedInScraperService;
-    this.isProcessing = false;
-    this.progressCallback = null;
-    this.rateLimitDelay = 5000; // Longer delay to avoid LinkedIn rate limits (5 seconds)
-    this.maxRetries = 3;
+    this.linkedInScraperService = linkedInScraperService || undefined;
   }
 
   /**
    * Set a callback function to report progress
-   * @param {Function} callback - Progress callback function (percent, message)
+   * @param callback - Progress callback function (percent, message)
    */
-  setProgressCallback(callback) {
+  setProgressCallback(callback: ProgressCallback): void {
     this.progressCallback = callback;
   }
 
   /**
    * Update processing progress
-   * @param {number} percent - Progress percentage (0-100)
-   * @param {string} message - Progress message
+   * @param percent - Progress percentage (0-100)
+   * @param message - Progress message
    * @private
    */
-  _updateProgress(percent, message) {
+  private _updateProgress(percent: number, message: string): void {
     if (this.progressCallback) {
       this.progressCallback(percent, message);
     }
@@ -44,11 +148,11 @@ class LinkedInEnrichmentAgent {
 
   /**
    * Enrich a single contact with LinkedIn data
-   * @param {string} contactId - ID of the contact to enrich
-   * @param {boolean} forceRefresh - Whether to force refresh even if already enriched
-   * @returns {Promise<Object>} - Enrichment results
+   * @param contactId - ID of the contact to enrich
+   * @param forceRefresh - Whether to force refresh even if already enriched
+   * @returns Enrichment results
    */
-  async enrichContact(contactId, forceRefresh = false) {
+  async enrichContact(contactId: string, forceRefresh: boolean = false): Promise<EnrichmentResult> {
     if (this.isProcessing) {
       throw new Error('Another enrichment is already in progress');
     }
@@ -104,18 +208,19 @@ class LinkedInEnrichmentAgent {
         linkedInProfile: enrichedData.linkedinProfile || enrichedData.linkedin || null
       };
     } catch (error) {
-      this._updateProgress(0, `Enrichment failed: ${error.message}`);
+      this._updateProgress(0, `Enrichment failed: ${(error as Error).message}`);
       this.isProcessing = false;
       throw error;
     }
   }
+
   /**
    * Batch enrich multiple contacts
-   * @param {Array<string>} contactIds - Array of contact IDs to enrich
-   * @param {boolean} forceRefresh - Whether to force refresh even if already enriched
-   * @returns {Promise<Object>} - Batch enrichment results
+   * @param contactIds - Array of contact IDs to enrich
+   * @param forceRefresh - Whether to force refresh even if already enriched
+   * @returns Batch enrichment results
    */
-  async batchEnrichContacts(contactIds, forceRefresh = false) {
+  async batchEnrichContacts(contactIds: string[], forceRefresh: boolean = false): Promise<BatchEnrichmentResult> {
     if (this.isProcessing) {
       throw new Error('Another enrichment is already in progress');
     }
@@ -133,7 +238,7 @@ class LinkedInEnrichmentAgent {
       throw new Error('Not logged in to LinkedIn. Please set up your LinkedIn credentials in the settings.');
     }
 
-    const results = {
+    const results: BatchEnrichmentResults = {
       total: contactIds.length,
       successful: 0,
       failed: 0,
@@ -202,7 +307,7 @@ class LinkedInEnrichmentAgent {
         results.details.push({
           contactId: contactIds[i],
           success: false,
-          message: error.message,
+          message: (error as Error).message,
         });
       }
     }
@@ -215,23 +320,28 @@ class LinkedInEnrichmentAgent {
       results,
     };
   }
+
   /**
    * Enrich contact data with LinkedIn information
-   * @param {Object} contact - Contact object
-   * @returns {Promise<Object>} - Enriched data to merge with contact
+   * @param contact - Contact object
+   * @returns Enriched data to merge with contact
    * @private
    */
-  async _enrichContactData(contact) {
+  private async _enrichContactData(contact: Contact): Promise<any> {
     // Generate search query for LinkedIn
     const searchQuery = await this._generateSearchQuery(contact);
 
     // Try to get LinkedIn profile data
-    let profileData = null;
+    let profileData: ProfileData | null = null;
     let retries = 0;
 
     while (retries <= this.maxRetries) {
       try {
         // Use the LinkedIn scraper service to find and scrape the profile
+        if (!this.linkedInScraperService) {
+          throw new Error('LinkedIn scraper service not available');
+        }
+        
         profileData = await this.linkedInScraperService.scrapeProfile(searchQuery);
         
         if (!profileData) {
@@ -250,6 +360,10 @@ class LinkedInEnrichmentAgent {
     }
 
     // Extract structured information using LLM or direct mapping
+    if (!profileData) {
+      throw new Error('No profile data available for enrichment');
+    }
+    
     const enrichedData = await this._extractProfileInformation(
       profileData,
       contact
@@ -260,14 +374,14 @@ class LinkedInEnrichmentAgent {
 
   /**
    * Generate a search query for LinkedIn
-   * @param {Object} contact - Contact object
-   * @returns {Promise<string>} - Search query
+   * @param contact - Contact object
+   * @returns Search query
    * @private
    */
-  async _generateSearchQuery(contact) {
+  private async _generateSearchQuery(contact: Contact): Promise<string> {
     if (!this.transformersService) {
       // If no LLM available, generate a basic query using available fields
-      const nameParts = [];
+      const nameParts: string[] = [];
       if (contact.firstName) nameParts.push(contact.firstName);
       if (contact.lastName) nameParts.push(contact.lastName);
 
@@ -325,12 +439,12 @@ Do not include any additional context or explanation.
 
   /**
    * Extract structured information from profile data
-   * @param {Object} profileData - LinkedIn profile data
-   * @param {Object} existingContact - Existing contact data
-   * @returns {Promise<Object>} - Structured information
+   * @param profileData - LinkedIn profile data
+   * @param existingContact - Existing contact data
+   * @returns Structured information
    * @private
    */
-  async _extractProfileInformation(profileData, existingContact) {
+  private async _extractProfileInformation(profileData: ProfileData, existingContact: Contact): Promise<any> {
     // If we don't have transformers service, map directly from profile data
     if (!this.transformersService) {
       return {
@@ -414,11 +528,8 @@ Return only valid JSON without any additional text.
       
       return extractedInfo;
     } catch (error) {
-      console.error(
-        'Error parsing LLM response for profile extraction:',
-        error
-      );
-      throw new Error('Failed to parse profile information: ' + error.message);
+      logger.error('Error parsing LLM response for profile extraction:', { error });
+      throw new Error('Failed to parse profile information: ' + (error as Error).message);
     }
   }
 }

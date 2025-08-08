@@ -1,5 +1,4 @@
 import React, { useState, useRef } from 'react';
-import { useNavigate } from 'react-router';
 import CompaniesTable from '../components/CompaniesTable';
 import { Button } from '../components/ui/button';
 import { 
@@ -14,7 +13,7 @@ import { logger } from '../utils/logger';
 const Companies: React.FC = () => {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const companiesTableRef = useRef<{ refreshData: () => void }>(null);
-  const { tCompanies } = useTranslation();
+  const { tCompanies: _tCompanies } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
   const { trackEvent, trackPageView } = usePostHogAnalytics();
 

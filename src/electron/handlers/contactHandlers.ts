@@ -6,41 +6,18 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Contact } from '../../types/database';
 import { ContactService as ContactServiceInterface, ServiceResult, ContactFilter } from '../../types/services';
-import { IpcEvents } from '../../types/ipc';
 import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory, UnifiedHandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
-import { ContactValidationService } from '../../services/contact/ContactValidationService';
-import {
-  withErrorHandling,
-  withServiceCall,
-  validateRequiredParams,
-  validateParamTypes,
-  createSuccessResult,
-  createErrorResult,
-  IpcErrorCode
-} from '../../utils/ipcErrorHandler';
-import {
-  sanitizeContactForLog,
-  sanitizeFormDataForLog
-} from '../../utils/piiSanitizer';
 import {
   validateContact,
-  validateFileUpload,
-  ValidationResult
+  validateFileUpload
 } from '../../utils/validation';
 import {
-  rateLimiterManager,
-  createRateLimitMiddleware,
-  RATE_LIMIT_CONFIGS
+  rateLimiterManager
 } from '../../utils/rateLimiter';
-import { logError } from '../../utils/logger';
-import ContactService from '../../services/ContactService';
 import {
-  validateAndTransformContactData,
   transformContactData,
-  validateContactCreate,
-  validateContactUpdate,
-  validateContactSearch
+  validateContactUpdate
 } from '../../utils/contactHandlerUtils';
 
 interface ContactUpdateData {
@@ -85,11 +62,6 @@ interface ExtendedContactService extends ContactServiceInterface {
 
 // Initialize rate limiters for contact operations
 rateLimiterManager.initializePredefinedLimiters();
-
-// Rate limiting middleware for different operations
-const contactOperationsRateLimit = createRateLimitMiddleware('contact_operations');
-const contactCreationRateLimit = createRateLimitMiddleware('contact_creation');
-const searchOperationsRateLimit = createRateLimitMiddleware('search_operations');
 
 // Helper functions moved to src/utils/contactHandlerUtils.ts
 

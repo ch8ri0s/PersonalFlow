@@ -15,6 +15,12 @@ import { ContactEnhancementService } from './contact/ContactEnhancementService';
 import { withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
 import { rateLimiterManager } from '../utils/rateLimiter';
 import { sanitizeInput, formatToPascalCase } from '../utils/validation';
+import { 
+  safeExecute, 
+  createFailureResult, 
+  createSuccessResult,
+  ErrorMigrationHelpers 
+} from '../utils/modernErrorHandling';
 
 /**
  * RefactoredContactService - Simplified contact management using modern schema
@@ -36,8 +42,13 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
 
   constructor(db: DatabaseService) {
     super(db);
-    if (!db) {
-      throw new Error('Database service is required');
+    const dbCheck = ErrorMigrationHelpers.requireService(
+      db,
+      'DatabaseService',
+      { service: 'ContactService', operation: 'constructor' }
+    );
+    if (typeof dbCheck === 'object' && 'error' in dbCheck) {
+      throw new Error(dbCheck.error!);
     }
 
     // Initialize sub-services
@@ -60,7 +71,14 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       await this.withTransaction(async (db) => {
         const testQuery = await db.dbGet('SELECT 1 as test');
         if (!testQuery || testQuery.test !== 1) {
-          throw new Error('Database connection test failed');
+          const connectionCheck = ErrorMigrationHelpers.validateCondition(
+            false,
+            'Database connection test failed',
+            { service: 'ContactService', operation: 'initialize' }
+          );
+          if (connectionCheck && 'error' in connectionCheck) {
+            throw new Error(connectionCheck.error!);
+          }
         }
         return testQuery;
       });
@@ -70,7 +88,14 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       logger.error('ContactService initialization failed', { error: errorMessage });
-      throw new Error(`ContactService initialization failed: ${errorMessage}`);
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        `ContactService initialization failed: ${errorMessage}`,
+        { service: 'ContactService', operation: 'initialize' }
+      );
+      if (initCheck && 'error' in initCheck) {
+        throw new Error(initCheck.error!);
+      }
     }
   }
 
@@ -91,20 +116,34 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       const rateLimitResult = rateLimiterManager.checkLimit('contact-creation', { userId: 'default' });
       if (!rateLimitResult.allowed) {
         rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
-        throw new Error(`Rate limit exceeded. Try again in ${rateLimitResult.retryAfter || 60} seconds.`);
+        const rateLimitCheck = ErrorMigrationHelpers.validateCondition(
+          rateLimitResult.allowed,
+          `Rate limit exceeded. Try again in ${rateLimitResult.retryAfter || 60} seconds.`,
+          { service: 'ContactService', operation: 'create' }
+        );
+        if (rateLimitCheck && 'error' in rateLimitCheck) {
+          throw new Error(rateLimitCheck.error!);
+        }
       }
 
       // Basic validation
       if (!data.first_name || !data.last_name) {
         rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, false);
-        throw new Error('First name and last name are required');
+        const nameValidation = ErrorMigrationHelpers.validateCondition(
+          false,
+          'First name and last name are required',
+          { service: 'ContactService', operation: 'create' }
+        );
+        if (nameValidation && 'error' in nameValidation) {
+          throw new Error(nameValidation.error!);
+        }
       }
 
       // Sanitize and format core contact data
       const sanitizedData = {
-        first_name: formatToPascalCase(sanitizeInput(data.first_name)),
-        last_name: formatToPascalCase(sanitizeInput(data.last_name)),
-        display_name: data.display_name || `${data.first_name} ${data.last_name}`,
+        first_name: formatToPascalCase(sanitizeInput(data.first_name!)),
+        last_name: formatToPascalCase(sanitizeInput(data.last_name!)),
+        display_name: data.display_name || `${data.first_name!} ${data.last_name!}`,
         notes: data.notes ? sanitizeInput(data.notes) : null,
         bio: data.bio ? sanitizeInput(data.bio) : null
       };
@@ -137,7 +176,14 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         ]);
 
         if (!insertResult || insertResult.changes === 0) {
-          throw new Error('Failed to create contact');
+          const createCheck = ErrorMigrationHelpers.validateCondition(
+            insertResult && insertResult.changes > 0,
+            'Failed to create contact',
+            { service: 'ContactService', operation: 'create' }
+          );
+          if (createCheck && 'error' in createCheck) {
+            throw new Error(createCheck.error!);
+          }
         }
 
         logger.debug('Contact record created:', { contactId, changes: insertResult.changes });
@@ -187,7 +233,14 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       rateLimiterManager.recordResult('contact-creation', { userId: 'default' }, result.success);
 
       if (!result.success) {
-        throw new Error(result.error || 'Transaction failed');
+        const transactionCheck = ErrorMigrationHelpers.validateCondition(
+          result.success,
+          result.error || 'Transaction failed',
+          { service: 'ContactService', operation: 'create' }
+        );
+        if (transactionCheck && 'error' in transactionCheck) {
+          throw new Error(transactionCheck.error!);
+        }
       }
 
       const contactData = result.data;
@@ -424,14 +477,24 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     return withServiceErrorHandling(async () => {
       await this.ensureInitialized();
 
-      if (!id) {
-        throw new Error('Contact ID is required');
+      const idValidation = ErrorMigrationHelpers.requireParam(
+        id,
+        'Contact ID',
+        { service: 'ContactService', operation: 'update' }
+      );
+      if (typeof idValidation === 'object' && 'error' in idValidation) {
+        throw new Error(idValidation.error!);
       }
 
       // Get existing contact
       const existingContact = await this.getById(id);
-      if (!existingContact) {
-        throw new Error('Contact not found');
+      const contactValidation = ErrorMigrationHelpers.validateCondition(
+        !!existingContact,
+        'Contact not found',
+        { service: 'ContactService', operation: 'update' }
+      );
+      if (contactValidation && 'error' in contactValidation) {
+        throw new Error(contactValidation.error!);
       }
 
       const result = await this.withTransaction(async (db) => {
@@ -477,8 +540,13 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         return await this.getById(id);
       });
 
-      if (!result.success) {
-        throw new Error(result.error || 'Update failed');
+      const updateCheck = ErrorMigrationHelpers.validateCondition(
+        result.success,
+        result.error || 'Update failed',
+        { service: 'ContactService', operation: 'update' }
+      );
+      if (updateCheck && 'error' in updateCheck) {
+        throw new Error(updateCheck.error!);
       }
 
       logger.info('Contact updated successfully', { id });
@@ -493,8 +561,13 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     return withServiceErrorHandling(async () => {
       await this.ensureInitialized();
 
-      if (!id) {
-        throw new Error('Contact ID is required');
+      const idValidation = ErrorMigrationHelpers.requireParam(
+        id,
+        'Contact ID',
+        { service: 'ContactService', operation: 'delete' }
+      );
+      if (typeof idValidation === 'object' && 'error' in idValidation) {
+        throw new Error(idValidation.error!);
       }
 
       const result = await this.withTransaction(async (db) => {
@@ -507,8 +580,13 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         return deleteResult.changes > 0;
       });
 
-      if (!result.success) {
-        throw new Error(result.error || 'Delete failed');
+      const deleteCheck = ErrorMigrationHelpers.validateCondition(
+        result.success,
+        result.error || 'Delete failed',
+        { service: 'ContactService', operation: 'delete' }
+      );
+      if (deleteCheck && 'error' in deleteCheck) {
+        throw new Error(deleteCheck.error!);
       }
 
       const deleted = result.data;
@@ -544,7 +622,14 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           deletedContactId: result.data.duplicateContactId
         };
       } else {
-        throw new Error(result.error || 'Failed to merge duplicates');
+        const mergeCheck = ErrorMigrationHelpers.validateCondition(
+          result.success,
+          result.error || 'Failed to merge duplicates',
+          { service: 'ContactService', operation: 'mergeDuplicates' }
+        );
+        if (mergeCheck && 'error' in mergeCheck) {
+          throw new Error(mergeCheck.error!);
+        }
       }
     } catch (error) {
       logger.error('❌ Error merging contacts', { error, duplicateId });

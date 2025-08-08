@@ -989,14 +989,14 @@ Please suggest:
     }
   }
 
-  private getFallbackResponse(prompt: string): string {
+  private getFallbackResponse(_prompt: string): string {
     return `I apologize, but I'm unable to process your request at the moment. The AI service is not properly configured. Please check your AI settings and ensure you have valid API keys or local models configured.`;
   }
 
   /**
    * Generate text using AI - wrapper for backward compatibility
    */
-  async generateText(prompt: string, options: any = {}): Promise<{ text: string }> {
+  async generateText(_prompt: string, _options: any = {}): Promise<{ text: string }> {
     try {
       const settings = await this.settingsService.getSettings();
       const provider = settings.aiModel || 'openai';
@@ -1004,16 +1004,16 @@ Please suggest:
       let text: string;
       switch (provider) {
         case 'mistral':
-          text = await this.generateWithMistral(prompt);
+          text = await this.generateWithMistral(_prompt);
           break;
         case 'openai':
-          text = await this.generateWithOpenAI(prompt);
+          text = await this.generateWithOpenAI(_prompt);
           break;
         case 'anthropic':
-          text = await this.generateWithAnthropic(prompt);
+          text = await this.generateWithAnthropic(_prompt);
           break;
         default:
-          text = await this.generateWithOpenAI(prompt);
+          text = await this.generateWithOpenAI(_prompt);
           break;
       }
       
@@ -1027,7 +1027,7 @@ Please suggest:
   /**
    * Enrich contact - wrapper for backward compatibility
    */
-  async enrichContact(contactData: any, options: any = {}): Promise<any> {
+  async enrichContact(contactData: any, _options: any = {}): Promise<any> {
     try {
       return await this.enhanceContact(contactData);
     } catch (error) {

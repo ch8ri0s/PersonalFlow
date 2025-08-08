@@ -5,7 +5,8 @@ import {
   createSuccessResult, 
   safeExecute,
   requireValue,
-  isServiceResult
+  isServiceResult,
+  ErrorMigrationHelpers
 } from '../utils/modernErrorHandling';
 
 /**
@@ -37,8 +38,13 @@ export abstract class BaseService {
         await this.db.initialize();
         
         // Verify database connection
-        if (!this.db.isConnected()) {
-          throw new Error('Database failed to connect after initialization');
+        const connectionCheck = ErrorMigrationHelpers.validateCondition(
+          this.db.isConnected(),
+          'Database failed to connect after initialization',
+          { service: this.serviceName, operation: 'initialize' }
+        );
+        if (connectionCheck && 'error' in connectionCheck) {
+          throw new Error(connectionCheck.error!);
         }
 
         // Test database connectivity with retries
@@ -83,11 +89,27 @@ export abstract class BaseService {
         `${this.serviceName} not properly initialized`,
         { service: this.serviceName, operation: 'ensureInitialized' }
       );
-      if (isServiceResult(initCheck)) throw new Error(initCheck.error!);
+      if (isServiceResult(initCheck)) {
+        const serviceCheck = ErrorMigrationHelpers.validateCondition(
+          false,
+          initCheck.error!,
+          { service: this.serviceName, operation: 'ensureInitialized' }
+        );
+        if (serviceCheck && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+      }
 
       // Check database connection if required
       if (this.db && !this.db.isConnected()) {
-        throw new Error(`${this.serviceName} database connection lost`);
+        const dbConnectionCheck = ErrorMigrationHelpers.validateCondition(
+          false,
+          `${this.serviceName} database connection lost`,
+          { service: this.serviceName, operation: 'ensureInitialized' }
+        );
+        if (dbConnectionCheck && 'error' in dbConnectionCheck) {
+          throw new Error(dbConnectionCheck.error!);
+        }
       }
     }, {
       service: this.serviceName,
@@ -104,12 +126,24 @@ export abstract class BaseService {
       await this.initialize();
     }
 
-    if (!this.initialized) {
-      throw new Error(`${this.serviceName} not properly initialized`);
+    const initCheck = ErrorMigrationHelpers.validateCondition(
+      this.initialized,
+      `${this.serviceName} not properly initialized`,
+      { service: this.serviceName, operation: 'ensureInitializedLegacy' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
     }
 
     if (this.db && !this.db.isConnected()) {
-      throw new Error(`${this.serviceName} database connection lost`);
+      const dbCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        `${this.serviceName} database connection lost`,
+        { service: this.serviceName, operation: 'ensureInitializedLegacy' }
+      );
+      if (dbCheck && 'error' in dbCheck) {
+        throw new Error(dbCheck.error!);
+      }
     }
   }
 
@@ -117,12 +151,24 @@ export abstract class BaseService {
    * Synchronous version of ensureInitialized for cases where async is not possible
    */
   protected ensureInitializedSync(): void {
-    if (!this.initialized) {
-      throw new Error(`${this.serviceName} not initialized. Call initialize() first.`);
+    const syncInitCheck = ErrorMigrationHelpers.validateCondition(
+      this.initialized,
+      `${this.serviceName} not initialized. Call initialize() first.`,
+      { service: this.serviceName, operation: 'ensureInitializedSync' }
+    );
+    if (syncInitCheck && 'error' in syncInitCheck) {
+      throw new Error(syncInitCheck.error!);
     }
 
     if (this.db && !this.db.isConnected()) {
-      throw new Error(`${this.serviceName} database not connected`);
+      const syncDbCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        `${this.serviceName} database not connected`,
+        { service: this.serviceName, operation: 'ensureInitializedSync' }
+      );
+      if (syncDbCheck && 'error' in syncDbCheck) {
+        throw new Error(syncDbCheck.error!);
+      }
     }
   }
 
@@ -140,7 +186,14 @@ export abstract class BaseService {
       } catch (error) {
         retries--;
         if (retries === 0) {
-          throw new Error(`Database connectivity test failed: ${(error as Error).message}`);
+          const connectivityCheck = ErrorMigrationHelpers.validateCondition(
+            false,
+            `Database connectivity test failed: ${(error as Error).message}`,
+            { service: this.serviceName, operation: 'verifyDatabaseConnection' }
+          );
+          if (connectivityCheck && 'error' in connectivityCheck) {
+            throw new Error(connectivityCheck.error!);
+          }
         }
         // Wait 100ms before retry
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -189,7 +242,14 @@ export abstract class BaseService {
     return safeExecute(async () => {
       const initResult = await this.ensureInitialized();
       if (!initResult.success) {
-        throw new Error(initResult.error!);
+        const resultCheck = ErrorMigrationHelpers.validateCondition(
+          initResult.success,
+          initResult.error!,
+          { service: this.serviceName, operation: 'withErrorHandling' }
+        );
+        if (resultCheck && 'error' in resultCheck) {
+          throw new Error(resultCheck.error!);
+        }
       }
       
       return await operation();
@@ -229,8 +289,13 @@ export abstract class DatabaseService extends BaseService {
 
   constructor(serviceName: string, db: DatabaseServiceType) {
     super(serviceName, db);
-    if (!db) {
-      throw new Error(`${serviceName} requires a database service`);
+    const dbServiceCheck = ErrorMigrationHelpers.requireService(
+      db,
+      'DatabaseService',
+      { service: serviceName, operation: 'constructor' }
+    );
+    if (typeof dbServiceCheck === 'object' && 'error' in dbServiceCheck) {
+      throw new Error(dbServiceCheck.error!);
     }
     this.db = db;
   }

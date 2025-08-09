@@ -17,7 +17,50 @@ import {
   ErrorMigrationHelpers,
   safeExecute,
 } from '../../utils/modernErrorHandling';
+import { z } from 'zod';
 // Note: sanitizeContactForLog function should be implemented in utils when needed
+// Common AI options schema
+const aiOptionsSchema = z
+  .object({
+    temperature: z.number().min(0).max(2).optional(),
+    max_tokens: z.number().int().min(1).max(8000).optional(),
+    model: z
+      .enum([
+        'gpt-3.5-turbo',
+        'gpt-4',
+        'gpt-4-turbo',
+        'claude-3-sonnet',
+        'claude-3-haiku',
+        'mistral-7b',
+        'local-ai',
+      ])
+      .optional(),
+    stream: z.boolean().optional(),
+  })
+  .partial();
+
+// Tuple schemas to match handler arg lists
+const genTextTupleSchema = z.tuple([
+  z.string().min(1),
+  aiOptionsSchema.optional(),
+]);
+const summarizeTupleSchema = z.tuple([
+  z.string().min(1),
+  aiOptionsSchema.optional(),
+]);
+const enrichContactTupleSchema = z.tuple([
+  z.object({}).passthrough(),
+  aiOptionsSchema.optional(),
+]);
+const emailTemplateTupleSchema = z.tuple([z.object({}).passthrough()]);
+
+// Example usage with schema
+// HandlerFactory.createCustomHandler(ipcMain, 'ai:generateText', (payload) => aiService.generateText(payload.prompt), {
+//   context: 'AI Handlers',
+//   operation: 'Generate Text',
+//   requiredParams: ['prompt'],
+//   schema: _textGenSchema,
+// });
 
 // Initialize rate limiters if not already done
 if (!rateLimiterManager.getAllStats()['ai_requests']) {
@@ -209,63 +252,66 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     HandlerFactory.createCustomHandler(
       ipcMain,
       'ai:generateText',
-      withAIRequestsRateLimit(async (
-        prompt: string,
-        options: any = {}
-      ): Promise<ServiceResult<any>> => {
-        return safeExecute(
-          async () => {
-            // Validate prompt
-            const promptValidation = validateAIPrompt(prompt);
-            if (!promptValidation.isValid) {
-              throw new Error(
-                `Prompt validation failed: ${promptValidation.errors.join('; ')}`
+      withAIRequestsRateLimit(
+        async (
+          prompt: string,
+          options: any = {}
+        ): Promise<ServiceResult<any>> => {
+          return safeExecute(
+            async () => {
+              // Validate prompt
+              const promptValidation = validateAIPrompt(prompt);
+              if (!promptValidation.isValid) {
+                throw new Error(
+                  `Prompt validation failed: ${promptValidation.errors.join('; ')}`
+                );
+              }
+
+              // Validate options
+              const optionsValidation = validateAIOptions(options);
+              if (!optionsValidation.isValid) {
+                throw new Error(
+                  `Options validation failed: ${optionsValidation.errors.join('; ')}`
+                );
+              }
+
+              const services = getServices();
+
+              // Validate AI service availability using ErrorMigrationHelpers
+              const serviceCheck = ErrorMigrationHelpers.requireService(
+                services.aiService,
+                'AIService',
+                { service: 'AIHandlers', operation: 'generateText' }
               );
-            }
+              if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+                throw new Error(serviceCheck.error!);
+              }
 
-            // Validate options
-            const optionsValidation = validateAIOptions(options);
-            if (!optionsValidation.isValid) {
-              throw new Error(
-                `Options validation failed: ${optionsValidation.errors.join('; ')}`
+              const result = await services.aiService!.generateText(
+                promptValidation.sanitizedValue || prompt,
+                optionsValidation.sanitizedValue
               );
+
+              logger.info('AI text generation completed:', {
+                success: true,
+                prompt: promptValidation.sanitizedValue || prompt,
+                responseLength: result?.text?.length || 0,
+              });
+
+              return { success: true, data: result };
+            },
+            {
+              service: 'AIHandlers',
+              operation: 'generateText',
             }
-
-            const services = getServices();
-
-            // Validate AI service availability using ErrorMigrationHelpers
-            const serviceCheck = ErrorMigrationHelpers.requireService(
-              services.aiService,
-              'AIService',
-              { service: 'AIHandlers', operation: 'generateText' }
-            );
-            if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-              throw new Error(serviceCheck.error!);
-            }
-
-            const result = await services.aiService!.generateText(
-              promptValidation.sanitizedValue || prompt,
-              optionsValidation.sanitizedValue
-            );
-
-            logger.info('AI text generation completed:', {
-              success: true,
-              prompt: promptValidation.sanitizedValue || prompt,
-              responseLength: result?.text?.length || 0,
-            });
-
-            return { success: true, data: result };
-          },
-          {
-            service: 'AIHandlers',
-            operation: 'generateText',
-          }
-        );
-      }),
+          );
+        }
+      ),
       {
         context: 'AI Handler',
         operation: 'Generate Text',
         requiredParams: ['prompt'],
+        schema: genTextTupleSchema,
       }
     )
   );
@@ -275,70 +321,73 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     HandlerFactory.createCustomHandler(
       ipcMain,
       'ai:enrichContact',
-      withAIRequestsRateLimit(async (
-        contactData: any,
-        options: any = {}
-      ): Promise<ServiceResult<any>> => {
-        return safeExecute(
-          async () => {
-            // Validate contact data using ErrorMigrationHelpers
-            const contactValidation = ErrorMigrationHelpers.validateCondition(
-              contactData && typeof contactData === 'object',
-              'Contact data is required for AI enrichment',
-              { service: 'AIHandlers', operation: 'enrichContact' }
-            );
-            if (contactValidation && 'error' in contactValidation) {
-              throw new Error(contactValidation.error!);
-            }
-
-            // Validate options
-            const optionsValidation = validateAIOptions(options);
-            if (!optionsValidation.isValid) {
-              throw new Error(
-                `Options validation failed: ${optionsValidation.errors.join('; ')}`
+      withAIRequestsRateLimit(
+        async (
+          contactData: any,
+          options: any = {}
+        ): Promise<ServiceResult<any>> => {
+          return safeExecute(
+            async () => {
+              // Validate contact data using ErrorMigrationHelpers
+              const contactValidation = ErrorMigrationHelpers.validateCondition(
+                contactData && typeof contactData === 'object',
+                'Contact data is required for AI enrichment',
+                { service: 'AIHandlers', operation: 'enrichContact' }
               );
+              if (contactValidation && 'error' in contactValidation) {
+                throw new Error(contactValidation.error!);
+              }
+
+              // Validate options
+              const optionsValidation = validateAIOptions(options);
+              if (!optionsValidation.isValid) {
+                throw new Error(
+                  `Options validation failed: ${optionsValidation.errors.join('; ')}`
+                );
+              }
+
+              logger.info('AI contact enrichment request:', {
+                contact: { id: contactData.id, hasData: !!contactData },
+                options: optionsValidation.sanitizedValue,
+              });
+
+              const services = getServices();
+
+              // Validate AI service availability using ErrorMigrationHelpers
+              const serviceCheck = ErrorMigrationHelpers.requireService(
+                services.aiService,
+                'AIService',
+                { service: 'AIHandlers', operation: 'enrichContact' }
+              );
+              if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+                throw new Error(serviceCheck.error!);
+              }
+
+              const result = await services.aiService!.enrichContact(
+                contactData,
+                optionsValidation.sanitizedValue
+              );
+
+              logger.info('AI contact enrichment completed:', {
+                success: true,
+                contact: sanitizeForLog(contactData),
+                hasEnrichmentData: !!(result as any)?.enrichedData,
+              });
+
+              return { success: true, data: result };
+            },
+            {
+              service: 'AIHandlers',
+              operation: 'enrichContact',
             }
-
-            logger.info('AI contact enrichment request:', {
-              contact: { id: contactData.id, hasData: !!contactData },
-              options: optionsValidation.sanitizedValue,
-            });
-
-            const services = getServices();
-
-            // Validate AI service availability using ErrorMigrationHelpers
-            const serviceCheck = ErrorMigrationHelpers.requireService(
-              services.aiService,
-              'AIService',
-              { service: 'AIHandlers', operation: 'enrichContact' }
-            );
-            if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-              throw new Error(serviceCheck.error!);
-            }
-
-            const result = await services.aiService!.enrichContact(
-              contactData,
-              optionsValidation.sanitizedValue
-            );
-
-            logger.info('AI contact enrichment completed:', {
-              success: true,
-              contact: sanitizeForLog(contactData),
-              hasEnrichmentData: !!(result as any)?.enrichedData,
-            });
-
-            return { success: true, data: result };
-          },
-          {
-            service: 'AIHandlers',
-            operation: 'enrichContact',
-          }
-        );
-      }),
+          );
+        }
+      ),
       {
         context: 'AI Handler',
         operation: 'Enrich Contact',
         requiredParams: ['contactData'],
+        schema: enrichContactTupleSchema,
       }
     )
   );
@@ -481,6 +530,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
         context: 'AI Handler',
         operation: 'Generate Email Template',
         requiredParams: ['templateRequest'],
+        schema: emailTemplateTupleSchema,
       }
     )
   );
@@ -600,6 +650,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
         context: 'AI Handler',
         operation: 'Summarize Content',
         requiredParams: ['content'],
+        schema: summarizeTupleSchema,
       }
     )
   );

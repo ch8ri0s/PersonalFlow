@@ -11,57 +11,65 @@ jest.mock('electron', () => ({
     isPackaged: false,
   },
   shell: {
-    openExternal: jest.fn().mockResolvedValue()
-  }
+    openExternal: jest.fn().mockResolvedValue(),
+  },
 }));
 
 // Mock the entire Gmail authentication and API services
 jest.mock('../../../src/services/gmail/GmailAuthenticationService', () => ({
   GmailAuthenticationService: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
-    startOAuthFlow: jest.fn().mockResolvedValue('OAuth authorization successful'),
+    startOAuthFlow: jest
+      .fn()
+      .mockResolvedValue('OAuth authorization successful'),
     completeOAuthFlow: jest.fn().mockResolvedValue(undefined),
-    getConnectionStatus: jest.fn().mockResolvedValue({ connected: true, email: 'test@example.com' }),
+    getConnectionStatus: jest
+      .fn()
+      .mockResolvedValue({ connected: true, email: 'test@example.com' }),
     disconnect: jest.fn().mockResolvedValue(undefined),
     isAuthenticated: jest.fn().mockReturnValue(true),
     getOAuth2Client: jest.fn().mockReturnValue({
-      credentials: { access_token: 'mock-token' }
+      credentials: { access_token: 'mock-token' },
     }),
-    setBiometricService: jest.fn()
-  }))
+    setBiometricService: jest.fn(),
+  })),
 }));
 
 jest.mock('../../../src/services/gmail/GmailApiService', () => ({
   GmailApiService: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
-    getUserProfile: jest.fn().mockResolvedValue({ emailAddress: 'test@example.com' }),
+    getUserProfile: jest
+      .fn()
+      .mockResolvedValue({ emailAddress: 'test@example.com' }),
     getMessages: jest.fn().mockResolvedValue([]),
     getMessage: jest.fn().mockResolvedValue({}),
-    setBiometricService: jest.fn()
-  }))
+    setBiometricService: jest.fn(),
+  })),
 }));
 
 jest.mock('../../../src/services/gmail/GmailContactSuggestionService', () => ({
   GmailContactSuggestionService: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
     generateSuggestions: jest.fn().mockResolvedValue([]),
-    setBiometricService: jest.fn()
-  }))
+    setBiometricService: jest.fn(),
+  })),
 }));
 
 jest.mock('../../../src/services/gmail/GmailSyncService', () => ({
   GmailSyncService: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
-    syncContacts: jest.fn().mockResolvedValue({ added: 0, updated: 0, errors: [] }),
-    setBiometricService: jest.fn()
-  }))
+    syncContacts: jest
+      .fn()
+      .mockResolvedValue({ added: 0, updated: 0, errors: [] }),
+    setBiometricService: jest.fn(),
+  })),
 }));
 
 jest.mock('../../../src/services/gmail/GmailFeedbackService', () => ({
   GmailFeedbackService: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
-    setBiometricService: jest.fn()
-  }))
+    setBiometricService: jest.fn(),
+  })),
 }));
 
 // Mock electron-store
@@ -70,7 +78,7 @@ jest.mock('electron-store', () => {
     get: jest.fn(),
     set: jest.fn(),
     delete: jest.fn(),
-    clear: jest.fn()
+    clear: jest.fn(),
   }));
 });
 
@@ -80,7 +88,7 @@ jest.mock('conf', () => {
     get: jest.fn(),
     set: jest.fn(),
     delete: jest.fn(),
-    clear: jest.fn()
+    clear: jest.fn(),
   }));
 });
 
@@ -89,8 +97,8 @@ jest.mock('../../../src/services/secureStorage', () => ({
   SecureStorage: jest.fn().mockImplementation(() => ({
     getCredentials: jest.fn().mockResolvedValue(null),
     setCredentials: jest.fn().mockResolvedValue(undefined),
-    deleteCredentials: jest.fn().mockResolvedValue(undefined)
-  }))
+    deleteCredentials: jest.fn().mockResolvedValue(undefined),
+  })),
 }));
 
 // Mock DatabaseService
@@ -100,19 +108,19 @@ const mockDatabaseService = {
       prepare: jest.fn().mockReturnValue({
         all: jest.fn().mockReturnValue([]),
         get: jest.fn().mockReturnValue(null),
-        run: jest.fn().mockReturnValue({ changes: 0 })
-      })
-    }
-  })
+        run: jest.fn().mockReturnValue({ changes: 0 }),
+      }),
+    },
+  }),
 };
 
 jest.mock('../../../src/services/database/index', () => ({
-  default: mockDatabaseService
+  default: mockDatabaseService,
 }));
 
 // Also mock the dynamic import path pattern
-jest.doMock('../database/index', () => ({
-  default: mockDatabaseService
+jest.doMock('../../../src/services/database/index', () => ({
+  default: mockDatabaseService,
 }));
 
 // Mock ContactEmailMatcher
@@ -120,8 +128,8 @@ jest.mock('../../../src/services/ContactEmailMatcher', () => ({
   ContactEmailMatcher: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
     findMatchingContacts: jest.fn().mockResolvedValue([]),
-    recordInteraction: jest.fn().mockResolvedValue(true)
-  }))
+    recordInteraction: jest.fn().mockResolvedValue(true),
+  })),
 }));
 
 // Mock DatabaseService
@@ -129,20 +137,20 @@ jest.mock('../../../src/services/database', () => ({
   default: {
     getInstance: jest.fn().mockResolvedValue({
       isConnected: jest.fn().mockReturnValue(true),
-      initialize: jest.fn().mockResolvedValue(undefined)
-    })
-  }
+      initialize: jest.fn().mockResolvedValue(undefined),
+    }),
+  },
 }));
 
 // Mock googleapis
 jest.mock('googleapis', () => ({
   google: {
     auth: {
-      OAuth2: jest.fn()
+      OAuth2: jest.fn(),
     },
     gmail: jest.fn(),
-    calendar: jest.fn()
-  }
+    calendar: jest.fn(),
+  },
 }));
 
 // Mock keytar
@@ -153,21 +161,23 @@ jest.mock('keytar', () => {
       const key = `${service}:${account}`;
       return store.get(key) || null;
     }),
-    setPassword: jest.fn().mockImplementation(async (service, account, password) => {
-      const key = `${service}:${account}`;
-      store.set(key, password);
-    }),
+    setPassword: jest
+      .fn()
+      .mockImplementation(async (service, account, password) => {
+        const key = `${service}:${account}`;
+        store.set(key, password);
+      }),
     deletePassword: jest.fn().mockImplementation(async (service, account) => {
       const key = `${service}:${account}`;
       store.delete(key);
     }),
-    __clearStore: () => store.clear()
+    __clearStore: () => store.clear(),
   };
 });
 
 // Mock http
 jest.mock('http', () => ({
-  createServer: jest.fn()
+  createServer: jest.fn(),
 }));
 
 // Mock logger
@@ -177,8 +187,8 @@ jest.mock('../../../src/utils/logger', () => ({
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
-    debug: jest.fn()
-  }
+    debug: jest.fn(),
+  },
 }));
 
 // Mock environment variables for Gmail configuration
@@ -187,7 +197,7 @@ beforeAll(() => {
   process.env = {
     ...originalEnv,
     GOOGLE_CLIENT_ID: 'mock-client-id',
-    GOOGLE_CLIENT_SECRET: 'mock-client-secret'
+    GOOGLE_CLIENT_SECRET: 'mock-client-secret',
   };
 });
 
@@ -226,18 +236,22 @@ describe('GmailService OAuth Flow Tests', () => {
   beforeEach(() => {
     // Setup OAuth2Client mock
     mockOAuth2Client = {
-      generateAuthUrl: jest.fn().mockReturnValue('https://accounts.google.com/oauth/authorize?mock=true'),
+      generateAuthUrl: jest
+        .fn()
+        .mockReturnValue(
+          'https://accounts.google.com/oauth/authorize?mock=true'
+        ),
       getToken: jest.fn().mockResolvedValue({
         tokens: {
           access_token: 'mock-access-token',
           refresh_token: 'mock-refresh-token',
           scope: 'https://www.googleapis.com/auth/gmail.readonly',
           token_type: 'Bearer',
-          expiry_date: Date.now() + 3600000
-        }
+          expiry_date: Date.now() + 3600000,
+        },
       }),
       setCredentials: jest.fn(),
-      revokeToken: jest.fn().mockResolvedValue(undefined)
+      revokeToken: jest.fn().mockResolvedValue(undefined),
     };
 
     // Setup server mock
@@ -251,7 +265,7 @@ describe('GmailService OAuth Flow Tests', () => {
         return mockServer;
       }),
       on: jest.fn().mockReturnValue(mockServer),
-      requestHandler: null
+      requestHandler: null,
     };
 
     // Setup mocks
@@ -260,14 +274,14 @@ describe('GmailService OAuth Flow Tests', () => {
     google.gmail.mockReturnValue({
       users: {
         getProfile: jest.fn().mockResolvedValue({
-          data: { emailAddress: 'test@example.com' }
+          data: { emailAddress: 'test@example.com' },
         }),
         messages: {
           list: jest.fn().mockResolvedValue({
-            data: { messages: [] }
-          })
-        }
-      }
+            data: { messages: [] },
+          }),
+        },
+      },
     });
 
     const http = require('http');
@@ -287,10 +301,10 @@ describe('GmailService OAuth Flow Tests', () => {
 
   test('should initialize without OAuth config and gracefully handle missing credentials', async () => {
     const gmailService = new GmailService();
-    
+
     // Initialize the service properly
     await gmailService.initialize();
-    
+
     // Should not throw and should be in unconfigured state
     const status = await gmailService.getConnectionStatus();
     expect(status.connected).toBe(false);
@@ -300,13 +314,15 @@ describe('GmailService OAuth Flow Tests', () => {
     // Temporarily remove env vars
     delete process.env.GOOGLE_CLIENT_ID;
     delete process.env.GOOGLE_CLIENT_SECRET;
-    
+
     const gmailService = new GmailService();
     await gmailService.initialize();
-    
+
     // Should throw when trying to start OAuth without config
-    await expect(gmailService.startOAuthFlow()).rejects.toThrow('Gmail integration is not configured');
-    
+    await expect(gmailService.startOAuthFlow()).rejects.toThrow(
+      'Gmail integration is not configured'
+    );
+
     // Restore env vars
     process.env.GOOGLE_CLIENT_ID = 'mock-client-id';
     process.env.GOOGLE_CLIENT_SECRET = 'mock-client-secret';
@@ -316,77 +332,81 @@ describe('GmailService OAuth Flow Tests', () => {
     // Setup proper SecureStorage mock for this test
     const { SecureStorage } = require('../../../src/services/secureStorage');
     const mockSecureStorage = {
-      getCredentials: jest.fn()
+      getCredentials: jest
+        .fn()
         .mockResolvedValueOnce(null) // First call during initialization
-        .mockResolvedValueOnce(JSON.stringify({ // Second call during verification
-          access_token: 'mock-access-token',
-          refresh_token: 'mock-refresh-token',
-          scope: 'https://www.googleapis.com/auth/gmail.readonly',
-          token_type: 'Bearer',
-          expiry_date: Date.now() + 3600000
-        })),
+        .mockResolvedValueOnce(
+          JSON.stringify({
+            // Second call during verification
+            access_token: 'mock-access-token',
+            refresh_token: 'mock-refresh-token',
+            scope: 'https://www.googleapis.com/auth/gmail.readonly',
+            token_type: 'Bearer',
+            expiry_date: Date.now() + 3600000,
+          })
+        ),
       setCredentials: jest.fn().mockResolvedValue(undefined),
-      deleteCredentials: jest.fn().mockResolvedValue(undefined)
+      deleteCredentials: jest.fn().mockResolvedValue(undefined),
     };
-    
+
     SecureStorage.mockImplementation(() => mockSecureStorage);
-    
+
     const gmailService = new GmailService();
-    
+
     // Wait for initialization
-    await new Promise(resolve => setTimeout(resolve, 200));
-    
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
     // Mock the OAuth flow simulation
     const oauthPromise = gmailService.startOAuthFlow();
-    
+
     // Simulate successful callback after a delay
     setTimeout(() => {
       if (mockServer.requestHandler) {
         const mockReq = {
-          url: '/auth/google/callback?code=mock-auth-code'
+          url: '/auth/google/callback?code=mock-auth-code',
         };
         const mockRes = {
           writeHead: jest.fn(),
-          end: jest.fn()
+          end: jest.fn(),
         };
-        
+
         mockServer.requestHandler(mockReq, mockRes);
       }
     }, 50);
-    
+
     // Verify OAuth flow starts correctly
     const result = await oauthPromise;
     expect(result).toBe('OAuth authorization successful');
-    
+
     // Verify shell was called to open browser
     const { shell } = require('electron');
     expect(shell.openExternal).toHaveBeenCalled();
-    
+
     // Verify credentials were saved
     expect(mockSecureStorage.setCredentials).toHaveBeenCalled();
   });
 
   test('should handle OAuth error callback', async () => {
     const gmailService = new GmailService();
-    await new Promise(resolve => setTimeout(resolve, 200));
-    
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
     const oauthPromise = gmailService.startOAuthFlow();
-    
+
     // Simulate error callback
     setTimeout(() => {
       if (mockServer.requestHandler) {
         const mockReq = {
-          url: '/auth/google/callback?error=access_denied'
+          url: '/auth/google/callback?error=access_denied',
         };
         const mockRes = {
           writeHead: jest.fn(),
-          end: jest.fn()
+          end: jest.fn(),
         };
-        
+
         mockServer.requestHandler(mockReq, mockRes);
       }
     }, 50);
-    
+
     // Should handle the error appropriately
     await expect(oauthPromise).rejects.toThrow('OAuth error: access_denied');
   });
@@ -398,35 +418,35 @@ describe('GmailService OAuth Flow Tests', () => {
       refresh_token: 'refresh-token',
       scope: 'https://www.googleapis.com/auth/gmail.readonly',
       token_type: 'Bearer',
-      expiry_date: Date.now() + 3600000
+      expiry_date: Date.now() + 3600000,
     };
-    
+
     // Mock SecureStorage to return credentials with userEmail
     const storedCreds = {
       ...mockCredentials,
-      userEmail: 'test@example.com'
+      userEmail: 'test@example.com',
     };
-    
+
     const { SecureStorage } = require('../../../src/services/secureStorage');
     SecureStorage.mockImplementation(() => ({
       getItem: jest.fn().mockResolvedValue(JSON.stringify(storedCreds)),
       setItem: jest.fn().mockResolvedValue(undefined),
-      removeItem: jest.fn().mockResolvedValue(undefined)
+      removeItem: jest.fn().mockResolvedValue(undefined),
     }));
-    
+
     // Mock gmail API to return user profile
     const { google } = require('googleapis');
     google.gmail.mockReturnValue({
       users: {
         getProfile: jest.fn().mockResolvedValue({
-          data: { emailAddress: 'test@example.com' }
-        })
-      }
+          data: { emailAddress: 'test@example.com' },
+        }),
+      },
     });
-    
+
     const gmailService = new GmailService();
     await gmailService.initialize();
-    
+
     const status = await gmailService.getConnectionStatus();
     expect(status.connected).toBe(true);
     expect(status.email).toBe('test@example.com');
@@ -439,14 +459,14 @@ describe('GmailService OAuth Flow Tests', () => {
       refresh_token: 'refresh-token',
       scope: 'https://www.googleapis.com/auth/gmail.readonly',
       token_type: 'Bearer',
-      expiry_date: Date.now() + 3600000
+      expiry_date: Date.now() + 3600000,
     };
 
     const storedCreds = {
       ...mockCredentials,
-      userEmail: 'test@example.com'
+      userEmail: 'test@example.com',
     };
-    
+
     let mockRemoveItemCalled = false;
     const { SecureStorage } = require('../../../src/services/secureStorage');
     SecureStorage.mockImplementation(() => ({
@@ -455,18 +475,18 @@ describe('GmailService OAuth Flow Tests', () => {
       removeItem: jest.fn().mockImplementation(() => {
         mockRemoveItemCalled = true;
         return Promise.resolve();
-      })
+      }),
     }));
-    
+
     // Mock OAuth client for revoke
     mockOAuth2Client.revokeCredentials = jest.fn().mockResolvedValue(undefined);
-    
+
     const gmailService = new GmailService();
     await gmailService.initialize();
-    
+
     // Disconnect
     await gmailService.disconnect();
-    
+
     // Verify credentials deletion was attempted
     expect(mockRemoveItemCalled).toBe(true);
   });
@@ -478,24 +498,26 @@ describe('GmailService OAuth Flow Tests', () => {
       refresh_token: 'refresh-token',
       scope: 'https://www.googleapis.com/auth/gmail.readonly',
       token_type: 'Bearer',
-      expiry_date: Date.now() + 3600000
+      expiry_date: Date.now() + 3600000,
     };
 
     const { SecureStorage } = require('../../../src/services/secureStorage');
     SecureStorage.mockImplementation(() => ({
-      getCredentials: jest.fn().mockResolvedValue(JSON.stringify(mockCredentials)),
+      getCredentials: jest
+        .fn()
+        .mockResolvedValue(JSON.stringify(mockCredentials)),
       setCredentials: jest.fn().mockResolvedValue(undefined),
-      deleteCredentials: jest.fn().mockResolvedValue(undefined)
+      deleteCredentials: jest.fn().mockResolvedValue(undefined),
     }));
-    
+
     const gmailService = new GmailService();
-    await new Promise(resolve => setTimeout(resolve, 200));
-    
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
     // Test sync functionality
     const result = await gmailService.syncContactInteractions();
-    
+
     expect(result).toHaveProperty('success');
     expect(result).toHaveProperty('contactsUpdated');
     expect(result).toHaveProperty('interactionsCreated');
   });
-}); 
+});

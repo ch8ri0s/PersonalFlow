@@ -6,6 +6,7 @@ import { IpcMain } from 'electron';
 import { logger, logError } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 import { createSuccessResult } from '../../utils/ipcErrorHandler';
 
 /**
@@ -31,6 +32,25 @@ export function registerGmailHandlers(
     );
     return registeredEvents;
   }
+
+  // Zod schemas
+  const maxResultsSchema = z.number().int().min(1).max(100).default(10);
+  const suggestionIdSchema = z.string().min(1);
+  const contactIdSchema = z.string().min(1);
+  const feedbackSchema = z.object({
+    suggestionId: z.string().min(1),
+    email: z.string().email(),
+    feedbackType: z.enum([
+      'thumbs_up',
+      'thumbs_down',
+      'helpful',
+      'not_helpful',
+    ]),
+    context: z.string().min(1),
+    additionalNotes: z.string().optional(),
+    relevanceScore: z.number().min(0).max(1).optional(),
+    contactAdded: z.boolean().optional(),
+  });
 
   // Start OAuth flow
   registeredEvents.push(
@@ -115,6 +135,7 @@ export function registerGmailHandlers(
       {
         context: 'Gmail Handler',
         operation: 'Get Recent Messages',
+        schema: maxResultsSchema,
       }
     )
   );
@@ -131,6 +152,7 @@ export function registerGmailHandlers(
       {
         context: 'Gmail Handler',
         operation: 'Get Recent Calendar Events',
+        schema: maxResultsSchema,
       }
     )
   );
@@ -216,6 +238,7 @@ export function registerGmailHandlers(
         context: 'Gmail Handler',
         operation: 'Get Contact Detail',
         requiredParams: ['contactId'],
+        schema: contactIdSchema,
       }
     )
   );
@@ -244,6 +267,7 @@ export function registerGmailHandlers(
         context: 'Gmail Handler',
         operation: 'Reject Contact Suggestion',
         requiredParams: ['suggestionId'],
+        schema: suggestionIdSchema,
       }
     )
   );
@@ -266,6 +290,7 @@ export function registerGmailHandlers(
         context: 'Gmail Handler',
         operation: 'Undo Rejection',
         requiredParams: ['suggestionId'],
+        schema: suggestionIdSchema,
       }
     )
   );
@@ -363,15 +388,7 @@ export function registerGmailHandlers(
         context: 'Gmail Handler',
         operation: 'Submit Feedback',
         requiredParams: ['feedbackData'],
-        validateParams: (args) => {
-          const [feedbackData] = args;
-          return !!(
-            feedbackData?.suggestionId &&
-            feedbackData?.email &&
-            feedbackData?.feedbackType &&
-            feedbackData?.context
-          );
-        },
+        schema: feedbackSchema,
       }
     )
   );

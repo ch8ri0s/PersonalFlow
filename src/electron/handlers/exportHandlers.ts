@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger';
 import { ContactService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 
 interface ExportContactsOptions {
   format?: 'csv' | 'json' | 'vcf';
@@ -133,6 +134,18 @@ export function registerExportHandlers(
 
   const wrapper = new ExportServiceWrapper(contactService, mainWindow);
 
+  // Zod schemas for payloads
+  const exportContactsOptionsSchema = z
+    .object({
+      format: z.enum(['csv', 'json', 'vcf']).optional(),
+    })
+    .partial();
+
+  const exportContactDetailsOptionsSchema = z.object({
+    contactId: z.string().min(1),
+    format: z.enum(['pdf', 'html']).optional(),
+  });
+
   // Export all contacts
   const exportContactsEvent = HandlerFactory.createCustomHandler(
     ipcMain,
@@ -141,16 +154,7 @@ export function registerExportHandlers(
     {
       context: 'Export Handler',
       operation: 'Export Contacts',
-      validateParams: (args) => {
-        const [options] = args;
-        // Allow empty options or valid format
-        return (
-          !options ||
-          (typeof options === 'object' &&
-            (!options.format ||
-              ['csv', 'json', 'vcf'].includes(options.format)))
-        );
-      },
+      schema: exportContactsOptionsSchema,
     }
   );
   registeredEvents.push(exportContactsEvent);
@@ -165,16 +169,7 @@ export function registerExportHandlers(
       context: 'Export Handler',
       operation: 'Export Contact Details',
       requiredParams: ['options'],
-      validateParams: (args) => {
-        const [options] = args;
-        return (
-          options &&
-          typeof options === 'object' &&
-          typeof options.contactId === 'string' &&
-          options.contactId.length > 0 &&
-          (!options.format || ['pdf', 'html'].includes(options.format))
-        );
-      },
+      schema: exportContactDetailsOptionsSchema,
     }
   );
   registeredEvents.push(exportContactDetailsEvent);

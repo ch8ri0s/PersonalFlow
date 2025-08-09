@@ -23,7 +23,7 @@ jest.mock('crypto', () => ({
 }));
 
 // Import after mocks
-const { SecureStorageService } = await import('../../../src/services/SecureStorageService');
+import { SecureStorageService } from '../../../src/services/SecureStorageService';
 
 describe('SecureStorageService', () => {
   let service: any; // Using any to work around singleton private constructor
@@ -33,14 +33,14 @@ describe('SecureStorageService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    
+
     // Get mock references
     const electron = require('electron');
     mockSafeStorage = electron.safeStorage;
     mockFs = fs as jest.Mocked<typeof fs>;
     mockCrypto = crypto as jest.Mocked<typeof crypto>;
 
-    // Setup default mocks  
+    // Setup default mocks
     mockSafeStorage.isEncryptionAvailable.mockReturnValue(true);
     mockFs.existsSync.mockReturnValue(false);
     mockFs.mkdirSync.mockReturnValue(undefined);
@@ -51,9 +51,13 @@ describe('SecureStorageService', () => {
     mockFs.readdirSync.mockReturnValue([]);
 
     // Setup crypto mocks - properly mock the randomBytes function
-    const mockRandomBytes = Buffer.from('mock-random-32-byte-key-for-testing', 'utf8');
-    (mockCrypto.randomBytes as jest.MockedFunction<typeof crypto.randomBytes>)
-      .mockReturnValue(mockRandomBytes);
+    const mockRandomBytes = Buffer.from(
+      'mock-random-32-byte-key-for-testing',
+      'utf8'
+    );
+    (
+      mockCrypto.randomBytes as jest.MockedFunction<typeof crypto.randomBytes>
+    ).mockReturnValue(mockRandomBytes);
 
     // Get fresh instance
     service = SecureStorageService.getInstance();
@@ -88,24 +92,27 @@ describe('SecureStorageService', () => {
     test('should generate and store a new encryption key', async () => {
       const keyId = 'test-key';
       const mockKey = Buffer.from('mock-random-key', 'utf8');
-      (mockCrypto.randomBytes as jest.MockedFunction<typeof crypto.randomBytes>)
-        .mockReturnValue(mockKey);
-      
+      (
+        mockCrypto.randomBytes as jest.MockedFunction<typeof crypto.randomBytes>
+      ).mockReturnValue(mockKey);
+
       const result = await service.generateEncryptionKey(keyId);
-      
+
       expect(mockCrypto.randomBytes).toHaveBeenCalledWith(32);
       expect(result).toEqual(mockKey);
       expect(mockFs.writeFileSync).toHaveBeenCalled();
     });
 
     test('should throw error if generation fails', async () => {
-      (mockCrypto.randomBytes as jest.MockedFunction<typeof crypto.randomBytes>)
-        .mockImplementation(() => {
-          throw new Error('Crypto error');
-        });
+      (
+        mockCrypto.randomBytes as jest.MockedFunction<typeof crypto.randomBytes>
+      ).mockImplementation(() => {
+        throw new Error('Crypto error');
+      });
 
-      await expect(service.generateEncryptionKey('test-key'))
-        .rejects.toThrow('Failed to generate encryption key: Crypto error');
+      await expect(service.generateEncryptionKey('test-key')).rejects.toThrow(
+        'Failed to generate encryption key: Crypto error'
+      );
     });
   });
 
@@ -114,13 +121,15 @@ describe('SecureStorageService', () => {
       const keyId = 'test-key';
       const key = Buffer.from('test-key-data', 'utf8');
       const mockEncrypted = Buffer.from('encrypted-data', 'utf8');
-      
+
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(true);
       mockSafeStorage.encryptString.mockReturnValue(mockEncrypted);
 
       await service.setEncryptionKey(keyId, key);
 
-      expect(mockSafeStorage.encryptString).toHaveBeenCalledWith(key.toString('base64'));
+      expect(mockSafeStorage.encryptString).toHaveBeenCalledWith(
+        key.toString('base64')
+      );
       expect(mockFs.writeFileSync).toHaveBeenCalledWith(
         expect.any(String),
         mockEncrypted.toString('base64'),
@@ -131,7 +140,7 @@ describe('SecureStorageService', () => {
     test('should use fallback storage when safeStorage unavailable', async () => {
       const keyId = 'test-key';
       const key = Buffer.from('test-key-data', 'utf8');
-      
+
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(false);
 
       await service.setEncryptionKey(keyId, key);
@@ -149,15 +158,16 @@ describe('SecureStorageService', () => {
       });
 
       const key = Buffer.from('test-key', 'utf8');
-      await expect(service.setEncryptionKey('test-key', key))
-        .rejects.toThrow('Failed to store encryption key: File system error');
+      await expect(service.setEncryptionKey('test-key', key)).rejects.toThrow(
+        'Failed to store encryption key: File system error'
+      );
     });
   });
 
   describe('getEncryptionKey', () => {
     test('should return null if key file does not exist', async () => {
       mockFs.existsSync.mockReturnValue(false);
-      
+
       const result = await service.getEncryptionKey('non-existent-key');
       expect(result).toBeNull();
     });
@@ -165,11 +175,13 @@ describe('SecureStorageService', () => {
     test('should retrieve key using safeStorage when available', async () => {
       const keyId = 'test-key';
       const originalKey = 'test-key-data';
-      
+
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readFileSync.mockReturnValue('encrypted-data-base64');
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(true);
-      mockSafeStorage.decryptString.mockReturnValue(Buffer.from(originalKey, 'utf8').toString('base64'));
+      mockSafeStorage.decryptString.mockReturnValue(
+        Buffer.from(originalKey, 'utf8').toString('base64')
+      );
 
       const result = await service.getEncryptionKey(keyId);
 
@@ -181,9 +193,9 @@ describe('SecureStorageService', () => {
       const keyId = 'test-key';
       const fallbackData = {
         key: Buffer.from('fallback-key', 'utf8').toString('base64'),
-        fallback: true
+        fallback: true,
       };
-      
+
       mockFs.existsSync.mockReturnValue(true);
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(true);
       mockSafeStorage.decryptString.mockImplementation(() => {
@@ -199,9 +211,9 @@ describe('SecureStorageService', () => {
     test('should use fallback storage when safeStorage unavailable', async () => {
       const keyId = 'test-key';
       const fallbackData = {
-        key: Buffer.from('fallback-key', 'utf8').toString('base64')
+        key: Buffer.from('fallback-key', 'utf8').toString('base64'),
       };
-      
+
       mockFs.existsSync.mockReturnValue(true);
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(false);
       mockFs.readFileSync.mockReturnValue(JSON.stringify(fallbackData));
@@ -225,18 +237,18 @@ describe('SecureStorageService', () => {
   describe('deleteEncryptionKey', () => {
     test('should delete existing key file', async () => {
       mockFs.existsSync.mockReturnValue(true);
-      
+
       const result = await service.deleteEncryptionKey('test-key');
-      
+
       expect(mockFs.unlinkSync).toHaveBeenCalled();
       expect(result).toBe(true);
     });
 
     test('should return false if key file does not exist', async () => {
       mockFs.existsSync.mockReturnValue(false);
-      
+
       const result = await service.deleteEncryptionKey('test-key');
-      
+
       expect(mockFs.unlinkSync).not.toHaveBeenCalled();
       expect(result).toBe(false);
     });
@@ -246,7 +258,7 @@ describe('SecureStorageService', () => {
       mockFs.unlinkSync.mockImplementation(() => {
         throw new Error('Permission denied');
       });
-      
+
       const result = await service.deleteEncryptionKey('test-key');
       expect(result).toBe(false);
     });
@@ -257,7 +269,7 @@ describe('SecureStorageService', () => {
       const keyId = 'test-key';
       const oldKeyPath = '/old/key/path';
       const oldKeyData = Buffer.from('old-key-data', 'utf8');
-      
+
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readFileSync.mockReturnValue(oldKeyData);
 
@@ -270,8 +282,11 @@ describe('SecureStorageService', () => {
 
     test('should return null if old key file does not exist', async () => {
       mockFs.existsSync.mockReturnValue(false);
-      
-      const result = await service.migrateKeyToSecureStorage('test-key', '/non-existent');
+
+      const result = await service.migrateKeyToSecureStorage(
+        'test-key',
+        '/non-existent'
+      );
       expect(result).toBeNull();
     });
 
@@ -281,15 +296,16 @@ describe('SecureStorageService', () => {
         throw new Error('Read error');
       });
 
-      await expect(service.migrateKeyToSecureStorage('test-key', '/old/path'))
-        .rejects.toThrow('Failed to migrate encryption key: Read error');
+      await expect(
+        service.migrateKeyToSecureStorage('test-key', '/old/path')
+      ).rejects.toThrow('Failed to migrate encryption key: Read error');
     });
   });
 
   describe('listStoredKeys', () => {
     test('should return empty array if storage directory does not exist', async () => {
       mockFs.existsSync.mockReturnValue(false);
-      
+
       const result = await service.listStoredKeys();
       expect(result).toEqual([]);
     });
@@ -298,9 +314,9 @@ describe('SecureStorageService', () => {
       const mockFiles = ['dGVzdC1rZXk.dat', 'YW5vdGhlci1rZXk.dat'];
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readdirSync.mockReturnValue(mockFiles as any);
-      
+
       const result = await service.listStoredKeys();
-      
+
       expect(result).toHaveLength(2);
       expect(result[0]).toBe('test-key'); // base64 decoded
     });
@@ -309,9 +325,9 @@ describe('SecureStorageService', () => {
       const mockFiles = ['invalid-base64.dat'];
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readdirSync.mockReturnValue(mockFiles as any);
-      
+
       const result = await service.listStoredKeys();
-      
+
       expect(result).toEqual(['invalid-base64']); // returns as-is if decode fails
     });
   });
@@ -321,14 +337,14 @@ describe('SecureStorageService', () => {
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(true);
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readdirSync.mockReturnValue(['key1.dat', 'key2.dat'] as any);
-      
+
       const status = await service.getStorageStatus();
-      
+
       expect(status).toEqual({
         available: true,
         method: 'safeStorage',
         storageDir: expect.any(String),
-        keysCount: 2
+        keysCount: 2,
       });
     });
 
@@ -336,14 +352,14 @@ describe('SecureStorageService', () => {
       mockSafeStorage.isEncryptionAvailable.mockReturnValue(false);
       mockFs.existsSync.mockReturnValue(true);
       mockFs.readdirSync.mockReturnValue([]);
-      
+
       const status = await service.getStorageStatus();
-      
+
       expect(status).toEqual({
         available: false,
         method: 'fallback',
         storageDir: expect.any(String),
-        keysCount: 0
+        keysCount: 0,
       });
     });
   });
@@ -359,16 +375,19 @@ describe('SecureStorageService', () => {
     });
 
     test('should log errors appropriately', async () => {
-      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-      
+      const consoleSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+
       mockFs.writeFileSync.mockImplementation(() => {
         throw new Error('Write error');
       });
 
-      await expect(service.setEncryptionKey('test', Buffer.from('test')))
-        .rejects.toThrow();
+      await expect(
+        service.setEncryptionKey('test', Buffer.from('test'))
+      ).rejects.toThrow();
 
       consoleSpy.mockRestore();
     });
   });
-}); 
+});

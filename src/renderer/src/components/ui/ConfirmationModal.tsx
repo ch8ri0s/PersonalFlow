@@ -8,11 +8,12 @@ interface ConfirmationModalProps {
   onClose: () => void;
   onConfirm: () => void;
   title: string;
-  message: string;
+  message: React.ReactNode;
   confirmText?: string;
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'info';
   isLoading?: boolean;
+  loadingText?: string;
 }
 
 export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
@@ -24,7 +25,8 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   confirmText = 'Confirm',
   cancelText = 'Cancel',
   variant = 'danger',
-  isLoading = false
+  isLoading = false,
+  loadingText,
 }) => {
   // Handle Escape key
   useEffect(() => {
@@ -47,22 +49,26 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       case 'danger':
         return {
           iconColor: 'text-red-600 dark:text-red-400',
-          confirmButtonClass: 'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white'
+          confirmButtonClass:
+            'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white',
         };
       case 'warning':
         return {
           iconColor: 'text-yellow-600 dark:text-yellow-400',
-          confirmButtonClass: 'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white'
+          confirmButtonClass:
+            'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white',
         };
       case 'info':
         return {
           iconColor: 'text-blue-600 dark:text-blue-400',
-          confirmButtonClass: 'bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white'
+          confirmButtonClass:
+            'bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white',
         };
       default:
         return {
           iconColor: 'text-red-600 dark:text-red-400',
-          confirmButtonClass: 'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white'
+          confirmButtonClass:
+            'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white',
         };
     }
   };
@@ -71,17 +77,23 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div 
-        role="dialog" 
-        aria-modal="true" 
+      <div
+        role="dialog"
+        aria-modal="true"
         aria-labelledby="modal-title"
         className="relative w-full max-w-md mx-4 bg-white dark:bg-gray-800 rounded-lg shadow-xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 pb-4">
           <div className="flex items-center gap-3">
-            <AlertTriangle className={cn('h-6 w-6', iconColor)} data-testid="confirmation-icon" />
-            <h2 id="modal-title" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+            <AlertTriangle
+              className={cn('h-6 w-6', iconColor)}
+              data-testid="confirmation-icon"
+            />
+            <h2
+              id="modal-title"
+              className="text-lg font-semibold text-gray-900 dark:text-gray-100"
+            >
               {title}
             </h2>
           </div>
@@ -105,11 +117,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
 
           {/* Actions */}
           <div className="flex gap-3 justify-end">
-            <Button
-              variant="outline"
-              onClick={onClose}
-              disabled={isLoading}
-            >
+            <Button variant="outline" onClick={onClose} disabled={isLoading}>
               {cancelText}
             </Button>
             <Button
@@ -119,8 +127,11 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             >
               {isLoading ? (
                 <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" data-testid="loading-spinner" />
-                  Processing...
+                  <div
+                    className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"
+                    data-testid="loading-spinner"
+                  />
+                  {loadingText || 'Processing...'}
                 </>
               ) : (
                 confirmText

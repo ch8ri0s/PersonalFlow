@@ -11,11 +11,12 @@ import os from 'os';
 import { v4 as uuidv4 } from 'uuid';
 
 // Mock dependencies
+jest.mock('fs', () => require('../../__mocks__/fs.js'));
 jest.mock('../../../src/services/ContactService.js');
-jest.mock('../../../src/services/DatabaseService.js');
+jest.mock('../../../src/main/db/MainDatabaseService.js');
 jest.mock('../../../src/utils/logger.js');
 
-import ContactImportAgent from '../../../src/services/agents/ContactImportAgent.js';
+import ContactImportAgent from '../../../src/services/agents/ContactImportAgent';
 import { createMockServices } from '../../integration/setup';
 
 describe('ContactImportAgent - Comprehensive CSV Import Tests', () => {
@@ -25,7 +26,10 @@ describe('ContactImportAgent - Comprehensive CSV Import Tests', () => {
 
   beforeEach(() => {
     mockServices = createMockServices();
-    importAgent = new ContactImportAgent(mockServices.transformersService, mockServices.contactService);
+    importAgent = new ContactImportAgent(
+      mockServices.transformersService,
+      mockServices.contactService
+    );
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'csv-import-test-'));
   });
 
@@ -38,7 +42,6 @@ describe('ContactImportAgent - Comprehensive CSV Import Tests', () => {
   });
 
   describe('🎯 Outlook CSV Format - Standard Fields', () => {
-    
     test('should import basic Outlook CSV with standard contact fields', async () => {
       const csvContent = `First Name,Last Name,Email Address,Business Phone,Company,Job Title,Business Street,Business City,Business State,Business Postal Code,Business Country,Notes
 John,Doe,john.doe@example.com,+1-555-0123,Tech Corp,Software Engineer,123 Main St,San Francisco,CA,94105,USA,Met at tech conference
@@ -57,9 +60,10 @@ Bob,Johnson,bob@startup.io,+1-555-0789,StartupXYZ,CEO,789 Pine Rd,Austin,TX,7330
 
       // Verify contact service was called with proper data
       expect(mockServices.contactService.addContact).toHaveBeenCalledTimes(3);
-      
+
       // Check first contact mapping
-      const firstContactCall = mockServices.contactService.addContact.mock.calls[0][0];
+      const firstContactCall =
+        mockServices.contactService.addContact.mock.calls[0][0];
       expect(firstContactCall).toMatchObject({
         firstName: 'John',
         lastName: 'Doe',
@@ -67,14 +71,14 @@ Bob,Johnson,bob@startup.io,+1-555-0789,StartupXYZ,CEO,789 Pine Rd,Austin,TX,7330
         phone: '+1-555-0123',
         company: 'Tech Corp',
         jobTitle: 'Software Engineer',
-        notes: 'Met at tech conference'
+        notes: 'Met at tech conference',
       });
       expect(firstContactCall.address).toMatchObject({
         street: '123 Main St',
         city: 'San Francisco',
         state: 'CA',
         zipCode: '94105',
-        country: 'USA'
+        country: 'USA',
       });
     });
 
@@ -88,7 +92,8 @@ John,Doe,john.work@company.com,john.personal@gmail.com,j.doe@consulting.com,+1-5
       const result = await importAgent.importFile(filePath);
 
       expect(result.success).toBe(true);
-      const contactCall = mockServices.contactService.addContact.mock.calls[0][0];
+      const contactCall =
+        mockServices.contactService.addContact.mock.calls[0][0];
       expect(contactCall.email).toBe('john.work@company.com'); // Primary email
       // Secondary emails should be handled gracefully (ignored as per requirement)
     });
@@ -103,7 +108,8 @@ Jane,Smith,jane@example.com,+1-555-0123,+1-555-0456,+1-555-0789,Phone Corp`;
       const result = await importAgent.importFile(filePath);
 
       expect(result.success).toBe(true);
-      const contactCall = mockServices.contactService.addContact.mock.calls[0][0];
+      const contactCall =
+        mockServices.contactService.addContact.mock.calls[0][0];
       expect(contactCall.phone).toBe('+1-555-0123'); // Business phone takes priority
     });
 
@@ -118,27 +124,30 @@ Jane,Smith,jane@example.com,+1-555-0123,+1-555-0456,+1-555-0789,Phone Corp`;
       const result = await importAgent.importFile(filePath);
 
       expect(result.success).toBe(true);
-      
+
       const firstCall = mockServices.contactService.addContact.mock.calls[0][0];
       expect(firstCall.firstName).toBe('John');
       expect(firstCall.lastName).toBe('Doe Smith');
 
-      const secondCall = mockServices.contactService.addContact.mock.calls[1][0];
+      const secondCall =
+        mockServices.contactService.addContact.mock.calls[1][0];
       expect(firstCall.firstName).toBe('John'); // Should use existing parsing logic
     });
   });
 
   describe('🌍 Real-World Scenario Tests', () => {
-    
     test('should handle large CSV file with 1000+ contacts', async () => {
       // Generate large CSV content
-      const headers = 'First Name,Last Name,Email Address,Business Phone,Company,Job Title';
+      const headers =
+        'First Name,Last Name,Email Address,Business Phone,Company,Job Title';
       const rows = [];
-      
+
       for (let i = 1; i <= 1000; i++) {
-        rows.push(`User${i},Test${i},user${i}@example.com,+1-555-${String(i).padStart(4, '0')},Company${i % 100},Developer`);
+        rows.push(
+          `User${i},Test${i},user${i}@example.com,+1-555-${String(i).padStart(4, '0')},Company${i % 100},Developer`
+        );
       }
-      
+
       const csvContent = [headers, ...rows].join('\n');
       const filePath = path.join(tempDir, 'large_import.csv');
       fs.writeFileSync(filePath, csvContent);
@@ -239,7 +248,6 @@ Bob,Johnson,bob@example.com,Company D`;
   });
 
   describe('🚫 Error Handling and Edge Cases', () => {
-    
     test('should handle empty CSV file', async () => {
       const filePath = path.join(tempDir, 'empty.csv');
       fs.writeFileSync(filePath, '');
@@ -270,7 +278,7 @@ Bob,Johnson,bob@example.com`;
 
       // Should handle gracefully without crashing
       const result = await importAgent.importFile(filePath);
-      
+
       expect(result.success).toBe(true);
       expect(result.imported).toBeGreaterThanOrEqual(0);
     });
@@ -284,7 +292,7 @@ John,Doe,john@example.com,"${longText}"`;
       fs.writeFileSync(filePath, csvContent);
 
       const result = await importAgent.importFile(filePath);
-      
+
       // Should handle based on validation rules
       expect(result).toHaveProperty('success');
     });
@@ -301,13 +309,13 @@ John,Doe,john@example.com,"${longText}"`;
 
       // Should be sanitized by validation
       expect(result.success).toBe(true);
-      
+
       if (result.imported > 0) {
         const calls = mockServices.contactService.addContact.mock.calls;
         // Verify no formula injection
-        calls.forEach(call => {
+        calls.forEach((call) => {
           const contact = call[0];
-          Object.values(contact).forEach(value => {
+          Object.values(contact).forEach((value) => {
             if (typeof value === 'string') {
               expect(value).not.toMatch(/^[=+\-@]/);
             }
@@ -325,10 +333,11 @@ John,Doe,john@example.com`;
 
       // Start first import
       const firstImport = importAgent.importFile(filePath);
-      
+
       // Try to start second import immediately
-      await expect(importAgent.importFile(filePath))
-        .rejects.toThrow(/already in progress/i);
+      await expect(importAgent.importFile(filePath)).rejects.toThrow(
+        /already in progress/i
+      );
 
       // Wait for first to complete
       await firstImport;
@@ -336,17 +345,17 @@ John,Doe,john@example.com`;
   });
 
   describe('📊 Progress Tracking and Reporting', () => {
-    
     test('should track progress during import', async () => {
-      const csvContent = Array.from({ length: 100 }, (_, i) => 
-        `User${i},Test${i},user${i}@example.com,Company${i}`
+      const csvContent = Array.from(
+        { length: 100 },
+        (_, i) => `User${i},Test${i},user${i}@example.com,Company${i}`
       ).join('\n');
       const fullCsv = `First Name,Last Name,Email Address,Company\n${csvContent}`;
 
       const filePath = path.join(tempDir, 'progress_test.csv');
       fs.writeFileSync(filePath, fullCsv);
 
-      const progressUpdates: Array<{percent: number, message: string}> = [];
+      const progressUpdates: Array<{ percent: number; message: string }> = [];
       importAgent.setProgressCallback((percent: number, message: string) => {
         progressUpdates.push({ percent, message });
       });
@@ -386,7 +395,6 @@ Alice,Wilson,alice@example.com,Another Good Corp`;
   });
 
   describe('🔧 Field Mapping and Normalization', () => {
-    
     test('should map various Outlook field name variations', async () => {
       const csvContent = `Given Name,Family Name,E-mail Address,Mobile Phone,Organization,Position
 John,Doe,john@example.com,555-123-4567,Tech Corp,Software Engineer`;
@@ -397,7 +405,8 @@ John,Doe,john@example.com,555-123-4567,Tech Corp,Software Engineer`;
       const result = await importAgent.importFile(filePath);
 
       expect(result.success).toBe(true);
-      const contactCall = mockServices.contactService.addContact.mock.calls[0][0];
+      const contactCall =
+        mockServices.contactService.addContact.mock.calls[0][0];
       expect(contactCall.firstName).toBe('John');
       expect(contactCall.lastName).toBe('Doe');
       expect(contactCall.email).toBe('john@example.com');
@@ -416,12 +425,13 @@ John,Doe,john@example.com,1/1/1980,6/15/2010,Jane Doe,2 kids,Photography,Importa
       const result = await importAgent.importFile(filePath);
 
       expect(result.success).toBe(true);
-      
-      const contactCall = mockServices.contactService.addContact.mock.calls[0][0];
+
+      const contactCall =
+        mockServices.contactService.addContact.mock.calls[0][0];
       expect(contactCall.firstName).toBe('John');
       expect(contactCall.lastName).toBe('Doe');
       expect(contactCall.email).toBe('john@example.com');
-      
+
       // Unmapped fields should not appear in the contact object
       expect(contactCall).not.toHaveProperty('birthday');
       expect(contactCall).not.toHaveProperty('anniversary');
@@ -438,20 +448,24 @@ John,Doe,john@example.com,123 Home St,Home City,HS,12345,USA,456 Business Ave,Bu
       const result = await importAgent.importFile(filePath);
 
       expect(result.success).toBe(true);
-      
-      const contactCall = mockServices.contactService.addContact.mock.calls[0][0];
+
+      const contactCall =
+        mockServices.contactService.addContact.mock.calls[0][0];
       // Should prioritize business address or use mapping logic
       expect(contactCall.address).toBeDefined();
     });
   });
 
   describe('🛡️ Security and Validation', () => {
-    
     test('should validate file size limits', async () => {
       // Create a very large CSV content
-      const largeContent = 'First Name,Last Name,Email\n' + 
-        Array.from({ length: 50000 }, (_, i) => `User${i},Test${i},user${i}@example.com`).join('\n');
-      
+      const largeContent =
+        'First Name,Last Name,Email\n' +
+        Array.from(
+          { length: 50000 },
+          (_, i) => `User${i},Test${i},user${i}@example.com`
+        ).join('\n');
+
       const filePath = path.join(tempDir, 'large_file.csv');
       fs.writeFileSync(filePath, largeContent);
 
@@ -472,9 +486,9 @@ SELECT * FROM users,SQLInject,sql@example.com,"'; DROP TABLE contacts; --"`;
 
       if (result.imported > 0) {
         const calls = mockServices.contactService.addContact.mock.calls;
-        calls.forEach(call => {
+        calls.forEach((call) => {
           const contact = call[0];
-          Object.values(contact).forEach(value => {
+          Object.values(contact).forEach((value) => {
             if (typeof value === 'string') {
               expect(value).not.toMatch(/<script/i);
               expect(value).not.toMatch(/DROP TABLE/i);
@@ -493,7 +507,7 @@ JANE,WATSON,jane@example.com,+1-555-987-6543,TECH SOLUTIONS,project manager
 mary-jane,parker_wilson,mary@example.com,555.111.2222,new age media,ui designer`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
@@ -501,19 +515,19 @@ mary-jane,parker_wilson,mary@example.com,555.111.2222,new age media,ui designer`
 
       // Verify that names were formatted to Pascal Case
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // First contact: john -> John, doe-smith -> Doe Smith
       expect(createCalls[0][0].first_name).toBe('John');
       expect(createCalls[0][0].last_name).toBe('Doe Smith');
       expect(createCalls[0][0].company).toBe('Acme Corp');
       expect(createCalls[0][0].job_title).toBe('Senior Developer');
-      
+
       // Second contact: JANE -> Jane, WATSON -> Watson
       expect(createCalls[1][0].first_name).toBe('Jane');
       expect(createCalls[1][0].last_name).toBe('Watson');
       expect(createCalls[1][0].company).toBe('Tech Solutions');
       expect(createCalls[1][0].job_title).toBe('Project Manager');
-      
+
       // Third contact: mary-jane -> Mary Jane, parker_wilson -> Parker Wilson
       expect(createCalls[2][0].first_name).toBe('Mary Jane');
       expect(createCalls[2][0].last_name).toBe('Parker Wilson');
@@ -530,20 +544,20 @@ Alice,Brown,alice@example.com,001-555-333-4444
 Charlie,Wilson,charlie@example.com,+44 20 7946 0958`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
       expect(result.imported).toBe(5);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // US numbers should be formatted with +1
       expect(createCalls[0][0].phone).toBe('+15551234567');
       expect(createCalls[1][0].phone).toBe('+15559876543');
       expect(createCalls[2][0].phone).toBe('+15551112222');
       expect(createCalls[3][0].phone).toBe('+15553334444'); // 001 -> +1
-      
+
       // UK number should be preserved with +44
       expect(createCalls[4][0].phone).toBe('+442079460958');
     });
@@ -556,29 +570,29 @@ andré,müller-schmidt,andre@example.com,deutsche innovations
 maría,josé-fernández,maria@example.com,soluciones ibéricas`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
       expect(result.imported).toBe(4);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // Names with special characters should be properly capitalized
       expect(createCalls[0][0].first_name).toBe('José');
       expect(createCalls[0][0].last_name).toBe('García López');
       expect(createCalls[0][0].company).toBe('Española Solutions');
-      
+
       // Non-Latin characters should be preserved
       expect(createCalls[1][0].first_name).toBe('田中');
       expect(createCalls[1][0].last_name).toBe('太郎');
       expect(createCalls[1][0].company).toBe('日本 Tech');
-      
+
       // German umlauts should be preserved
       expect(createCalls[2][0].first_name).toBe('André');
       expect(createCalls[2][0].last_name).toBe('Müller Schmidt');
       expect(createCalls[2][0].company).toBe('Deutsche Innovations');
-      
+
       // Spanish accents should be preserved
       expect(createCalls[3][0].first_name).toBe('María');
       expect(createCalls[3][0].last_name).toBe('José Fernández');
@@ -592,14 +606,14 @@ Jane,Smith,001-555-333-4444,+44 20 7946 0958,+33 1 42 86 83 26
 Bob,Johnson,(416) 555-7890,+1-604-555-1234,+49 30 12345678`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
       expect(result.imported).toBe(3);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // Business Phone should be primary, formatted to international
       expect(createCalls[0][0].phone).toBe('+15551234567');
       expect(createCalls[1][0].phone).toBe('+15553334444'); // 001 prefix converted
@@ -614,7 +628,7 @@ Bob,Johnson,bob@example.com,abc-def-ghij
 Alice,Brown,alice@example.com,+1-555-123-4567`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       // Should still import contacts even with invalid phone numbers
@@ -622,7 +636,7 @@ Alice,Brown,alice@example.com,+1-555-123-4567`;
       expect(result.imported).toBe(4);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // Invalid phones should be kept as-is or rejected
       expect(createCalls[0][0].phone).toBeDefined(); // Could be original or rejected
       expect(createCalls[3][0].phone).toBe('+15551234567'); // Valid one should be formatted
@@ -634,20 +648,20 @@ John,Doe,john@example.com,Engineering,2020-06-15,1985-03-20,Jane Doe
 Jane,Smith,jane@example.com,Marketing,2019-08-01,1990-11-12,Bob Smith`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
       expect(result.imported).toBe(2);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // Check that unmapped fields are added to notes
       expect(createCalls[0][0].notes).toContain('Department: Engineering');
       expect(createCalls[0][0].notes).toContain('Anniversary: 2020-06-15');
       expect(createCalls[0][0].notes).toContain('Birthday: 1985-03-20');
       expect(createCalls[0][0].notes).toContain('Spouse: Jane Doe');
-      
+
       expect(createCalls[1][0].notes).toContain('Department: Marketing');
       expect(createCalls[1][0].notes).toContain('Anniversary: 2019-08-01');
       expect(createCalls[1][0].notes).toContain('Birthday: 1990-11-12');
@@ -664,21 +678,21 @@ Charlie,Wilson,+91 98765 43210
 David,Miller,+81 3 1234 5678`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
       expect(result.imported).toBe(6);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // International numbers should be preserved with proper formatting
       expect(createCalls[0][0].phone).toBe('+442079460958'); // UK
-      expect(createCalls[1][0].phone).toBe('+33142868326');  // France
+      expect(createCalls[1][0].phone).toBe('+33142868326'); // France
       expect(createCalls[2][0].phone).toBe('+493012345678'); // Germany
       expect(createCalls[3][0].phone).toBe('+8613800138000'); // China
-      expect(createCalls[4][0].phone).toBe('+919876543210');  // India
-      expect(createCalls[5][0].phone).toBe('+81312345678');   // Japan
+      expect(createCalls[4][0].phone).toBe('+919876543210'); // India
+      expect(createCalls[5][0].phone).toBe('+81312345678'); // Japan
     });
 
     test('should format job titles and companies consistently', async () => {
@@ -689,26 +703,26 @@ bob,johnson,new age media group,ui/ux designer
 alice,brown,global innovations inc.,chief technology officer`;
 
       mockServices.transformersService.transform.mockResolvedValue(csvData);
-      
+
       const result = await importAgent.importFile('test.csv');
 
       expect(result.success).toBe(true);
       expect(result.imported).toBe(4);
 
       const createCalls = mockServices.contactService.addContact.mock.calls;
-      
+
       // Companies and job titles should be formatted to Pascal Case
       expect(createCalls[0][0].company).toBe('Acme Corporation');
       expect(createCalls[0][0].job_title).toBe('Senior Software Engineer');
-      
+
       expect(createCalls[1][0].company).toBe('Tech Solutions Llc');
       expect(createCalls[1][0].job_title).toBe('Project Manager');
-      
+
       expect(createCalls[2][0].company).toBe('New Age Media Group');
       expect(createCalls[2][0].job_title).toBe('Ui/ux Designer');
-      
+
       expect(createCalls[3][0].company).toBe('Global Innovations Inc.');
       expect(createCalls[3][0].job_title).toBe('Chief Technology Officer');
     });
   });
-}); 
+});

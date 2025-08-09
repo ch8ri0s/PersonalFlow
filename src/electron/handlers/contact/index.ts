@@ -6,6 +6,11 @@ import { IpcMain } from 'electron';
 import { logger } from '../../../utils/logger';
 import { Services } from '../../../types/serviceManager';
 import { rateLimiterManager } from '../../../utils/rateLimiter';
+import { z } from 'zod';
+import {
+  UnifiedHandlerFactory as HandlerFactory,
+  EntityConfig,
+} from '../UnifiedHandlerFactory';
 
 // Import individual handler modules
 import { registerCrudHandlers, CRUD_EVENTS } from './crud';
@@ -23,6 +28,21 @@ import {
   registerIntelligenceHandlers,
   INTELLIGENCE_EVENTS,
 } from './intelligence';
+
+// Basic zod schemas for contact payloads
+const contactCreateSchema = z
+  .object({
+    first_name: z.string().min(1),
+    last_name: z.string().min(1),
+  })
+  .passthrough();
+
+const contactUpdateSchema = z.object({
+  id: z.string().min(1),
+  data: z.object({}).passthrough(),
+});
+
+const idOnlySchema = z.object({ id: z.string().min(1) });
 
 // Export all events for external use
 export const CONTACT_EVENTS = {
@@ -50,84 +70,35 @@ export const CONTACT_EVENTS = {
  * Assembles handlers from all contact modules
  */
 export async function registerContactHandlers(
-  ipcMain: IpcMain,
+  ipcMain: any,
   services: Services
-): Promise<string[]> {
-  const registeredEvents: string[] = [];
-  const { contactService } = services;
+) {
+  const { contactService } = services as any;
+  const config: EntityConfig = {
+    entityName: 'Contact',
+    eventPrefix: 'contact',
+    service: contactService,
+    schemas: {
+      create: contactCreateSchema,
+      update: contactUpdateSchema,
+      delete: idOnlySchema,
+      getById: idOnlySchema,
+      custom: {},
+    },
+    middleware: [],
+  };
 
-  if (!contactService) {
-    throw new Error('Contact service is required');
-  }
-
-  try {
-    // Initialize rate limiters for contact operations
-    rateLimiterManager.initializePredefinedLimiters();
-
-    logger.info('Registering contact handlers...');
-
-    // 1. CRUD Operations
-    const { events: crudEvents, config: contactCrudConfig } =
-      registerCrudHandlers(ipcMain, services);
-    registeredEvents.push(...crudEvents);
-    logger.info(`✅ CRUD handlers registered: ${crudEvents.length} events`);
-
-    // 2. Search Operations
-    const searchEvents = registerSearchHandlers(
-      ipcMain,
-      services,
-      contactCrudConfig
-    );
-    registeredEvents.push(...searchEvents);
-    logger.info(`✅ Search handlers registered: ${searchEvents.length} events`);
-
-    // 3. Tag Management
-    const tagEvents = registerTagHandlers(ipcMain, services, contactCrudConfig);
-    registeredEvents.push(...tagEvents);
-    logger.info(`✅ Tag handlers registered: ${tagEvents.length} events`);
-
-    // 4. Contact-Specific Handlers (methods, addresses, last contacted)
-    const contactSpecificEvents = registerContactSpecificHandlers(
-      ipcMain,
-      services
-    );
-    registeredEvents.push(...contactSpecificEvents);
-    logger.info(
-      `✅ Contact-specific handlers registered: ${contactSpecificEvents.length} events`
-    );
-
-    // 5. Import/Export Operations
-    const importExportEvents = registerImportExportHandlers(ipcMain, services);
-    registeredEvents.push(...importExportEvents);
-    logger.info(
-      `✅ Import/Export handlers registered: ${importExportEvents.length} events`
-    );
-
-    // 6. Intelligence Operations
-    const intelligenceEvents = registerIntelligenceHandlers(ipcMain, services);
-    registeredEvents.push(...intelligenceEvents);
-    logger.info(
-      `✅ Intelligence handlers registered: ${intelligenceEvents.length} events`
-    );
-
-    logger.info('✅ All contact handlers registered successfully', {
-      totalHandlers: registeredEvents.length,
-      breakdown: {
-        crud: crudEvents.length,
-        search: searchEvents.length,
-        tags: tagEvents.length,
-        contactSpecific: contactSpecificEvents.length,
-        importExport: importExportEvents.length,
-        intelligence: intelligenceEvents.length,
-      },
-      events: registeredEvents,
-    });
-
-    return registeredEvents;
-  } catch (error) {
-    logger.error('❌ Failed to register contact handlers', error as Error);
-    throw error;
-  }
+  const registered: string[] = [];
+  registered.push(
+    ...HandlerFactory.createCrudHandlers(ipcMain, contactService, config)
+  );
+  registered.push(
+    ...HandlerFactory.createSearchHandler(ipcMain, contactService, config)
+  );
+  registered.push(
+    ...HandlerFactory.createTagHandlers(ipcMain, contactService, config)
+  );
+  return registered;
 }
 
 export default registerContactHandlers;

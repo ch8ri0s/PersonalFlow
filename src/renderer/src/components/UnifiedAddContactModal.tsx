@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import { X, Plus, GripVertical, Trash2, Loader2 } from 'lucide-react';
 import { Reorder, AnimatePresence } from 'framer-motion';
 import {
@@ -8,21 +14,23 @@ import {
   MeetingIDEntry,
   ContactModalState,
   ValidationError,
-  DuplicateContact
+  DuplicateContact,
 } from '../types/UnifiedContactModal';
-import { validateContactForm, generateContactMethodId } from '../utils/contactValidation';
+import {
+  validateContactForm,
+  generateContactMethodId,
+} from '../utils/contactValidation';
 import { convertSuggestionToFormData } from '../utils/suggestionDataConverter';
 import { logger } from '../utils/logger';
 import { MergeContactDialog } from './MergeContactDialog';
 import { LinkedInEnrichment } from './LinkedInEnrichment';
 import { CompanyAutocomplete } from './CompanyAutocomplete';
-import { 
-  checkForDuplicates, 
-  getHighestConfidenceDuplicate, 
-  shouldShowMergeDialog, 
-  DuplicateChecker 
+import {
+  checkForDuplicates,
+  getHighestConfidenceDuplicate,
+  shouldShowMergeDialog,
+  DuplicateChecker,
 } from '../utils/duplicateDetection';
-
 
 const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   open,
@@ -34,25 +42,28 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   source = 'navigation',
   loading: _loading = false,
   onDraftSave,
-  suggestionData
+  suggestionData,
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Initialize form data
-  const createInitialFormData = useCallback((): UnifiedContactFormData => ({
-    firstName: '',
-    lastName: '',
-    displayName: '',
-    emails: [{ id: 'email-0', value: '', isPrimary: true }],
-    phones: [{ id: 'phone-0', value: '', isPrimary: true }],
-    addresses: [],
-    meetingIds: [],
-    company: '',
-    jobTitle: '',
-    linkedinUrl: '',
-    notes: ''
-  }), []);
+  const createInitialFormData = useCallback(
+    (): UnifiedContactFormData => ({
+      firstName: '',
+      lastName: '',
+      displayName: '',
+      emails: [{ id: 'email-0', value: '', isPrimary: true }],
+      phones: [{ id: 'phone-0', value: '', isPrimary: true }],
+      addresses: [],
+      meetingIds: [],
+      company: '',
+      jobTitle: '',
+      linkedinUrl: '',
+      notes: '',
+    }),
+    []
+  );
 
   const [modalState, setModalState] = useState<ContactModalState>({
     mode,
@@ -60,55 +71,73 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     validation: {
       errors: {},
       isValid: false,
-      isValidating: false
+      isValidating: false,
     },
     duplicateCheck: null,
     isDirty: false,
     isSubmitting: false,
     showAddAnother: false,
-    isEnrichmentLoading: false
+    isEnrichmentLoading: false,
   });
 
   // Deduplication state
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
-  
+
   // Merge functionality state
   const [showMergeDialog, setShowMergeDialog] = useState(false);
-  const [selectedDuplicateForMerge, setSelectedDuplicateForMerge] = useState<DuplicateContact | null>(null);
+  const [selectedDuplicateForMerge, setSelectedDuplicateForMerge] =
+    useState<DuplicateContact | null>(null);
   // Server-side dedup notice banner
-  const [serverDedupNotice, setServerDedupNotice] = useState<string | null>(null);
+  const [serverDedupNotice, setServerDedupNotice] = useState<string | null>(
+    null
+  );
 
   // Utility instances with debouncing
   const _duplicateCheckerRef = useRef(new DuplicateChecker(500));
 
   // Create stable references for data objects using JSON serialization
-  const initialDataString = useMemo(() => JSON.stringify(initialData), [initialData]);
-  const enrichmentDataString = useMemo(() => JSON.stringify(enrichmentData), [enrichmentData]);
-  const suggestionDataString = useMemo(() => JSON.stringify(suggestionData), [suggestionData]);
-  
+  const initialDataString = useMemo(
+    () => JSON.stringify(initialData),
+    [initialData]
+  );
+  const enrichmentDataString = useMemo(
+    () => JSON.stringify(enrichmentData),
+    [enrichmentData]
+  );
+  const suggestionDataString = useMemo(
+    () => JSON.stringify(suggestionData),
+    [suggestionData]
+  );
+
   // Track previous values to prevent unnecessary re-initialization
   const prevOpenRef = useRef(open);
   const initialDataStringRef = useRef(initialDataString);
   const enrichmentDataStringRef = useRef(enrichmentDataString);
   const suggestionDataStringRef = useRef(suggestionDataString);
-  
+  const modeRef = useRef(mode);
+  const initializedRef = useRef(false);
+
   // Track contact ID to detect when switching between contacts
   const contactIdRef = useRef<string | null>(null);
-  const currentContactId = initialData?.firstName && initialData?.lastName 
-    ? `${initialData.firstName}-${initialData.lastName}-${JSON.stringify(initialData.emails)}-${JSON.stringify(initialData.phones)}`
-    : null;
-  
+  const currentContactId =
+    initialData?.firstName && initialData?.lastName
+      ? `${initialData.firstName}-${initialData.lastName}-${JSON.stringify(initialData.emails)}-${JSON.stringify(initialData.phones)}`
+      : null;
+
   // Initialize form data when modal opens
   useEffect(() => {
     // Only initialize if modal is transitioning from closed to open
     // or if the data has actually changed (not just a new object reference)
     const isOpening = open && !prevOpenRef.current;
-    const hasInitialDataChanged = initialDataString !== initialDataStringRef.current;
-    const hasEnrichmentDataChanged = enrichmentDataString !== enrichmentDataStringRef.current;
-    const hasSuggestionDataChanged = suggestionDataString !== suggestionDataStringRef.current;
-    const hasModeChanged = mode !== (modalState.mode || 'create');
+    const hasInitialDataChanged =
+      initialDataString !== initialDataStringRef.current;
+    const hasEnrichmentDataChanged =
+      enrichmentDataString !== enrichmentDataStringRef.current;
+    const hasSuggestionDataChanged =
+      suggestionDataString !== suggestionDataStringRef.current;
+    const hasModeChanged = mode !== modeRef.current;
     const hasContactChanged = currentContactId !== contactIdRef.current;
-    
+
     logger.debug('UnifiedAddContactModal useEffect triggered', {
       open,
       isOpening,
@@ -121,31 +150,47 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       previousContactId: contactIdRef.current,
       initialData,
       mode,
-      currentMode: modalState.mode,
-      willReinitialize: open && (isOpening || hasInitialDataChanged || hasEnrichmentDataChanged || hasSuggestionDataChanged || hasModeChanged || hasContactChanged || !modalState.formData.firstName),
-      hasFormData: !!modalState.formData.firstName
+      initialized: initializedRef.current,
     });
-    
+
     // Always initialize if modal is open and we have initial data, or any of the change conditions are met
-    if (open && (isOpening || hasInitialDataChanged || hasEnrichmentDataChanged || hasSuggestionDataChanged || hasModeChanged || hasContactChanged || !modalState.formData.firstName)) {
+    if (
+      open &&
+      (isOpening ||
+        hasInitialDataChanged ||
+        hasEnrichmentDataChanged ||
+        hasSuggestionDataChanged ||
+        hasModeChanged ||
+        hasContactChanged ||
+        !initializedRef.current)
+    ) {
       const baseFormData = createInitialFormData();
       let formData = { ...baseFormData, ...initialData };
-      
-      logger.debug('Initializing form data', { baseFormData, initialData, formData });
+
+      logger.debug('Initializing form data', {
+        baseFormData,
+        initialData,
+        formData,
+      });
 
       // Apply suggestion data if provided (generic handling)
       if (suggestionData && suggestionData.data) {
-        logger.info(`Processing ${suggestionData.source} suggestion data`, { 
+        logger.info(`Processing ${suggestionData.source} suggestion data`, {
           source: suggestionData.source,
           hasData: !!suggestionData.data,
-          confidence: suggestionData.confidence 
-        });
-        const suggestionFormData = convertSuggestionToFormData(suggestionData.data, {
-          source: suggestionData.source,
           confidence: suggestionData.confidence,
-          includeNotes: true
         });
-        logger.debug('Converted suggestion to form data', { suggestionFormData });
+        const suggestionFormData = convertSuggestionToFormData(
+          suggestionData.data,
+          {
+            source: suggestionData.source,
+            confidence: suggestionData.confidence,
+            includeNotes: true,
+          }
+        );
+        logger.debug('Converted suggestion to form data', {
+          suggestionFormData,
+        });
         formData = { ...formData, ...suggestionFormData };
       }
 
@@ -157,25 +202,26 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       // Validate initial data using shared validation
       const validationResult = validateContactForm(formData);
       const errors: Record<string, ValidationError> = {};
-      
+
       // Convert validation errors to modal error format
       Object.entries(validationResult.errors).forEach(([key, error]) => {
         errors[key] = {
           field: error.field,
           message: error.message,
-          severity: error.severity
+          severity: error.severity,
         };
       });
-      
+
       const isValid = validationResult.isValid;
-      
-      setModalState(prev => ({
+
+      setModalState((prev) => ({
         ...prev,
         mode,
         formData,
         isDirty: false,
-        validation: { errors, isValid, isValidating: false }
+        validation: { errors, isValid, isValidating: false },
       }));
+      initializedRef.current = true;
 
       // Focus first input after modal opens
       if (isOpening) {
@@ -184,14 +230,23 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         }, 150);
       }
     }
-    
+
     // Update the refs
     prevOpenRef.current = open;
     initialDataStringRef.current = initialDataString;
     enrichmentDataStringRef.current = enrichmentDataString;
     suggestionDataStringRef.current = suggestionDataString;
     contactIdRef.current = currentContactId;
-  }, [open, mode, initialDataString, enrichmentDataString, suggestionDataString, currentContactId, modalState.mode, modalState.formData.firstName, initialData, enrichmentData, suggestionData, createInitialFormData]); // expanded deps for lint compliance
+    modeRef.current = mode;
+  }, [
+    open,
+    mode,
+    initialDataString,
+    enrichmentDataString,
+    suggestionDataString,
+    currentContactId,
+    createInitialFormData,
+  ]);
 
   const handleClose = useCallback(() => {
     if (modalState.isDirty && onDraftSave) {
@@ -224,216 +279,230 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   };
 
   // Form field updates
-  const updateFormField = useCallback((field: keyof UnifiedContactFormData, value: any) => {
-    setModalState(prev => {
-      const newFormData = { ...prev.formData, [field]: value };
-      
-      // Run validation using shared utilities
-      const validationResult = validateContactForm(newFormData);
-      const errors: Record<string, ValidationError> = {};
-      
-      // Convert validation errors to modal error format
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity
+  const updateFormField = useCallback(
+    (field: keyof UnifiedContactFormData, value: any) => {
+      setModalState((prev) => {
+        const newFormData = { ...prev.formData, [field]: value };
+
+        // Run validation using shared utilities
+        const validationResult = validateContactForm(newFormData);
+        const errors: Record<string, ValidationError> = {};
+
+        // Convert validation errors to modal error format
+        Object.entries(validationResult.errors).forEach(([key, error]) => {
+          errors[key] = {
+            field: error.field,
+            message: error.message,
+            severity: error.severity,
+          };
+        });
+
+        const isValid = validationResult.isValid;
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+          validation: {
+            errors,
+            isValid,
+            isValidating: false,
+          },
         };
       });
-      
-      const isValid = validationResult.isValid;
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-        validation: {
-          errors,
-          isValid,
-          isValidating: false
-        }
-      };
-    });
-  }, []);
+    },
+    []
+  );
 
   // Contact method management functions
-  const addContactMethod = useCallback((type: 'emails' | 'phones' | 'addresses') => {
-    setModalState(prev => {
-      const newEntry: ContactMethodEntry = {
-        id: generateContactMethodId(type),
-        value: '',
-        isPrimary: prev.formData[type].length === 0
-      };
-      
-      const newFormData = {
-        ...prev.formData,
-        [type]: [...prev.formData[type], newEntry]
-      };
-      
-      // Run validation
-      const validationResult = validateContactForm(newFormData);
-      const errors: Record<string, ValidationError> = {};
-      
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity
+  const addContactMethod = useCallback(
+    (type: 'emails' | 'phones' | 'addresses') => {
+      setModalState((prev) => {
+        const newEntry: ContactMethodEntry = {
+          id: generateContactMethodId(type),
+          value: '',
+          isPrimary: prev.formData[type].length === 0,
         };
-      });
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-        validation: {
-          errors,
-          isValid: validationResult.isValid,
-          isValidating: false
-        }
-      };
-    });
-  }, []);
 
-  const removeContactMethod = useCallback((type: 'emails' | 'phones' | 'addresses', id: string) => {
-    setModalState(prev => {
-      const items = prev.formData[type].filter(item => item.id !== id);
-      
-      // If we removed the primary item, make the first remaining item primary
-      if (items.length > 0 && !items.some(item => item.isPrimary)) {
-        items[0] = { ...items[0], isPrimary: true };
-      }
-      
-      const newFormData = {
-        ...prev.formData,
-        [type]: items
-      };
-      
-      // Run validation
-      const validationResult = validateContactForm(newFormData);
-      const errors: Record<string, ValidationError> = {};
-      
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity
+        const newFormData = {
+          ...prev.formData,
+          [type]: [...prev.formData[type], newEntry],
         };
-      });
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-        validation: {
-          errors,
-          isValid: validationResult.isValid,
-          isValidating: false
-        }
-      };
-    });
-  }, []);
 
-  const updateContactMethod = useCallback((type: 'emails' | 'phones' | 'addresses', id: string, value: string) => {
-    setModalState(prev => {
-      const items = prev.formData[type].map(item => 
-        item.id === id ? { ...item, value } : item
-      );
-      
-      const newFormData = {
-        ...prev.formData,
-        [type]: items
-      };
-      
-      // Run validation
-      const validationResult = validateContactForm(newFormData);
-      const errors: Record<string, ValidationError> = {};
-      
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity
+        // Run validation
+        const validationResult = validateContactForm(newFormData);
+        const errors: Record<string, ValidationError> = {};
+
+        Object.entries(validationResult.errors).forEach(([key, error]) => {
+          errors[key] = {
+            field: error.field,
+            message: error.message,
+            severity: error.severity,
+          };
+        });
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+          validation: {
+            errors,
+            isValid: validationResult.isValid,
+            isValidating: false,
+          },
         };
       });
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-        validation: {
-          errors,
-          isValid: validationResult.isValid,
-          isValidating: false
+    },
+    []
+  );
+
+  const removeContactMethod = useCallback(
+    (type: 'emails' | 'phones' | 'addresses', id: string) => {
+      setModalState((prev) => {
+        const items = prev.formData[type].filter((item) => item.id !== id);
+
+        // If we removed the primary item, make the first remaining item primary
+        if (items.length > 0 && !items.some((item) => item.isPrimary)) {
+          items[0] = { ...items[0], isPrimary: true };
         }
-      };
-    });
-  }, []);
+
+        const newFormData = {
+          ...prev.formData,
+          [type]: items,
+        };
+
+        // Run validation
+        const validationResult = validateContactForm(newFormData);
+        const errors: Record<string, ValidationError> = {};
+
+        Object.entries(validationResult.errors).forEach(([key, error]) => {
+          errors[key] = {
+            field: error.field,
+            message: error.message,
+            severity: error.severity,
+          };
+        });
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+          validation: {
+            errors,
+            isValid: validationResult.isValid,
+            isValidating: false,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const updateContactMethod = useCallback(
+    (type: 'emails' | 'phones' | 'addresses', id: string, value: string) => {
+      setModalState((prev) => {
+        const items = prev.formData[type].map((item) =>
+          item.id === id ? { ...item, value } : item
+        );
+
+        const newFormData = {
+          ...prev.formData,
+          [type]: items,
+        };
+
+        // Run validation
+        const validationResult = validateContactForm(newFormData);
+        const errors: Record<string, ValidationError> = {};
+
+        Object.entries(validationResult.errors).forEach(([key, error]) => {
+          errors[key] = {
+            field: error.field,
+            message: error.message,
+            severity: error.severity,
+          };
+        });
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+          validation: {
+            errors,
+            isValid: validationResult.isValid,
+            isValidating: false,
+          },
+        };
+      });
+    },
+    []
+  );
 
   // Meeting ID management functions
   const addMeetingId = useCallback(() => {
-    setModalState(prev => {
+    setModalState((prev) => {
       const newEntry: MeetingIDEntry = {
         id: generateContactMethodId('meeting'),
         platform: 'zoom',
         meetingId: '',
-        isPrimary: prev.formData.meetingIds.length === 0
+        isPrimary: prev.formData.meetingIds.length === 0,
       };
-      
+
       const newFormData = {
         ...prev.formData,
-        meetingIds: [...prev.formData.meetingIds, newEntry]
+        meetingIds: [...prev.formData.meetingIds, newEntry],
       };
-      
+
       return {
         ...prev,
         formData: newFormData,
-        isDirty: true
+        isDirty: true,
       };
     });
   }, []);
 
   const removeMeetingId = useCallback((id: string) => {
-    setModalState(prev => {
-      const items = prev.formData.meetingIds.filter(item => item.id !== id);
-      
+    setModalState((prev) => {
+      const items = prev.formData.meetingIds.filter((item) => item.id !== id);
+
       // If we removed the primary item, make the first remaining item primary
-      if (items.length > 0 && !items.some(item => item.isPrimary)) {
+      if (items.length > 0 && !items.some((item) => item.isPrimary)) {
         items[0] = { ...items[0], isPrimary: true };
       }
-      
+
       const newFormData = {
         ...prev.formData,
-        meetingIds: items
+        meetingIds: items,
       };
-      
+
       return {
         ...prev,
         formData: newFormData,
-        isDirty: true
+        isDirty: true,
       };
     });
   }, []);
 
-  const updateMeetingId = useCallback((id: string, field: keyof MeetingIDEntry, value: any) => {
-    setModalState(prev => {
-      const items = prev.formData.meetingIds.map(item => 
-        item.id === id ? { ...item, [field]: value } : item
-      );
-      
-      const newFormData = {
-        ...prev.formData,
-        meetingIds: items
-      };
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true
-      };
-    });
-  }, []);
+  const updateMeetingId = useCallback(
+    (id: string, field: keyof MeetingIDEntry, value: any) => {
+      setModalState((prev) => {
+        const items = prev.formData.meetingIds.map((item) =>
+          item.id === id ? { ...item, [field]: value } : item
+        );
 
+        const newFormData = {
+          ...prev.formData,
+          meetingIds: items,
+        };
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+        };
+      });
+    },
+    []
+  );
 
   // Check for duplicates before submission using utility
   const checkForDuplicatesInternal = useCallback(async (): Promise<boolean> => {
@@ -444,32 +513,34 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         lastName: modalState.formData.lastName,
         emails: modalState.formData.emails,
         phones: modalState.formData.phones,
-        company: modalState.formData.company
+        company: modalState.formData.company,
       });
-      
+
       const duplicateResult = await checkForDuplicates(modalState.formData);
-      
+
       logger.info('🔍 FRONTEND: Duplicate check result:', duplicateResult);
-      
-      setModalState(prev => ({
+
+      setModalState((prev) => ({
         ...prev,
-        duplicateCheck: duplicateResult
+        duplicateCheck: duplicateResult,
       }));
 
       if (shouldShowMergeDialog(duplicateResult)) {
-        const bestMatch = getHighestConfidenceDuplicate(duplicateResult.possibleDuplicates);
+        const bestMatch = getHighestConfidenceDuplicate(
+          duplicateResult.possibleDuplicates
+        );
         if (bestMatch) {
           setSelectedDuplicateForMerge(bestMatch);
           setShowMergeDialog(true);
           return false; // Block submission
         }
       }
-      
+
       return true; // Allow submission
     } catch (error) {
       logger.error('Duplicate check failed', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        formData: modalState.formData
+        formData: modalState.formData,
       });
       return true; // Allow submission on error
     } finally {
@@ -478,102 +549,123 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   }, [modalState.formData]);
 
   // Form submission with duplicate checking - moved here to fix hoisting issue
-  const handleSubmitInternal = useCallback(async (skipDuplicateCheck: boolean = false) => {
-    // Inline validation to avoid dependency on validateForm that's defined later
-    const validationResult = validateContactForm(modalState.formData);
-    const errors: Record<string, ValidationError> = {};
-    
-    // Convert validation errors to modal error format
-    Object.entries(validationResult.errors).forEach(([key, error]) => {
-      errors[key] = {
-        field: error.field,
-        message: error.message,
-        severity: error.severity
-      };
-    });
+  const handleSubmitInternal = useCallback(
+    async (skipDuplicateCheck: boolean = false) => {
+      // Inline validation to avoid dependency on validateForm that's defined later
+      const validationResult = validateContactForm(modalState.formData);
+      const errors: Record<string, ValidationError> = {};
 
-    setModalState(prev => ({
-      ...prev,
-      validation: {
-        errors,
-        isValid: validationResult.isValid,
-        isValidating: false
+      // Convert validation errors to modal error format
+      Object.entries(validationResult.errors).forEach(([key, error]) => {
+        errors[key] = {
+          field: error.field,
+          message: error.message,
+          severity: error.severity,
+        };
+      });
+
+      setModalState((prev) => ({
+        ...prev,
+        validation: {
+          errors,
+          isValid: validationResult.isValid,
+          isValidating: false,
+        },
+      }));
+
+      if (!validationResult.isValid) {
+        return;
       }
-    }));
-    
-    if (!validationResult.isValid) {
-      return;
-    }
 
-    // Check for duplicates unless explicitly skipped
-    if (!skipDuplicateCheck) {
-      const canProceed = await checkForDuplicatesInternal();
-      if (!canProceed) {
-        return; // Duplicate dialog will handle next steps
-      }
-    }
-
-    setModalState(prev => ({ ...prev, isSubmitting: true }));
-
-    try {
-      await onSubmit(modalState.formData);
-      
-      if (modalState.showAddAnother) {
-        // Reset form but keep modal open
-        setModalState(prev => ({
-          ...prev,
-          formData: createInitialFormData(),
-          isDirty: false,
-          isSubmitting: false,
-          validation: { errors: {}, isValid: false, isValidating: false },
-          duplicateCheck: null
-        }));
-        setTimeout(() => {
-          firstInputRef.current?.focus();
-        }, 100);
-      } else {
-        onOpenChange(false);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error('Error submitting contact:', { message });
-      // If backend blocked due to dedup, run local duplicate flow and open merge dialog
-      if (/duplicate/i.test(message)) {
-        setServerDedupNotice('A similar contact was detected by the server. Review and merge to avoid duplicates.');
-        try {
-          const duplicateResult = await checkForDuplicates(modalState.formData);
-          setModalState(prev => ({
-            ...prev,
-            duplicateCheck: duplicateResult,
-          }));
-          const bestMatch = getHighestConfidenceDuplicate(duplicateResult.possibleDuplicates);
-          if (bestMatch) {
-            setSelectedDuplicateForMerge(bestMatch);
-            setShowMergeDialog(true);
-          }
-        } catch (dupErr) {
-          logger.error('Failed to fetch duplicate candidates after server dedup block', {
-            error: dupErr instanceof Error ? dupErr.message : String(dupErr)
-          });
+      // Check for duplicates unless explicitly skipped
+      if (!skipDuplicateCheck) {
+        const canProceed = await checkForDuplicatesInternal();
+        if (!canProceed) {
+          return; // Duplicate dialog will handle next steps
         }
       }
-      setModalState(prev => ({ ...prev, isSubmitting: false }));
-    }
-  }, [modalState.formData, modalState.showAddAnother, checkForDuplicatesInternal, onSubmit, onOpenChange, createInitialFormData]);
+
+      setModalState((prev) => ({ ...prev, isSubmitting: true }));
+
+      try {
+        await onSubmit(modalState.formData);
+
+        if (modalState.showAddAnother) {
+          // Reset form but keep modal open
+          setModalState((prev) => ({
+            ...prev,
+            formData: createInitialFormData(),
+            isDirty: false,
+            isSubmitting: false,
+            validation: { errors: {}, isValid: false, isValidating: false },
+            duplicateCheck: null,
+          }));
+          setTimeout(() => {
+            firstInputRef.current?.focus();
+          }, 100);
+        } else {
+          onOpenChange(false);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error('Error submitting contact:', { message });
+        // If backend blocked due to dedup, run local duplicate flow and open merge dialog
+        if (/duplicate/i.test(message)) {
+          setServerDedupNotice(
+            'A similar contact was detected by the server. Review and merge to avoid duplicates.'
+          );
+          try {
+            const duplicateResult = await checkForDuplicates(
+              modalState.formData
+            );
+            setModalState((prev) => ({
+              ...prev,
+              duplicateCheck: duplicateResult,
+            }));
+            const bestMatch = getHighestConfidenceDuplicate(
+              duplicateResult.possibleDuplicates
+            );
+            if (bestMatch) {
+              setSelectedDuplicateForMerge(bestMatch);
+              setShowMergeDialog(true);
+            }
+          } catch (dupErr) {
+            logger.error(
+              'Failed to fetch duplicate candidates after server dedup block',
+              {
+                error:
+                  dupErr instanceof Error ? dupErr.message : String(dupErr),
+              }
+            );
+          }
+        }
+        setModalState((prev) => ({ ...prev, isSubmitting: false }));
+      }
+    },
+    [
+      modalState.formData,
+      modalState.showAddAnother,
+      checkForDuplicatesInternal,
+      onSubmit,
+      onOpenChange,
+      createInitialFormData,
+    ]
+  );
 
   // Legacy duplicate resolution removed; use MergeContactDialog only
 
   // Handle merge completion from MergeContactDialog
-  const handleMergeComplete = useCallback((mergedData: UnifiedContactFormData) => {
-    // Update form with merged data and close modal
-    setModalState(prev => ({
-      ...prev,
-      formData: mergedData
-    }));
-    onOpenChange(false);
-  }, [onOpenChange]);
-
-
+  const handleMergeComplete = useCallback(
+    (mergedData: UnifiedContactFormData) => {
+      // Update form with merged data and close modal
+      setModalState((prev) => ({
+        ...prev,
+        formData: mergedData,
+      }));
+      onOpenChange(false);
+    },
+    [onOpenChange]
+  );
 
   // All contact method and meeting ID management functions are handled above in the comprehensive section
 
@@ -585,72 +677,77 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     await handleSubmitInternal(false);
   };
 
-
   // Handle reordering with proper state update
-  const handleContactMethodReorder = useCallback((type: 'emails' | 'phones' | 'addresses', newItems: ContactMethodEntry[]) => {
-    // Update primary designation - first item is always primary
-    const updatedItems = newItems.map((item, index) => ({
-      ...item,
-      isPrimary: index === 0
-    }));
+  const handleContactMethodReorder = useCallback(
+    (
+      type: 'emails' | 'phones' | 'addresses',
+      newItems: ContactMethodEntry[]
+    ) => {
+      // Update primary designation - first item is always primary
+      const updatedItems = newItems.map((item, index) => ({
+        ...item,
+        isPrimary: index === 0,
+      }));
 
-    setModalState(prev => {
-      const newFormData = {
-        ...prev.formData,
-        [type]: updatedItems
-      };
-      
-      // Run validation
-      const validationResult = validateContactForm(newFormData);
-      const errors: Record<string, ValidationError> = {};
-      
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity
+      setModalState((prev) => {
+        const newFormData = {
+          ...prev.formData,
+          [type]: updatedItems,
+        };
+
+        // Run validation
+        const validationResult = validateContactForm(newFormData);
+        const errors: Record<string, ValidationError> = {};
+
+        Object.entries(validationResult.errors).forEach(([key, error]) => {
+          errors[key] = {
+            field: error.field,
+            message: error.message,
+            severity: error.severity,
+          };
+        });
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+          validation: {
+            errors,
+            isValid: validationResult.isValid,
+            isValidating: false,
+          },
         };
       });
-      
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-        validation: {
-          errors,
-          isValid: validationResult.isValid,
-          isValidating: false
-        }
-      };
-    });
-  }, []);
+    },
+    []
+  );
 
   // Handle meeting ID reordering
   const handleMeetingIdReorder = useCallback((newItems: MeetingIDEntry[]) => {
     // Update primary designation - first item is always primary
     const updatedItems = newItems.map((item, index) => ({
       ...item,
-      isPrimary: index === 0
+      isPrimary: index === 0,
     }));
 
-    setModalState(prev => {
+    setModalState((prev) => {
       const newFormData = {
         ...prev.formData,
-        meetingIds: updatedItems
+        meetingIds: updatedItems,
       };
-      
+
       // Run validation
       const validationResult = validateContactForm(newFormData);
       const errors: Record<string, ValidationError> = {};
-      
+
       Object.entries(validationResult.errors).forEach(([key, error]) => {
         errors[key] = {
           field: error.field,
           message: error.message,
-          severity: error.severity
+          severity: error.severity,
         };
       });
-      
+
       return {
         ...prev,
         formData: newFormData,
@@ -658,8 +755,8 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         validation: {
           errors,
           isValid: validationResult.isValid,
-          isValidating: false
-        }
+          isValidating: false,
+        },
       };
     });
   }, []);
@@ -677,9 +774,9 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         {label}
       </label>
       <div className="space-y-2">
-        <Reorder.Group 
-          axis="y" 
-          values={items} 
+        <Reorder.Group
+          axis="y"
+          values={items}
           onReorder={(newItems) => handleContactMethodReorder(type, newItems)}
           className="space-y-2"
         >
@@ -693,19 +790,22 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
                 className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-grab active:cursor-grabbing"
-                whileDrag={{ 
-                  scale: 1.02, 
-                  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
-                  zIndex: 10
+                whileDrag={{
+                  scale: 1.02,
+                  boxShadow:
+                    '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+                  zIndex: 10,
                 }}
               >
                 <GripVertical className="w-4 h-4 text-zinc-400 transition-opacity opacity-60 group-hover:opacity-100" />
-                
+
                 <div className="flex-1 relative">
                   <input
                     type={inputType}
                     value={item.value}
-                    onChange={(e) => updateContactMethod(type, item.id, e.target.value)}
+                    onChange={(e) =>
+                      updateContactMethod(type, item.id, e.target.value)
+                    }
                     className="w-full bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
                     placeholder={placeholder}
                   />
@@ -715,7 +815,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                     </span>
                   )}
                 </div>
-                
+
                 {items.length > 1 && (
                   <button
                     type="button"
@@ -730,7 +830,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
             ))}
           </AnimatePresence>
         </Reorder.Group>
-        
+
         <button
           type="button"
           onClick={() => addContactMethod(type)}
@@ -750,9 +850,9 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         Meeting IDs
       </label>
       <div className="space-y-2">
-        <Reorder.Group 
-          axis="y" 
-          values={modalState.formData.meetingIds} 
+        <Reorder.Group
+          axis="y"
+          values={modalState.formData.meetingIds}
           onReorder={handleMeetingIdReorder}
           className="space-y-2"
         >
@@ -766,17 +866,24 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
                 className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-grab active:cursor-grabbing"
-                whileDrag={{ 
-                  scale: 1.02, 
-                  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)",
-                  zIndex: 10
+                whileDrag={{
+                  scale: 1.02,
+                  boxShadow:
+                    '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+                  zIndex: 10,
                 }}
               >
                 <GripVertical className="w-4 h-4 text-zinc-400 transition-opacity opacity-60 group-hover:opacity-100" />
-                
+
                 <select
                   value={meeting.platform}
-                  onChange={(e) => updateMeetingId(meeting.id, 'platform', e.target.value as any)}
+                  onChange={(e) =>
+                    updateMeetingId(
+                      meeting.id,
+                      'platform',
+                      e.target.value as any
+                    )
+                  }
                   className="bg-transparent text-sm outline-none text-zinc-800 dark:text-zinc-200 min-w-0"
                 >
                   <option value="zoom">Zoom</option>
@@ -785,21 +892,23 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                   <option value="webex">WebEx</option>
                   <option value="other">Other</option>
                 </select>
-                
+
                 <input
                   type="text"
                   value={meeting.meetingId}
-                  onChange={(e) => updateMeetingId(meeting.id, 'meetingId', e.target.value)}
+                  onChange={(e) =>
+                    updateMeetingId(meeting.id, 'meetingId', e.target.value)
+                  }
                   className="flex-1 bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
                   placeholder="Meeting ID or URL"
                 />
-                
+
                 {meeting.isPrimary && (
                   <span className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
                     Primary
                   </span>
                 )}
-                
+
                 <button
                   type="button"
                   onClick={() => removeMeetingId(meeting.id)}
@@ -812,7 +921,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
             ))}
           </AnimatePresence>
         </Reorder.Group>
-        
+
         <button
           type="button"
           onClick={addMeetingId}
@@ -853,7 +962,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         className="fixed inset-0 bg-zinc-900/20 backdrop-blur-sm transition-opacity"
         onClick={handleOverlayClick}
       />
-      
+
       {/* Modal */}
       <div className="fixed inset-0 flex items-start justify-center pt-4 sm:pt-8 overflow-y-auto pointer-events-none">
         <div
@@ -866,7 +975,10 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4 border-b border-white/20 dark:border-zinc-800">
             <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-              <h2 id="modalTitle" className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-800 dark:text-zinc-200">
+              <h2
+                id="modalTitle"
+                className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-800 dark:text-zinc-200"
+              >
                 {getModalTitle()}
               </h2>
               {getSourceBadge() && (
@@ -899,7 +1011,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
                   Basic Information
                 </h3>
-                
+
                 <div className="space-y-3">
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
@@ -909,7 +1021,9 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                       ref={firstInputRef}
                       required
                       value={modalState.formData.firstName}
-                      onChange={(e) => updateFormField('firstName', e.target.value)}
+                      onChange={(e) =>
+                        updateFormField('firstName', e.target.value)
+                      }
                       className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
                       placeholder="Dana"
                     />
@@ -919,7 +1033,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                       </p>
                     )}
                   </div>
-                  
+
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       Last Name <span className="text-red-500">*</span>
@@ -927,7 +1041,9 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                     <input
                       required
                       value={modalState.formData.lastName}
-                      onChange={(e) => updateFormField('lastName', e.target.value)}
+                      onChange={(e) =>
+                        updateFormField('lastName', e.target.value)
+                      }
                       className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
                       placeholder="Scully"
                     />
@@ -937,14 +1053,16 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                       </p>
                     )}
                   </div>
-                  
+
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       Display Name
                     </label>
                     <input
                       value={modalState.formData.displayName || ''}
-                      onChange={(e) => updateFormField('displayName', e.target.value)}
+                      onChange={(e) =>
+                        updateFormField('displayName', e.target.value)
+                      }
                       className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
                       placeholder="Optional display name"
                     />
@@ -957,10 +1075,27 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
                   Contact Methods
                 </h3>
-                
-                {renderContactMethodList('emails', modalState.formData.emails, 'jane@doe.com', 'Emails', 'email')}
-                {renderContactMethodList('phones', modalState.formData.phones, '+1 555-1234', 'Phone Numbers', 'tel')}
-                {renderContactMethodList('addresses', modalState.formData.addresses, '123 Main St, City, State', 'Addresses')}
+
+                {renderContactMethodList(
+                  'emails',
+                  modalState.formData.emails,
+                  'jane@doe.com',
+                  'Emails',
+                  'email'
+                )}
+                {renderContactMethodList(
+                  'phones',
+                  modalState.formData.phones,
+                  '+1 555-1234',
+                  'Phone Numbers',
+                  'tel'
+                )}
+                {renderContactMethodList(
+                  'addresses',
+                  modalState.formData.addresses,
+                  '123 Main St, City, State',
+                  'Addresses'
+                )}
               </div>
 
               {/* Column 3: Professional & Communication */}
@@ -968,7 +1103,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
                   Professional
                 </h3>
-                
+
                 <div className="space-y-3">
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
@@ -977,23 +1112,27 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                     <CompanyAutocomplete
                       value={modalState.formData.company}
                       onChange={(value) => updateFormField('company', value)}
-                      emails={modalState.formData.emails.map(e => e.value).filter(Boolean)}
+                      emails={modalState.formData.emails
+                        .map((e) => e.value)
+                        .filter(Boolean)}
                       placeholder="Acme Inc."
                     />
                   </div>
-                  
+
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       Job Title
                     </label>
                     <input
                       value={modalState.formData.jobTitle}
-                      onChange={(e) => updateFormField('jobTitle', e.target.value)}
+                      onChange={(e) =>
+                        updateFormField('jobTitle', e.target.value)
+                      }
                       className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
                       placeholder="Software Engineer"
                     />
                   </div>
-                  
+
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                       LinkedIn URL
@@ -1009,9 +1148,9 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                 <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1 mt-6">
                   Communication
                 </h3>
-                
+
                 {renderMeetingIds()}
-                
+
                 <div>
                   <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
                     Notes
@@ -1034,12 +1173,17 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
               <input
                 type="checkbox"
                 checked={modalState.showAddAnother}
-                onChange={(e) => setModalState(prev => ({ ...prev, showAddAnother: e.target.checked }))}
+                onChange={(e) =>
+                  setModalState((prev) => ({
+                    ...prev,
+                    showAddAnother: e.target.checked,
+                  }))
+                }
                 className="rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500"
               />
               Add another contact
             </label>
-            
+
             <div className="flex gap-3 w-full sm:w-auto">
               <button
                 type="button"
@@ -1052,19 +1196,29 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
               <button
                 type="submit"
                 onClick={handleSubmit}
-                disabled={modalState.isSubmitting || isCheckingDuplicates || !modalState.validation.isValid}
+                disabled={
+                  modalState.isSubmitting ||
+                  isCheckingDuplicates ||
+                  !modalState.validation.isValid
+                }
                 className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {(modalState.isSubmitting || isCheckingDuplicates) && <Loader2 className="w-4 h-4 animate-spin" />}
-                {isCheckingDuplicates ? 'Checking for duplicates...' : 
-                 modalState.isSubmitting ? 'Saving...' : 
-                 modalState.mode === 'edit' ? 'Update Contact' : 'Create Contact'}
+                {(modalState.isSubmitting || isCheckingDuplicates) && (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                )}
+                {isCheckingDuplicates
+                  ? 'Checking for duplicates...'
+                  : modalState.isSubmitting
+                    ? 'Saving...'
+                    : modalState.mode === 'edit'
+                      ? 'Update Contact'
+                      : 'Create Contact'}
               </button>
             </div>
           </div>
         </div>
       </div>
-      
+
       {/* Legacy duplicate detection dialog removed; using MergeContactDialog only */}
 
       {/* Merge Contact Dialog */}

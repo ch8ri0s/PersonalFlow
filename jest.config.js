@@ -34,6 +34,10 @@ export default {
           '<rootDir>/src/__mocks__/fileMock.js',
         // Fix .js imports that should be .ts
         '^(.+)\\.js$': '$1',
+        // Mock electron-store
+        '^electron-store$': '<rootDir>/src/__mocks__/electron-store.js',
+        // Mock keytar
+        '^keytar$': '<rootDir>/tests/__mocks__/keytar.js',
       },
       // Transform configuration - use Babel instead of ts-jest
       transform: {
@@ -99,6 +103,10 @@ export default {
           '<rootDir>/src/__mocks__/fileMock.js',
         // Fix .js imports that should be .ts
         '^(.+)\\.js$': '$1',
+        // Mock electron-store
+        '^electron-store$': '<rootDir>/src/__mocks__/electron-store.js',
+        // Mock keytar
+        '^keytar$': '<rootDir>/tests/__mocks__/keytar.js',
       },
       // Transform configuration - use Babel instead of ts-jest
       transform: {
@@ -204,7 +212,7 @@ export default {
 
   // Transform ignore patterns
   transformIgnorePatterns: [
-    'node_modules/(?!(uuid|@testing-library|@babel|@jest|jose|better-sqlite3)/)',
+    'node_modules/(?!(uuid|@testing-library|@babel|@jest|jose|better-sqlite3|electron-store)/)',
   ],
 
   // Test result reporting

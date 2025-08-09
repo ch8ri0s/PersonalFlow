@@ -24,6 +24,18 @@ import {
 import { ErrorMigrationHelpers } from '../../utils/modernErrorHandling';
 import { withLimiter } from './middlewares/sharedMiddlewares';
 
+// Minimal schema interface compatible with Zod's `.parse()` without importing zod types
+type ZodSchemaLike = { parse: (input: any) => any };
+
+type EntitySchemaRegistry = {
+  create?: ZodSchemaLike;
+  update?: ZodSchemaLike;
+  delete?: ZodSchemaLike;
+  getById?: ZodSchemaLike;
+};
+
+type CustomSchemaRegistry = Record<string, ZodSchemaLike | ZodSchemaLike[]>;
+
 /**
  * Standard CRUD operations interface
  */
@@ -82,6 +94,14 @@ export interface EntityConfig {
   enableMetrics?: boolean;
   enableCaching?: boolean;
   cacheTTL?: number;
+  // Optional zod (or zod-like) schemas for strict payload validation
+  schemas?: {
+    create?: ZodSchemaLike;
+    update?: ZodSchemaLike;
+    delete?: ZodSchemaLike;
+    getById?: ZodSchemaLike;
+    custom?: CustomSchemaRegistry;
+  };
 }
 
 /**
@@ -128,6 +148,10 @@ export class UnifiedHandlerFactory {
       events.CREATE,
       async (event: IpcMainInvokeEvent, data: Partial<T>) => {
         try {
+          // Zod-like validation if provided
+          if (config.schemas?.create) {
+            (config.schemas.create as ZodSchemaLike).parse(data);
+          }
           const validation = validateRequiredParams({ data }, ['data']);
           if (validation) return validation;
 
@@ -182,6 +206,10 @@ export class UnifiedHandlerFactory {
       events.UPDATE,
       async (event: IpcMainInvokeEvent, id: string, data: Partial<T>) => {
         try {
+          // Zod-like validation if provided
+          if (config.schemas?.update) {
+            (config.schemas.update as ZodSchemaLike).parse({ id, data });
+          }
           const validation = validateRequiredParams({ id, data }, [
             'id',
             'data',
@@ -243,6 +271,9 @@ export class UnifiedHandlerFactory {
       events.DELETE,
       async (event: IpcMainInvokeEvent, id: string) => {
         try {
+          if (config.schemas?.delete) {
+            (config.schemas.delete as ZodSchemaLike).parse({ id });
+          }
           const validation = validateRequiredParams({ id }, ['id']);
           if (validation) return validation;
 
@@ -285,6 +316,9 @@ export class UnifiedHandlerFactory {
       events.GET_BY_ID,
       async (event: IpcMainInvokeEvent, id: string) => {
         try {
+          if (config.schemas?.getById) {
+            (config.schemas.getById as ZodSchemaLike).parse({ id });
+          }
           const validation = validateRequiredParams({ id }, ['id']);
           if (validation) return validation;
 
@@ -393,6 +427,8 @@ export class UnifiedHandlerFactory {
       enableCaching?: boolean;
       cacheTTL?: number;
       enableMetrics?: boolean;
+      // Optional zod-like schema for this custom handler
+      schema?: ZodSchemaLike | ZodSchemaLike[];
     }
   ): string {
     ipcMain.handle(
@@ -451,6 +487,33 @@ export class UnifiedHandlerFactory {
               IpcErrorCode.VALIDATION_ERROR,
               options.context
             );
+          }
+
+          // Zod-like schema validation for custom handlers
+          if (options.schema) {
+            const schemas = Array.isArray(options.schema)
+              ? (options.schema as ZodSchemaLike[])
+              : [options.schema as ZodSchemaLike];
+            // If the handler expects a single object, validate first arg; else validate the full args tuple
+            for (const s of schemas) {
+              try {
+                if (
+                  args.length === 1 &&
+                  typeof args[0] === 'object' &&
+                  !Array.isArray(args[0])
+                ) {
+                  s.parse(args[0]);
+                } else {
+                  s.parse(args as unknown as any);
+                }
+              } catch (e: any) {
+                return createErrorResult(
+                  e?.message || 'Invalid parameters',
+                  IpcErrorCode.VALIDATION_ERROR,
+                  options.context
+                );
+              }
+            }
           }
 
           // Execute with middleware if provided

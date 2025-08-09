@@ -152,18 +152,42 @@ export class ContactCreationMonitoringService extends BaseService {
 
     // Start periodic cleanup
     setInterval(() => {
-      this.cleanupOldMetrics();
-      this.cleanupOldAlerts();
+      try {
+        this.cleanupOldMetrics();
+        this.cleanupOldAlerts();
+      } catch (error) {
+        logger.error('[ContactCreationMonitoring] Error in periodic cleanup', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }, 60000); // Every minute
 
     // Start periodic reporting
     setInterval(() => {
-      this.generatePeriodicReport();
+      try {
+        this.generatePeriodicReport();
+      } catch (error) {
+        logger.error(
+          '[ContactCreationMonitoring] Error in periodic reporting',
+          {
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
+      }
     }, 300000); // Every 5 minutes
 
     // Start daily cleanup for data retention
     setInterval(() => {
-      this.enforceDataRetention();
+      try {
+        this.enforceDataRetention();
+      } catch (error) {
+        logger.error(
+          '[ContactCreationMonitoring] Error in data retention cleanup',
+          {
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
+      }
     }, 86400000); // Every 24 hours
 
     logger.info('[ContactCreationMonitoring] Monitoring service initialized');

@@ -8,7 +8,6 @@ import {
   UnifiedHandlerFactory as HandlerFactory,
   EntityConfig,
 } from '../UnifiedHandlerFactory';
-import ContactHandlerFactory from '../ContactHandlerFactory';
 import { ExtendedContactService } from './types';
 
 export const TAG_EVENTS = {
@@ -50,12 +49,11 @@ export function registerContactSpecificHandlers(
     services.contactService as ExtendedContactService;
 
   // CONTACT-SPECIFIC HANDLERS (includes last contacted, contact methods, addresses)
-  const contactSpecificEvents =
-    ContactHandlerFactory.createContactSpecificHandlers(
-      ipcMain,
-      extendedContactService,
-      'contact'
-    );
+  const contactSpecificEvents = HandlerFactory.createContactSpecificHandlers(
+    ipcMain,
+    extendedContactService,
+    'contact'
+  );
   registeredEvents.push(...contactSpecificEvents);
 
   return registeredEvents;

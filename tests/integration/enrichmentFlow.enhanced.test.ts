@@ -6,7 +6,6 @@
 import path from 'path';
 import os from 'os';
 import { ContactService } from '../../src/services/ContactService';
-import { ContactService } from '../../src/services/ContactService';
 import { AIService } from '../../src/services/AIService';
 import { LinkedInService } from '../../src/services/linkedin/LinkedInService';
 import DatabaseService from '../../src/services/database';
@@ -39,13 +38,13 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
     mockAIService = {
       enhanceContact: jest.fn(),
       initialize: jest.fn(),
-      shutdown: jest.fn()
+      shutdown: jest.fn(),
     };
 
     mockLinkedInService = {
       enrichContact: jest.fn(),
       initialize: jest.fn(),
-      shutdown: jest.fn()
+      shutdown: jest.fn(),
     };
 
     contactService = new ContactService(
@@ -68,7 +67,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
     // Clean up test data
     await databaseService.dbRun('DELETE FROM contact_enrichment_log');
     await databaseService.dbRun('DELETE FROM contacts');
-    
+
     jest.clearAllMocks();
 
     // Create test contact
@@ -76,9 +75,9 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       first_name: 'John',
       last_name: 'Doe',
       email: 'john.doe@example.com',
-      linkedin: 'https://linkedin.com/in/johndoe'
+      linkedin: 'https://linkedin.com/in/johndoe',
     });
-    
+
     expect(contactResult.success).toBe(true);
     testContact = contactResult.data!;
   });
@@ -87,10 +86,10 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
     it('should complete full enrichment with AI and LinkedIn and log all steps', async () => {
       // Arrange
       const mockAIEnhancements = {
-        contact: { 
-          ...testContact, 
+        contact: {
+          ...testContact,
           job_title: 'Software Engineer',
-          skills: 'JavaScript, Python, React'
+          skills: 'JavaScript, Python, React',
         },
         changes: [
           {
@@ -98,33 +97,33 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
+            source: 'ai-analysis',
           },
           {
             field: 'skills',
             oldValue: null,
             newValue: 'JavaScript, Python, React',
             confidence: 0.85,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [
           {
             id: 'rel-1',
             type: 'colleague',
             person: { name: 'Jane Smith', company: 'Tech Corp' },
-            confidence: 0.8
-          }
+            confidence: 0.8,
+          },
         ],
-        rawOutput: 'AI analysis completed successfully'
+        rawOutput: 'AI analysis completed successfully',
       };
 
       const mockLinkedInResult = {
         success: true,
         data: {
-          data: { 
+          data: {
             company: 'Tech Corp',
-            headline: 'Senior Software Engineer'
+            headline: 'Senior Software Engineer',
           },
           changes: [
             {
@@ -132,10 +131,10 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
               oldValue: null,
               newValue: 'Tech Corp',
               confidence: 0.95,
-              source: 'linkedin'
-            }
-          ]
-        }
+              source: 'linkedin',
+            },
+          ],
+        },
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -170,43 +169,43 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       const stepTypes = logEntries.map((entry: any) => ({
         type: entry.enrichment_type,
         field: entry.field_updated,
-        value: entry.new_value
+        value: entry.new_value,
       }));
 
       expect(stepTypes).toContainEqual({
         type: 'enrichment_started',
         field: 'start',
-        value: 'Enhancement process initiated'
+        value: 'Enhancement process initiated',
       });
 
       expect(stepTypes).toContainEqual({
         type: 'ai_analysis',
         field: 'start',
-        value: 'Starting AI analysis'
+        value: 'Starting AI analysis',
       });
 
       expect(stepTypes).toContainEqual({
         type: 'ai_analysis',
         field: 'complete',
-        value: 'Found 2 suggestions'
+        value: 'Found 2 suggestions',
       });
 
       expect(stepTypes).toContainEqual({
         type: 'linkedin_enrichment',
         field: 'start',
-        value: 'Starting LinkedIn profile analysis'
+        value: 'Starting LinkedIn profile analysis',
       });
 
       expect(stepTypes).toContainEqual({
         type: 'linkedin_enrichment',
         field: 'complete',
-        value: 'LinkedIn enrichment successful'
+        value: 'LinkedIn enrichment successful',
       });
 
       expect(stepTypes).toContainEqual({
         type: 'enrichment_completed',
         field: 'complete',
-        value: 'Enhancement completed with 3 changes'
+        value: 'Enhancement completed with 3 changes',
       });
     });
 
@@ -220,11 +219,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       const linkedInError = new Error('LinkedIn profile not accessible');
@@ -264,11 +263,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -301,11 +300,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -319,17 +318,19 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
               oldValue: null,
               newValue: 'Tech Corp',
               confidence: 0.95,
-              source: 'linkedin'
-            }
-          ]
-        }
+              source: 'linkedin',
+            },
+          ],
+        },
       });
 
       // First, perform enrichment
       await contactService.enhanceContact(testContact.id!);
 
       // Act
-      const historyResult = await contactService.getEnhancementHistory(testContact.id!);
+      const historyResult = await contactService.getEnhancementHistory(
+        testContact.id!
+      );
 
       // Assert
       expect(historyResult.success).toBe(true);
@@ -337,7 +338,9 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       expect(historyResult.data!.length).toBeGreaterThanOrEqual(6);
 
       // Verify chronological order (most recent first)
-      const timestamps = historyResult.data!.map(entry => new Date(entry.created_at).getTime());
+      const timestamps = historyResult.data!.map((entry) =>
+        new Date(entry.created_at).getTime()
+      );
       for (let i = 1; i < timestamps.length; i++) {
         expect(timestamps[i]).toBeLessThanOrEqual(timestamps[i - 1]);
       }
@@ -353,11 +356,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -366,14 +369,17 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       await contactService.enhanceContact(testContact.id!);
 
       // Act - Get history with high confidence filter
-      const historyResult = await contactService.getEnhancementHistory(testContact.id!, 0.95);
+      const historyResult = await contactService.getEnhancementHistory(
+        testContact.id!,
+        0.95
+      );
 
       // Assert
       expect(historyResult.success).toBe(true);
       expect(historyResult.data).toBeDefined();
-      
+
       // All returned entries should have confidence >= 0.95
-      historyResult.data!.forEach(entry => {
+      historyResult.data!.forEach((entry) => {
         expect(entry.confidence_score).toBeGreaterThanOrEqual(0.95);
       });
     });
@@ -383,11 +389,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
     it('should update contact with enriched data', async () => {
       // Arrange
       const mockAIEnhancements = {
-        contact: { 
-          ...testContact, 
+        contact: {
+          ...testContact,
           job_title: 'Software Engineer',
           company: 'Tech Corp',
-          skills: 'JavaScript, Python'
+          skills: 'JavaScript, Python',
         },
         changes: [
           {
@@ -395,11 +401,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -427,11 +433,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -440,7 +446,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
       const originalUpdate = contactService.update;
       contactService.update = jest.fn().mockResolvedValue({
         success: false,
-        message: 'Database update failed'
+        message: 'Database update failed',
       });
 
       // Act
@@ -466,11 +472,11 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
@@ -498,7 +504,9 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
 
     it('should handle non-existent contact gracefully', async () => {
       // Act
-      const result = await contactService.enhanceContact('nonexistent-contact-id');
+      const result = await contactService.enhanceContact(
+        'nonexistent-contact-id'
+      );
 
       // Assert
       expect(result.success).toBe(false);
@@ -514,7 +522,7 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
         const contactResult = await contactService.create({
           first_name: `Test${i}`,
           last_name: 'User',
-          email: `test${i}@example.com`
+          email: `test${i}@example.com`,
         });
         contacts.push(contactResult.data!);
       }
@@ -527,24 +535,24 @@ describe('Contact Enrichment Flow - Integration Tests', () => {
             oldValue: null,
             newValue: 'Software Engineer',
             confidence: 0.9,
-            source: 'ai-analysis'
-          }
+            source: 'ai-analysis',
+          },
         ],
         relationships: [],
-        rawOutput: 'AI analysis completed'
+        rawOutput: 'AI analysis completed',
       };
 
       mockAIService.enhanceContact.mockResolvedValue(mockAIEnhancements);
 
       // Act - Perform concurrent enrichments
-      const enrichmentPromises = contacts.map(contact => 
+      const enrichmentPromises = contacts.map((contact) =>
         contactService.enhanceContact(contact.id!)
       );
 
       const results = await Promise.all(enrichmentPromises);
 
       // Assert - All should succeed
-      results.forEach(result => {
+      results.forEach((result) => {
         expect(result.success).toBe(true);
       });
 

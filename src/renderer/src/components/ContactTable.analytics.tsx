@@ -1,16 +1,16 @@
-import React, { useCallback, useEffect } from 'react'
-import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics'
-import { Contact } from '../../../types/database'
-import { logger } from '../utils/logger'
+import React, { useCallback, useEffect } from 'react';
+import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
+import { Contact } from '../../../types/database';
+import { logger } from '../utils/logger';
 
 interface ContactTableAnalyticsProps {
-  contacts: Contact[]
-  currentPage: number
-  itemsPerPage: number
-  searchQuery: string
-  appliedFilters: Record<string, any>
-  sortField: string
-  sortDirection: 'asc' | 'desc'
+  contacts: Contact[];
+  currentPage: number;
+  itemsPerPage: number;
+  searchQuery: string;
+  appliedFilters: Record<string, any>;
+  sortField: string;
+  sortDirection: 'asc' | 'desc';
 }
 
 export const useContactTableAnalytics = ({
@@ -20,41 +20,41 @@ export const useContactTableAnalytics = ({
   searchQuery,
   appliedFilters,
   sortField,
-  sortDirection
+  sortDirection,
 }: ContactTableAnalyticsProps) => {
-  const { trackEvent, trackPageView } = usePostHogAnalytics()
+  const { trackEvent, trackPageView } = usePostHogAnalytics();
 
   // Track page view when component mounts
   useEffect(() => {
     logger.debug('[ContactTable Analytics] Tracking page view', {
-      contactCount: contacts.length,
+      contactCount: contacts?.length || 0,
       currentPage,
       itemsPerPage,
       hasSearch: !!searchQuery,
       hasFilters: Object.keys(appliedFilters).length > 0,
       sortField,
-      sortDirection
+      sortDirection,
     });
 
     trackPageView('/contacts', {
-      contactCount: contacts.length,
+      contactCount: contacts?.length || 0,
       currentPage,
       itemsPerPage,
       hasSearch: !!searchQuery,
       hasFilters: Object.keys(appliedFilters).length > 0,
       sortField,
-      sortDirection
-    })
+      sortDirection,
+    });
   }, [
     trackPageView,
-    contacts.length,
+    contacts?.length || 0,
     currentPage,
     itemsPerPage,
     searchQuery,
     appliedFilters,
     sortField,
-    sortDirection
-  ])
+    sortDirection,
+  ]);
 
   // Track contact view
   const trackContactView = useCallback(
@@ -64,7 +64,7 @@ export const useContactTableAnalytics = ({
         source: 'contact_table',
         currentPage,
         searchQuery: searchQuery || undefined,
-        filtersApplied: Object.keys(appliedFilters).length > 0
+        filtersApplied: Object.keys(appliedFilters).length > 0,
       });
 
       trackEvent('contact_viewed', {
@@ -72,22 +72,27 @@ export const useContactTableAnalytics = ({
         source: 'contact_table',
         currentPage,
         searchQuery: searchQuery || undefined,
-        filtersApplied: Object.keys(appliedFilters).length > 0
-      })
+        filtersApplied: Object.keys(appliedFilters).length > 0,
+      });
     },
     [trackEvent, currentPage, searchQuery, appliedFilters]
-  )
+  );
 
   // Track contact field edit
   const trackContactFieldEdit = useCallback(
-    (contactId: string, fieldName: string, oldValue: string, newValue: string) => {
+    (
+      contactId: string,
+      fieldName: string,
+      oldValue: string,
+      newValue: string
+    ) => {
       logger.debug('[ContactTable Analytics] Tracking contact field edit', {
         contactId,
         fieldName,
         oldValue,
         newValue,
         source: 'inline_edit',
-        hasChanged: oldValue !== newValue
+        hasChanged: oldValue !== newValue,
       });
 
       trackEvent('contact_field_edited', {
@@ -96,24 +101,28 @@ export const useContactTableAnalytics = ({
         oldValue,
         newValue,
         source: 'inline_edit',
-        hasChanged: oldValue !== newValue
-      })
+        hasChanged: oldValue !== newValue,
+      });
     },
     [trackEvent]
-  )
+  );
 
   // Track contact actions
   const trackContactAction = useCallback(
-    (action: string, contactId: string, additionalData?: Record<string, any>) => {
+    (
+      action: string,
+      contactId: string,
+      additionalData?: Record<string, any>
+    ) => {
       trackEvent('contact_action', {
         action,
         contactId,
         source: 'contact_table_dropdown',
-        ...additionalData
-      })
+        ...additionalData,
+      });
     },
     [trackEvent]
-  )
+  );
 
   // Track search activity
   const trackContactSearch = useCallback(
@@ -122,31 +131,35 @@ export const useContactTableAnalytics = ({
         query,
         resultsCount,
         searchLength: query.length,
-        isEmpty: query.trim().length === 0
+        isEmpty: query.trim().length === 0,
       });
 
       trackEvent('contact_search_performed', {
         query,
         resultsCount,
         searchLength: query.length,
-        isEmpty: query.trim().length === 0
-      })
+        isEmpty: query.trim().length === 0,
+      });
     },
     [trackEvent]
-  )
+  );
 
   // Track filter application
   const trackContactFilter = useCallback(
-    (filterType: string, filterValue: string | string[], resultsCount: number) => {
+    (
+      filterType: string,
+      filterValue: string | string[],
+      resultsCount: number
+    ) => {
       trackEvent('contact_filtered', {
         filterType,
         filterValue,
         resultsCount,
-        isMultiValue: Array.isArray(filterValue)
-      })
+        isMultiValue: Array.isArray(filterValue),
+      });
     },
     [trackEvent]
-  )
+  );
 
   // Track sorting
   const trackContactSort = useCallback(
@@ -154,11 +167,11 @@ export const useContactTableAnalytics = ({
       trackEvent('contact_sorted', {
         field,
         direction,
-        contactCount: contacts.length
-      })
+        contactCount: contacts?.length || 0,
+      });
     },
-    [trackEvent, contacts.length]
-  )
+    [trackEvent, contacts?.length || 0]
+  );
 
   // Track pagination
   const trackContactPagination = useCallback(
@@ -166,12 +179,12 @@ export const useContactTableAnalytics = ({
       trackEvent('contact_paginated', {
         page,
         itemsPerPage,
-        totalContacts: contacts.length,
-        totalPages: Math.ceil(contacts.length / itemsPerPage)
-      })
+        totalContacts: contacts?.length || 0,
+        totalPages: Math.ceil(contacts?.length || 0 / itemsPerPage),
+      });
     },
-    [trackEvent, contacts.length]
-  )
+    [trackEvent, contacts?.length || 0]
+  );
 
   // Track AI enhancement request
   const trackContactEnhancement = useCallback(
@@ -179,11 +192,11 @@ export const useContactTableAnalytics = ({
       trackEvent('contact_enhancement_started', {
         contactId,
         source: 'contact_table',
-        hasExistingData: true // Could be computed based on contact data
-      })
+        hasExistingData: true, // Could be computed based on contact data
+      });
     },
     [trackEvent]
-  )
+  );
 
   return {
     trackContactView,
@@ -193,9 +206,9 @@ export const useContactTableAnalytics = ({
     trackContactFilter,
     trackContactSort,
     trackContactPagination,
-    trackContactEnhancement
-  }
-}
+    trackContactEnhancement,
+  };
+};
 
 // Example usage in ContactTable component:
 /*

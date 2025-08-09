@@ -22,9 +22,9 @@ describe('SettingsValidator', () => {
       const validSettings = {
         theme: 'dark',
         language: 'en',
-        contactsPerPage: 25,
+        contactsPerPage: 20, // Use valid value from allowed list
         aiEnabled: true,
-        debugTraces: false
+        debugTraces: false,
       };
 
       const result = validator.validate(validSettings);
@@ -36,43 +36,67 @@ describe('SettingsValidator', () => {
     it('should detect invalid theme values', () => {
       const invalidSettings = {
         theme: 'invalid-theme',
-        language: 'en'
+        language: 'en',
       };
 
       const result = validator.validate(invalidSettings);
 
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('Invalid theme value: invalid-theme');
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          key: 'theme',
+          message: expect.stringContaining('Invalid theme: invalid-theme'),
+          value: 'invalid-theme',
+        })
+      );
     });
 
     it('should detect invalid language values', () => {
       const invalidSettings = {
         theme: 'dark',
-        language: 'invalid-lang'
+        language: 'invalid-lang',
       };
 
       const result = validator.validate(invalidSettings);
 
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('Invalid language value: invalid-lang');
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          key: 'language',
+          message: expect.stringContaining('Invalid language: invalid-lang'),
+          value: 'invalid-lang',
+        })
+      );
     });
 
     it('should detect invalid pagination values', () => {
       const invalidSettings = {
         contactsPerPage: 15, // Invalid value
-        companiesPerPage: 0  // Invalid value
+        companiesPerPage: 0, // Invalid value
       };
 
       const result = validator.validate(invalidSettings);
 
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('Invalid contactsPerPage value: 15');
-      expect(result.errors).toContain('Invalid companiesPerPage value: 0');
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          key: 'contactsPerPage',
+          message: expect.stringContaining('Invalid contactsPerPage: 15'),
+          value: 15,
+        })
+      );
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          key: 'companiesPerPage',
+          message: expect.stringContaining('Invalid companiesPerPage: 0'),
+          value: 0,
+        })
+      );
     });
 
     it('should detect invalid AI model values', () => {
       const invalidSettings = {
-        aiModel: 'invalid-model'
+        aiModel: 'invalid-model',
       };
 
       const result = validator.validate(invalidSettings);
@@ -85,7 +109,7 @@ describe('SettingsValidator', () => {
       const validBooleanSettings = {
         aiEnabled: true,
         debugTraces: false,
-        notificationsEnabled: true
+        notificationsEnabled: true,
       };
 
       const result = validator.validate(validBooleanSettings);
@@ -96,7 +120,7 @@ describe('SettingsValidator', () => {
     it('should detect invalid boolean values', () => {
       const invalidSettings = {
         aiEnabled: 'yes', // Should be boolean
-        debugTraces: 1     // Should be boolean
+        debugTraces: 1, // Should be boolean
       };
 
       const result = validator.validate(invalidSettings);
@@ -158,8 +182,8 @@ describe('SettingsValidator', () => {
           shareErrorData: false,
           shareUsageData: true,
           posthogApiKey: 'test-key',
-          posthogHost: 'https://app.posthog.com'
-        }
+          posthogHost: 'https://app.posthog.com',
+        },
       };
 
       const result = validator.validate(analyticsSettings);
@@ -171,8 +195,8 @@ describe('SettingsValidator', () => {
       const sortSettings = {
         contactTableSort: {
           field: 'last_name',
-          direction: 'asc'
-        }
+          direction: 'asc',
+        },
       };
 
       const result = validator.validate(sortSettings);
@@ -184,8 +208,8 @@ describe('SettingsValidator', () => {
       const invalidSortSettings = {
         contactTableSort: {
           field: 'last_name',
-          direction: 'invalid'
-        }
+          direction: 'invalid',
+        },
       };
 
       const result = validator.validate(invalidSortSettings);
@@ -198,8 +222,8 @@ describe('SettingsValidator', () => {
       const complexSettings = {
         customPrompts: {
           'category:prompt1': 'template content',
-          'category:prompt2': 'another template'
-        }
+          'category:prompt2': 'another template',
+        },
       };
 
       const result = validator.validate(complexSettings);
@@ -212,7 +236,7 @@ describe('SettingsValidator', () => {
     it('should validate string settings', () => {
       const stringSettings = {
         openaiApiKey: 'sk-test-key',
-        gmailEmail: 'test@example.com'
+        gmailEmail: 'test@example.com',
       };
 
       const result = validator.validate(stringSettings);
@@ -223,7 +247,7 @@ describe('SettingsValidator', () => {
     it('should validate number settings', () => {
       const numberSettings = {
         contactsPerPage: 25,
-        companiesPerPage: 50
+        companiesPerPage: 50,
       };
 
       const result = validator.validate(numberSettings);
@@ -234,7 +258,7 @@ describe('SettingsValidator', () => {
     it('should detect type mismatches', () => {
       const invalidTypeSettings = {
         contactsPerPage: '25', // Should be number
-        debugTraces: 'true'    // Should be boolean
+        debugTraces: 'true', // Should be boolean
       };
 
       const result = validator.validate(invalidTypeSettings);
@@ -245,7 +269,7 @@ describe('SettingsValidator', () => {
 
     it('should handle function values', () => {
       const functionalSettings = {
-        invalidFunction: () => 'test'
+        invalidFunction: () => 'test',
       };
 
       const result = validator.validate(functionalSettings);
@@ -258,7 +282,7 @@ describe('SettingsValidator', () => {
   describe('Email Validation', () => {
     it('should validate correct email formats', () => {
       const emailSettings = {
-        gmailEmail: 'user@example.com'
+        gmailEmail: 'user@example.com',
       };
 
       const result = validator.validate(emailSettings);
@@ -268,7 +292,7 @@ describe('SettingsValidator', () => {
 
     it('should detect invalid email formats', () => {
       const invalidEmailSettings = {
-        gmailEmail: 'invalid-email'
+        gmailEmail: 'invalid-email',
       };
 
       const result = validator.validate(invalidEmailSettings);
@@ -279,7 +303,7 @@ describe('SettingsValidator', () => {
 
     it('should accept empty email values', () => {
       const emptyEmailSettings = {
-        gmailEmail: ''
+        gmailEmail: '',
       };
 
       const result = validator.validate(emptyEmailSettings);
@@ -324,14 +348,16 @@ describe('SettingsValidator', () => {
 
     it('should handle circular references', () => {
       const circularSettings: any = {
-        theme: 'dark'
+        theme: 'dark',
       };
       circularSettings.circular = circularSettings;
 
       const result = validator.validate(circularSettings);
 
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('Circular reference detected in settings');
+      expect(result.errors).toContain(
+        'Circular reference detected in settings'
+      );
     });
   });
 
@@ -340,26 +366,28 @@ describe('SettingsValidator', () => {
       const settingsWithInvalidKeys = {
         theme: 'dark',
         functionValue: () => 'test',
-        circularRef: {}
+        circularRef: {},
       };
 
       const result = validator.validate(settingsWithInvalidKeys);
 
-      expect(result.warnings?.some(w => w.includes('functionValue'))).toBe(true);
+      expect(result.warnings?.some((w) => w.includes('functionValue'))).toBe(
+        true
+      );
     });
 
     it('should provide helpful validation messages', () => {
       const invalidSettings = {
         theme: 123,
         language: true,
-        contactsPerPage: 'invalid'
+        contactsPerPage: 'invalid',
       };
 
       const result = validator.validate(invalidSettings);
 
       expect(result.valid).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
-      expect(result.errors.every(error => error.length > 10)).toBe(true); // Descriptive errors
+      expect(result.errors.every((error) => error.length > 10)).toBe(true); // Descriptive errors
     });
   });
 });

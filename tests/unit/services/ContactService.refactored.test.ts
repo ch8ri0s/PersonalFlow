@@ -21,7 +21,7 @@ jest.mock('better-sqlite3', () => {
 });
 
 // Mock the DatabaseService
-jest.mock('../../../src/services/DatabaseService', () => {
+jest.mock('../../../src/services/database/index', () => {
   return {
     default: jest.fn().mockImplementation(() => ({
       isConnected: jest.fn().mockReturnValue(true),
@@ -35,9 +35,14 @@ jest.mock('../../../src/services/DatabaseService', () => {
       commitTransaction: jest.fn().mockResolvedValue(undefined),
       rollbackTransaction: jest.fn().mockResolvedValue(undefined),
       encrypt: jest.fn().mockImplementation((data: any) => `encrypted:${data}`),
-      decrypt: jest.fn().mockImplementation((data: any) => 
-        typeof data === 'string' ? data.replace('encrypted:', '') : ''),
-      sqlEscape: jest.fn().mockImplementation((str: any) => str?.replace(/'/g, "''")),
+      decrypt: jest
+        .fn()
+        .mockImplementation((data: any) =>
+          typeof data === 'string' ? data.replace('encrypted:', '') : ''
+        ),
+      sqlEscape: jest
+        .fn()
+        .mockImplementation((str: any) => str?.replace(/'/g, "''")),
     })),
   };
 });
@@ -49,13 +54,17 @@ describe('ContactService - Refactored Tests', () => {
 
   beforeAll(async () => {
     // Import ContactService after mocks are set up
-    const ContactServiceModule = await import('../../../src/services/ContactService');
+    const ContactServiceModule = await import(
+      '../../../src/services/ContactService'
+    );
     ContactService = ContactServiceModule.default;
   });
 
   beforeEach(async () => {
     // Create fresh mock database service for each test
-    const DatabaseServiceModule = await import('../../../src/services/DatabaseService');
+    const DatabaseServiceModule = await import(
+      '../../../src/services/DatabaseService'
+    );
     const DatabaseServiceClass = DatabaseServiceModule.default;
     mockDbService = new DatabaseServiceClass();
 
@@ -76,15 +85,17 @@ describe('ContactService - Refactored Tests', () => {
     });
 
     test('should require database service', () => {
-      expect(() => new ContactService(null)).toThrow('Database service is required');
+      expect(() => new ContactService(null)).toThrow(
+        'Database service is required'
+      );
     });
 
     test('should handle database connection failure', async () => {
       mockDbService.isConnected.mockReturnValue(false);
-      
+
       const result = await contactService.create({
         first_name: 'Test',
-        last_name: 'User'
+        last_name: 'User',
       });
 
       expect(result.success).toBe(false);
@@ -97,16 +108,23 @@ describe('ContactService - Refactored Tests', () => {
       const contactData = {
         first_name: 'John',
         last_name: 'Doe',
-        email: 'john.doe@example.com'
+        email: 'john.doe@example.com',
       };
 
       // Mock successful creation flow
       mockDbService.dbAll.mockResolvedValueOnce([
-        { name: 'id' }, { name: 'first_name' }, { name: 'last_name' },
-        { name: 'email' }, { name: 'phone' }, { name: 'company' }
+        { name: 'id' },
+        { name: 'first_name' },
+        { name: 'last_name' },
+        { name: 'email' },
+        { name: 'phone' },
+        { name: 'company' },
       ]);
       mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
-      mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'test-id' });
+      mockDbService.dbRun.mockResolvedValueOnce({
+        changes: 1,
+        lastID: 'test-id',
+      });
       mockDbService.dbGet.mockResolvedValueOnce({
         id: 'test-id',
         ...contactData,
@@ -127,7 +145,7 @@ describe('ContactService - Refactored Tests', () => {
     test('should reject contact with missing required fields', async () => {
       const invalidData = {
         first_name: '', // Invalid - empty
-        last_name: 'Test'
+        last_name: 'Test',
       };
 
       const result = await contactService.create(invalidData);
@@ -141,11 +159,13 @@ describe('ContactService - Refactored Tests', () => {
       const contactData = {
         first_name: 'Duplicate',
         last_name: 'Email',
-        email: 'existing@example.com'
+        email: 'existing@example.com',
       };
 
       // Mock existing email found
-      mockDbService.dbGet.mockResolvedValueOnce({ contact_id: 'existing-contact' });
+      mockDbService.dbGet.mockResolvedValueOnce({
+        contact_id: 'existing-contact',
+      });
 
       const result = await contactService.create(contactData);
 
@@ -158,7 +178,7 @@ describe('ContactService - Refactored Tests', () => {
       const contactData = {
         first_name: 'Error',
         last_name: 'Test',
-        email: 'error@test.com'
+        email: 'error@test.com',
       };
 
       // Mock database error
@@ -178,7 +198,7 @@ describe('ContactService - Refactored Tests', () => {
         first_name: 'John',
         last_name: 'Doe',
         email: 'john@example.com',
-        tags: []
+        tags: [],
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(mockContact);
@@ -204,7 +224,7 @@ describe('ContactService - Refactored Tests', () => {
     test('should retrieve all contacts', async () => {
       const mockContacts = [
         { id: '1', first_name: 'John', last_name: 'Doe' },
-        { id: '2', first_name: 'Jane', last_name: 'Smith' }
+        { id: '2', first_name: 'Jane', last_name: 'Smith' },
       ];
 
       mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -225,19 +245,22 @@ describe('ContactService - Refactored Tests', () => {
         id: 'update-id',
         first_name: 'Original',
         last_name: 'User',
-        email: 'original@test.com'
+        email: 'original@test.com',
       };
 
       const updates = {
         first_name: 'Updated',
-        email: 'updated@test.com'
+        email: 'updated@test.com',
       };
 
       // Mock update flow
       mockDbService.dbGet.mockResolvedValueOnce(existingContact); // Existing contact
       mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
       mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 }); // Successful update
-      mockDbService.dbGet.mockResolvedValueOnce({ ...existingContact, ...updates }); // Updated contact
+      mockDbService.dbGet.mockResolvedValueOnce({
+        ...existingContact,
+        ...updates,
+      }); // Updated contact
       mockDbService.dbAll.mockResolvedValueOnce([]); // Tags
 
       const result = await contactService.update('update-id', updates);
@@ -250,7 +273,9 @@ describe('ContactService - Refactored Tests', () => {
     test('should handle contact not found during update', async () => {
       mockDbService.dbGet.mockResolvedValueOnce(null);
 
-      const result = await contactService.update('nonexistent', { first_name: 'Test' });
+      const result = await contactService.update('nonexistent', {
+        first_name: 'Test',
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Contact not found');
@@ -262,14 +287,18 @@ describe('ContactService - Refactored Tests', () => {
         id: 'update-id',
         first_name: 'Test',
         last_name: 'User',
-        email: 'test@example.com'
+        email: 'test@example.com',
       };
 
       // Mock existing contact and duplicate email
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      mockDbService.dbGet.mockResolvedValueOnce({ contact_id: 'other-contact' });
+      mockDbService.dbGet.mockResolvedValueOnce({
+        contact_id: 'other-contact',
+      });
 
-      const result = await contactService.update('update-id', { email: 'duplicate@example.com' });
+      const result = await contactService.update('update-id', {
+        email: 'duplicate@example.com',
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Email already exists');
@@ -308,7 +337,7 @@ describe('ContactService - Refactored Tests', () => {
 
       const result = await contactService.create({
         first_name: 'Test',
-        last_name: 'User'
+        last_name: 'User',
       });
 
       expect(result.success).toBe(false);
@@ -319,7 +348,7 @@ describe('ContactService - Refactored Tests', () => {
       const contactData = {
         first_name: 'Transaction',
         last_name: 'Test',
-        email: 'transaction@test.com'
+        email: 'transaction@test.com',
       };
 
       // Mock successful validation but failed insert
@@ -333,4 +362,4 @@ describe('ContactService - Refactored Tests', () => {
       expect(mockDbService.rollbackTransaction).toHaveBeenCalled();
     });
   });
-}); 
+});

@@ -98,7 +98,7 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
       <div className="notes-header mb-4">
         <div className="flex justify-between items-center">
           <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-            Notes ({notes.length})
+            Notes ({notes?.length || 0})
           </h3>
           <button
             onClick={() => setIsAddingNote(true)}
@@ -141,7 +141,7 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
         )}
 
         {/* Existing notes */}
-        {notes.map((note) => (
+        {(notes || []).map((note) => (
           <div
             key={note.id}
             className="note-item bg-gray-50 dark:bg-gray-800 p-3 rounded-lg"
@@ -201,7 +201,7 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
           </div>
         ))}
 
-        {notes.length === 0 && !isAddingNote && (
+        {(notes?.length || 0) === 0 && !isAddingNote && (
           <div className="text-center py-8">
             <p className="text-gray-500 dark:text-gray-400">No notes yet</p>
             <button

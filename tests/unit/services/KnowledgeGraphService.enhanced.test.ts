@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { createMockContact } from '../../utils/factories';
 
 // Mock the KnowledgeGraphService dependencies
-jest.mock('../../../src/services/DatabaseService');
+jest.mock('../../../src/services/database/index');
 
 describe('KnowledgeGraphService - Enhanced Coverage', () => {
   let KnowledgeGraphService: any;
@@ -41,7 +41,9 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
   };
 
   beforeAll(async () => {
-    const { default: KnowledgeGraphServiceClass } = await import('../../../src/services/KnowledgeGraphService');
+    const { default: KnowledgeGraphServiceClass } = await import(
+      '../../../src/services/KnowledgeGraphService'
+    );
     KnowledgeGraphService = KnowledgeGraphServiceClass;
   });
 
@@ -49,13 +51,12 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     mockDbService = {
       isConnected: jest.fn().mockReturnValue(true),
       dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
-      dbGet: jest.fn()
-        .mockImplementation((sql: string) => {
-          if (sql.includes('sqlite_master') && sql.includes("type='table'")) {
-            return Promise.resolve({ name: 'entities' });
-          }
-          return Promise.resolve(null);
-        }),
+      dbGet: jest.fn().mockImplementation((sql: string) => {
+        if (sql.includes('sqlite_master') && sql.includes("type='table'")) {
+          return Promise.resolve({ name: 'entities' });
+        }
+        return Promise.resolve(null);
+      }),
       dbAll: jest.fn().mockResolvedValue([]),
       encrypt: jest.fn((data: string) => `encrypted:${data}`),
       decrypt: jest.fn((data: string) => data.replace('encrypted:', '')),
@@ -75,19 +76,25 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
 
   describe('Initialization and Lifecycle', () => {
     test('should not re-initialize when already initialized', async () => {
-      const spyVerifySchema = jest.spyOn(kgService, '_verifySchema' as any).mockResolvedValue(undefined);
-      
+      const spyVerifySchema = jest
+        .spyOn(kgService, '_verifySchema' as any)
+        .mockResolvedValue(undefined);
+
       await kgService.initialize();
-      
+
       expect(spyVerifySchema).not.toHaveBeenCalled();
     });
 
     test('should handle initialization errors', async () => {
       const uninitializedService = new KnowledgeGraphService(mockDbService);
       const error = new Error('Schema verification failed');
-      jest.spyOn(uninitializedService, '_verifySchema' as any).mockRejectedValue(error);
+      jest
+        .spyOn(uninitializedService, '_verifySchema' as any)
+        .mockRejectedValue(error);
 
-      await expect(uninitializedService.initialize()).rejects.toThrow('Schema verification failed');
+      await expect(uninitializedService.initialize()).rejects.toThrow(
+        'Schema verification failed'
+      );
     });
 
     test('should shutdown gracefully', async () => {
@@ -97,8 +104,10 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
 
     test('should throw error when service not initialized', () => {
       const uninitializedService = new KnowledgeGraphService(mockDbService);
-      
-      expect(() => (uninitializedService as any)._ensureInitialized()).toThrow('KnowledgeGraphService not initialized');
+
+      expect(() => (uninitializedService as any)._ensureInitialized()).toThrow(
+        'KnowledgeGraphService not initialized'
+      );
     });
   });
 
@@ -108,15 +117,18 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         name: 'Complex Entity',
         type: 'organization',
         subtype: 'startup',
-        metadata: { 
+        metadata: {
           website: 'https://example.com',
           employees: 50,
-          tags: ['tech', 'ai']
+          tags: ['tech', 'ai'],
         },
-        confidence_score: 0.85
+        confidence_score: 0.85,
       };
 
-      mockDbService.dbRun.mockResolvedValue({ changes: 1, lastID: 'entity-complex' });
+      mockDbService.dbRun.mockResolvedValue({
+        changes: 1,
+        lastID: 'entity-complex',
+      });
       mockDbService.dbGet.mockResolvedValue({ ...mockEntity, ...entityData });
 
       const result = await kgService.createEntity(entityData);
@@ -124,7 +136,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
       expect(result.success).toBe(true);
       expect(result.data.metadata).toEqual(entityData.metadata);
       expect(result.data.confidence_score).toBe(0.85);
-      
+
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO entities'),
         expect.arrayContaining([
@@ -136,7 +148,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
           entityData.confidence_score,
           'manual',
           expect.any(String), // created_at
-          expect.any(String)  // updated_at
+          expect.any(String), // updated_at
         ])
       );
     });
@@ -144,14 +156,14 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should get entity with related data', async () => {
       const entityWithRelations = {
         ...mockEntity,
-        metadata: JSON.stringify(mockEntity.metadata)
+        metadata: JSON.stringify(mockEntity.metadata),
       };
-      
+
       mockDbService.dbGet.mockResolvedValue(entityWithRelations);
       mockDbService.dbAll
         .mockResolvedValueOnce([mockObservation]) // observations
-        .mockResolvedValueOnce([mockRelation])    // relations_from
-        .mockResolvedValueOnce([]);               // relations_to
+        .mockResolvedValueOnce([mockRelation]) // relations_from
+        .mockResolvedValueOnce([]); // relations_to
 
       const result = await kgService.getEntity('entity-1');
 
@@ -166,7 +178,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
       const updateData = {
         name: 'Updated Name',
         metadata: { updated: true },
-        confidence_score: 0.95
+        confidence_score: 0.95,
       };
 
       mockDbService.dbGet.mockResolvedValue(mockEntity);
@@ -182,7 +194,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
           JSON.stringify(updateData.metadata),
           updateData.confidence_score,
           expect.any(String), // updated_at
-          'entity-1'
+          'entity-1',
         ])
       );
     });
@@ -195,7 +207,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         type: 'person',
         name_contains: 'john',
         confidence_min: 0.8,
-        metadata_contains: { email: '@example.com' }
+        metadata_contains: { email: '@example.com' },
       };
 
       const result = await kgService.searchEntities(query);
@@ -217,16 +229,19 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         content: 'Discussed project timeline',
         confidence_score: 0.9,
         source: 'email_parser',
-        metadata: { 
+        metadata: {
           email_id: '12345',
           sentiment: 'positive',
-          keywords: ['timeline', 'project']
-        }
+          keywords: ['timeline', 'project'],
+        },
       };
 
       mockDbService.dbGet.mockResolvedValue(mockEntity);
       mockDbService.dbRun.mockResolvedValue({ changes: 1, lastID: 'obs-new' });
-      mockDbService.dbGet.mockResolvedValueOnce({ ...mockObservation, ...observationData });
+      mockDbService.dbGet.mockResolvedValueOnce({
+        ...mockObservation,
+        ...observationData,
+      });
 
       const result = await kgService.createObservation(observationData);
 
@@ -237,7 +252,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should get observations with filtering', async () => {
       const mockObservations = [
         mockObservation,
-        { ...mockObservation, id: 'obs-2', observation_type: 'meeting' }
+        { ...mockObservation, id: 'obs-2', observation_type: 'meeting' },
       ];
       mockDbService.dbAll.mockResolvedValue(mockObservations);
 
@@ -245,7 +260,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         entity_id: 'entity-1',
         observation_type: 'contact_interaction',
         date_from: '2024-01-01',
-        date_to: '2024-12-31'
+        date_to: '2024-12-31',
       };
 
       const result = await kgService.getObservations(query);
@@ -288,7 +303,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         relation_type: 'collaborates_with',
         confidence_score: 0.9,
         is_bidirectional: true,
-        metadata: { project: 'AI Research' }
+        metadata: { project: 'AI Research' },
       };
 
       mockDbService.dbGet
@@ -307,22 +322,28 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should get relationship path between entities', async () => {
       const mockEntities = [
         { id: 'entity-1', name: 'Entity 1', type: 'person' },
-        { id: 'entity-2', name: 'Entity 2', type: 'person' }
+        { id: 'entity-2', name: 'Entity 2', type: 'person' },
       ];
-      
+
       mockDbService.dbGet
         .mockResolvedValueOnce(mockEntities[0]) // from entity
         .mockResolvedValueOnce(mockEntities[1]); // to entity
 
       // Mock path finding algorithm result
-      const mockPath = [{
-        entities: mockEntities,
-        relations: [mockRelation],
-        path_length: 1,
-        total_confidence: 0.8
-      }];
+      const mockPath = [
+        {
+          entities: mockEntities,
+          relations: [mockRelation],
+          path_length: 1,
+          total_confidence: 0.8,
+        },
+      ];
 
-      const result = await kgService.findRelationshipPath('entity-1', 'entity-2', 3);
+      const result = await kgService.findRelationshipPath(
+        'entity-1',
+        'entity-2',
+        3
+      );
 
       expect(result.success).toBe(true);
       expect(Array.isArray(result.data)).toBe(true);
@@ -335,7 +356,10 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     });
 
     test('should find similar entities', async () => {
-      const similarEntities = await kgService.findSimilarEntities('entity-1', 0.7);
+      const similarEntities = await kgService.findSimilarEntities(
+        'entity-1',
+        0.7
+      );
 
       expect(similarEntities).toHaveLength(2);
       expect(similarEntities[0].similarity_score).toBeGreaterThan(0.7);
@@ -347,11 +371,11 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
       const mockNetworkEntities = [
         { id: 'entity-1', name: 'Center', type: 'person' },
         { id: 'entity-2', name: 'Connected 1', type: 'person' },
-        { id: 'entity-3', name: 'Connected 2', type: 'organization' }
+        { id: 'entity-3', name: 'Connected 2', type: 'organization' },
       ];
       const mockNetworkRelations = [
         { id: 'rel-1', from_entity_id: 'entity-1', to_entity_id: 'entity-2' },
-        { id: 'rel-2', from_entity_id: 'entity-2', to_entity_id: 'entity-3' }
+        { id: 'rel-2', from_entity_id: 'entity-2', to_entity_id: 'entity-3' },
       ];
 
       mockDbService.dbAll
@@ -381,10 +405,13 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         id: 'contact-1',
         first_name: 'John',
         last_name: 'Doe',
-        email: 'john@example.com'
+        email: 'john@example.com',
       });
-      
-      mockDbService.dbRun.mockResolvedValue({ changes: 1, lastID: 'entity-sync-1' });
+
+      mockDbService.dbRun.mockResolvedValue({
+        changes: 1,
+        lastID: 'entity-sync-1',
+      });
 
       const result = await kgService.syncContactToEntity(contact);
 
@@ -400,7 +427,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
           1.0,
           'contact_sync',
           expect.any(String), // created_at
-          expect.any(String)  // updated_at
+          expect.any(String), // updated_at
         ])
       );
     });
@@ -411,7 +438,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
         to_entity_id: 'entity-2',
         interaction_type: 'meeting',
         date: new Date().toISOString(),
-        metadata: { location: 'office', duration: 60 }
+        metadata: { location: 'office', duration: 60 },
       };
 
       mockDbService.dbGet
@@ -458,12 +485,16 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should handle partial batch failures', async () => {
       const observations = [
         { entity_id: 'entity-1', observation_type: 'test', content: 'Valid' },
-        { entity_id: 'invalid-entity', observation_type: 'test', content: 'Invalid' }
+        {
+          entity_id: 'invalid-entity',
+          observation_type: 'test',
+          content: 'Invalid',
+        },
       ];
 
       mockDbService.dbGet
         .mockResolvedValueOnce(mockEntity) // first entity exists
-        .mockResolvedValueOnce(null);       // second entity doesn't exist
+        .mockResolvedValueOnce(null); // second entity doesn't exist
 
       const result = await kgService.batchCreateObservations(observations);
 
@@ -493,7 +524,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should validate graph consistency', async () => {
       mockDbService.dbAll.mockResolvedValue([
         { inconsistency_type: 'orphaned_relation', count: 5 },
-        { inconsistency_type: 'missing_entity_reference', count: 2 }
+        { inconsistency_type: 'missing_entity_reference', count: 2 },
       ]);
 
       const issues = await kgService.validateGraphConsistency();
@@ -505,7 +536,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
 
     test('should clean up orphaned data', async () => {
       mockDbService.dbAll.mockResolvedValue([
-        { id: 'orphaned-obs-1', entity_id: 'non-existent' }
+        { id: 'orphaned-obs-1', entity_id: 'non-existent' },
       ]);
       mockDbService.dbRun.mockResolvedValue({ changes: 1 });
 
@@ -536,13 +567,13 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should use database transactions for consistency', async () => {
       const entityData = {
         name: 'Transaction Test',
-        type: 'person'
+        type: 'person',
       };
 
       // Mock transaction success
       mockDbService.beginTransaction.mockResolvedValue(undefined);
       mockDbService.commitTransaction.mockResolvedValue(undefined);
-      
+
       const result = await kgService.createEntity(entityData);
 
       expect(result.success).toBe(true);
@@ -553,10 +584,12 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
 
   describe('Error Handling', () => {
     test('should handle database connection errors gracefully', async () => {
-      mockDbService.dbGet.mockRejectedValue(new Error('Database connection failed'));
+      mockDbService.dbGet.mockRejectedValue(
+        new Error('Database connection failed')
+      );
 
       const result = await kgService.getEntity('entity-1');
-      
+
       expect(result.success).toBe(false);
       expect(result.error).toContain('Database connection failed');
     });
@@ -564,13 +597,13 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
     test('should handle malformed JSON in metadata', async () => {
       const entityWithBadMetadata = {
         ...mockEntity,
-        metadata: 'invalid-json{'
+        metadata: 'invalid-json{',
       };
-      
+
       mockDbService.dbGet.mockResolvedValue(entityWithBadMetadata);
 
       const result = await kgService.getEntity('entity-1');
-      
+
       expect(result.success).toBe(true);
       // Should gracefully handle JSON parse error
     });
@@ -584,7 +617,7 @@ describe('KnowledgeGraphService - Enhanced Coverage', () => {
 
       mockDbService.dbGet
         .mockResolvedValueOnce(mockEntity) // from entity exists
-        .mockResolvedValueOnce(null);       // to entity doesn't exist
+        .mockResolvedValueOnce(null); // to entity doesn't exist
 
       const result = await kgService.createRelation(relationData);
 

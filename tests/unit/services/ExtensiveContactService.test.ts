@@ -1,5 +1,8 @@
 import { jest } from '@jest/globals';
-import { createMockContact, type ContactFactoryData } from '../../utils/factories';
+import {
+  createMockContact,
+  type ContactFactoryData,
+} from '../../utils/factories';
 import type { Contact } from '../../../src/types/database';
 
 // Mock the ContactService dependencies
@@ -27,18 +30,18 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       { name: 'twitter' },
       { name: 'website' },
       { name: 'created_at' },
-      { name: 'updated_at' }
+      { name: 'updated_at' },
     ]);
 
     // Mock email existence check (returns false - no duplicate)
     mockDbService.dbGet.mockResolvedValueOnce(null);
 
     // Mock successful database insertion
-    mockDbService.dbRun.mockResolvedValueOnce({ 
-      changes: 1, 
-      lastID: contactData?.id || 'test-id'
+    mockDbService.dbRun.mockResolvedValueOnce({
+      changes: 1,
+      lastID: contactData?.id || 'test-id',
     });
-    
+
     // Mock getById returning the created contact
     const returnedContact = {
       id: contactData?.id || 'test-id',
@@ -52,10 +55,10 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       linkedin: contactData?.linkedin || null,
       twitter: contactData?.twitter || null,
       website: contactData?.website || null,
-      tags: []
+      tags: [],
     };
     mockDbService.dbGet.mockResolvedValueOnce(returnedContact);
-    
+
     // Mock tags retrieval for mapping
     mockDbService.dbAll.mockResolvedValueOnce([]);
   };
@@ -64,24 +67,30 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
   const setupUpdateMocks = (existingContact: any, updates: any = {}) => {
     // Mock existing contact lookup
     mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-    
+
     // If email is being updated, mock email duplicate check
     if (updates.email) {
       mockDbService.dbGet.mockResolvedValueOnce(null); // No duplicate
     }
-    
+
     // Mock successful update
     mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
-    
+
     // Mock updated contact retrieval
-    const updatedContact = { ...existingContact, ...updates, updated_at: new Date().toISOString() };
+    const updatedContact = {
+      ...existingContact,
+      ...updates,
+      updated_at: new Date().toISOString(),
+    };
     mockDbService.dbGet.mockResolvedValueOnce(updatedContact);
     mockDbService.dbAll.mockResolvedValueOnce([]); // Tags
   };
 
   beforeAll(async () => {
     // Import ContactService after mocks are set up
-    const { default: ContactServiceClass } = await import('../../../src/services/ContactService');
+    const { default: ContactServiceClass } = await import(
+      '../../../src/services/ContactService'
+    );
     ContactService = ContactServiceClass;
   });
 
@@ -90,17 +99,40 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     mockDbService = {
       isConnected: jest.fn<() => boolean>().mockReturnValue(true),
       initialize: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      dbRun: jest.fn<(sql: string, params?: any[]) => Promise<{ changes: number; lastID?: string | number }>>()
+      dbRun: jest
+        .fn<
+          (
+            sql: string,
+            params?: any[]
+          ) => Promise<{ changes: number; lastID?: string | number }>
+        >()
         .mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
-      dbGet: jest.fn<(sql: string, params?: any[]) => Promise<any>>().mockResolvedValue(null),
-      dbAll: jest.fn<(sql: string, params?: any[]) => Promise<any[]>>().mockResolvedValue([]),
-      encrypt: jest.fn<(data: any) => string>().mockImplementation((data: any) => `encrypted:${data}`),
-      decrypt: jest.fn<(data: any) => string>().mockImplementation((data: any) => 
-        typeof data === 'string' ? data.replace('encrypted:', '') : ''),
-      sqlEscape: jest.fn<(str: any) => string>().mockImplementation((str: any) => str?.replace(/'/g, "''")),
-      beginTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      commitTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      rollbackTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      dbGet: jest
+        .fn<(sql: string, params?: any[]) => Promise<any>>()
+        .mockResolvedValue(null),
+      dbAll: jest
+        .fn<(sql: string, params?: any[]) => Promise<any[]>>()
+        .mockResolvedValue([]),
+      encrypt: jest
+        .fn<(data: any) => string>()
+        .mockImplementation((data: any) => `encrypted:${data}`),
+      decrypt: jest
+        .fn<(data: any) => string>()
+        .mockImplementation((data: any) =>
+          typeof data === 'string' ? data.replace('encrypted:', '') : ''
+        ),
+      sqlEscape: jest
+        .fn<(str: any) => string>()
+        .mockImplementation((str: any) => str?.replace(/'/g, "''")),
+      beginTransaction: jest
+        .fn<() => Promise<void>>()
+        .mockResolvedValue(undefined),
+      commitTransaction: jest
+        .fn<() => Promise<void>>()
+        .mockResolvedValue(undefined),
+      rollbackTransaction: jest
+        .fn<() => Promise<void>>()
+        .mockResolvedValue(undefined),
     };
 
     contactService = new ContactService(mockDbService);
@@ -115,13 +147,15 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     test('should initialize with valid database service', async () => {
       const service = new ContactService(mockDbService);
       await service.initialize();
-      
+
       // Service checks if DB is connected, and if not, initializes it
       expect(mockDbService.dbGet).toHaveBeenCalledWith('SELECT 1');
     });
 
     test('should throw error when database service is missing', () => {
-      expect(() => new ContactService(null)).toThrow('Database service is required');
+      expect(() => new ContactService(null)).toThrow(
+        'Database service is required'
+      );
     });
 
     test('should handle initialization retry on connection failure', async () => {
@@ -133,7 +167,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       const service = new ContactService(mockDbService);
       await service.initialize();
-      
+
       // Service retries up to 3 times (2 failures + 1 success = 3 calls)
       // Plus potentially 1 call from beforeEach if it runs first
       const callCount = mockDbService.dbGet.mock.calls.length;
@@ -143,32 +177,37 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     });
 
     test('should throw error after all retries fail', async () => {
-      mockDbService.dbGet.mockRejectedValue(new Error('Persistent connection failure'));
+      mockDbService.dbGet.mockRejectedValue(
+        new Error('Persistent connection failure')
+      );
 
       const service = new ContactService(mockDbService);
-      await expect(service.initialize()).rejects.toThrow('Persistent connection failure');
+      await expect(service.initialize()).rejects.toThrow(
+        'Persistent connection failure'
+      );
     });
 
     test('should handle database connection lost during initialization', async () => {
       mockDbService.isConnected.mockReturnValue(false);
       mockDbService.initialize.mockResolvedValue(undefined);
-      
+
       const service = new ContactService(mockDbService);
-      
+
       // After initialize, still not connected
       mockDbService.isConnected.mockReturnValue(false);
-      
-      await expect(service.initialize()).rejects.toThrow('Database failed to connect after initialization');
+
+      await expect(service.initialize()).rejects.toThrow(
+        'Database failed to connect after initialization'
+      );
     });
   });
 
   describe('📝 Contact Creation - Comprehensive Testing', () => {
-
     test('should create contact with all required fields', async () => {
       const contactData = {
         first_name: 'John',
         last_name: 'Doe',
-        email: 'john.doe@example.com'
+        email: 'john.doe@example.com',
       };
 
       setupCreateMocks(contactData);
@@ -180,7 +219,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       expect(result.data.first_name).toBe('John');
       expect(result.data.last_name).toBe('Doe');
       expect(result.data.email).toBe('john.doe@example.com');
-      
+
       // Verify database was called with correct SQL
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO contacts'),
@@ -199,7 +238,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         notes: 'Met at conference',
         linkedin: 'https://linkedin.com/in/janesmith',
         twitter: '@janesmith',
-        website: 'https://janesmith.dev'
+        website: 'https://janesmith.dev',
       };
 
       setupCreateMocks(contactData);
@@ -217,7 +256,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       const contactData = {
         first_name: 'Auto',
         last_name: 'Generated',
-        email: 'auto@example.com'
+        email: 'auto@example.com',
       };
 
       setupCreateMocks();
@@ -234,7 +273,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'custom-contact-id',
         first_name: 'Custom',
         last_name: 'ID',
-        email: 'custom@example.com'
+        email: 'custom@example.com',
       };
 
       setupCreateMocks(contactData);
@@ -249,7 +288,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       const contactData = {
         first_name: 'Time',
         last_name: 'Stamp',
-        email: 'timestamp@example.com'
+        email: 'timestamp@example.com',
       };
 
       setupCreateMocks(contactData);
@@ -258,12 +297,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       expect(result.success).toBe(true);
       // Verify that timestamps were included in the insert
-      const insertCall = mockDbService.dbRun.mock.calls.find(call => 
+      const insertCall = mockDbService.dbRun.mock.calls.find((call) =>
         call[0].includes('INSERT INTO contacts')
       );
       expect(insertCall[1]).toEqual(
         expect.arrayContaining([
-          expect.stringMatching(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/)
+          expect.stringMatching(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/),
         ])
       );
     });
@@ -272,7 +311,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       test('should reject contact without first_name', async () => {
         const invalidData = {
           last_name: 'NoFirst',
-          email: 'nofirst@example.com'
+          email: 'nofirst@example.com',
         };
 
         const result = await contactService.create(invalidData);
@@ -286,7 +325,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const invalidData = {
           first_name: '   ',
           last_name: 'EmptyFirst',
-          email: 'empty@example.com'
+          email: 'empty@example.com',
         };
 
         const result = await contactService.create(invalidData);
@@ -298,7 +337,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       test('should reject contact without last_name', async () => {
         const invalidData = {
           first_name: 'NoLast',
-          email: 'nolast@example.com'
+          email: 'nolast@example.com',
         };
 
         const result = await contactService.create(invalidData);
@@ -310,7 +349,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       test('should reject contact without email', async () => {
         const invalidData = {
           first_name: 'No',
-          last_name: 'Email'
+          last_name: 'Email',
         };
 
         const result = await contactService.create(invalidData);
@@ -325,14 +364,14 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           'missing@domain',
           '@nodomain.com',
           'spaces in@email.com',
-          'multiple@@signs.com'
+          'multiple@@signs.com',
         ];
 
         for (const email of invalidEmails) {
           const result = await contactService.create({
             first_name: 'Invalid',
             last_name: 'Email',
-            email
+            email,
           });
 
           expect(result.success).toBe(false);
@@ -347,7 +386,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           'test.email@domain.co.uk',
           'user+tag@company.org',
           'firstname.lastname@subdomain.domain.com',
-          'numbers123@test.net'
+          'numbers123@test.net',
         ];
 
         for (const email of validEmails) {
@@ -355,13 +394,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           setupCreateMocks({
             first_name: 'Valid',
             last_name: 'Email',
-            email
+            email,
           });
 
           const result = await contactService.create({
             first_name: 'Valid',
             last_name: 'Email',
-            email
+            email,
           });
 
           expect(result.success).toBe(true);
@@ -372,12 +411,15 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const contactData = {
           first_name: 'Duplicate',
           last_name: 'Email',
-          email: 'duplicate@example.com'
+          email: 'duplicate@example.com',
         };
 
         // Mock table info
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }
+          { name: 'id' },
+          { name: 'first_name' },
+          { name: 'last_name' },
+          { name: 'email' },
         ]);
 
         // Mock email existence check (returns existing contact)
@@ -396,7 +438,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const contactData = {
           first_name: 'DB',
           last_name: 'Error',
-          email: 'error@example.com'
+          email: 'error@example.com',
         };
 
         // Mock table info returns non-array
@@ -405,7 +447,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const result = await contactService.create(contactData);
 
         expect(result.success).toBe(false);
-        expect(result.error).toBe('People table does not exist or is not accessible');
+        expect(result.error).toBe(
+          'People table does not exist or is not accessible'
+        );
         expect(result.code).toBe(500);
       });
 
@@ -414,7 +458,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           first_name: 'Filter',
           last_name: 'Columns',
           email: 'filter@example.com',
-          invalid_field: 'should be filtered out'
+          invalid_field: 'should be filtered out',
         };
 
         // Mock table info with limited columns
@@ -424,26 +468,29 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           { name: 'last_name' },
           { name: 'email' },
           { name: 'created_at' },
-          { name: 'updated_at' }
+          { name: 'updated_at' },
         ]);
 
         mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
-        mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'test-id' });
+        mockDbService.dbRun.mockResolvedValueOnce({
+          changes: 1,
+          lastID: 'test-id',
+        });
         mockDbService.dbGet.mockResolvedValueOnce({
           id: 'test-id',
           first_name: 'Filter',
           last_name: 'Columns',
           email: 'filter@example.com',
-          tags: []
+          tags: [],
         });
         mockDbService.dbAll.mockResolvedValueOnce([]); // Empty tags
 
         const result = await contactService.create(contactData);
 
         expect(result.success).toBe(true);
-        
+
         // Verify that invalid_field was not included in the insert
-        const insertCall = mockDbService.dbRun.mock.calls.find(call => 
+        const insertCall = mockDbService.dbRun.mock.calls.find((call) =>
           call[0].includes('INSERT INTO contacts')
         );
         expect(insertCall[0]).not.toContain('invalid_field');
@@ -453,12 +500,15 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const contactData = {
           first_name: 'DB',
           last_name: 'InsertError',
-          email: 'inserterror@example.com'
+          email: 'inserterror@example.com',
         };
 
         // Mock successful validation
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }
+          { name: 'id' },
+          { name: 'first_name' },
+          { name: 'last_name' },
+          { name: 'email' },
         ]);
         mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
 
@@ -476,15 +526,21 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const contactData = {
           first_name: 'GetBy',
           last_name: 'IdFail',
-          email: 'getbyidfail@example.com'
+          email: 'getbyidfail@example.com',
         };
 
         // Mock successful validation and insertion
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'id' }, { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }
+          { name: 'id' },
+          { name: 'first_name' },
+          { name: 'last_name' },
+          { name: 'email' },
         ]);
         mockDbService.dbGet.mockResolvedValueOnce(null); // No email duplicate
-        mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'test-id' });
+        mockDbService.dbRun.mockResolvedValueOnce({
+          changes: 1,
+          lastID: 'test-id',
+        });
 
         // Mock getById returning null (contact not found after creation)
         mockDbService.dbGet.mockResolvedValueOnce(null);
@@ -508,12 +564,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           phone: '+1-555-0123',
           company: 'Test Corp',
           created_at: '2023-01-01T00:00:00.000Z',
-          updated_at: '2023-01-01T00:00:00.000Z'
+          updated_at: '2023-01-01T00:00:00.000Z',
         };
 
         mockDbService.dbGet.mockResolvedValueOnce(mockContact);
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'important' }, { name: 'client' }
+          { name: 'important' },
+          { name: 'client' },
         ]);
 
         const contact = await contactService.getById('test-contact-id');
@@ -523,7 +580,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         expect(contact.first_name).toBe('John');
         expect(contact.last_name).toBe('Doe');
         expect(contact.tags).toEqual(['important', 'client']);
-        
+
         expect(mockDbService.dbGet).toHaveBeenCalledWith(
           'SELECT * FROM contacts WHERE id = ?',
           ['test-contact-id']
@@ -539,9 +596,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       });
 
       test('should handle database error during retrieval', async () => {
-        mockDbService.dbGet.mockRejectedValueOnce(new Error('Database connection lost'));
+        mockDbService.dbGet.mockRejectedValueOnce(
+          new Error('Database connection lost')
+        );
 
-        await expect(contactService.getById('any-id')).rejects.toThrow('Database connection lost');
+        await expect(contactService.getById('any-id')).rejects.toThrow(
+          'Database connection lost'
+        );
       });
 
       test('should map database row to Contact object correctly', async () => {
@@ -561,12 +622,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           website: 'https://maptest.com',
           last_contacted: '2023-01-15T10:30:00.000Z',
           created_at: '2023-01-01T00:00:00.000Z',
-          updated_at: '2023-01-02T00:00:00.000Z'
+          updated_at: '2023-01-02T00:00:00.000Z',
         };
 
         mockDbService.dbGet.mockResolvedValueOnce(dbRow);
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'mapped' }, { name: 'test' }
+          { name: 'mapped' },
+          { name: 'test' },
         ]);
 
         const contact = await contactService.getById('mapping-test-id');
@@ -583,7 +645,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           id: 'default-user-test',
           first_name: 'Default',
           last_name: 'User',
-          email: 'default@test.com'
+          email: 'default@test.com',
           // user_id is missing
         };
 
@@ -599,13 +661,23 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     describe('Get All Contacts', () => {
       test('should retrieve all contacts without filters', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'John', last_name: 'Doe', email: 'john@test.com' },
-          { id: '2', first_name: 'Jane', last_name: 'Smith', email: 'jane@test.com' }
+          {
+            id: '1',
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@test.com',
+          },
+          {
+            id: '2',
+            first_name: 'Jane',
+            last_name: 'Smith',
+            email: 'jane@test.com',
+          },
         ];
 
         // Mock the main contacts query
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
-        
+
         // Mock tag retrieval for each contact during mapping
         mockDbService.dbAll.mockResolvedValueOnce([]); // Contact 1 tags
         mockDbService.dbAll.mockResolvedValueOnce(['vip']); // Contact 2 tags
@@ -615,7 +687,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         expect(contacts).toHaveLength(2);
         expect(contacts[0].first_name).toBe('John');
         expect(contacts[1].tags).toEqual(['vip']);
-        
+
         expect(mockDbService.dbAll).toHaveBeenCalledWith(
           expect.stringContaining('SELECT * FROM contacts WHERE 1=1'),
           []
@@ -624,7 +696,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       test('should filter contacts by user_id', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'User', last_name: 'One', user_id: 'user-123' }
+          {
+            id: '1',
+            first_name: 'User',
+            last_name: 'One',
+            user_id: 'user-123',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -641,7 +718,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       test('should filter contacts by org_id', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'Org', last_name: 'Member', org_id: 'org-456' }
+          {
+            id: '1',
+            first_name: 'Org',
+            last_name: 'Member',
+            org_id: 'org-456',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -657,7 +739,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       test('should search contacts by name and email', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'Search', last_name: 'Test', email: 'search@test.com' }
+          {
+            id: '1',
+            first_name: 'Search',
+            last_name: 'Test',
+            email: 'search@test.com',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -666,7 +753,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const contacts = await contactService.getAll({ search: 'search' });
 
         expect(mockDbService.dbAll).toHaveBeenCalledWith(
-          expect.stringContaining('AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ?)'),
+          expect.stringContaining(
+            'AND (first_name LIKE ? OR last_name LIKE ? OR email LIKE ?)'
+          ),
           ['%search%', '%search%', '%search%']
         );
       });
@@ -674,20 +763,22 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       test('should sort contacts by specified field', async () => {
         const mockContacts = [
           { id: '1', first_name: 'Alpha', last_name: 'User' },
-          { id: '2', first_name: 'Beta', last_name: 'User' }
+          { id: '2', first_name: 'Beta', last_name: 'User' },
         ];
 
         // Mock table columns for validation
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'first_name' }, { name: 'last_name' }, { name: 'email' }
+          { name: 'first_name' },
+          { name: 'last_name' },
+          { name: 'email' },
         ]);
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
         mockDbService.dbAll.mockResolvedValueOnce([]); // Tags for contact 1
         mockDbService.dbAll.mockResolvedValueOnce([]); // Tags for contact 2
 
-        const contacts = await contactService.getAll({ 
-          sort: 'first_name', 
-          order: 'DESC' 
+        const contacts = await contactService.getAll({
+          sort: 'first_name',
+          order: 'DESC',
         });
 
         expect(mockDbService.dbAll).toHaveBeenCalledWith(
@@ -698,18 +789,19 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       test('should use default sorting when sort field is invalid', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'Default', last_name: 'Sort' }
+          { id: '1', first_name: 'Default', last_name: 'Sort' },
         ];
 
         // Mock table columns (invalid_field not included)
         mockDbService.dbAll.mockResolvedValueOnce([
-          { name: 'first_name' }, { name: 'last_name' }
+          { name: 'first_name' },
+          { name: 'last_name' },
         ]);
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
         mockDbService.dbAll.mockResolvedValueOnce([]); // Tags
 
-        const contacts = await contactService.getAll({ 
-          sort: 'invalid_field' 
+        const contacts = await contactService.getAll({
+          sort: 'invalid_field',
         });
 
         expect(mockDbService.dbAll).toHaveBeenCalledWith(
@@ -719,16 +811,25 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       });
 
       test('should handle database error in getAll', async () => {
-        mockDbService.dbAll.mockRejectedValueOnce(new Error('Connection timeout'));
+        mockDbService.dbAll.mockRejectedValueOnce(
+          new Error('Connection timeout')
+        );
 
-        await expect(contactService.getAll()).rejects.toThrow('Connection timeout');
+        await expect(contactService.getAll()).rejects.toThrow(
+          'Connection timeout'
+        );
       });
     });
 
     describe('Specialized Get Methods', () => {
       test('should get contacts by user ID', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'User', last_name: 'Contact', user_id: 'user-123' }
+          {
+            id: '1',
+            first_name: 'User',
+            last_name: 'Contact',
+            user_id: 'user-123',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -742,7 +843,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       test('should get contacts by organization ID', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'Org', last_name: 'Member', org_id: 'org-456' }
+          {
+            id: '1',
+            first_name: 'Org',
+            last_name: 'Member',
+            org_id: 'org-456',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -759,7 +865,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       test('should get contacts by organization name', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'Company', last_name: 'Employee', company: 'Tech Corp' }
+          {
+            id: '1',
+            first_name: 'Company',
+            last_name: 'Employee',
+            company: 'Tech Corp',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -786,7 +897,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     describe('Search Functionality', () => {
       test('should search contacts across multiple fields', async () => {
         const mockContacts = [
-          { id: '1', first_name: 'John', last_name: 'Developer', email: 'john@dev.com', company: 'Dev Corp' }
+          {
+            id: '1',
+            first_name: 'John',
+            last_name: 'Developer',
+            email: 'john@dev.com',
+            company: 'Dev Corp',
+          },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -797,7 +914,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         expect(results).toHaveLength(1);
         expect(results[0].last_name).toBe('Developer');
         expect(mockDbService.dbAll).toHaveBeenCalledWith(
-          expect.stringContaining('WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?'),
+          expect.stringContaining(
+            'WHERE first_name LIKE ? OR last_name LIKE ? OR email LIKE ? OR company LIKE ?'
+          ),
           ['%dev%', '%dev%', '%dev%', '%dev%']
         );
       });
@@ -813,24 +932,25 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       test('should handle search errors', async () => {
         mockDbService.dbAll.mockRejectedValueOnce(new Error('Search failed'));
 
-        await expect(contactService.search('test')).rejects.toThrow('Search failed');
+        await expect(contactService.search('test')).rejects.toThrow(
+          'Search failed'
+        );
       });
     });
   });
 
   describe('✏️ Contact Updates - Comprehensive Testing', () => {
-
     test('should update contact with valid data', async () => {
       const existingContact = {
         id: 'update-test-id',
         first_name: 'Original',
         last_name: 'User',
-        email: 'original@test.com'
+        email: 'original@test.com',
       };
 
       const updates = {
         first_name: 'Updated',
-        email: 'updated@test.com'
+        email: 'updated@test.com',
       };
 
       setupUpdateMocks(existingContact, updates);
@@ -840,7 +960,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       expect(result.success).toBe(true);
       expect(result.data.first_name).toBe('Updated');
       expect(result.data.email).toBe('updated@test.com');
-      
+
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
         expect.stringContaining('UPDATE contacts SET'),
         expect.arrayContaining(['Updated', 'updated@test.com'])
@@ -853,11 +973,11 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         first_name: 'Keep',
         last_name: 'This',
         email: 'keep@test.com',
-        phone: 'old-phone'
+        phone: 'old-phone',
       };
 
       const updates = {
-        phone: 'new-phone'
+        phone: 'new-phone',
       };
 
       setupUpdateMocks(existingContact, updates);
@@ -865,9 +985,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       const result = await contactService.update('partial-update-id', updates);
 
       expect(result.success).toBe(true);
-      
+
       // Verify that only phone and updated_at were included in the update
-      const updateCall = mockDbService.dbRun.mock.calls.find(call => 
+      const updateCall = mockDbService.dbRun.mock.calls.find((call) =>
         call[0].includes('UPDATE contacts SET')
       );
       expect(updateCall[0]).toContain('phone = ?');
@@ -878,7 +998,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     test('should handle update of non-existent contact', async () => {
       mockDbService.dbGet.mockResolvedValueOnce(null);
 
-      const result = await contactService.update('non-existent', { first_name: 'Test' });
+      const result = await contactService.update('non-existent', {
+        first_name: 'Test',
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Contact not found');
@@ -890,13 +1012,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'email-validation-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'valid@test.com'
+        email: 'valid@test.com',
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
 
       const result = await contactService.update('email-validation-test', {
-        email: 'invalid-email-format'
+        email: 'invalid-email-format',
       });
 
       expect(result.success).toBe(false);
@@ -909,16 +1031,16 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'duplicate-check-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'original@test.com'
+        email: 'original@test.com',
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      
+
       // Mock email duplicate check (returns existing contact with different ID)
       mockDbService.dbGet.mockResolvedValueOnce({ id: 'different-contact' });
 
       const result = await contactService.update('duplicate-check-test', {
-        email: 'duplicate@test.com'
+        email: 'duplicate@test.com',
       });
 
       expect(result.success).toBe(false);
@@ -931,21 +1053,21 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'same-email-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'same@test.com'
+        email: 'same@test.com',
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      
+
       // Mock email duplicate check excludes current contact
       mockDbService.dbGet.mockResolvedValueOnce(null);
-      
+
       // Mock successful update
       mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
       mockDbService.dbAll.mockResolvedValueOnce([]);
 
       const result = await contactService.update('same-email-test', {
-        email: 'same@test.com'
+        email: 'same@test.com',
       });
 
       expect(result.success).toBe(true);
@@ -956,14 +1078,14 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'connection-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'test@test.com'
+        email: 'test@test.com',
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
       mockDbService.isConnected.mockReturnValue(false);
 
       const result = await contactService.update('connection-test', {
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
 
       expect(result.success).toBe(false);
@@ -975,28 +1097,28 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'retry-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'test@test.com'
+        email: 'test@test.com',
       };
 
       // Clear any previous calls from beforeEach
       mockDbService.dbRun.mockClear();
-      
+
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      
+
       // First two update attempts fail, third succeeds
       mockDbService.dbRun
         .mockRejectedValueOnce(new Error('Temporary failure'))
         .mockRejectedValueOnce(new Error('Another failure'))
         .mockResolvedValueOnce({ changes: 1 });
-      
+
       mockDbService.dbGet.mockResolvedValueOnce({
         ...existingContact,
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
       mockDbService.dbAll.mockResolvedValueOnce([]);
 
       const result = await contactService.update('retry-test', {
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
 
       expect(result.success).toBe(true);
@@ -1008,19 +1130,19 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'fail-retry-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'test@test.com'
+        email: 'test@test.com',
       };
 
       // Clear any previous calls from beforeEach
       mockDbService.dbRun.mockClear();
-      
+
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      
+
       // All update attempts fail
       mockDbService.dbRun.mockRejectedValue(new Error('Persistent failure'));
 
       const result = await contactService.update('fail-retry-test', {
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
 
       expect(result.success).toBe(false);
@@ -1033,16 +1155,16 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'no-changes-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'test@test.com'
+        email: 'test@test.com',
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
-      
+
       // Update returns 0 changes
       mockDbService.dbRun.mockResolvedValueOnce({ changes: 0 });
 
       const result = await contactService.update('no-changes-test', {
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
 
       expect(result.success).toBe(false);
@@ -1054,17 +1176,17 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'retrieve-fail-test',
         first_name: 'Test',
         last_name: 'User',
-        email: 'test@test.com'
+        email: 'test@test.com',
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(existingContact);
       mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
-      
+
       // Retrieval of updated contact fails
       mockDbService.dbGet.mockResolvedValueOnce(null);
 
       const result = await contactService.update('retrieve-fail-test', {
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
 
       expect(result.success).toBe(false);
@@ -1077,25 +1199,25 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         first_name: 'Test',
         last_name: 'User',
         email: 'test@test.com',
-        updated_at: '2023-01-01T00:00:00.000Z'
+        updated_at: '2023-01-01T00:00:00.000Z',
       };
 
       setupUpdateMocks(existingContact, { first_name: 'Updated' });
 
       const result = await contactService.update('timestamp-test', {
-        first_name: 'Updated'
+        first_name: 'Updated',
       });
 
       expect(result.success).toBe(true);
-      
+
       // Verify updated_at was included in the update
-      const updateCall = mockDbService.dbRun.mock.calls.find(call => 
+      const updateCall = mockDbService.dbRun.mock.calls.find((call) =>
         call[0].includes('UPDATE contacts SET')
       );
       expect(updateCall[0]).toContain('updated_at = ?');
       expect(updateCall[1]).toEqual(
         expect.arrayContaining([
-          expect.stringMatching(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/)
+          expect.stringMatching(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/),
         ])
       );
     });
@@ -1109,7 +1231,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(true);
-      
+
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
         'DELETE FROM contacts WHERE id = ?',
         ['test-contact-id']
@@ -1138,22 +1260,22 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
     test('should delete multiple contacts', async () => {
       const contactIds = ['contact-1', 'contact-2', 'contact-3'];
-      
+
       // Mock successful deletion for each contact
       mockDbService.dbRun.mockResolvedValue({ changes: 1 });
 
       const results = await Promise.all(
-        contactIds.map(id => contactService.delete(id))
+        contactIds.map((id) => contactService.delete(id))
       );
 
       expect(results).toHaveLength(3);
-      expect(results.every(r => r.success)).toBe(true);
+      expect(results.every((r) => r.success)).toBe(true);
       expect(mockDbService.dbRun).toHaveBeenCalledTimes(3);
     });
 
     test('should handle partial failures in bulk deletion', async () => {
       const contactIds = ['contact-1', 'non-existent', 'contact-3'];
-      
+
       // Mock: first succeeds, second fails (0 changes), third succeeds
       mockDbService.dbRun
         .mockResolvedValueOnce({ changes: 1 })
@@ -1161,7 +1283,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         .mockResolvedValueOnce({ changes: 1 });
 
       const results = await Promise.all(
-        contactIds.map(id => contactService.delete(id))
+        contactIds.map((id) => contactService.delete(id))
       );
 
       expect(results).toHaveLength(3);
@@ -1179,18 +1301,24 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
         // Mock contact exists
         mockDbService.dbGet.mockResolvedValueOnce({
-          id: contactId, first_name: 'Test', last_name: 'User', tags: []
+          id: contactId,
+          first_name: 'Test',
+          last_name: 'User',
+          tags: [],
         });
 
         // Mock tag doesn't exist
         mockDbService.dbGet.mockResolvedValueOnce(null);
-        
+
         // Mock tag creation
-        mockDbService.dbRun.mockResolvedValueOnce({ changes: 1, lastID: 'new-tag-id' });
-        
+        mockDbService.dbRun.mockResolvedValueOnce({
+          changes: 1,
+          lastID: 'new-tag-id',
+        });
+
         // Mock tag assignment check (not assigned)
         mockDbService.dbGet.mockResolvedValueOnce(null);
-        
+
         // Mock tag assignment
         mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
 
@@ -1207,15 +1335,21 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
         // Mock contact exists
         mockDbService.dbGet.mockResolvedValueOnce({
-          id: contactId, first_name: 'Test', last_name: 'User', tags: []
+          id: contactId,
+          first_name: 'Test',
+          last_name: 'User',
+          tags: [],
         });
 
         // Mock tag exists
-        mockDbService.dbGet.mockResolvedValueOnce({ id: 'existing-tag-id', name: tagName });
-        
+        mockDbService.dbGet.mockResolvedValueOnce({
+          id: 'existing-tag-id',
+          name: tagName,
+        });
+
         // Mock tag assignment check (not assigned)
         mockDbService.dbGet.mockResolvedValueOnce(null);
-        
+
         // Mock tag assignment
         mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
 
@@ -1231,12 +1365,18 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
         // Mock contact exists
         mockDbService.dbGet.mockResolvedValueOnce({
-          id: contactId, first_name: 'Test', last_name: 'User', tags: []
+          id: contactId,
+          first_name: 'Test',
+          last_name: 'User',
+          tags: [],
         });
 
         // Mock tag exists
-        mockDbService.dbGet.mockResolvedValueOnce({ id: 'tag-id', name: tagName });
-        
+        mockDbService.dbGet.mockResolvedValueOnce({
+          id: 'tag-id',
+          name: tagName,
+        });
+
         // Mock tag already assigned
         mockDbService.dbGet.mockResolvedValueOnce({ id: 'assignment-id' });
 
@@ -1254,7 +1394,9 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const result = await contactService.addTag('non-existent', 'tag');
 
         expect(result.success).toBe(false);
-        expect(result.error).toContain('Contact with ID non-existent not found');
+        expect(result.error).toContain(
+          'Contact with ID non-existent not found'
+        );
         expect(result.code).toBe(404);
       });
     });
@@ -1265,8 +1407,11 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const tagName = 'remove-me';
 
         // Mock tag exists
-        mockDbService.dbGet.mockResolvedValueOnce({ id: 'tag-id', name: tagName });
-        
+        mockDbService.dbGet.mockResolvedValueOnce({
+          id: 'tag-id',
+          name: tagName,
+        });
+
         // Mock successful removal
         mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
 
@@ -1274,7 +1419,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
         expect(result.success).toBe(true);
         expect(result.data).toBe(true);
-        
+
         expect(mockDbService.dbRun).toHaveBeenCalledWith(
           expect.stringContaining('DELETE FROM entity_tags'),
           [contactId, 'tag-id']
@@ -1285,7 +1430,10 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         // Mock tag doesn't exist
         mockDbService.dbGet.mockResolvedValueOnce(null);
 
-        const result = await contactService.removeTag('contact-id', 'non-existent');
+        const result = await contactService.removeTag(
+          'contact-id',
+          'non-existent'
+        );
 
         expect(result.success).toBe(false);
         expect(result.error).toBe('Tag non-existent not found');
@@ -1297,8 +1445,11 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const tagName = 'not-assigned';
 
         // Mock tag exists
-        mockDbService.dbGet.mockResolvedValueOnce({ id: 'tag-id', name: tagName });
-        
+        mockDbService.dbGet.mockResolvedValueOnce({
+          id: 'tag-id',
+          name: tagName,
+        });
+
         // Mock removal returns 0 changes (tag not assigned)
         mockDbService.dbRun.mockResolvedValueOnce({ changes: 0 });
 
@@ -1315,7 +1466,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         const mockTags = [
           { name: 'important' },
           { name: 'client' },
-          { name: 'follow-up' }
+          { name: 'follow-up' },
         ];
 
         mockDbService.dbAll.mockResolvedValueOnce(mockTags);
@@ -1338,9 +1489,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       });
 
       test('should handle database error when retrieving tags', async () => {
-        mockDbService.dbAll.mockRejectedValueOnce(new Error('Tags query failed'));
+        mockDbService.dbAll.mockRejectedValueOnce(
+          new Error('Tags query failed')
+        );
 
-        await expect(contactService.getContactTags('error-contact')).rejects.toThrow('Tags query failed');
+        await expect(
+          contactService.getContactTags('error-contact')
+        ).rejects.toThrow('Tags query failed');
       });
     });
 
@@ -1352,10 +1507,10 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         // Mock transaction methods
         mockDbService.beginTransaction.mockResolvedValueOnce(undefined);
         mockDbService.commitTransaction.mockResolvedValueOnce(undefined);
-        
+
         // Mock deletion of existing tags
         mockDbService.dbRun.mockResolvedValueOnce({ changes: 2 });
-        
+
         // Mock tag creation and assignment for each new tag
         for (const tag of newTags) {
           mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 }); // Insert tag
@@ -1367,7 +1522,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
         expect(result.success).toBe(true);
         expect(result.data).toBe(true);
-        
+
         expect(mockDbService.beginTransaction).toHaveBeenCalled();
         expect(mockDbService.commitTransaction).toHaveBeenCalled();
         expect(mockDbService.rollbackTransaction).not.toHaveBeenCalled();
@@ -1379,15 +1534,17 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
         mockDbService.beginTransaction.mockResolvedValueOnce(undefined);
         mockDbService.rollbackTransaction.mockResolvedValueOnce(undefined);
-        
+
         // Mock error during tag operations
-        mockDbService.dbRun.mockRejectedValueOnce(new Error('Tag operation failed'));
+        mockDbService.dbRun.mockRejectedValueOnce(
+          new Error('Tag operation failed')
+        );
 
         const result = await contactService.updateTags(contactId, newTags);
 
         expect(result.success).toBe(false);
         expect(result.error).toBe('Tag operation failed');
-        
+
         expect(mockDbService.beginTransaction).toHaveBeenCalled();
         expect(mockDbService.rollbackTransaction).toHaveBeenCalled();
         expect(mockDbService.commitTransaction).not.toHaveBeenCalled();
@@ -1402,17 +1559,23 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       // Mock contact exists
       mockDbService.dbGet.mockResolvedValueOnce({
-        id: contactId, first_name: 'Test', last_name: 'User', tags: []
+        id: contactId,
+        first_name: 'Test',
+        last_name: 'User',
+        tags: [],
       });
-      
+
       // Mock successful update
       mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
 
-      const result = await contactService.updateLastContacted(contactId, specificDate);
+      const result = await contactService.updateLastContacted(
+        contactId,
+        specificDate
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(true);
-      
+
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
         'UPDATE contacts SET last_contacted = ?, updated_at = ? WHERE id = ?',
         [specificDate, expect.any(String), contactId]
@@ -1424,26 +1587,34 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
       // Mock contact exists
       mockDbService.dbGet.mockResolvedValueOnce({
-        id: contactId, first_name: 'Test', last_name: 'User', tags: []
+        id: contactId,
+        first_name: 'Test',
+        last_name: 'User',
+        tags: [],
       });
-      
+
       // Mock successful update
       mockDbService.dbRun.mockResolvedValueOnce({ changes: 1 });
 
       const result = await contactService.updateLastContacted(contactId);
 
       expect(result.success).toBe(true);
-      
+
       // Verify that a timestamp was provided
       const updateCall = mockDbService.dbRun.mock.calls[0];
-      expect(updateCall[1][0]).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/);
+      expect(updateCall[1][0]).toMatch(
+        /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}.\d{3}Z/
+      );
     });
 
     test('should handle update last contacted for non-existent contact', async () => {
       // Mock contact doesn't exist
       mockDbService.dbGet.mockResolvedValueOnce(null);
 
-      const result = await contactService.updateLastContacted('non-existent', '2023-01-01T00:00:00.000Z');
+      const result = await contactService.updateLastContacted(
+        'non-existent',
+        '2023-01-01T00:00:00.000Z'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Contact with ID non-existent not found');
@@ -1468,8 +1639,8 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
           notes: ['Met at conference'],
           created_at: '2023-01-01T00:00:00.000Z',
           updated_at: '2023-01-02T00:00:00.000Z',
-          tags: []
-        }
+          tags: [],
+        },
       ];
 
       mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -1478,13 +1649,18 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       // Mock fs.writeFile
       const mockWriteFile = jest.fn().mockResolvedValue(undefined);
       const mockStringify = jest.fn().mockReturnValue('csv,content');
-      
+
       jest.doMock('fs', () => ({
-        promises: { writeFile: mockWriteFile }
+        promises: { writeFile: mockWriteFile },
       }));
-      jest.doMock('csv-stringify/sync', () => ({
-        stringify: mockStringify
-      }));
+      // Mock csv-stringify if needed (module not installed)
+      jest.doMock(
+        'csv-stringify/sync',
+        () => ({
+          stringify: mockStringify,
+        }),
+        { virtual: true }
+      );
 
       await contactService.exportContacts('/path/to/file.csv', 'csv');
 
@@ -1497,7 +1673,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         first_name: 'Export',
         last_name: 'Test',
         email: 'export@test.com',
-        tags: []
+        tags: [],
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(mockContact);
@@ -1506,10 +1682,14 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       // Mock JSON export
       const mockWriteFile = jest.fn().mockResolvedValue(undefined);
       jest.doMock('fs', () => ({
-        promises: { writeFile: mockWriteFile }
+        promises: { writeFile: mockWriteFile },
       }));
 
-      await contactService.exportContactDetails('export-contact-id', '/path/to/file.json', 'json');
+      await contactService.exportContactDetails(
+        'export-contact-id',
+        '/path/to/file.json',
+        'json'
+      );
 
       expect(mockDbService.dbGet).toHaveBeenCalledWith(
         'SELECT * FROM contacts WHERE id = ?',
@@ -1521,7 +1701,11 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       mockDbService.dbGet.mockResolvedValueOnce(null);
 
       await expect(
-        contactService.exportContactDetails('non-existent', '/path/to/file.json', 'json')
+        contactService.exportContactDetails(
+          'non-existent',
+          '/path/to/file.json',
+          'json'
+        )
       ).rejects.toThrow('Contact not found: non-existent');
     });
 
@@ -1539,7 +1723,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       const contactData = {
         first_name: 'Legacy',
         last_name: 'Create',
-        email: 'legacy@test.com'
+        email: 'legacy@test.com',
       };
 
       setupCreateMocks(contactData);
@@ -1553,7 +1737,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     test('should return null for failed legacy createContact', async () => {
       const invalidData = {
         // Missing required fields
-        email: 'invalid@test.com'
+        email: 'invalid@test.com',
       };
 
       const contact = await contactService.createContact(invalidData);
@@ -1567,7 +1751,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         first_name: 'Legacy',
         last_name: 'Get',
         email: 'legacyget@test.com',
-        tags: []
+        tags: [],
       };
 
       mockDbService.dbGet.mockResolvedValueOnce(mockContact);
@@ -1582,7 +1766,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
     test('should support legacy getContacts method', async () => {
       const mockContacts = [
         { id: '1', first_name: 'Legacy1', last_name: 'Test' },
-        { id: '2', first_name: 'Legacy2', last_name: 'Test' }
+        { id: '2', first_name: 'Legacy2', last_name: 'Test' },
       ];
 
       mockDbService.dbAll.mockResolvedValueOnce(mockContacts);
@@ -1609,13 +1793,13 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: 'legacy-update-id',
         first_name: 'Legacy',
         last_name: 'Update',
-        email: 'legacy@test.com'
+        email: 'legacy@test.com',
       };
 
       setupUpdateMocks(existingContact, { first_name: 'Updated Legacy' });
 
       const contact = await contactService.updateContact('legacy-update-id', {
-        first_name: 'Updated Legacy'
+        first_name: 'Updated Legacy',
       });
 
       expect(contact).toBeDefined();
@@ -1626,7 +1810,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       mockDbService.dbGet.mockResolvedValueOnce(null);
 
       const contact = await contactService.updateContact('non-existent', {
-        first_name: 'Test'
+        first_name: 'Test',
       });
 
       expect(contact).toBeNull();
@@ -1652,7 +1836,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
   describe('🚨 Error Handling & Edge Cases', () => {
     test('should handle service not initialized', async () => {
       const uninitializedService = new ContactService(mockDbService);
-      
+
       // Don't initialize the service
       mockDbService.isConnected.mockReturnValue(false);
 
@@ -1682,11 +1866,11 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         id: `contact-${i}`,
         first_name: `First${i}`,
         last_name: `Last${i}`,
-        email: `contact${i}@test.com`
+        email: `contact${i}@test.com`,
       }));
 
       mockDbService.dbAll.mockResolvedValueOnce(largeDataset);
-      
+
       // Mock tag retrieval for all contacts (empty tags)
       for (let i = 0; i < largeDataset.length; i++) {
         mockDbService.dbAll.mockResolvedValueOnce([]);
@@ -1705,14 +1889,14 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         () => contactService.getById('contact-2'),
         () => contactService.getById('contact-3'),
         () => contactService.search('test'),
-        () => contactService.getAll()
+        () => contactService.getAll(),
       ];
 
       // Set up mocks for all concurrent operations
       const mockResponses = [
         { id: 'contact-1', first_name: 'Test1', tags: [] },
         { id: 'contact-2', first_name: 'Test2', tags: [] },
-        { id: 'contact-3', first_name: 'Test3', tags: [] }
+        { id: 'contact-3', first_name: 'Test3', tags: [] },
       ];
 
       // Mock individual contact retrievals
@@ -1733,7 +1917,7 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
         .mockResolvedValueOnce([]) // Tags for getAll contact 2
         .mockResolvedValueOnce([]); // Tags for getAll contact 3
 
-      const results = await Promise.all(operations.map(op => op()));
+      const results = await Promise.all(operations.map((op) => op()));
 
       expect(results).toHaveLength(5);
       expect(results[0].id).toBe('contact-1');
@@ -1745,11 +1929,12 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
 
     test('should handle special characters in contact data', async () => {
       const specialCharacterData = {
-        first_name: "Jean-François",
+        first_name: 'Jean-François',
         last_name: "O'Connor-Smith",
-        email: "jean.françois+test@münchen.de",
-        company: "Café & Résumé Corp (™)",
-        notes: "Contains émojis: 🚀 and quotes: \"Hello\" and apostrophes: It's working!"
+        email: 'jean.françois+test@münchen.de',
+        company: 'Café & Résumé Corp (™)',
+        notes:
+          'Contains émojis: 🚀 and quotes: "Hello" and apostrophes: It\'s working!',
       };
 
       setupCreateMocks(specialCharacterData);
@@ -1757,15 +1942,15 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
       const result = await contactService.create(specialCharacterData);
 
       expect(result.success).toBe(true);
-      expect(result.data.first_name).toBe("Jean-François");
-      expect(result.data.email).toBe("jean.françois+test@münchen.de");
+      expect(result.data.first_name).toBe('Jean-François');
+      expect(result.data.email).toBe('jean.françois+test@münchen.de');
     });
 
     test('should handle SQL injection attempts', async () => {
       const maliciousData = {
         first_name: "'; DROP TABLE contacts; --",
-        last_name: "OR 1=1",
-        email: "test@example.com"
+        last_name: 'OR 1=1',
+        email: 'test@example.com',
       };
 
       setupCreateMocks(maliciousData);
@@ -1781,19 +1966,19 @@ describe('ExtensiveContactService - Comprehensive CRUD Testing', () => {
   describe('🔧 Service Lifecycle', () => {
     test('should shutdown gracefully', async () => {
       await contactService.shutdown();
-      
+
       // Should complete without error
       expect(true).toBe(true);
     });
 
     test('should allow reinitialization after shutdown', async () => {
       await contactService.shutdown();
-      
+
       // Reset initialization state
       contactService.initialized = false;
-      
+
       await contactService.initialize();
-      
+
       expect(contactService.initialized).toBe(true);
     });
   });

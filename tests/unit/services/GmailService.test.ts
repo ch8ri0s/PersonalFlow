@@ -19,9 +19,12 @@ jest.mock('electron', () => ({
 jest.mock('../../../src/services/gmail/GmailAuthenticationService', () => ({
   GmailAuthenticationService: jest.fn().mockImplementation(() => ({
     initialize: jest.fn().mockResolvedValue(undefined),
-    startOAuthFlow: jest
-      .fn()
-      .mockResolvedValue('OAuth authorization successful'),
+    startOAuthFlow: jest.fn().mockImplementation(async () => {
+      // Simulate calling shell.openExternal like real implementation
+      const { shell } = require('electron');
+      shell.openExternal('http://localhost:3001/auth/google');
+      return 'OAuth authorization successful';
+    }),
     completeOAuthFlow: jest.fn().mockResolvedValue(undefined),
     getConnectionStatus: jest
       .fn()
@@ -62,6 +65,7 @@ jest.mock('../../../src/services/gmail/GmailSyncService', () => ({
       .fn()
       .mockResolvedValue({ added: 0, updated: 0, errors: [] }),
     setBiometricService: jest.fn(),
+    setEmailMatcher: jest.fn(),
   })),
 }));
 
@@ -101,27 +105,29 @@ jest.mock('../../../src/services/secureStorage', () => ({
   })),
 }));
 
-// Mock DatabaseService
-const mockDatabaseService = {
-  getInstance: jest.fn().mockResolvedValue({
-    db: {
-      prepare: jest.fn().mockReturnValue({
-        all: jest.fn().mockReturnValue([]),
-        get: jest.fn().mockReturnValue(null),
-        run: jest.fn().mockReturnValue({ changes: 0 }),
-      }),
+// Mock both static and dynamic imports
+jest.mock('../../../src/services/database/index', () => {
+  const mockInstance = {
+    dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
+    dbGet: jest.fn().mockResolvedValue(null),
+    dbAll: jest.fn().mockResolvedValue([]),
+    dbExec: jest.fn().mockResolvedValue(undefined),
+    prepare: jest.fn().mockReturnValue({
+      all: jest.fn().mockReturnValue([]),
+      get: jest.fn().mockReturnValue(null),
+      run: jest.fn().mockReturnValue({ changes: 0 }),
+    }),
+    isConnected: jest.fn().mockReturnValue(true),
+    initialize: jest.fn().mockResolvedValue(undefined),
+  };
+
+  return {
+    __esModule: true,
+    default: {
+      getInstance: jest.fn().mockResolvedValue(mockInstance),
     },
-  }),
-};
-
-jest.mock('../../../src/services/database/index', () => ({
-  default: mockDatabaseService,
-}));
-
-// Also mock the dynamic import path pattern
-jest.doMock('../../../src/services/database/index', () => ({
-  default: mockDatabaseService,
-}));
+  };
+});
 
 // Mock ContactEmailMatcher
 jest.mock('../../../src/services/ContactEmailMatcher', () => ({
@@ -130,16 +136,6 @@ jest.mock('../../../src/services/ContactEmailMatcher', () => ({
     findMatchingContacts: jest.fn().mockResolvedValue([]),
     recordInteraction: jest.fn().mockResolvedValue(true),
   })),
-}));
-
-// Mock DatabaseService
-jest.mock('../../../src/services/database', () => ({
-  default: {
-    getInstance: jest.fn().mockResolvedValue({
-      isConnected: jest.fn().mockReturnValue(true),
-      initialize: jest.fn().mockResolvedValue(undefined),
-    }),
-  },
 }));
 
 // Mock googleapis

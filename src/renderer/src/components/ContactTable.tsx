@@ -1,17 +1,16 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
- 
- 
+
 /**
  * ContactTable component - Main contact list display
  */
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router';
-import { 
-  MoreHorizontal, 
-  User, 
-  Loader2, 
-  AlertCircle, 
-  ChevronDown, 
+import {
+  MoreHorizontal,
+  User,
+  Loader2,
+  AlertCircle,
+  ChevronDown,
   Search,
   Check,
   Plus,
@@ -25,10 +24,10 @@ import {
   Mail,
   Phone,
   Trash2,
-  Sparkles
+  Sparkles,
 } from 'lucide-react';
 import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
-import { cn } from "../utils/cn";
+import { cn } from '../utils/cn';
 
 import { Contact, ContactUpdateResponse } from '../types/contacts';
 import { ContactEmail, ContactPhone } from '../../../types/database';
@@ -43,7 +42,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
-  DropdownMenuLabel
+  DropdownMenuLabel,
 } from './ui/DropdownMenu';
 
 // Import shared table components
@@ -58,7 +57,7 @@ import {
   TablePagination,
   TableLoadingState,
   TableErrorState,
-  TableEmptyState
+  TableEmptyState,
 } from './ui/TableShared';
 
 // Import analytics hooks
@@ -77,7 +76,7 @@ const tableColumns: TableColumn[] = [
   { id: 'email', label: 'Email', sortable: true },
   { id: 'phone', label: 'Phone', sortable: true },
   { id: 'company', label: 'Company', sortable: true },
-  { id: 'actions', label: 'Actions', sortable: false, width: '24' }
+  { id: 'actions', label: 'Actions', sortable: false, width: '24' },
 ];
 
 /**
@@ -85,7 +84,7 @@ const tableColumns: TableColumn[] = [
  */
 function getPrimaryEmail(contact: Contact): string {
   if (contact.emails && contact.emails.length > 0) {
-    const primary = contact.emails.find(e => e.is_primary);
+    const primary = contact.emails.find((e) => e.is_primary);
     return primary?.email || contact.emails[0].email || '';
   }
   return '';
@@ -93,7 +92,7 @@ function getPrimaryEmail(contact: Contact): string {
 
 function getPrimaryPhone(contact: Contact): string {
   if (contact.phones && contact.phones.length > 0) {
-    const primary = contact.phones.find(p => p.is_primary);
+    const primary = contact.phones.find((p) => p.is_primary);
     return primary?.phone || contact.phones[0].phone || '';
   }
   return '';
@@ -114,15 +113,17 @@ function getStoredCalculations(): { [key: string]: string } {
         company: 'none',
       };
     }
-    
+
     const calculations = JSON.parse(calculationsJson);
-    return calculations || {
-      first_name: 'none',
-      last_name: 'none',
-      email: 'none',
-      phone: 'none',
-      company: 'none',
-    };
+    return (
+      calculations || {
+        first_name: 'none',
+        last_name: 'none',
+        email: 'none',
+        phone: 'none',
+        company: 'none',
+      }
+    );
   } catch (e) {
     logger.error('Error reading calculation preferences', e as Error);
     return {
@@ -140,7 +141,10 @@ function getStoredCalculations(): { [key: string]: string } {
  */
 function storeCalculations(calculations: { [key: string]: string }): void {
   try {
-    localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
+    localStorage.setItem(
+      CALCULATIONS_STORAGE_KEY,
+      JSON.stringify(calculations)
+    );
   } catch (e) {
     logger.error('Error storing calculation preferences', e as Error);
   }
@@ -152,7 +156,10 @@ interface ContactTableProps {
   error?: string | null;
   settings?: any;
   onSettingsChange?: (newSettings: any) => void;
-  onUpdateContact?: (id: string, data: Partial<Contact>) => Promise<ContactUpdateResponse>;
+  onUpdateContact?: (
+    id: string,
+    data: Partial<Contact>
+  ) => Promise<ContactUpdateResponse>;
   onDeleteContact?: (contactId: string) => Promise<void>;
   onRetry?: () => void;
   onEnhanceContact?: (contactId: string) => void;
@@ -165,17 +172,17 @@ interface EditableCellProps {
   updateData: (id: string, field: string, value: string) => void;
 }
 
-const EditableCell: React.FC<EditableCellProps> = ({ 
-  value: initialValue, 
+const EditableCell: React.FC<EditableCellProps> = ({
+  value: initialValue,
   row: { original },
   column: { id },
-  updateData
+  updateData,
 }) => {
   const [value, setValue] = useState(initialValue || '');
   const [isEditing, setIsEditing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  
+
   // Update value if initialValue changes from parent
   useEffect(() => {
     setValue(initialValue || '');
@@ -203,10 +210,10 @@ const EditableCell: React.FC<EditableCellProps> = ({
 
     setIsSubmitting(true);
     setSaveError(null);
-    
+
     try {
       // Updating ${id} for contact ${original.id} to "${value}"
-      
+
       await updateData(original.id, id, value);
       setIsEditing(false);
       // Successfully updated ${id}
@@ -239,7 +246,7 @@ const EditableCell: React.FC<EditableCellProps> = ({
     <div className="relative w-full">
       {isEditing ? (
         <div>
-          <Input 
+          <Input
             value={value}
             onChange={onChange}
             onBlur={onBlur}
@@ -260,7 +267,7 @@ const EditableCell: React.FC<EditableCellProps> = ({
           )}
         </div>
       ) : (
-        <div 
+        <div
           className="py-1 px-0.5 rounded-sm hover:bg-gray-50 dark:hover:bg-gray-800 cursor-text w-full text-sm text-gray-600 dark:text-gray-400"
           onDoubleClick={() => setIsEditing(true)}
         >
@@ -290,12 +297,14 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
   const [tagSearchValue] = useState('');
   const [companySearchValue] = useState('');
-  const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>(() => 
-    getStoredCalculations()
-  );
+  const [columnCalculations, setColumnCalculations] = useState<{
+    [key: string]: string;
+  }>(() => getStoredCalculations());
   const [currentPage, setCurrentPage] = useState(1);
-  const [contactsPerPage, setContactsPerPage] = useState(settings?.contactsPerPage || 20);
-  
+  const [contactsPerPage, setContactsPerPage] = useState(
+    settings?.contactsPerPage || 20
+  );
+
   // Delete confirmation modal state
   const [deleteModal, setDeleteModal] = useState<{
     isOpen: boolean;
@@ -304,9 +313,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
   }>({
     isOpen: false,
     contact: null,
-    isDeleting: false
+    isDeleting: false,
   });
-  
+
   // Initialize analytics hooks
   const analytics = useContactTableAnalytics({
     contacts,
@@ -315,18 +324,18 @@ const ContactTable: React.FC<ContactTableProps> = ({
     searchQuery: searchValue,
     appliedFilters: { tags: selectedTags, companies: selectedCompanies },
     sortField,
-    sortDirection
+    sortDirection,
   });
 
   // Analytics initialization - log once when analytics becomes available
   useEffect(() => {
     if (analytics) {
       logger.debug('[ContactTable] Analytics hooks initialized', {
-        analyticsKeys: Object.keys(analytics)
+        analyticsKeys: Object.keys(analytics),
       });
     }
   }, [!!analytics]); // Only log when analytics availability changes
-  
+
   // Update local state when settings change (excluding calculations - now handled by localStorage)
   useEffect(() => {
     if (settings) {
@@ -347,9 +356,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
         ...settings,
         contactTableSort: {
           field: sortField,
-          direction: sortDirection
+          direction: sortDirection,
         },
-        contactsPerPage
+        contactsPerPage,
       });
     }
   }, [sortField, sortDirection, contactsPerPage, settings, onSettingsChange]);
@@ -362,9 +371,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
   // Get unique tags with counts for filters
   const uniqueTags = useMemo(() => {
     const tagCounts = new Map<string, number>();
-    contacts.forEach(contact => {
+    contacts?.forEach((contact) => {
       if (contact.tags && Array.isArray(contact.tags)) {
-        contact.tags.forEach(tag => {
+        contact.tags.forEach((tag) => {
           if (tag) {
             tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
           }
@@ -380,8 +389,8 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const uniqueCompanies = useMemo(() => {
     const companyCounts = new Map<string, number>();
     let noCompanyCount = 0;
-    
-    contacts.forEach(contact => {
+
+    contacts?.forEach((contact) => {
       if (contact.company && contact.company.trim()) {
         const company = contact.company.trim();
         companyCounts.set(company, (companyCounts.get(company) || 0) + 1);
@@ -389,16 +398,16 @@ const ContactTable: React.FC<ContactTableProps> = ({
         noCompanyCount++;
       }
     });
-    
+
     const companies = Array.from(companyCounts.entries())
       .map(([company, count]) => ({ company, count }))
       .sort((a, b) => a.company.localeCompare(b.company));
-    
+
     // Add "No company" option if there are contacts without companies
     if (noCompanyCount > 0) {
       companies.unshift({ company: '__NO_COMPANY__', count: noCompanyCount });
     }
-    
+
     return companies;
   }, [contacts]);
 
@@ -406,52 +415,60 @@ const ContactTable: React.FC<ContactTableProps> = ({
   const filteredTags = useMemo(() => {
     if (!tagSearchValue.trim()) return uniqueTags;
     const searchLower = tagSearchValue.toLowerCase();
-    return uniqueTags.filter(({ tag }) => 
+    return uniqueTags.filter(({ tag }) =>
       tag.toLowerCase().includes(searchLower)
     );
   }, [uniqueTags, tagSearchValue]);
 
-  // Filtered companies based on search  
+  // Filtered companies based on search
   const filteredCompanies = useMemo(() => {
     if (!companySearchValue.trim()) return uniqueCompanies;
     const searchLower = companySearchValue.toLowerCase();
     return uniqueCompanies.filter(({ company }) => {
-      if (company === '__NO_COMPANY__') return 'no company'.includes(searchLower);
+      if (company === '__NO_COMPANY__')
+        return 'no company'.includes(searchLower);
       return company.toLowerCase().includes(searchLower);
     });
   }, [uniqueCompanies, companySearchValue]);
 
   // Filter contacts based on search query and filters
   const filteredContacts = useMemo(() => {
-    return contacts.filter(contact => {
+    return (contacts || []).filter((contact) => {
       // Text search
       const normalizedSearch = searchValue.toLowerCase().trim();
-      const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.toLowerCase();
+      const fullName =
+        `${contact.first_name || ''} ${contact.last_name || ''}`.toLowerCase();
       const firstName = (contact.first_name || '').toLowerCase();
       const lastName = (contact.last_name || '').toLowerCase();
       const email = getPrimaryEmail(contact).toLowerCase();
       const company = (contact.company || '').toLowerCase();
       const phone = getPrimaryPhone(contact).toLowerCase();
-      
-      const matchesSearch = !normalizedSearch || 
-        fullName.includes(normalizedSearch) || 
+
+      const matchesSearch =
+        !normalizedSearch ||
+        fullName.includes(normalizedSearch) ||
         firstName.includes(normalizedSearch) ||
         lastName.includes(normalizedSearch) ||
-        email.includes(normalizedSearch) || 
+        email.includes(normalizedSearch) ||
         company.includes(normalizedSearch) ||
         phone.includes(normalizedSearch);
 
       // Tag filter - check if tags exist and is an array
-      const matchesTags = selectedTags.length === 0 || 
-        (contact.tags && Array.isArray(contact.tags) && selectedTags.every(tag => contact.tags!.includes(tag)));
+      const matchesTags =
+        selectedTags.length === 0 ||
+        (contact.tags &&
+          Array.isArray(contact.tags) &&
+          selectedTags.every((tag) => contact.tags!.includes(tag)));
 
       // Company filter
-      const matchesCompany = selectedCompanies.length === 0 || selectedCompanies.some(selectedCompany => {
-        if (selectedCompany === '__NO_COMPANY__') {
-          return !contact.company || !contact.company.trim();
-        }
-        return contact.company && contact.company.trim() === selectedCompany;
-      });
+      const matchesCompany =
+        selectedCompanies.length === 0 ||
+        selectedCompanies.some((selectedCompany) => {
+          if (selectedCompany === '__NO_COMPANY__') {
+            return !contact.company || !contact.company.trim();
+          }
+          return contact.company && contact.company.trim() === selectedCompany;
+        });
 
       return matchesSearch && matchesTags && matchesCompany;
     });
@@ -470,27 +487,35 @@ const ContactTable: React.FC<ContactTableProps> = ({
   // Track filter changes
   useEffect(() => {
     if (selectedTags.length > 0) {
-      analytics.trackContactFilter('tags', selectedTags, filteredContacts.length);
+      analytics.trackContactFilter(
+        'tags',
+        selectedTags,
+        filteredContacts.length
+      );
     }
   }, [selectedTags, filteredContacts.length, analytics]);
 
   useEffect(() => {
     if (selectedCompanies.length > 0) {
-      analytics.trackContactFilter('companies', selectedCompanies, filteredContacts.length);
+      analytics.trackContactFilter(
+        'companies',
+        selectedCompanies,
+        filteredContacts.length
+      );
     }
   }, [selectedCompanies, filteredContacts.length, analytics]);
 
   // Sort contacts
   const sortedContacts = useMemo(() => {
     if (!filteredContacts.length) return filteredContacts;
-    
+
     return [...filteredContacts].sort((a, b) => {
       const aValue = a[sortField as keyof Contact] || '';
       const bValue = b[sortField as keyof Contact] || '';
-      
+
       if (typeof aValue === 'string' && typeof bValue === 'string') {
-        return sortDirection === 'asc' 
-          ? aValue.localeCompare(bValue) 
+        return sortDirection === 'asc'
+          ? aValue.localeCompare(bValue)
           : bValue.localeCompare(aValue);
       }
       return 0;
@@ -499,31 +524,32 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
   // Handle sort toggle
   const toggleSort = (field: string) => {
-    const newDirection = sortField === field && sortDirection === 'asc' ? 'desc' : 'asc';
-    
+    const newDirection =
+      sortField === field && sortDirection === 'asc' ? 'desc' : 'asc';
+
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
     } else {
       setSortField(field);
       setSortDirection('asc');
     }
-    
+
     // Track sort analytics
     analytics.trackContactSort(field, newDirection);
   };
-  
+
   // Handle selection toggling for a single row
   const toggleRowSelection = (contactId: string) => {
-    setSelectedContactIds(prev => {
+    setSelectedContactIds((prev) => {
       // If already selected, remove it
       if (prev.includes(contactId)) {
-        return prev.filter(id => id !== contactId);
+        return prev.filter((id) => id !== contactId);
       }
       // Otherwise add it
       return [...prev, contactId];
     });
   };
-  
+
   // Handle "select all" checkbox
   const toggleSelectAll = () => {
     if (selectedContactIds.length === sortedContacts.length) {
@@ -531,10 +557,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
       setSelectedContactIds([]);
     } else {
       // Otherwise select all
-      setSelectedContactIds(sortedContacts.map(contact => contact.id));
+      setSelectedContactIds(sortedContacts.map((contact) => contact.id));
     }
   };
-  
+
   // Handle bulk delete
   const handleBulkDelete = () => {
     // TODO: Implement bulk delete functionality
@@ -544,13 +570,17 @@ const ContactTable: React.FC<ContactTableProps> = ({
   };
 
   // Handle update data - modern schema only
-  const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
-    const contact = contacts.find(c => c.id === contactId);
+  const handleUpdateData = async (
+    contactId: string,
+    columnId: string,
+    value: string
+  ) => {
+    const contact = (contacts || []).find((c) => c.id === contactId);
     if (!contact) throw new Error('Contact not found');
-    
+
     let oldValue = '';
     let updateData: any = { updated_at: new Date().toISOString() };
-    
+
     try {
       // Only update if we have an update handler
       if (!onUpdateContact) {
@@ -562,8 +592,8 @@ const ContactTable: React.FC<ContactTableProps> = ({
         oldValue = getPrimaryEmail(contact);
         // Update emails array - replace primary or add new
         const emails = contact.emails ? [...contact.emails] : [];
-        const primaryIndex = emails.findIndex(e => e.is_primary);
-        
+        const primaryIndex = emails.findIndex((e) => e.is_primary);
+
         if (primaryIndex >= 0) {
           emails[primaryIndex] = { ...emails[primaryIndex], email: value };
         } else {
@@ -573,17 +603,16 @@ const ContactTable: React.FC<ContactTableProps> = ({
             email: value,
             type: 'work' as const,
             is_primary: true,
-            created_at: new Date().toISOString()
+            created_at: new Date().toISOString(),
           });
         }
         updateData.emails = emails;
-        
       } else if (columnId === 'phone') {
         oldValue = getPrimaryPhone(contact);
         // Update phones array - replace primary or add new
         const phones = contact.phones ? [...contact.phones] : [];
-        const primaryIndex = phones.findIndex(p => p.is_primary);
-        
+        const primaryIndex = phones.findIndex((p) => p.is_primary);
+
         if (primaryIndex >= 0) {
           phones[primaryIndex] = { ...phones[primaryIndex], phone: value };
         } else {
@@ -594,31 +623,35 @@ const ContactTable: React.FC<ContactTableProps> = ({
             type: 'work' as const,
             is_whatsapp: false,
             is_primary: true,
-            created_at: new Date().toISOString()
+            created_at: new Date().toISOString(),
           });
         }
         updateData.phones = phones;
-        
       } else {
         // For other fields (first_name, last_name, company, etc.)
-        oldValue = contact[columnId as keyof Contact] as string || '';
+        oldValue = (contact[columnId as keyof Contact] as string) || '';
         updateData[columnId] = value;
       }
-      
+
       // Attempt the update
       const result = await onUpdateContact(contactId, updateData);
-      
+
       if (!result.success) {
         throw new Error(result.error || 'Update failed');
       }
 
       // Track the field edit
       analytics.trackContactFieldEdit(contactId, columnId, oldValue, value);
-      
+
       // Update successful
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Error updating contact field', { columnId, contactId, error: errorMessage });
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      logger.error('Error updating contact field', {
+        columnId,
+        contactId,
+        error: errorMessage,
+      });
       throw error;
     }
   };
@@ -631,27 +664,33 @@ const ContactTable: React.FC<ContactTableProps> = ({
   }, [sortedContacts, currentPage, contactsPerPage]);
 
   const totalPages = Math.ceil(sortedContacts.length / contactsPerPage);
-  
+
   // Calculate pagination variables for the footer
   const startIndex = (currentPage - 1) * contactsPerPage;
-  const endIndex = Math.min(startIndex + contactsPerPage, sortedContacts.length);
+  const endIndex = Math.min(
+    startIndex + contactsPerPage,
+    sortedContacts.length
+  );
 
   const handlePageChange = (page: number) => {
     const newPage = Math.min(Math.max(1, page), totalPages);
     setCurrentPage(newPage);
-    
+
     // Track pagination analytics
     analytics.trackContactPagination(newPage, contactsPerPage);
   };
 
-  const handleCalculationChange = (columnId: string, calculationType: string) => {
+  const handleCalculationChange = (
+    columnId: string,
+    calculationType: string
+  ) => {
     const newCalculations = {
       ...columnCalculations,
-      [columnId]: calculationType
+      [columnId]: calculationType,
     };
-    
+
     setColumnCalculations(newCalculations);
-    
+
     // Persist to localStorage
     storeCalculations(newCalculations);
   };
@@ -661,7 +700,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
     setDeleteModal({
       isOpen: true,
       contact,
-      isDeleting: false
+      isDeleting: false,
     });
   };
 
@@ -669,7 +708,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
     setDeleteModal({
       isOpen: false,
       contact: null,
-      isDeleting: false
+      isDeleting: false,
     });
   };
 
@@ -678,36 +717,36 @@ const ContactTable: React.FC<ContactTableProps> = ({
       return;
     }
 
-    setDeleteModal(prev => ({ ...prev, isDeleting: true }));
+    setDeleteModal((prev) => ({ ...prev, isDeleting: true }));
 
     try {
       await onDeleteContact(deleteModal.contact.id);
-      
+
       // Track analytics
       analytics.trackContactAction('delete', deleteModal.contact.id, {
         contactName: `${deleteModal.contact.first_name} ${deleteModal.contact.last_name}`,
-        source: 'contact_table'
+        source: 'contact_table',
       });
 
       logger.info('Contact deleted successfully', {
         contactId: deleteModal.contact.id,
-        contactName: `${deleteModal.contact.first_name} ${deleteModal.contact.last_name}`
+        contactName: `${deleteModal.contact.first_name} ${deleteModal.contact.last_name}`,
       });
 
       // Close modal
       setDeleteModal({
         isOpen: false,
         contact: null,
-        isDeleting: false
+        isDeleting: false,
       });
     } catch (error) {
       logger.error('Failed to delete contact', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        contactId: deleteModal.contact.id
+        contactId: deleteModal.contact.id,
       });
-      
+
       // Keep modal open but stop loading state
-      setDeleteModal(prev => ({ ...prev, isDeleting: false }));
+      setDeleteModal((prev) => ({ ...prev, isDeleting: false }));
     }
   };
 
@@ -723,31 +762,41 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
     if (filteredContacts.length === 0) {
       return (
-        <TableEmptyState 
+        <TableEmptyState
           icon={User}
-          title={searchValue || selectedTags.length > 0 || selectedCompanies.length > 0
-            ? 'No contacts match your search filters'
-            : 'No contacts found'
+          title={
+            searchValue ||
+            selectedTags.length > 0 ||
+            selectedCompanies.length > 0
+              ? 'No contacts match your search filters'
+              : 'No contacts found'
           }
-          description={searchValue || selectedTags.length > 0 || selectedCompanies.length > 0
-            ? 'Try adjusting your search or filters'
-            : 'Start by adding your first contact'
+          description={
+            searchValue ||
+            selectedTags.length > 0 ||
+            selectedCompanies.length > 0
+              ? 'Try adjusting your search or filters'
+              : 'Start by adding your first contact'
           }
-          action={selectedTags.length === 0 && selectedCompanies.length === 0 && !searchValue ? {
-            label: 'Add Contact',
-            onClick: () => {
-              // This would be handled by parent component
-              // Add contact clicked
-            }
-          } : undefined}
+          action={
+            selectedTags.length === 0 &&
+            selectedCompanies.length === 0 &&
+            !searchValue
+              ? {
+                  label: 'Add Contact',
+                  onClick: () => {
+                    // This would be handled by parent component
+                    // Add contact clicked
+                  },
+                }
+              : undefined
+          }
         />
       );
     }
 
     return (
       <TableContainer>
-
-        
         <Table>
           <TableHeader
             columns={tableColumns}
@@ -755,22 +804,26 @@ const ContactTable: React.FC<ContactTableProps> = ({
             sortDirection={sortDirection}
             onSort={toggleSort}
             showCheckbox={true}
-            allSelected={selectedContactIds.length === sortedContacts.length && sortedContacts.length > 0}
+            allSelected={
+              selectedContactIds.length === sortedContacts.length &&
+              sortedContacts.length > 0
+            }
             onSelectAll={toggleSelectAll}
           />
           <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
             {paginatedContacts.map((contact, idx) => (
-              <tr 
-                key={contact.id} 
+              <tr
+                key={contact.id}
                 className={cn(
-                  "hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors",
-                  selectedContactIds.includes(contact.id) && "bg-blue-50 dark:bg-blue-900/20"
+                  'hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors',
+                  selectedContactIds.includes(contact.id) &&
+                    'bg-blue-50 dark:bg-blue-900/20'
                 )}
               >
                 <td className="py-3 px-4">
                   <div className="flex items-center">
-                    <input 
-                      type="checkbox" 
+                    <input
+                      type="checkbox"
                       className="h-4 w-4 text-brand-600 dark:text-brand-500 rounded border-gray-300 dark:border-gray-700 focus:ring-brand-500 dark:focus:ring-brand-400"
                       checked={selectedContactIds.includes(contact.id)}
                       onChange={() => toggleRowSelection(contact.id)}
@@ -782,12 +835,13 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   <div className="flex items-center">
                     <Avatar className="h-8 w-8 rounded-full mr-3 bg-brand-50 dark:bg-brand-900/30">
                       <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400 font-medium">
-                        {(contact.first_name?.[0] || '') + (contact.last_name?.[0] || '')}
+                        {(contact.first_name?.[0] || '') +
+                          (contact.last_name?.[0] || '')}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex flex-col">
-                      <Link 
-                        to={`/contacts/${contact.id}`} 
+                      <Link
+                        to={`/contacts/${contact.id}`}
                         className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
                         onClick={() => analytics.trackContactView(contact.id)}
                       >
@@ -795,8 +849,12 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       </Link>
                       {contact.tags && contact.tags.length > 0 && (
                         <div className="flex gap-1 mt-1">
-                          {contact.tags?.map(tag => (
-                            <Badge key={tag} variant="outline" className="text-xs">
+                          {contact.tags?.map((tag) => (
+                            <Badge
+                              key={tag}
+                              variant="outline"
+                              className="text-xs"
+                            >
                               {tag}
                             </Badge>
                           ))}
@@ -806,7 +864,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   </div>
                 </td>
                 <td className="py-3 px-4">
-                  <EditableCell 
+                  <EditableCell
                     value={contact.last_name || ''}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'last_name' }}
@@ -814,7 +872,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   />
                 </td>
                 <td className="py-3 px-4">
-                  <EditableCell 
+                  <EditableCell
                     value={contact.first_name || ''}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'first_name' }}
@@ -822,7 +880,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   />
                 </td>
                 <td className="py-3 px-4">
-                  <EditableCell 
+                  <EditableCell
                     value={getPrimaryEmail(contact)}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'email' }}
@@ -830,7 +888,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   />
                 </td>
                 <td className="py-3 px-4">
-                  <EditableCell 
+                  <EditableCell
                     value={getPrimaryPhone(contact)}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'phone' }}
@@ -838,7 +896,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   />
                 </td>
                 <td className="py-3 px-4">
-                  <EditableCell 
+                  <EditableCell
                     value={contact.company || ''}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'company' }}
@@ -849,15 +907,17 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                        <span className="sr-only">Open menu for {contact.first_name} {contact.last_name}</span>
+                        <span className="sr-only">
+                          Open menu for {contact.first_name} {contact.last_name}
+                        </span>
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuLabel>Actions</DropdownMenuLabel>
                       <DropdownMenuItem asChild>
-                        <Link 
-                          to={`/contacts/${contact.id}`} 
+                        <Link
+                          to={`/contacts/${contact.id}`}
                           className="flex items-center"
                           onClick={() => analytics.trackContactView(contact.id)}
                         >
@@ -885,7 +945,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                         Enhance with AI
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
                         className="text-red-600 dark:text-red-400"
                         onClick={() => handleDeleteClick(contact)}
                       >
@@ -923,7 +983,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
             if (onSettingsChange) {
               onSettingsChange({
                 ...settings,
-                contactsPerPage: newItemsPerPage
+                contactsPerPage: newItemsPerPage,
               });
             }
           }}
@@ -967,9 +1027,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   <DropdownMenuItem
                     key={tag}
                     onClick={() => {
-                      setSelectedTags(prev => 
-                        prev.includes(tag) 
-                          ? prev.filter(t => t !== tag)
+                      setSelectedTags((prev) =>
+                        prev.includes(tag)
+                          ? prev.filter((t) => t !== tag)
                           : [...prev, tag]
                       );
                     }}
@@ -993,7 +1053,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" className="text-xs">
                   <Building className="h-3 w-3 mr-1" />
-                  Companies {selectedCompanies.length > 0 && `(${selectedCompanies.length})`}
+                  Companies{' '}
+                  {selectedCompanies.length > 0 &&
+                    `(${selectedCompanies.length})`}
                   <ChevronDown className="ml-1 h-3 w-3" />
                 </Button>
               </DropdownMenuTrigger>
@@ -1004,9 +1066,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
                   <DropdownMenuItem
                     key={company}
                     onClick={() => {
-                      setSelectedCompanies(prev => 
-                        prev.includes(company) 
-                          ? prev.filter(c => c !== company)
+                      setSelectedCompanies((prev) =>
+                        prev.includes(company)
+                          ? prev.filter((c) => c !== company)
                           : [...prev, company]
                       );
                     }}
@@ -1018,7 +1080,8 @@ const ContactTable: React.FC<ContactTableProps> = ({
                         onChange={() => {}}
                         className="mr-2"
                       />
-                      {company === '__NO_COMPANY__' ? 'No company' : company} ({count})
+                      {company === '__NO_COMPANY__' ? 'No company' : company} (
+                      {count})
                     </div>
                   </DropdownMenuItem>
                 ))}
@@ -1030,15 +1093,14 @@ const ContactTable: React.FC<ContactTableProps> = ({
         {/* Results count and applied filters */}
         <div className="flex items-center justify-between">
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            {sortedContacts.length} {sortedContacts.length === 1 ? 'contact' : 'contacts'}
+            {sortedContacts.length}{' '}
+            {sortedContacts.length === 1 ? 'contact' : 'contacts'}
           </p>
         </div>
       </div>
 
       {/* Main table content */}
-      <div className="flex-1 overflow-hidden">
-        {renderTableContent()}
-      </div>
+      <div className="flex-1 overflow-hidden">{renderTableContent()}</div>
 
       {/* Delete Confirmation Modal */}
       <ConfirmationModal

@@ -3,7 +3,7 @@ import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import ContactTable from '../ContactTable';
-import { ContactUITestHelper } from '../../../../tests/helpers/ContactUITestHelper';
+import ContactUITestHelper from '../../../../../tests/helpers/ContactUITestHelper';
 
 // Mock console methods
 const originalConsoleError = console.error;
@@ -27,19 +27,29 @@ describe('ContactTable - Modern Schema', () => {
       first_name: 'John',
       last_name: 'Doe',
       email: 'john@example.com', // Will be converted to emails array
-      phone: '+1234567890' // Will be converted to phones array
+      phone: '+1234567890', // Will be converted to phones array
     }),
     ContactUITestHelper.createMockContact({
       id: 'contact-2',
       first_name: 'Jane',
       last_name: 'Smith',
       emails: [
-        { id: 'email-2', email: 'jane@example.com', type: 'work', is_primary: true }
+        {
+          id: 'email-2',
+          email: 'jane@example.com',
+          type: 'work',
+          is_primary: true,
+        },
       ],
       phones: [
-        { id: 'phone-2', phone: '+0987654321', type: 'mobile', is_primary: true }
-      ]
-    })
+        {
+          id: 'phone-2',
+          phone: '+0987654321',
+          type: 'mobile',
+          is_primary: true,
+        },
+      ],
+    }),
   ];
 
   const mockOnUpdateContact = jest.fn();
@@ -50,11 +60,7 @@ describe('ContactTable - Modern Schema', () => {
   });
 
   const renderWithRouter = (component: React.ReactNode) => {
-    return render(
-      <MemoryRouter>
-        {component}
-      </MemoryRouter>
-    );
+    return render(<MemoryRouter>{component}</MemoryRouter>);
   };
 
   describe('Contact Display', () => {
@@ -83,9 +89,19 @@ describe('ContactTable - Modern Schema', () => {
         first_name: 'Multi',
         last_name: 'Email',
         emails: [
-          { id: 'email-1', email: 'work@example.com', type: 'work', is_primary: true },
-          { id: 'email-2', email: 'personal@example.com', type: 'personal', is_primary: false }
-        ]
+          {
+            id: 'email-1',
+            email: 'work@example.com',
+            type: 'work',
+            is_primary: true,
+          },
+          {
+            id: 'email-2',
+            email: 'personal@example.com',
+            type: 'personal',
+            is_primary: false,
+          },
+        ],
       });
 
       renderWithRouter(
@@ -108,9 +124,19 @@ describe('ContactTable - Modern Schema', () => {
         first_name: 'Multi',
         last_name: 'Phone',
         phones: [
-          { id: 'phone-1', phone: '+1111111111', type: 'work', is_primary: true },
-          { id: 'phone-2', phone: '+2222222222', type: 'mobile', is_primary: false }
-        ]
+          {
+            id: 'phone-1',
+            phone: '+1111111111',
+            type: 'work',
+            is_primary: true,
+          },
+          {
+            id: 'phone-2',
+            phone: '+2222222222',
+            type: 'mobile',
+            is_primary: false,
+          },
+        ],
       });
 
       renderWithRouter(
@@ -131,7 +157,7 @@ describe('ContactTable - Modern Schema', () => {
   describe('Contact Editing', () => {
     it('handles inline email editing with modern schema', async () => {
       const user = userEvent.setup();
-      
+
       renderWithRouter(
         <ContactTable
           contacts={mockContacts}
@@ -149,7 +175,7 @@ describe('ContactTable - Modern Schema', () => {
       // Check if editing is enabled (implementation dependent)
       // Modern schema may handle this differently
       const input = screen.queryByDisplayValue('john@example.com');
-      
+
       if (input) {
         await user.clear(input);
         await user.type(input, 'updated@example.com');
@@ -162,9 +188,9 @@ describe('ContactTable - Modern Schema', () => {
             expect.objectContaining({
               emails: expect.arrayContaining([
                 expect.objectContaining({
-                  email: 'updated@example.com'
-                })
-              ])
+                  email: 'updated@example.com',
+                }),
+              ]),
             })
           );
         });
@@ -176,7 +202,7 @@ describe('ContactTable - Modern Schema', () => {
 
     it('handles name editing', async () => {
       const user = userEvent.setup();
-      
+
       renderWithRouter(
         <ContactTable
           contacts={mockContacts}
@@ -201,7 +227,7 @@ describe('ContactTable - Modern Schema', () => {
           expect(mockOnUpdateContact).toHaveBeenCalledWith(
             '50b966c9-b1e3-4caf-a8b9-3bd866741106',
             expect.objectContaining({
-              first_name: 'Jonathan'
+              first_name: 'Jonathan',
             })
           );
         });
@@ -212,7 +238,7 @@ describe('ContactTable - Modern Schema', () => {
   describe('Contact Actions', () => {
     it('handles contact deletion', async () => {
       const user = userEvent.setup();
-      
+
       renderWithRouter(
         <ContactTable
           contacts={mockContacts}
@@ -228,7 +254,7 @@ describe('ContactTable - Modern Schema', () => {
       const deleteButton = screen.queryByRole('button', { name: /delete/i });
       if (deleteButton) {
         await user.click(deleteButton);
-        
+
         expect(mockOnDeleteContact).toHaveBeenCalledWith(
           expect.stringMatching(/50b966c9-b1e3-4caf-a8b9-3bd866741106|contact-/)
         );
@@ -237,7 +263,7 @@ describe('ContactTable - Modern Schema', () => {
 
     it('handles contact selection', async () => {
       const user = userEvent.setup();
-      
+
       renderWithRouter(
         <ContactTable
           contacts={mockContacts}
@@ -270,10 +296,11 @@ describe('ContactTable - Modern Schema', () => {
       );
 
       // Check for loading indicator
-      const loadingIndicator = screen.queryByText(/loading/i) || 
-                             screen.queryByRole('progressbar') ||
-                             screen.queryByTestId('loading');
-      
+      const loadingIndicator =
+        screen.queryByText(/loading/i) ||
+        screen.queryByRole('progressbar') ||
+        screen.queryByTestId('loading');
+
       // Loading state is implementation dependent
       if (loadingIndicator) {
         expect(loadingIndicator).toBeInTheDocument();
@@ -292,9 +319,9 @@ describe('ContactTable - Modern Schema', () => {
       );
 
       // Check for empty state message
-      const emptyMessage = screen.queryByText(/no contacts/i) ||
-                          screen.queryByText(/empty/i);
-      
+      const emptyMessage =
+        screen.queryByText(/no contacts/i) || screen.queryByText(/empty/i);
+
       if (emptyMessage) {
         expect(emptyMessage).toBeInTheDocument();
       } else {
@@ -311,10 +338,10 @@ describe('ContactTable - Modern Schema', () => {
           name: true,
           email: true,
           phone: false,
-          company: true
+          company: true,
         },
         sortBy: 'name',
-        sortOrder: 'asc'
+        sortOrder: 'asc',
       };
 
       renderWithRouter(
@@ -330,7 +357,7 @@ describe('ContactTable - Modern Schema', () => {
       // Check that settings are applied
       expect(screen.getByText('John Doe')).toBeInTheDocument();
       expect(screen.getByText('john@example.com')).toBeInTheDocument();
-      
+
       // Phone column should be hidden based on settings
       if (!settings.columnsVisible.phone) {
         expect(screen.queryByText('+1234567890')).not.toBeInTheDocument();
@@ -341,7 +368,7 @@ describe('ContactTable - Modern Schema', () => {
   describe('Performance', () => {
     it('handles large contact lists', () => {
       const largeContactList = ContactUITestHelper.createMockContacts(100);
-      
+
       renderWithRouter(
         <ContactTable
           contacts={largeContactList}

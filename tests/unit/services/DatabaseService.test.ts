@@ -21,7 +21,9 @@ describe('DatabaseService', () => {
 
   beforeAll(async () => {
     // Import DatabaseService after mocks are set up
-    const { default: DatabaseServiceClass } = await import('../../../src/services/DatabaseService');
+    const { default: DatabaseServiceClass } = await import(
+      '../../../src/services/database/index'
+    );
     DatabaseService = DatabaseServiceClass;
   });
 
@@ -55,19 +57,28 @@ describe('DatabaseService', () => {
     };
 
     // Mock the better-sqlite3 constructor
-    const BetterSqlite3 = (await import('better-sqlite3')).default as jest.MockedFunction<any>;
+    const BetterSqlite3 = (await import('better-sqlite3'))
+      .default as jest.MockedFunction<any>;
     BetterSqlite3.mockReturnValue(mockDatabase);
 
     // Get secure storage mock
-    const { secureStorage } = await import('../../../src/services/SecureStorageService');
+    const { secureStorage } = await import(
+      '../../../src/services/SecureStorageService'
+    );
     mockSecureStorage = secureStorage;
 
     // Setup secure storage mocks
     mockSecureStorage.isAvailable.mockReturnValue(true);
-    mockSecureStorage.getEncryptionKey.mockResolvedValue(Buffer.from('test-key', 'utf8'));
+    mockSecureStorage.getEncryptionKey.mockResolvedValue(
+      Buffer.from('test-key', 'utf8')
+    );
     mockSecureStorage.setEncryptionKey.mockResolvedValue(undefined);
-    mockSecureStorage.generateEncryptionKey.mockResolvedValue(Buffer.from('new-key', 'utf8'));
-    mockSecureStorage.migrateKeyToSecureStorage.mockResolvedValue(Buffer.from('migrated-key', 'utf8'));
+    mockSecureStorage.generateEncryptionKey.mockResolvedValue(
+      Buffer.from('new-key', 'utf8')
+    );
+    mockSecureStorage.migrateKeyToSecureStorage.mockResolvedValue(
+      Buffer.from('migrated-key', 'utf8')
+    );
 
     dbService = new DatabaseService();
   });
@@ -87,13 +98,15 @@ describe('DatabaseService', () => {
         throw new Error('Database initialization failed');
       });
 
-      await expect(dbService.initialize()).rejects.toThrow('Database initialization failed');
+      await expect(dbService.initialize()).rejects.toThrow(
+        'Database initialization failed'
+      );
     });
 
     test('should set up encryption on first run', async () => {
       // Test that initialization completes without error
       await expect(dbService.initialize()).resolves.not.toThrow();
-      
+
       // Verify database connection was established
       expect(mockDatabase.exec).toHaveBeenCalled();
     });
@@ -101,7 +114,7 @@ describe('DatabaseService', () => {
     test('should run pending migrations during initialization', async () => {
       // Test that initialization completes without error
       await expect(dbService.initialize()).resolves.not.toThrow();
-      
+
       // Verify database setup was called
       expect(mockDatabase.exec).toHaveBeenCalled();
     });
@@ -135,7 +148,9 @@ describe('DatabaseService', () => {
 
       const migratedKey = Buffer.from('migrated-key', 'utf8');
       mockSecureStorage.getEncryptionKey.mockResolvedValue(null);
-      mockSecureStorage.migrateKeyToSecureStorage.mockResolvedValue(migratedKey);
+      mockSecureStorage.migrateKeyToSecureStorage.mockResolvedValue(
+        migratedKey
+      );
 
       await dbService.initialize();
 
@@ -143,7 +158,9 @@ describe('DatabaseService', () => {
     });
 
     test('should handle secure storage initialization failure', async () => {
-      mockSecureStorage.getEncryptionKey.mockRejectedValue(new Error('Secure storage failed'));
+      mockSecureStorage.getEncryptionKey.mockRejectedValue(
+        new Error('Secure storage failed')
+      );
 
       await expect(dbService.initialize()).rejects.toThrow();
     });
@@ -152,7 +169,9 @@ describe('DatabaseService', () => {
   describe('Encryption Key Status', () => {
     test('should return encryption key status', async () => {
       mockSecureStorage.isAvailable.mockReturnValue(true);
-      mockSecureStorage.getEncryptionKey.mockResolvedValue(Buffer.from('test-key', 'utf8'));
+      mockSecureStorage.getEncryptionKey.mockResolvedValue(
+        Buffer.from('test-key', 'utf8')
+      );
 
       const status = await dbService.getEncryptionKeyStatus();
 
@@ -160,7 +179,7 @@ describe('DatabaseService', () => {
         isSecureStorageAvailable: true,
         hasSecureKey: true,
         hasLegacyKey: false,
-        storageMethod: 'secure'
+        storageMethod: 'secure',
       });
     });
 
@@ -200,11 +219,16 @@ describe('DatabaseService', () => {
       };
       mockDatabase.prepare.mockReturnValue(mockStatement);
 
-      const result = await dbService.dbRun('INSERT INTO test (name) VALUES (?)', ['test']);
+      const result = await dbService.dbRun(
+        'INSERT INTO test (name) VALUES (?)',
+        ['test']
+      );
 
       expect(result.changes).toBe(1);
       expect(result.lastID).toBe(123);
-      expect(mockDatabase.prepare).toHaveBeenCalledWith('INSERT INTO test (name) VALUES (?)');
+      expect(mockDatabase.prepare).toHaveBeenCalledWith(
+        'INSERT INTO test (name) VALUES (?)'
+      );
       expect(mockStatement.run).toHaveBeenCalledWith('test');
     });
 
@@ -215,10 +239,14 @@ describe('DatabaseService', () => {
       };
       mockDatabase.prepare.mockReturnValue(mockStatement);
 
-      const result = await dbService.dbGet('SELECT * FROM test WHERE id = ?', [1]);
+      const result = await dbService.dbGet('SELECT * FROM test WHERE id = ?', [
+        1,
+      ]);
 
       expect(result).toEqual(mockData);
-      expect(mockDatabase.prepare).toHaveBeenCalledWith('SELECT * FROM test WHERE id = ?');
+      expect(mockDatabase.prepare).toHaveBeenCalledWith(
+        'SELECT * FROM test WHERE id = ?'
+      );
       expect(mockStatement.get).toHaveBeenCalledWith(1);
     });
 
@@ -240,8 +268,12 @@ describe('DatabaseService', () => {
     });
 
     test('should execute raw SQL successfully', async () => {
-      await expect(dbService.dbExec('CREATE TABLE test (id INTEGER PRIMARY KEY)')).resolves.not.toThrow();
-      expect(mockDatabase.exec).toHaveBeenCalledWith('CREATE TABLE test (id INTEGER PRIMARY KEY)');
+      await expect(
+        dbService.dbExec('CREATE TABLE test (id INTEGER PRIMARY KEY)')
+      ).resolves.not.toThrow();
+      expect(mockDatabase.exec).toHaveBeenCalledWith(
+        'CREATE TABLE test (id INTEGER PRIMARY KEY)'
+      );
     });
 
     test('should handle SQL errors gracefully', async () => {
@@ -249,7 +281,9 @@ describe('DatabaseService', () => {
         throw new Error('SQL syntax error');
       });
 
-      await expect(dbService.dbRun('INVALID SQL')).rejects.toThrow('SQL syntax error');
+      await expect(dbService.dbRun('INVALID SQL')).rejects.toThrow(
+        'SQL syntax error'
+      );
     });
   });
 
@@ -276,32 +310,32 @@ describe('DatabaseService', () => {
     test('should handle nested transactions', async () => {
       // SQLite doesn't support nested transactions, so this should handle gracefully
       await dbService.beginTransaction();
-      
+
       // Attempting nested transaction should either work with savepoints or throw
       await expect(async () => {
         await dbService.beginTransaction(); // Nested - may throw or use savepoints
       }).not.toThrow();
-      
+
       // Check that at least one BEGIN was called (may be in initialization or transaction)
-      const beginCalls = mockDatabase.exec.mock.calls.filter(call => 
-        call[0] === 'BEGIN' || call[0] === 'BEGIN TRANSACTION'
+      const beginCalls = mockDatabase.exec.mock.calls.filter(
+        (call) => call[0] === 'BEGIN' || call[0] === 'BEGIN TRANSACTION'
       );
       expect(beginCalls.length).toBeGreaterThanOrEqual(1);
     });
 
     test('should auto-rollback on error', async () => {
       await dbService.beginTransaction();
-      
+
       // Mock a database error
       mockDatabase.exec.mockImplementationOnce(() => {
         throw new Error('Transaction error');
       });
 
       await expect(dbService.dbExec('INVALID SQL')).rejects.toThrow();
-      
+
       // Check that rollback was attempted (may be called during error handling)
-      const rollbackCalls = mockDatabase.exec.mock.calls.filter(call => 
-        call[0] === 'ROLLBACK'
+      const rollbackCalls = mockDatabase.exec.mock.calls.filter(
+        (call) => call[0] === 'ROLLBACK'
       );
       // Note: Auto-rollback behavior may vary based on implementation
     });
@@ -310,15 +344,15 @@ describe('DatabaseService', () => {
   describe('Connection Management', () => {
     test('should close database connection', async () => {
       await dbService.initialize();
-      
+
       dbService.close();
-      
+
       expect(mockDatabase.close).toHaveBeenCalled();
     });
 
     test('should handle close errors gracefully', async () => {
       await dbService.initialize();
-      
+
       mockDatabase.close.mockImplementation(() => {
         throw new Error('Close error');
       });
@@ -334,7 +368,7 @@ describe('DatabaseService', () => {
 
     test('should create backup successfully', async () => {
       const backupPath = '/path/to/backup.db';
-      
+
       await expect(dbService.backup(backupPath)).resolves.not.toThrow();
     });
 
@@ -349,7 +383,8 @@ describe('DatabaseService', () => {
 
   describe('Error Handling', () => {
     test('should handle database connection errors', async () => {
-      const BetterSqlite3 = (await import('better-sqlite3')).default as jest.MockedFunction<any>;
+      const BetterSqlite3 = (await import('better-sqlite3'))
+        .default as jest.MockedFunction<any>;
       BetterSqlite3.mockImplementation(() => {
         throw new Error('Cannot open database');
       });

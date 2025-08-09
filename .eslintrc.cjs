@@ -19,14 +19,56 @@ module.exports = {
       version: 'detect',
     },
   },
-  plugins: ['@typescript-eslint', 'react', 'react-hooks'],
+  plugins: ['@typescript-eslint', 'react', 'react-hooks', 'import'],
   extends: [
     'eslint:recommended',
     'plugin:@typescript-eslint/recommended',
     'plugin:react/recommended',
     'plugin:react-hooks/recommended',
+    'plugin:import/recommended',
+    'plugin:import/typescript',
   ],
   rules: {
+    // === MAINTAINABILITY RULES ===
+    // Component size governance - prevent large components
+    'max-lines': ['error', { max: 500, skipComments: true, skipBlankLines: true }],
+    'max-lines-per-function': ['error', { max: 100, skipComments: true, skipBlankLines: true }],
+    
+    // Complexity limits
+    'complexity': ['error', { max: 10 }],
+    'max-depth': ['error', { max: 4 }],
+    'max-params': ['error', { max: 5 }],
+    
+    // Import organization and circular dependency prevention
+    'import/no-cycles': 'error',
+    'import/no-self-import': 'error',
+    'import/order': [
+      'warn',
+      {
+        groups: [
+          'builtin',
+          'external',
+          'internal',
+          'parent',
+          'sibling',
+          'index',
+        ],
+        'newlines-between': 'always',
+      },
+    ],
+    
+    // React component quality
+    'react/jsx-max-depth': ['error', { max: 6 }],
+    'react/jsx-max-props-per-line': ['warn', { maximum: 3 }],
+    'react/function-component-definition': [
+      'error',
+      {
+        namedComponents: 'arrow-function',
+        unnamedComponents: 'arrow-function',
+      },
+    ],
+    
+    // === EXISTING RULES ===
     // Allow console statements (warn instead of error)
     'no-console': 'warn',
     // Allow unused variables (warn instead of error)

@@ -1,10 +1,10 @@
-import { 
-  SettingsData, 
-  ValidationResult, 
-  ValidationError, 
+import {
+  SettingsData,
+  ValidationResult,
+  ValidationError,
   ValidationWarning,
   SettingKey,
-  LEGACY_KEYS
+  LEGACY_KEYS,
 } from '../core/SettingsTypes';
 import { SETTINGS_CONSTRAINTS } from '../core/SettingsDefaults';
 import { logger } from '../../../utils/logger';
@@ -18,10 +18,7 @@ export class SettingsValidator {
 
   constructor() {
     // Build allowed keys from enum and legacy keys
-    this.allowedKeys = new Set([
-      ...Object.values(SettingKey),
-      ...LEGACY_KEYS,
-    ]);
+    this.allowedKeys = new Set([...Object.values(SettingKey), ...LEGACY_KEYS]);
 
     // Define required keys
     this.requiredKeys = new Set([
@@ -39,6 +36,20 @@ export class SettingsValidator {
     const errors: ValidationError[] = [];
     const warnings: ValidationWarning[] = [];
 
+    // Handle null/undefined settings
+    if (!settings || typeof settings !== 'object') {
+      errors.push({
+        key: '_root',
+        message: 'Settings must be a valid object',
+        value: settings,
+      });
+      return {
+        valid: false,
+        errors,
+        warnings,
+      };
+    }
+
     // Check for unknown keys
     for (const key of Object.keys(settings)) {
       if (!this.allowedKeys.has(key)) {
@@ -53,8 +64,16 @@ export class SettingsValidator {
     // Validate specific fields
     this.validateLanguage(settings.language, errors);
     this.validateTheme(settings.theme, errors);
-    this.validatePagination(settings.contactsPerPage, 'contactsPerPage', errors);
-    this.validatePagination(settings.companiesPerPage, 'companiesPerPage', errors);
+    this.validatePagination(
+      settings.contactsPerPage,
+      'contactsPerPage',
+      errors
+    );
+    this.validatePagination(
+      settings.companiesPerPage,
+      'companiesPerPage',
+      errors
+    );
     this.validateAIModel(settings.aiModel, errors);
     this.validateAPIKeys(settings, errors, warnings);
     this.validateAnalyticsSettings(settings.analyticsSettings, errors);
@@ -109,7 +128,7 @@ export class SettingsValidator {
 
   private validateLanguage(value: any, errors: ValidationError[]): void {
     if (value === undefined) return;
-    
+
     const allowed = SETTINGS_CONSTRAINTS.language.values;
     if (!allowed.includes(value)) {
       errors.push({
@@ -122,7 +141,7 @@ export class SettingsValidator {
 
   private validateTheme(value: any, errors: ValidationError[]): void {
     if (value === undefined) return;
-    
+
     const allowed = SETTINGS_CONSTRAINTS.theme.values;
     if (!allowed.includes(value)) {
       errors.push({
@@ -133,13 +152,18 @@ export class SettingsValidator {
     }
   }
 
-  private validatePagination(value: any, key: string, errors: ValidationError[]): void {
+  private validatePagination(
+    value: any,
+    key: string,
+    errors: ValidationError[]
+  ): void {
     if (value === undefined) return;
-    
-    const constraint = key === 'contactsPerPage' 
-      ? SETTINGS_CONSTRAINTS.contactsPerPage 
-      : SETTINGS_CONSTRAINTS.companiesPerPage;
-    
+
+    const constraint =
+      key === 'contactsPerPage'
+        ? SETTINGS_CONSTRAINTS.contactsPerPage
+        : SETTINGS_CONSTRAINTS.companiesPerPage;
+
     if (!constraint.values.includes(value)) {
       errors.push({
         key,
@@ -151,7 +175,7 @@ export class SettingsValidator {
 
   private validateAIModel(value: any, errors: ValidationError[]): void {
     if (value === undefined) return;
-    
+
     const allowed = SETTINGS_CONSTRAINTS.aiModel.values;
     if (!allowed.includes(value)) {
       errors.push({
@@ -162,9 +186,13 @@ export class SettingsValidator {
     }
   }
 
-  private validateAPIKey(value: any, key: string, errors: ValidationError[]): void {
+  private validateAPIKey(
+    value: any,
+    key: string,
+    errors: ValidationError[]
+  ): void {
     if (value === undefined || value === null) return;
-    
+
     if (typeof value !== 'string') {
       errors.push({
         key,
@@ -184,7 +212,11 @@ export class SettingsValidator {
     }
 
     // Check for common placeholder values
-    if (value === 'your-api-key-here' || value === 'sk-...' || value === 'xxx') {
+    if (
+      value === 'your-api-key-here' ||
+      value === 'sk-...' ||
+      value === 'xxx'
+    ) {
       errors.push({
         key,
         message: `API key appears to be a placeholder`,
@@ -194,8 +226,8 @@ export class SettingsValidator {
   }
 
   private validateAPIKeys(
-    settings: Partial<SettingsData>, 
-    errors: ValidationError[], 
+    settings: Partial<SettingsData>,
+    errors: ValidationError[],
     warnings: ValidationWarning[]
   ): void {
     // Validate OpenAI API key if OpenAI model is selected
@@ -213,9 +245,12 @@ export class SettingsValidator {
     }
   }
 
-  private validateAnalyticsSettings(value: any, errors: ValidationError[]): void {
+  private validateAnalyticsSettings(
+    value: any,
+    errors: ValidationError[]
+  ): void {
     if (!value) return;
-    
+
     if (typeof value !== 'object') {
       errors.push({
         key: 'analyticsSettings',
@@ -246,29 +281,36 @@ export class SettingsValidator {
     if (value === null || value === undefined) {
       return true;
     }
-    
+
     // Allow primitive types
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
       return true;
     }
-    
+
     // Allow plain objects
     if (typeof value === 'object' && value.constructor === Object) {
       return true;
     }
-    
+
     // Allow arrays
     if (Array.isArray(value)) {
       return true;
     }
-    
+
     return false;
   }
 
   /**
    * Add a custom validation rule
    */
-  addRule(key: string, validator: (value: any) => ValidationError | null): void {
+  addRule(
+    key: string,
+    validator: (value: any) => ValidationError | null
+  ): void {
     // This could be extended to support custom validation rules
     logger.info(`Custom validation rule added for key: ${key}`);
   }

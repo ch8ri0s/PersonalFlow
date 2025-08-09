@@ -1,8 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  jest,
+} from '@jest/globals';
 import RelationshipIntelligenceService, {
   RelationshipAnalysis,
   ContactHistoryBlock,
-  CommunicationStats
+  CommunicationStats,
 } from '../RelationshipIntelligenceService';
 import DatabaseService from '../database';
 import AIService from '../AIService';
@@ -11,7 +18,7 @@ import { GmailService } from '../GmailService';
 import { Contact } from '../../types/database';
 
 // Mock dependencies
-jest.mock('../DatabaseService');
+jest.mock('../database/index');
 jest.mock('../AIService');
 jest.mock('../ContactService');
 jest.mock('../GmailService');
@@ -30,7 +37,7 @@ describe('RelationshipIntelligenceService', () => {
     email: 'john.doe@company.com',
     organization: 'TechCorp',
     created_at: Math.floor(Date.now() / 1000),
-    updated_at: Math.floor(Date.now() / 1000)
+    updated_at: Math.floor(Date.now() / 1000),
   };
 
   const mockAiResponse = {
@@ -43,8 +50,8 @@ describe('RelationshipIntelligenceService', () => {
         "relationship_label": "Strong",
         "last_contacted": "2024-12-15",
         "next_action": "Follow up on project status"
-      }]`
-    }
+      }]`,
+    },
   };
 
   beforeEach(async () => {
@@ -59,7 +66,9 @@ describe('RelationshipIntelligenceService', () => {
 
     // Setup mock services
     mockAiService = new AIService(mockDb) as jest.Mocked<AIService>;
-    mockContactService = new ContactService(mockDb) as jest.Mocked<ContactService>;
+    mockContactService = new ContactService(
+      mockDb
+    ) as jest.Mocked<ContactService>;
     mockGmailService = new GmailService() as jest.Mocked<GmailService>;
 
     // Initialize service
@@ -70,7 +79,7 @@ describe('RelationshipIntelligenceService', () => {
     service.setServices({
       aiService: mockAiService,
       contactService: mockContactService,
-      gmailService: mockGmailService
+      gmailService: mockGmailService,
     });
   });
 
@@ -88,7 +97,7 @@ describe('RelationshipIntelligenceService', () => {
       service.setServices({
         aiService: mockAiService,
         contactService: mockContactService,
-        gmailService: mockGmailService
+        gmailService: mockGmailService,
       });
 
       // Services should be set (testing via behavior since they're private)
@@ -101,7 +110,7 @@ describe('RelationshipIntelligenceService', () => {
       // Mock contact service response
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
 
       // Mock database interactions for communication stats
@@ -109,22 +118,24 @@ describe('RelationshipIntelligenceService', () => {
         {
           type: 'email_sent',
           occurred_at: Math.floor(Date.now() / 1000) - 86400, // 1 day ago
-          metadata: JSON.stringify({ subject: 'Project Update' })
+          metadata: JSON.stringify({ subject: 'Project Update' }),
         },
         {
           type: 'email_received',
           occurred_at: Math.floor(Date.now() / 1000) - 43200, // 12 hours ago
-          metadata: JSON.stringify({ subject: 'Re: Project Update' })
+          metadata: JSON.stringify({ subject: 'Re: Project Update' }),
         },
         {
           type: 'meeting',
           occurred_at: Math.floor(Date.now() / 1000) - 172800, // 2 days ago
-          metadata: JSON.stringify({ title: 'Weekly Sync' })
-        }
+          metadata: JSON.stringify({ title: 'Weekly Sync' }),
+        },
       ]);
 
       // Mock AI service response
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(mockAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(mockAiResponse);
 
       // Mock database insert
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
@@ -151,7 +162,7 @@ describe('RelationshipIntelligenceService', () => {
         replies_received: expect.any(Number),
         meeting_count: expect.any(Number),
         communication_frequency: expect.any(Number),
-        last_contact_days_ago: expect.any(Number)
+        last_contact_days_ago: expect.any(Number),
       });
     });
 
@@ -159,11 +170,13 @@ describe('RelationshipIntelligenceService', () => {
       await service.analyzeContact('contact-1');
 
       expect(mockAiService.generateResponse).toHaveBeenCalledWith(
-        expect.stringContaining('You are an assistant that analyzes communication history'),
+        expect.stringContaining(
+          'You are an assistant that analyzes communication history'
+        ),
         expect.objectContaining({
           temperature: 0.3,
           maxTokens: 2000,
-          useLocal: true
+          useLocal: true,
         })
       );
     });
@@ -185,7 +198,7 @@ describe('RelationshipIntelligenceService', () => {
           expect.any(String), // raw_analysis_data JSON
           expect.any(Number), // llm_confidence
           expect.any(Number), // created_at
-          expect.any(Number)  // updated_at
+          expect.any(Number), // updated_at
         ])
       );
     });
@@ -193,7 +206,7 @@ describe('RelationshipIntelligenceService', () => {
     it('should handle contact not found error', async () => {
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: false,
-        error: 'Contact not found'
+        error: 'Contact not found',
       });
 
       const result = await service.analyzeContact('nonexistent-contact');
@@ -205,7 +218,7 @@ describe('RelationshipIntelligenceService', () => {
     it('should handle AI service errors gracefully', async () => {
       mockAiService.generateResponse = jest.fn().mockResolvedValue({
         success: false,
-        error: 'AI service unavailable'
+        error: 'AI service unavailable',
       });
 
       const result = await service.analyzeContact('contact-1');
@@ -217,7 +230,7 @@ describe('RelationshipIntelligenceService', () => {
     it('should handle invalid AI response format', async () => {
       mockAiService.generateResponse = jest.fn().mockResolvedValue({
         success: true,
-        data: { response: 'invalid json response' }
+        data: { response: 'invalid json response' },
       });
 
       const result = await service.analyzeContact('contact-1');
@@ -234,9 +247,19 @@ describe('RelationshipIntelligenceService', () => {
         success: true,
         data: [
           mockContact,
-          { ...mockContact, id: 'contact-2', first_name: 'Jane', email: 'jane@company.com' },
-          { ...mockContact, id: 'contact-3', first_name: 'Bob', email: 'bob@company.com' }
-        ]
+          {
+            ...mockContact,
+            id: 'contact-2',
+            first_name: 'Jane',
+            email: 'jane@company.com',
+          },
+          {
+            ...mockContact,
+            id: 'contact-3',
+            first_name: 'Bob',
+            email: 'bob@company.com',
+          },
+        ],
       });
 
       // Mock database interactions
@@ -264,8 +287,8 @@ describe('RelationshipIntelligenceService', () => {
               "last_contacted": "2024-12-10",
               "next_action": "Reconnect"
             }
-          ]`
-        }
+          ]`,
+        },
       });
     });
 
@@ -278,9 +301,13 @@ describe('RelationshipIntelligenceService', () => {
     });
 
     it('should analyze specific contacts when IDs provided', async () => {
-      mockContactService.getById = jest.fn()
+      mockContactService.getById = jest
+        .fn()
         .mockResolvedValueOnce({ success: true, data: mockContact })
-        .mockResolvedValueOnce({ success: true, data: { ...mockContact, id: 'contact-2' } });
+        .mockResolvedValueOnce({
+          success: true,
+          data: { ...mockContact, id: 'contact-2' },
+        });
 
       const result = await service.analyzeBulk(['contact-1', 'contact-2']);
 
@@ -298,7 +325,8 @@ describe('RelationshipIntelligenceService', () => {
 
     it('should handle partial failures in bulk analysis', async () => {
       // Mock AI service to fail on second batch
-      mockAiService.generateResponse = jest.fn()
+      mockAiService.generateResponse = jest
+        .fn()
         .mockResolvedValueOnce(mockAiResponse)
         .mockResolvedValueOnce({ success: false, error: 'AI service error' });
 
@@ -324,18 +352,18 @@ describe('RelationshipIntelligenceService', () => {
           replies_received: 6,
           meeting_count: 3,
           communication_frequency: 12,
-          last_contact_days_ago: 2
+          last_contact_days_ago: 2,
         }),
         insights: JSON.stringify({
           strongest_indicator: 'High meeting frequency',
           concerns: [],
           opportunities: ['Strong relationship foundation'],
-          engagement_level: 'high'
+          engagement_level: 'high',
         }),
         raw_analysis_data: null,
         llm_confidence: 0.9,
         created_at: Math.floor(Date.now() / 1000),
-        updated_at: Math.floor(Date.now() / 1000)
+        updated_at: Math.floor(Date.now() / 1000),
       };
 
       mockDb.dbGet = jest.fn().mockResolvedValue(mockAnalysisRow);
@@ -347,7 +375,7 @@ describe('RelationshipIntelligenceService', () => {
         id: 'analysis-1',
         contact_id: 'contact-1',
         relationship_score: 0.85,
-        relationship_label: 'Strong'
+        relationship_label: 'Strong',
       });
     });
 
@@ -367,11 +395,12 @@ describe('RelationshipIntelligenceService', () => {
         strong: 3,
         moderate: 4,
         weak: 2,
-        inactive: 1
+        inactive: 1,
       });
 
       // Mock recent analyses query
-      mockDb.dbAll = jest.fn()
+      mockDb.dbAll = jest
+        .fn()
         .mockResolvedValueOnce([]) // recent analyses
         .mockResolvedValueOnce([]); // action items
 
@@ -385,7 +414,7 @@ describe('RelationshipIntelligenceService', () => {
         weakRelationships: 2,
         inactiveRelationships: 1,
         recentAnalyses: expect.any(Array),
-        topActionItems: expect.any(Array)
+        topActionItems: expect.any(Array),
       });
     });
   });
@@ -396,26 +425,28 @@ describe('RelationshipIntelligenceService', () => {
         {
           type: 'email_sent',
           occurred_at: Math.floor(Date.now() / 1000) - 86400,
-          metadata: JSON.stringify({ subject: 'Test' })
+          metadata: JSON.stringify({ subject: 'Test' }),
         },
         {
           type: 'email_received',
           occurred_at: Math.floor(Date.now() / 1000) - 43200,
-          metadata: JSON.stringify({ subject: 'Re: Test' })
+          metadata: JSON.stringify({ subject: 'Re: Test' }),
         },
         {
           type: 'meeting',
           occurred_at: Math.floor(Date.now() / 1000) - 172800,
-          metadata: JSON.stringify({ title: 'Meeting' })
-        }
+          metadata: JSON.stringify({ title: 'Meeting' }),
+        },
       ];
 
       mockDb.dbAll = jest.fn().mockResolvedValue(mockInteractions);
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(mockAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(mockAiResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       const result = await service.analyzeContact('contact-1');
@@ -428,7 +459,7 @@ describe('RelationshipIntelligenceService', () => {
         meeting_count: 1,
         communication_frequency: expect.any(Number),
         last_contact_days_ago: expect.any(Number),
-        response_rate: expect.any(Number)
+        response_rate: expect.any(Number),
       });
     });
 
@@ -436,9 +467,11 @@ describe('RelationshipIntelligenceService', () => {
       mockDb.dbAll = jest.fn().mockResolvedValue([]);
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(mockAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(mockAiResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       const result = await service.analyzeContact('contact-1');
@@ -451,7 +484,7 @@ describe('RelationshipIntelligenceService', () => {
         meeting_count: 0,
         communication_frequency: 0,
         last_contact_days_ago: 999,
-        response_rate: 0
+        response_rate: 0,
       });
     });
   });
@@ -460,17 +493,21 @@ describe('RelationshipIntelligenceService', () => {
     it('should use correct prompt template format', async () => {
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
       mockDb.dbAll = jest.fn().mockResolvedValue([]);
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(mockAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(mockAiResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       await service.analyzeContact('contact-1');
 
       const [promptCall] = mockAiService.generateResponse.mock.calls[0];
-      
-      expect(promptCall).toContain('You are an assistant that analyzes communication history');
+
+      expect(promptCall).toContain(
+        'You are an assistant that analyzes communication history'
+      );
       expect(promptCall).toContain('relationship_score');
       expect(promptCall).toContain('relationship_label');
       expect(promptCall).toContain('next_action');
@@ -481,10 +518,12 @@ describe('RelationshipIntelligenceService', () => {
     it('should use local LLM with correct parameters', async () => {
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
       mockDb.dbAll = jest.fn().mockResolvedValue([]);
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(mockAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(mockAiResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       await service.analyzeContact('contact-1');
@@ -494,7 +533,7 @@ describe('RelationshipIntelligenceService', () => {
         expect.objectContaining({
           temperature: 0.3,
           maxTokens: 2000,
-          useLocal: true
+          useLocal: true,
         })
       );
     });
@@ -512,16 +551,18 @@ describe('RelationshipIntelligenceService', () => {
   "last_contacted": "2024-12-20",
   "next_action": "Schedule quarterly review"
 }]
-\`\`\``
-        }
+\`\`\``,
+        },
       };
 
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
       mockDb.dbAll = jest.fn().mockResolvedValue([]);
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(customAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(customAiResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       const result = await service.analyzeContact('contact-1');
@@ -534,7 +575,9 @@ describe('RelationshipIntelligenceService', () => {
 
   describe('Error Handling', () => {
     it('should handle database connection errors', async () => {
-      mockDb.dbGet = jest.fn().mockRejectedValue(new Error('Database connection failed'));
+      mockDb.dbGet = jest
+        .fn()
+        .mockRejectedValue(new Error('Database connection failed'));
 
       const result = await service.getAnalysis('contact-1');
 
@@ -563,16 +606,18 @@ describe('RelationshipIntelligenceService', () => {
             "relationship_label": "Strong",
             "last_contacted": "2024-12-15",
             "next_action": "Follow up"
-          }]`
-        }
+          }]`,
+        },
       };
 
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
       mockDb.dbAll = jest.fn().mockResolvedValue([]);
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(invalidScoreResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(invalidScoreResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       const result = await service.analyzeContact('contact-1');
@@ -586,45 +631,73 @@ describe('RelationshipIntelligenceService', () => {
     it('should generate meaningful insights based on communication patterns', async () => {
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: mockContact
+        data: mockContact,
       });
       mockDb.dbAll = jest.fn().mockResolvedValue([
-        { type: 'meeting', occurred_at: Math.floor(Date.now() / 1000), metadata: '{}' },
-        { type: 'meeting', occurred_at: Math.floor(Date.now() / 1000), metadata: '{}' },
-        { type: 'meeting', occurred_at: Math.floor(Date.now() / 1000), metadata: '{}' },
-        { type: 'meeting', occurred_at: Math.floor(Date.now() / 1000), metadata: '{}' },
-        { type: 'meeting', occurred_at: Math.floor(Date.now() / 1000), metadata: '{}' },
-        { type: 'meeting', occurred_at: Math.floor(Date.now() / 1000), metadata: '{}' }
+        {
+          type: 'meeting',
+          occurred_at: Math.floor(Date.now() / 1000),
+          metadata: '{}',
+        },
+        {
+          type: 'meeting',
+          occurred_at: Math.floor(Date.now() / 1000),
+          metadata: '{}',
+        },
+        {
+          type: 'meeting',
+          occurred_at: Math.floor(Date.now() / 1000),
+          metadata: '{}',
+        },
+        {
+          type: 'meeting',
+          occurred_at: Math.floor(Date.now() / 1000),
+          metadata: '{}',
+        },
+        {
+          type: 'meeting',
+          occurred_at: Math.floor(Date.now() / 1000),
+          metadata: '{}',
+        },
+        {
+          type: 'meeting',
+          occurred_at: Math.floor(Date.now() / 1000),
+          metadata: '{}',
+        },
       ]);
-      mockAiService.generateResponse = jest.fn().mockResolvedValue(mockAiResponse);
+      mockAiService.generateResponse = jest
+        .fn()
+        .mockResolvedValue(mockAiResponse);
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
 
       const result = await service.analyzeContact('contact-1');
 
       expect(result.success).toBe(true);
-      expect(result.data?.insights.strongest_indicator).toContain('High meeting frequency');
+      expect(result.data?.insights.strongest_indicator).toContain(
+        'High meeting frequency'
+      );
       expect(result.data?.insights.engagement_level).toBe('high');
     });
 
     it('should identify concerns for inactive relationships', async () => {
       const oldContact = {
         ...mockContact,
-        email: 'old.contact@company.com'
+        email: 'old.contact@company.com',
       };
 
       mockContactService.getById = jest.fn().mockResolvedValue({
         success: true,
-        data: oldContact
+        data: oldContact,
       });
 
       // Mock old interactions (90+ days ago)
-      const oldTimestamp = Math.floor(Date.now() / 1000) - (91 * 24 * 60 * 60);
+      const oldTimestamp = Math.floor(Date.now() / 1000) - 91 * 24 * 60 * 60;
       mockDb.dbAll = jest.fn().mockResolvedValue([
         {
           type: 'email_sent',
           occurred_at: oldTimestamp,
-          metadata: JSON.stringify({ subject: 'Old email' })
-        }
+          metadata: JSON.stringify({ subject: 'Old email' }),
+        },
       ]);
 
       mockAiService.generateResponse = jest.fn().mockResolvedValue({
@@ -637,8 +710,8 @@ describe('RelationshipIntelligenceService', () => {
             "relationship_label": "Inactive",
             "last_contacted": "2024-09-15",
             "next_action": "Reconnect"
-          }]`
-        }
+          }]`,
+        },
       });
 
       mockDb.dbRun = jest.fn().mockResolvedValue(undefined);
@@ -646,7 +719,9 @@ describe('RelationshipIntelligenceService', () => {
       const result = await service.analyzeContact('contact-1');
 
       expect(result.success).toBe(true);
-      expect(result.data?.insights.concerns).toContain('No communication in over 3 months');
+      expect(result.data?.insights.concerns).toContain(
+        'No communication in over 3 months'
+      );
     });
   });
-}); 
+});

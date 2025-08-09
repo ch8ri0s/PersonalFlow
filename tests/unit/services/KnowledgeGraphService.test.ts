@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { createMockContact } from '../../utils/factories';
 
 // Mock the KnowledgeGraphService dependencies
-jest.mock('../../../src/services/DatabaseService');
+jest.mock('../../../src/services/database/index');
 
 describe('KnowledgeGraphService', () => {
   let KnowledgeGraphService: any;
@@ -39,7 +39,9 @@ describe('KnowledgeGraphService', () => {
 
   beforeAll(async () => {
     // Import KnowledgeGraphService after mocks are set up
-    const { default: KnowledgeGraphServiceClass } = await import('../../../src/services/KnowledgeGraphService');
+    const { default: KnowledgeGraphServiceClass } = await import(
+      '../../../src/services/KnowledgeGraphService'
+    );
     KnowledgeGraphService = KnowledgeGraphServiceClass;
   });
 
@@ -48,14 +50,13 @@ describe('KnowledgeGraphService', () => {
     mockDbService = {
       isConnected: jest.fn().mockReturnValue(true),
       dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
-      dbGet: jest.fn()
-        .mockImplementation((sql: string) => {
-          // Mock schema verification queries
-          if (sql.includes('sqlite_master') && sql.includes("type='table'")) {
-            return Promise.resolve({ name: 'entities' }); // Return table exists
-          }
-          return Promise.resolve(null);
-        }),
+      dbGet: jest.fn().mockImplementation((sql: string) => {
+        // Mock schema verification queries
+        if (sql.includes('sqlite_master') && sql.includes("type='table'")) {
+          return Promise.resolve({ name: 'entities' }); // Return table exists
+        }
+        return Promise.resolve(null);
+      }),
       dbAll: jest.fn().mockResolvedValue([]),
       encrypt: jest.fn((data: string) => `encrypted:${data}`),
       decrypt: jest.fn((data: string) => data.replace('encrypted:', '')),
@@ -87,7 +88,7 @@ describe('KnowledgeGraphService', () => {
       expect(result.data).toBeDefined();
       expect(result.data.name).toBe('John Doe');
       expect(result.data.type).toBe('person');
-      
+
       expect(mockDbService.dbRun).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO entities'),
         expect.any(Array)
@@ -103,7 +104,7 @@ describe('KnowledgeGraphService', () => {
       expect(result.data).toBeDefined();
       expect(result.data.id).toBe('entity-1');
       expect(result.data.name).toBe('John Doe');
-      
+
       expect(mockDbService.dbGet).toHaveBeenCalledWith(
         expect.stringContaining('SELECT * FROM entities'),
         ['entity-1']
@@ -179,7 +180,10 @@ describe('KnowledgeGraphService', () => {
 
       mockDbService.dbGet.mockResolvedValue(mockEntity); // Entity exists check
       mockDbService.dbRun.mockResolvedValue({ changes: 1, lastID: 'obs-1' });
-      mockDbService.dbGet.mockResolvedValueOnce({ ...mockObservation, ...observationData });
+      mockDbService.dbGet.mockResolvedValueOnce({
+        ...mockObservation,
+        ...observationData,
+      });
 
       const result = await kgService.createObservation(observationData);
 
@@ -189,7 +193,10 @@ describe('KnowledgeGraphService', () => {
     });
 
     test('should get observations for an entity', async () => {
-      const mockObservations = [mockObservation, { ...mockObservation, id: 'obs-2' }];
+      const mockObservations = [
+        mockObservation,
+        { ...mockObservation, id: 'obs-2' },
+      ];
       mockDbService.dbAll.mockResolvedValue(mockObservations);
 
       const result = await kgService.getObservations({ entity_id: 'entity-1' });
@@ -268,15 +275,26 @@ describe('KnowledgeGraphService', () => {
 
     test('should find path between entities', async () => {
       const mockPath = [
-        { entities: [mockEntity, { id: 'entity-2' }], relations: [mockRelation] },
+        {
+          entities: [mockEntity, { id: 'entity-2' }],
+          relations: [mockRelation],
+        },
       ];
-      
+
       // Mock the path finding - the actual implementation returns ServiceResult
       mockDbService.dbGet
         .mockResolvedValueOnce(mockEntity) // from entity
-        .mockResolvedValueOnce({ id: 'entity-2', name: 'Entity 2', type: 'person' }); // to entity
+        .mockResolvedValueOnce({
+          id: 'entity-2',
+          name: 'Entity 2',
+          type: 'person',
+        }); // to entity
 
-      const result = await kgService.findRelationshipPath('entity-1', 'entity-2', 3);
+      const result = await kgService.findRelationshipPath(
+        'entity-1',
+        'entity-2',
+        3
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
@@ -309,7 +327,7 @@ describe('KnowledgeGraphService', () => {
     test('should find similar entities', async () => {
       const similarEntities = [
         { ...mockEntity, id: 'entity-2', similarity_score: 0.85 },
-        { ...mockEntity, id: 'entity-3', similarity_score: 0.70 },
+        { ...mockEntity, id: 'entity-3', similarity_score: 0.7 },
       ];
 
       // The actual implementation returns hardcoded similar entities
@@ -331,8 +349,11 @@ describe('KnowledgeGraphService', () => {
   describe('Integration with Contact System', () => {
     test('should sync contact to knowledge graph', async () => {
       const contact = createMockContact();
-      
-      mockDbService.dbRun.mockResolvedValue({ changes: 1, lastID: 'entity-sync-1' });
+
+      mockDbService.dbRun.mockResolvedValue({
+        changes: 1,
+        lastID: 'entity-sync-1',
+      });
 
       const result = await kgService.syncContactToEntity(contact);
 
@@ -412,10 +433,12 @@ describe('KnowledgeGraphService', () => {
 
   describe('Error Handling', () => {
     test('should handle database connection errors', async () => {
-      mockDbService.dbGet.mockRejectedValue(new Error('Database connection failed'));
+      mockDbService.dbGet.mockRejectedValue(
+        new Error('Database connection failed')
+      );
 
       const result = await kgService.getEntity('entity-1');
-      
+
       // The implementation returns ServiceResult instead of throwing
       expect(result.success).toBe(false);
       expect(result.error).toContain('Database connection failed');

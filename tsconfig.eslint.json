@@ -11,6 +11,8 @@
     "cypress.config.ts",
     ".eslintrc.cjs",
     "vite.config.js",
-    "electron.vite.config.js"
+    "electron.vite.config.js",
+    "tools/*.ts",
+    "tools/**/*.ts"
   ]
 }

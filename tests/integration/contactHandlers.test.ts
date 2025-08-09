@@ -136,10 +136,14 @@ describe('Contact Handlers', () => {
 
     it('should handle invalid field types', async () => {
       const event = createMockEvent();
-      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '1', 'invalid-data');
+      const result = await ipcMain.emit(CONTACT_EVENTS.UPDATE, event, '1', { 
+        first_name: 123, // Invalid type - should be string
+        invalid_field: 'should not be allowed'
+      });
 
+      expect(result).toBeDefined();
       expect(result.success).toBe(false);
-      expect(result.error).toContain('data');
+      expect(result.error).toBeDefined();
     });
 
     it('should handle database errors gracefully', async () => {
@@ -226,7 +230,12 @@ describe('Contact Handlers', () => {
       const result = await ipcMain.emit(CONTACT_EVENTS.SEARCH, event, 'Doe');
 
       expect(services.contactService.search).toHaveBeenCalledWith('Doe', undefined);
-      expect(result).toEqual({ success: true, data: mockContacts });
+      expect(result).toEqual({ 
+        success: true, 
+        data: mockContacts,
+        code: 200,
+        message: undefined
+      });
     });
 
     it('should handle empty search results', async () => {
@@ -236,7 +245,12 @@ describe('Contact Handlers', () => {
       const result = await ipcMain.emit(CONTACT_EVENTS.SEARCH, event, 'nonexistent');
 
       expect(services.contactService.search).toHaveBeenCalledWith('nonexistent', undefined);
-      expect(result).toEqual({ success: true, data: [] });
+      expect(result).toEqual({ 
+        success: true, 
+        data: [],
+        code: 200,
+        message: undefined
+      });
     });
 
     it('should handle search errors', async () => {

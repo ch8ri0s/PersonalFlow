@@ -5,6 +5,7 @@ import {
 } from '../types/UnifiedContactModal';
 import { generateContactMethodId } from './contactValidation';
 import { logger } from './logger';
+import { contactsClient } from '../ipc/contactsClient';
 
 export interface MergeSelections {
   firstName: string;
@@ -107,15 +108,10 @@ export async function executeContactMerge(
   mergedData: UnifiedContactFormData
 ): Promise<void> {
   try {
-    const api = (window as any).api;
-    if (!api) {
-      throw new Error('API not available');
+    const result = await contactsClient.mergeDuplicate(duplicateId, mergedData);
+    if (!result.success) {
+      throw new Error(result.error);
     }
-
-    await api.invoke('contact:mergeDuplicate', {
-      duplicateId,
-      customMerge: mergedData,
-    });
 
     logger.info('Contacts merged successfully', {
       originalContactId: duplicateId,

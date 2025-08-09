@@ -1,5 +1,11 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { jest } from '@jest/globals';
 import ContactTable from '../ContactTable';
@@ -20,25 +26,42 @@ const mockElectronAPI = {
   analyticsService: {
     trackEvent: jest.fn(),
     trackTableInteraction: jest.fn(),
-  }
+  },
 };
 
 // Mock the electron context
 Object.defineProperty(window, 'electronAPI', {
   value: mockElectronAPI,
-  writable: true
+  writable: true,
 });
 
 // Mock React Router
 jest.mock('react-router', () => ({
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => 
-    <a href={to}>{children}</a>,
-  useNavigate: () => jest.fn()
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+  useNavigate: () => jest.fn(),
 }));
 
 // Mock the cn utility
 jest.mock('../../utils/cn', () => ({
-  cn: (...classes: any[]) => classes.filter(Boolean).join(' ')
+  cn: (...classes: any[]) => classes.filter(Boolean).join(' '),
+}));
+
+// Mock the ContactTable analytics hook
+const mockAnalytics = {
+  trackContactSearch: jest.fn(),
+  trackContactView: jest.fn(),
+  trackContactFieldEdit: jest.fn(),
+  trackContactAction: jest.fn(),
+  trackContactFilter: jest.fn(),
+  trackContactSort: jest.fn(),
+  trackContactPagination: jest.fn(),
+  trackContactEnhancement: jest.fn(),
+};
+
+jest.mock('../ContactTable.analytics', () => ({
+  useContactTableAnalytics: () => mockAnalytics,
 }));
 
 // Sample test data
@@ -53,7 +76,7 @@ const mockContacts: Contact[] = [
     job_title: 'Software Engineer',
     notes: 'Test contact',
     created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z'
+    updated_at: '2024-01-01T00:00:00Z',
   },
   {
     id: '2',
@@ -65,13 +88,13 @@ const mockContacts: Contact[] = [
     job_title: 'Product Manager',
     notes: 'Another test contact',
     created_at: '2024-01-02T00:00:00Z',
-    updated_at: '2024-01-02T00:00:00Z'
-  }
+    updated_at: '2024-01-02T00:00:00Z',
+  },
 ];
 
 const mockTags = [
   { id: '1', name: 'Important', color: '#ff0000' },
-  { id: '2', name: 'Client', color: '#00ff00' }
+  { id: '2', name: 'Client', color: '#00ff00' },
 ];
 
 describe('ContactTable', () => {
@@ -79,13 +102,15 @@ describe('ContactTable', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockElectronAPI.contactService.getAllContacts.mockResolvedValue(mockContacts);
+    mockElectronAPI.contactService.getAllContacts.mockResolvedValue(
+      mockContacts
+    );
     mockElectronAPI.tagService.getAllTags.mockResolvedValue(mockTags);
   });
 
   describe('rendering', () => {
     test('should render contact table with data', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -99,10 +124,11 @@ describe('ContactTable', () => {
 
     test('should show loading state initially', () => {
       mockElectronAPI.contactService.getAllContacts.mockImplementation(
-        () => new Promise(resolve => setTimeout(() => resolve(mockContacts), 100))
+        () =>
+          new Promise((resolve) => setTimeout(() => resolve(mockContacts), 100))
       );
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       expect(screen.getByRole('progressbar')).toBeInTheDocument();
       expect(screen.getByText(/loading contacts/i)).toBeInTheDocument();
@@ -111,7 +137,7 @@ describe('ContactTable', () => {
     test('should show empty state when no contacts', async () => {
       mockElectronAPI.contactService.getAllContacts.mockResolvedValue([]);
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText(/no contacts found/i)).toBeInTheDocument();
@@ -125,7 +151,7 @@ describe('ContactTable', () => {
         new Error('Failed to fetch contacts')
       );
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText(/error loading contacts/i)).toBeInTheDocument();
@@ -137,7 +163,7 @@ describe('ContactTable', () => {
 
   describe('search functionality', () => {
     test('should filter contacts by search term', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -153,7 +179,7 @@ describe('ContactTable', () => {
     });
 
     test('should search by email', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -169,7 +195,7 @@ describe('ContactTable', () => {
     });
 
     test('should search by company', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -185,7 +211,7 @@ describe('ContactTable', () => {
     });
 
     test('should clear search results', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -209,7 +235,7 @@ describe('ContactTable', () => {
 
   describe('sorting functionality', () => {
     test('should sort by name ascending', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -226,7 +252,7 @@ describe('ContactTable', () => {
     });
 
     test('should sort by name descending on second click', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -244,7 +270,7 @@ describe('ContactTable', () => {
     });
 
     test('should sort by company', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -263,7 +289,7 @@ describe('ContactTable', () => {
 
   describe('row actions', () => {
     test('should open contact actions menu', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -278,7 +304,7 @@ describe('ContactTable', () => {
     });
 
     test('should navigate to contact edit page', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -288,13 +314,16 @@ describe('ContactTable', () => {
       await user.click(actionButtons[0]);
 
       const editButton = screen.getByText('Edit Contact');
-      expect(editButton.closest('a')).toHaveAttribute('href', '/contacts/1/edit');
+      expect(editButton.closest('a')).toHaveAttribute(
+        'href',
+        '/contacts/1/edit'
+      );
     });
 
     test('should delete contact with confirmation', async () => {
       mockElectronAPI.contactService.deleteContact.mockResolvedValue(true);
-      
-      render(<ContactTable />);
+
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -311,12 +340,14 @@ describe('ContactTable', () => {
       await user.click(confirmButton);
 
       await waitFor(() => {
-        expect(mockElectronAPI.contactService.deleteContact).toHaveBeenCalledWith('1');
+        expect(
+          mockElectronAPI.contactService.deleteContact
+        ).toHaveBeenCalledWith('1');
       });
     });
 
     test('should cancel contact deletion', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -331,13 +362,15 @@ describe('ContactTable', () => {
       const cancelButton = screen.getByText('Cancel');
       await user.click(cancelButton);
 
-      expect(mockElectronAPI.contactService.deleteContact).not.toHaveBeenCalled();
+      expect(
+        mockElectronAPI.contactService.deleteContact
+      ).not.toHaveBeenCalled();
     });
   });
 
   describe('bulk operations', () => {
     test('should select multiple contacts', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -351,7 +384,7 @@ describe('ContactTable', () => {
     });
 
     test('should select all contacts', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -364,7 +397,7 @@ describe('ContactTable', () => {
     });
 
     test('should show bulk actions when contacts selected', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -381,7 +414,7 @@ describe('ContactTable', () => {
     test('should bulk delete selected contacts', async () => {
       mockElectronAPI.contactService.deleteContact.mockResolvedValue(true);
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -398,14 +431,16 @@ describe('ContactTable', () => {
       await user.click(confirmButton);
 
       await waitFor(() => {
-        expect(mockElectronAPI.contactService.deleteContact).toHaveBeenCalledTimes(2);
+        expect(
+          mockElectronAPI.contactService.deleteContact
+        ).toHaveBeenCalledTimes(2);
       });
     });
   });
 
   describe('tagging functionality', () => {
     test('should show tag options when adding tags', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -424,10 +459,10 @@ describe('ContactTable', () => {
     test('should add tag to contact', async () => {
       mockElectronAPI.contactService.updateContact.mockResolvedValue({
         success: true,
-        data: { ...mockContacts[0], tags: ['1'] }
+        data: { ...mockContacts[0], tags: ['1'] },
       });
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -443,10 +478,12 @@ describe('ContactTable', () => {
       await user.click(importantTag);
 
       await waitFor(() => {
-        expect(mockElectronAPI.contactService.updateContact).toHaveBeenCalledWith(
+        expect(
+          mockElectronAPI.contactService.updateContact
+        ).toHaveBeenCalledWith(
           '1',
           expect.objectContaining({
-            tags: expect.arrayContaining(['1'])
+            tags: expect.arrayContaining(['1']),
           })
         );
       });
@@ -455,7 +492,7 @@ describe('ContactTable', () => {
 
   describe('accessibility', () => {
     test('should have proper ARIA labels', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -467,7 +504,7 @@ describe('ContactTable', () => {
     });
 
     test('should support keyboard navigation', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -492,7 +529,7 @@ describe('ContactTable', () => {
         new Error('Update failed')
       );
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -508,7 +545,9 @@ describe('ContactTable', () => {
       await user.click(importantTag);
 
       await waitFor(() => {
-        expect(screen.getByText(/failed to update contact/i)).toBeInTheDocument();
+        expect(
+          screen.getByText(/failed to update contact/i)
+        ).toBeInTheDocument();
       });
     });
 
@@ -517,7 +556,7 @@ describe('ContactTable', () => {
         new Error('Delete failed')
       );
 
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -533,14 +572,16 @@ describe('ContactTable', () => {
       await user.click(confirmButton);
 
       await waitFor(() => {
-        expect(screen.getByText(/failed to delete contact/i)).toBeInTheDocument();
+        expect(
+          screen.getByText(/failed to delete contact/i)
+        ).toBeInTheDocument();
       });
     });
   });
 
   describe('analytics tracking', () => {
     test('should track table interactions', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -549,15 +590,16 @@ describe('ContactTable', () => {
       const nameHeader = screen.getByText('Name');
       await user.click(nameHeader);
 
-      expect(mockElectronAPI.analyticsService.trackTableInteraction).toHaveBeenCalledWith(
-        'contact_table',
-        'sort',
-        { column: 'name', direction: 'asc' }
-      );
+      expect(
+        mockElectronAPI.analyticsService.trackTableInteraction
+      ).toHaveBeenCalledWith('contact_table', 'sort', {
+        column: 'name',
+        direction: 'asc',
+      });
     });
 
     test('should track search events', async () => {
-      render(<ContactTable />);
+      render(<ContactTable contacts={mockContacts} isLoading={false} />);
 
       await waitFor(() => {
         expect(screen.getByText('John Doe')).toBeInTheDocument();
@@ -567,9 +609,9 @@ describe('ContactTable', () => {
       await user.type(searchInput, 'test search');
 
       await waitFor(() => {
-        expect(mockElectronAPI.analyticsService.trackEvent).toHaveBeenCalledWith(
-          'contact_search',
-          { query: 'test search', results: expect.any(Number) }
+        expect(mockAnalytics.trackContactSearch).toHaveBeenCalledWith(
+          'test search',
+          expect.any(Number)
         );
       });
     });

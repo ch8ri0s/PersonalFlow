@@ -33,6 +33,8 @@
     "dist-electron*",
     "**/*.test.*",
     "tests",
-    "src/renderer/**/*"
+    "src/renderer/**/*",
+    "src/utils/test-utils.tsx",
+    "src/utils/test-mocks.ts"
   ]
 }

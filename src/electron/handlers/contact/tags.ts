@@ -9,12 +9,13 @@ import {
   EntityConfig,
 } from '../UnifiedHandlerFactory';
 import { ExtendedContactService } from './types';
+import { ContactEvents } from '../../../contracts/contacts';
 
 export const TAG_EVENTS = {
-  ADD_TAG: 'contact:addTag',
-  REMOVE_TAG: 'contact:removeTag',
-  GET_TAGS: 'contact:getTags',
-  UPDATE_TAGS: 'contact:updateTags',
+  ADD_TAG: ContactEvents.addTag,
+  REMOVE_TAG: ContactEvents.removeTag,
+  GET_TAGS: ContactEvents.getTags,
+  UPDATE_TAGS: ContactEvents.updateTags,
 };
 
 export function registerTagHandlers(
@@ -26,16 +27,71 @@ export function registerTagHandlers(
   const extendedContactService =
     services.contactService as ExtendedContactService;
 
-  // TAG MANAGEMENT
-  const tagEvents = HandlerFactory.createTagHandlers(
-    ipcMain,
-    extendedContactService,
-    contactCrudConfig
-  );
-  registeredEvents.push(...tagEvents);
+  if (typeof extendedContactService.addTag === 'function') {
+    const addTagEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      TAG_EVENTS.ADD_TAG,
+      (id: string, tag: string) => extendedContactService.addTag(id, tag),
+      {
+        context: `${contactCrudConfig.entityName} Tag Handler`,
+        operation: `Add Tag to ${contactCrudConfig.entityName}`,
+        requiredParams: ['id', 'tag'],
+        middleware: contactCrudConfig.middleware,
+      }
+    );
+    registeredEvents.push(addTagEvent);
+  }
 
-  // Additional contact-specific tag handlers if needed
-  // (Most tag functionality is handled by the generic tag handlers above)
+  if (typeof extendedContactService.removeTag === 'function') {
+    const removeTagEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      TAG_EVENTS.REMOVE_TAG,
+      (id: string, tag: string) => extendedContactService.removeTag(id, tag),
+      {
+        context: `${contactCrudConfig.entityName} Tag Handler`,
+        operation: `Remove Tag from ${contactCrudConfig.entityName}`,
+        requiredParams: ['id', 'tag'],
+        middleware: contactCrudConfig.middleware,
+      }
+    );
+    registeredEvents.push(removeTagEvent);
+  }
+
+  if (
+    typeof extendedContactService.getTags === 'function' ||
+    typeof extendedContactService.getContactTags === 'function'
+  ) {
+    const getTagsMethod =
+      extendedContactService.getTags || extendedContactService.getContactTags;
+    const getTagsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      TAG_EVENTS.GET_TAGS,
+      (id: string) => getTagsMethod.call(extendedContactService, id),
+      {
+        context: `${contactCrudConfig.entityName} Tag Handler`,
+        operation: `Get ${contactCrudConfig.entityName} Tags`,
+        requiredParams: ['id'],
+        middleware: contactCrudConfig.middleware,
+      }
+    );
+    registeredEvents.push(getTagsEvent);
+  }
+
+  if (typeof extendedContactService.updateTags === 'function') {
+    const updateTagsEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      TAG_EVENTS.UPDATE_TAGS,
+      (id: string, tags: string[]) =>
+        extendedContactService.updateTags(id, tags),
+      {
+        context: `${contactCrudConfig.entityName} Tag Handler`,
+        operation: `Update ${contactCrudConfig.entityName} Tags`,
+        requiredParams: ['id', 'tags'],
+        middleware: contactCrudConfig.middleware,
+      }
+    );
+    registeredEvents.push(updateTagsEvent);
+  }
 
   return registeredEvents;
 }

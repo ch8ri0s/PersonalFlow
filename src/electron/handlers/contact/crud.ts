@@ -15,14 +15,15 @@ import ContactCreateOrchestrator from '../../../services/contact/ContactCreateOr
 import { loggingMiddleware } from '../middlewares/contactMiddlewares';
 import { ExtendedContactService } from './types';
 import { ContactFilter } from '../../../types/services';
+import { ContactEvents } from '../../../contracts/contacts';
 
 export const CRUD_EVENTS = {
-  CREATE: 'contact:create',
-  UPDATE: 'contact:update',
-  DELETE: 'contact:delete',
-  GET_ALL: 'contact:getAll',
+  CREATE: ContactEvents.create,
+  UPDATE: ContactEvents.update,
+  DELETE: ContactEvents.delete,
+  GET_ALL: ContactEvents.getAll,
   GET_RECENT: 'contact:getRecent',
-  GET_BY_ID: 'contact:getById',
+  GET_BY_ID: ContactEvents.getById,
   GET_BY_USER: 'contact:getByUser',
   GET_BY_ORG: 'contact:getByOrg',
 };

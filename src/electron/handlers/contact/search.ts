@@ -9,9 +9,10 @@ import {
   EntityConfig,
 } from '../UnifiedHandlerFactory';
 import { ExtendedContactService } from './types';
+import { ContactEvents } from '../../../contracts/contacts';
 
 export const SEARCH_EVENTS = {
-  SEARCH: 'contact:search',
+  SEARCH: ContactEvents.search,
 };
 
 export function registerSearchHandlers(

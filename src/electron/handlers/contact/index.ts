@@ -8,6 +8,12 @@ import { Services } from '../../../types/serviceManager';
 import { rateLimiterManager } from '../../../utils/rateLimiter';
 import { z } from 'zod';
 import {
+  ContactEvents,
+  ContactCreateInputSchema,
+  ContactUpdateInputSchema,
+  ContactIdParamSchema,
+} from '../../../contracts/contacts';
+import {
   UnifiedHandlerFactory as HandlerFactory,
   EntityConfig,
 } from '../UnifiedHandlerFactory';
@@ -29,23 +35,14 @@ import {
   INTELLIGENCE_EVENTS,
 } from './intelligence';
 
-// Basic zod schemas for contact payloads
-const contactCreateSchema = z
-  .object({
-    first_name: z.string().min(1),
-    last_name: z.string().min(1),
-  })
-  .passthrough();
-
-const contactUpdateSchema = z.object({
-  id: z.string().min(1),
-  data: z.object({}).passthrough(),
-});
-
-const idOnlySchema = z.object({ id: z.string().min(1) });
+// Prefer contract schemas (keep permissive catchall to ease transition)
+const contactCreateSchema = ContactCreateInputSchema.catchall(z.any());
+const contactUpdateSchema = ContactUpdateInputSchema.catchall(z.any());
+const idOnlySchema = ContactIdParamSchema.catchall(z.any());
 
 // Export all events for external use
 export const CONTACT_EVENTS = {
+  ...ContactEvents,
   ...CRUD_EVENTS,
   ...SEARCH_EVENTS,
   ...TAG_EVENTS,

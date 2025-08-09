@@ -1,3 +1,28 @@
+// Mock the API BEFORE any imports
+const mockApi = {
+  invoke: jest.fn(),
+  analyticsGetStatus: jest.fn().mockResolvedValue({
+    enabled: false,
+    userId: null,
+    sessionId: '',
+  }),
+};
+
+Object.defineProperty(window, 'api', {
+  value: mockApi,
+  writable: true,
+});
+
+// Mock analytics module to prevent initialization issues
+jest.mock('../../../src/renderer/src/utils/analytics', () => ({
+  analytics: {
+    track: jest.fn(),
+    identify: jest.fn(),
+    page: jest.fn(),
+    isEnabled: false,
+  },
+}));
+
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
@@ -9,16 +34,6 @@ import type {
   ContactPhone,
   ContactMeetingId,
 } from '../../../src/types/database';
-
-// Mock the API
-const mockApi = {
-  invoke: jest.fn(),
-};
-
-Object.defineProperty(window, 'api', {
-  value: mockApi,
-  writable: true,
-});
 
 // Mock router
 jest.mock('react-router-dom', () => ({

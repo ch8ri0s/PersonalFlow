@@ -18,7 +18,7 @@ export function formatPhoneToE164(phone: string, defaultCountry = 'US'): {
   if (!phone) return { isValid: false };
 
   // First try EU phone formatting
-  const euResult = formatEUPhone(phone, defaultCountry === 'US' ? 'CH' : defaultCountry);
+  const euResult = formatEUPhone(phone, 'CH');
   if (euResult.isValid) {
     return euResult;
   }

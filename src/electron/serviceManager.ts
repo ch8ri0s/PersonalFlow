@@ -567,6 +567,32 @@ export class ServiceManager {
   async shutdown(): Promise<void> {
     await shutdownServices();
   }
+
+  getService(serviceName: string): any {
+    const services = getServices();
+    switch (serviceName) {
+      case 'ContactService':
+        return services.contactService;
+      case 'DatabaseService':
+        return services.db;
+      case 'SettingsService':
+        return services.settingsService;
+      case 'AIService':
+        return services.aiService;
+      case 'GmailService':
+        return services.gmailService;
+      case 'KnowledgeGraphService':
+        return services.knowledgeGraphService;
+      case 'AnalyticsService':
+        return services.analyticsService;
+      case 'BiometricAuthenticationService':
+        return services.biometricAuthenticationService;
+      case 'CompanyService':
+        return services.companyService;
+      default:
+        throw new Error(`Unknown service: ${serviceName}`);
+    }
+  }
 }
 
 export default ServiceManager;

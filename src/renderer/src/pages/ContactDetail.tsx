@@ -992,14 +992,15 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
                 <Edit size={16} />
                 <span>Edit</span>
               </Button>
-              <Button
+              <Button 
                 variant="destructive"
                 size="sm"
+                type="button"
                 onClick={handleDeleteClick}
                 className="flex items-center gap-2"
               >
                 <Trash size={16} />
-                <span>Delete</span>
+                <span tabIndex={0}>Delete</span>
               </Button>
             </div>
 
@@ -1371,14 +1372,16 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       {/* LinkedIn credentials modal removed - using public scraping only */}
 
       {/* Delete Confirmation Modal */}
-      <ConfirmationModal
+        <ConfirmationModal
         isOpen={deleteModal.isOpen}
         onClose={handleDeleteCancel}
         onConfirm={handleDeleteConfirm}
         title="Delete Contact"
         message={
           contact
-            ? `Are you sure you want to delete ${contact.first_name} ${contact.last_name}? This action cannot be undone and will remove all associated data including notes, relationships, and contact methods.`
+            ? ((contact.first_name?.trim() || contact.last_name?.trim())
+                ? `Are you sure you want to delete ${contact.first_name} ${contact.last_name}? This action cannot be undone and will remove all associated data including notes, relationships, and contact methods.`
+                : 'Are you sure you want to delete this contact? This action cannot be undone.')
             : 'Are you sure you want to delete this contact? This action cannot be undone.'
         }
         confirmText="Delete Contact"

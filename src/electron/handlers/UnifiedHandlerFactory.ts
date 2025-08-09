@@ -22,6 +22,8 @@ import {
   IpcErrorCode,
 } from '../../utils/ipcErrorHandler';
 import { ErrorMigrationHelpers } from '../../utils/modernErrorHandling';
+import { withLimiter } from './middlewares/sharedMiddlewares';
+import ContactHandlerFactory from './ContactHandlerFactory';
 
 /**
  * Standard CRUD operations interface
@@ -673,6 +675,7 @@ export class UnifiedHandlerFactory {
           context: `${config.entityName} Tag Handler`,
           operation: `Add Tag to ${config.entityName}`,
           requiredParams: ['id', 'tag'],
+          middleware: config.middleware,
         }
       );
       registeredEvents.push(addTagEvent);
@@ -688,6 +691,7 @@ export class UnifiedHandlerFactory {
           context: `${config.entityName} Tag Handler`,
           operation: `Remove Tag from ${config.entityName}`,
           requiredParams: ['id', 'tag'],
+          middleware: config.middleware,
         }
       );
       registeredEvents.push(removeTagEvent);
@@ -707,6 +711,7 @@ export class UnifiedHandlerFactory {
           context: `${config.entityName} Tag Handler`,
           operation: `Get ${config.entityName} Tags`,
           requiredParams: ['id'],
+          middleware: config.middleware,
         }
       );
       registeredEvents.push(getTagsEvent);
@@ -722,6 +727,7 @@ export class UnifiedHandlerFactory {
           context: `${config.entityName} Tag Handler`,
           operation: `Update ${config.entityName} Tags`,
           requiredParams: ['id', 'tags'],
+          middleware: config.middleware,
         }
       );
       registeredEvents.push(updateTagsEvent);
@@ -755,11 +761,15 @@ export class UnifiedHandlerFactory {
       const searchEvent = this.createCustomHandler(
         ipcMain,
         events.SEARCH,
-        (query: string, filters?: any) => service.search(query, filters),
+        (query: string, filters?: any) =>
+          withLimiter('search_operations', (q: string, f?: any) =>
+            service.search(q, f)
+          )(query, filters),
         {
           context: `${config.entityName} Search Handler`,
           operation: `Search ${config.entityName}s`,
           requiredParams: ['query'],
+          middleware: config.middleware,
         }
       );
       registeredEvents.push(searchEvent);
@@ -988,113 +998,6 @@ export class UnifiedHandlerFactory {
 /**
  * Contact-specific handler factory
  */
-export class ContactHandlerFactory extends UnifiedHandlerFactory {
-  static createContactSpecificHandlers(
-    ipcMain: IpcMain,
-    service: any,
-    eventPrefix: string
-  ): string[] {
-    const registeredEvents: string[] = [];
-
-    // Contact method handlers
-    if (typeof service.addContactMethod === 'function') {
-      const addMethodEvent = this.createCustomHandler(
-        ipcMain,
-        `${eventPrefix}:addContactMethod`,
-        (contactId: string, method: any) =>
-          service.addContactMethod(contactId, method),
-        {
-          context: 'Contact Method Handler',
-          operation: 'Add Contact Method',
-          requiredParams: ['contactId', 'method'],
-        }
-      );
-      registeredEvents.push(addMethodEvent);
-    }
-
-    if (typeof service.getContactMethods === 'function') {
-      const getMethodsEvent = this.createCustomHandler(
-        ipcMain,
-        `${eventPrefix}:getContactMethods`,
-        (contactId: string, methodType?: string) =>
-          service.getContactMethods(contactId, methodType),
-        {
-          context: 'Contact Method Handler',
-          operation: 'Get Contact Methods',
-          requiredParams: ['contactId'],
-        }
-      );
-      registeredEvents.push(getMethodsEvent);
-    }
-
-    if (typeof service.updateContactMethod === 'function') {
-      const updateMethodEvent = this.createCustomHandler(
-        ipcMain,
-        `${eventPrefix}:updateContactMethod`,
-        (methodId: string, updates: any) =>
-          service.updateContactMethod(methodId, updates),
-        {
-          context: 'Contact Method Handler',
-          operation: 'Update Contact Method',
-          requiredParams: ['methodId', 'updates'],
-        }
-      );
-      registeredEvents.push(updateMethodEvent);
-    }
-
-    if (typeof service.removeContactMethod === 'function') {
-      const removeMethodEvent = this.createCustomHandler(
-        ipcMain,
-        `${eventPrefix}:removeContactMethod`,
-        (methodId: string) => service.removeContactMethod(methodId),
-        {
-          context: 'Contact Method Handler',
-          operation: 'Remove Contact Method',
-          requiredParams: ['methodId'],
-        }
-      );
-      registeredEvents.push(removeMethodEvent);
-    }
-
-    // Address handlers
-    if (typeof service.addContactAddress === 'function') {
-      const addAddressEvent = this.createCustomHandler(
-        ipcMain,
-        `${eventPrefix}:addContactAddress`,
-        (contactId: string, addressData: any) =>
-          service.addContactAddress(contactId, addressData),
-        {
-          context: 'Contact Address Handler',
-          operation: 'Add Contact Address',
-          requiredParams: ['contactId', 'addressData'],
-        }
-      );
-      registeredEvents.push(addAddressEvent);
-    }
-
-    // Last contacted handler
-    if (typeof service.updateLastContacted === 'function') {
-      const updateLastContactedEvent = this.createCustomHandler(
-        ipcMain,
-        `${eventPrefix}:updateLastContacted`,
-        (id: string, date?: string) => service.updateLastContacted(id, date),
-        {
-          context: 'Contact Handler',
-          operation: 'Update Last Contacted',
-          requiredParams: ['id'],
-        }
-      );
-      registeredEvents.push(updateLastContactedEvent);
-    }
-
-    if (registeredEvents.length > 0) {
-      logger.info('Registered contact-specific handlers:', registeredEvents);
-    }
-
-    return registeredEvents;
-  }
-}
-
 // Export with backward compatibility aliases
 export const HandlerFactory = UnifiedHandlerFactory;
 export const EnhancedHandlerFactory = UnifiedHandlerFactory;

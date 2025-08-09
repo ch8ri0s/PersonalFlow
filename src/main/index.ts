@@ -166,6 +166,20 @@ app.whenReady().then(async () => {
     }
     logger.info('IPC handlers registered successfully');
 
+    // Kick off background embeddings backfill (best-effort, throttled)
+    try {
+      const servicesAny = services as any;
+      const contactService = servicesAny.contactService;
+      if (contactService && typeof contactService.getAll === 'function') {
+        const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
+        const contacts = await contactService.getAll();
+        // Fire-and-forget
+        void EmbeddingCoordinator.backfill(contacts);
+      }
+    } catch (_e) {
+      // ignore; embeddings optional
+    }
+
     // Set up auto-updater IPC handlers
     ipcMain.handle('check-for-updates', async () => {
       if (!isDev) {

@@ -271,6 +271,20 @@ export function sanitizeSearchQueryForLog(query: string): string {
     return 'empty-query';
   }
 
-  // Return sanitized format as expected by tests
-  return `sanitized:${query}`;
+  const trimmed = query.trim();
+  if (!trimmed) return 'empty-query';
+
+  // If long query (>= 30 chars), return summary like 'query-<length>-chars'
+  if (trimmed.length >= 30) {
+    return `query-${trimmed.length}-chars`;
+  }
+
+  // Mask names: split by spaces, keep first letter and replace the rest with *** for each token
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  const masked = parts
+    .map((p) => (p.length > 0 ? `${p[0]}***` : ''))
+    .join(' ')
+    .trim();
+
+  return masked || 'empty-query';
 } 

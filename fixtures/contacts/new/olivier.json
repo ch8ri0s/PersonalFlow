@@ -1,0 +1,16 @@
+{
+  "firstName": "Olivier",
+  "lastName": "Schaer",
+  "emails": [
+    {
+      "id": "email-2",
+      "value": "oschaer@acme.com",
+      "isPrimary": true
+    }
+  ],
+  "phones": [],
+  "company": "Acme Inc",
+  "jobTitle": "Engineer",
+  "linkedinUrl": "",
+  "notes": ""
+}

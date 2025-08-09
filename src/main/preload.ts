@@ -263,6 +263,8 @@ declare global {
 
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
+  // Convenience helpers expected by tests
+  getContacts: () => ipcRenderer.invoke('contact:getAll'),
   invoke: (channel: IpcChannel, ...args: any[]) => {
     // Register all valid channels for security
     const validChannels = [

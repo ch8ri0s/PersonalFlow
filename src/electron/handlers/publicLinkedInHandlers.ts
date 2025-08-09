@@ -19,18 +19,15 @@ import {
   validateURL,
   ValidationResult 
 } from '../../utils/validation';
-import { 
-  rateLimiterManager,
-  createRateLimitMiddleware 
-} from '../../utils/rateLimiter';
+import { rateLimiterManager } from '../../utils/rateLimiter';
+import { withLinkedInEnrichmentRateLimit } from './middlewares/sharedMiddlewares';
 
 // Initialize rate limiters if not already done
 if (!rateLimiterManager.getAllStats()['linkedin_enrichment']) {
   rateLimiterManager.initializePredefinedLimiters();
 }
 
-// Rate limiting middleware for LinkedIn operations
-const linkedInRateLimit = createRateLimitMiddleware('linkedin_enrichment');
+// Rate limiting is applied via wrapper
 
 /**
  * Enhanced LinkedIn search query validation
@@ -129,7 +126,7 @@ function validateLinkedInURL(url: string): ValidationResult {
       warnings.push('URL may not be a valid LinkedIn profile or page');
     }
 
-  } catch (urlError) {
+  } catch (_urlError) {
     errors.push('Invalid URL format');
   }
 
@@ -372,7 +369,7 @@ export class PublicLinkedInService {
             rateLimiterManager.recordResult('linkedin_enrichment', { userId: 'default' }, true);
             
             // Return the enriched data in the expected format for the UI
-            const enrichedContact = enhancementResult.data;
+            const _enrichedContact = enhancementResult.data;
             const publicData = await this.publicLinkedInScraperService.enhanceContact(contact);
             
             return {
@@ -540,7 +537,7 @@ export function registerPublicLinkedInHandlers(): string[] {
     const searchProfileEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'public-linkedin:search-profile',
-      (query: string) => wrapper.searchLinkedInProfile(query),
+      withLinkedInEnrichmentRateLimit((query: string) => wrapper.searchLinkedInProfile(query)),
       {
         context: 'Public LinkedIn Handler',
         operation: 'Search LinkedIn Profile',
@@ -557,7 +554,7 @@ export function registerPublicLinkedInHandlers(): string[] {
     const searchWikipediaEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'public-linkedin:search-wikipedia',
-      (query: string) => wrapper.searchWikipedia(query),
+      withLinkedInEnrichmentRateLimit((query: string) => wrapper.searchWikipedia(query)),
       {
         context: 'Public LinkedIn Handler',
         operation: 'Search Wikipedia',

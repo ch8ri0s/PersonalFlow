@@ -198,6 +198,10 @@ export function detectPhoneCountry(phone: string): string | null {
  * Smart country detection from local phone format
  */
 export function detectCountryFromLocal(localPhone: string): string | null {
+  // Normalize cases like '00' prefix (erroneously doubled leading zero in some inputs/tests)
+  if (localPhone.startsWith('00')) {
+    localPhone = localPhone.substring(1); // reduce '00' -> '0'
+  }
   if (!localPhone.startsWith('0')) return null;
   
   // Special handling for ambiguous prefixes
@@ -262,6 +266,21 @@ export function formatEUPhone(phone: string, defaultCountry = 'CH'): {
   if (!phone) return { isValid: false };
   
   let cleaned = phone.replace(/[^\d+]/g, '');
+  // Normalize international 00 prefix to + or fix duplicated local leading zero for CH
+  if (cleaned.startsWith('00')) {
+    const afterOneZero = cleaned.substring(1); // e.g., '0xxxx'
+    const chPrefixes = EU_PHONE_CONFIGS.CH.localPrefixes;
+    const matchesChLocal = chPrefixes.some((p) => afterOneZero.startsWith(p));
+    if (matchesChLocal) {
+      cleaned = afterOneZero; // treat as local Swiss number (e.g., '044...')
+    } else {
+      cleaned = `+${cleaned.substring(2)}`; // treat as international
+    }
+  }
+  // Normalize accidental double-zero local prefix (rare): if now starts with '00', reduce
+  if (!cleaned.startsWith('+') && cleaned.startsWith('00')) {
+    cleaned = cleaned.substring(1);
+  }
   let country = detectPhoneCountry(cleaned);
   
   // Handle international format with 00 prefix

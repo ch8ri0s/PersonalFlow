@@ -8,10 +8,9 @@ import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { getServices } from '../serviceManager';
-import {
-  rateLimiterManager,
-  createRateLimitMiddleware,
-} from '../../utils/rateLimiter';
+import { rateLimiterManager } from '../../utils/rateLimiter';
+// (removed duplicate HandlerFactory import)
+import { withAIRequestsRateLimit } from './middlewares/sharedMiddlewares';
 import { sanitizeForLog } from '../../utils/piiSanitizer';
 import { ValidationResult, validateTextField } from '../../utils/validation';
 import {
@@ -25,8 +24,7 @@ if (!rateLimiterManager.getAllStats()['ai_requests']) {
   rateLimiterManager.initializePredefinedLimiters();
 }
 
-// Rate limiting middleware for AI operations
-const _aiRequestsRateLimit = createRateLimitMiddleware('ai_requests');
+// Rate limiting is applied via shared wrappers where needed
 
 /**
  * Enhanced AI prompt validation with modern error handling
@@ -211,45 +209,15 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     HandlerFactory.createCustomHandler(
       ipcMain,
       'ai:generateText',
-      async (
+      withAIRequestsRateLimit(async (
         prompt: string,
         options: any = {}
       ): Promise<ServiceResult<any>> => {
         return safeExecute(
           async () => {
-            // Apply rate limiting for AI requests
-            const rateLimitResult = rateLimiterManager.checkLimit(
-              'ai_requests',
-              { userId: 'default' }
-            );
-
-            const rateLimitValidation = ErrorMigrationHelpers.validateCondition(
-              rateLimitResult.allowed,
-              `AI request rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds before making another request.`,
-              { service: 'AIHandlers', operation: 'generateText' }
-            );
-            if (rateLimitValidation && 'error' in rateLimitValidation) {
-              logger.warn('AI request rate limit exceeded:', {
-                remainingRequests: rateLimitResult.remainingRequests,
-                resetTime: rateLimitResult.resetTime,
-                retryAfter: rateLimitResult.retryAfter,
-              });
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(rateLimitValidation.error!);
-            }
-
             // Validate prompt
             const promptValidation = validateAIPrompt(prompt);
             if (!promptValidation.isValid) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
               throw new Error(
                 `Prompt validation failed: ${promptValidation.errors.join('; ')}`
               );
@@ -258,11 +226,6 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
             // Validate options
             const optionsValidation = validateAIOptions(options);
             if (!optionsValidation.isValid) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
               throw new Error(
                 `Options validation failed: ${optionsValidation.errors.join('; ')}`
               );
@@ -277,24 +240,12 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
               { service: 'AIHandlers', operation: 'generateText' }
             );
             if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
               throw new Error(serviceCheck.error!);
             }
 
             const result = await services.aiService!.generateText(
               promptValidation.sanitizedValue || prompt,
               optionsValidation.sanitizedValue
-            );
-
-            // Record successful rate limit usage
-            rateLimiterManager.recordResult(
-              'ai_requests',
-              { userId: 'default' },
-              true
             );
 
             logger.info('AI text generation completed:', {
@@ -310,7 +261,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
             operation: 'generateText',
           }
         );
-      },
+      }),
       {
         context: 'AI Handler',
         operation: 'Generate Text',
@@ -324,32 +275,12 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     HandlerFactory.createCustomHandler(
       ipcMain,
       'ai:enrichContact',
-      async (
+      withAIRequestsRateLimit(async (
         contactData: any,
         options: any = {}
       ): Promise<ServiceResult<any>> => {
         return safeExecute(
           async () => {
-            // Apply rate limiting for AI requests
-            const rateLimitResult = rateLimiterManager.checkLimit(
-              'ai_requests',
-              { userId: 'default' }
-            );
-
-            const rateLimitValidation = ErrorMigrationHelpers.validateCondition(
-              rateLimitResult.allowed,
-              `AI enrichment rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-              { service: 'AIHandlers', operation: 'enrichContact' }
-            );
-            if (rateLimitValidation && 'error' in rateLimitValidation) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(rateLimitValidation.error!);
-            }
-
             // Validate contact data using ErrorMigrationHelpers
             const contactValidation = ErrorMigrationHelpers.validateCondition(
               contactData && typeof contactData === 'object',
@@ -357,22 +288,12 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
               { service: 'AIHandlers', operation: 'enrichContact' }
             );
             if (contactValidation && 'error' in contactValidation) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
               throw new Error(contactValidation.error!);
             }
 
             // Validate options
             const optionsValidation = validateAIOptions(options);
             if (!optionsValidation.isValid) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
               throw new Error(
                 `Options validation failed: ${optionsValidation.errors.join('; ')}`
               );
@@ -381,7 +302,6 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
             logger.info('AI contact enrichment request:', {
               contact: { id: contactData.id, hasData: !!contactData },
               options: optionsValidation.sanitizedValue,
-              remainingRequests: rateLimitResult.remainingRequests,
             });
 
             const services = getServices();
@@ -393,11 +313,6 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
               { service: 'AIHandlers', operation: 'enrichContact' }
             );
             if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
               throw new Error(serviceCheck.error!);
             }
 
@@ -406,17 +321,10 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
               optionsValidation.sanitizedValue
             );
 
-            // Record successful rate limit usage
-            rateLimiterManager.recordResult(
-              'ai_requests',
-              { userId: 'default' },
-              true
-            );
-
             logger.info('AI contact enrichment completed:', {
               success: true,
               contact: sanitizeForLog(contactData),
-              hasEnrichmentData: !!result.enrichedData,
+              hasEnrichmentData: !!(result as any)?.enrichedData,
             });
 
             return { success: true, data: result };
@@ -426,7 +334,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
             operation: 'enrichContact',
           }
         );
-      },
+      }),
       {
         context: 'AI Handler',
         operation: 'Enrich Contact',

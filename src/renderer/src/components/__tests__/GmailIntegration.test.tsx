@@ -3,23 +3,24 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 import '@testing-library/jest-dom'
 import GmailIntegration from '../GmailIntegration'
+import { ContactUITestHelper } from '../../../../../tests/helpers/ContactUITestHelper'
 
-// Mock the electron API
+// Mock window.api with ContactUITestHelper
+;(window as any).api = ContactUITestHelper.createMockWindowApi()
+
+// Override specific methods for Gmail integration
 const mockElectronAPI = {
+  ...ContactUITestHelper.createMockWindowApi(),
   'gmail:startOAuth': jest.fn(),
   'gmail:getConnectionStatus': jest.fn(),
   'gmail:disconnect': jest.fn(),
   'gmail:getContactSuggestions': jest.fn(),
   'gmail:getContactDetail': jest.fn(),
-  'gmail:rejectSuggestion': jest.fn(),
-  createContact: jest.fn()
+  'gmail:rejectSuggestion': jest.fn()
 }
 
-// Mock window.api
-Object.defineProperty(window, 'api', {
-  value: mockElectronAPI,
-  writable: true
-})
+// Apply overrides to window.api
+Object.assign((window as any).api, mockElectronAPI)
 
 // Mock react-router hooks
 const mockNavigate = jest.fn()

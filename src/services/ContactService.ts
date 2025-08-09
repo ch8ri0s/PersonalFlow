@@ -471,6 +471,53 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   }
 
   /**
+   * Get contacts by organization/company
+   * This is a legacy method for backward compatibility
+   */
+  async getByOrganization(company: string): Promise<Contact[]> {
+    try {
+      await this.ensureInitialized();
+      
+      if (!company) {
+        return [];
+      }
+
+      // In the modern schema, company relationships are stored in the employments table
+      // For backward compatibility, we'll search in contact notes or use employment data
+      const contacts = await this.db.dbAll(`
+        SELECT DISTINCT c.* 
+        FROM contacts c
+        LEFT JOIN employments e ON c.id = e.contact_id
+        LEFT JOIN companies comp ON e.company_id = comp.id
+        WHERE comp.name LIKE ? OR c.notes LIKE ?
+        ORDER BY c.last_name, c.first_name
+      `, [`%${company}%`, `%${company}%`]);
+
+      // Populate contact methods for each contact
+      const populatedContacts = await Promise.all(
+        contacts.map(async (contact) => {
+          const methods = await this.db.dbAll(`
+            SELECT * FROM contact_methods 
+            WHERE contact_id = ?
+            ORDER BY is_primary DESC, created_at ASC
+          `, [contact.id]);
+
+          return {
+            ...contact,
+            emails: methods.filter(m => m.method_type === 'email'),
+            phones: methods.filter(m => m.method_type === 'phone')
+          };
+        })
+      );
+
+      return populatedContacts;
+    } catch (error) {
+      logger.error('Error getting contacts by organization', { error, company });
+      return [];
+    }
+  }
+
+  /**
    * Update contact
    */
   async update(id: string, data: Partial<Contact>): Promise<ServiceResult<Contact>> {

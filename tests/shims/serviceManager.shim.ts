@@ -14,8 +14,14 @@ interface InMemoryContact {
   id: string;
   first_name?: string;
   last_name?: string;
+  display_name?: string;
   email?: string;
   phone?: string;
+  organization?: string;
+  notes?: string;
+  last_contacted?: string;
+  created_at?: string;
+  updated_at?: string;
   meeting_ids?: Array<{
     id: string;
     platform: string;
@@ -42,6 +48,11 @@ class InMemoryContactService {
   private methods = new Map<string, InMemoryMethod>();
 
   async initialize(): Promise<void> {}
+
+  async clearAll(): Promise<void> {
+    this.contacts.clear();
+    this.methods.clear();
+  }
 
   private generateId(): string {
     return (
@@ -110,7 +121,7 @@ class InMemoryContactService {
   }
 
   private isValidEmail(value: string): boolean {
-    return /.+@.+\..+/.test(value);
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
 
   private isValidPhone(value: string): boolean {
@@ -118,13 +129,83 @@ class InMemoryContactService {
   }
 
   async create(data: Partial<InMemoryContact>): Promise<any> {
-    const id = this.generateId();
-    const contact: InMemoryContact = { id, ...data } as InMemoryContact;
+    // Validate required fields
+    if (!data.first_name || !data.last_name) {
+      return {
+        success: false,
+        error: 'first_name and last_name are required fields',
+      };
+    }
 
-    // Seed into map before adding default methods so additions work
+    // Pre-validate emails before creating contact
+    const serviceData = data as any;
+    if (serviceData.emails && Array.isArray(serviceData.emails)) {
+      for (const email of serviceData.emails) {
+        if (!email.value || !this.isValidEmail(email.value)) {
+          return {
+            success: false,
+            error: 'Invalid email format provided',
+          };
+        }
+      }
+    }
+
+    const id = this.generateId();
+    const now = new Date().toISOString();
+
+    const contact: InMemoryContact = {
+      id,
+      ...data,
+      display_name:
+        data.display_name ||
+        `${data.first_name || ''} ${data.last_name || ''}`.trim(),
+      created_at: now,
+      updated_at: now,
+      emails: [],
+      phones: [],
+      meeting_ids: [],
+    } as InMemoryContact;
+
+    // Seed into map before adding methods
     this.contacts.set(id, contact);
 
-    if (data.email) {
+    // Handle modern array formats with service input format {value, label, isPrimary}
+    if (serviceData.emails && Array.isArray(serviceData.emails)) {
+      for (const email of serviceData.emails) {
+        const methodResult = await this.addContactMethod(id, {
+          method_type: 'email',
+          subtype: email.label || 'work',
+          value: email.value,
+          is_primary: email.isPrimary ?? false,
+        });
+
+        if (!methodResult.success) {
+          // Clean up - remove the contact if method addition fails
+          this.contacts.delete(id);
+          return methodResult;
+        }
+      }
+    }
+
+    if (serviceData.phones && Array.isArray(serviceData.phones)) {
+      for (const phone of serviceData.phones) {
+        if (!phone.value) continue;
+
+        const methodResult = await this.addContactMethod(id, {
+          method_type: 'phone',
+          subtype: phone.label || 'mobile',
+          value: phone.value,
+          is_primary: phone.isPrimary ?? false,
+        });
+
+        if (!methodResult.success) {
+          return methodResult;
+        }
+      }
+    }
+
+    // Handle legacy email/phone fields
+    if (data.email && !serviceData.emails) {
       await this.addContactMethod(id, {
         method_type: 'email',
         subtype: 'work',
@@ -132,7 +213,7 @@ class InMemoryContactService {
         is_primary: true,
       });
     }
-    if (data.phone) {
+    if (data.phone && !serviceData.phones) {
       await this.addContactMethod(id, {
         method_type: 'phone',
         subtype: 'work',
@@ -167,16 +248,8 @@ class InMemoryContactService {
       return { success: false, message: 'Invalid phone format' };
     }
 
-    // Duplicate across contacts (for emails)
-    if (method.method_type === 'email') {
-      const dup = Array.from(this.methods.values()).find(
-        (m) =>
-          m.method_type === 'email' &&
-          m.value === method.value &&
-          m.contact_id !== contactId
-      );
-      if (dup) return { success: false, message: 'Email already exists' };
-    }
+    // In modern schema, duplicate emails across contacts are allowed
+    // Remove this validation block
 
     // Duplicate within contact
     const dupSame = Array.from(this.methods.values()).find(
@@ -425,24 +498,119 @@ class InMemoryContactService {
     return { success: true, data: true };
   }
 
-  async getById(id: string): Promise<any> {
+  async getById(id: string): Promise<InMemoryContact | null> {
     const c = this.contacts.get(id);
-    if (!c) return { success: false, data: null };
+    if (!c) return null;
     // Ensure arrays are up to date
     this.refreshContactArrays(id);
-    return { success: true, data: { ...this.contacts.get(id)! } };
+    return { ...this.contacts.get(id)! };
   }
 
   async getAll(): Promise<InMemoryContact[]> {
     return Array.from(this.contacts.values());
   }
 
+  async update(id: string, data: Partial<InMemoryContact>): Promise<any> {
+    const contact = this.contacts.get(id);
+    if (!contact) {
+      throw new Error('Contact not found');
+    }
+
+    // Update basic fields
+    if (data.first_name !== undefined) contact.first_name = data.first_name;
+    if (data.last_name !== undefined) contact.last_name = data.last_name;
+    if (data.notes !== undefined) contact.notes = data.notes;
+    if (data.organization !== undefined)
+      contact.organization = data.organization;
+
+    // Update timestamps
+    contact.updated_at = new Date().toISOString();
+
+    // Refresh arrays to ensure consistency
+    this.refreshContactArrays(id);
+
+    return { success: true, data: { ...this.contacts.get(id)! } };
+  }
+
   async delete(id: string): Promise<any> {
+    const contact = this.contacts.get(id);
+    if (!contact) {
+      throw new Error('Contact not found');
+    }
+
     this.contacts.delete(id);
     for (const [mid, m] of Array.from(this.methods.entries())) {
       if (m.contact_id === id) this.methods.delete(mid);
     }
     return { success: true, data: true };
+  }
+
+  async updateLastContacted(
+    contactId: string,
+    timestamp: string
+  ): Promise<any> {
+    const contact = this.contacts.get(contactId);
+    if (!contact) {
+      // Placeholder implementation returns success even for invalid IDs
+      return { success: true, data: true };
+    }
+
+    // Update last_contacted field
+    contact.last_contacted = timestamp;
+    contact.updated_at = new Date().toISOString();
+    return { success: true, data: true };
+  }
+
+  async search(query: string): Promise<InMemoryContact[]> {
+    const results: InMemoryContact[] = [];
+    const lowerQuery = query.toLowerCase();
+
+    for (const contact of this.contacts.values()) {
+      const matchesName =
+        contact.first_name?.toLowerCase().includes(lowerQuery) ||
+        contact.last_name?.toLowerCase().includes(lowerQuery);
+      const matchesEmail = contact.email?.toLowerCase().includes(lowerQuery);
+      const matchesPhone = contact.phone?.includes(query);
+      const matchesOrganization = contact.organization
+        ?.toLowerCase()
+        .includes(lowerQuery);
+
+      // Also search in email and phone arrays
+      const matchesEmailArrays = contact.emails?.some((e) =>
+        e.email.toLowerCase().includes(lowerQuery)
+      );
+      const matchesPhoneArrays = contact.phones?.some((p) =>
+        p.phone.includes(query)
+      );
+
+      if (
+        matchesName ||
+        matchesEmail ||
+        matchesPhone ||
+        matchesOrganization ||
+        matchesEmailArrays ||
+        matchesPhoneArrays
+      ) {
+        this.refreshContactArrays(contact.id);
+        results.push({ ...contact });
+      }
+    }
+
+    return results;
+  }
+
+  async getByOrganization(organization: string): Promise<InMemoryContact[]> {
+    const results: InMemoryContact[] = [];
+    const lowerOrg = organization.toLowerCase();
+
+    for (const contact of this.contacts.values()) {
+      if (contact.organization?.toLowerCase() === lowerOrg) {
+        this.refreshContactArrays(contact.id);
+        results.push({ ...contact });
+      }
+    }
+
+    return results;
   }
 }
 
@@ -456,6 +624,12 @@ export class ServiceManager {
 
   async shutdown(): Promise<void> {
     this.contactService = null;
+  }
+
+  async clearAll(): Promise<void> {
+    if (this.contactService) {
+      await this.contactService.clearAll();
+    }
   }
 
   getService(name: string): any {

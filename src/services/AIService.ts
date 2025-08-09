@@ -88,7 +88,7 @@ class MistralClient {
 /**
  * AIService handles AI operations with different providers
  */
-export default class AIService {
+export class AIService {
   private settingsService: SettingsService;
   private mistralClient: MistralClient | null;
   private apiKeys: {
@@ -1074,3 +1074,5 @@ Please suggest:
     }
   }
 }
+
+export default AIService;

@@ -3,20 +3,20 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, jest, beforeEach } from '@jest/globals'
 import '@testing-library/jest-dom'
 import GmailContactModal from '../ContactIntelligence/GmailContactModal'
+import { ContactUITestHelper } from '../../../../../tests/helpers/ContactUITestHelper'
 
-// Mock the electron API
+// Mock window.api with ContactUITestHelper
+;(window as any).api = ContactUITestHelper.createMockWindowApi()
+
+// Override specific methods for Gmail modal
 const mockElectronAPI = {
-  createContact: jest.fn(),
-  updateContact: jest.fn(),
+  ...ContactUITestHelper.createMockWindowApi(),
   'gmail:getContactDetail': jest.fn(),
   'gmail:rejectSuggestion': jest.fn()
 }
 
-// Mock window.api
-Object.defineProperty(window, 'api', {
-  value: mockElectronAPI,
-  writable: true
-})
+// Apply overrides to window.api
+Object.assign((window as any).api, mockElectronAPI)
 
 describe('GmailContactModal', () => {
   const mockSuggestion = {
@@ -87,7 +87,7 @@ describe('GmailContactModal', () => {
       success: true,
       data: mockContactDetail
     })
-    mockElectronAPI.createContact.mockResolvedValue({ success: true, data: { id: 'new-contact-1' } })
+    // Mock is handled by ContactUITestHelper.createMockWindowApi()
     mockElectronAPI['gmail:rejectSuggestion'].mockResolvedValue({ success: true })
   })
 
@@ -302,11 +302,12 @@ describe('GmailContactModal', () => {
       const submitButton = screen.getByRole('button', { name: /add contact/i })
       fireEvent.click(submitButton)
 
-      // Verify email is included in createContact call
+      // Verify email is included in createContact call (modern schema expects emails array)
       await waitFor(() => {
-        expect(mockElectronAPI.createContact).toHaveBeenCalledWith(
+        expect(mockElectronAPI.invoke).toHaveBeenCalledWith(
+          'contact:create',
           expect.objectContaining({
-            email: 'john@example.com'
+            email: 'john@example.com' // Legacy field still accepted by handler
           })
         )
       })
@@ -340,7 +341,8 @@ describe('GmailContactModal', () => {
 
       // Verify updated email is submitted
       await waitFor(() => {
-        expect(mockElectronAPI.createContact).toHaveBeenCalledWith(
+        expect(mockElectronAPI.invoke).toHaveBeenCalledWith(
+          'contact:create',
           expect.objectContaining({
             email: 'updated@email.com'
           })
@@ -474,14 +476,17 @@ describe('GmailContactModal', () => {
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(mockElectronAPI.createContact).toHaveBeenCalledWith({
-          first_name: 'John',
-          last_name: 'Doe',
-          email: 'john@example.com',
-          company: 'Example Corp',
-          job_title: 'Product Manager',
-          notes: 'Frequent collaborator on projects'
-        })
+        expect(mockElectronAPI.invoke).toHaveBeenCalledWith(
+          'contact:create',
+          {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+            company: 'Example Corp',
+            job_title: 'Product Manager',
+            notes: 'Frequent collaborator on projects'
+          }
+        )
       })
 
       // Wait for the setTimeout callback to execute (1000ms delay)
@@ -525,10 +530,9 @@ describe('GmailContactModal', () => {
       const onClose = jest.fn()
       const onContactAdded = jest.fn()
       
-      mockElectronAPI.createContact.mockResolvedValue({ 
-        success: false, 
-        error: 'Email already exists' 
-      })
+      mockElectronAPI.invoke.mockResolvedValueOnce(
+        ContactUITestHelper.createMockApiResponse(false, null, 'Email already exists')
+      )
 
       render(
         <GmailContactModal
@@ -582,7 +586,8 @@ describe('GmailContactModal', () => {
       fireEvent.click(submitButton)
 
       await waitFor(() => {
-        expect(mockElectronAPI.createContact).toHaveBeenCalledWith(
+        expect(mockElectronAPI.invoke).toHaveBeenCalledWith(
+          'contact:create',
           expect.objectContaining({
             company: 'Updated Company'
           })
@@ -788,7 +793,7 @@ describe('GmailContactModal', () => {
       expect(screen.getByText(/email is required/i)).toBeInTheDocument()
       
       // Should not call createContact
-      expect(mockElectronAPI.createContact).not.toHaveBeenCalled()
+      expect(mockElectronAPI.invoke).not.toHaveBeenCalledWith('contact:create', expect.any(Object))
     })
 
     it('should validate email format', async () => {
@@ -821,7 +826,7 @@ describe('GmailContactModal', () => {
       expect(screen.getByText(/invalid email format/i)).toBeInTheDocument()
       
       // Should not call createContact
-      expect(mockElectronAPI.createContact).not.toHaveBeenCalled()
+      expect(mockElectronAPI.invoke).not.toHaveBeenCalledWith('contact:create', expect.any(Object))
     })
   })
 

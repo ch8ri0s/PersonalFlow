@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { X, Plus, GripVertical, Trash2, AlertCircle, Loader2 } from 'lucide-react';
+import { X, Plus, GripVertical, Trash2, Loader2 } from 'lucide-react';
 import { Reorder, AnimatePresence } from 'framer-motion';
 import {
   UnifiedContactModalProps,
@@ -40,7 +40,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   const firstInputRef = useRef<HTMLInputElement>(null);
   
   // Initialize form data
-  const createInitialFormData = (): UnifiedContactFormData => ({
+  const createInitialFormData = useCallback((): UnifiedContactFormData => ({
     firstName: '',
     lastName: '',
     displayName: '',
@@ -52,7 +52,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     jobTitle: '',
     linkedinUrl: '',
     notes: ''
-  });
+  }), []);
 
   const [modalState, setModalState] = useState<ContactModalState>({
     mode,
@@ -70,12 +70,13 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   });
 
   // Deduplication state
-  const [showDuplicateDialog, setShowDuplicateDialog] = useState(false);
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
   
   // Merge functionality state
   const [showMergeDialog, setShowMergeDialog] = useState(false);
   const [selectedDuplicateForMerge, setSelectedDuplicateForMerge] = useState<DuplicateContact | null>(null);
+  // Server-side dedup notice banner
+  const [serverDedupNotice, setServerDedupNotice] = useState<string | null>(null);
 
   // Utility instances with debouncing
   const _duplicateCheckerRef = useRef(new DuplicateChecker(500));
@@ -98,7 +99,6 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     : null;
   
   // Initialize form data when modal opens
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Only initialize if modal is transitioning from closed to open
     // or if the data has actually changed (not just a new object reference)
@@ -191,7 +191,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     enrichmentDataStringRef.current = enrichmentDataString;
     suggestionDataStringRef.current = suggestionDataString;
     contactIdRef.current = currentContactId;
-  }, [open, mode, initialDataString, enrichmentDataString, suggestionDataString, currentContactId]); // Use stable string references
+  }, [open, mode, initialDataString, enrichmentDataString, suggestionDataString, currentContactId, modalState.mode, modalState.formData.firstName, initialData, enrichmentData, suggestionData, createInitialFormData]); // expanded deps for lint compliance
 
   const handleClose = useCallback(() => {
     if (modalState.isDirty && onDraftSave) {
@@ -535,23 +535,33 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         onOpenChange(false);
       }
     } catch (error) {
-      logger.error('Error submitting contact:', { error });
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error('Error submitting contact:', { message });
+      // If backend blocked due to dedup, run local duplicate flow and open merge dialog
+      if (/duplicate/i.test(message)) {
+        setServerDedupNotice('A similar contact was detected by the server. Review and merge to avoid duplicates.');
+        try {
+          const duplicateResult = await checkForDuplicates(modalState.formData);
+          setModalState(prev => ({
+            ...prev,
+            duplicateCheck: duplicateResult,
+          }));
+          const bestMatch = getHighestConfidenceDuplicate(duplicateResult.possibleDuplicates);
+          if (bestMatch) {
+            setSelectedDuplicateForMerge(bestMatch);
+            setShowMergeDialog(true);
+          }
+        } catch (dupErr) {
+          logger.error('Failed to fetch duplicate candidates after server dedup block', {
+            error: dupErr instanceof Error ? dupErr.message : String(dupErr)
+          });
+        }
+      }
       setModalState(prev => ({ ...prev, isSubmitting: false }));
     }
   }, [modalState.formData, modalState.showAddAnother, checkForDuplicatesInternal, onSubmit, onOpenChange, createInitialFormData]);
 
-  // Handle duplicate resolution (deprecated - now handled by MergeContactDialog)
-  const handleDuplicateResolution = useCallback((action: 'merge' | 'create-separate' | 'cancel') => {
-    if (action === 'create-separate') {
-      // Continue with creation
-      setShowDuplicateDialog(false);
-      // Proceed with submission
-      handleSubmitInternal(true);
-    } else {
-      // Cancel
-      setShowDuplicateDialog(false);
-    }
-  }, [handleSubmitInternal]);
+  // Legacy duplicate resolution removed; use MergeContactDialog only
 
   // Handle merge completion from MergeContactDialog
   const handleMergeComplete = useCallback((mergedData: UnifiedContactFormData) => {
@@ -567,31 +577,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
   // All contact method and meeting ID management functions are handled above in the comprehensive section
 
-  // Validation using shared utilities
-  const validateForm = useCallback((): boolean => {
-    const validationResult = validateContactForm(modalState.formData);
-    const errors: Record<string, ValidationError> = {};
-    
-    // Convert validation errors to modal error format
-    Object.entries(validationResult.errors).forEach(([key, error]) => {
-      errors[key] = {
-        field: error.field,
-        message: error.message,
-        severity: error.severity
-      };
-    });
-
-    setModalState(prev => ({
-      ...prev,
-      validation: {
-        errors,
-        isValid: validationResult.isValid,
-        isValidating: false
-      }
-    }));
-    
-    return validationResult.isValid;
-  }, [modalState.formData]);
+  // Removed unused validateForm helper; inline validation used
 
   // Form submission with duplicate checking
   const handleSubmit = async (e: React.FormEvent) => {
@@ -898,6 +884,13 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
             </button>
           </div>
 
+          {/* Server-side dedup notice */}
+          {serverDedupNotice && (
+            <div className="px-4 md:px-6 py-3 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 border-b border-amber-200/50 dark:border-amber-700/50 text-sm">
+              {serverDedupNotice}
+            </div>
+          )}
+
           {/* Form */}
           <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 p-4 md:p-6">
@@ -1072,73 +1065,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         </div>
       </div>
       
-      {/* Duplicate Detection Dialog */}
-      {showDuplicateDialog && modalState.duplicateCheck && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center">
-          <div className="fixed inset-0 bg-zinc-900/50 backdrop-blur-sm" />
-          <div className="relative bg-white dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700 shadow-2xl max-w-sm sm:max-w-md w-full mx-2 sm:mx-4 p-4 sm:p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
-                <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-              </div>
-              <h3 className="text-lg font-semibold text-zinc-800 dark:text-zinc-200">
-                Possible Duplicate Detected
-              </h3>
-            </div>
-            
-            <div className="mb-4">
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3">
-                {modalState.duplicateCheck.reasoning}
-              </p>
-              
-              {modalState.duplicateCheck.possibleDuplicates.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                    Similar contacts found:
-                  </p>
-                  {modalState.duplicateCheck.possibleDuplicates.slice(0, 3).map((duplicate, _index) => (
-                    <div key={duplicate.id || _index} className="p-3 bg-zinc-50 dark:bg-zinc-700/50 rounded-lg">
-                      <div className="font-medium text-zinc-800 dark:text-zinc-200">
-                        {duplicate.name}
-                      </div>
-                      <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                        {duplicate.email && <div>Email: {duplicate.email}</div>}
-                        {duplicate.phone && <div>Phone: {duplicate.phone}</div>}
-                        {duplicate.company && <div>Company: {duplicate.company}</div>}
-                        <div className="text-xs text-indigo-600 dark:text-indigo-400 mt-1">
-                          {duplicate.confidence}% match • {duplicate.matchingFields.join(', ')}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            
-            <div className="flex gap-3">
-              <button
-                onClick={() => handleDuplicateResolution('cancel')}
-                className="flex-1 px-4 py-2 text-sm border border-zinc-300 dark:border-zinc-600 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-700/50 transition text-zinc-700 dark:text-zinc-300"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDuplicateResolution('create-separate')}
-                className="flex-1 px-4 py-2 text-sm bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition"
-              >
-                Create Anyway
-              </button>
-              <button
-                onClick={() => handleDuplicateResolution('merge')}
-                className="flex-1 px-4 py-2 text-sm bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
-                disabled={!modalState.duplicateCheck?.possibleDuplicates.length}
-              >
-                Merge Contacts
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Legacy duplicate detection dialog removed; using MergeContactDialog only */}
 
       {/* Merge Contact Dialog */}
       {showMergeDialog && selectedDuplicateForMerge && (

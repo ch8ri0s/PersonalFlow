@@ -33,11 +33,15 @@ class TestService extends BaseService {
   }
 
   // Public wrapper for testing protected methods
-  public async testWithErrorHandling<T>(
+  public async callWithErrorHandling<T>(
     operation: () => Promise<T>,
     operationName: string
-  ): Promise<T> {
-    return this.withErrorHandling(operation, operationName);
+  ) {
+    return (this as any).withErrorHandling(operation, operationName);
+  }
+
+  public async testEnsureInitialized(): Promise<ReturnType<any>> {
+    return (this as any).ensureInitialized();
   }
 
   public testEnsureInitializedSync(): void {
@@ -231,27 +235,27 @@ describe('BaseService', () => {
     test('should initialize if not already initialized', async () => {
       const service = new TestService('TestService');
 
-      await service.testWithErrorHandling(async () => {
+      const result = await (service as any).callWithErrorHandling(async () => {
         return 'success';
       }, 'test operation');
 
-      expect(service.isInitialized()).toBe(true);
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('success');
     });
 
-    test('should throw if database connection is lost', async () => {
+    test('should return failure result if database connection is lost', async () => {
       const db = createMockDatabase(true);
       const service = new TestService('TestService', db);
-
+      
       await service.initialize();
-
+      
       // Simulate database connection loss
       (db.isConnected as jest.Mock).mockReturnValue(false);
 
-      await expect(
-        service.testWithErrorHandling(async () => {
-          return 'success';
-        }, 'test operation')
-      ).rejects.toThrow('TestService database connection lost');
+      const result = await service.testEnsureInitialized();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('TestService database connection lost');
     });
   });
 
@@ -291,31 +295,22 @@ describe('BaseService', () => {
       const service = new TestService('TestService');
       const operation = jest.fn().mockResolvedValue('success');
 
-      const result = await service.testWithErrorHandling(
-        operation,
-        'test operation'
-      );
+      const result = await (service as any).callWithErrorHandling(operation, 'test operation');
 
-      expect(result).toBe('success');
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('success');
       expect(operation).toHaveBeenCalled();
-      expect(service.isInitialized()).toBe(true);
     });
 
-    test('should log and re-throw operation errors', async () => {
+    test('should return failure result on operation errors', async () => {
       const service = new TestService('TestService');
       const operationError = new Error('Operation failed');
       const operation = jest.fn().mockRejectedValue(operationError);
 
-      await expect(
-        service.testWithErrorHandling(operation, 'test operation')
-      ).rejects.toThrow('Operation failed');
-
-      expect((global as any).__baseServiceLogger.error).toHaveBeenCalledWith(
-        'TestService test operation failed:',
-        expect.objectContaining({
-          error: 'Operation failed',
-        })
-      );
+      const result = await (service as any).callWithErrorHandling(operation, 'test operation');
+      
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Operation failed');
     });
   });
 

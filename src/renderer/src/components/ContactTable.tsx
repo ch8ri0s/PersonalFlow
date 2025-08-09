@@ -31,6 +31,7 @@ import { createColumnHelper, ColumnDef } from '@tanstack/react-table';
 import { cn } from "../utils/cn";
 
 import { Contact, ContactUpdateResponse } from '../types/contacts';
+import { ContactEmail, ContactPhone } from '../../../types/database';
 import { Avatar, AvatarFallback } from './ui/avatar';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -78,6 +79,25 @@ const tableColumns: TableColumn[] = [
   { id: 'company', label: 'Company', sortable: true },
   { id: 'actions', label: 'Actions', sortable: false, width: '24' }
 ];
+
+/**
+ * Helper functions for modern contact schema
+ */
+function getPrimaryEmail(contact: Contact): string {
+  if (contact.emails && contact.emails.length > 0) {
+    const primary = contact.emails.find(e => e.is_primary);
+    return primary?.email || contact.emails[0].email || '';
+  }
+  return '';
+}
+
+function getPrimaryPhone(contact: Contact): string {
+  if (contact.phones && contact.phones.length > 0) {
+    const primary = contact.phones.find(p => p.is_primary);
+    return primary?.phone || contact.phones[0].phone || '';
+  }
+  return '';
+}
 
 /**
  * Get stored calculation preferences
@@ -409,9 +429,9 @@ const ContactTable: React.FC<ContactTableProps> = ({
       const fullName = `${contact.first_name || ''} ${contact.last_name || ''}`.toLowerCase();
       const firstName = (contact.first_name || '').toLowerCase();
       const lastName = (contact.last_name || '').toLowerCase();
-      const email = (contact.email || '').toLowerCase();
+      const email = getPrimaryEmail(contact).toLowerCase();
       const company = (contact.company || '').toLowerCase();
-      const phone = (contact.phone || '').toLowerCase();
+      const phone = getPrimaryPhone(contact).toLowerCase();
       
       const matchesSearch = !normalizedSearch || 
         fullName.includes(normalizedSearch) || 
@@ -523,28 +543,67 @@ const ContactTable: React.FC<ContactTableProps> = ({
     setSelectedContactIds([]);
   };
 
-  // Handle update data
+  // Handle update data - modern schema only
   const handleUpdateData = async (contactId: string, columnId: string, value: string) => {
-    const oldValue = contacts.find(c => c.id === contactId)?.[columnId as keyof Contact] as string || '';
+    const contact = contacts.find(c => c.id === contactId);
+    if (!contact) throw new Error('Contact not found');
+    
+    let oldValue = '';
+    let updateData: any = { updated_at: new Date().toISOString() };
     
     try {
-      // Updating field for contact
-      
       // Only update if we have an update handler
       if (!onUpdateContact) {
         throw new Error('No update handler available');
       }
 
-      // For tags, handle properly if it's a string
-      let processedValue = value;
-      if (columnId === 'tags' && typeof value === 'string') {
-        processedValue = value;
+      // Handle modern schema updates
+      if (columnId === 'email') {
+        oldValue = getPrimaryEmail(contact);
+        // Update emails array - replace primary or add new
+        const emails = contact.emails ? [...contact.emails] : [];
+        const primaryIndex = emails.findIndex(e => e.is_primary);
+        
+        if (primaryIndex >= 0) {
+          emails[primaryIndex] = { ...emails[primaryIndex], email: value };
+        } else {
+          emails.push({
+            id: `email-${Date.now()}`,
+            contact_id: contactId,
+            email: value,
+            type: 'work' as const,
+            is_primary: true,
+            created_at: new Date().toISOString()
+          });
+        }
+        updateData.emails = emails;
+        
+      } else if (columnId === 'phone') {
+        oldValue = getPrimaryPhone(contact);
+        // Update phones array - replace primary or add new
+        const phones = contact.phones ? [...contact.phones] : [];
+        const primaryIndex = phones.findIndex(p => p.is_primary);
+        
+        if (primaryIndex >= 0) {
+          phones[primaryIndex] = { ...phones[primaryIndex], phone: value };
+        } else {
+          phones.push({
+            id: `phone-${Date.now()}`,
+            contact_id: contactId,
+            phone: value,
+            type: 'work' as const,
+            is_whatsapp: false,
+            is_primary: true,
+            created_at: new Date().toISOString()
+          });
+        }
+        updateData.phones = phones;
+        
+      } else {
+        // For other fields (first_name, last_name, company, etc.)
+        oldValue = contact[columnId as keyof Contact] as string || '';
+        updateData[columnId] = value;
       }
-
-      const updateData = {
-        [columnId]: processedValue,
-        updated_at: new Date().toISOString()
-      };
       
       // Attempt the update
       const result = await onUpdateContact(contactId, updateData);
@@ -764,7 +823,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                 </td>
                 <td className="py-3 px-4">
                   <EditableCell 
-                    value={contact.email || ''}
+                    value={getPrimaryEmail(contact)}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'email' }}
                     updateData={handleUpdateData}
@@ -772,7 +831,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                 </td>
                 <td className="py-3 px-4">
                   <EditableCell 
-                    value={contact.phone || ''}
+                    value={getPrimaryPhone(contact)}
                     row={{ index: idx, original: contact }}
                     column={{ id: 'phone' }}
                     updateData={handleUpdateData}

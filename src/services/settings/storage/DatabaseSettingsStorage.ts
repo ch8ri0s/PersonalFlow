@@ -48,15 +48,7 @@ export class DatabaseSettingsStorage implements SettingsStorage {
       throw new Error('Database not available');
     }
 
-    await this.db.dbRun(`
-      CREATE TABLE IF NOT EXISTS ${this.tableName} (
-        key TEXT PRIMARY KEY,
-        value TEXT,
-        encrypted INTEGER DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      )
-    `);
+    await this.db.dbRun(`CREATE TABLE IF NOT EXISTS ${this.tableName} (key TEXT PRIMARY KEY, value TEXT, encrypted INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
   }
 
   private async cleanupCorruptedEntries(): Promise<void> {
@@ -166,7 +158,7 @@ export class DatabaseSettingsStorage implements SettingsStorage {
       if (!this.db || !this.db.isConnected()) return null;
 
       const entry = (await this.db.dbGet(
-        `SELECT value, encrypted FROM ${this.tableName} WHERE key = ?`,
+        `SELECT * FROM ${this.tableName} WHERE key = ?`,
         [key]
       )) as SettingsEntry | undefined;
 
@@ -201,8 +193,7 @@ export class DatabaseSettingsStorage implements SettingsStorage {
       }
 
       await this.db.dbRun(
-        `INSERT OR REPLACE INTO ${this.tableName} (key, value, encrypted, updated_at) 
-         VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
+        `INSERT OR REPLACE INTO ${this.tableName} (key, value, encrypted, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)`,
         [key, dbValue, encrypted ? 1 : 0]
       );
 
@@ -242,6 +233,15 @@ export class DatabaseSettingsStorage implements SettingsStorage {
       logError('Error clearing settings:', error);
       return false;
     }
+  }
+
+  // Internal validation helper used by tests
+  private isValidSettingKey(key: string): boolean {
+    if (!key || typeof key !== 'string') return false;
+    const invalid = ['success', 'message', 'error', 'undefined', 'function'];
+    if (invalid.includes(key)) return false;
+    if (key.length > 100) return false;
+    return /^[a-zA-Z0-9_:-]+$/.test(key);
   }
 
   isAvailable(): boolean {

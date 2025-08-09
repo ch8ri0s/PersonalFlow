@@ -4,7 +4,7 @@
   "description": "A personal productivity and management tool",
   "main": "dist-electron/main/index.js",
   "engines": {
-    "node": ">=22.0.0 <23.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "start": "electron .",
@@ -18,7 +18,7 @@
     "dev:tailwind": "cross-env FORCE_COLOR=1 NODE_ENV=development VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
     "dev:simple": "cross-env NODE_ENV=development DEBUG=vite:* VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 npm run copy-native-deps && electron-vite dev",
     "run-electron": "electron dist-electron/main/index.js",
-    "postinstall": "electron-builder install-app-deps && node scripts/rebuild-native.cjs electron",
+    "postinstall": "node scripts/rebuild-native.cjs electron",
     "debug-rebuilds": "node scripts/debug-slow-rebuilds.cjs",
     "debug-rebuilds:time": "node scripts/debug-slow-rebuilds.cjs --time",
     "rebuild-fast": "node scripts/rebuild-native-fast.cjs",
@@ -29,7 +29,7 @@
     "setup-enhanced": "node scripts/setup-enhanced-models.cjs",
     "test-lamini": "node scripts/setup-enhanced-models.cjs",
     "generate-csp-hashes": "node scripts/generate-csp-hashes.cjs",
-    "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && DOTENV_CONFIG_PATH=.env.local node -r dotenv/config node_modules/.bin/electron-builder",
+    "build": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder",
     "build:signed": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && npm run generate-csp-hashes && electron-builder --publish=never",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
@@ -45,7 +45,7 @@
     "typecheck:watch:main": "tsc --project tsconfig.main.json --noEmit --watch",
     "typecheck:watch:renderer": "tsc --project tsconfig.renderer.json --noEmit --watch",
     "typecheck:watch": "concurrently \"npm run typecheck:watch:main\" \"npm run typecheck:watch:renderer\"",
-    "lint": "eslint . --ignore-pattern 'cypress/**'",
+    "lint": "eslint .",
     "pretest": "node -e \"if (process.env.CI) { require('./scripts/rebuild-native.cjs') }\"",
     "pretest:force": "node scripts/rebuild-native.cjs node",
     "test": "jest",
@@ -116,14 +116,8 @@
     "test:kg:performance": "node test-kg.js performance",
     "test:kg:company": "node test-kg.js company",
     "test:kg:coverage": "node test-kg.js all --coverage",
-    "hooks:install": "node scripts/setup-git-hooks.cjs",
-    "hooks:uninstall": "git config --unset core.hooksPath || true",
-    "git:test": "node scripts/local-testing.cjs",
-    "git:test-fast": "node scripts/local-testing.cjs --skip-slow",
-    "git:commit": "node scripts/git-workflow.cjs commit",
-    "git:feature": "node scripts/git-workflow.cjs feature",
-    "git:hotfix": "node scripts/git-workflow.cjs hotfix",
-    "git:release": "node scripts/git-workflow.cjs release"
+    "llm:run": "ts-node --transpile-only tools/llm-run.ts",
+    "llm:bootstrap": "ts-node --transpile-only tools/llm-run.ts --bootstrap --dir fixtures/contacts"
   },
   "keywords": [
     "crm",
@@ -160,22 +154,22 @@
     "better-sqlite3": "^12.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "csv-parse": "^6.1.0",
-    "dotenv": "^17.2.1",
+    "csv-parse": "^5.6.0",
+    "dotenv": "^16.5.0",
     "electron-oauth2": "^3.0.0",
     "electron-store": "^10.1.0",
     "electron-updater": "^6.6.2",
     "framer-motion": "^12.9.7",
     "gcp-metadata": "^7.0.0",
     "google-auth-library": "^10.1.0",
-    "googleapis": "^155.0.0",
+    "googleapis": "^150.0.1",
     "i18next": "^25.2.1",
     "i18next-browser-languagedetector": "^8.2.0",
     "js-yaml": "^4.1.0",
     "keytar": "^7.9.0",
     "langchain": "^0.3.19",
     "libphonenumber-js": "^1.12.10",
-    "lucide-react": "^0.537.0",
+    "lucide-react": "^0.525.0",
     "onnxruntime-node": "^1.22.0",
     "opik": "^1.8.0",
     "posthog-node": "^5.1.1",
@@ -192,6 +186,9 @@
     "umzug": "^3.8.2",
     "uuid": "^11.1.0",
     "vcard-parser": "^1.0.0"
+  },
+  "optionalDependencies": {
+    "lancedb": "^0.9.0"
   },
   "devDependencies": {
     "@babel/plugin-transform-modules-commonjs": "^7.27.1",
@@ -213,17 +210,17 @@
     "@types/react-router-dom": "^5.3.3",
     "@typescript-eslint/eslint-plugin": "^8.36.0",
     "@typescript-eslint/parser": "^8.36.0",
-    "@vitejs/plugin-react": "^5.0.0",
+    "@vitejs/plugin-react": "^4.6.0",
     "autoprefixer": "^10.4.21",
     "concurrently": "^9.1.2",
-    "cross-env": "^10.0.0",
+    "cross-env": "^7.0.3",
     "cypress": "^14.4.0",
     "electron": "^37.2.0",
     "electron-builder": "^26.0.12",
+    "electron-rebuild": "^3.2.9",
     "electron-reload": "^2.0.0-alpha.1",
     "electron-vite": "^4.0.0",
     "eslint": "^9.30.1",
-    "eslint-plugin-cypress": "^5.1.0",
     "eslint-plugin-react": "^7.33.2",
     "eslint-plugin-react-hooks": "^5.2.0",
     "identity-obj-proxy": "^3.0.0",
@@ -240,7 +237,7 @@
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "ts-node": "^10.9.2",
-    "typescript": "^5.9.2",
+    "typescript": "~5.8.0",
     "vite": "^7.0.4"
   },
   "overrides": {
@@ -265,12 +262,20 @@
       "gatekeeperAssess": false,
       "entitlements": "assets/entitlements.plist",
       "entitlementsInherit": "assets/entitlements.plist",
-      "notarize": true,
+      "notarize": {
+        "teamId": "${APPLE_TEAM_ID}"
+      },
       "asarUnpack": [
         "**/*.node",
         "**/node_modules/onnxruntime-node/**/*",
         "**/node_modules/@xenova/transformers/**/*",
+        "**/node_modules/lancedb/**/*",
         "**/database/migrations/**/*"
+      ],
+      "signIgnore": [
+        "node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+        "node_modules/onnxruntime-node/*",
+        "node_modules/*.node"
       ],
       "extendInfo": {
         "LSMinimumSystemVersion": "10.15.0",
@@ -308,11 +313,11 @@
       "buildResources": "assets",
       "output": "release/${version}"
     },
-    "afterSign": "scripts/afterSign.js",
     "asarUnpack": [
       "**/*.node",
       "**/node_modules/onnxruntime-node/**/*",
       "**/node_modules/@xenova/transformers/**/*",
+      "**/node_modules/lancedb/**/*",
       "**/database/migrations/**/*"
     ]
   }

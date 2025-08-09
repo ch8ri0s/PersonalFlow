@@ -59,36 +59,7 @@ export function validateAndTransformContactData(data: unknown): Partial<Contact>
   }
 }
 
-/**
- * Transform frontend contact data to backend format
- */
-export const transformContactData = (data: any): any => {
-  const transformed = { ...data };
-  
-  // Handle emails array - first email becomes primary
-  if (data.emails && Array.isArray(data.emails) && data.emails.length > 0) {
-    transformed.email = data.emails[0];
-  }
-  
-  // Handle phones array - first phone becomes primary
-  if (data.phones && Array.isArray(data.phones) && data.phones.length > 0) {
-    transformed.phone = data.phones[0];
-  }
-  
-  // Handle description/notes field mapping
-  if (data.description !== undefined) {
-    transformed.notes = data.description;
-    delete transformed.description;
-  }
-  
-  // Handle LinkedIn field mapping
-  if (data.linkedin_link !== undefined) {
-    transformed.linkedin = data.linkedin_link;
-    delete transformed.linkedin_link;
-  }
-  
-  return transformed;
-};
+// Legacy transformContactData function removed - modern schema used natively
 
 /**
  * Enhanced contact validation with security checks
@@ -101,21 +72,7 @@ export const validateContactCreate = (data: any): boolean => {
   return validationResult.isValid;
 };
 
-/**
- * Enhanced contact update validation
- */
-export const validateContactUpdate = (data: any): boolean => {
-  if (!data || typeof data !== 'object') return false;
-  
-  // For updates, we can be more lenient but still validate structure
-  const validationResult = validateContact({
-    ...data,
-    first_name: data.first_name || 'Temp', // Temporary for validation
-    last_name: data.last_name || 'Temp'    // Temporary for validation
-  });
-  
-  return validationResult.isValid;
-};
+// Legacy validateContactUpdate function removed - validation handled by service layer
 
 /**
  * Rate-limited contact search validation

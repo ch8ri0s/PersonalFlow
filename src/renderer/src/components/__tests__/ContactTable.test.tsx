@@ -3,7 +3,7 @@ import { render, fireEvent, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import ContactTable from '../ContactTable';
-import { Contact } from '../../types/contacts';
+import { ContactUITestHelper } from '../../../../../tests/helpers/ContactUITestHelper';
 
 // Mock console methods
 const originalConsoleError = console.error;
@@ -17,23 +17,17 @@ afterAll(() => {
   console.error = originalConsoleError;
 });
 
-// Mock window.api if needed
-(window as any).api = {
-  // Add required API methods as needed
-};
+// Mock window.api
+(window as any).api = ContactUITestHelper.createMockWindowApi();
 
 describe('ContactTable', () => {
-  const mockContacts: Contact[] = [
-    {
+  const mockContacts = [
+    ContactUITestHelper.createMockContact({
       id: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
-      user_id: 'test-user',
       first_name: 'John',
       last_name: 'Doe',
-      email: 'john@example.com',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-      tags: []
-    }
+      email: 'john@example.com' // Will be converted to emails array
+    })
   ];
 
   const mockOnUpdateContact = jest.fn();
@@ -92,11 +86,17 @@ describe('ContactTable', () => {
     await user.keyboard('{Enter}');
 
     // Verify the update was called with correct parameters
+    // Component now uses modern schema for both display and updates
     await waitFor(() => {
       expect(mockOnUpdateContact).toHaveBeenCalledWith(
         '50b966c9-b1e3-4caf-a8b9-3bd866741106',
         expect.objectContaining({
-          email: 'new@email.com',
+          emails: expect.arrayContaining([
+            expect.objectContaining({
+              email: 'new@email.com',
+              is_primary: true
+            })
+          ]),
           updated_at: expect.any(String)
         })
       );
@@ -104,7 +104,8 @@ describe('ContactTable', () => {
   });
 
   it('handles update errors correctly', async () => {
-    mockOnUpdateContact.mockResolvedValueOnce({ 
+    // Mock the actual update function to fail
+    const mockOnUpdateContact = jest.fn().mockResolvedValueOnce({ 
       success: false, 
       error: 'Update failed' 
     });
@@ -133,7 +134,12 @@ describe('ContactTable', () => {
     // Verify error was logged
     await waitFor(() => {
       expect(mockConsoleError).toHaveBeenCalledWith(
-        expect.stringContaining('Error updating email for contact')
+        'Error updating contact field',
+        expect.objectContaining({
+          columnId: 'email',
+          contactId: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
+          error: 'Update failed'
+        })
       );
     });
 
@@ -233,16 +239,12 @@ describe('ContactTable', () => {
     const user = userEvent.setup();
     const contacts = [
       ...mockContacts,
-      {
+      ContactUITestHelper.createMockContact({
         id: '2',
-        user_id: 'test-user',
         first_name: 'Jane',
         last_name: 'Smith',
-        email: 'jane@example.com',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        tags: []
-      }
+        email: 'jane@example.com'
+      })
     ];
 
     renderWithRouter(
@@ -265,28 +267,20 @@ describe('ContactTable', () => {
   it('handles search filtering with phone number', async () => {
     const user = userEvent.setup();
     const contacts = [
-      {
+      ContactUITestHelper.createMockContact({
         id: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
-        user_id: 'test-user',
         first_name: 'John',
         last_name: 'Doe',
         email: 'john@example.com',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        tags: [],
         phone: '123-456-7890'
-      },
-      {
+      }),
+      ContactUITestHelper.createMockContact({
         id: '2',
-        user_id: 'test-user',
         first_name: 'Jane',
         last_name: 'Smith',
         email: 'jane@example.com',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        tags: [],
         phone: '987-654-3210'
-      }
+      })
     ];
 
     renderWithRouter(
@@ -309,28 +303,20 @@ describe('ContactTable', () => {
   it('handles search filtering with company name', async () => {
     const user = userEvent.setup();
     const contacts = [
-      {
+      ContactUITestHelper.createMockContact({
         id: '50b966c9-b1e3-4caf-a8b9-3bd866741106',
-        user_id: 'test-user',
         first_name: 'John',
         last_name: 'Doe',
         email: 'john@example.com',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        tags: [],
         company: 'Acme Inc'
-      },
-      {
+      }),
+      ContactUITestHelper.createMockContact({
         id: '2',
-        user_id: 'test-user',
         first_name: 'Jane',
         last_name: 'Smith',
         email: 'jane@example.com',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        tags: [],
         company: 'TechCorp'
-      }
+      })
     ];
 
     renderWithRouter(
@@ -426,7 +412,12 @@ describe('ContactTable', () => {
       expect(mockOnUpdateContact).toHaveBeenCalledWith(
         '50b966c9-b1e3-4caf-a8b9-3bd866741106',
         expect.objectContaining({
-          email: 'blur@email.com',
+          emails: expect.arrayContaining([
+            expect.objectContaining({
+              email: 'blur@email.com',
+              is_primary: true
+            })
+          ]),
           updated_at: expect.any(String)
         })
       );

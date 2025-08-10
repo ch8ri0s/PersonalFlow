@@ -403,7 +403,12 @@ export async function initializeServices(): Promise<boolean> {
         init: async () => {
           try {
             services.contactCreationMonitoringService =
-              new ContactCreationMonitoringService();
+              new ContactCreationMonitoringService(
+                undefined, // opikService - will be set later
+                undefined, // performanceService - will be set later
+                undefined, // analyticsService - will be set later
+                services.settingsService || undefined
+              );
             await services.contactCreationMonitoringService.initialize();
             logger.info(
               'Contact creation monitoring service initialized successfully'

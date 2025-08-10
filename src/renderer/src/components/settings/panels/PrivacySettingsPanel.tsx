@@ -95,20 +95,15 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   const handleDebugTracesChange = async (checked: boolean) => {
     onSettingsChange({ debugTraces: checked });
 
-    // Update monitoring privacy settings when debug traces change
-    if (monitoringStatus) {
-      try {
-        const api = (window as any).api;
-        if (api) {
-          await api.invoke('contact-monitoring:updatePrivacySettings', {
-            allowAnalyticsTracking: checked,
-            allowOpikTracing: checked,
-          });
-          await loadMonitoringStatus();
-        }
-      } catch (error) {
-        console.error('Failed to update monitoring privacy settings:', error);
+    // Tell monitoring service to reload privacy settings from updated settings
+    try {
+      const api = (window as any).api;
+      if (api) {
+        await api.invoke('contact-monitoring:reloadPrivacySettings');
+        await loadMonitoringStatus();
       }
+    } catch (error) {
+      console.error('Failed to reload monitoring privacy settings:', error);
     }
   };
 

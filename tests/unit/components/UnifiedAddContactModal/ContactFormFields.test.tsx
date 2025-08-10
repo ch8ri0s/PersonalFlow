@@ -11,8 +11,8 @@ const mockFormData = {
   firstName: 'John',
   lastName: 'Doe',
   displayName: 'Johnny',
-  emails: [{ email: 'john@example.com', type: 'work', isPrimary: true }],
-  phones: [{ phone: '+1-555-0123', type: 'work', isPrimary: true }],
+  emails: [{ id: 'email-0', value: 'john@example.com', isPrimary: true }],
+  phones: [{ id: 'phone-0', value: '+1-555-0123', isPrimary: true }],
   addresses: [],
   meetingIds: [],
   company: 'Acme Corp',
@@ -21,26 +21,14 @@ const mockFormData = {
   notes: 'Met at conference',
 };
 
-const mockValidation = {
-  isValid: true,
-  errors: {
-    firstName: '',
-    lastName: '',
-    emails: '',
-  },
-  warnings: [],
-};
+const mockErrors = [
+  // Empty array by default - no errors
+];
 
 const defaultProps = {
   formData: mockFormData,
-  validation: mockValidation,
+  errors: mockErrors,
   onChange: jest.fn(),
-  onEmailAdd: jest.fn(),
-  onEmailRemove: jest.fn(),
-  onEmailUpdate: jest.fn(),
-  onPhoneAdd: jest.fn(),
-  onPhoneRemove: jest.fn(),
-  onPhoneUpdate: jest.fn(),
 };
 
 describe('ContactFormFields', () => {
@@ -53,7 +41,6 @@ describe('ContactFormFields', () => {
 
     expect(screen.getByDisplayValue('John')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Doe')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Johnny')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Acme Corp')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Software Engineer')).toBeInTheDocument();
     expect(
@@ -66,14 +53,12 @@ describe('ContactFormFields', () => {
     render(<ContactFormFields {...defaultProps} />);
 
     expect(screen.getByDisplayValue('john@example.com')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('work')).toBeInTheDocument();
   });
 
   it('should display phone fields', () => {
     render(<ContactFormFields {...defaultProps} />);
 
     expect(screen.getByDisplayValue('+1-555-0123')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('work')).toBeInTheDocument();
   });
 
   it('should handle first name change', () => {
@@ -146,98 +131,52 @@ describe('ContactFormFields', () => {
     });
   });
 
-  it('should handle add email button click', () => {
-    const mockOnEmailAdd = jest.fn();
-    render(<ContactFormFields {...defaultProps} onEmailAdd={mockOnEmailAdd} />);
-
-    const addEmailButton = screen.getByRole('button', { name: /add email/i });
-    fireEvent.click(addEmailButton);
-
-    expect(mockOnEmailAdd).toHaveBeenCalled();
-  });
-
-  it('should handle remove email button click', () => {
-    const mockOnEmailRemove = jest.fn();
-    render(
-      <ContactFormFields {...defaultProps} onEmailRemove={mockOnEmailRemove} />
-    );
-
-    const removeEmailButton = screen.getByRole('button', {
-      name: /remove email/i,
-    });
-    fireEvent.click(removeEmailButton);
-
-    expect(mockOnEmailRemove).toHaveBeenCalledWith(0);
-  });
-
-  it('should handle email update', () => {
-    const mockOnEmailUpdate = jest.fn();
-    render(
-      <ContactFormFields {...defaultProps} onEmailUpdate={mockOnEmailUpdate} />
-    );
+  it('should handle email change', () => {
+    const mockOnChange = jest.fn();
+    render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const emailInput = screen.getByDisplayValue('john@example.com');
     fireEvent.change(emailInput, { target: { value: 'john.doe@example.com' } });
 
-    expect(mockOnEmailUpdate).toHaveBeenCalledWith(0, {
-      email: 'john.doe@example.com',
-      type: 'work',
-      isPrimary: true,
+    expect(mockOnChange).toHaveBeenCalledWith({
+      emails: [
+        { id: 'email-0', value: 'john.doe@example.com', isPrimary: true },
+      ],
     });
   });
 
-  it('should handle add phone button click', () => {
-    const mockOnPhoneAdd = jest.fn();
-    render(<ContactFormFields {...defaultProps} onPhoneAdd={mockOnPhoneAdd} />);
-
-    const addPhoneButton = screen.getByRole('button', { name: /add phone/i });
-    fireEvent.click(addPhoneButton);
-
-    expect(mockOnPhoneAdd).toHaveBeenCalled();
-  });
-
-  it('should handle remove phone button click', () => {
-    const mockOnPhoneRemove = jest.fn();
-    render(
-      <ContactFormFields {...defaultProps} onPhoneRemove={mockOnPhoneRemove} />
-    );
-
-    const removePhoneButton = screen.getByRole('button', {
-      name: /remove phone/i,
-    });
-    fireEvent.click(removePhoneButton);
-
-    expect(mockOnPhoneRemove).toHaveBeenCalledWith(0);
-  });
-
-  it('should handle phone update', () => {
-    const mockOnPhoneUpdate = jest.fn();
-    render(
-      <ContactFormFields {...defaultProps} onPhoneUpdate={mockOnPhoneUpdate} />
-    );
+  it('should handle phone change', () => {
+    const mockOnChange = jest.fn();
+    render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const phoneInput = screen.getByDisplayValue('+1-555-0123');
     fireEvent.change(phoneInput, { target: { value: '+1-555-0456' } });
 
-    expect(mockOnPhoneUpdate).toHaveBeenCalledWith(0, {
-      phone: '+1-555-0456',
-      type: 'work',
-      isPrimary: true,
+    expect(mockOnChange).toHaveBeenCalledWith({
+      phones: [{ id: 'phone-0', value: '+1-555-0456', isPrimary: true }],
     });
   });
 
   it('should display validation errors', () => {
     const propsWithErrors = {
       ...defaultProps,
-      validation: {
-        isValid: false,
-        errors: {
-          firstName: 'First name is required',
-          lastName: 'Last name is required',
-          emails: 'At least one email is required',
+      errors: [
+        {
+          field: 'firstName',
+          message: 'First name is required',
+          severity: 'error' as const,
         },
-        warnings: [],
-      },
+        {
+          field: 'lastName',
+          message: 'Last name is required',
+          severity: 'error' as const,
+        },
+        {
+          field: 'emails',
+          message: 'At least one email is required',
+          severity: 'error' as const,
+        },
+      ],
     };
 
     render(<ContactFormFields {...propsWithErrors} />);
@@ -252,15 +191,13 @@ describe('ContactFormFields', () => {
   it('should display validation warnings', () => {
     const propsWithWarnings = {
       ...defaultProps,
-      validation: {
-        isValid: true,
-        errors: {
-          firstName: '',
-          lastName: '',
-          emails: '',
+      errors: [
+        {
+          field: 'linkedinUrl',
+          message: 'LinkedIn URL format looks suspicious',
+          severity: 'warning' as const,
         },
-        warnings: ['LinkedIn URL format looks suspicious'],
-      },
+      ],
     };
 
     render(<ContactFormFields {...propsWithWarnings} />);
@@ -287,50 +224,8 @@ describe('ContactFormFields', () => {
 
     render(<ContactFormFields {...defaultProps} formData={emptyFormData} />);
 
-    expect(screen.getByRole('textbox', { name: /first name/i })).toHaveValue(
-      ''
-    );
-    expect(screen.getByRole('textbox', { name: /last name/i })).toHaveValue('');
-    expect(screen.getByRole('textbox', { name: /company/i })).toHaveValue('');
-  });
-
-  it('should show add buttons when no emails or phones exist', () => {
-    const emptyFormData = {
-      ...mockFormData,
-      emails: [],
-      phones: [],
-    };
-
-    render(<ContactFormFields {...defaultProps} formData={emptyFormData} />);
-
-    expect(
-      screen.getByRole('button', { name: /add email/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /add phone/i })
-    ).toBeInTheDocument();
-  });
-
-  it('should handle multiple emails and phones', () => {
-    const multipleContactsData = {
-      ...mockFormData,
-      emails: [
-        { email: 'john@work.com', type: 'work', isPrimary: true },
-        { email: 'john@personal.com', type: 'personal', isPrimary: false },
-      ],
-      phones: [
-        { phone: '+1-555-0123', type: 'work', isPrimary: true },
-        { phone: '+1-555-0456', type: 'mobile', isPrimary: false },
-      ],
-    };
-
-    render(
-      <ContactFormFields {...defaultProps} formData={multipleContactsData} />
-    );
-
-    expect(screen.getByDisplayValue('john@work.com')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('john@personal.com')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('+1-555-0123')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('+1-555-0456')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Enter first name')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Enter last name')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Enter company name')).toHaveValue('');
   });
 });

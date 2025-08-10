@@ -76,7 +76,7 @@ const developmentDirectives = {
     "'https://fonts.googleapis.com'",
     "'https://cdnjs.cloudflare.com'",
     "'https://rsms.me'",
-    'sha256-ocFVW+jc+mm4rbyKZ/mxJvhLKR6mctAxAW7Th+GNCWc=', // Generated hash
+    'sha256-i6VGNhkmeHLbJrQ1NfL9oxj5QMfEF0wx+chExD1WTQc=', // Generated hash
   ],
   'font-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
   'img-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],

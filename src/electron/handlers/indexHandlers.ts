@@ -33,6 +33,7 @@ import { registerPerformanceHandlers } from './performanceHandlers';
 import { registerContactDeduplicationHandlers } from './contactDeduplicationHandlers';
 import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandlers';
 import { registerOpikHandlers } from './opikHandlers';
+import registerContactCreationMonitoringHandlers from './contactCreationMonitoringHandlers';
 import HandlerRegistry from './HandlerRegistry';
 import { Services } from '../../types/services';
 import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
@@ -498,6 +499,40 @@ export async function registerAllHandlers(
           return opikEvents;
         },
         requires: ['opikService'],
+      },
+      {
+        name: 'contactMonitoring',
+        register: () => {
+          logger.info('Registering contact monitoring handlers');
+          try {
+            registerContactCreationMonitoringHandlers(ipcMain, services);
+            const monitoringEvents = [
+              'contact-monitoring:getStats',
+              'contact-monitoring:getAlerts',
+              'contact-monitoring:getOperationMetrics',
+              'contact-monitoring:updateConfig',
+              'contact-monitoring:getConfig',
+              'contact-monitoring:setEnabled',
+              'contact-monitoring:getDailyCosts',
+              'contact-monitoring:updatePrivacySettings',
+              'contact-monitoring:getPrivacyStatus',
+              'contact-monitoring:deleteLocalData',
+              'contact-monitoring:deleteExternalData',
+              'contact-monitoring:reloadPrivacySettings',
+              'contact-monitoring:exportData',
+            ];
+            logger.info('Contact monitoring handlers registered successfully', {
+              events: monitoringEvents,
+            });
+            return monitoringEvents;
+          } catch (error) {
+            logger.error('Failed to register contact monitoring handlers', {
+              error,
+            });
+            return [];
+          }
+        },
+        requires: [], // Contact monitoring doesn't require specific services as it handles the checks internally
       },
     ];
 

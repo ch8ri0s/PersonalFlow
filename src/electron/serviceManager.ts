@@ -29,6 +29,7 @@ import { OpikService } from '../services/OpikService';
 import { PostHogAnalyticsService } from '../services/PostHogAnalyticsService';
 import { PerformanceMonitoringService } from '../services/PerformanceMonitoringService';
 import { CompanyService } from '../services/company/CompanyService';
+import { ContactCreationMonitoringService } from '../services/monitoring/ContactCreationMonitoringService';
 
 // Global references to service instances
 const services: Services = {
@@ -57,6 +58,7 @@ const services: Services = {
   promptManager: null,
   performanceMonitoringService: null,
   companyService: null,
+  contactCreationMonitoringService: null,
 };
 
 // Initialization state management
@@ -392,6 +394,26 @@ export async function initializeServices(): Promise<boolean> {
             logger.info(
               'Performance monitoring service initialized successfully'
             );
+          }
+        },
+      },
+      {
+        name: 'Contact Creation Monitoring',
+        percent: 98,
+        init: async () => {
+          try {
+            services.contactCreationMonitoringService =
+              new ContactCreationMonitoringService();
+            await services.contactCreationMonitoringService.initialize();
+            logger.info(
+              'Contact creation monitoring service initialized successfully'
+            );
+          } catch (error) {
+            logger.error(
+              'Contact creation monitoring service failed to initialize',
+              { error: error instanceof Error ? error.message : String(error) }
+            );
+            services.contactCreationMonitoringService = null;
           }
         },
       },

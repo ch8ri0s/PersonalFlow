@@ -463,11 +463,21 @@ export class ContactCreationMonitoringService extends BaseService {
   private async checkThresholds(metric: ContactCreationMetrics): Promise<void> {
     const alerts: ContactCreationAlert[] = [];
 
+    // Map operation names to config keys
+    const operationMap: Record<
+      string,
+      keyof typeof this.config.latencyThresholds
+    > = {
+      duplicate_detection: 'duplicateDetection',
+      company_extraction: 'companyExtraction',
+      linkedin_enrichment: 'linkedinEnrichment',
+      contact_creation: 'overall',
+    };
+
     // Latency thresholds
     if (metric.metadata.latencyMs) {
-      const thresholds =
-        this.config.latencyThresholds[metric.operation] ||
-        this.config.latencyThresholds.overall;
+      const thresholdKey = operationMap[metric.operation] || 'overall';
+      const thresholds = this.config.latencyThresholds[thresholdKey];
       if (metric.metadata.latencyMs > thresholds.critical) {
         alerts.push({
           type: 'high_latency',
@@ -501,7 +511,11 @@ export class ContactCreationMonitoringService extends BaseService {
       (metric.operation === 'duplicate_detection' ||
         metric.operation === 'company_extraction')
     ) {
-      const thresholds = this.config.confidenceThresholds[metric.operation];
+      const confidenceThresholdKey = operationMap[
+        metric.operation
+      ] as keyof typeof this.config.confidenceThresholds;
+      const thresholds =
+        this.config.confidenceThresholds[confidenceThresholdKey];
       if (thresholds && metric.metadata.confidenceScore < thresholds.critical) {
         alerts.push({
           type: 'low_confidence',

@@ -22,6 +22,7 @@ import {
 
 // Pages
 import ContactDetail from './pages/ContactDetail';
+import Reports from './pages/Reports';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -611,6 +612,19 @@ const App: React.FC = () => {
                 setSelectedData={setSelectedData}
               >
                 <Reminders />
+              </AppLayout>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <AppLayout
+                themeMode={themeMode}
+                setThemeMode={setThemeMode}
+                selectedData={selectedData}
+                setSelectedData={setSelectedData}
+              >
+                <Reports />
               </AppLayout>
             }
           />

@@ -37,6 +37,7 @@
     "organizations": "Organisations",
     "reminders": "Rappels",
     "reports": "Rapports",
+    "network": "Réseau",
     "settings": "Paramètres",
     "tasks": "Tâches",
     "timeline": "Chronologie"
@@ -190,5 +191,31 @@
     "viewDetails": "Voir les Détails",
     "editCompany": "Modifier l'Entreprise",
     "deleteCompany": "Supprimer l'Entreprise"
+  },
+  "network": {
+    "title": "Graphique de Réseau",
+    "description": "Explorez les relations entre contacts et entreprises",
+    "depth": "Profondeur",
+    "relations": "Relations",
+    "worksAt": "Travaille chez",
+    "colleagues": "Collègues",
+    "managerOf": "Manager de",
+    "reportsTo": "Rapporte à",
+    "interactedWith": "A interagi avec",
+    "degree": "degré",
+    "degrees": "degrés",
+    "searchPlaceholder": "Rechercher des contacts ou entreprises...",
+    "searching": "Recherche en cours…",
+    "noResults": "Aucun résultat",
+    "centered": "Centré",
+    "untitled": "Sans titre",
+    "entity": "entité",
+    "searchToExplore": "Recherchez pour explorer votre réseau",
+    "searchDescription": "Tapez le nom d'un contact ou d'une entreprise ci-dessus pour centrer le graphique"
+  },
+  "sidebar": {
+    "aboutPersonalCRM": "À propos de PersonalCRM",
+    "profileSettings": "Paramètres de Profil",
+    "logout": "Se déconnecter"
   }
 } 

@@ -37,6 +37,7 @@
     "organizations": "Organizations",
     "reminders": "Reminders",
     "reports": "Reports",
+    "network": "Network",
     "settings": "Settings",
     "tasks": "Tasks",
     "timeline": "Timeline"
@@ -191,5 +192,31 @@
     "light": "Light Theme",
     "dark": "Dark Theme",
     "system": "System Theme"
+  },
+  "network": {
+    "title": "Network Graph",
+    "description": "Explore relationships between contacts and companies",
+    "depth": "Depth",
+    "relations": "Relations",
+    "worksAt": "Works at",
+    "colleagues": "Colleagues",
+    "managerOf": "Manager of",
+    "reportsTo": "Reports to",
+    "interactedWith": "Interacted with",
+    "degree": "degree",
+    "degrees": "degrees",
+    "searchPlaceholder": "Search contacts or companies...",
+    "searching": "Searching…",
+    "noResults": "No results",
+    "centered": "Centered",
+    "untitled": "Untitled",
+    "entity": "entity",
+    "searchToExplore": "Search to explore your network",
+    "searchDescription": "Type a contact or company name above to center the graph"
+  },
+  "sidebar": {
+    "aboutPersonalCRM": "About PersonalCRM",
+    "profileSettings": "Profile Settings",
+    "logout": "Log out"
   }
 } 

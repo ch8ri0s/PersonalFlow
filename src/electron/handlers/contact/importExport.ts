@@ -11,10 +11,11 @@ import { rateLimiterManager } from '../../../utils/rateLimiter';
 import { withCsvImportRateLimit } from '../middlewares/sharedMiddlewares';
 import { ExtendedContactService } from './types';
 import { ContactFilter } from '../../../types/services';
+import { CONTACT_EVENT_PREFIX } from '../../../contracts/contacts';
 
 export const IMPORT_EXPORT_EVENTS = {
-  IMPORT: 'contact:import',
-  EXPORT: 'contact:export',
+  IMPORT: `${CONTACT_EVENT_PREFIX}:import`,
+  EXPORT: `${CONTACT_EVENT_PREFIX}:export`,
 };
 
 export function registerImportExportHandlers(

@@ -96,18 +96,22 @@ function toUnifiedFormData(input: any) {
   // Map flexible input to UnifiedContactFormData shape expected by services/UI
   const emailsArr = Array.isArray(input.emails)
     ? input.emails.map((e: any, idx: number) =>
-        typeof e === 'string' ? { id: `email-${idx}`, value: e, isPrimary: idx === 0 } : e
+        typeof e === 'string'
+          ? { id: `email-${idx}`, value: e, isPrimary: idx === 0 }
+          : e
       )
     : input.email
-    ? [{ id: 'email-0', value: String(input.email), isPrimary: true }]
-    : [];
+      ? [{ id: 'email-0', value: String(input.email), isPrimary: true }]
+      : [];
   const phonesArr = Array.isArray(input.phones)
     ? input.phones.map((p: any, idx: number) =>
-        typeof p === 'string' ? { id: `phone-${idx}`, value: p, isPrimary: idx === 0 } : p
+        typeof p === 'string'
+          ? { id: `phone-${idx}`, value: p, isPrimary: idx === 0 }
+          : p
       )
     : input.phone
-    ? [{ id: 'phone-0', value: String(input.phone), isPrimary: true }]
-    : [];
+      ? [{ id: 'phone-0', value: String(input.phone), isPrimary: true }]
+      : [];
   return {
     firstName: input.firstName || input.first_name || '',
     lastName: input.lastName || input.last_name || '',
@@ -130,8 +134,12 @@ async function seedExistingContacts(contactService: any, filePath: string) {
     await contactService.create({
       first_name: c.first_name || c.firstName || '',
       last_name: c.last_name || c.lastName || '',
-      email: c.email || (Array.isArray(c.emails) ? c.emails[0]?.value || c.emails[0] : ''),
-      phone: c.phone || (Array.isArray(c.phones) ? c.phones[0]?.value || c.phones[0] : ''),
+      email:
+        c.email ||
+        (Array.isArray(c.emails) ? c.emails[0]?.value || c.emails[0] : ''),
+      phone:
+        c.phone ||
+        (Array.isArray(c.phones) ? c.phones[0]?.value || c.phones[0] : ''),
       company: c.company || '',
     });
   }
@@ -151,11 +159,13 @@ async function collectInputFiles(args: any): Promise<string[]> {
       }
     } else {
       for (const f of fs.readdirSync(dirPath)) {
-        if (f.endsWith('.json') && f !== 'existing.json') files.push(path.join(dirPath, f));
+        if (f.endsWith('.json') && f !== 'existing.json')
+          files.push(path.join(dirPath, f));
       }
     }
   }
-  if (files.length === 0) throw new Error('No input files found. Use --file or --dir.');
+  if (files.length === 0)
+    throw new Error('No input files found. Use --file or --dir.');
   return files;
 }
 
@@ -163,7 +173,9 @@ async function main() {
   const args = parseArgs(process.argv);
   if (args.bootstrap) {
     await bootstrapFixtures(args.dir || 'fixtures/contacts');
-    console.log(`Bootstrapped sample fixtures under ${args.dir || 'fixtures/contacts'}`);
+    console.log(
+      `Bootstrapped sample fixtures under ${args.dir || 'fixtures/contacts'}`
+    );
     return;
   }
 
@@ -173,17 +185,25 @@ async function main() {
   const contactService = svcMgr.getService('ContactService');
 
   // Optional seeding of existing contacts
-  const inferredExisting = args.existing || (args.dir ? path.join(String(args.dir), 'existing.json') : null);
+  const inferredExisting =
+    args.existing ||
+    (args.dir ? path.join(String(args.dir), 'existing.json') : null);
   if (inferredExisting && fs.existsSync(String(inferredExisting))) {
     await seedExistingContacts(contactService, String(inferredExisting));
   }
 
   // AI + Prompt setup
   const fakeSettingsService = {
-    async getAll() { return { aiModel: args['use-local'] ? 'local' : 'local' }; },
-    async getSettings() { return { aiModel: args['use-local'] ? 'local' : 'local' }; },
+    async getAll() {
+      return { aiModel: args['use-local'] ? 'local' : 'local' };
+    },
+    async getSettings() {
+      return { aiModel: args['use-local'] ? 'local' : 'local' };
+    },
   } as any;
-  const transformers = new TransformersService({ useLocalModels: !!args['use-local'] });
+  const transformers = new TransformersService({
+    useLocalModels: !!args['use-local'],
+  });
   if (args['use-local']) {
     await transformers.initialize().catch(() => {});
   }
@@ -195,10 +215,15 @@ async function main() {
   let embeddings: EmbeddingsService | null = null;
   if (args['use-embeddings']) {
     try {
-      const { default: VectorStoreService } = await import('../src/services/vector/VectorStoreService');
+      const { default: VectorStoreService } = await import(
+        '../src/services/vector/VectorStoreService'
+      );
       vectorStore = new (VectorStoreService as any)();
       await vectorStore.initialize('intfloat/e5-small-v2', 384);
-      embeddings = new EmbeddingsService(transformers as any, 'intfloat/e5-small-v2');
+      embeddings = new EmbeddingsService(
+        transformers as any,
+        'intfloat/e5-small-v2'
+      );
     } catch (e) {
       vectorStore = null;
       embeddings = null;
@@ -210,22 +235,39 @@ async function main() {
     await promptManager.initialize?.().catch(() => {});
   }
 
-  const dedupService = new ContactDeduplicationService(promptManager as any, aiService as any, contactService as any);
+  const dedupService = new ContactDeduplicationService(
+    promptManager as any,
+    aiService as any,
+    contactService as any
+  );
   await dedupService.initializeService?.().catch(() => {});
 
   // Simple rule-based company extraction (optional)
   let companyExtractionService: any = null;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const CompanyExtractionService = require('../src/services/company/CompanyExtractionService').CompanyExtractionService
-      || require('../src/services/company/CompanyExtractionService').default;
+    const CompanyExtractionService =
+      require('../src/services/company/CompanyExtractionService')
+        .CompanyExtractionService ||
+      require('../src/services/company/CompanyExtractionService').default;
     companyExtractionService = new CompanyExtractionService();
   } catch {
-    companyExtractionService = { async extractFromEmail() { return { success: false }; } };
+    companyExtractionService = {
+      async extractFromEmail() {
+        return { success: false };
+      },
+    };
   }
 
-  const publicLinkedInScraperService = { async searchLinkedInProfile() { return { data: [] }; } };
-  const publicEnhancementLLM = new PublicEnhancementLLMService(aiService as any, publicLinkedInScraperService as any, promptManager as any);
+  const publicLinkedInScraperService = {
+    async searchLinkedInProfile() {
+      return { data: [] };
+    },
+  };
+  const publicEnhancementLLM = new PublicEnhancementLLMService(
+    aiService as any,
+    publicLinkedInScraperService as any,
+    promptManager as any
+  );
 
   const services = {
     contactDeduplicationService: dedupService,
@@ -243,7 +285,11 @@ async function main() {
     const raw = JSON.parse(fs.readFileSync(f, 'utf8'));
     const form = toUnifiedFormData(raw);
 
-    const preSummary: any = { file: f, firstName: form.firstName, lastName: form.lastName };
+    const preSummary: any = {
+      file: f,
+      firstName: form.firstName,
+      lastName: form.lastName,
+    };
     try {
       // Optional embedding-based candidate narrowing (no-op if disabled)
       if (vectorStore && embeddings) {
@@ -260,19 +306,25 @@ async function main() {
         preSummary.embeddingNeighbors = neighbors?.length || 0;
       }
 
-      const pre = await ContactCreateOrchestrator.runPreCreate({
-        first_name: form.firstName,
-        last_name: form.lastName,
-        emails: form.emails,
-        phones: form.phones,
-        company: form.company,
-        job_title: form.jobTitle,
-        linkedin_url: form.linkedinUrl,
-        notes: form.notes,
-      }, services);
+      const pre = await ContactCreateOrchestrator.runPreCreate(
+        {
+          first_name: form.firstName,
+          last_name: form.lastName,
+          emails: form.emails,
+          phones: form.phones,
+          company: form.company,
+          job_title: form.jobTitle,
+          linkedin_url: form.linkedinUrl,
+          notes: form.notes,
+        },
+        services
+      );
       preSummary.preCreate = { ok: true, data: pre };
     } catch (e) {
-      preSummary.preCreate = { ok: false, error: e instanceof Error ? e.message : String(e) };
+      preSummary.preCreate = {
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      };
     }
 
     // Optional public enhancement (non-blocking)
@@ -293,14 +345,25 @@ async function main() {
   }
 
   // Pretty print
-  console.log(JSON.stringify({
-    ok: true,
-    processed: results.length,
-    results,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        ok: true,
+        processed: results.length,
+        results,
+      },
+      null,
+      2
+    )
+  );
 }
 
 main().catch((err) => {
-  console.error(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+  console.error(
+    JSON.stringify({
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  );
   process.exit(1);
 });

@@ -598,7 +598,7 @@ export class ServiceManager {
 export default ServiceManager;
 
 // CommonJS compatibility for Jest environments that use CJS interop
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+
 // @ts-ignore
 if (typeof module !== 'undefined' && module.exports) {
   const cjs = { ServiceManager } as any;
@@ -607,6 +607,6 @@ if (typeof module !== 'undefined' && module.exports) {
   // Mark as ES module for ts-jest interop
   cjs.__esModule = true;
   // Assign both module.exports and exports
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+
   module.exports = cjs;
 }

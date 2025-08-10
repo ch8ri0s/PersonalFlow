@@ -73,7 +73,9 @@ export interface DebugControls {
   step: () => void;
   screenshot: () => Promise<string>;
   inspectElement: (selector: string) => Promise<any>;
-  selectProfile: (candidates: ProfileCandidate[]) => Promise<ProfileCandidate | null>;
+  selectProfile: (
+    candidates: ProfileCandidate[]
+  ) => Promise<ProfileCandidate | null>;
   getNavigationHistory: () => NavigationStep[];
   getAllFindings: () => SearchFindings[];
 }
@@ -103,10 +105,10 @@ export class LinkedInScrapingDebugService {
     } = {}
   ): Promise<{ sessionId: string; controls: DebugControls }> {
     const sessionId = `debug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    
+
     try {
       logger.info(`Starting debug session ${sessionId} for query: "${query}"`);
-      
+
       const browser = new BrowserWindow({
         width: 1400,
         height: 1000,
@@ -114,9 +116,9 @@ export class LinkedInScrapingDebugService {
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,
-          partition: 'persist:linkedin-debug'
+          partition: 'persist:linkedin-debug',
         },
-        title: `LinkedIn Debug Session: ${query}`
+        title: `LinkedIn Debug Session: ${query}`,
       });
 
       const session: DebugSession = {
@@ -132,7 +134,7 @@ export class LinkedInScrapingDebugService {
         manualSelectionActive: false,
         profileCandidates: [],
         startTime: Date.now(),
-        stepTimings: {}
+        stepTimings: {},
       };
 
       this.activeSessions.set(sessionId, session);
@@ -140,9 +142,9 @@ export class LinkedInScrapingDebugService {
 
       // Load a simple page first
       await browser.loadURL('about:blank');
-      
+
       // Wait for the window to be ready
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve) => {
         if (browser.webContents.isLoading()) {
           browser.webContents.once('dom-ready' as any, resolve);
         } else {
@@ -155,7 +157,9 @@ export class LinkedInScrapingDebugService {
         await this.setupSimpleDebugToolbar(browser);
         logger.info(`Debug toolbar setup completed for session ${sessionId}`);
       } catch (error) {
-        logger.warn(`Failed to setup debug toolbar: ${(error as Error).message}`);
+        logger.warn(
+          `Failed to setup debug toolbar: ${(error as Error).message}`
+        );
         // Continue without the toolbar - this shouldn't block the session
       }
 
@@ -169,17 +173,22 @@ export class LinkedInScrapingDebugService {
         step: () => this.stepSession(sessionId),
         screenshot: () => this.captureScreenshot(sessionId),
         inspectElement: (selector) => this.inspectElement(sessionId, selector),
-        selectProfile: (candidates) => this.manualProfileSelection(sessionId, candidates),
+        selectProfile: (candidates) =>
+          this.manualProfileSelection(sessionId, candidates),
         getNavigationHistory: () => session.navigationHistory,
-        getAllFindings: () => session.searchFindings
+        getAllFindings: () => session.searchFindings,
       };
 
       logger.info(`Debug session ${sessionId} started successfully`);
-      
+
       return { sessionId, controls };
     } catch (error) {
-      logger.error(`Failed to start debug session: ${(error as Error).message}`);
-      throw new Error(`Failed to start debug session: ${(error as Error).message}`);
+      logger.error(
+        `Failed to start debug session: ${(error as Error).message}`
+      );
+      throw new Error(
+        `Failed to start debug session: ${(error as Error).message}`
+      );
     }
   }
 
@@ -214,7 +223,9 @@ export class LinkedInScrapingDebugService {
         }
       `);
     } catch (error) {
-      logger.warn(`Failed to inject debug indicator: ${(error as Error).message}`);
+      logger.warn(
+        `Failed to inject debug indicator: ${(error as Error).message}`
+      );
       // Don't throw - this is not critical
     }
   }
@@ -222,7 +233,10 @@ export class LinkedInScrapingDebugService {
   /**
    * Setup basic monitoring without complex features
    */
-  private async setupBasicMonitoring(browser: BrowserWindow, session: DebugSession): Promise<void> {
+  private async setupBasicMonitoring(
+    browser: BrowserWindow,
+    session: DebugSession
+  ): Promise<void> {
     try {
       // Basic navigation tracking
       browser.webContents.on('did-navigate', (event, url) => {
@@ -234,16 +248,17 @@ export class LinkedInScrapingDebugService {
           timing: {
             loadTime: 0,
             domContentLoaded: 0,
-            networkIdle: 0
-          }
+            networkIdle: 0,
+          },
         });
       });
 
       // Basic page load tracking
       browser.webContents.on('dom-ready', () => {
-        logger.info(`Page loaded in debug session ${session.sessionId}: ${browser.webContents.getURL()}`);
+        logger.info(
+          `Page loaded in debug session ${session.sessionId}: ${browser.webContents.getURL()}`
+        );
       });
-
     } catch (error) {
       logger.warn(`Failed to setup monitoring: ${(error as Error).message}`);
       // Don't throw - continue without monitoring
@@ -268,18 +283,24 @@ export class LinkedInScrapingDebugService {
     const {
       confidenceThreshold = 0.8,
       maxCandidates = 10,
-      autoSelect = false
+      autoSelect = false,
     } = options;
 
     const searchStartTime = Date.now();
     session.stepTimings['search-start'] = searchStartTime;
 
-    await this.updateDebugStatus(sessionId, `🔍 Searching LinkedIn People for: "${query}"`);
-    
+    await this.updateDebugStatus(
+      sessionId,
+      `🔍 Searching LinkedIn People for: "${query}"`
+    );
+
     // Navigate to search with detailed logging
     const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`;
-    await this.logDebugMessage(sessionId, `Navigating to search URL: ${searchUrl}`);
-    
+    await this.logDebugMessage(
+      sessionId,
+      `Navigating to search URL: ${searchUrl}`
+    );
+
     await session.browser.loadURL(searchUrl);
     await this.delay(3000);
 
@@ -287,12 +308,18 @@ export class LinkedInScrapingDebugService {
 
     // Extract ALL profile candidates with detailed analysis
     const extractionStartTime = Date.now();
-    const allCandidates = await this.extractAllProfileCandidates(sessionId, query);
+    const allCandidates = await this.extractAllProfileCandidates(
+      sessionId,
+      query
+    );
     const extractionTime = Date.now() - extractionStartTime;
 
     if (allCandidates.length === 0) {
-      await this.updateDebugStatus(sessionId, '❌ No profiles found in search results');
-      
+      await this.updateDebugStatus(
+        sessionId,
+        '❌ No profiles found in search results'
+      );
+
       const searchFindings: SearchFindings = {
         searchUrl,
         totalResults: 0,
@@ -301,26 +328,27 @@ export class LinkedInScrapingDebugService {
         searchTiming: {
           searchTime: Date.now() - searchStartTime,
           extractionTime,
-          scoringTime: 0
+          scoringTime: 0,
         },
         allCandidates: [],
-        rejectedCandidates: []
+        rejectedCandidates: [],
       };
-      
+
       session.searchFindings.push(searchFindings);
       this.updateDebugToolbar(sessionId, { findings: 0 });
-      
+
       return null;
     }
 
     // Score all candidates with detailed reasoning
     const scoringStartTime = Date.now();
-    const { scoredCandidates, rejectedCandidates } = await this.scoreAllProfileCandidates(allCandidates, query);
+    const { scoredCandidates, rejectedCandidates } =
+      await this.scoreAllProfileCandidates(allCandidates, query);
     const scoringTime = Date.now() - scoringStartTime;
-    
+
     // Sort by confidence score
     scoredCandidates.sort((a, b) => b.confidenceScore - a.confidenceScore);
-    
+
     // Store comprehensive search findings
     const searchFindings: SearchFindings = {
       searchUrl,
@@ -330,49 +358,60 @@ export class LinkedInScrapingDebugService {
       searchTiming: {
         searchTime: Date.now() - searchStartTime,
         extractionTime,
-        scoringTime
+        scoringTime,
       },
       allCandidates: scoredCandidates,
-      rejectedCandidates
+      rejectedCandidates,
     };
-    
+
     session.searchFindings.push(searchFindings);
     session.profileCandidates = scoredCandidates.slice(0, maxCandidates);
-    
+
     this.updateDebugToolbar(sessionId, { findings: scoredCandidates.length });
-    
+
     // Log detailed findings
     await this.logDetailedSearchFindings(sessionId, searchFindings);
-    
+
     const topCandidate = scoredCandidates[0];
-    
-    await this.updateDebugStatus(sessionId, 
+
+    await this.updateDebugStatus(
+      sessionId,
       `✅ Found ${scoredCandidates.length} candidates. Top: ${topCandidate.name} (${(topCandidate.confidenceScore * 100).toFixed(1)}%)`
     );
 
     // Auto-select if confidence is high enough
     if (autoSelect && topCandidate.confidenceScore >= confidenceThreshold) {
-      await this.logDebugMessage(sessionId, 
+      await this.logDebugMessage(
+        sessionId,
         `🎯 Auto-selecting ${topCandidate.name} (confidence: ${(topCandidate.confidenceScore * 100).toFixed(1)}%)`
       );
       return topCandidate;
     }
 
     // Manual selection required
-    await this.logDebugMessage(sessionId, 
+    await this.logDebugMessage(
+      sessionId,
       `🤔 Manual selection required. Top confidence: ${(topCandidate.confidenceScore * 100).toFixed(1)}% (threshold: ${(confidenceThreshold * 100).toFixed(1)}%)`
     );
 
     if (this.manualSelectionCallback) {
       session.manualSelectionActive = true;
-      await this.updateDebugStatus(sessionId, '👤 Waiting for manual profile selection...');
-      
+      await this.updateDebugStatus(
+        sessionId,
+        '👤 Waiting for manual profile selection...'
+      );
+
       try {
-        const selectedProfile = await this.manualSelectionCallback(session.profileCandidates);
+        const selectedProfile = await this.manualSelectionCallback(
+          session.profileCandidates
+        );
         session.manualSelectionActive = false;
-        
+
         if (selectedProfile) {
-          await this.logDebugMessage(sessionId, `✅ User selected: ${selectedProfile.name}`);
+          await this.logDebugMessage(
+            sessionId,
+            `✅ User selected: ${selectedProfile.name}`
+          );
           return selectedProfile;
         } else {
           await this.logDebugMessage(sessionId, '❌ User cancelled selection');
@@ -380,7 +419,10 @@ export class LinkedInScrapingDebugService {
         }
       } catch (error) {
         session.manualSelectionActive = false;
-        await this.logDebugMessage(sessionId, `⚠️ Manual selection failed: ${(error as Error).message}`);
+        await this.logDebugMessage(
+          sessionId,
+          `⚠️ Manual selection failed: ${(error as Error).message}`
+        );
         return null;
       }
     }
@@ -392,11 +434,17 @@ export class LinkedInScrapingDebugService {
   /**
    * Extract ALL profile candidates with comprehensive details
    */
-  private async extractAllProfileCandidates(sessionId: string, query: string): Promise<ProfileCandidate[]> {
+  private async extractAllProfileCandidates(
+    sessionId: string,
+    query: string
+  ): Promise<ProfileCandidate[]> {
     const session = this.activeSessions.get(sessionId);
     if (!session) return [];
 
-    await this.logDebugMessage(sessionId, '🔍 Extracting ALL profile candidates from search results...');
+    await this.logDebugMessage(
+      sessionId,
+      '🔍 Extracting ALL profile candidates from search results...'
+    );
 
     // First, scroll through the entire search results to load all profiles
     await session.browser.webContents.executeJavaScript(`
@@ -644,8 +692,11 @@ export class LinkedInScrapingDebugService {
       })()
     `);
 
-    await this.logDebugMessage(sessionId, `📊 Extracted ${candidates.length} profile candidates`);
-    
+    await this.logDebugMessage(
+      sessionId,
+      `📊 Extracted ${candidates.length} profile candidates`
+    );
+
     return candidates;
   }
 
@@ -655,25 +706,34 @@ export class LinkedInScrapingDebugService {
   private async scoreAllProfileCandidates(
     candidates: ProfileCandidate[],
     query: string
-  ): Promise<{ scoredCandidates: ProfileCandidate[]; rejectedCandidates: { candidate: ProfileCandidate; rejectionReason: string }[] }> {
+  ): Promise<{
+    scoredCandidates: ProfileCandidate[];
+    rejectedCandidates: {
+      candidate: ProfileCandidate;
+      rejectionReason: string;
+    }[];
+  }> {
     const scoredCandidates: ProfileCandidate[] = [];
-    const rejectedCandidates: { candidate: ProfileCandidate; rejectionReason: string }[] = [];
-    
+    const rejectedCandidates: {
+      candidate: ProfileCandidate;
+      rejectionReason: string;
+    }[] = [];
+
     const queryLower = query.toLowerCase();
-    const queryWords = queryLower.split(' ').filter(w => w.length > 1);
-    
+    const queryWords = queryLower.split(' ').filter((w) => w.length > 1);
+
     // Extract potential first name and last name from query
     const potentialFirstName = queryWords[0] || '';
     const potentialLastName = queryWords[queryWords.length - 1] || '';
-    
+
     for (const candidate of candidates) {
       const nameLower = candidate.name.toLowerCase();
       const nameWords = nameLower.split(' ');
-      
+
       let score = 0;
       const reasons: string[] = [];
       let rejectionReason = '';
-      
+
       // Name matching (most important - up to 60 points)
       if (candidate.extractionDetails?.nameMatchType === 'exact') {
         score += 60;
@@ -683,23 +743,33 @@ export class LinkedInScrapingDebugService {
         reasons.push('Partial name match');
       } else {
         // Check individual name components
-        const firstNameMatch = nameWords[0] && potentialFirstName && 
+        const firstNameMatch =
+          nameWords[0] &&
+          potentialFirstName &&
           nameWords[0].includes(potentialFirstName.substring(0, 3));
-        const lastNameMatch = nameWords[nameWords.length - 1] && potentialLastName && 
-          nameWords[nameWords.length - 1].includes(potentialLastName.substring(0, 3));
-        
+        const lastNameMatch =
+          nameWords[nameWords.length - 1] &&
+          potentialLastName &&
+          nameWords[nameWords.length - 1].includes(
+            potentialLastName.substring(0, 3)
+          );
+
         if (firstNameMatch && lastNameMatch) {
           score += 45;
           reasons.push('First and last name components match');
         } else if (firstNameMatch || lastNameMatch) {
           score += 25;
-          reasons.push(firstNameMatch ? 'First name component match' : 'Last name component match');
+          reasons.push(
+            firstNameMatch
+              ? 'First name component match'
+              : 'Last name component match'
+          );
         } else {
           score += 10;
           reasons.push('Fuzzy name similarity');
         }
       }
-      
+
       // Company context (up to 25 points)
       if (candidate.extractionDetails?.companyMatch) {
         score += 25;
@@ -707,35 +777,40 @@ export class LinkedInScrapingDebugService {
       } else if (candidate.company) {
         // Check if company contains any query words
         const companyLower = candidate.company.toLowerCase();
-        const companyMatches = queryWords.filter(word => 
-          word.length > 2 && companyLower.includes(word)
+        const companyMatches = queryWords.filter(
+          (word) => word.length > 2 && companyLower.includes(word)
         );
         if (companyMatches.length > 0) {
           score += 15;
           reasons.push(`Company context match (${companyMatches.join(', ')})`);
         }
       }
-      
+
       // Location context (up to 10 points)
       if (candidate.extractionDetails?.locationMatch) {
         score += 10;
         reasons.push('Location match');
       }
-      
+
       // Headline relevance (up to 5 points)
       if (candidate.extractionDetails?.headlineKeywords) {
-        const relevantKeywords = candidate.extractionDetails.headlineKeywords.filter(keyword =>
-          queryWords.some(qw => qw.includes(keyword) || keyword.includes(qw))
-        );
+        const relevantKeywords =
+          candidate.extractionDetails.headlineKeywords.filter((keyword) =>
+            queryWords.some(
+              (qw) => qw.includes(keyword) || keyword.includes(qw)
+            )
+          );
         if (relevantKeywords.length > 0) {
           score += Math.min(5, relevantKeywords.length * 2);
-          reasons.push(`Headline relevance (${relevantKeywords.slice(0, 2).join(', ')})`);
+          reasons.push(
+            `Headline relevance (${relevantKeywords.slice(0, 2).join(', ')})`
+          );
         }
       }
-      
+
       // Convert to 0-1 scale
       const confidenceScore = Math.min(score / 100, 1.0);
-      
+
       // Rejection criteria
       if (confidenceScore < 0.2) {
         rejectionReason = `Very low confidence score: ${(confidenceScore * 100).toFixed(1)}%`;
@@ -744,42 +819,67 @@ export class LinkedInScrapingDebugService {
       } else if (candidate.name.toLowerCase().includes('linkedin member')) {
         rejectionReason = 'Generic LinkedIn member profile';
       }
-      
+
       // Update candidate with scoring details
       candidate.confidenceScore = confidenceScore;
       candidate.matchReason = reasons.join('; ') || 'Basic profile match';
-      
+
       if (rejectionReason) {
         rejectedCandidates.push({ candidate, rejectionReason });
       } else {
         scoredCandidates.push(candidate);
       }
     }
-    
+
     return { scoredCandidates, rejectedCandidates };
   }
 
   /**
    * Log detailed search findings for comprehensive debugging
    */
-  private async logDetailedSearchFindings(sessionId: string, findings: SearchFindings): Promise<void> {
+  private async logDetailedSearchFindings(
+    sessionId: string,
+    findings: SearchFindings
+  ): Promise<void> {
     await this.logDebugMessage(sessionId, '📊 DETAILED SEARCH FINDINGS:');
-    await this.logDebugMessage(sessionId, `  🔗 Search URL: ${findings.searchUrl}`);
-    await this.logDebugMessage(sessionId, `  📈 Total Results: ${findings.totalResults}`);
-    await this.logDebugMessage(sessionId, `  ✅ Candidates Extracted: ${findings.candidatesExtracted}`);
-    await this.logDebugMessage(sessionId, `  ⏱️ Timing: Search=${findings.searchTiming.searchTime}ms, Extract=${findings.searchTiming.extractionTime}ms, Score=${findings.searchTiming.scoringTime}ms`);
-    
+    await this.logDebugMessage(
+      sessionId,
+      `  🔗 Search URL: ${findings.searchUrl}`
+    );
+    await this.logDebugMessage(
+      sessionId,
+      `  📈 Total Results: ${findings.totalResults}`
+    );
+    await this.logDebugMessage(
+      sessionId,
+      `  ✅ Candidates Extracted: ${findings.candidatesExtracted}`
+    );
+    await this.logDebugMessage(
+      sessionId,
+      `  ⏱️ Timing: Search=${findings.searchTiming.searchTime}ms, Extract=${findings.searchTiming.extractionTime}ms, Score=${findings.searchTiming.scoringTime}ms`
+    );
+
     if (findings.rejectedCandidates.length > 0) {
-      await this.logDebugMessage(sessionId, `  ❌ Rejected Candidates (${findings.rejectedCandidates.length}):`);
-      for (const { candidate, rejectionReason } of findings.rejectedCandidates.slice(0, 5)) {
-        await this.logDebugMessage(sessionId, `    • ${candidate.name} - ${rejectionReason}`);
+      await this.logDebugMessage(
+        sessionId,
+        `  ❌ Rejected Candidates (${findings.rejectedCandidates.length}):`
+      );
+      for (const {
+        candidate,
+        rejectionReason,
+      } of findings.rejectedCandidates.slice(0, 5)) {
+        await this.logDebugMessage(
+          sessionId,
+          `    • ${candidate.name} - ${rejectionReason}`
+        );
       }
     }
-    
+
     await this.logDebugMessage(sessionId, `  🎯 Top Candidates:`);
     for (const candidate of findings.allCandidates.slice(0, 5)) {
       const confidencePercent = (candidate.confidenceScore * 100).toFixed(1);
-      await this.logDebugMessage(sessionId, 
+      await this.logDebugMessage(
+        sessionId,
         `    ${confidencePercent}% - ${candidate.name} (${candidate.company || 'No company'}) - ${candidate.matchReason}`
       );
     }
@@ -818,7 +918,7 @@ export class LinkedInScrapingDebugService {
           return visibleResults;
         })()
       `);
-      
+
       return totalResults || 0;
     } catch (error) {
       return 0;
@@ -831,7 +931,7 @@ export class LinkedInScrapingDebugService {
   private extractSearchFilters(searchUrl: string): string[] {
     const filters: string[] = [];
     const url = new URL(searchUrl);
-    
+
     if (url.searchParams.get('keywords')) {
       filters.push(`Keywords: ${url.searchParams.get('keywords')}`);
     }
@@ -841,19 +941,22 @@ export class LinkedInScrapingDebugService {
     if (url.searchParams.get('network')) {
       filters.push(`Network: ${url.searchParams.get('network')}`);
     }
-    
+
     return filters;
   }
 
   /**
    * Update debug toolbar with real-time information
    */
-  private async updateDebugToolbar(sessionId: string, updates: {
-    url?: string;
-    findings?: number;
-    navigationCount?: number;
-    loadTime?: number;
-  }): Promise<void> {
+  private async updateDebugToolbar(
+    sessionId: string,
+    updates: {
+      url?: string;
+      findings?: number;
+      navigationCount?: number;
+      loadTime?: number;
+    }
+  ): Promise<void> {
     const session = this.activeSessions.get(sessionId);
     if (!session) return;
 
@@ -874,12 +977,15 @@ export class LinkedInScrapingDebugService {
   /**
    * Update debug status in browser
    */
-  private async updateDebugStatus(sessionId: string, status: string): Promise<void> {
+  private async updateDebugStatus(
+    sessionId: string,
+    status: string
+  ): Promise<void> {
     const session = this.activeSessions.get(sessionId);
     if (!session) return;
 
     session.currentStep = status;
-    
+
     try {
       await session.browser.webContents.executeJavaScript(`
         if (window.linkedInDebug) {
@@ -889,14 +995,17 @@ export class LinkedInScrapingDebugService {
     } catch (error) {
       // Ignore errors if debug toolbar not ready
     }
-    
+
     logger.info(`Debug session ${sessionId}: ${status}`);
   }
 
   /**
    * Log debug message
    */
-  private async logDebugMessage(sessionId: string, message: string): Promise<void> {
+  private async logDebugMessage(
+    sessionId: string,
+    message: string
+  ): Promise<void> {
     logger.info(`[Debug ${sessionId}] ${message}`);
   }
 
@@ -911,15 +1020,18 @@ export class LinkedInScrapingDebugService {
       const screenshot = await session.browser.webContents.capturePage();
       const dataUrl = screenshot.toDataURL();
       session.screenshots.push(dataUrl);
-      
+
       // Keep only last 10 screenshots to avoid memory issues
       if (session.screenshots.length > 10) {
         session.screenshots = session.screenshots.slice(-10);
       }
-      
+
       return dataUrl;
     } catch (error) {
-      await this.logDebugMessage(sessionId, `Failed to capture screenshot: ${(error as Error).message}`);
+      await this.logDebugMessage(
+        sessionId,
+        `Failed to capture screenshot: ${(error as Error).message}`
+      );
       return '';
     }
   }
@@ -927,13 +1039,24 @@ export class LinkedInScrapingDebugService {
   /**
    * Inspect element for debugging
    */
-  private async inspectElement(sessionId: string, selector: string): Promise<any> {
+  private async inspectElement(
+    sessionId: string,
+    selector: string
+  ): Promise<any> {
     const session = this.activeSessions.get(sessionId);
     if (!session) return null;
 
     try {
+      // Safely pass selector as parameter to avoid injection
       return await session.browser.webContents.executeJavaScript(`
-        document.querySelector('${selector}')?.outerHTML || null
+        (function(selector) {
+          try {
+            const element = document.querySelector(selector);
+            return element ? element.outerHTML : null;
+          } catch (e) {
+            return null;
+          }
+        })(${JSON.stringify(selector)})
       `);
     } catch (error) {
       return null;
@@ -944,7 +1067,7 @@ export class LinkedInScrapingDebugService {
    * Manual profile selection with external callback
    */
   private async manualProfileSelection(
-    sessionId: string, 
+    sessionId: string,
     candidates: ProfileCandidate[]
   ): Promise<ProfileCandidate | null> {
     if (this.manualSelectionCallback) {
@@ -1000,7 +1123,7 @@ export class LinkedInScrapingDebugService {
       screenshotCount: session.screenshots.length,
       networkRequestCount: session.networkLogs.length,
       candidatesFound: session.profileCandidates.length,
-      manualSelectionUsed: session.manualSelectionActive
+      manualSelectionUsed: session.manualSelectionActive,
     };
 
     // Close browser if still open
@@ -1011,7 +1134,7 @@ export class LinkedInScrapingDebugService {
     const result = {
       screenshots: session.screenshots,
       networkLogs: session.networkLogs,
-      summary
+      summary,
     };
 
     this.activeSessions.delete(sessionId);
@@ -1038,6 +1161,6 @@ export class LinkedInScrapingDebugService {
    * Utility delay function
    */
   private async delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 }

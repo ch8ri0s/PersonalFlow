@@ -31,19 +31,30 @@ function findPrimaryEmail(data: AnyRecord): string | undefined {
   );
 }
 
+function extractDomainFromEmail(email?: string): string | undefined {
+  if (!email || typeof email !== 'string' || !email.includes('@'))
+    return undefined;
+  const host = email.split('@')[1]?.toLowerCase().trim();
+  return host || undefined;
+}
+
 export class ContactCreateOrchestrator {
   /**
    * Pre-create orchestration: enforce LLM dedup and enrich payload with company from domain.
    * Throws to block creation if a duplicate above threshold is detected.
    */
-  static async runPreCreate(input: AnyRecord, services: Services, monitoringService?: ContactCreationMonitoringService): Promise<AnyRecord> {
+  static async runPreCreate(
+    input: AnyRecord,
+    services: Services,
+    monitoringService?: ContactCreationMonitoringService
+  ): Promise<AnyRecord> {
     const data: AnyRecord = { ...(input || {}) };
 
     // Start overall monitoring
-    const orchestrationId = monitoringService 
+    const orchestrationId = monitoringService
       ? await monitoringService.startOperation('contact_creation', {
           feature: 'contact-creation-orchestration',
-          userId: data.userId || 'system'
+          userId: data.userId || 'system',
         })
       : null;
 
@@ -52,29 +63,76 @@ export class ContactCreateOrchestrator {
     if (dedupService && typeof dedupService.checkForDuplicates === 'function') {
       const unified = buildUnifiedForDedup(data);
       const dedupResult = await dedupService.checkForDuplicates(unified);
-      const cfg = typeof dedupService.getConfig === 'function' ? dedupService.getConfig() : { confidenceThreshold: 85 };
-      const blockThreshold: number = typeof cfg.confidenceThreshold === 'number' ? cfg.confidenceThreshold : 85;
-      if (dedupResult?.hasDuplicates && (dedupResult.confidence || 0) >= blockThreshold) {
+      const cfg =
+        typeof dedupService.getConfig === 'function'
+          ? dedupService.getConfig()
+          : { confidenceThreshold: 85 };
+      const blockThreshold: number =
+        typeof cfg.confidenceThreshold === 'number'
+          ? cfg.confidenceThreshold
+          : 85;
+      if (
+        dedupResult?.hasDuplicates &&
+        (dedupResult.confidence || 0) >= blockThreshold
+      ) {
         if (orchestrationId && monitoringService) {
-          await monitoringService.completeOperation(orchestrationId, false, undefined, `Duplicate detected with confidence ${Math.round(dedupResult.confidence || 0)}%`);
+          await monitoringService.completeOperation(
+            orchestrationId,
+            false,
+            undefined,
+            `Duplicate detected with confidence ${Math.round(dedupResult.confidence || 0)}%`
+          );
         }
-        throw new Error(`Duplicate detected with confidence ${Math.round(dedupResult.confidence || 0)}%`);
+        throw new Error(
+          `Duplicate detected with confidence ${Math.round(dedupResult.confidence || 0)}%`
+        );
       }
     }
 
     // 2) Company extraction
     // 2a) Prefer LLM-based decision (existing vs new)
     const companyLLM: any = (services as any).companyLLMExtractionService;
+    const companyService: any = (services as any).companyService;
     let llmHandled = false;
-    if (companyLLM && typeof companyLLM.extractOrCreateFromInput === 'function') {
+    if (
+      companyLLM &&
+      typeof companyLLM.extractOrCreateFromInput === 'function'
+    ) {
       try {
         const llmRes = await companyLLM.extractOrCreateFromInput({
           email: findPrimaryEmail(data),
           company: data.company,
         });
         if (llmRes?.success && llmRes.data) {
-          data.company_id = llmRes.data.id;
-          if (!data.company && llmRes.data.name) data.company = llmRes.data.name;
+          logger.debug('orchestration.company.llm.result', {
+            data: llmRes.data,
+          });
+          if (llmRes.data.id) {
+            data.company_id = llmRes.data.id;
+          } else if (
+            (llmRes.data.name || llmRes.data.domain) &&
+            companyService &&
+            typeof companyService.create === 'function'
+          ) {
+            // Create company when only name/domain is available
+            try {
+              const created = await companyService.create({
+                name: llmRes.data.name || data.company || '',
+                domain:
+                  llmRes.data.domain ||
+                  extractDomainFromEmail(findPrimaryEmail(data)),
+              });
+              if (created?.success && created.data?.id) {
+                data.company_id = created.data.id;
+              }
+            } catch (ce) {
+              logger.debug('orchestration.company.llm.create_failed', {
+                e: ce instanceof Error ? ce.message : String(ce),
+              });
+            }
+          }
+          if (!data.company && llmRes.data.name)
+            data.company = llmRes.data.name;
           llmHandled = true;
         }
       } catch (e) {
@@ -86,19 +144,48 @@ export class ContactCreateOrchestrator {
     if (!llmHandled) {
       const primaryEmail = findPrimaryEmail(data);
       const companyExtractor: any = (services as any).companyExtractionService;
-      if (companyExtractor && typeof companyExtractor.extractFromEmail === 'function' && primaryEmail) {
+      if (
+        companyExtractor &&
+        typeof companyExtractor.extractFromEmail === 'function' &&
+        primaryEmail
+      ) {
         try {
           const compRes = await companyExtractor.extractFromEmail(primaryEmail);
+          logger.debug('orchestration.company.rule.result', {
+            data: compRes?.data,
+          });
           if (compRes?.success && compRes.data) {
+            const domain =
+              compRes.data.domain || extractDomainFromEmail(primaryEmail);
             if (compRes.data.id) {
               data.company_id = compRes.data.id;
+            } else if (
+              (compRes.data.name || domain) &&
+              companyService &&
+              typeof companyService.create === 'function'
+            ) {
+              try {
+                const created = await companyService.create({
+                  name: compRes.data.name || data.company || '',
+                  domain,
+                });
+                if (created?.success && created.data?.id) {
+                  data.company_id = created.data.id;
+                }
+              } catch (ce) {
+                logger.debug('orchestration.company.rule.create_failed', {
+                  e: ce instanceof Error ? ce.message : String(ce),
+                });
+              }
             }
             if (!data.company && compRes.data.name) {
               data.company = compRes.data.name;
             }
           }
         } catch (err) {
-          logger.debug('Company extraction failed (non-fatal):', { err: err instanceof Error ? err.message : String(err) });
+          logger.debug('Company extraction failed (non-fatal):', {
+            err: err instanceof Error ? err.message : String(err),
+          });
         }
       }
     }
@@ -113,61 +200,165 @@ export class ContactCreateOrchestrator {
 
   /**
    * Post-create orchestration: trigger public enrichment and best-effort update.
+   * Also trigger company enhancement if company_id is available.
    * Non-blocking; errors are swallowed after logging.
    */
-  static async runPostCreate(contact: Contact, services: Services, monitoringService?: ContactCreationMonitoringService): Promise<void> {
+  static async runPostCreate(
+    contact: Contact,
+    services: Services,
+    monitoringService?: ContactCreationMonitoringService
+  ): Promise<void> {
     // Start LinkedIn enrichment monitoring
-    const enrichmentId = monitoringService 
+    const enrichmentId = monitoringService
       ? await monitoringService.startOperation('linkedin_enrichment', {
           feature: 'post-create-linkedin-enrichment',
           contactId: contact.id,
-          userId: 'system'
+          userId: 'system',
         })
       : null;
     const publicLinkedIn: any = (services as any).publicLinkedInScraperService;
     const contactService: any = (services as any).contactService;
-    
-    if (!publicLinkedIn || typeof publicLinkedIn.enhanceContact !== 'function') {
-      if (enrichmentId && monitoringService) {
-        await monitoringService.completeOperation(enrichmentId, false, undefined, 'LinkedIn service not available');
-      }
-      return;
-    }
-    
-    try {
-      const enrich = await publicLinkedIn.enhanceContact({
-        name: `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
-        email: (contact as any).email || null,
-        linkedinUrl: (contact as any).linkedin_url || (contact as any).linkedin || null,
-      });
-      if (enrich?.success && enrich.data && contactService && typeof contactService.update === 'function') {
-        const updates: any = {};
-        if (enrich.data.jobTitle && !(contact as any).job_title) updates.job_title = enrich.data.jobTitle;
-        if (enrich.data.linkedinUrl && !(contact as any).linkedin_url) updates.linkedin_url = enrich.data.linkedinUrl;
-        if (Object.keys(updates).length > 0) {
-          try {
-            await contactService.update(contact.id as any, updates);
-          } catch (e) {
-            logger.debug('Post-create update failed (non-fatal):', { e: e instanceof Error ? e.message : String(e) });
+    const companyService: any = (services as any).companyService;
+
+    // Profile enhancement (LinkedIn/public)
+    logger.info('orchestration.postCreate.profileEnhancement.start', {
+      contactId: contact.id,
+      hasService: !!(
+        publicLinkedIn && typeof publicLinkedIn.enhanceContact === 'function'
+      ),
+    });
+    if (publicLinkedIn && typeof publicLinkedIn.enhanceContact === 'function') {
+      try {
+        const enrich = await publicLinkedIn.enhanceContact({
+          name: `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
+          email: (contact as any).email || null,
+          linkedinUrl:
+            (contact as any).linkedin_url || (contact as any).linkedin || null,
+        });
+        if (
+          enrich?.success &&
+          enrich.data &&
+          contactService &&
+          typeof contactService.update === 'function'
+        ) {
+          const updates: any = {};
+          if (enrich.data.jobTitle && !(contact as any).job_title)
+            updates.job_title = enrich.data.jobTitle;
+          if (enrich.data.linkedinUrl && !(contact as any).linkedin_url)
+            updates.linkedin_url = enrich.data.linkedinUrl;
+          if (Object.keys(updates).length > 0) {
+            try {
+              await contactService.update(contact.id as any, updates);
+            } catch (e) {
+              logger.debug('Post-create update failed (non-fatal):', {
+                e: e instanceof Error ? e.message : String(e),
+              });
+            }
           }
         }
+        logger.info('orchestration.postCreate.profileEnhancement.completed', {
+          contactId: contact.id,
+          success: !!(enrich && enrich.success),
+        });
+        if (enrichmentId && monitoringService) {
+          await monitoringService.completeOperation(enrichmentId, true, enrich);
+        }
+      } catch (e) {
+        const errorMessage = e instanceof Error ? e.message : String(e);
+        logger.debug('Public enrichment failed (non-fatal):', {
+          e: errorMessage,
+        });
+        logger.info('orchestration.postCreate.profileEnhancement.failed', {
+          contactId: contact.id,
+          error: errorMessage,
+        });
+        if (enrichmentId && monitoringService) {
+          await monitoringService.completeOperation(
+            enrichmentId,
+            false,
+            undefined,
+            errorMessage
+          );
+        }
       }
-      
-      // Complete successful enrichment
-      if (enrichmentId && monitoringService) {
-        await monitoringService.completeOperation(enrichmentId, true, enrich);
+    } else if (enrichmentId && monitoringService) {
+      await monitoringService.completeOperation(
+        enrichmentId,
+        false,
+        undefined,
+        'LinkedIn service not available'
+      );
+      logger.info('orchestration.postCreate.profileEnhancement.skipped', {
+        contactId: contact.id,
+        reason: 'service_unavailable',
+      });
+    }
+
+    // Company enhancement (CEO, revenue, location, sector, etc.)
+    logger.info('orchestration.postCreate.companyEnhancement.start', {
+      contactId: contact.id,
+      hasCompanyId: !!(contact as any).company_id,
+      hasService: !!(
+        companyService && typeof companyService.enhanceCompany === 'function'
+      ),
+    });
+    try {
+      const companyId = (contact as any).company_id;
+      if (
+        companyId &&
+        companyService &&
+        typeof companyService.enhanceCompany === 'function'
+      ) {
+        void companyService
+          .enhanceCompany(companyId)
+          .then((res: any) =>
+            logger.info(
+              'orchestration.postCreate.companyEnhancement.completed',
+              {
+                contactId: contact.id,
+                companyId,
+                success: !!(res && res.success),
+              }
+            )
+          )
+          .catch((e: any) =>
+            logger.debug('Company enhancement failed (non-fatal)', {
+              contactId: contact.id,
+              companyId,
+              e: e instanceof Error ? e.message : String(e),
+            })
+          );
+      } else {
+        logger.info('orchestration.postCreate.companyEnhancement.skipped', {
+          contactId: contact.id,
+          reason: companyId ? 'service_unavailable' : 'no_company_id',
+        });
       }
     } catch (e) {
-      const errorMessage = e instanceof Error ? e.message : String(e);
-      logger.debug('Public enrichment failed (non-fatal):', { e: errorMessage });
-      
-      if (enrichmentId && monitoringService) {
-        await monitoringService.completeOperation(enrichmentId, false, undefined, errorMessage);
-      }
+      logger.debug('Company enhancement post-create failed (non-fatal):', {
+        e: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  /**
+   * Post-merge orchestration: run both profile enhancement and company enhancement for the merged contact.
+   * Non-blocking; errors are swallowed after logging.
+   */
+  static async runPostMerge(
+    mergedContact: Contact,
+    services: Services
+  ): Promise<void> {
+    // Reuse post-create logic to keep behavior consistent
+    try {
+      await this.runPostCreate(mergedContact, services);
+    } catch (e) {
+      logger.debug(
+        'Post-merge orchestration encountered an error (non-fatal):',
+        { e: e instanceof Error ? e.message : String(e) }
+      );
     }
   }
 }
 
 export default ContactCreateOrchestrator;
-
-

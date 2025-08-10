@@ -7,6 +7,7 @@ import {
   createSuccessResult,
   createErrorResult,
 } from '../../utils/ipcErrorHandler';
+import { EmbeddingCoordinator } from '../services/EmbeddingCoordinator';
 
 let companyService: CompanyService | null = null;
 let _dbService: DatabaseService | null = null;
@@ -41,6 +42,10 @@ export function registerCompanyServiceHandlers(
         companyName: companyData?.name,
       });
       const result = await companyService!.create(companyData);
+      if (result.success && result.data) {
+        // best-effort embedding
+        void EmbeddingCoordinator.upsertForCompany(result.data);
+      }
       return result.success
         ? createSuccessResult(result.data)
         : createErrorResult(result.error);
@@ -115,6 +120,9 @@ export function registerCompanyServiceHandlers(
     async (id: string, updates: any) => {
       logger.info('IPC: company:update called', { id });
       const result = await companyService!.update(id, updates);
+      if (result.success && result.data) {
+        void EmbeddingCoordinator.upsertForCompany(result.data);
+      }
       return result.success
         ? createSuccessResult(result.data)
         : createErrorResult(result.error);
@@ -134,6 +142,9 @@ export function registerCompanyServiceHandlers(
     async (id: string) => {
       logger.info('IPC: company:delete called', { id });
       const result = await companyService!.delete(id);
+      if (result.success) {
+        void EmbeddingCoordinator.removeForCompany(id);
+      }
       return result.success
         ? createSuccessResult(result.data)
         : createErrorResult(result.error);

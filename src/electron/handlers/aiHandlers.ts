@@ -13,11 +13,18 @@ import { rateLimiterManager } from '../../utils/rateLimiter';
 import { withAIRequestsRateLimit } from './middlewares/sharedMiddlewares';
 import { sanitizeForLog } from '../../utils/piiSanitizer';
 import { ValidationResult, validateTextField } from '../../utils/validation';
+import { z } from 'zod';
+import {
+  AI_EVENTS,
+  GenTextInputSchema,
+  SummarizeInputSchema,
+  EnrichContactInputSchema,
+  EmailTemplateInputSchema,
+} from '../../contracts/ai';
 import {
   ErrorMigrationHelpers,
   safeExecute,
 } from '../../utils/modernErrorHandling';
-import { z } from 'zod';
 // Note: sanitizeContactForLog function should be implemented in utils when needed
 // Common AI options schema
 const aiOptionsSchema = z
@@ -39,20 +46,22 @@ const aiOptionsSchema = z
   })
   .partial();
 
-// Tuple schemas to match handler arg lists
+// Tuple schemas to match handler arg lists, using contracts
 const genTextTupleSchema = z.tuple([
-  z.string().min(1),
-  aiOptionsSchema.optional(),
+  GenTextInputSchema.shape.prompt,
+  GenTextInputSchema.shape.options.optional(),
 ]);
 const summarizeTupleSchema = z.tuple([
-  z.string().min(1),
-  aiOptionsSchema.optional(),
+  SummarizeInputSchema.shape.text,
+  SummarizeInputSchema.shape.options.optional(),
 ]);
 const enrichContactTupleSchema = z.tuple([
-  z.object({}).passthrough(),
-  aiOptionsSchema.optional(),
+  EnrichContactInputSchema.shape.contact,
+  EnrichContactInputSchema.shape.options.optional(),
 ]);
-const emailTemplateTupleSchema = z.tuple([z.object({}).passthrough()]);
+const emailTemplateTupleSchema = z.tuple([
+  EmailTemplateInputSchema.shape.context,
+]);
 
 // Example usage with schema
 // HandlerFactory.createCustomHandler(ipcMain, 'ai:generateText', (payload) => aiService.generateText(payload.prompt), {
@@ -251,7 +260,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
-      'ai:generateText',
+      AI_EVENTS.genText,
       withAIRequestsRateLimit(
         async (
           prompt: string,
@@ -320,7 +329,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
-      'ai:enrichContact',
+      AI_EVENTS.enrichContact,
       withAIRequestsRateLimit(
         async (
           contactData: any,

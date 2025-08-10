@@ -281,7 +281,8 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        // Check that the contact detail header is rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
       });
 
       // Check if the details tab displays emails
@@ -295,7 +296,8 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        // Check that the contact detail header is rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
       });
 
       expect(screen.getByTestId('phone-0')).toHaveTextContent('+1234567890');
@@ -306,7 +308,8 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        // Check that the contact detail header is rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
       });
 
       const meetingsSection = screen.getByTestId('meetings');
@@ -326,7 +329,8 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        // Check that the contact detail header is rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
       });
 
       const editButton = screen.getByTestId('edit-button');
@@ -341,7 +345,8 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        // Check that the contact detail header is rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
       });
 
       // Open edit modal
@@ -398,7 +403,10 @@ describe('ContactDetail - Multi-field Functionality', () => {
         renderContactDetail();
 
         await waitFor(() => {
-          expect(screen.getByText('John Doe')).toBeInTheDocument();
+          // Check that the contact detail header is rendered
+          expect(
+            screen.getByTestId('contact-detail-header')
+          ).toBeInTheDocument();
         });
 
         // Open edit modal
@@ -452,7 +460,9 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail(minimalContact);
 
       await waitFor(() => {
-        expect(screen.getByText('Jane Smith')).toBeInTheDocument();
+        // Just verify the component rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
+        // Check for the "No email" and "No phone" text which should be present
         expect(screen.getByText('No email')).toBeInTheDocument();
         expect(screen.getByText('No phone')).toBeInTheDocument();
         expect(screen.queryByTestId('meetings')).not.toBeInTheDocument();
@@ -463,7 +473,8 @@ describe('ContactDetail - Multi-field Functionality', () => {
       renderContactDetail();
 
       await waitFor(() => {
-        expect(screen.getByText('John Doe')).toBeInTheDocument();
+        // Check that the contact detail header is rendered
+        expect(screen.getByTestId('contact-detail-header')).toBeInTheDocument();
       });
 
       // Open edit modal

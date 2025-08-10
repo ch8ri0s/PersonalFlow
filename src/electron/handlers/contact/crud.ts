@@ -159,7 +159,25 @@ export function registerCrudHandlers(
       extendedContactService.create = async (data: any) => {
         const res = await originalCreate(data);
         if (res?.success && res.data) {
+          // Embeddings (best-effort)
           void EmbeddingCoordinator.upsertForContact(res.data);
+          // Link contact to company if company_id is present (best-effort)
+          try {
+            const companyService = (services as any).companyService;
+            if (companyService && res.data.company_id) {
+              void companyService.linkContactToCompany(
+                res.data.id,
+                res.data.company_id,
+                {
+                  role: (res.data as any).job_title,
+                  isPrimary: true,
+                  detectionMethod: 'email_domain',
+                }
+              );
+            }
+          } catch (_e) {
+            // ignore linking failures
+          }
         }
         return res;
       };
@@ -174,8 +192,25 @@ export function registerCrudHandlers(
         const res = await originalUpdate(id, updates);
         if (res?.success) {
           const getRes = await extendedContactService.getById?.(id as any);
-          if (getRes?.success && getRes.data)
+          if (getRes?.success && getRes.data) {
+            // Embeddings
             void EmbeddingCoordinator.upsertForContact(getRes.data);
+            // Company linking if company_id was set/changed
+            try {
+              const companyService = (services as any).companyService;
+              const companyId =
+                updates?.company_id || (getRes.data as any).company_id;
+              if (companyService && companyId) {
+                void companyService.linkContactToCompany(id, companyId, {
+                  role: (getRes.data as any).job_title,
+                  isPrimary: true,
+                  detectionMethod: 'email_domain',
+                });
+              }
+            } catch (_e) {
+              // ignore linking failures
+            }
+          }
         }
         return res;
       };

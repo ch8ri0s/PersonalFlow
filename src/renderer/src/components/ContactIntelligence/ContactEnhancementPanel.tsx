@@ -1,5 +1,5 @@
 import React from 'react';
-import { 
+import {
   User,
   Loader2,
   RefreshCw,
@@ -8,7 +8,7 @@ import {
   AlertTriangle,
   ExternalLink,
   Calendar,
-  Clock
+  Clock,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
@@ -28,7 +28,7 @@ interface ContactEnhancementPanelProps {
   selectedContactId?: string;
 }
 
-export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
+const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
   contact,
   loadingProfile,
   lastEnhanced,
@@ -36,7 +36,7 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
   error,
   onLoadContact,
   onEnhanceContact,
-  selectedContactId
+  selectedContactId,
 }) => {
   if (!selectedContactId) {
     return (
@@ -72,8 +72,8 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
           )}
         </CardTitle>
         <div className="flex items-center space-x-2">
-          <Button 
-            onClick={onLoadContact} 
+          <Button
+            onClick={onLoadContact}
             disabled={loadingProfile}
             size="sm"
             variant="outline"
@@ -85,8 +85,8 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
             )}
             Refresh
           </Button>
-          <Button 
-            onClick={onEnhanceContact} 
+          <Button
+            onClick={onEnhanceContact}
             disabled={loadingProfile || !contact}
             size="sm"
           >
@@ -111,7 +111,9 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
         {loadingProfile && (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
-            <span className="text-muted-foreground">Loading contact data...</span>
+            <span className="text-muted-foreground">
+              Loading contact data...
+            </span>
           </div>
         )}
 
@@ -131,7 +133,8 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
               <Avatar className="h-12 w-12">
                 <AvatarImage src="" />
                 <AvatarFallback>
-                  {(contact.first_name?.[0] || '') + (contact.last_name?.[0] || '')}
+                  {(contact.first_name?.[0] || '') +
+                    (contact.last_name?.[0] || '')}
                 </AvatarFallback>
               </Avatar>
 
@@ -140,18 +143,14 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
                   {contact.first_name} {contact.last_name}
                 </h3>
                 <div className="text-xs text-muted-foreground space-y-1 mt-1">
-                  {contact.email && (
-                    <p className="truncate">{contact.email}</p>
-                  )}
+                  {contact.email && <p className="truncate">{contact.email}</p>}
                   {contact.company && (
                     <p className="truncate">{contact.company}</p>
                   )}
                   {contact.job_title && (
                     <p className="truncate">{contact.job_title}</p>
                   )}
-                  {contact.phone && (
-                    <p className="truncate">{contact.phone}</p>
-                  )}
+                  {contact.phone && <p className="truncate">{contact.phone}</p>}
                 </div>
               </div>
             </div>
@@ -159,11 +158,13 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
             {/* Enhancement Status */}
             <div className="space-y-2">
               <h4 className="text-sm font-medium">Enhancement Status</h4>
-              
+
               {lastEnhanced ? (
                 <div className="flex items-center space-x-2 text-sm text-green-600">
                   <CheckCircle className="h-4 w-4" />
-                  <span>Last enhanced: {lastEnhanced.toLocaleDateString()}</span>
+                  <span>
+                    Last enhanced: {lastEnhanced.toLocaleDateString()}
+                  </span>
                   <Clock className="h-4 w-4" />
                   <span>{lastEnhanced.toLocaleTimeString()}</span>
                 </div>
@@ -181,38 +182,46 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span>Name:</span>
-                  <Badge variant={contact.first_name && contact.last_name ? "default" : "outline"}>
-                    {contact.first_name && contact.last_name ? "Complete" : "Partial"}
+                  <Badge
+                    variant={
+                      contact.first_name && contact.last_name
+                        ? 'default'
+                        : 'outline'
+                    }
+                  >
+                    {contact.first_name && contact.last_name
+                      ? 'Complete'
+                      : 'Partial'}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Email:</span>
-                  <Badge variant={contact.email ? "default" : "outline"}>
-                    {contact.email ? "Present" : "Missing"}
+                  <Badge variant={contact.email ? 'default' : 'outline'}>
+                    {contact.email ? 'Present' : 'Missing'}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Company:</span>
-                  <Badge variant={contact.company ? "default" : "outline"}>
-                    {contact.company ? "Present" : "Missing"}
+                  <Badge variant={contact.company ? 'default' : 'outline'}>
+                    {contact.company ? 'Present' : 'Missing'}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Title:</span>
-                  <Badge variant={contact.job_title ? "default" : "outline"}>
-                    {contact.job_title ? "Present" : "Missing"}
+                  <Badge variant={contact.job_title ? 'default' : 'outline'}>
+                    {contact.job_title ? 'Present' : 'Missing'}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Phone:</span>
-                  <Badge variant={contact.phone ? "default" : "outline"}>
-                    {contact.phone ? "Present" : "Missing"}
+                  <Badge variant={contact.phone ? 'default' : 'outline'}>
+                    {contact.phone ? 'Present' : 'Missing'}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Notes:</span>
-                  <Badge variant={contact.notes ? "default" : "outline"}>
-                    {contact.notes ? "Present" : "Missing"}
+                  <Badge variant={contact.notes ? 'default' : 'outline'}>
+                    {contact.notes ? 'Present' : 'Missing'}
                   </Badge>
                 </div>
               </div>
@@ -225,7 +234,9 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
                 {!contact.company && (
                   <div className="flex items-center space-x-2 text-blue-600">
                     <ExternalLink className="h-3 w-3" />
-                    <span>Company information can be enhanced via LinkedIn</span>
+                    <span>
+                      Company information can be enhanced via LinkedIn
+                    </span>
                   </div>
                 )}
                 {!contact.job_title && (
@@ -237,7 +248,9 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
                 {!contact.phone && (
                   <div className="flex items-center space-x-2 text-blue-600">
                     <ExternalLink className="h-3 w-3" />
-                    <span>Phone number may be available via public profiles</span>
+                    <span>
+                      Phone number may be available via public profiles
+                    </span>
                   </div>
                 )}
                 {contact.company && contact.first_name && contact.last_name && (
@@ -268,3 +281,5 @@ export const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = (
     </Card>
   );
 };
+
+export default ContactEnhancementPanel;

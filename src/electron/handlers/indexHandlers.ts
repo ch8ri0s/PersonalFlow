@@ -35,6 +35,7 @@ import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandle
 import { registerOpikHandlers } from './opikHandlers';
 import HandlerRegistry from './HandlerRegistry';
 import { Services } from '../../types/services';
+import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -128,6 +129,25 @@ export async function registerAllHandlers(
           });
 
           return contactHandlers;
+        },
+        requires: ['contactService'],
+      },
+      {
+        name: 'contactIntelligence',
+        register: () => {
+          if (!services.contactService) {
+            logger.warn(
+              'Contact service not available for intelligence handlers'
+            );
+            return [];
+          }
+          logger.info('Registering contact intelligence handlers');
+          const events = registerContactIntelligenceHandlers(
+            ipcMain,
+            services as any
+          );
+          logger.info('Contact intelligence handlers registered', { events });
+          return events;
         },
         requires: ['contactService'],
       },

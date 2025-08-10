@@ -9,17 +9,28 @@ let initialized = false;
 async function ensureInitialized() {
   if (initialized) return;
   try {
-    const { default: TransformersService } = await import('../../services/TransformersService');
-    const { EmbeddingsService } = await import('../../services/EmbeddingsService');
-    const { default: VectorStoreService } = await import('../../services/vector/VectorStoreService');
+    const { default: TransformersService } = await import(
+      '../../services/TransformersService'
+    );
+    const { EmbeddingsService } = await import(
+      '../../services/EmbeddingsService'
+    );
+    const { default: VectorStoreService } = await import(
+      '../../services/vector/VectorStoreService'
+    );
     transformers = new (TransformersService as any)({ useLocalModels: false });
-    embeddingsSvc = new (EmbeddingsService as any)(transformers, 'intfloat/e5-small-v2');
+    embeddingsSvc = new (EmbeddingsService as any)(
+      transformers,
+      'intfloat/e5-small-v2'
+    );
     vectorStore = new (VectorStoreService as any)();
     await vectorStore.initialize('intfloat/e5-small-v2', 384);
     initialized = true;
     logger.info('EmbeddingCoordinator initialized');
   } catch (e) {
-    logger.warn('EmbeddingCoordinator init failed; embeddings disabled', { error: e instanceof Error ? e.message : String(e) });
+    logger.warn('EmbeddingCoordinator init failed; embeddings disabled', {
+      error: e instanceof Error ? e.message : String(e),
+    });
   }
 }
 
@@ -31,15 +42,51 @@ export class EmbeddingCoordinator {
       const vec = await embeddingsSvc.embedContact({
         first_name: contact.first_name,
         last_name: contact.last_name,
-        emails: contact.emails || (contact.email ? [{ value: contact.email }] : []),
-        phones: contact.phones || (contact.phone ? [{ value: contact.phone }] : []),
+        emails:
+          contact.emails || (contact.email ? [{ value: contact.email }] : []),
+        phones:
+          contact.phones || (contact.phone ? [{ value: contact.phone }] : []),
         company: contact.company,
         job_title: contact.job_title,
         notes: contact.notes,
       });
       await vectorStore.upsert(String(contact.id), vec.values);
     } catch (e) {
-      logger.debug('Embedding upsert failed (non-fatal)', { error: e instanceof Error ? e.message : String(e) });
+      logger.debug('Embedding upsert failed (non-fatal)', {
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  static async upsertForCompany(company: any): Promise<void> {
+    try {
+      await ensureInitialized();
+      if (!initialized || !vectorStore || !embeddingsSvc) return;
+      const parts: string[] = [];
+      if (company.name) parts.push(company.name);
+      if (company.domain) parts.push(company.domain);
+      if (company.industry) parts.push(company.industry);
+      if (company.sector) parts.push(company.sector);
+      if (company.description) parts.push(company.description);
+      const text = parts.join(' | ');
+      const vec = await embeddingsSvc.embedText(text);
+      await vectorStore.upsert(String(company.id), vec.values);
+    } catch (e) {
+      logger.debug('Company embedding upsert failed (non-fatal)', {
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  static async removeForCompany(companyId: string): Promise<void> {
+    try {
+      await ensureInitialized();
+      if (!initialized || !vectorStore) return;
+      await vectorStore.remove(String(companyId));
+    } catch (e) {
+      logger.debug('Company embedding remove failed (non-fatal)', {
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
 
@@ -49,7 +96,9 @@ export class EmbeddingCoordinator {
       if (!initialized || !vectorStore) return;
       await vectorStore.remove(String(contactId));
     } catch (e) {
-      logger.debug('Embedding remove failed (non-fatal)', { error: e instanceof Error ? e.message : String(e) });
+      logger.debug('Embedding remove failed (non-fatal)', {
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
 
@@ -61,11 +110,11 @@ export class EmbeddingCoordinator {
         await EmbeddingCoordinator.upsertForContact(c);
       }
     } catch (e) {
-      logger.debug('Embedding backfill failed (non-fatal)', { error: e instanceof Error ? e.message : String(e) });
+      logger.debug('Embedding backfill failed (non-fatal)', {
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
 }
 
 export default EmbeddingCoordinator;
-
-

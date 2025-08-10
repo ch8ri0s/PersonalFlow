@@ -118,7 +118,10 @@ interface LinkedInAPI {
     message: string;
   }>;
   'linkedin:scrapeProfile': (query: string, options?: any) => Promise<any>;
-  'linkedin:scrapeProfileEnhanced': (query: string, options?: any) => Promise<any>;
+  'linkedin:scrapeProfileEnhanced': (
+    query: string,
+    options?: any
+  ) => Promise<any>;
   'linkedin:scrapeProfileDebug': (query: string, options?: any) => Promise<any>;
   'linkedin:manual-login': () => Promise<any>;
   'linkedin:test-browser-visibility': () => Promise<boolean>;
@@ -134,11 +137,23 @@ interface InvokeAPI {
 
 // Add Analytics API interface
 interface AnalyticsAPI {
-  analyticsEnable: (apiKey?: string, host?: string) => Promise<{ success: boolean; error?: string }>;
+  analyticsEnable: (
+    apiKey?: string,
+    host?: string
+  ) => Promise<{ success: boolean; error?: string }>;
   analyticsDisable: () => Promise<{ success: boolean; error?: string }>;
-  analyticsTrack: (event: string, properties?: Record<string, any>) => Promise<void>;
-  analyticsIdentify: (userId?: string, properties?: Record<string, any>) => Promise<void>;
-  analyticsPage: (pageName: string, properties?: Record<string, any>) => Promise<void>;
+  analyticsTrack: (
+    event: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
+  analyticsIdentify: (
+    userId?: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
+  analyticsPage: (
+    pageName: string,
+    properties?: Record<string, any>
+  ) => Promise<void>;
   analyticsTrackError: (errorData: {
     error: { name: string; message: string; stack?: string };
     context?: Record<string, any>;
@@ -146,7 +161,11 @@ interface AnalyticsAPI {
     service?: string;
     action?: string;
   }) => Promise<void>;
-  analyticsGetStatus: () => Promise<{ enabled: boolean; userId: string | null; sessionId: string }>;
+  analyticsGetStatus: () => Promise<{
+    enabled: boolean;
+    userId: string | null;
+    sessionId: string;
+  }>;
   analyticsFlush: () => Promise<void>;
 }
 
@@ -235,7 +254,10 @@ interface BiometricAPI {
     message?: string;
     error?: string;
   }>;
-  'biometric:prompt': (message: string, userId?: string) => Promise<{
+  'biometric:prompt': (
+    message: string,
+    userId?: string
+  ) => Promise<{
     success: boolean;
     data?: {
       success: boolean;
@@ -250,7 +272,10 @@ interface BiometricAPI {
 
 // Define the API for the renderer process
 export interface ElectronAPI {
-  invoke<T extends IpcChannel>(channel: T, ...args: Parameters<IpcCommands[T]>): ReturnType<IpcCommands[T]>;
+  invoke<T extends IpcChannel>(
+    channel: T,
+    ...args: Parameters<IpcCommands[T]>
+  ): ReturnType<IpcCommands[T]>;
   on<T extends keyof IpcEvents>(channel: T, listener: IpcEvents[T]): () => void;
 }
 
@@ -268,23 +293,76 @@ contextBridge.exposeInMainWorld('api', {
   invoke: (channel: IpcChannel, ...args: any[]) => {
     // Register all valid channels for security
     const validChannels = [
-        'contact:getAll', 'contact:getById', 'contact:create', 'contact:update', 'contact:delete', 'contact:search',
-        'contact:import', 'contact:addTag', 'contact:removeTag',
-        'note:getByContactId', 'note:save', 'note:delete',
-        'reminder:getUpcoming', 'reminder:getById', 'reminder:getByContactId', 'reminder:save', 'reminder:delete',
-        'organization:getAll', 'organization:getById', 'organization:create', 'organization:update', 'organization:delete',
-        'ai:generateOutreach', 'ai:summarizeNotes', 'ai:getModels', 'ai:changeModel', 'ai:clearCache',
-        'settings:getAll', 'settings:save',
-        'sync:start', 'sync:getStatus',
-        'user:getCurrent', 'user:updateProfile', 'user:getOnboarding', 'user:updateOnboarding', 'user:setProfilePicture',
-        'linkedin:getCredentialStatus', 'linkedin:saveCredentials', 'linkedin:clearCredentials', 'linkedin:testLogin', 'linkedin:scrapeProfile', 'linkedin:enhanceContact',
-        'analytics:enable', 'analytics:disable', 'analytics:track',
-        'gmail:startOAuth', 'gmail:disconnect', 'gmail:getStatus', 'gmail:sync',
-        'migration:run', 'migration:revert', 'migration:create', 'migration:getPending', 'migration:getExecuted',
-        'system:resetDatabase', 'system:getAppVersion', 'system:isDev',
-        // Biometric Authentication APIs
-        'biometric:getCapabilities', 'biometric:getStatus', 'biometric:authenticate', 'biometric:enable', 
-        'biometric:disable', 'biometric:isAuthenticated', 'biometric:getSettings', 'biometric:testAvailability', 'biometric:prompt'
+      'contact:getAll',
+      'contact:getById',
+      'contact:create',
+      'contact:update',
+      'contact:delete',
+      'contact:search',
+      'contact:import',
+      'contact:addTag',
+      'contact:removeTag',
+      // Contact intelligence
+      'contact:mergeDuplicate',
+      'contact:getMergePreview',
+      'note:getByContactId',
+      'note:save',
+      'note:delete',
+      'reminder:getUpcoming',
+      'reminder:getById',
+      'reminder:getByContactId',
+      'reminder:save',
+      'reminder:delete',
+      'organization:getAll',
+      'organization:getById',
+      'organization:create',
+      'organization:update',
+      'organization:delete',
+      'ai:generateOutreach',
+      'ai:summarizeNotes',
+      'ai:getModels',
+      'ai:changeModel',
+      'ai:clearCache',
+      'settings:getAll',
+      'settings:save',
+      'sync:start',
+      'sync:getStatus',
+      'user:getCurrent',
+      'user:updateProfile',
+      'user:getOnboarding',
+      'user:updateOnboarding',
+      'user:setProfilePicture',
+      'linkedin:getCredentialStatus',
+      'linkedin:saveCredentials',
+      'linkedin:clearCredentials',
+      'linkedin:testLogin',
+      'linkedin:scrapeProfile',
+      'linkedin:enhanceContact',
+      'analytics:enable',
+      'analytics:disable',
+      'analytics:track',
+      'gmail:startOAuth',
+      'gmail:disconnect',
+      'gmail:getStatus',
+      'gmail:sync',
+      'migration:run',
+      'migration:revert',
+      'migration:create',
+      'migration:getPending',
+      'migration:getExecuted',
+      'system:resetDatabase',
+      'system:getAppVersion',
+      'system:isDev',
+      // Biometric Authentication APIs
+      'biometric:getCapabilities',
+      'biometric:getStatus',
+      'biometric:authenticate',
+      'biometric:enable',
+      'biometric:disable',
+      'biometric:isAuthenticated',
+      'biometric:getSettings',
+      'biometric:testAvailability',
+      'biometric:prompt',
     ] as const;
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args);
@@ -295,22 +373,23 @@ contextBridge.exposeInMainWorld('api', {
   },
   on: (channel: keyof IpcEvents, listener: (...args: any[]) => void) => {
     const validChannels: (keyof IpcEvents)[] = [
-        'sync-status-change', 
-        'reminder-notification', 
-        'export-complete', 
-        'import-progress', 
-        'enrich-progress',
-        'init-progress'
+      'sync-status-change',
+      'reminder-notification',
+      'export-complete',
+      'import-progress',
+      'enrich-progress',
+      'init-progress',
     ];
     if (validChannels.includes(channel)) {
-        const subscription = (_event: IpcRendererEvent, ...args: any[]) => listener(...args);
-        ipcRenderer.on(channel, subscription);
+      const subscription = (_event: IpcRendererEvent, ...args: any[]) =>
+        listener(...args);
+      ipcRenderer.on(channel, subscription);
 
-        return () => {
-            ipcRenderer.removeListener(channel, subscription);
-        };
+      return () => {
+        ipcRenderer.removeListener(channel, subscription);
+      };
     }
-    
+
     logger.error(`Channel "${channel}" is not a valid event channel.`);
     return () => {}; // Return a no-op function for disallowed channels
   },

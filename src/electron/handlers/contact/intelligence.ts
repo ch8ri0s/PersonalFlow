@@ -8,6 +8,7 @@ import { Services } from '../../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from '../UnifiedHandlerFactory';
 import { ExtendedContactService } from './types';
 import { ContactEvents } from '../../../contracts/contacts';
+import ContactCreateOrchestrator from '../../../services/contact/ContactCreateOrchestrator';
 
 export const INTELLIGENCE_EVENTS = {
   FIND_DUPLICATES: 'contact:findDuplicates',
@@ -33,9 +34,26 @@ export function registerIntelligenceHandlers(
       if (!duplicateId) {
         throw new Error('required parameters');
       }
-      // For now call mergeDuplicateContacts with single duplicate against itself (or primary in payload in future)
-      // Assuming service resolves merge into canonical contact
-      return extendedContactService.mergeDuplicateContacts(duplicateId, []);
+      // Perform merge
+      const result = await extendedContactService.mergeDuplicateContacts(
+        duplicateId,
+        []
+      );
+      // Trigger post-merge orchestration (profile + company enhancement)
+      try {
+        if (result?.mergedContact) {
+          void ContactCreateOrchestrator.runPostMerge(
+            result.mergedContact as any,
+            services
+          );
+        }
+      } catch (e) {
+        logger.debug('Post-merge orchestration failed (non-fatal):', {
+          e: e instanceof Error ? e.message : String(e),
+          duplicateId,
+        });
+      }
+      return result;
     },
     {
       context: 'Contact Intelligence',

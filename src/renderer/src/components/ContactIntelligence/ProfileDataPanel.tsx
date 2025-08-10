@@ -1,5 +1,5 @@
 import React from 'react';
-import { 
+import {
   Globe,
   Building,
   ExternalLink,
@@ -11,7 +11,7 @@ import {
   Briefcase,
   Loader2,
   AlertTriangle,
-  CheckCircle
+  CheckCircle,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
@@ -20,7 +20,11 @@ import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { Separator } from '../ui/separator';
 import { Alert, AlertDescription } from '../ui/alert';
-import type { PublicProfileData, LinkedInProfileData, WikipediaData } from './types';
+import type {
+  PublicProfileData,
+  LinkedInProfileData,
+  WikipediaData,
+} from './types';
 
 interface ProfileDataPanelProps {
   profileData: PublicProfileData | null;
@@ -30,12 +34,12 @@ interface ProfileDataPanelProps {
   onLoadProfile: () => Promise<void>;
 }
 
-export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
+const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
   profileData,
   loadingProfile,
   profileError,
   contact,
-  onLoadProfile
+  onLoadProfile,
 }) => {
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 80) return 'bg-green-100 text-green-800';
@@ -44,23 +48,33 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
   };
 
   const formatSources = (sources: string[]) => {
-    return sources.map(source => source.charAt(0).toUpperCase() + source.slice(1)).join(', ');
+    return sources
+      .map((source) => source.charAt(0).toUpperCase() + source.slice(1))
+      .join(', ');
   };
 
-  const LinkedInProfileSection: React.FC<{ data: LinkedInProfileData }> = ({ data }) => (
+  const LinkedInProfileSection: React.FC<{ data: LinkedInProfileData }> = ({
+    data,
+  }) => (
     <div className="space-y-4">
       {/* Profile Header */}
       <div className="flex items-start space-x-4">
         <Avatar className="h-16 w-16">
           <AvatarImage src={data.imageUrl} />
           <AvatarFallback>
-            {data.name?.split(' ').map(n => n[0]).join('').toUpperCase() || 'LI'}
+            {data.name
+              ?.split(' ')
+              .map((n) => n[0])
+              .join('')
+              .toUpperCase() || 'LI'}
           </AvatarFallback>
         </Avatar>
         <div className="flex-1">
           <h3 className="text-lg font-semibold">{data.name}</h3>
           {data.headline && (
-            <p className="text-sm text-muted-foreground mb-2">{data.headline}</p>
+            <p className="text-sm text-muted-foreground mb-2">
+              {data.headline}
+            </p>
           )}
           <div className="flex flex-wrap gap-2 text-xs">
             {data.company && (
@@ -108,7 +122,9 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                 <h5 className="text-sm font-medium">{exp.title}</h5>
                 <p className="text-xs text-muted-foreground">{exp.company}</p>
                 {exp.duration && (
-                  <p className="text-xs text-muted-foreground">{exp.duration}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {exp.duration}
+                  </p>
                 )}
               </div>
             ))}
@@ -146,7 +162,9 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
     </div>
   );
 
-  const WikipediaProfileSection: React.FC<{ data: WikipediaData }> = ({ data }) => (
+  const WikipediaProfileSection: React.FC<{ data: WikipediaData }> = ({
+    data,
+  }) => (
     <div className="space-y-4">
       {/* Profile Header */}
       <div className="flex items-start justify-between">
@@ -237,15 +255,15 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           <Globe className="h-4 w-4 mr-2" />
           Public Profile Data
           {profileData && (
-            <Badge 
+            <Badge
               className={`ml-2 text-xs ${getConfidenceColor(profileData.confidence)}`}
             >
               {profileData.confidence}% confidence
             </Badge>
           )}
         </CardTitle>
-        <Button 
-          onClick={onLoadProfile} 
+        <Button
+          onClick={onLoadProfile}
           disabled={loadingProfile}
           size="sm"
           variant="outline"
@@ -270,7 +288,9 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
         {loadingProfile && (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-6 w-6 animate-spin mr-2" />
-            <span className="text-muted-foreground">Searching public profiles...</span>
+            <span className="text-muted-foreground">
+              Searching public profiles...
+            </span>
           </div>
         )}
 
@@ -293,9 +313,7 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
               <span className="text-muted-foreground">
                 Sources: {formatSources(profileData.sources)}
               </span>
-              <Badge variant="outline">
-                {profileData.confidence}% match
-              </Badge>
+              <Badge variant="outline">{profileData.confidence}% match</Badge>
             </div>
 
             <Separator />
@@ -303,8 +321,8 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
             {/* Profile Tabs */}
             <Tabs defaultValue="linkedin" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger 
-                  value="linkedin" 
+                <TabsTrigger
+                  value="linkedin"
                   disabled={!profileData.linkedin}
                   className="flex items-center"
                 >
@@ -314,8 +332,8 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                     <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
                   )}
                 </TabsTrigger>
-                <TabsTrigger 
-                  value="wikipedia" 
+                <TabsTrigger
+                  value="wikipedia"
                   disabled={!profileData.wikipedia}
                   className="flex items-center"
                 >
@@ -359,3 +377,5 @@ export const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
     </Card>
   );
 };
+
+export default ProfileDataPanel;

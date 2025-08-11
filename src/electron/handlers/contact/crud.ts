@@ -13,6 +13,7 @@ import { validateContact } from '../../../utils/validation';
 import { createEntityRateLimiters } from '../middlewares/sharedMiddlewares';
 import ContactCreateOrchestrator from '../../../services/contact/ContactCreateOrchestrator';
 import { loggingMiddleware } from '../middlewares/contactMiddlewares';
+import { contactValidationMiddlewares } from '../middlewares/contactValidationMiddlewares';
 import { ExtendedContactService } from './types';
 import { ContactFilter } from '../../../types/services';
 import { ContactEvents } from '../../../contracts/contacts';
@@ -49,6 +50,14 @@ export function registerCrudHandlers(
     service: extendedContactService,
     enableMetrics: true,
     middleware: [
+      // Argument validation based on operation
+      async (context, next) => {
+        const validationMiddleware = contactValidationMiddlewares[context.operation as keyof typeof contactValidationMiddlewares];
+        if (validationMiddleware) {
+          return await validationMiddleware(context, next);
+        }
+        return await next();
+      },
       // Per-entity create/ops rate limits
       async (context, next) =>
         context.operation === 'create'

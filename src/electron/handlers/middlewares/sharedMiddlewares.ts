@@ -1,5 +1,6 @@
 import { createRateLimitMiddleware, rateLimiterManager } from '../../../utils/rateLimiter';
 import { logger } from '../../../utils/logger';
+import { z } from 'zod';
 
 // Ensure predefined limiters exist
 rateLimiterManager.initializePredefinedLimiters();
@@ -50,6 +51,44 @@ export const withLinkedInEnrichmentRateLimit = <T extends any[]>(fn: (...args: T
 
 export const csvImportRateLimitMiddleware = createLimiterMiddleware('csv_import');
 export const withCsvImportRateLimit = <T extends any[]>(fn: (...args: T) => Promise<any>) => withLimiter('csv_import', fn);
+
+// Validation middleware using Zod tuple schemas
+export function createValidationMiddleware<T extends z.ZodTuple<any>>(schema: T) {
+  return async (context: any, next: () => Promise<any>) => {
+    try {
+      // Validate the arguments tuple
+      const validatedArgs = schema.parse(context.args);
+      
+      // Replace context.args with validated args
+      context.args = validatedArgs;
+      
+      logger.debug(`Arguments validated for ${context.eventName}`, {
+        operation: context.operation,
+        argsCount: validatedArgs.length
+      });
+      
+      return await next();
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        const validationError = new Error(
+          `Invalid arguments for ${context.eventName}: ${error.issues
+            .map(issue => `${issue.path.join('.')}: ${issue.message}`)
+            .join(', ')}`
+        );
+        
+        logger.error('Argument validation failed', {
+          eventName: context.eventName,
+          operation: context.operation,
+          validationErrors: error.issues,
+          receivedArgs: context.args
+        });
+        
+        throw validationError;
+      }
+      throw error;
+    }
+  };
+}
 
 // Per-entity helpers
 export function createEntityRateLimiters(entity: string) {

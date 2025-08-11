@@ -45,22 +45,29 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
   }
 
   /**
-   * Encrypt data using AES-256-CBC
+   * Encrypt data using AES-256-GCM with random IV and authentication tag
    */
   async encrypt(data: any): Promise<string> {
     this.ensureInitialized();
     
     try {
       const key = await this._loadEncryptionKey();
-      const iv = Buffer.alloc(16, 0); // Use a fixed IV for simplicity in tests
-      const cipher = createCipheriv('aes-256-cbc', key, iv);
+      const iv = randomBytes(16); // Generate random 128-bit IV
+      const cipher = createCipheriv('aes-256-gcm', key, iv);
+      
+      const jsonData = JSON.stringify(data);
       const encrypted = Buffer.concat([
-        cipher.update(Buffer.from(JSON.stringify(data))),
+        cipher.update(Buffer.from(jsonData, 'utf8')),
         cipher.final()
       ]);
       
-      logger.debug('Data encrypted successfully');
-      return encrypted.toString('base64');
+      const authTag = cipher.getAuthTag(); // Get the 128-bit authentication tag
+      
+      // Combine IV + authTag + encrypted data
+      const combined = Buffer.concat([iv, authTag, encrypted]);
+      
+      logger.debug('Data encrypted successfully with AES-256-GCM');
+      return combined.toString('base64');
     } catch (error: any) {
       logger.error('Encryption failed:', { error: error.message });
       throw new Error(`Encryption failed: ${error.message}`);
@@ -68,14 +75,50 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
   }
 
   /**
-   * Decrypt data using AES-256-CBC
+   * Decrypt data using AES-256-GCM with IV and authentication tag verification
    */
   async decrypt(encryptedData: string): Promise<any> {
     this.ensureInitialized();
     
     try {
       const key = await this._loadEncryptionKey();
-      const iv = Buffer.alloc(16, 0); // Use a fixed IV for simplicity in tests
+      const combined = Buffer.from(encryptedData, 'base64');
+      
+      // Extract IV (first 16 bytes), authTag (next 16 bytes), and encrypted data
+      const iv = combined.slice(0, 16);
+      const authTag = combined.slice(16, 32);
+      const encrypted = combined.slice(32);
+      
+      const decipher = createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(authTag); // Set the authentication tag for verification
+      
+      const decrypted = Buffer.concat([
+        decipher.update(encrypted),
+        decipher.final()
+      ]);
+      
+      const result = JSON.parse(decrypted.toString('utf8'));
+      logger.debug('Data decrypted successfully with AES-256-GCM');
+      return result;
+    } catch (error: any) {
+      // Handle legacy AES-256-CBC encrypted data for backward compatibility
+      if (error.message.includes('Unsupported state') || error.message.includes('bad decrypt')) {
+        logger.warn('Attempting legacy AES-256-CBC decryption for backward compatibility');
+        return this.decryptLegacy(encryptedData);
+      }
+      logger.error('Decryption failed:', { error: error.message });
+      throw new Error(`Decryption failed: ${error.message}`);
+    }
+  }
+
+  /**
+   * Legacy decryption method for backward compatibility with AES-256-CBC
+   * @deprecated Will be removed in future versions
+   */
+  private async decryptLegacy(encryptedData: string): Promise<any> {
+    try {
+      const key = await this._loadEncryptionKey();
+      const iv = Buffer.alloc(16, 0); // Legacy fixed IV
       const decipher = createDecipheriv('aes-256-cbc', key, iv);
       const decrypted = Buffer.concat([
         decipher.update(Buffer.from(encryptedData, 'base64')),
@@ -83,10 +126,10 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
       ]);
       
       const result = JSON.parse(decrypted.toString());
-      logger.debug('Data decrypted successfully');
+      logger.info('Successfully decrypted legacy AES-256-CBC data - consider re-encrypting with AES-256-GCM');
       return result;
     } catch (error: any) {
-      logger.error('Decryption failed:', { error: error.message });
+      logger.error('Legacy decryption also failed:', { error: error.message });
       throw new Error(`Decryption failed: ${error.message}`);
     }
   }

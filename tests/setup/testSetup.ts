@@ -203,9 +203,46 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-// Suppress console warnings in tests unless explicitly needed
+// Cleanup after each test
+afterEach(async () => {
+  // Clean up any services that might have timers
+  try {
+    // Clean up rate limiter if it was used in the test
+    const { rateLimiterManager } = require('../../src/utils/rateLimiter');
+    if (rateLimiterManager) {
+      rateLimiterManager.destroy();
+    }
+  } catch (error) {
+    // Ignore cleanup errors in individual tests
+  }
+  
+  // Clear all mocks
+  jest.clearAllMocks();
+  
+  // Reset modules to ensure fresh imports
+  jest.resetModules();
+});
+
+// Suppress console output in tests unless explicitly needed
 if (!process.env.VERBOSE_TESTS) {
   const originalConsole = { ...console };
+  
+  // Suppress debug logs completely in tests
+  console.debug = () => {};
+  
+  // Suppress info logs unless they're important
+  console.info = (...args) => {
+    const message = args.join(' ');
+    if (
+      message.includes('ERROR') ||
+      message.includes('FAIL') ||
+      message.includes('✅') ||
+      message.includes('🔧') ||
+      process.env.VERBOSE_TESTS
+    ) {
+      originalConsole.info(...args);
+    }
+  };
   
   console.warn = (...args) => {
     const message = args.join(' ');

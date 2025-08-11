@@ -90,5 +90,65 @@ export type ContactIdParam = z.infer<typeof ContactIdParamSchema>;
 export type ContactSearchInput = z.infer<typeof ContactSearchInputSchema>;
 export type MergeDuplicateInput = z.infer<typeof MergeDuplicateInputSchema>;
 
+// Tuple schemas for IPC handler arguments validation
+export const ContactCreateArgsSchema = z.tuple([ContactCreateInputSchema]);
+
+export const ContactUpdateArgsSchema = z.tuple([
+  z.string().uuid(), // contactId
+  ContactCreateInputSchema.partial() // updates data
+]);
+
+export const ContactDeleteArgsSchema = z.tuple([
+  z.string().uuid() // contactId
+]);
+
+export const ContactGetByIdArgsSchema = z.tuple([
+  z.string().uuid() // contactId
+]);
+
+export const ContactGetAllArgsSchema = z.tuple([
+  z.object({
+    limit: z.number().int().positive().max(100).optional(),
+    offset: z.number().int().nonnegative().optional(),
+    sort: z.enum(['updated_at', 'created_at', 'last_name', 'first_name']).optional(),
+    order: z.enum(['ASC', 'DESC']).optional(),
+    user_id: z.string().uuid().optional(),
+    org_id: z.string().uuid().optional(),
+    tags: z.array(z.string()).optional(),
+    company: z.string().optional(),
+  }).optional().default({})
+]);
+
+export const ContactSearchArgsSchema = z.tuple([
+  z.string().min(1), // query
+  z.record(z.any()).optional() // filters
+]);
+
+export const ContactMergeDuplicateArgsSchema = z.tuple([
+  z.string().uuid(), // duplicateId
+  ContactCreateInputSchema.partial().optional() // customMerge
+]);
+
+export const ContactTagArgsSchema = z.tuple([
+  z.string().uuid(), // contactId
+  z.string().min(1) // tagName
+]);
+
+export const ContactUpdateTagsArgsSchema = z.tuple([
+  z.string().uuid(), // contactId
+  z.array(z.string()) // tags
+]);
+
+// Export tuple types
+export type ContactCreateArgs = z.infer<typeof ContactCreateArgsSchema>;
+export type ContactUpdateArgs = z.infer<typeof ContactUpdateArgsSchema>;
+export type ContactDeleteArgs = z.infer<typeof ContactDeleteArgsSchema>;
+export type ContactGetByIdArgs = z.infer<typeof ContactGetByIdArgsSchema>;
+export type ContactGetAllArgs = z.infer<typeof ContactGetAllArgsSchema>;
+export type ContactSearchArgs = z.infer<typeof ContactSearchArgsSchema>;
+export type ContactMergeDuplicateArgs = z.infer<typeof ContactMergeDuplicateArgsSchema>;
+export type ContactTagArgs = z.infer<typeof ContactTagArgsSchema>;
+export type ContactUpdateTagsArgs = z.infer<typeof ContactUpdateTagsArgsSchema>;
+
 // Helper to guard event names in consumers (no stringly-typed events)
 export const ContactEvents = CONTACT_EVENTS;

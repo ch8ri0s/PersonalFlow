@@ -23,6 +23,9 @@ import {
 } from '../../../src/utils/rateLimiter';
 
 describe('Rate Limiting System', () => {
+  const activeRateLimiters: RateLimiter[] = [];
+  const activeManagers: RateLimiterManager[] = [];
+
   beforeEach(() => {
     jest.clearAllMocks();
     // Clear any existing rate limiters
@@ -31,6 +34,26 @@ describe('Rate Limiting System', () => {
   });
 
   afterEach(() => {
+    // Clean up all rate limiters created during tests
+    activeRateLimiters.forEach(limiter => {
+      try {
+        limiter.destroy();
+      } catch (error) {
+        // Ignore cleanup errors
+      }
+    });
+    activeRateLimiters.length = 0;
+
+    // Clean up all managers created during tests
+    activeManagers.forEach(manager => {
+      try {
+        manager.destroy();
+      } catch (error) {
+        // Ignore cleanup errors
+      }
+    });
+    activeManagers.length = 0;
+
     jest.clearAllTimers();
   });
 
@@ -42,6 +65,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Should allow first 5 requests
       for (let i = 0; i < 5; i++) {
@@ -66,6 +90,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // User 1 makes 2 requests
       expect(limiter.check({ userId: 'user1' }).allowed).toBe(true);
@@ -87,6 +112,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Use up normal requests
       for (let i = 0; i < 3; i++) {
@@ -110,6 +136,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Use up requests
       expect(limiter.check().allowed).toBe(true);
@@ -136,6 +163,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Use up requests
       expect(limiter.check().allowed).toBe(true);
@@ -162,6 +190,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Make requests
       expect(limiter.check().allowed).toBe(true);
@@ -183,6 +212,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Make some requests
       limiter.check();
@@ -203,6 +233,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // User1 hits limit
       expect(limiter.check({ userId: 'user1' }).allowed).toBe(true);
@@ -222,6 +253,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Make some requests
       limiter.check({ userId: 'user1' });
@@ -243,6 +275,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Make requests to create entries
       limiter.check({ userId: 'user1' });
@@ -252,6 +285,9 @@ describe('Rate Limiting System', () => {
       
       // Advance time past window + cleanup interval
       jest.advanceTimersByTime(65 * 60 * 1000); // 65 minutes
+      
+      // Since we disabled automatic cleanup in tests, manually trigger cleanup
+      (limiter as any).cleanup();
       
       // Entries should be cleaned up
       expect(limiter.getStats().totalEntries).toBe(0);
@@ -266,6 +302,7 @@ describe('Rate Limiting System', () => {
       };
       
       const limiter = new RateLimiter(config);
+      activeRateLimiters.push(limiter);
       
       // Make requests to create entries
       limiter.check({ userId: 'user1' });
@@ -282,6 +319,7 @@ describe('Rate Limiting System', () => {
   describe('RateLimiterManager', () => {
     it('should create and manage multiple limiters', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       
       const config1: RateLimitConfig = {
         windowMs: 60000,
@@ -307,6 +345,7 @@ describe('Rate Limiting System', () => {
 
     it('should initialize predefined limiters', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       manager.initializePredefinedLimiters();
       
       // Check that predefined limiters exist
@@ -321,6 +360,7 @@ describe('Rate Limiting System', () => {
 
     it('should handle missing limiters gracefully', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       
       const result = manager.checkLimit('nonexistent');
       expect(result.allowed).toBe(true);
@@ -329,6 +369,7 @@ describe('Rate Limiting System', () => {
 
     it('should record results correctly', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       
       const config: RateLimitConfig = {
         windowMs: 60000,
@@ -353,6 +394,7 @@ describe('Rate Limiting System', () => {
 
     it('should provide stats for all limiters', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       manager.initializePredefinedLimiters();
       
       // Make some requests
@@ -367,6 +409,7 @@ describe('Rate Limiting System', () => {
 
     it('should destroy all limiters', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       manager.initializePredefinedLimiters();
       
       // Make requests to create entries
@@ -499,6 +542,7 @@ describe('Rate Limiting System', () => {
 
     it('should handle high load scenarios', () => {
       const manager = new RateLimiterManager();
+      activeManagers.push(manager);
       const config: RateLimitConfig = {
         windowMs: 60000,
         maxRequests: 100

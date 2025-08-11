@@ -64,7 +64,7 @@ export class ContactCreateOrchestrator {
     const llmDedupService: any = (services as any).contactDeduplicationService;
     
     let dedupService = vectorDedupService;
-    let dedupResult = null;
+    let dedupResult: any = null;
     
     // Use vector deduplication if available and ready
     if (vectorDedupService && typeof vectorDedupService.isReady === 'function' && vectorDedupService.isReady()) {

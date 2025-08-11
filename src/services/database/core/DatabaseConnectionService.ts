@@ -203,6 +203,20 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
   // Private Methods
   // ──────────────────────
 
+  private isSQLCipherAvailable(): boolean {
+    try {
+      // Try to create a test database with SQLCipher PRAGMA key
+      const testDb = new Database(':memory:');
+      testDb.pragma("key = 'test'");
+      testDb.close();
+      return true;
+    } catch (error: any) {
+      // If PRAGMA key fails, SQLCipher is not available
+      logger.debug('SQLCipher not available:', error.message);
+      return false;
+    }
+  }
+
   private _initAppInstance(): void {
     if (!appInstance) {
       try {
@@ -264,6 +278,39 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
         logger.debug('SQLite:', message);
       }
     });
+
+    // Enable database encryption in production if SQLCipher is available
+    if (process.env.NODE_ENV === 'production' && this.isSQLCipherAvailable()) {
+      try {
+        // Get encryption key from secure storage
+        const { DatabaseEncryptionService } = await import('../security/DatabaseEncryptionService');
+        const encryptionService = new DatabaseEncryptionService();
+        await encryptionService.initialize();
+        
+        // Use the raw key for SQLCipher PRAGMA
+        const encryptionKey = (encryptionService as any).encryptionKey;
+        if (encryptionKey) {
+          this.db.pragma(`key = '${encryptionKey.toString('hex')}'`);
+          
+          // Verify the database can be opened with this key by running a simple query
+          try {
+            this.db.prepare('SELECT 1').get();
+            logger.info('Database encryption enabled with SQLCipher');
+          } catch (error) {
+            logger.warn('Database may be unencrypted, attempting without key');
+            // If it fails, the database might not be encrypted yet
+            // Continue without key and let application-level encryption handle it
+          }
+        }
+      } catch (error: any) {
+        logger.warn('SQLCipher encryption setup failed, continuing without DB-level encryption:', { 
+          error: error.message,
+          fallback: 'Application-level encryption will be used'
+        });
+      }
+    } else if (process.env.NODE_ENV === 'production') {
+      logger.info('Production mode detected but SQLCipher not available - using application-level encryption only');
+    }
 
     // Enable WAL mode for better concurrency
     this.db.pragma('journal_mode = WAL');

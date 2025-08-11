@@ -1,6 +1,15 @@
 /**
- * TailwindCSS 4 Configuration
- * Migrated from tailwind.config.js to CSS-first configuration
+ * Strip UI Kit Checklist (Stripe-inspired minimalism)
+ *
+ * - Tokens only: use design tokens (no raw hex/classes) for brand, gray, states, focus ring, radii, spacing, motion
+ * - No lines, no shadows: avoid borders/shadows; separate via spacing and subtle tints
+ * - Hover/Selected: consistent bluish tint on hover/selected across all components
+ * - Focus-visible: 2px brand ring (+ offset) for every interactive element (buttons, links, icon buttons, menu items)
+ * - Tabs: underline-only active indicator; no container borders
+ * - Tables: no gridlines; rely on spacing; selected row uses same bluish tint
+ * - Cards/Dialogs/Popovers: no box-shadow; compact padding; neutral surfaces
+ * - Icon-only controls: ghost variant, min 40x40 target, keyboard-focus ring
+ * - Motion: 150–200ms ease; avoid shadow-based elevation cues
  */
 
 @import "tailwindcss";
@@ -30,7 +39,7 @@
   /* Font families */
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   
-  /* Extended spacing scale */
+  /* Spacing scale (strip-friendly) */
   --spacing-2: 0.5rem;     /* 8px - Minimum spacing */
   --spacing-3: 0.75rem;    /* 12px - Compact elements */
   --spacing-4: 1rem;       /* 16px - Standard spacing */
@@ -40,7 +49,7 @@
   --spacing-10: 2.5rem;    /* 40px - Large separations */
   --spacing-12: 3rem;      /* 48px - Major sections */
   
-  /* Brand colors */
+  /* Brand colors (bluish) */
   --color-brand-50: #f0f9ff;
   --color-brand-100: #e0f2fe;
   --color-brand-200: #bae6fd;
@@ -52,105 +61,88 @@
   --color-brand-800: #075985;
   --color-brand-900: #0c4a6e;
   
-  /* Gray scale */
-  --color-gray-50: #f8fafc;
+  /* Grayscale (Attio-like subtle) */
+  --color-gray-50: #f8fafc; 
   --color-gray-100: #f1f5f9;
-  --color-gray-200: #e2e8f0;
-  --color-gray-300: #cbd5e1;
-  --color-gray-400: #94a3b8;
-  --color-gray-500: #64748b;
-  --color-gray-600: #475569;
-  --color-gray-700: #334155;
-  --color-gray-800: #1e293b;
-  --color-gray-900: #0f172a;
+  --color-gray-200: #e2e8f0; 
+  --color-gray-300: #cbd5e1; 
+  --color-gray-400: #94a3b8; 
+  --color-gray-500: #64748b; 
+  --color-gray-600: #475569; 
+  --color-gray-700: #334155; 
+  --color-gray-800: #1e293b; 
+  --color-gray-900: #0f172a; 
   
-  /* Success colors */
+  /* Success/Warning/Error (subtle surfaces) */
   --color-success-50: #f0fdf4;
   --color-success-100: #dcfce7;
-  --color-success-200: #bbf7d0;
-  --color-success-300: #86efac;
   --color-success-400: #4ade80;
-  --color-success-500: #22c55e;
   --color-success-600: #16a34a;
-  --color-success-700: #15803d;
-  --color-success-800: #166534;
-  --color-success-900: #14532d;
-  
-  /* Warning colors */
+
   --color-warning-50: #fffbeb;
   --color-warning-100: #fef3c7;
-  --color-warning-200: #fde68a;
-  --color-warning-300: #fcd34d;
   --color-warning-400: #fbbf24;
-  --color-warning-500: #f59e0b;
   --color-warning-600: #d97706;
-  --color-warning-700: #b45309;
-  --color-warning-800: #92400e;
-  --color-warning-900: #78350f;
-  
-  /* Error colors */
+
   --color-error-50: #fef2f2;
   --color-error-100: #fee2e2;
-  --color-error-200: #fecaca;
-  --color-error-300: #fca5a5;
-  --color-error-400: #f87171;
   --color-error-500: #ef4444;
   --color-error-600: #dc2626;
-  --color-error-700: #b91c1c;
-  --color-error-800: #991b1b;
-  --color-error-900: #7f1d1d;
-  
-  /* Info colors */
-  --color-info-50: #eff6ff;
-  --color-info-100: #dbeafe;
-  --color-info-200: #bfdbfe;
-  --color-info-300: #93c5fd;
-  --color-info-400: #60a5fa;
-  --color-info-500: #3b82f6;
-  --color-info-600: #2563eb;
-  --color-info-700: #1d4ed8;
-  --color-info-800: #1e40af;
-  --color-info-900: #1e3a8a;
-  
-  /* Shadcn semantic variables */
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  
-  /* Border radius */
-  --radius: 0.5rem;
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
-  
-  /* Animations */
-  --animate-accordion-down: accordion-down 0.2s ease-out;
-  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  /* Strip surfaces (no-line/no-shadow) */
+  --surface-base: var(--color-gray-50);
+  --surface-contrast: #ffffff;
+  --surface-tint: color-mix(in oklab, var(--color-brand-50) 40%, transparent);
+  --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 15%, transparent);
+
+  /* Focus ring (global) */
+  --focus-ring-color: var(--color-brand-600);
+  --focus-ring-offset: 2px;
+  --focus-ring-width: 2px;
+
+  /* Radii (compact, consistent) */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  /* Opacity & disabled */
+  --opacity-disabled: 0.5;
+
+  /* Motion (restrained) */
+  --transition-fast: 150ms;
+  --transition-base: 200ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Elevation (none for strip) */
+  --elevation-0: none; /* no box-shadow */
+
+  /* Interactive states (apply via utilities/classes) */
+  --hover-bg: var(--color-brand-50);
+  --hover-bg-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+  --selected-bg: color-mix(in oklab, var(--color-brand-100) 70%, transparent);
+  --selected-bg-dark: color-mix(in oklab, var(--color-brand-900) 30%, transparent);
 }
 
-/* Keyframes */
-@keyframes accordion-down {
-  from { height: 0 }
-  to { height: var(--radix-accordion-content-height) }
-}
-
-@keyframes accordion-up {
-  from { height: var(--radix-accordion-content-height) }
-  to { height: 0 }
+/* Optional utilities (kept minimal to avoid style drift) */
+@layer utilities {
+  .u-focus-ring {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+  .u-strip-surface {
+    background-color: var(--surface-contrast);
+    box-shadow: var(--elevation-0);
+  }
+  .u-hover-tint:hover { 
+    background-color: var(--hover-bg);
+  }
+  .dark .u-hover-tint:hover {
+    background-color: var(--hover-bg-dark);
+  }
+  .u-selected {
+    background-color: var(--selected-bg);
+  }
+  .dark .u-selected {
+    background-color: var(--selected-bg-dark);
+  }
 }

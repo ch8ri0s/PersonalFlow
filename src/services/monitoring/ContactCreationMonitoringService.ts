@@ -105,6 +105,11 @@ export class ContactCreationMonitoringService extends BaseService {
   // Cost tracking
   private dailyCosts = new Map<string, number>(); // date -> cost
 
+  // Timer management for proper cleanup
+  private cleanupInterval?: NodeJS.Timeout;
+  private reportingInterval?: NodeJS.Timeout;
+  private retentionInterval?: NodeJS.Timeout;
+
   constructor(
     opikService?: OpikService,
     performanceService?: PerformanceMonitoringService,
@@ -151,7 +156,7 @@ export class ContactCreationMonitoringService extends BaseService {
     await this.loadPrivacySettings();
 
     // Start periodic cleanup
-    setInterval(() => {
+    this.cleanupInterval = setInterval(() => {
       try {
         this.cleanupOldMetrics();
         this.cleanupOldAlerts();
@@ -163,7 +168,7 @@ export class ContactCreationMonitoringService extends BaseService {
     }, 60000); // Every minute
 
     // Start periodic reporting
-    setInterval(() => {
+    this.reportingInterval = setInterval(() => {
       try {
         this.generatePeriodicReport();
       } catch (error) {
@@ -177,7 +182,7 @@ export class ContactCreationMonitoringService extends BaseService {
     }, 300000); // Every 5 minutes
 
     // Start daily cleanup for data retention
-    setInterval(() => {
+    this.retentionInterval = setInterval(() => {
       try {
         this.enforceDataRetention();
       } catch (error) {
@@ -1047,5 +1052,45 @@ export class ContactCreationMonitoringService extends BaseService {
   async reloadPrivacySettings(): Promise<void> {
     await this.loadPrivacySettings();
     logger.info('[ContactCreationMonitoring] Privacy settings reloaded');
+  }
+
+  /**
+   * Shutdown the service and clean up resources
+   */
+  async shutdownService(): Promise<void> {
+    logger.info('[ContactCreationMonitoring] Shutting down monitoring service');
+
+    // Clear all timers
+    if (this.cleanupInterval) {
+      clearInterval(this.cleanupInterval);
+      this.cleanupInterval = undefined;
+    }
+
+    if (this.reportingInterval) {
+      clearInterval(this.reportingInterval);
+      this.reportingInterval = undefined;
+    }
+
+    if (this.retentionInterval) {
+      clearInterval(this.retentionInterval);
+      this.retentionInterval = undefined;
+    }
+
+    // Clear data if needed
+    if (process.env.NODE_ENV === 'test') {
+      this.metrics = [];
+      this.alerts = [];
+      this.dailyCosts.clear();
+    }
+
+    logger.info('[ContactCreationMonitoring] Monitoring service shut down');
+  }
+
+  /**
+   * Override destroy method from BaseService
+   */
+  async destroy(): Promise<void> {
+    await this.shutdownService();
+    await this.shutdown();
   }
 }

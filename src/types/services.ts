@@ -355,7 +355,6 @@ export interface TransformersService extends BaseService {
   modelId: string;
   cacheDir: string;
   useLocalModels: boolean;
-  model: any;
   initialize(): Promise<void>;
   shutdown(): Promise<void>;
   generateText(prompt: string, options?: any): Promise<string>;
@@ -364,6 +363,9 @@ export interface TransformersService extends BaseService {
   initializeModule(): Promise<void>;
   loadModel(modelId: string): Promise<void>;
   pipeline(task: string, ...args: any[]): Promise<any>;
+  getLoadingStatus(): Map<string, any>;
+  getCacheInfo(): Array<{ modelId: string; size: number; lastAccessed: Date }>;
+  preloadModels(modelIds: string[]): Promise<void>;
 }
 
 // LinkedIn service types

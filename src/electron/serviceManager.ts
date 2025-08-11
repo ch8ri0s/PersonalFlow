@@ -177,7 +177,7 @@ export async function initializeServices(): Promise<boolean> {
           '../services/EmbeddingsService'
         );
         services.embeddingsService = new EmbeddingsService(
-          services.transformersService,
+          services.transformersService as any,
           'intfloat/e5-small-v2'
         );
         logger.info('EmbeddingsService initialized');
@@ -210,7 +210,7 @@ export async function initializeServices(): Promise<boolean> {
       try {
         services.aiService = new AIService(
           services.settingsService,
-          services.transformersService
+          services.transformersService as any
         );
         await services.aiService.initialize();
       } catch (aiError) {

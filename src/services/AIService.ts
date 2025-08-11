@@ -5,11 +5,17 @@ import type { SettingsService } from '../types/services';
 import { ServiceResult } from '../types/services';
 import fs from 'fs';
 import yaml from 'js-yaml';
-import type { ContactEnrichmentConfig, CompanyTrackingConfig } from '../types/yaml-config';
+import type {
+  ContactEnrichmentConfig,
+  CompanyTrackingConfig,
+} from '../types/yaml-config';
 import { TransformersService } from './TransformersService';
 import { EnhancementResult, Relationship } from '../types/database';
 import { OpikService } from './OpikService';
-import { withApiErrorHandling, createErrorContext } from '../utils/errorHandling';
+import {
+  withApiErrorHandling,
+  createErrorContext,
+} from '../utils/errorHandling';
 import { ErrorMigrationHelpers } from '../utils/modernErrorHandling';
 
 // Define the response types to avoid any
@@ -107,7 +113,11 @@ export class AIService {
   private initialized = false;
   private opikService: OpikService | null = null;
 
-  constructor(settingsService: SettingsService, transformersService: TransformersService | null, opikService?: OpikService | null) {
+  constructor(
+    settingsService: SettingsService,
+    transformersService: TransformersService | null,
+    opikService?: OpikService | null
+  ) {
     this.settingsService = settingsService;
     this.mistralClient = null;
     this.apiKeys = {
@@ -131,14 +141,16 @@ export class AIService {
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
-    
+
     try {
       // Load API keys from settings (if settingsService is available)
       let settings: any = {};
       if (this.settingsService) {
         settings = await this.settingsService.getAll();
       } else {
-        logger.warn('AIService initialized without settingsService - API keys will not be available');
+        logger.warn(
+          'AIService initialized without settingsService - API keys will not be available'
+        );
       }
       this.apiKeys = {
         mistral: settings.mistralApiKey || null,
@@ -159,7 +171,9 @@ export class AIService {
       logger.info('AI service initialized successfully');
     } catch (error) {
       const err = error as Error;
-      logger.error('Failed to initialize AI service:', { message: err.message });
+      logger.error('Failed to initialize AI service:', {
+        message: err.message,
+      });
       throw error;
     }
   }
@@ -176,6 +190,40 @@ export class AIService {
     } catch (error) {
       const err = error as Error;
       logger.error('Failed to clear model cache:', { message: err.message });
+      throw error;
+    }
+  }
+
+  /**
+   * Get AI model loading status
+   */
+  getModelLoadingStatus(): Map<string, any> | null {
+    return this.transformersService?.getLoadingStatus() || null;
+  }
+
+  /**
+   * Get AI model cache information
+   */
+  getModelCacheInfo(): Array<{
+    modelId: string;
+    size: number;
+    lastAccessed: Date;
+  }> | null {
+    return this.transformersService?.getCacheInfo() || null;
+  }
+
+  /**
+   * Preload AI models in background
+   */
+  async preloadModels(modelIds: string[]): Promise<void> {
+    try {
+      await this.transformersService?.preloadModels(modelIds);
+      logger.info(
+        `Started preloading ${modelIds.length} AI models in background`
+      );
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Failed to preload AI models:', { message: err.message });
       throw error;
     }
   }
@@ -307,8 +355,8 @@ export class AIService {
     return `
       You are an assistant summarizing meeting notes.
       Provide a concise summary of the following notes for ${contactName} (${
-      contact.title || 'No title'
-    } at ${contact.company || 'Unknown company'}):
+        contact.title || 'No title'
+      } at ${contact.company || 'Unknown company'}):
       
       ${notes
         .map(
@@ -415,9 +463,9 @@ export class AIService {
 
         return data.choices[0].message.content;
       },
-      createErrorContext('generate text with OpenAI', 'AIService', { 
+      createErrorContext('generate text with OpenAI', 'AIService', {
         model: this.modelMap.openai,
-        promptLength: prompt.length 
+        promptLength: prompt.length,
       }),
       'OpenAI API'
     );
@@ -484,9 +532,9 @@ export class AIService {
 
         return data.content[0].text;
       },
-      createErrorContext('generate text with Anthropic', 'AIService', { 
+      createErrorContext('generate text with Anthropic', 'AIService', {
         model: this.modelMap.anthropic,
-        promptLength: prompt.length 
+        promptLength: prompt.length,
       }),
       'Anthropic API'
     );
@@ -712,7 +760,10 @@ Best regards,
       }
 
       // Build prompt from YAML template (placeholder logic)
-      const prompt = config.prompt_template.replace('{contact_info}', JSON.stringify(contact));
+      const prompt = config.prompt_template.replace(
+        '{contact_info}',
+        JSON.stringify(contact)
+      );
 
       // Call LLM (placeholder: use Mistral if available)
       const result = await this.generateWithMistral(prompt);
@@ -776,7 +827,7 @@ Best regards,
 
       // Prepare the prompt
       const prompt = this.buildEnhancementPrompt(contact);
-      
+
       // Generate enhancement suggestions using traced generateResponse
       const response = await this.generateResponse(prompt, {
         temperature: 0.3,
@@ -788,21 +839,22 @@ Best regards,
           feature: 'contact_enhancement',
           operation: 'enhance_contact',
           hasCompany: !!contact.company,
-          hasJobTitle: !!contact.job_title
+          hasJobTitle: !!contact.job_title,
         },
-        tags: ['contact-enhancement', 'ai-analysis', 'data-enrichment']
+        tags: ['contact-enhancement', 'ai-analysis', 'data-enrichment'],
       });
 
       const rawOutput = response.success ? response.data?.response || '' : '';
-      
+
       // Parse the output
-      const { enhancedContact, changes, relationships } = this.parseEnhancementOutput(rawOutput, contact);
-      
+      const { enhancedContact, changes, relationships } =
+        this.parseEnhancementOutput(rawOutput, contact);
+
       return {
         contact: enhancedContact,
         changes,
         relationships,
-        rawOutput
+        rawOutput,
       };
     } catch (error) {
       const err = error as Error;
@@ -827,7 +879,10 @@ Please suggest:
 4. Missing information to collect`;
   }
 
-  private parseEnhancementOutput(output: string, originalContact: Contact): {
+  private parseEnhancementOutput(
+    output: string,
+    originalContact: Contact
+  ): {
     enhancedContact: Contact;
     changes: EnhancementResult[];
     relationships: Relationship[];
@@ -837,7 +892,7 @@ Please suggest:
     return {
       enhancedContact: originalContact,
       changes: [],
-      relationships: []
+      relationships: [],
     };
   }
 
@@ -846,16 +901,21 @@ Please suggest:
    */
   setOpikService(opikService: OpikService | null): void {
     this.opikService = opikService;
-    logger.info('OpikService set for AI observability', { enabled: !!opikService });
+    logger.info('OpikService set for AI observability', {
+      enabled: !!opikService,
+    });
   }
 
   /**
    * Generate response with tracing
    */
-  async generateResponse(prompt: string, options: any = {}): Promise<ServiceResult<any>> {
+  async generateResponse(
+    prompt: string,
+    options: any = {}
+  ): Promise<ServiceResult<any>> {
     const startTime = Date.now();
     let traceId: string | null = null;
-    
+
     try {
       // Create Opik trace if available
       if (this.opikService?.isEnabled()) {
@@ -866,7 +926,7 @@ Please suggest:
             feature: options.feature || 'general',
             temperature: options.temperature,
             maxTokens: options.maxTokens,
-            useLocal: options.useLocal
+            useLocal: options.useLocal,
           },
           ['ai-service', 'generate-response']
         );
@@ -876,7 +936,7 @@ Please suggest:
       let aiModel = 'local';
       if (this.settingsService) {
         const settings = await this.settingsService.getAll();
-        aiModel = options.useLocal ? 'local' : (settings.aiModel || 'local');
+        aiModel = options.useLocal ? 'local' : settings.aiModel || 'local';
       } else {
         aiModel = options.useLocal ? 'local' : 'local';
       }
@@ -905,7 +965,12 @@ Please suggest:
         default:
           provider = 'local';
           if (this.transformersService?.initialized) {
-            response = await this.transformersService.generateText(prompt, options);
+            // Ensure model is loaded before generating
+            await this.transformersService.ensureModelLoaded();
+            response = await this.transformersService.generateText(
+              prompt,
+              options
+            );
           } else if (this.apiKeys.mistral) {
             provider = 'mistral';
             response = await this.generateWithMistral(prompt);
@@ -919,23 +984,17 @@ Please suggest:
 
       // Log to Opik if available
       if (this.opikService?.isEnabled()) {
-        await this.opikService.logLLMCall(
-          aiModel,
-          provider,
-          prompt,
-          response,
-          {
-            temperature: options.temperature,
-            maxTokens: options.maxTokens,
-            inputTokens: tokenUsage.input,
-            outputTokens: tokenUsage.output,
-            totalTokens: tokenUsage.total,
-            cost,
-            latencyMs,
-            feature: options.feature,
-            contactId: options.contactId
-          }
-        );
+        await this.opikService.logLLMCall(aiModel, provider, prompt, response, {
+          temperature: options.temperature,
+          maxTokens: options.maxTokens,
+          inputTokens: tokenUsage.input,
+          outputTokens: tokenUsage.output,
+          totalTokens: tokenUsage.total,
+          cost,
+          latencyMs,
+          feature: options.feature,
+          contactId: options.contactId,
+        });
 
         // Complete trace
         if (traceId) {
@@ -946,7 +1005,7 @@ Please suggest:
               latencyMs,
               provider,
               model: aiModel,
-              success: true
+              success: true,
             }
           );
         }
@@ -961,13 +1020,13 @@ Please suggest:
             provider,
             latencyMs,
             tokenUsage,
-            cost
-          }
-        }
+            cost,
+          },
+        },
       };
     } catch (error) {
       const latencyMs = Date.now() - startTime;
-      
+
       // Log error to Opik if available
       if (this.opikService?.isEnabled() && traceId) {
         await this.opikService.completeTrace(
@@ -976,15 +1035,21 @@ Please suggest:
           {
             latencyMs,
             success: false,
-            error: error instanceof Error ? error.message : String(error)
+            error: error instanceof Error ? error.message : String(error),
           }
         );
       }
 
-      logger.error('Error generating AI response:', { error, prompt: prompt.substring(0, 100) });
+      logger.error('Error generating AI response:', {
+        error,
+        prompt: prompt.substring(0, 100),
+      });
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'AI response generation failed'
+        error:
+          error instanceof Error
+            ? error.message
+            : 'AI response generation failed',
       };
     }
   }
@@ -996,11 +1061,14 @@ Please suggest:
   /**
    * Generate text using AI - wrapper for backward compatibility
    */
-  async generateText(_prompt: string, _options: any = {}): Promise<{ text: string }> {
+  async generateText(
+    _prompt: string,
+    _options: any = {}
+  ): Promise<{ text: string }> {
     try {
       const settings = await this.settingsService.getSettings();
       const provider = settings.aiModel || 'openai';
-      
+
       let text: string;
       switch (provider) {
         case 'mistral':
@@ -1016,7 +1084,7 @@ Please suggest:
           text = await this.generateWithOpenAI(_prompt);
           break;
       }
-      
+
       return { text };
     } catch (error) {
       logger.error('Error generating text:', { error });
@@ -1037,12 +1105,17 @@ Please suggest:
   }
 
   /**
-   * Generate email template - wrapper for backward compatibility  
+   * Generate email template - wrapper for backward compatibility
    */
-  async generateEmailTemplate(templateRequest: any): Promise<{ template: string }> {
+  async generateEmailTemplate(
+    templateRequest: any
+  ): Promise<{ template: string }> {
     try {
       const { contact, purpose } = templateRequest;
-      const template = await this.generateOutreachTemplate(contact, purpose || 'general outreach');
+      const template = await this.generateOutreachTemplate(
+        contact,
+        purpose || 'general outreach'
+      );
       return { template };
     } catch (error) {
       logger.error('Error generating email template:', { error });
@@ -1053,10 +1126,13 @@ Please suggest:
   /**
    * Summarize - wrapper for backward compatibility
    */
-  async summarize(content: string, _options: any = {}): Promise<{ summary: string }> {
+  async summarize(
+    content: string,
+    _options: any = {}
+  ): Promise<{ summary: string }> {
     try {
       let summary: string;
-      
+
       // If we have a contact and notes structure, use the specific method
       if (_options.contact && _options.notes) {
         summary = await this.summarizeNotes(_options.contact, _options.notes);
@@ -1066,7 +1142,7 @@ Please suggest:
         const result = await this.generateText(_prompt);
         summary = result.text;
       }
-      
+
       return { summary };
     } catch (error) {
       logger.error('Error summarizing:', { error });

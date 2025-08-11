@@ -1,12 +1,17 @@
 /**
  * TransformersService.ts
  * Provides access to local AI models using the @xenova/transformers library
- * This service uses dynamic imports to support ESM modules
+ * This service uses async model loading with caching and progress tracking
  */
 
 import { TransformersService as TransformersServiceInterface } from '../types/services';
 import { TransformersOptions } from '../types/serviceManager';
 import { logger } from '../utils/logger';
+import {
+  AsyncModelLoader,
+  ModelLoadingProgress,
+  ModelLoadingState,
+} from './ai/AsyncModelLoader';
 
 // Define module types - these will be assigned during dynamic import
 interface PretrainedOptions {
@@ -18,18 +23,6 @@ interface PretrainedOptions {
   revision?: string;
   model_file_name?: string;
 }
-
-type PipelineType = 'text-generation' | 'text2text-generation' | 'feature-extraction' | 'text-classification';
-
-interface TransformersModule {
-  pipeline: (task: PipelineType, model?: string, options?: PretrainedOptions) => Promise<any>;
-  env: {
-    cacheDir: string;
-    [key: string]: any;
-  };
-}
-
-let transformers: TransformersModule | null = null;
 
 // Define generation options type
 interface GenerationOptions {
@@ -46,12 +39,29 @@ interface Model {
   description: string;
 }
 
+// Module-level variables for transformers
+let transformers: {
+  pipeline: (
+    task: PipelineType,
+    model?: string,
+    options?: PretrainedOptions
+  ) => Promise<any>;
+  env: any;
+} | null = null;
+
+type PipelineType = 'text-generation' | 'text2text-generation' | string;
+
 export class TransformersService implements TransformersServiceInterface {
   public initialized: boolean;
   public modelId: string;
   public cacheDir: string;
   public useLocalModels: boolean;
-  public model: any = null;
+  private asyncModelLoader: AsyncModelLoader;
+  private model: any = null;
+  private preloadedModels: string[] = [
+    'Xenova/LaMini-Flan-T5-248M', // Default instruction-tuned model
+    'Xenova/distilgpt2', // Fallback model
+  ];
 
   constructor(options?: TransformersOptions) {
     this.initialized = false;
@@ -61,6 +71,32 @@ export class TransformersService implements TransformersServiceInterface {
     this.modelId = options?.modelName || 'Xenova/LaMini-Flan-T5-248M';
     this.cacheDir = options?.cacheDir || './ai-models-cache';
     this.useLocalModels = options?.useLocalModels || false;
+    this.asyncModelLoader = new AsyncModelLoader();
+
+    // Set up progress logging
+    this.asyncModelLoader.on('progress', (progress: ModelLoadingProgress) => {
+      if (
+        progress.state === ModelLoadingState.LOADING &&
+        progress.progress % 20 === 0
+      ) {
+        logger.info(
+          `Loading model ${progress.modelId}: ${progress.progress}% - ${progress.message}`
+        );
+      }
+    });
+
+    this.asyncModelLoader.on(
+      'modelLoaded',
+      (progress: ModelLoadingProgress) => {
+        logger.info(`Successfully loaded model: ${progress.modelId}`);
+      }
+    );
+
+    this.asyncModelLoader.on('modelError', (progress: ModelLoadingProgress) => {
+      logger.error(
+        `Failed to load model ${progress.modelId}: ${progress.error}`
+      );
+    });
   }
 
   /**
@@ -74,6 +110,21 @@ export class TransformersService implements TransformersServiceInterface {
       }
 
       await this.initializeModule();
+
+      // Preload commonly used models in background
+      if (this.preloadedModels.length > 0) {
+        logger.info(
+          `Starting background preload of ${this.preloadedModels.length} models`
+        );
+        await this.asyncModelLoader.preloadModels(
+          this.preloadedModels.map((modelId) => ({
+            modelId,
+            pipelineType: this.determinePipelineType(modelId),
+            options: { priority: 0.5, useBackground: true },
+          }))
+        );
+      }
+
       logger.info(
         `TransformersService initialized with model: ${this.modelId}`
       );
@@ -85,7 +136,14 @@ export class TransformersService implements TransformersServiceInterface {
   }
 
   public async shutdown(): Promise<void> {
-    // No-op for now
+    try {
+      await this.asyncModelLoader.shutdown();
+      this.model = null;
+      this.initialized = false;
+      logger.info('TransformersService shut down successfully');
+    } catch (error) {
+      logger.error('Error shutting down TransformersService:', { error });
+    }
   }
 
   /**
@@ -96,16 +154,22 @@ export class TransformersService implements TransformersServiceInterface {
       // Use dynamic import to handle ESM module
       const module = await import('@xenova/transformers');
       transformers = {
-        pipeline: module.pipeline as (task: PipelineType, model?: string, options?: PretrainedOptions) => Promise<any>,
+        pipeline: module.pipeline as (
+          task: PipelineType,
+          model?: string,
+          options?: PretrainedOptions
+        ) => Promise<any>,
         env: module.env,
       };
 
       // Configure cache directory from options
       if (transformers) {
         transformers.env.cacheDir = this.cacheDir;
-        logger.info('Transformers module initialized with cache directory:', { cacheDir: this.cacheDir });
+        logger.info('Transformers module initialized with cache directory:', {
+          cacheDir: this.cacheDir,
+        });
 
-        // Load the default model
+        // Load the default model using async loader
         await this.loadModel(this.modelId);
       }
     } catch (error) {
@@ -115,49 +179,63 @@ export class TransformersService implements TransformersServiceInterface {
   }
 
   /**
-   * Load a specific model
+   * Load a specific model using async loader
    * @param modelId - The model identifier
    */
   public async loadModel(modelId: string): Promise<void> {
     try {
-      if (!transformers) {
-        throw new Error('Transformers module not initialized');
-      }
+      const pipelineType = this.determinePipelineType(modelId);
 
-      const options: PretrainedOptions = {
-        cache_dir: this.cacheDir,
-      };
+      logger.info(
+        `Loading AI model: ${modelId} with pipeline: ${pipelineType}`
+      );
 
-      // Determine pipeline type based on model type
-      let pipelineType: PipelineType = 'text-generation';
-      
-      // T5 and LaMini models need text2text-generation pipeline
-      if (modelId.toLowerCase().includes('t5') || 
-          modelId.toLowerCase().includes('flan') || 
-          modelId.toLowerCase().includes('lamini')) {
-        pipelineType = 'text2text-generation';
-        logger.info(`Using text2text-generation pipeline for T5/LaMini-based model: ${modelId}`);
-      }
+      this.model = await this.asyncModelLoader.loadModel(
+        modelId,
+        pipelineType,
+        {
+          cacheDir: this.cacheDir,
+          priority: 1,
+          progressCallback: (progress) => {
+            if (progress.progress % 25 === 0) {
+              logger.info(
+                `Loading progress for ${modelId}: ${progress.progress}% - ${progress.message}`
+              );
+            }
+          },
+        }
+      );
 
-      this.model = await transformers.pipeline(pipelineType, modelId, options);
       this.modelId = modelId;
-      logger.info(`Model ${modelId} loaded successfully with ${pipelineType} pipeline`);
+      logger.info(
+        `Model ${modelId} loaded successfully with ${pipelineType} pipeline`
+      );
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+
       // Check for specific T5 compatibility error
-      if (errorMessage.includes('Unsupported model type') || errorMessage.includes('t5')) {
-        logger.warn(`T5 model ${modelId} not compatible with text-generation, falling back to DistilGPT-2`);
+      if (
+        errorMessage.includes('Unsupported model type') ||
+        errorMessage.includes('t5')
+      ) {
+        logger.warn(
+          `T5 model ${modelId} not compatible with text-generation, falling back to DistilGPT-2`
+        );
         // Fallback to a compatible model
         return this.loadModel('Xenova/distilgpt2');
       }
-      
+
       logger.error(`Error loading model ${modelId}:`, { error: errorMessage });
       throw new Error(`Failed to load model ${modelId}: ${errorMessage}`);
     }
   }
 
-  public async pipeline(task: PipelineType, model?: string, options?: PretrainedOptions): Promise<any> {
+  public async pipeline(
+    task: PipelineType,
+    model?: string,
+    options?: PretrainedOptions
+  ): Promise<any> {
     if (!transformers) {
       throw new Error('Transformers module not initialized');
     }
@@ -212,13 +290,9 @@ export class TransformersService implements TransformersServiceInterface {
    */
   public async clearCache(): Promise<boolean> {
     try {
-      if (!transformers) {
-        throw new Error('Transformers module not initialized');
-      }
-
-      // Implementation depends on the library's cache handling
-      logger.info('Model cache cleared');
+      this.asyncModelLoader.clearCache();
       this.model = null;
+      logger.info('Model cache cleared');
       return true;
     } catch (error) {
       logger.error('Error clearing model cache:', { error });
@@ -239,16 +313,63 @@ export class TransformersService implements TransformersServiceInterface {
             throw new Error('Failed to initialize transformers module');
           }
         }
-        const options: PretrainedOptions = {
-          cache_dir: this.cacheDir,
-        };
-        this.model = await transformers.pipeline('text-generation', this.modelId, options);
+
+        // Use async model loader for consistent loading
+        await this.loadModel(this.modelId);
+
         logger.info('AI model loaded successfully');
       } catch (error) {
         logger.error('Error loading AI model:', { error });
         throw new Error('Failed to load AI model');
       }
     }
+  }
+  /**
+   * Determine the appropriate pipeline type for a model
+   */
+  private determinePipelineType(modelId: string): string {
+    // T5 and LaMini models need text2text-generation pipeline
+    if (
+      modelId.toLowerCase().includes('t5') ||
+      modelId.toLowerCase().includes('flan') ||
+      modelId.toLowerCase().includes('lamini')
+    ) {
+      return 'text2text-generation';
+    }
+
+    // Default to text-generation for other models
+    return 'text-generation';
+  }
+
+  /**
+   * Get model loading status
+   */
+  public getLoadingStatus(): Map<string, any> {
+    return this.asyncModelLoader.getLoadingStatus();
+  }
+
+  /**
+   * Get cache information
+   */
+  public getCacheInfo(): Array<{
+    modelId: string;
+    size: number;
+    lastAccessed: Date;
+  }> {
+    return this.asyncModelLoader.getCacheInfo();
+  }
+
+  /**
+   * Preload additional models in background
+   */
+  public async preloadModels(modelIds: string[]): Promise<void> {
+    const models = modelIds.map((modelId) => ({
+      modelId,
+      pipelineType: this.determinePipelineType(modelId),
+      options: { priority: 0.3, useBackground: true },
+    }));
+
+    await this.asyncModelLoader.preloadModels(models);
   }
 }
 

@@ -21,8 +21,13 @@ import {
   TableRow,
 } from './table';
 import { Button } from './button';
-import { Input } from './input';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Search } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Search,
+} from 'lucide-react';
 import { DataTableToolbar } from './DataTableToolbar';
 
 interface DataTableProps<TData, TValue> {
@@ -72,30 +77,34 @@ export function DataTable<TData, TValue>({
   });
 
   // Check if there's a search filter applied
-  const hasSearchFilter = searchColumn && 
-    columnFilters.some(filter => filter.id === searchColumn && filter.value);
+  const hasSearchFilter =
+    searchColumn &&
+    columnFilters.some((filter) => filter.id === searchColumn && filter.value);
 
   return (
     <div className="table-container">
-      <DataTableToolbar 
+      <DataTableToolbar
         table={table}
         searchColumn={searchColumn}
         searchPlaceholder={searchPlaceholder}
       />
-      
+
       <div className="overflow-hidden">
         <Table className="border-collapse w-full">
-          <TableHeader className="bg-muted/50 dark:bg-muted">
+          <TableHeader className="bg-transparent">
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id} className="border-b border-gray-200 dark:border-gray-700">
+              <TableRow key={headerGroup.id} className="">
                 {headerGroup.headers.map((header) => {
                   return (
-                    <TableHead 
+                    <TableHead
                       key={header.id}
                       className={`table-header-cell ${header.column.getCanSort() ? 'cursor-pointer select-none' : ''}`}
                       onClick={header.column.getToggleSortingHandler()}
-                      style={{ 
-                        width: header.getSize() !== 150 ? header.getSize() : undefined,
+                      style={{
+                        width:
+                          header.getSize() !== 150
+                            ? header.getSize()
+                            : undefined,
                         position: 'relative',
                       }}
                     >
@@ -106,27 +115,51 @@ export function DataTable<TData, TValue>({
                               header.column.columnDef.header,
                               header.getContext()
                             )}
-                        
+
                         {header.column.getIsSorted() === 'asc' && (
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-brand-600 ml-1">
-                            <path d="m5 15 7-7 7 7"/>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-blue-600 dark:text-blue-400 ml-1"
+                          >
+                            <path d="m5 15 7-7 7 7" />
                           </svg>
                         )}
-                        
+
                         {header.column.getIsSorted() === 'desc' && (
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-brand-600 ml-1">
-                            <path d="m19 9-7 7-7-7"/>
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="text-blue-600 dark:text-blue-400 ml-1"
+                          >
+                            <path d="m19 9-7 7-7-7" />
                           </svg>
                         )}
                       </div>
-                      
+
                       {/* Add resizer */}
                       {header.column.getCanResize() && (
                         <div
                           onMouseDown={header.getResizeHandler()}
                           onTouchStart={header.getResizeHandler()}
                           className={`absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none ${
-                            header.column.getIsResizing() ? 'bg-brand-600' : 'bg-border dark:bg-border'
+                            header.column.getIsResizing()
+                              ? 'bg-blue-600 dark:bg-blue-500'
+                              : 'bg-transparent'
                           }`}
                         />
                       )}
@@ -138,15 +171,11 @@ export function DataTable<TData, TValue>({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row, rowIndex) => (
+              table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && 'selected'}
-                  className={`
-                    table-row
-                    ${row.getIsSelected() ? 'bg-brand-50 dark:bg-brand-900/20' : rowIndex % 2 === 0 ? 'bg-background dark:bg-background' : 'bg-muted/30 dark:bg-muted/20'}
-                    ${row.getIsSelected() ? 'hover:bg-brand-100 dark:hover:bg-brand-900/30' : 'hover:bg-muted/50 dark:hover:bg-muted/40'}
-                  `}
+                  className={``}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id} className="table-cell">
@@ -166,14 +195,16 @@ export function DataTable<TData, TValue>({
                 >
                   {hasSearchFilter ? (
                     <div className="flex flex-col items-center justify-center py-6 space-y-2">
-                      <Search className="h-6 w-6 text-muted-foreground" />
-                      <p className="text-sm text-muted-foreground">No results match your search.</p>
+                      <Search className="h-6 w-6 text-gray-400 dark:text-gray-500" />
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
+                        No results match your search.
+                      </p>
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => {
                           if (searchColumn) {
-                            table.getColumn(searchColumn)?.setFilterValue("");
+                            table.getColumn(searchColumn)?.setFilterValue('');
                           }
                         }}
                         className="mt-2"
@@ -183,7 +214,9 @@ export function DataTable<TData, TValue>({
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-6">
-                      <p className="text-sm text-muted-foreground">{emptyMessage}</p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
+                        {emptyMessage}
+                      </p>
                     </div>
                   )}
                 </TableCell>
@@ -192,10 +225,10 @@ export function DataTable<TData, TValue>({
           </TableBody>
         </Table>
       </div>
-      
+
       {pagination && table.getPageCount() > 0 && (
-        <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/30 dark:bg-muted/20">
-          <div className="flex-1 text-xs text-muted-foreground">
+        <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex-1 text-xs text-gray-500 dark:text-gray-400">
             {table.getFilteredSelectedRowModel().rows.length > 0 ? (
               <span>
                 {table.getFilteredSelectedRowModel().rows.length} of{' '}
@@ -203,7 +236,8 @@ export function DataTable<TData, TValue>({
               </span>
             ) : (
               <span>
-                {table.getFilteredRowModel().rows.length} result{table.getFilteredRowModel().rows.length === 1 ? '' : 's'}
+                {table.getFilteredRowModel().rows.length} result
+                {table.getFilteredRowModel().rows.length === 1 ? '' : 's'}
               </span>
             )}
           </div>
@@ -227,7 +261,7 @@ export function DataTable<TData, TValue>({
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <div className="flex items-center gap-1">
-              <span className="text-xs font-medium text-foreground">
+              <span className="text-xs font-medium text-gray-900 dark:text-gray-100">
                 Page {table.getState().pagination.pageIndex + 1} of{' '}
                 {table.getPageCount()}
               </span>

@@ -1,5 +1,13 @@
 import React from 'react';
-import { Send, Bot, User, Lightbulb, TrendingUp, Users, Calendar } from 'lucide-react';
+import {
+  Send,
+  Bot,
+  User,
+  Lightbulb,
+  TrendingUp,
+  Users,
+  Calendar,
+} from 'lucide-react';
 
 interface ChatMessage {
   id: string;
@@ -16,7 +24,7 @@ interface AIContextualChatProps {
 
 const AIContextualChat: React.FC<AIContextualChatProps> = ({
   currentPage,
-  selectedData
+  selectedData,
 }) => {
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = React.useState('');
@@ -31,10 +39,10 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
         return [
           "Show me contacts I haven't talked to in 30 days",
           "What's my communication frequency with top clients?",
-          "Which companies have the highest engagement scores?",
+          'Which companies have the highest engagement scores?',
           "Generate a report of this month's activities",
-          "Who should I follow up with this week?",
-          "Show me trending conversation topics"
+          'Who should I follow up with this week?',
+          'Show me trending conversation topics',
         ];
       case 'contacts':
         if (selectedData) {
@@ -42,32 +50,32 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             `What's the communication history with ${selectedData.name}?`,
             `Analyze the relationship strength with this contact`,
             `When should I follow up with ${selectedData.name}?`,
-            `Find similar contacts to ${selectedData.name}`
+            `Find similar contacts to ${selectedData.name}`,
           ];
         }
         return [
-          "Show me contacts with high engagement potential",
-          "Find contacts who need follow-up",
-          "Analyze contact communication patterns"
+          'Show me contacts with high engagement potential',
+          'Find contacts who need follow-up',
+          'Analyze contact communication patterns',
         ];
       case 'companies':
         if (selectedData) {
           return [
             `Analyze ${selectedData.name}'s engagement potential`,
             `Show all contacts at ${selectedData.name}`,
-            `What's the relationship status with this company?`
+            `What's the relationship status with this company?`,
           ];
         }
         return [
-          "Show companies with highest potential",
-          "Find companies needing attention",
-          "Analyze company relationship strengths"
+          'Show companies with highest potential',
+          'Find companies needing attention',
+          'Analyze company relationship strengths',
         ];
       default:
         return [
-          "What can you help me with?",
-          "Show me recent activities",
-          "Generate insights about my data"
+          'What can you help me with?',
+          'Show me recent activities',
+          'Generate insights about my data',
         ];
     }
   };
@@ -82,7 +90,7 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
         type: 'assistant',
         content: getWelcomeMessage(),
         timestamp: new Date(),
-        suggestions: suggestedQueries.slice(0, 3)
+        suggestions: suggestedQueries.slice(0, 3),
       };
       setMessages([welcomeMessage]);
     }
@@ -96,11 +104,11 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
       case 'contacts':
         return selectedData
           ? `I'm analyzing ${selectedData.name}. Ask me about their communication history, relationship strength, or next best actions.`
-          : "I can help you analyze contacts, find engagement opportunities, and suggest follow-up actions. Select a contact or ask me about your contact database.";
+          : 'I can help you analyze contacts, find engagement opportunities, and suggest follow-up actions. Select a contact or ask me about your contact database.';
       case 'companies':
         return selectedData
           ? `I'm ready to analyze ${selectedData.name}. Ask me about their contacts, engagement potential, or relationship status.`
-          : "I can help you analyze companies, assess business potential, and identify key contacts. Select a company or ask me about your company database.";
+          : 'I can help you analyze companies, assess business potential, and identify key contacts. Select a company or ask me about your company database.';
       default:
         return "Hello! I'm your AI assistant. How can I help you today?";
     }
@@ -121,10 +129,10 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
       id: Date.now().toString(),
       type: 'user',
       content: inputValue,
-      timestamp: new Date()
+      timestamp: new Date(),
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     setInputValue('');
     setIsLoading(true);
 
@@ -135,9 +143,9 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
         type: 'assistant',
         content: generateAIResponse(inputValue),
         timestamp: new Date(),
-        suggestions: generateFollowUpSuggestions(inputValue)
+        suggestions: generateFollowUpSuggestions(inputValue),
       };
-      setMessages(prev => [...prev, aiResponse]);
+      setMessages((prev) => [...prev, aiResponse]);
       setIsLoading(false);
     }, 1500);
   };
@@ -145,45 +153,54 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
   const generateAIResponse = (query: string): string => {
     // Mock AI responses based on query patterns
     const lowerQuery = query.toLowerCase();
-    
-    if (lowerQuery.includes('30 days') || lowerQuery.includes('haven\'t talked')) {
+
+    if (
+      lowerQuery.includes('30 days') ||
+      lowerQuery.includes("haven't talked")
+    ) {
       return "I found 12 contacts you haven't communicated with in the last 30 days. Here are the top 5 based on relationship importance:\n\n• Sarah Johnson (ABC Corp) - Last contact: 35 days ago\n• Mark Chen (Tech Solutions) - Last contact: 42 days ago\n• Lisa Rodriguez (Innovation Labs) - Last contact: 28 days ago\n\nWould you like me to suggest personalized follow-up messages for any of these contacts?";
     }
-    
-    if (lowerQuery.includes('communication frequency') || lowerQuery.includes('top clients')) {
+
+    if (
+      lowerQuery.includes('communication frequency') ||
+      lowerQuery.includes('top clients')
+    ) {
       return "Here's your communication frequency analysis with top clients:\n\n📈 **Most Active Relationships:**\n• John Smith (MegaCorp): 15 interactions/month\n• Emma Wilson (StartupXYZ): 12 interactions/month\n• David Kim (Enterprise Co): 8 interactions/month\n\n📊 **Average response time:** 4.2 hours\n📅 **Best engagement days:** Tuesday-Thursday\n\nYour communication pattern shows strong relationship maintenance!";
     }
-    
-    if (lowerQuery.includes('engagement scores') || lowerQuery.includes('highest engagement')) {
-      return "Companies with highest engagement scores:\n\n🏆 **Top Performers:**\n1. TechFlow Inc. (Score: 92/100) - 8 active contacts\n2. Innovation Hub (Score: 88/100) - 5 active contacts\n3. Digital Dynamics (Score: 85/100) - 12 active contacts\n\n📊 **Engagement factors:**\n• Regular meeting cadence\n• High email response rates\n• Multiple touchpoints per contact\n\nWould you like detailed analysis for any of these companies?";
+
+    if (
+      lowerQuery.includes('engagement scores') ||
+      lowerQuery.includes('highest engagement')
+    ) {
+      return 'Companies with highest engagement scores:\n\n🏆 **Top Performers:**\n1. TechFlow Inc. (Score: 92/100) - 8 active contacts\n2. Innovation Hub (Score: 88/100) - 5 active contacts\n3. Digital Dynamics (Score: 85/100) - 12 active contacts\n\n📊 **Engagement factors:**\n• Regular meeting cadence\n• High email response rates\n• Multiple touchpoints per contact\n\nWould you like detailed analysis for any of these companies?';
     }
-    
+
     return "I understand you're asking about your CRM data. While I'm still learning to process your specific query, I can help you with:\n\n• Contact and company analysis\n• Communication pattern insights\n• Follow-up recommendations\n• Relationship strength assessments\n\nCould you try rephrasing your question or select one of the suggested queries?";
   };
 
   const generateFollowUpSuggestions = (query: string): string[] => {
     const lowerQuery = query.toLowerCase();
-    
+
     if (lowerQuery.includes('30 days') || lowerQuery.includes('follow')) {
       return [
-        "Draft follow-up messages for these contacts",
-        "Set reminders for regular check-ins",
-        "Show communication templates"
+        'Draft follow-up messages for these contacts',
+        'Set reminders for regular check-ins',
+        'Show communication templates',
       ];
     }
-    
+
     if (lowerQuery.includes('engagement') || lowerQuery.includes('scores')) {
       return [
-        "How can I improve engagement scores?",
-        "Show me declining relationships",
-        "Generate engagement strategy recommendations"
+        'How can I improve engagement scores?',
+        'Show me declining relationships',
+        'Generate engagement strategy recommendations',
       ];
     }
-    
+
     return [
-      "Show me more insights like this",
-      "Generate a detailed report",
-      "What actions should I take next?"
+      'Show me more insights like this',
+      'Generate a detailed report',
+      'What actions should I take next?',
     ];
   };
 
@@ -203,35 +220,45 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
       {/* Chat Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.map((message) => (
-          <div key={message.id} className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`flex max-w-xs lg:max-w-md ${message.type === 'user' ? 'flex-row-reverse' : 'flex-row'} space-x-2`}>
+          <div
+            key={message.id}
+            className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
+            <div
+              className={`flex max-w-xs lg:max-w-md ${message.type === 'user' ? 'flex-row-reverse' : 'flex-row'} space-x-2`}
+            >
               <div className="flex-shrink-0">
                 {message.type === 'user' ? (
                   <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center">
                     <User className="w-4 h-4 text-white" />
                   </div>
                 ) : (
-                  <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
-                    <Bot className="w-4 h-4 text-white" />
+                  <div className="w-8 h-8 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center">
+                    <Bot className="w-4 h-4 text-gray-700 dark:text-gray-200" />
                   </div>
                 )}
               </div>
-              
-              <div className={`flex flex-col ${message.type === 'user' ? 'items-end' : 'items-start'}`}>
+
+              <div
+                className={`flex flex-col ${message.type === 'user' ? 'items-end' : 'items-start'}`}
+              >
                 <div
-                  className={`rounded-lg px-3 py-2 text-sm ${
+                  className={`rounded-md px-3 py-2 text-sm ${
                     message.type === 'user'
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100'
+                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-200'
+                      : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100'
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{message.content}</div>
                 </div>
-                
+
                 <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {message.timestamp.toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
                 </span>
-                
+
                 {/* Suggestions */}
                 {message.suggestions && message.suggestions.length > 0 && (
                   <div className="mt-2 space-y-1">
@@ -239,7 +266,7 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
                       <button
                         key={index}
                         onClick={() => handleSuggestionClick(suggestion)}
-                        className="block text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-left"
+                        className="block text-xs text-blue-700 dark:text-blue-300 hover:text-blue-800 dark:hover:text-blue-200 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-left"
                       >
                         <Lightbulb className="w-3 h-3 inline mr-1" />
                         {suggestion}
@@ -251,41 +278,58 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             </div>
           </div>
         ))}
-        
+
         {isLoading && (
           <div className="flex justify-start">
             <div className="flex space-x-2">
-              <div className="w-8 h-8 bg-purple-500 rounded-full flex items-center justify-center">
-                <Bot className="w-4 h-4 text-white" />
+              <div className="w-8 h-8 bg-gray-200 dark:bg-gray-700 rounded-full flex items-center justify-center">
+                <Bot className="w-4 h-4 text-gray-700 dark:text-gray-200" />
               </div>
-              <div className="bg-gray-100 dark:bg-gray-700 rounded-lg px-3 py-2">
+              <div className="bg-white dark:bg-gray-800 rounded-md px-3 py-2">
                 <div className="flex space-x-1">
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                  <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                  <div
+                    className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
+                    style={{ animationDelay: '0ms' }}
+                  ></div>
+                  <div
+                    className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
+                    style={{ animationDelay: '150ms' }}
+                  ></div>
+                  <div
+                    className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
+                    style={{ animationDelay: '300ms' }}
+                  ></div>
                 </div>
               </div>
             </div>
           </div>
         )}
-        
+
         <div ref={messagesEndRef} />
       </div>
 
       {/* Quick Actions (Dashboard Mode) */}
       {(currentPage === 'dashboard' || currentPage === 'home') && (
-        <div className="flex-shrink-0 border-t border-gray-200 dark:border-gray-700 p-3">
+        <div className="flex-shrink-0 p-3">
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={() => handleSuggestionClick("Show me contacts I haven't talked to in 30 days")}
-              className="flex items-center space-x-2 p-2 text-xs bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 rounded border border-gray-200 dark:border-gray-600 transition-colors"
+              onClick={() =>
+                handleSuggestionClick(
+                  "Show me contacts I haven't talked to in 30 days"
+                )
+              }
+              className="flex items-center space-x-2 p-2 text-xs bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-md transition-colors"
             >
               <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span>Follow-ups</span>
             </button>
             <button
-              onClick={() => handleSuggestionClick("What's my communication frequency with top clients?")}
-              className="flex items-center space-x-2 p-2 text-xs bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 rounded border border-gray-200 dark:border-gray-600 transition-colors"
+              onClick={() =>
+                handleSuggestionClick(
+                  "What's my communication frequency with top clients?"
+                )
+              }
+              className="flex items-center space-x-2 p-2 text-xs bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded-md transition-colors"
             >
               <TrendingUp className="w-4 h-4 text-green-600 dark:text-green-400" />
               <span>Analytics</span>
@@ -295,7 +339,7 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
       )}
 
       {/* Input Area */}
-      <div className="flex-shrink-0 border-t border-gray-200 dark:border-gray-700 p-4">
+      <div className="flex-shrink-0 p-4">
         <div className="flex space-x-2">
           <input
             type="text"
@@ -303,13 +347,13 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             onChange={(e) => setInputValue(e.target.value)}
             onKeyPress={handleKeyPress}
             placeholder="Ask me anything about your CRM data..."
-            className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+            className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 dark:focus:ring-blue-400 focus:border-blue-300 dark:focus:border-blue-500 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
             disabled={isLoading}
           />
           <button
             onClick={handleSendMessage}
             disabled={!inputValue.trim() || isLoading}
-            className="px-3 py-2 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 dark:disabled:bg-gray-600 text-white rounded-md transition-colors disabled:cursor-not-allowed"
+            className="px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-600 text-white rounded-md transition-colors disabled:cursor-not-allowed"
           >
             <Send className="w-4 h-4" />
           </button>

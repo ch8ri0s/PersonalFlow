@@ -69,7 +69,7 @@ export const ContactIdParamSchema = z.object({ id: z.string().uuid() });
 
 export const ContactSearchInputSchema = z.object({
   query: z.string().min(1),
-  filters: z.record(z.any()).optional(),
+  filters: z.record(z.string(), z.any()).optional(),
 });
 
 // Merge duplicate contract used by renderer after backend dedup block
@@ -95,48 +95,53 @@ export const ContactCreateArgsSchema = z.tuple([ContactCreateInputSchema]);
 
 export const ContactUpdateArgsSchema = z.tuple([
   z.string().uuid(), // contactId
-  ContactCreateInputSchema.partial() // updates data
+  ContactCreateInputSchema.partial(), // updates data
 ]);
 
 export const ContactDeleteArgsSchema = z.tuple([
-  z.string().uuid() // contactId
+  z.string().uuid(), // contactId
 ]);
 
 export const ContactGetByIdArgsSchema = z.tuple([
-  z.string().uuid() // contactId
+  z.string().uuid(), // contactId
 ]);
 
 export const ContactGetAllArgsSchema = z.tuple([
-  z.object({
-    limit: z.number().int().positive().max(100).optional(),
-    offset: z.number().int().nonnegative().optional(),
-    sort: z.enum(['updated_at', 'created_at', 'last_name', 'first_name']).optional(),
-    order: z.enum(['ASC', 'DESC']).optional(),
-    user_id: z.string().uuid().optional(),
-    org_id: z.string().uuid().optional(),
-    tags: z.array(z.string()).optional(),
-    company: z.string().optional(),
-  }).optional().default({})
+  z
+    .object({
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z.number().int().nonnegative().optional(),
+      sort: z
+        .enum(['updated_at', 'created_at', 'last_name', 'first_name'])
+        .optional(),
+      order: z.enum(['ASC', 'DESC']).optional(),
+      user_id: z.string().uuid().optional(),
+      org_id: z.string().uuid().optional(),
+      tags: z.array(z.string()).optional(),
+      company: z.string().optional(),
+    })
+    .optional()
+    .default({}),
 ]);
 
 export const ContactSearchArgsSchema = z.tuple([
   z.string().min(1), // query
-  z.record(z.any()).optional() // filters
+  z.record(z.string(), z.any()).optional(), // filters
 ]);
 
 export const ContactMergeDuplicateArgsSchema = z.tuple([
   z.string().uuid(), // duplicateId
-  ContactCreateInputSchema.partial().optional() // customMerge
+  ContactCreateInputSchema.partial().optional(), // customMerge
 ]);
 
 export const ContactTagArgsSchema = z.tuple([
   z.string().uuid(), // contactId
-  z.string().min(1) // tagName
+  z.string().min(1), // tagName
 ]);
 
 export const ContactUpdateTagsArgsSchema = z.tuple([
   z.string().uuid(), // contactId
-  z.array(z.string()) // tags
+  z.array(z.string()), // tags
 ]);
 
 // Export tuple types
@@ -146,7 +151,9 @@ export type ContactDeleteArgs = z.infer<typeof ContactDeleteArgsSchema>;
 export type ContactGetByIdArgs = z.infer<typeof ContactGetByIdArgsSchema>;
 export type ContactGetAllArgs = z.infer<typeof ContactGetAllArgsSchema>;
 export type ContactSearchArgs = z.infer<typeof ContactSearchArgsSchema>;
-export type ContactMergeDuplicateArgs = z.infer<typeof ContactMergeDuplicateArgsSchema>;
+export type ContactMergeDuplicateArgs = z.infer<
+  typeof ContactMergeDuplicateArgsSchema
+>;
 export type ContactTagArgs = z.infer<typeof ContactTagArgsSchema>;
 export type ContactUpdateTagsArgs = z.infer<typeof ContactUpdateTagsArgsSchema>;
 

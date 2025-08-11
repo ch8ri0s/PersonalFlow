@@ -84,7 +84,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
       if (!api) return;
 
       const response = await api.invoke('contact-monitoring:getPrivacyStatus');
-      if (response.success) {
+      if (response?.success) {
         setMonitoringStatus(response.data);
       }
     } catch (error) {
@@ -232,13 +232,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                   <div className="flex items-center justify-between">
                     <span>PostHog Analytics:</span>
                     <Badge
+                      data-testid="posthog-status"
                       variant={
-                        monitoringStatus.config.allowAnalyticsTracking
-                          ? 'default'
-                          : 'secondary'
+                        monitoringStatus.externalServices.analyticsEnabled
+                          ? 'primary'
+                          : 'default'
                       }
                     >
-                      {monitoringStatus.config.allowAnalyticsTracking
+                      {monitoringStatus.externalServices.analyticsEnabled
                         ? 'Enabled'
                         : 'Disabled'}
                     </Badge>
@@ -246,13 +247,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                   <div className="flex items-center justify-between">
                     <span>Opik AI Tracing:</span>
                     <Badge
+                      data-testid="opik-status"
                       variant={
-                        monitoringStatus.config.allowOpikTracing
-                          ? 'default'
-                          : 'secondary'
+                        monitoringStatus.externalServices.opikEnabled
+                          ? 'primary'
+                          : 'default'
                       }
                     >
-                      {monitoringStatus.config.allowOpikTracing
+                      {monitoringStatus.externalServices.opikEnabled
                         ? 'Enabled'
                         : 'Disabled'}
                     </Badge>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EnhancedGraphView } from '../components/RelationshipGraph/EnhancedGraphView';
 import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/badge';
 import { RefreshCw, SlidersHorizontal, Filter, Search, X } from 'lucide-react';
 import { logger } from '../utils/logger';
 import { useTranslation } from '../hooks/useTranslation';
@@ -191,10 +192,10 @@ const Reports: React.FC = () => {
                   key={d}
                   onClick={() => setDegrees(d)}
                   className={[
-                    'h-7 px-2 rounded-[var(--radius-sm)] text-xs u-focus-ring transition-colors',
+                    'h-7 px-2 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-blue-600 transition-colors',
                     active
-                      ? 'u-selected text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]'
-                      : 'text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-hover-tint',
+                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                      : 'text-gray-700 hover:bg-blue-50 dark:text-gray-300 dark:hover:bg-blue-900/20',
                   ].join(' ')}
                 >
                   {d}
@@ -215,14 +216,18 @@ const Reports: React.FC = () => {
                 <button
                   key={opt.value}
                   onClick={() => toggleRelation(opt.value)}
-                  className={[
-                    'h-7 px-2 rounded-full text-xs u-focus-ring transition-colors',
-                    active
-                      ? 'u-selected text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]'
-                      : 'text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-hover-tint',
-                  ].join(' ')}
+                  className="focus:outline-none"
                 >
-                  {opt.label}
+                  <Badge
+                    className={
+                      active
+                        ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
+                        : ''
+                    }
+                    variant={active ? 'primary' : 'default'}
+                  >
+                    {opt.label}
+                  </Badge>
                 </button>
               );
             })}

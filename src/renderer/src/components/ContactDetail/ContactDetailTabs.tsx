@@ -31,13 +31,18 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
             key={t.key}
             onClick={() => onTabChange(t.key)}
             className={[
-              'px-3 py-2 rounded-md text-sm font-medium transition-colors',
+              'relative px-3 py-2 rounded-md text-xs font-medium transition-colors',
               isActive
-                ? 'bg-brand-50 text-gray-900 dark:bg-brand-900/30 dark:text-gray-100'
-                : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800',
+                ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                : 'text-gray-600 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20',
             ].join(' ')}
           >
-            {t.label}
+            <span className="relative">
+              {t.label}
+              {isActive && (
+                <span className="absolute -bottom-2 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400" />
+              )}
+            </span>
           </button>
         );
       })}

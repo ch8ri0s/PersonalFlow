@@ -62,7 +62,7 @@ export const TabsList: React.FC<TabsListProps> = ({ children, className }) => {
   return (
     <div
       className={cn(
-        // Strip: no background container, rely on underline triggers
+        // Default to flex, but allow grid overrides via className
         'flex gap-1',
         className
       )}
@@ -97,17 +97,17 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
       disabled={disabled}
       onClick={() => !disabled && onValueChange(value)}
       className={cn(
-        'relative inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium transition-colors u-focus-ring disabled:pointer-events-none disabled:opacity-[var(--opacity-disabled)]',
+        'relative flex items-center justify-center whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 w-full',
         isSelected
-          ? 'text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)] u-selected'
-          : 'text-[var(--color-gray-600)] u-hover-tint dark:text-[var(--color-gray-300)]',
+          ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+          : 'text-gray-600 hover:bg-blue-50 dark:text-gray-300 dark:hover:bg-blue-900/20',
         className
       )}
     >
       <span className="relative">
         {children}
         {isSelected && (
-          <span className="absolute -bottom-2 left-0 right-0 h-0.5 bg-[var(--color-brand-600)] dark:bg-[var(--color-brand-400)]" />
+          <span className="absolute -bottom-2 left-0 right-0 h-0.5 bg-blue-600 dark:bg-blue-400" />
         )}
       </span>
     </button>

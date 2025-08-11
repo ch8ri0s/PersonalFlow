@@ -10,7 +10,6 @@ import ContactList from '../components/ContactList';
 import EditContactModal from '../components/EditContactModal';
 import { logger } from '../utils/logger';
 
-
 interface DashboardMetrics {
   totalContacts: number;
   totalCompanies: number;
@@ -35,47 +34,84 @@ export const Dashboard: React.FC = () => {
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
-        const contactsResult = await (window.api as any).invoke('contact:getRecent');
-        
+        const contactsResult = await (window.api as any).invoke(
+          'contact:getRecent'
+        );
+
         // Handle ServiceResult format: { success: true, data: [...] }
-        if (contactsResult && typeof contactsResult === 'object' && 'success' in contactsResult) {
+        if (
+          contactsResult &&
+          typeof contactsResult === 'object' &&
+          'success' in contactsResult
+        ) {
           if (contactsResult.success && contactsResult.data) {
-            setRecentContacts(Array.isArray(contactsResult.data) ? contactsResult.data : []);
+            setRecentContacts(
+              Array.isArray(contactsResult.data) ? contactsResult.data : []
+            );
           } else {
-            logger.error('Failed to load recent contacts:', contactsResult.message);
+            logger.error(
+              'Failed to load recent contacts:',
+              contactsResult.message
+            );
             setRecentContacts([]);
           }
         } else {
           // Fallback for raw array format
-          setRecentContacts(Array.isArray(contactsResult) ? contactsResult : []);
+          setRecentContacts(
+            Array.isArray(contactsResult) ? contactsResult : []
+          );
         }
 
         // Get total contacts count from all contacts, not just recent
-        const allContactsResult = await (window.api as any).invoke('contact:getAll');
+        const allContactsResult = await (window.api as any).invoke(
+          'contact:getAll'
+        );
         let totalContacts = 0;
-        
-        if (allContactsResult && typeof allContactsResult === 'object' && 'success' in allContactsResult) {
+
+        if (
+          allContactsResult &&
+          typeof allContactsResult === 'object' &&
+          'success' in allContactsResult
+        ) {
           if (allContactsResult.success && allContactsResult.data) {
-            totalContacts = Array.isArray(allContactsResult.data) ? allContactsResult.data.length : 0;
+            totalContacts = Array.isArray(allContactsResult.data)
+              ? allContactsResult.data.length
+              : 0;
           }
         } else {
-          totalContacts = Array.isArray(allContactsResult) ? allContactsResult.length : 0;
+          totalContacts = Array.isArray(allContactsResult)
+            ? allContactsResult.length
+            : 0;
         }
 
         // Fetch companies - use company:getAll instead of getStats for accurate count
-        const companiesResponse = await (window.api as any).invoke('company:getAll');
+        const companiesResponse = await (window.api as any).invoke(
+          'company:getAll'
+        );
         let totalCompanies = 0;
 
         // Handle the ServiceResult wrapper format
-        if (companiesResponse && companiesResponse.success && companiesResponse.data) {
-          totalCompanies = Array.isArray(companiesResponse.data) ? companiesResponse.data.length : 0;
-          logger.info('Companies loaded successfully:', { totalCompanies, companiesCount: companiesResponse.data.length });
+        if (
+          companiesResponse &&
+          companiesResponse.success &&
+          companiesResponse.data
+        ) {
+          totalCompanies = Array.isArray(companiesResponse.data)
+            ? companiesResponse.data.length
+            : 0;
+          logger.info('Companies loaded successfully:', {
+            totalCompanies,
+            companiesCount: companiesResponse.data.length,
+          });
         } else if (companiesResponse && Array.isArray(companiesResponse)) {
           // Fallback for direct array format (backwards compatibility)
           totalCompanies = companiesResponse.length;
           logger.info('Companies loaded (direct format):', { totalCompanies });
         } else {
-          logger.error('Failed to load companies: Unexpected response format', companiesResponse);
+          logger.error(
+            'Failed to load companies: Unexpected response format',
+            companiesResponse
+          );
           // Set to 0 as fallback
           totalCompanies = 0;
         }
@@ -86,7 +122,9 @@ export const Dashboard: React.FC = () => {
           totalCompanies,
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'An unknown error occurred');
+        setError(
+          err instanceof Error ? err.message : 'An unknown error occurred'
+        );
       } finally {
         setLoading(false);
       }
@@ -102,13 +140,19 @@ export const Dashboard: React.FC = () => {
 
   const handleUpdateContact = async (contactData: Partial<Contact>) => {
     if (!selectedContact) return;
-    
+
     try {
-      const result = await (window.api as any).invoke('contact:update', selectedContact.id, contactData);
+      const result = await (window.api as any).invoke(
+        'contact:update',
+        selectedContact.id,
+        contactData
+      );
       if (result && result.success) {
         // Update the contact in the recent contacts list
-        setRecentContacts(prev => 
-          prev.map(c => c.id === selectedContact.id ? { ...c, ...contactData } : c)
+        setRecentContacts((prev) =>
+          prev.map((c) =>
+            c.id === selectedContact.id ? { ...c, ...contactData } : c
+          )
         );
         setIsEditModalOpen(false);
         setSelectedContact(null);
@@ -122,18 +166,24 @@ export const Dashboard: React.FC = () => {
 
   const handleDeleteContact = async (contactId: string) => {
     try {
-      const result = await (window.api as any).invoke('contact:delete', contactId);
+      const result = await (window.api as any).invoke(
+        'contact:delete',
+        contactId
+      );
       if (result && result.success) {
         // Remove the contact from the recent contacts list
-        setRecentContacts(prev => prev.filter(c => c.id !== contactId));
-        
+        setRecentContacts((prev) => prev.filter((c) => c.id !== contactId));
+
         // Update the total contacts count
-        setMetrics(prev => ({
+        setMetrics((prev) => ({
           ...prev,
-          totalContacts: Math.max(0, prev.totalContacts - 1)
+          totalContacts: Math.max(0, prev.totalContacts - 1),
         }));
       } else {
-        logger.error('Failed to delete contact:', result?.message || 'Unknown error');
+        logger.error(
+          'Failed to delete contact:',
+          result?.message || 'Unknown error'
+        );
       }
     } catch (error) {
       logger.error('Error deleting contact:', { error });
@@ -145,13 +195,20 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="container mx-auto px-4 pb-8">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold tracking-tight">{tDashboard('title')}</h2>
+      <div className="mb-6 px-1">
+        <div>
+          <h1 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
+            {tDashboard('title')}
+          </h1>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+            Overview of your contacts and recent activity
+          </p>
+        </div>
       </div>
 
       <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <div 
-          className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
+        <div
+          className="flex items-center rounded-md bg-white dark:bg-gray-900 p-6 cursor-pointer transition-colors hover:bg-blue-50 dark:hover:bg-blue-900/20"
           onClick={() => navigate('/contacts')}
           role="button"
           tabIndex={0}
@@ -162,17 +219,21 @@ export const Dashboard: React.FC = () => {
             }
           }}
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
             <FaUser className="h-6 w-6" />
           </div>
           <div className="ml-4">
-            <h3 className="text-2xl font-semibold">{metrics.totalContacts}</h3>
-            <p className="text-sm text-muted-foreground">{tDashboard('totalContacts')}</p>
+            <h3 className="text-[20px] font-semibold text-gray-900 dark:text-gray-100">
+              {metrics.totalContacts}
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {tDashboard('totalContacts')}
+            </p>
           </div>
         </div>
 
-        <div 
-          className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
+        <div
+          className="flex items-center rounded-md bg-white dark:bg-gray-900 p-6 cursor-pointer transition-colors hover:bg-blue-50 dark:hover:bg-blue-900/20"
           onClick={() => navigate('/companies')}
           role="button"
           tabIndex={0}
@@ -183,41 +244,50 @@ export const Dashboard: React.FC = () => {
             }
           }}
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
             <FaBuilding className="h-6 w-6" />
           </div>
           <div className="ml-4">
-            <h3 className="text-2xl font-semibold">{metrics.totalCompanies}</h3>
-            <p className="text-sm text-muted-foreground">{tNavigation('companies')}</p>
+            <h3 className="text-[20px] font-semibold text-gray-900 dark:text-gray-100">
+              {metrics.totalCompanies}
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {tNavigation('companies')}
+            </p>
           </div>
         </div>
-
       </div>
 
       <div className="grid grid-cols-1 gap-6">
         <div>
-          <div className="rounded-lg border bg-card shadow-sm">
-            <div className="flex items-center justify-between border-b p-4">
-              <h3 className="text-lg font-medium">{tDashboard('recentActivity')}</h3>
-              <Link to="/contacts" className="text-sm text-primary hover:underline">
+          <div className="rounded-md bg-white dark:bg-gray-900">
+            <div className="flex items-center justify-between p-4">
+              <h3 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
+                {tDashboard('recentActivity')}
+              </h3>
+              <Link
+                to="/contacts"
+                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+              >
                 {tNavigation('contacts')}
               </Link>
             </div>
 
             <div>
               {recentContacts.length > 0 ? (
-                <ContactList 
-                  contacts={recentContacts} 
-                  onDeleteContact={handleDeleteContact} 
+                <ContactList
+                  contacts={recentContacts}
+                  onDeleteContact={handleDeleteContact}
                   onEditContact={handleEditContact}
                 />
               ) : (
-                <p className="py-6 text-center text-sm text-muted-foreground">{tMessages('noContactsFound')}</p>
+                <p className="py-6 text-center text-xs text-gray-500 dark:text-gray-400">
+                  {tMessages('noContactsFound')}
+                </p>
               )}
             </div>
           </div>
         </div>
-
       </div>
 
       {/* Edit Contact Modal */}

@@ -37,9 +37,10 @@
 .contact-field-value { font-size: 14px; color: #111827; word-break: break-word; }
 .dark .contact-field-value { color: #e5e7eb; }
 
-.contact-field-value.email { color: #0ea5e9; text-decoration: none; }
-.contact-field-value.email:hover { text-decoration: underline; }
-.dark .contact-field-value.email { color: #38bdf8; }
+.contact-field-value.email { color: #2563eb; text-decoration: none; }
+.contact-field-value.email:hover { text-decoration: underline; color: #1d4ed8; }
+.dark .contact-field-value.email { color: #60a5fa; }
+.dark .contact-field-value.email:hover { color: #93c5fd; }
 
 .contact-field-value.phone { color: #111827; }
 .dark .contact-field-value.phone { color: #e5e7eb; }
@@ -53,23 +54,10 @@
 .contact-tag { padding: 2px 8px; background-color: #f3f4f6; color: #4b5563; border-radius: 9999px; font-size: 12px; font-weight: 500; }
 .dark .contact-tag { background-color: #374151; color: #d1d5db; }
 
-/* Tabs: minimalist + bluish selected */
-.contact-tabs { display: flex; border-bottom: none; margin-bottom: 12px; gap: 4px; }
-.contact-tab {
-  padding: 10px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6b7280;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.contact-tab:hover { background-color: #f0f9ff; color: #0c4a6e; }
-.dark .contact-tab:hover { background-color: rgba(12,74,110,0.15); color: #cbd5e1; }
-.contact-tab.active { background-color: #f0f9ff; color: #0c4a6e; }
-.dark .contact-tab.active { background-color: rgba(12,74,110,0.25); color: #cbd5e1; }
+/* Tabs: Removed - now using Tailwind classes directly in components */
 
-.contact-section-title { font-size: 16px; font-weight: 600; color: #111827; margin-bottom: 16px; }
-.dark .contact-section-title { color: #f9fafb; }
+.contact-section-title { font-size: 13px; font-weight: 500; color: #111827; margin-bottom: 12px; }
+.dark .contact-section-title { color: #f3f4f6; }
 
 /* Notes styling */
 .notes-container { display: flex; flex-direction: column; gap: 12px; }

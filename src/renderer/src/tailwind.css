@@ -142,15 +142,15 @@
     background-color: var(--surface-subtle-dark);
   }
   .u-hover-tint:hover { 
-    background-color: var(--hover-bg);
+    background-color: #f0f9ff; /* --color-brand-50 */
   }
   .dark .u-hover-tint:hover {
-    background-color: var(--hover-bg-dark);
+    background-color: rgba(12, 74, 110, 0.2); /* brand-900 with 20% opacity */
   }
   .u-selected {
-    background-color: var(--selected-bg);
+    background-color: #e0f2fe; /* --color-brand-100 */
   }
   .dark .u-selected {
-    background-color: var(--selected-bg-dark);
+    background-color: rgba(12, 74, 110, 0.4); /* brand-900 with 40% opacity */
   }
 }

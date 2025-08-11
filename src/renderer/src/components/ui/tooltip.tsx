@@ -1,7 +1,7 @@
-import * as React from "react";
-import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import * as React from 'react';
+import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import { useState, useRef, useEffect } from 'react';
-import { cn } from "../../utils/cn";
+import { cn } from '../../utils/cn';
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
@@ -17,7 +17,8 @@ const TooltipContent = React.forwardRef<
     ref={ref}
     sideOffset={sideOffset}
     className={cn(
-      "z-50 overflow-hidden rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-200 shadow-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+      // Strip design: no borders/shadows
+      'z-50 overflow-hidden rounded-md bg-white dark:bg-gray-900 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-200 animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
       className
     )}
     {...props}
@@ -89,8 +90,8 @@ export const SimpleTooltip: React.FC<SimpleTooltipProps> = ({
       {isVisible && !disabled && (
         <div
           className={cn(
-            'fixed z-50 px-3 py-2 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white rounded-md shadow-lg transform -translate-x-1/2 -translate-y-full pointer-events-none',
-            'border border-gray-200 dark:border-gray-600',
+            // Strip design: no shadow/border
+            'fixed z-50 px-3 py-2 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white rounded-md transform -translate-x-1/2 -translate-y-full pointer-events-none',
             'max-w-xs break-words',
             className
           )}
@@ -100,9 +101,7 @@ export const SimpleTooltip: React.FC<SimpleTooltipProps> = ({
           }}
         >
           {content}
-          <div
-            className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-white dark:border-t-gray-900"
-          />
+          <div className="absolute top-full left-1/2 transform -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-white dark:border-t-gray-900" />
         </div>
       )}
     </>

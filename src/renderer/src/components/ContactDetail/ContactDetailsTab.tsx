@@ -64,10 +64,14 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
             <div key={m.id || index} className="mb-1">
               <span className="text-gray-900 dark:text-white">{m.value}</span>
               {m.subtype && (
-                <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">({m.subtype})</span>
+                <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
+                  ({m.subtype})
+                </span>
               )}
               {m.is_primary && (
-                <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">Primary</span>
+                <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">
+                  Primary
+                </span>
               )}
             </div>
           ))}
@@ -87,7 +91,12 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
         <Button onClick={onEdit} variant="ghost" size="sm" className="h-8 px-2">
           <Edit className="h-4 w-4 mr-2" /> Edit
         </Button>
-        <Button onClick={onDelete} variant="ghost" size="sm" className="h-8 px-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20">
+        <Button
+          onClick={onDelete}
+          variant="ghost"
+          size="sm"
+          className="h-8 px-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+        >
           <Trash className="h-4 w-4 mr-2" /> Delete
         </Button>
         <Button
@@ -105,7 +114,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
       {/* Basic Information */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
         <div>
-          <h3 className="text-sm font-medium text-gray-900 dark:text-white mb-3">Basic</h3>
+          <h3 className="text-[13px] font-medium text-gray-900 dark:text-gray-100 mb-3">
+            Basic
+          </h3>
 
           {contact.first_name && (
             <div className="mb-2">
@@ -113,7 +124,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <UserCircle className="h-4 w-4 mr-2" />
                 <span className="font-medium">First Name</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{contact.first_name}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {contact.first_name}
+              </div>
             </div>
           )}
 
@@ -123,7 +136,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <UserCircle className="h-4 w-4 mr-2" />
                 <span className="font-medium">Last Name</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{contact.last_name}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {contact.last_name}
+              </div>
             </div>
           )}
 
@@ -133,7 +148,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <Building className="h-4 w-4 mr-2" />
                 <span className="font-medium">Company</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{contact.company}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {contact.company}
+              </div>
             </div>
           )}
 
@@ -143,13 +160,17 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <Tag className="h-4 w-4 mr-2" />
                 <span className="font-medium">Title</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{contact.title}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {contact.title}
+              </div>
             </div>
           )}
         </div>
 
         <div>
-          <h3 className="text-sm font-medium text-gray-900 dark:text-white mb-3">Contact Methods</h3>
+          <h3 className="text-[13px] font-medium text-gray-900 dark:text-gray-100 mb-3">
+            Contact Methods
+          </h3>
 
           {/* Emails from methods */}
           <div className="mb-2">
@@ -161,14 +182,23 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
               {emailEntries.length > 0 ? (
                 emailEntries.map((m, index) => (
                   <div key={m.id || index} className="mb-1">
-                    <a className="text-primary" href={`mailto:${m.value}`}>{m.value}</a>
+                    <a
+                      className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"
+                      href={`mailto:${m.value}`}
+                    >
+                      {m.value}
+                    </a>
                     {m.is_primary && (
-                      <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">Primary</span>
+                      <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">
+                        Primary
+                      </span>
                     )}
                   </div>
                 ))
               ) : (
-                <p className="text-gray-500 dark:text-gray-400 italic">No email</p>
+                <p className="text-gray-500 dark:text-gray-400 italic">
+                  No email
+                </p>
               )}
             </div>
           </div>
@@ -183,27 +213,48 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
               {phoneEntries.length > 0 ? (
                 phoneEntries.map((m, index) => (
                   <div key={m.id || index} className="mb-1">
-                    <a className="text-foreground" href={`tel:${m.value}`}>{m.value}</a>
+                    <a
+                      className="text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400"
+                      href={`tel:${m.value}`}
+                    >
+                      {m.value}
+                    </a>
                     {m.subtype && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">({m.subtype})</span>
+                      <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
+                        ({m.subtype})
+                      </span>
                     )}
                     {m.is_primary && (
-                      <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">Primary</span>
+                      <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">
+                        Primary
+                      </span>
                     )}
                   </div>
                 ))
               ) : (
-                <p className="text-gray-500 dark:text-gray-400 italic">No phone</p>
+                <p className="text-gray-500 dark:text-gray-400 italic">
+                  No phone
+                </p>
               )}
             </div>
           </div>
 
           {/* Optional: other method groups */}
-          {formatContactMethods(methodsRaw, 'address', <MapPin className="h-4 w-4" />)}
-          {formatContactMethods(methodsRaw, 'social', <Video className="h-4 w-4" />)}
+          {formatContactMethods(
+            methodsRaw,
+            'address',
+            <MapPin className="h-4 w-4" />
+          )}
+          {formatContactMethods(
+            methodsRaw,
+            'social',
+            <Video className="h-4 w-4" />
+          )}
 
           {methodsRaw.length === 0 && (
-            <p className="text-gray-500 dark:text-gray-400 italic">No contact methods added yet.</p>
+            <p className="text-gray-500 dark:text-gray-400 italic">
+              No contact methods added yet.
+            </p>
           )}
         </div>
       </div>
@@ -211,7 +262,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
       {/* Additional Information */}
       {(contact.location || contact.bio || contact.last_contacted) && (
         <div>
-          <h3 className="text-sm font-medium text-gray-900 dark:text-white mb-3">Additional</h3>
+          <h3 className="text-[13px] font-medium text-gray-900 dark:text-gray-100 mb-3">
+            Additional
+          </h3>
 
           {contact.location && (
             <div className="mb-2">
@@ -219,7 +272,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <MapPin className="h-4 w-4 mr-2" />
                 <span className="font-medium">Location</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{contact.location}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {contact.location}
+              </div>
             </div>
           )}
 
@@ -229,7 +284,9 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <UserCircle className="h-4 w-4 mr-2" />
                 <span className="font-medium">Bio</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{contact.bio}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {contact.bio}
+              </div>
             </div>
           )}
 
@@ -239,29 +296,38 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
                 <Calendar className="h-4 w-4 mr-2" />
                 <span className="font-medium">Last Contacted</span>
               </div>
-              <div className="ml-6 text-gray-900 dark:text-white">{new Date(contact.last_contacted).toLocaleDateString()}</div>
+              <div className="ml-6 text-gray-900 dark:text-white">
+                {new Date(contact.last_contacted).toLocaleDateString()}
+              </div>
             </div>
           )}
         </div>
       )}
 
       {/* Meetings Section */}
-      {Array.isArray((contact as any).meeting_ids) && (contact as any).meeting_ids.length > 0 && (
-        <div className="mt-6">
-          <h3 className="text-sm font-medium text-gray-900 dark:text-white mb-3">Meetings</h3>
-          <div className="ml-1">
-            {(contact as any).meeting_ids.map((m: any, idx: number) => (
-              <div key={m.id || idx} className="mb-2 flex items-center gap-2">
-                <BadgePlatform platform={m.platform} />
-                <span className="text-gray-900 dark:text-white">{m.meeting_id}</span>
-                {m.is_primary && (
-                  <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">Primary</span>
-                )}
-              </div>
-            ))}
+      {Array.isArray((contact as any).meeting_ids) &&
+        (contact as any).meeting_ids.length > 0 && (
+          <div className="mt-6">
+            <h3 className="text-[13px] font-medium text-gray-900 dark:text-gray-100 mb-3">
+              Meetings
+            </h3>
+            <div className="ml-1">
+              {(contact as any).meeting_ids.map((m: any, idx: number) => (
+                <div key={m.id || idx} className="mb-2 flex items-center gap-2">
+                  <BadgePlatform platform={m.platform} />
+                  <span className="text-gray-900 dark:text-white">
+                    {m.meeting_id}
+                  </span>
+                  {m.is_primary && (
+                    <span className="text-xs text-gray-600 dark:text-gray-300 ml-2">
+                      Primary
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
   );
 };

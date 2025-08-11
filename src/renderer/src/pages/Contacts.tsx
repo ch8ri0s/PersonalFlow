@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { Contact, ContactUpdateResponse } from '../types';
-import ContactTable from '../components/ContactTable';
+import { VirtualizedContactTable } from '../components/ContactTable/VirtualizedContactTable';
 import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
 import { Button } from '../components/ui/button';
 import { logger } from '../utils/logger';
 import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
-import { 
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
 } from '../components/ui/DropdownMenu';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
@@ -33,23 +33,27 @@ const Contacts: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const { tContacts, tCommon } = useTranslation();
   const { trackFeatureUsage, trackClick } = useAnalytics();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const fetchContacts = async () => {
       try {
         setLoading(true);
         const result = await window.api.invoke('contact:getAll');
-        
+
         // Handle ServiceResult format: { success: true, data: [...] }
         if (result && typeof result === 'object' && 'success' in result) {
           if (result.success && result.data) {
-            setContacts(Array.isArray(result.data) ? result.data : []);
+            const contactsData = Array.isArray(result.data) ? result.data : [];
+            setContacts(contactsData);
+            // Enable virtualization for testing (lowered threshold)
           } else {
             throw new Error(result.message || 'Failed to load contacts');
           }
         } else {
           // Fallback for raw array format
-          setContacts(Array.isArray(result) ? result : []);
+          const contactsData = Array.isArray(result) ? result : [];
+          setContacts(contactsData);
         }
       } catch (err) {
         const errorMessage =
@@ -75,9 +79,16 @@ const Contacts: React.FC = () => {
     setFilteredContacts(filteredData);
   }, [contacts, searchTerm]);
 
-  const handleUpdate = async (contactId: string, data: Partial<Contact>): Promise<ContactUpdateResponse> => {
+  const handleUpdate = async (
+    contactId: string,
+    data: Partial<Contact>
+  ): Promise<ContactUpdateResponse> => {
     try {
-      const response = await window.api.invoke('contact:update', contactId, data);
+      const response = await window.api.invoke(
+        'contact:update',
+        contactId,
+        data
+      );
       if (!response.success) {
         const errorMsg = response.error || 'Unknown error';
         setError(`Failed to update contact ${contactId} - ${errorMsg}`);
@@ -86,9 +97,11 @@ const Contacts: React.FC = () => {
       // Refresh contacts list
       const updatedResult = await window.api.invoke('contact:getAll');
       if (updatedResult && updatedResult.success && updatedResult.data) {
-        setContacts(Array.isArray(updatedResult.data) ? updatedResult.data : []);
+        setContacts(
+          Array.isArray(updatedResult.data) ? updatedResult.data : []
+        );
       }
-      return { success: true, data: response.data || {} as Contact };
+      return { success: true, data: response.data || ({} as Contact) };
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'An unknown error occurred';
@@ -105,18 +118,23 @@ const Contacts: React.FC = () => {
         setError(`Failed to delete contact: ${errorMsg}`);
         throw new Error(errorMsg);
       }
-      
+
       // Remove contact from local state immediately for better UX
-      setContacts(prev => prev.filter(contact => contact.id !== contactId));
-      
+      setContacts((prev) => prev.filter((contact) => contact.id !== contactId));
+
       // Track analytics
       trackFeatureUsage('contact_delete', { contactId });
-      
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
+      const errorMessage =
+        err instanceof Error ? err.message : 'An unknown error occurred';
       setError(`Error deleting contact: ${errorMessage}`);
       throw err; // Re-throw to allow ContactTable to handle UI state
     }
+  };
+
+  const handleContactView = (contactId: string) => {
+    navigate(`/contacts/${contactId}`);
+    trackFeatureUsage('contact_view', { contactId });
   };
 
   const handleCreate = async (formData: any) => {
@@ -125,19 +143,25 @@ const Contacts: React.FC = () => {
       // Ensure first_name and last_name are strings, not undefined
       const firstName = formData.firstName?.trim();
       const lastName = formData.lastName?.trim();
-      
+
       // Validation should have already ensured these are not empty
       if (!firstName || !lastName) {
         throw new Error('First name and last name are required');
       }
-      
+
       // Convert UnifiedContactFormData to Contact format
       const newContact: Partial<Contact> = {
         first_name: firstName,
         last_name: lastName,
         display_name: formData.displayName?.trim() || undefined,
-        email: formData.emails?.find((e: any) => e.isPrimary)?.value || formData.emails?.[0]?.value || undefined,
-        phone: formData.phones?.find((p: any) => p.isPrimary)?.value || formData.phones?.[0]?.value || undefined,
+        email:
+          formData.emails?.find((e: any) => e.isPrimary)?.value ||
+          formData.emails?.[0]?.value ||
+          undefined,
+        phone:
+          formData.phones?.find((p: any) => p.isPrimary)?.value ||
+          formData.phones?.[0]?.value ||
+          undefined,
         company: formData.company || undefined,
         job_title: formData.jobTitle || undefined,
         linkedin: formData.linkedinUrl || undefined,
@@ -149,26 +173,26 @@ const Contacts: React.FC = () => {
           firstName: formData.firstName,
           lastName: formData.lastName,
           firstNameLength: formData.firstName?.length,
-          lastNameLength: formData.lastName?.length
+          lastNameLength: formData.lastName?.length,
         },
         newContact: {
           first_name: newContact.first_name,
           last_name: newContact.last_name,
           firstNameLength: newContact.first_name?.length,
-          lastNameLength: newContact.last_name?.length
-        }
+          lastNameLength: newContact.last_name?.length,
+        },
       });
 
       const result = await window.api.invoke('contact:create', newContact);
-      
+
       logger.info('Contact creation result:', {
         success: result?.success,
         hasData: !!result?.data,
         error: result?.error,
         code: result?.code,
-        fullResult: result
+        fullResult: result,
       });
-      
+
       // Log full error details if available
       if (!result?.success) {
         logger.error('Full error details:', {
@@ -178,13 +202,13 @@ const Contacts: React.FC = () => {
           data: result?.data,
           stack: result?.stack,
           details: result?.details,
-          allKeys: result ? Object.keys(result) : 'no result'
+          allKeys: result ? Object.keys(result) : 'no result',
         });
       }
 
       if (result.success && result.data) {
         const contactId = result.data.id;
-        
+
         // Add contact methods
         try {
           // Add all emails
@@ -195,12 +219,12 @@ const Contacts: React.FC = () => {
                   method_type: 'email',
                   subtype: 'work',
                   value: emailEntry.value,
-                  is_primary: emailEntry.isPrimary
+                  is_primary: emailEntry.isPrimary,
                 });
               }
             }
           }
-          
+
           // Add all phones
           if (formData.phones && formData.phones.length > 0) {
             for (const phoneEntry of formData.phones) {
@@ -209,12 +233,12 @@ const Contacts: React.FC = () => {
                   method_type: 'phone',
                   subtype: 'work',
                   value: phoneEntry.value,
-                  is_primary: phoneEntry.isPrimary
+                  is_primary: phoneEntry.isPrimary,
                 });
               }
             }
           }
-          
+
           // Add all addresses
           if (formData.addresses && formData.addresses.length > 0) {
             for (const addressEntry of formData.addresses) {
@@ -223,12 +247,12 @@ const Contacts: React.FC = () => {
                   method_type: 'address',
                   subtype: 'work',
                   value: addressEntry.value,
-                  is_primary: addressEntry.isPrimary
+                  is_primary: addressEntry.isPrimary,
                 });
               }
             }
           }
-          
+
           // Add all meeting IDs
           if (formData.meetingIds && formData.meetingIds.length > 0) {
             for (const meeting of formData.meetingIds) {
@@ -237,7 +261,7 @@ const Contacts: React.FC = () => {
                   method_type: 'meeting',
                   subtype: meeting.platform,
                   value: meeting.meetingId,
-                  is_primary: meeting.isPrimary
+                  is_primary: meeting.isPrimary,
                 });
               }
             }
@@ -250,14 +274,16 @@ const Contacts: React.FC = () => {
         // Refresh list
         const updatedResult = await window.api.invoke('contact:getAll');
         if (updatedResult && updatedResult.success && updatedResult.data) {
-          setContacts(Array.isArray(updatedResult.data) ? updatedResult.data : []);
+          setContacts(
+            Array.isArray(updatedResult.data) ? updatedResult.data : []
+          );
         }
         setShowAddModal(false); // Close modal on success
       } else {
         throw new Error(result.error || 'Failed to create contact');
       }
     } catch (error) {
-      const err = error as Error
+      const err = error as Error;
       setError('Error creating contact: ' + (err.message || String(err)));
       throw error; // Re-throw to let modal handle error
     } finally {
@@ -269,8 +295,10 @@ const Contacts: React.FC = () => {
     <div className="px-6 py-5 max-w-7xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white tracking-tight">{tContacts('title')}</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <h1 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
+            {tContacts('title')}
+          </h1>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             {tContacts('description')}
           </p>
         </div>
@@ -286,7 +314,10 @@ const Contacts: React.FC = () => {
                 <ChevronDown className="h-4 w-4 ml-1.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48 dark:bg-gray-800 dark:border-gray-700">
+            <DropdownMenuContent
+              align="end"
+              className="w-48 dark:bg-gray-800 dark:border-gray-700"
+            >
               <DropdownMenuItem
                 onClick={() => logger.info('Import contacts clicked')}
                 className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
@@ -303,7 +334,7 @@ const Contacts: React.FC = () => {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          
+
           <Button
             onClick={() => setShowAddModal(true)}
             className="h-9 px-3 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-600 text-white"
@@ -315,15 +346,16 @@ const Contacts: React.FC = () => {
       </div>
 
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm dark:shadow-gray-900/20 overflow-hidden">
-        <ContactTable
-          contacts={filteredContacts}
+        <VirtualizedContactTable
+          contacts={contacts}
           isLoading={loading}
           error={error}
           onUpdateContact={handleUpdate}
           onDeleteContact={handleDelete}
+          onContactView={handleContactView}
         />
       </div>
-      
+
       <UnifiedAddContactModal
         open={showAddModal}
         onOpenChange={setShowAddModal}

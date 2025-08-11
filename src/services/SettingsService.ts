@@ -44,19 +44,22 @@ interface SettingsData {
   theme: 'light' | 'dark' | 'system';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
-  
+
+  // Table Settings
+  showColumnStats: boolean;
+
   // AI Settings
   aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
   customPrompts?: Record<string, any>;
-  
+
   // Privacy Settings
   debugTraces: boolean;
-  
+
   // Gmail Integration
   gmailConnected: boolean;
   gmailEmail?: string;
-  
+
   // Analytics Settings (only user preferences, not API keys)
   analyticsSettings: {
     enabled: boolean;
@@ -64,7 +67,7 @@ interface SettingsData {
     shareUsageData: boolean;
   };
   analyticsEnabled: boolean;
-  
+
   // Legacy settings for backward compatibility
   [key: string]: any;
 }
@@ -84,26 +87,29 @@ class SettingsService implements ISettingsService {
     theme: 'system' as const,
     contactsPerPage: 20 as const,
     companiesPerPage: 20 as const,
-    
+
+    // Table Settings
+    showColumnStats: true,
+
     // AI Settings
     aiModel: 'embedded' as const,
     openaiApiKey: undefined,
     customPrompts: {},
-    
+
     // Privacy Settings
     debugTraces: false,
-    
+
     // Gmail Integration
     gmailConnected: false,
     gmailEmail: undefined,
-    
+
     // Analytics Settings (only user preferences, not API keys)
     analyticsSettings: {
       enabled: false,
       shareErrorData: false,
-      shareUsageData: false
+      shareUsageData: false,
     },
-    analyticsEnabled: false // For backward compatibility
+    analyticsEnabled: false, // For backward compatibility
   };
 
   constructor(db: DatabaseService | null) {
@@ -175,24 +181,24 @@ class SettingsService implements ISettingsService {
         'theme',
         'contactsPerPage',
         'companiesPerPage',
-        
+
         // AI Settings
         'aiModel',
         'openaiApiKey',
         'customPrompts',
-        
+
         // Privacy Settings
         'debugTraces',
-        
+
         // Gmail Integration
         'gmailConnected',
         'gmailEmail',
-        
+
         // Analytics Settings
         'analyticsSettings',
-        'analyticsEnabled',    // Backward compatibility
-        'analyticsUserId',     // Analytics user ID
-        
+        'analyticsEnabled', // Backward compatibility
+        'analyticsUserId', // Analytics user ID
+
         // Legacy settings (for backward compatibility)
         'theme',
         'syncEnabled',
@@ -221,12 +227,12 @@ class SettingsService implements ISettingsService {
         'colorScheme',
         'remindersEnabled',
         'reminderAdvanceNotice',
-        'aiAssistantPanelWidth'
+        'aiAssistantPanelWidth',
       ];
 
       // Identify keys to delete
       const keysToDelete: string[] = [];
-      
+
       for (const setting of allSettings) {
         // Delete unknown keys
         if (!allowedKeys.includes(setting.key)) {
@@ -235,27 +241,31 @@ class SettingsService implements ISettingsService {
         }
 
         // Delete keys that look like error objects or corrupted data
-        if (setting.key === 'success' || 
-            setting.key === 'message' || 
-            setting.key === 'error' ||
-            setting.key.includes('undefined') ||
-            setting.key.includes('function') ||
-            setting.key.length > 100) {
+        if (
+          setting.key === 'success' ||
+          setting.key === 'message' ||
+          setting.key === 'error' ||
+          setting.key.includes('undefined') ||
+          setting.key.includes('function') ||
+          setting.key.length > 100
+        ) {
           keysToDelete.push(setting.key);
         }
       }
 
       // Delete corrupted settings
       if (keysToDelete.length > 0) {
-        logger.info(`Cleaning up ${keysToDelete.length} corrupted settings:`, keysToDelete);
-        
+        logger.info(
+          `Cleaning up ${keysToDelete.length} corrupted settings:`,
+          keysToDelete
+        );
+
         for (const key of keysToDelete) {
           await this.db.dbRun('DELETE FROM settings WHERE key = ?', [key]);
         }
-        
+
         logger.info('Corrupted settings cleanup completed');
       }
-
     } catch (error) {
       logError('Error cleaning up corrupted settings:', error);
       // Don't throw here - this is a cleanup operation
@@ -306,10 +316,10 @@ class SettingsService implements ISettingsService {
           if (dbSettings && Object.keys(dbSettings).length > 0) {
             logger.info('Settings loaded from database');
             this.settings = { ...this.getDefaultSettings(), ...dbSettings };
-            
+
             // Ensure analytics settings are properly structured
             this.ensureAnalyticsSettings();
-            
+
             return;
           }
         } catch (dbError) {
@@ -331,7 +341,6 @@ class SettingsService implements ISettingsService {
           logError('Error saving default settings to database:', saveError);
         }
       }
-
     } catch (error) {
       logError('Error loading settings:', error);
       this.settings = this.getDefaultSettings();
@@ -486,7 +495,9 @@ class SettingsService implements ISettingsService {
     }
 
     // Ensure the returned object is serializable for IPC
-    const cloneableSettings = this.settings ? this.makeCloneable({ ...this.settings }) : {};
+    const cloneableSettings = this.settings
+      ? this.makeCloneable({ ...this.settings })
+      : {};
     return cloneableSettings;
   }
 
@@ -497,14 +508,16 @@ class SettingsService implements ISettingsService {
     if (obj === null || obj === undefined) {
       return obj;
     }
-    
+
     if (typeof obj === 'function') {
       return undefined;
     }
-    
+
     if (typeof obj === 'object') {
       if (Array.isArray(obj)) {
-        return obj.map(item => this.makeCloneable(item)).filter(item => item !== undefined);
+        return obj
+          .map((item) => this.makeCloneable(item))
+          .filter((item) => item !== undefined);
       } else {
         const result: any = {};
         for (const [key, value] of Object.entries(obj)) {
@@ -516,7 +529,7 @@ class SettingsService implements ISettingsService {
         return result;
       }
     }
-    
+
     // Primitive types (string, number, boolean) are cloneable
     return obj;
   }
@@ -526,34 +539,39 @@ class SettingsService implements ISettingsService {
    * @returns {SettingsData} - Default settings object
    */
   public getDefaultSettings(): SettingsData {
-    const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
-    
+    const isDev =
+      process.env.NODE_ENV !== 'production' ||
+      process.env.ELECTRON_DEV === 'true';
+
     return {
       // General Settings
       language: 'en',
       theme: 'system',
       contactsPerPage: 20,
       companiesPerPage: 20,
-      
+
+      // Table Settings
+      showColumnStats: true,
+
       // AI Settings
       aiModel: 'embedded',
       openaiApiKey: isDev ? process.env.OPENAI_API_KEY : undefined,
       customPrompts: {},
-      
+
       // Privacy Settings
       debugTraces: false,
-      
+
       // Gmail Integration
       gmailConnected: false,
       gmailEmail: undefined,
-      
+
       // Analytics Settings (only user preferences, not API keys)
       analyticsSettings: {
         enabled: false,
         shareErrorData: false,
-        shareUsageData: false
+        shareUsageData: false,
       },
-      analyticsEnabled: false // For backward compatibility
+      analyticsEnabled: false, // For backward compatibility
     };
   }
 
@@ -566,11 +584,20 @@ class SettingsService implements ISettingsService {
     }
 
     // Ensure analyticsSettings exists and is properly structured
-    if (!this.settings.analyticsSettings || typeof this.settings.analyticsSettings !== 'object') {
+    if (
+      !this.settings.analyticsSettings ||
+      typeof this.settings.analyticsSettings !== 'object'
+    ) {
       this.settings.analyticsSettings = {
-        enabled: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
-        shareErrorData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
-        shareUsageData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled)
+        enabled: Boolean(
+          this.settings.debugTraces || this.settings.analyticsEnabled
+        ),
+        shareErrorData: Boolean(
+          this.settings.debugTraces || this.settings.analyticsEnabled
+        ),
+        shareUsageData: Boolean(
+          this.settings.debugTraces || this.settings.analyticsEnabled
+        ),
       };
       logger.info('Analytics settings initialized with defaults');
     }
@@ -578,8 +605,10 @@ class SettingsService implements ISettingsService {
     // Map debugTraces to analytics settings for BDD compliance
     if (this.settings.debugTraces !== undefined) {
       this.settings.analyticsSettings.enabled = this.settings.debugTraces;
-      this.settings.analyticsSettings.shareErrorData = this.settings.debugTraces;
-      this.settings.analyticsSettings.shareUsageData = this.settings.debugTraces;
+      this.settings.analyticsSettings.shareErrorData =
+        this.settings.debugTraces;
+      this.settings.analyticsSettings.shareUsageData =
+        this.settings.debugTraces;
       this.settings.analyticsEnabled = this.settings.debugTraces; // Backward compatibility
     }
 
@@ -726,23 +755,29 @@ class SettingsService implements ISettingsService {
    * @param {Partial<SettingsData>} newSettings - New settings to save
    * @returns {Promise<ServiceResult<boolean>>} - Operation success
    */
-  async saveSettings(newSettings: Partial<SettingsData>): Promise<ServiceResult<boolean>> {
+  async saveSettings(
+    newSettings: Partial<SettingsData>
+  ): Promise<ServiceResult<boolean>> {
     try {
       const existingSettings = this.settings || this.getDefaultSettings();
-      
+
       // Log analytics settings being saved for debugging
-      if (newSettings.analyticsSettings || newSettings.analyticsEnabled !== undefined) {
+      if (
+        newSettings.analyticsSettings ||
+        newSettings.analyticsEnabled !== undefined
+      ) {
         logger.info('Saving analytics settings:', {
           newAnalyticsSettings: newSettings.analyticsSettings,
           newAnalyticsEnabled: newSettings.analyticsEnabled,
           existingAnalyticsSettings: existingSettings.analyticsSettings,
-          existingAnalyticsEnabled: existingSettings.analyticsEnabled
+          existingAnalyticsEnabled: existingSettings.analyticsEnabled,
         });
       }
-      
+
       // Sanitize new settings to ensure only valid values are saved
-      const sanitizedNewSettings = this.sanitizeSettingsForDatabase(newSettings);
-      
+      const sanitizedNewSettings =
+        this.sanitizeSettingsForDatabase(newSettings);
+
       // Merge with existing settings
       this.settings = { ...existingSettings, ...sanitizedNewSettings };
 
@@ -772,9 +807,11 @@ class SettingsService implements ISettingsService {
    * @param {Partial<SettingsData>} settings - Raw settings data
    * @returns {Partial<SettingsData>} - Sanitized settings data
    */
-  private sanitizeSettingsForDatabase(settings: Partial<SettingsData>): Partial<SettingsData> {
+  private sanitizeSettingsForDatabase(
+    settings: Partial<SettingsData>
+  ): Partial<SettingsData> {
     const sanitized: Partial<SettingsData> = {};
-    
+
     // Define allowed setting keys to prevent random data from being saved
     const allowedKeys = [
       // BDD Specification Settings
@@ -784,14 +821,14 @@ class SettingsService implements ISettingsService {
       'companiesPerPage',
       'aiModel',
       'openaiApiKey',
-      'customPrompts',     // AI prompt customizations
+      'customPrompts', // AI prompt customizations
       'debugTraces',
       'gmailConnected',
       'gmailEmail',
       'analyticsSettings',
-      'analyticsEnabled',  // Backward compatibility
-      'analyticsUserId',   // Analytics user ID
-      
+      'analyticsEnabled', // Backward compatibility
+      'analyticsUserId', // Analytics user ID
+
       // Legacy settings (for backward compatibility)
       'syncEnabled',
       'syncFrequency',
@@ -818,21 +855,21 @@ class SettingsService implements ISettingsService {
       'linkedInSettings',
       'colorScheme',
       'remindersEnabled',
-      'reminderAdvanceNotice'
+      'reminderAdvanceNotice',
     ];
 
     // Only process allowed keys
-    Object.keys(settings).forEach(key => {
+    Object.keys(settings).forEach((key) => {
       if (allowedKeys.includes(key)) {
         const value = settings[key];
-        
+
         // Only save primitive values and valid objects
         if (this.isValidSettingValue(value)) {
           sanitized[key] = value;
         } else {
-          logger.warn(`Skipping invalid setting value for key '${key}':`, { 
-            type: typeof value, 
-            value: value 
+          logger.warn(`Skipping invalid setting value for key '${key}':`, {
+            type: typeof value,
+            value: value,
           });
         }
       } else {
@@ -843,7 +880,9 @@ class SettingsService implements ISettingsService {
     logger.debug('Settings sanitized for database:', {
       originalKeys: Object.keys(settings),
       sanitizedKeys: Object.keys(sanitized),
-      skippedKeys: Object.keys(settings).filter(k => !Object.keys(sanitized).includes(k))
+      skippedKeys: Object.keys(settings).filter(
+        (k) => !Object.keys(sanitized).includes(k)
+      ),
     });
 
     return sanitized;
@@ -859,22 +898,26 @@ class SettingsService implements ISettingsService {
     if (value === null || value === undefined) {
       return true;
     }
-    
+
     // Allow primitive types
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    if (
+      typeof value === 'string' ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
       return true;
     }
-    
+
     // Allow plain objects (not functions, dates, etc.)
     if (typeof value === 'object' && value.constructor === Object) {
       return true;
     }
-    
+
     // Allow arrays
     if (Array.isArray(value)) {
       return true;
     }
-    
+
     return false;
   }
 

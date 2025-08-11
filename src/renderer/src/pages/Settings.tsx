@@ -39,6 +39,9 @@ interface Settings {
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
 
+  // Table Settings
+  showColumnStats: boolean;
+
   // AI Settings
   aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
@@ -76,6 +79,7 @@ const SettingsPage: FC<SettingsProps> = ({
     theme: themeMode || 'system', // Initialize with current theme
     contactsPerPage: 20,
     companiesPerPage: 20,
+    showColumnStats: true,
     aiModel: 'embedded',
     debugTraces: false,
     gmailConnected: false,
@@ -303,6 +307,10 @@ const SettingsPage: FC<SettingsProps> = ({
               // Ensure proper types
               contactsPerPage: savedSettings.contactsPerPage || 20,
               companiesPerPage: savedSettings.companiesPerPage || 20,
+              showColumnStats:
+                savedSettings.showColumnStats !== undefined
+                  ? savedSettings.showColumnStats
+                  : true,
               language: savedSettings.language || 'en',
               theme: savedSettings.theme || 'system',
               aiModel: savedSettings.aiModel || 'embedded',
@@ -523,6 +531,7 @@ const SettingsPage: FC<SettingsProps> = ({
           theme: settings.theme,
           contactsPerPage: settings.contactsPerPage,
           companiesPerPage: settings.companiesPerPage,
+          showColumnStats: settings.showColumnStats,
           aiModel: settings.aiModel,
           openaiApiKey: settings.openaiApiKey,
           customPrompts: settings.customPrompts,
@@ -662,42 +671,41 @@ const SettingsPage: FC<SettingsProps> = ({
 
   return (
     <div className="flex flex-col gap-6 p-1">
-      {/* Page Header - strip styling */}
-      <div className="px-1">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-              Settings
-            </h1>
-            <p className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-0.5">
-              Manage your application preferences and configurations
-            </p>
-          </div>
-
-          {/* Auto-save indicator */}
-          {isSaving && (
-            <div className="flex items-center gap-2 text-sm text-[var(--color-gray-500)]">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Saving...
+      {/* Status Messages and Auto-save indicator - only when needed */}
+      {(saveMessage || isSaving) && (
+        <div className="px-1">
+          <div className="flex items-center justify-between">
+            <div className="flex-1">
+              {/* Status Messages */}
+              {saveMessage && (
+                <Alert
+                  variant={
+                    saveMessage.type === 'error' ? 'destructive' : 'default'
+                  }
+                  className="u-strip-surface"
+                >
+                  {saveMessage.type === 'error' && (
+                    <AlertCircle className="h-4 w-4" />
+                  )}
+                  {saveMessage.type === 'success' && (
+                    <Check className="h-4 w-4" />
+                  )}
+                  {saveMessage.type === 'info' && <Info className="h-4 w-4" />}
+                  <AlertDescription>{saveMessage.text}</AlertDescription>
+                </Alert>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* Status Messages */}
-        {saveMessage && (
-          <Alert
-            variant={saveMessage.type === 'error' ? 'destructive' : 'default'}
-            className="mt-4 u-strip-surface"
-          >
-            {saveMessage.type === 'error' && (
-              <AlertCircle className="h-4 w-4" />
+            {/* Auto-save indicator */}
+            {isSaving && (
+              <div className="flex items-center gap-2 text-sm text-[var(--color-gray-500)]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Saving...
+              </div>
             )}
-            {saveMessage.type === 'success' && <Check className="h-4 w-4" />}
-            {saveMessage.type === 'info' && <Info className="h-4 w-4" />}
-            <AlertDescription>{saveMessage.text}</AlertDescription>
-          </Alert>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Settings Tabs */}
       <Tabs

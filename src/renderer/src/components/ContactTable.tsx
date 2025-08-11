@@ -74,7 +74,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
     contacts,
     defaultSortField: settings?.sortField || 'last_name',
     defaultSortDirection: settings?.sortDirection || 'asc',
-    defaultItemsPerPage: settings?.contactsPerPage || 25,
+    defaultItemsPerPage: settings?.contactsPerPage || 20,
   });
 
   // Filter management

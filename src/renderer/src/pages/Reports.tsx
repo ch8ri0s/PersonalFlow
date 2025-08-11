@@ -12,13 +12,16 @@ type SearchEntity = { id: string; name: string; type: string };
 const Reports: React.FC = () => {
   const { tNetwork, tCommon } = useTranslation();
 
-  const relationTypeOptions: { value: string; label: string }[] = [
-    { value: 'employee_of', label: tNetwork('worksAt') },
-    { value: 'colleague_of', label: tNetwork('colleagues') },
-    { value: 'manager_of', label: tNetwork('managerOf') },
-    { value: 'reports_to', label: tNetwork('reportsTo') },
-    { value: 'interacted_with', label: tNetwork('interactedWith') },
-  ];
+  const relationTypeOptions: { value: string; label: string }[] = useMemo(
+    () => [
+      { value: 'employee_of', label: tNetwork('worksAt') },
+      { value: 'colleague_of', label: tNetwork('colleagues') },
+      { value: 'manager_of', label: tNetwork('managerOf') },
+      { value: 'reports_to', label: tNetwork('reportsTo') },
+      { value: 'interacted_with', label: tNetwork('interactedWith') },
+    ],
+    [tNetwork]
+  );
   const [degrees, setDegrees] = useState<number>(2);
   const [selectedRelations, setSelectedRelations] = useState<string[]>([
     'employee_of',
@@ -129,6 +132,7 @@ const Reports: React.FC = () => {
     return () => {
       if (debounceRef.current) window.clearTimeout(debounceRef.current);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
 
   const handlePickEntity = (entity: SearchEntity) => {
@@ -147,15 +151,15 @@ const Reports: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Header: monochrome, no borders/shadows */}
+    <div className="flex flex-col gap-6 p-1">
+      {/* Header: consistent with Settings */}
       <div className="px-1">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
+            <h1 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
               {tNetwork('title')}
             </h1>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+            <p className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-0.5">
               {tNetwork('description')}
             </p>
           </div>
@@ -164,7 +168,7 @@ const Reports: React.FC = () => {
               onClick={() => setRefreshKey((k) => k + 1)}
               variant="ghost"
               size="sm"
-              className="h-8 px-2 text-gray-700 dark:text-gray-300"
+              className="h-8 px-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-focus-ring"
             >
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
               {tCommon('refresh')}
@@ -173,10 +177,10 @@ const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Controls strip: no borders/shadows, monochrome */}
+      {/* Controls strip: design tokens */}
       <div className="flex flex-wrap items-center gap-3 px-1">
         {/* Depth segment control */}
-        <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+        <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
           <SlidersHorizontal className="h-4 w-4" />
           <span className="text-sm">{tNetwork('depth')}</span>
           <div className="flex items-center gap-1">
@@ -187,10 +191,10 @@ const Reports: React.FC = () => {
                   key={d}
                   onClick={() => setDegrees(d)}
                   className={[
-                    'h-7 px-2 rounded-md text-xs',
+                    'h-7 px-2 rounded-[var(--radius-sm)] text-xs u-focus-ring transition-colors',
                     active
-                      ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800',
+                      ? 'u-selected text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]'
+                      : 'text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-hover-tint',
                   ].join(' ')}
                 >
                   {d}
@@ -201,7 +205,7 @@ const Reports: React.FC = () => {
         </div>
 
         {/* Relations chips */}
-        <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+        <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
           <Filter className="h-4 w-4" />
           <span className="text-sm">{tNetwork('relations')}</span>
           <div className="flex flex-wrap items-center gap-1">
@@ -212,10 +216,10 @@ const Reports: React.FC = () => {
                   key={opt.value}
                   onClick={() => toggleRelation(opt.value)}
                   className={[
-                    'h-7 px-2 rounded-full text-xs',
+                    'h-7 px-2 rounded-full text-xs u-focus-ring transition-colors',
                     active
-                      ? 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800',
+                      ? 'u-selected text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]'
+                      : 'text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] u-hover-tint',
                   ].join(' ')}
                 >
                   {opt.label}
@@ -225,35 +229,35 @@ const Reports: React.FC = () => {
           </div>
         </div>
 
-        {/* Search input: subtle background, no border/shadow */}
+        {/* Search input: strip background */}
         <div className="relative ml-auto min-w-[240px] max-w-sm">
-          <div className="flex items-center gap-2 h-8 rounded-md bg-gray-50 dark:bg-gray-900/60 px-2">
-            <Search className="h-3.5 w-3.5 text-gray-500" />
+          <div className="flex items-center gap-2 h-8 rounded-[var(--radius-md)] u-surface-subtle px-2">
+            <Search className="h-3.5 w-3.5 text-[var(--color-gray-500)]" />
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => results.length && setShowResults(true)}
               placeholder={tNetwork('searchPlaceholder')}
-              className="w-full bg-transparent outline-none text-xs text-gray-800 dark:text-gray-200 placeholder:text-gray-400"
+              className="w-full bg-transparent outline-none text-xs text-[var(--color-gray-800)] dark:text-[var(--color-gray-200)] placeholder:text-[var(--color-gray-400)] u-focus-ring"
             />
             {searchQuery && (
               <button
                 onClick={clearSelection}
-                className="text-gray-400 hover:text-gray-600"
+                className="text-[var(--color-gray-400)] hover:text-[var(--color-gray-600)] u-focus-ring rounded-[var(--radius-sm)]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
           {showResults && (
-            <div className="absolute left-0 right-0 top-[110%] z-10 rounded-md bg-gray-50 dark:bg-gray-900/90 p-1 max-h-64 overflow-auto">
+            <div className="absolute left-0 right-0 top-[110%] z-10 rounded-[var(--radius-md)] bg-[var(--surface-contrast)] p-1 max-h-64 overflow-auto">
               {searching && (
-                <div className="px-2 py-1.5 text-xs text-gray-500">
+                <div className="px-2 py-1.5 text-xs text-[var(--color-gray-500)]">
                   {tNetwork('searching')}
                 </div>
               )}
               {!searching && results.length === 0 && (
-                <div className="px-2 py-1.5 text-xs text-gray-500">
+                <div className="px-2 py-1.5 text-xs text-[var(--color-gray-500)]">
                   {tNetwork('noResults')}
                 </div>
               )}
@@ -262,12 +266,12 @@ const Reports: React.FC = () => {
                   <button
                     key={r.id}
                     onClick={() => handlePickEntity(r)}
-                    className="w-full text-left px-2 py-1.5 text-xs hover:bg-gray-100 dark:hover:bg-gray-800 rounded"
+                    className="w-full text-left px-2 py-1.5 text-xs u-hover-tint rounded-[var(--radius-sm)] u-focus-ring"
                   >
-                    <span className="font-medium text-gray-800 dark:text-gray-100">
+                    <span className="font-medium text-[var(--color-gray-800)] dark:text-[var(--color-gray-100)]">
                       {r.name}
                     </span>
-                    <span className="ml-2 text-[10px] uppercase text-gray-400">
+                    <span className="ml-2 text-[10px] uppercase text-[var(--color-gray-400)]">
                       {r.type}
                     </span>
                   </button>
@@ -277,10 +281,10 @@ const Reports: React.FC = () => {
         </div>
       </div>
 
-      {/* Graph: full-bleed strip, no border/shadow */}
+      {/* Graph: strip styling */}
       <div
         key={refreshKey}
-        className="rounded-md overflow-hidden"
+        className="rounded-[var(--radius-lg)] overflow-hidden"
         style={{ height: '72vh', minHeight: 560 }}
       >
         {selectedEntityId ? (
@@ -290,7 +294,7 @@ const Reports: React.FC = () => {
             filterByRelationType={selectedRelations}
           />
         ) : (
-          <div className="h-full w-full grid place-items-center text-gray-500 dark:text-gray-400">
+          <div className="h-full w-full grid place-items-center text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
             <div className="text-center">
               <div className="text-sm font-medium">
                 {tNetwork('searchToExplore')}

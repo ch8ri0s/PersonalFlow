@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { cn } from '../../lib/utils';
+import { cn } from '../../utils/cn';
 
 interface TabsContextValue {
   value: string;
@@ -99,8 +99,8 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
       className={cn(
         'relative inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium transition-colors u-focus-ring disabled:pointer-events-none disabled:opacity-[var(--opacity-disabled)]',
         isSelected
-          ? 'text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]'
-          : 'text-[var(--color-gray-600)] hover:bg-[var(--hover-bg)] dark:text-[var(--color-gray-300)] dark:hover:bg-[var(--hover-bg-dark)]',
+          ? 'text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)] u-selected'
+          : 'text-[var(--color-gray-600)] u-hover-tint dark:text-[var(--color-gray-300)]',
         className
       )}
     >

@@ -92,6 +92,8 @@
   /* Strip surfaces (no-line/no-shadow) */
   --surface-base: var(--color-gray-50);
   --surface-contrast: #ffffff;
+  --surface-subtle: var(--color-gray-50);
+  --surface-subtle-dark: var(--color-gray-900);
   --surface-tint: color-mix(in oklab, var(--color-brand-50) 40%, transparent);
   --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 15%, transparent);
 
@@ -119,8 +121,8 @@
   /* Interactive states (apply via utilities/classes) */
   --hover-bg: var(--color-brand-50);
   --hover-bg-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
-  --selected-bg: color-mix(in oklab, var(--color-brand-100) 70%, transparent);
-  --selected-bg-dark: color-mix(in oklab, var(--color-brand-900) 30%, transparent);
+  --selected-bg: var(--color-brand-100);
+  --selected-bg-dark: color-mix(in oklab, var(--color-brand-900) 40%, transparent);
 }
 
 /* Optional utilities (kept minimal to avoid style drift) */
@@ -132,6 +134,12 @@
   .u-strip-surface {
     background-color: var(--surface-contrast);
     box-shadow: var(--elevation-0);
+  }
+  .u-surface-subtle {
+    background-color: var(--surface-subtle);
+  }
+  .dark .u-surface-subtle {
+    background-color: var(--surface-subtle-dark);
   }
   .u-hover-tint:hover { 
     background-color: var(--hover-bg);

@@ -1,6 +1,11 @@
 import React, { FC, useState, useEffect } from 'react';
 import { Check, Info, AlertCircle, Loader2, Mail, Contact } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '../components/ui/tabs';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import useTranslation from '../hooks/useTranslation';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
@@ -10,7 +15,10 @@ import GeneralSettingsPanel from '../components/settings/panels/GeneralSettingsP
 import PrivacySettingsPanel from '../components/settings/panels/PrivacySettingsPanel';
 import SyncSettingsPanel from '../components/settings/panels/SyncSettingsPanel';
 import PromptManagementModal from '../components/settings/modals/PromptManagementModal';
-import { IntegrationService, IntegrationActions } from '../components/settings/types';
+import {
+  IntegrationService,
+  IntegrationActions,
+} from '../components/settings/types';
 import { logger } from '../utils/logger';
 
 interface SettingsProps {
@@ -30,15 +38,15 @@ interface Settings {
   theme: 'light' | 'dark' | 'system';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
-  
+
   // AI Settings
   aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
   customPrompts?: Record<string, any>;
-  
+
   // Privacy Settings
   debugTraces: boolean;
-  
+
   // Gmail Integration
   gmailConnected: boolean;
   gmailEmail?: string;
@@ -59,7 +67,10 @@ interface PromptCategory {
   prompts: Record<string, PromptTemplate>;
 }
 
-const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMode }) => {
+const SettingsPage: FC<SettingsProps> = ({
+  themeMode,
+  setThemeMode: _setThemeMode,
+}) => {
   const [settings, setSettings] = useState<Settings>({
     language: 'en',
     theme: themeMode || 'system', // Initialize with current theme
@@ -69,21 +80,33 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
     debugTraces: false,
     gmailConnected: false,
   });
-  
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
   const [activeTab, setActiveTab] = useState('general');
-  const [gmailStatus, setGmailStatus] = useState<{ connected: boolean; email?: string; lastSync?: Date } | null>(null);
-  const [macContactsStatus, setMacContactsStatus] = useState<{ connected: boolean; lastSync?: Date; error?: string } | null>(null);
-  const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>([]);
+  const [gmailStatus, setGmailStatus] = useState<{
+    connected: boolean;
+    email?: string;
+    lastSync?: Date;
+  } | null>(null);
+  const [macContactsStatus, setMacContactsStatus] = useState<{
+    connected: boolean;
+    lastSync?: Date;
+    error?: string;
+  } | null>(null);
+  const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>(
+    []
+  );
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
-  
+
   const { setLanguage } = useTranslation();
   const { refreshStatus: refreshPostHogStatus } = usePostHogAnalytics();
 
   // Integration services configuration
-  const isMac = typeof navigator !== 'undefined' && /Mac|Macintosh|Mac OS X/.test(navigator.userAgent);
+  const isMac =
+    typeof navigator !== 'undefined' &&
+    /Mac|Macintosh|Mac OS X/.test(navigator.userAgent);
   const integrationServices: IntegrationService[] = [
     {
       id: 'gmail',
@@ -98,12 +121,13 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
       isLoading: false,
     },
     // macOS Contacts only on mac platform
-    ...(
-      isMac
-        ? [{
+    ...(isMac
+      ? [
+          {
             id: 'macos-contacts',
             name: 'macOS Contacts',
-            description: 'Read your Mac contacts (read-only for now). You can enable write-back later.',
+            description:
+              'Read your Mac contacts (read-only for now). You can enable write-back later.',
             icon: Contact,
             status: {
               connected: macContactsStatus?.connected || false,
@@ -111,9 +135,9 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               error: macContactsStatus?.error,
             },
             isLoading: false,
-          } as IntegrationService]
-        : []
-    ),
+          } as IntegrationService,
+        ]
+      : []),
     {
       id: 'office365',
       name: 'Office365',
@@ -140,10 +164,16 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               setMacContactsStatus({ connected: true, lastSync: undefined });
               showMessage('success', 'macOS Contacts enabled');
             } else {
-              showMessage('error', result.error || 'Failed to enable macOS Contacts');
+              showMessage(
+                'error',
+                result.error || 'Failed to enable macOS Contacts'
+              );
             }
           } else {
-            showMessage('info', 'macOS Contacts bridge not available in this build');
+            showMessage(
+              'info',
+              'macOS Contacts bridge not available in this build'
+            );
           }
         } catch (_error) {
           showMessage('error', 'Failed to enable macOS Contacts');
@@ -163,10 +193,16 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               setMacContactsStatus({ connected: false });
               showMessage('success', 'macOS Contacts disabled');
             } else {
-              showMessage('error', result.error || 'Failed to disable macOS Contacts');
+              showMessage(
+                'error',
+                result.error || 'Failed to disable macOS Contacts'
+              );
             }
           } else {
-            showMessage('info', 'macOS Contacts bridge not available in this build');
+            showMessage(
+              'info',
+              'macOS Contacts bridge not available in this build'
+            );
           }
         } catch (_error) {
           showMessage('error', 'Failed to disable macOS Contacts');
@@ -181,7 +217,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
           const result = await window.api['gmail:getConnectionStatus']();
           if (result.success) {
             setGmailStatus(result.data);
-            setSettings(prev => ({
+            setSettings((prev) => ({
               ...prev,
               gmailConnected: result.data.connected,
               gmailEmail: result.data.email,
@@ -195,28 +231,50 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
           if (window.api?.['contactsNative:getStatus']) {
             const statusResult = await window.api['contactsNative:getStatus']();
             if (statusResult.success) {
-              const authorized = Boolean(statusResult.data?.authorized || statusResult.data?.connected);
+              const authorized = Boolean(
+                statusResult.data?.authorized || statusResult.data?.connected
+              );
               setMacContactsStatus({ connected: authorized });
-              
+
               if (authorized) {
                 // Now try to read contacts
                 if (window.api?.['contactsNative:list']) {
                   const listResult = await window.api['contactsNative:list']();
                   if (listResult.success) {
-                    const contactCount = Array.isArray(listResult.data) ? listResult.data.length : 0;
-                    showMessage('success', `Successfully read ${contactCount} contacts from macOS Contacts`);
-                    setMacContactsStatus({ connected: authorized, lastSync: new Date() });
+                    const contactCount = Array.isArray(listResult.data)
+                      ? listResult.data.length
+                      : 0;
+                    showMessage(
+                      'success',
+                      `Successfully read ${contactCount} contacts from macOS Contacts`
+                    );
+                    setMacContactsStatus({
+                      connected: authorized,
+                      lastSync: new Date(),
+                    });
                   } else {
-                    showMessage('error', `Status OK but failed to read contacts: ${listResult.error || 'Unknown error'}`);
+                    showMessage(
+                      'error',
+                      `Status OK but failed to read contacts: ${listResult.error || 'Unknown error'}`
+                    );
                   }
                 } else {
-                  showMessage('info', 'macOS Contacts status OK but list API not available');
+                  showMessage(
+                    'info',
+                    'macOS Contacts status OK but list API not available'
+                  );
                 }
               } else {
-                showMessage('info', 'macOS Contacts not authorized - please enable it first');
+                showMessage(
+                  'info',
+                  'macOS Contacts not authorized - please enable it first'
+                );
               }
             } else {
-              showMessage('error', statusResult.error || 'Failed to get macOS Contacts status');
+              showMessage(
+                'error',
+                statusResult.error || 'Failed to get macOS Contacts status'
+              );
             }
           }
         } catch (_error) {
@@ -235,11 +293,11 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
         if (window.api?.getSettings) {
           const response = await window.api.getSettings();
           const savedSettings = response?.data || response;
-          
+
           logger.debug('Loaded settings:', savedSettings);
-          
+
           if (savedSettings) {
-            setSettings(prevSettings => ({
+            setSettings((prevSettings) => ({
               ...prevSettings,
               ...savedSettings,
               // Ensure proper types
@@ -248,7 +306,11 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               language: savedSettings.language || 'en',
               theme: savedSettings.theme || 'system',
               aiModel: savedSettings.aiModel || 'embedded',
-              debugTraces: Boolean(savedSettings.debugTraces || savedSettings.analyticsSettings?.enabled || savedSettings.analyticsEnabled),
+              debugTraces: Boolean(
+                savedSettings.debugTraces ||
+                  savedSettings.analyticsSettings?.enabled ||
+                  savedSettings.analyticsEnabled
+              ),
               customPrompts: savedSettings.customPrompts || {},
             }));
           }
@@ -272,21 +334,24 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
         if (window.api?.['gmail:getConnectionStatus']) {
           const result = await window.api['gmail:getConnectionStatus']();
           logger.debug('📧 SETTINGS: Gmail status result:', result);
-          
+
           if (result.success) {
             logger.debug('✅ SETTINGS: Gmail status data:', result.data);
             setGmailStatus(result.data);
-            setSettings(prev => ({
+            setSettings((prev) => ({
               ...prev,
               gmailConnected: result.data.connected,
               gmailEmail: result.data.email,
             }));
             logger.debug('🔄 SETTINGS: Updated settings with Gmail status:', {
               connected: result.data.connected,
-              email: result.data.email
+              email: result.data.email,
             });
           } else {
-            logger.warn('❌ SETTINGS: Gmail status check failed:', result.error);
+            logger.warn(
+              '❌ SETTINGS: Gmail status check failed:',
+              result.error
+            );
           }
         } else {
           logger.warn('⚠️ SETTINGS: Gmail API not available');
@@ -310,28 +375,35 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
 
     if (!isLoading && !gmailStatus?.connected) {
       logger.info('🔄 SETTINGS: Starting periodic Gmail status checks...');
-      
+
       const checkGmailStatus = async () => {
         try {
           if (window.api?.['gmail:getConnectionStatus']) {
             const result = await window.api['gmail:getConnectionStatus']();
-            
+
             if (result.success && result.data.connected) {
-              logger.info('🎉 SETTINGS: Gmail connection detected during periodic check!', result.data);
+              logger.info(
+                '🎉 SETTINGS: Gmail connection detected during periodic check!',
+                result.data
+              );
               setGmailStatus(result.data);
-              setSettings(prev => ({
+              setSettings((prev) => ({
                 ...prev,
                 gmailConnected: result.data.connected,
                 gmailEmail: result.data.email,
               }));
-              
+
               // Clear the interval once we detect a connection
               if (intervalId) {
                 clearInterval(intervalId);
-                logger.info('🛑 SETTINGS: Stopping periodic checks - Gmail connected');
+                logger.info(
+                  '🛑 SETTINGS: Stopping periodic checks - Gmail connected'
+                );
               }
             } else {
-              logger.debug('🔍 SETTINGS: Periodic check - Gmail still not connected');
+              logger.debug(
+                '🔍 SETTINGS: Periodic check - Gmail still not connected'
+              );
             }
           }
         } catch (error) {
@@ -341,12 +413,14 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
 
       // Check every 2 seconds for up to 30 seconds
       intervalId = setInterval(checkGmailStatus, 2000);
-      
+
       // Clear after 30 seconds to avoid infinite checking
       setTimeout(() => {
         if (intervalId) {
           clearInterval(intervalId);
-          logger.info('⏰ SETTINGS: Stopped periodic Gmail checks after 30 seconds');
+          logger.info(
+            '⏰ SETTINGS: Stopped periodic Gmail checks after 30 seconds'
+          );
         }
       }, 30000);
     }
@@ -363,7 +437,9 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
   useEffect(() => {
     const loadPrompts = async () => {
       try {
-        logger.info('Loading prompts...', { hasAPI: !!window.api?.getAvailablePrompts });
+        logger.info('Loading prompts...', {
+          hasAPI: !!window.api?.getAvailablePrompts,
+        });
         if (window.api?.getAvailablePrompts) {
           const result = await window.api.getAvailablePrompts();
           logger.debug('Prompts result:', result);
@@ -378,22 +454,27 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
           setAvailablePrompts([
             {
               name: 'Contact Analysis',
-              description: 'Prompts for analyzing contact relationships and relevance',
+              description:
+                'Prompts for analyzing contact relationships and relevance',
               prompts: {
-                'relationship_analysis': {
+                relationship_analysis: {
                   name: 'Contact Relationship Analysis',
-                  description: 'Analyzes email and calendar data to determine contact relevance',
+                  description:
+                    'Analyzes email and calendar data to determine contact relevance',
                   version: '1.0',
-                  template: 'You are an AI assistant analyzing email communication patterns...'
+                  template:
+                    'You are an AI assistant analyzing email communication patterns...',
                 },
-                'email_classification': {
+                email_classification: {
                   name: 'Email Type Classification',
-                  description: 'Classifies individual emails to understand communication context',
+                  description:
+                    'Classifies individual emails to understand communication context',
                   version: '1.0',
-                  template: 'Classify the following email based on its subject and content...'
-                }
-              }
-            }
+                  template:
+                    'Classify the following email based on its subject and content...',
+                },
+              },
+            },
           ]);
         }
       } catch (error) {
@@ -413,7 +494,9 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
         if (window.api?.['contactsNative:getStatus']) {
           const result = await window.api['contactsNative:getStatus']();
           if (result.success) {
-            const authorized = Boolean(result.data?.authorized || result.data?.connected);
+            const authorized = Boolean(
+              result.data?.authorized || result.data?.connected
+            );
             setMacContactsStatus({ connected: authorized });
           }
         }
@@ -429,11 +512,11 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
   // Auto-save settings (debounced)
   useEffect(() => {
     if (isLoading) return;
-    
+
     const autoSave = async () => {
       try {
         setIsSaving(true);
-        
+
         // Clean settings for saving - ensure we include all necessary fields
         const settingsToSave = {
           language: settings.language,
@@ -452,35 +535,40 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
             posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
             posthogHost: 'https://app.posthog.com',
             shareErrorData: settings.debugTraces,
-            shareUsageData: settings.debugTraces
+            shareUsageData: settings.debugTraces,
           },
           analyticsEnabled: settings.debugTraces, // Backward compatibility
         };
-        
+
         logger.info('Auto-saving settings:', settingsToSave);
-        
+
         if (window.api?.saveSettings) {
           try {
             await window.api.saveSettings(settingsToSave);
           } catch (error) {
-            throw new Error(error instanceof Error ? error.message : 'Failed to save settings');
+            throw new Error(
+              error instanceof Error ? error.message : 'Failed to save settings'
+            );
           }
         } else {
           logger.warn('saveSettings API not available');
         }
-        
+
         // Reload PostHog settings after save
         if (window.api?.posthogReloadSettings) {
           await window.api.posthogReloadSettings();
           await refreshPostHogStatus();
         }
-        
+
         logger.info('Settings saved successfully');
         setIsSaving(false);
       } catch (_error) {
         logger.error('Auto-save failed:', { error: _error });
         setIsSaving(false);
-        showMessage('error', `Auto-save failed: ${_error instanceof Error ? _error.message : 'Unknown error'}`);
+        showMessage(
+          'error',
+          `Auto-save failed: ${_error instanceof Error ? _error.message : 'Unknown error'}`
+        );
       }
     };
 
@@ -495,21 +583,25 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
 
   const handleLanguageChange = async (language: 'en' | 'fr') => {
     await setLanguage(language);
-    setSettings(prev => ({ ...prev, language }));
+    setSettings((prev) => ({ ...prev, language }));
   };
-
-
 
   const handleGmailConnect = async () => {
     try {
       if (window.api?.['gmail:startOAuth']) {
         const result = await window.api['gmail:startOAuth']();
         if (result.success) {
-          showMessage('info', 'Authorization page opened in your browser. Please complete the Gmail connection there.');
+          showMessage(
+            'info',
+            'Authorization page opened in your browser. Please complete the Gmail connection there.'
+          );
           // Don't reload immediately - wait for the user to complete OAuth flow
           // The connection status will be updated when they return to the app
         } else {
-          showMessage('error', result.message || 'Failed to start Gmail authorization');
+          showMessage(
+            'error',
+            result.message || 'Failed to start Gmail authorization'
+          );
         }
       }
     } catch (_error) {
@@ -523,7 +615,11 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
         const result = await window.api['gmail:disconnect']();
         if (result.success) {
           setGmailStatus({ connected: false });
-          setSettings(prev => ({ ...prev, gmailConnected: false, gmailEmail: undefined }));
+          setSettings((prev) => ({
+            ...prev,
+            gmailConnected: false,
+            gmailEmail: undefined,
+          }));
           showMessage('success', 'Gmail disconnected');
         }
       }
@@ -533,7 +629,11 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
   };
 
   const handleDeleteAllData = async () => {
-    if (window.confirm('Are you sure you want to delete all data? This action cannot be undone.')) {
+    if (
+      window.confirm(
+        'Are you sure you want to delete all data? This action cannot be undone.'
+      )
+    ) {
       try {
         if (window.api?.resetDatabase) {
           await window.api.resetDatabase();
@@ -561,18 +661,22 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
   }
 
   return (
-    <div className="page-container">
-      {/* Page Header */}
-      <div className="page-header">
+    <div className="flex flex-col gap-6 p-1">
+      {/* Page Header - strip styling */}
+      <div className="px-1">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="page-title">Settings</h1>
-            <p className="page-description">Manage your application preferences and configurations</p>
+            <h1 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+              Settings
+            </h1>
+            <p className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-0.5">
+              Manage your application preferences and configurations
+            </p>
           </div>
-          
+
           {/* Auto-save indicator */}
           {isSaving && (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 text-sm text-[var(--color-gray-500)]">
               <Loader2 className="h-4 w-4 animate-spin" />
               Saving...
             </div>
@@ -581,8 +685,13 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
 
         {/* Status Messages */}
         {saveMessage && (
-          <Alert variant={saveMessage.type === 'error' ? 'destructive' : 'default'} className="mt-4">
-            {saveMessage.type === 'error' && <AlertCircle className="h-4 w-4" />}
+          <Alert
+            variant={saveMessage.type === 'error' ? 'destructive' : 'default'}
+            className="mt-4 u-strip-surface"
+          >
+            {saveMessage.type === 'error' && (
+              <AlertCircle className="h-4 w-4" />
+            )}
             {saveMessage.type === 'success' && <Check className="h-4 w-4" />}
             {saveMessage.type === 'info' && <Info className="h-4 w-4" />}
             <AlertDescription>{saveMessage.text}</AlertDescription>
@@ -591,7 +700,11 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
       </div>
 
       {/* Settings Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+      <Tabs
+        value={activeTab}
+        onValueChange={setActiveTab}
+        className="space-y-6"
+      >
         <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="sync">Sync</TabsTrigger>
@@ -608,8 +721,8 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               contactsPerPage: settings.contactsPerPage,
               companiesPerPage: settings.companiesPerPage,
             }}
-            onSettingsChange={(newSettings: any) => 
-              setSettings(prev => ({ ...prev, ...newSettings }))
+            onSettingsChange={(newSettings: any) =>
+              setSettings((prev) => ({ ...prev, ...newSettings }))
             }
             onLanguageChange={handleLanguageChange}
           />
@@ -628,8 +741,8 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               openaiApiKey: settings.openaiApiKey,
               customPrompts: settings.customPrompts,
             }}
-            onSettingsChange={(newSettings: any) => 
-              setSettings(prev => ({ ...prev, ...newSettings }))
+            onSettingsChange={(newSettings: any) =>
+              setSettings((prev) => ({ ...prev, ...newSettings }))
             }
             onShowMessage={showMessage}
             onManagePrompts={handleViewPrompts}
@@ -651,8 +764,8 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
             settings={{
               debugTraces: settings.debugTraces,
             }}
-            onSettingsChange={(newSettings: any) => 
-              setSettings(prev => ({ ...prev, ...newSettings }))
+            onSettingsChange={(newSettings: any) =>
+              setSettings((prev) => ({ ...prev, ...newSettings }))
             }
             onDeleteAllData={handleDeleteAllData}
           />
@@ -664,29 +777,37 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
         isOpen={isEditingPrompt}
         onClose={() => setIsEditingPrompt(false)}
         availablePrompts={availablePrompts}
-        onSavePrompt={async (category: string, key: string, template: string) => {
+        onSavePrompt={async (
+          category: string,
+          key: string,
+          template: string
+        ) => {
           // Reuse existing logic
           if (window.api?.saveCustomPrompt) {
-            const result = await window.api.saveCustomPrompt(category, key, template);
+            const result = await window.api.saveCustomPrompt(
+              category,
+              key,
+              template
+            );
             if (result.success) {
-              setSettings(prev => ({
+              setSettings((prev) => ({
                 ...prev,
                 customPrompts: {
                   ...prev.customPrompts,
-                  [`${category}:${key}`]: template
-                }
+                  [`${category}:${key}`]: template,
+                },
               }));
             } else {
               throw new Error(result.error || 'Failed to save prompt');
             }
           } else {
             // Fallback: save locally
-            setSettings(prev => ({
+            setSettings((prev) => ({
               ...prev,
               customPrompts: {
                 ...prev.customPrompts,
-                [`${category}:${key}`]: template
-              }
+                [`${category}:${key}`]: template,
+              },
             }));
           }
         }}
@@ -694,13 +815,13 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
           if (window.api?.resetPrompts) {
             const result = await window.api.resetPrompts();
             if (result.success) {
-              setSettings(prev => ({ ...prev, customPrompts: {} }));
+              setSettings((prev) => ({ ...prev, customPrompts: {} }));
             } else {
               throw new Error(result.error || 'Failed to reset prompts');
             }
           } else {
             // Fallback: reset locally
-            setSettings(prev => ({ ...prev, customPrompts: {} }));
+            setSettings((prev) => ({ ...prev, customPrompts: {} }));
           }
         }}
         onShowMessage={showMessage}

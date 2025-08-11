@@ -122,36 +122,6 @@ export abstract class BaseService {
   }
 
   /**
-   * Legacy version for backward compatibility - throws errors
-   * @deprecated Use ensureInitialized() which returns ServiceResult
-   */
-  protected async ensureInitializedLegacy(): Promise<void> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const initCheck = ErrorMigrationHelpers.validateCondition(
-      this.initialized,
-      `${this.serviceName} not properly initialized`,
-      { service: this.serviceName, operation: 'ensureInitializedLegacy' }
-    );
-    if (initCheck && 'error' in initCheck) {
-      throw new Error(initCheck.error!);
-    }
-
-    if (this.db && !this.db.isConnected()) {
-      const dbCheck = ErrorMigrationHelpers.validateCondition(
-        false,
-        `${this.serviceName} database connection lost`,
-        { service: this.serviceName, operation: 'ensureInitializedLegacy' }
-      );
-      if (dbCheck && 'error' in dbCheck) {
-        throw new Error(dbCheck.error!);
-      }
-    }
-  }
-
-  /**
    * Synchronous version of ensureInitialized for cases where async is not possible
    */
   protected ensureInitializedSync(): void {
@@ -264,27 +234,6 @@ export abstract class BaseService {
         operation: operationName,
       }
     );
-  }
-
-  /**
-   * Legacy error handling wrapper - throws errors for backward compatibility
-   * @deprecated Use withErrorHandling() which returns ServiceResult
-   */
-  protected async withErrorHandlingLegacy<T>(
-    operation: () => Promise<T>,
-    operationName: string
-  ): Promise<T> {
-    try {
-      await this.ensureInitializedLegacy();
-      return await operation();
-    } catch (error) {
-      const err = error as Error;
-      logger.error(`${this.serviceName} ${operationName} failed:`, {
-        error: err.message,
-        stack: err.stack,
-      });
-      throw error;
-    }
   }
 }
 

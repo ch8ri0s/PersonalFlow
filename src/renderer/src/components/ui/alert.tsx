@@ -1,26 +1,26 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
+import * as React from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 
-import { cn } from "../../utils/cn";
+import { cn } from '../../utils/cn';
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground",
+  'relative w-full rounded-[var(--radius-lg)] p-4 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground',
   {
     variants: {
       variant: {
-        default: "bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-200",
+        default:
+          'bg-[var(--surface-contrast)] text-[var(--color-gray-800)] dark:text-[var(--color-gray-200)]',
         destructive:
-          "bg-error-50 dark:bg-error-900/20 border-error-200 dark:border-error-800 text-error-800 dark:text-error-200 [&>svg]:text-error-500 dark:[&>svg]:text-error-400",
-        success: 
-          "bg-success-50 dark:bg-success-900/20 border-success-200 dark:border-success-800 text-success-800 dark:text-success-200 [&>svg]:text-success-500 dark:[&>svg]:text-success-400",
+          'bg-[var(--color-error-50)] dark:bg-[var(--color-error-900)]/20 text-[var(--color-error-800)] dark:text-[var(--color-error-200)] [&>svg]:text-[var(--color-error-500)] dark:[&>svg]:text-[var(--color-error-400)]',
+        success:
+          'bg-[var(--color-success-50)] dark:bg-[var(--color-success-900)]/20 text-[var(--color-success-800)] dark:text-[var(--color-success-200)] [&>svg]:text-[var(--color-success-500)] dark:[&>svg]:text-[var(--color-success-400)]',
         warning:
-          "bg-warning-50 dark:bg-warning-900/20 border-warning-200 dark:border-warning-800 text-warning-800 dark:text-warning-200 [&>svg]:text-warning-500 dark:[&>svg]:text-warning-400",
-        info:
-          "bg-info-50 dark:bg-info-900/20 border-info-200 dark:border-info-800 text-info-800 dark:text-info-200 [&>svg]:text-info-500 dark:[&>svg]:text-info-400",
+          'bg-[var(--color-warning-50)] dark:bg-[var(--color-warning-900)]/20 text-[var(--color-warning-800)] dark:text-[var(--color-warning-200)] [&>svg]:text-[var(--color-warning-500)] dark:[&>svg]:text-[var(--color-warning-400)]',
+        info: 'bg-[var(--color-info-50)] dark:bg-[var(--color-info-900)]/20 text-[var(--color-info-800)] dark:text-[var(--color-info-200)] [&>svg]:text-[var(--color-info-500)] dark:[&>svg]:text-[var(--color-info-400)]',
       },
     },
     defaultVariants: {
-      variant: "default",
+      variant: 'default',
     },
   }
 );
@@ -36,7 +36,7 @@ const Alert = React.forwardRef<
     {...props}
   />
 ));
-Alert.displayName = "Alert";
+Alert.displayName = 'Alert';
 
 const AlertTitle = React.forwardRef<
   HTMLParagraphElement,
@@ -44,11 +44,14 @@ const AlertTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h5
     ref={ref}
-    className={cn("mb-1 font-medium text-sm leading-none tracking-tight", className)}
+    className={cn(
+      'mb-1 font-medium text-sm leading-none tracking-tight',
+      className
+    )}
     {...props}
   />
 ));
-AlertTitle.displayName = "AlertTitle";
+AlertTitle.displayName = 'AlertTitle';
 
 const AlertDescription = React.forwardRef<
   HTMLParagraphElement,
@@ -56,10 +59,10 @@ const AlertDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-xs [&_p]:leading-relaxed", className)}
+    className={cn('text-xs [&_p]:leading-relaxed', className)}
     {...props}
   />
 ));
-AlertDescription.displayName = "AlertDescription";
+AlertDescription.displayName = 'AlertDescription';
 
 export { Alert, AlertTitle, AlertDescription };

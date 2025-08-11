@@ -217,9 +217,9 @@ export class CompanyService extends CompanyEntityMixin {
       try {
         logger.info('getAll: Starting company retrieval');
 
-        // First test the raw query to see what we get
+        // First test the raw query to see what we get - with limit for performance
         const rawEntities = await this.db.dbAll(
-          `SELECT * FROM entities WHERE type = 'company' ORDER BY name ASC`
+          `SELECT * FROM entities WHERE type = 'company' ORDER BY name ASC LIMIT 1000`
         );
         logger.info('getAll: Raw entities from database', {
           count: rawEntities.length,

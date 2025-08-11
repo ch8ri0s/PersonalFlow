@@ -21,6 +21,7 @@ import {
   createSuccessResult,
   ErrorMigrationHelpers 
 } from '../utils/modernErrorHandling';
+import { formatPhoneToE164, parseEmailDomain } from '../utils/contactHelpers';
 
 /**
  * RefactoredContactService - Simplified contact management using modern schema
@@ -259,12 +260,38 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   private extractContactMethods(data: Partial<Contact>): any[] {
     const methods: any[] = [];
 
+    // Determine default country from email TLD if available
+    const getPrimaryEmail = (): string | undefined => {
+      const emailsArr: any[] = Array.isArray((data as any).emails) ? (data as any).emails : [];
+      return (
+        emailsArr.find((e) => e?.isPrimary)?.value ||
+        emailsArr[0]?.value ||
+        (data as any).email ||
+        undefined
+      );
+    };
+    const inferDefaultCountryFromEmailTld = (): string | undefined => {
+      const email = getPrimaryEmail();
+      const domain = email ? parseEmailDomain(email) : null;
+      if (!domain) return undefined;
+      const parts = domain.split('.');
+      const tld = (parts[parts.length - 1] || '').toUpperCase();
+      if (tld === 'CH') return 'CH';
+      if (tld === 'FR') return 'FR';
+      if (tld === 'DE') return 'DE';
+      if (tld === 'IT') return 'IT';
+      if (tld === 'AT') return 'AT';
+      if (tld === 'ES') return 'ES';
+      return undefined;
+    };
+    const defaultCountry = inferDefaultCountryFromEmailTld();
+
     // Handle email (legacy single field or modern array)
     if (data.email) {
       methods.push({
         method_type: 'email',
         subtype: 'work',
-        value: data.email,
+        value: data.email.toLowerCase(),
         is_primary: true
       });
     }
@@ -275,19 +302,24 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           methods.push({
             method_type: 'email',
             subtype: email.label || email.subtype || 'work',
-            value: email.value,
+            value: String(email.value).toLowerCase(),
             is_primary: email.isPrimary || index === 0
           });
         }
       });
     }
 
-    // Handle phone (legacy single field or modern array)
+    // Handle phone (legacy single field or modern array) with normalization
+    const normalizePhone = (raw: string): string => {
+      const res = formatPhoneToE164(String(raw), defaultCountry);
+      return res.isValid && res.formatted ? res.formatted : String(raw);
+    };
+
     if (data.phone) {
       methods.push({
         method_type: 'phone',
         subtype: 'work',
-        value: data.phone,
+        value: normalizePhone(data.phone),
         is_primary: true
       });
     }
@@ -298,7 +330,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           methods.push({
             method_type: 'phone',
             subtype: phone.label || phone.subtype || 'work',
-            value: phone.value,
+            value: normalizePhone(phone.value),
             is_primary: phone.isPrimary || index === 0
           });
         }

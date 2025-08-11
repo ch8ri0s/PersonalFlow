@@ -29,7 +29,7 @@ export interface MacContactRecord {
 
 interface RpcRequest {
   id: string;
-  method: 'status' | 'list' | 'search' | 'getById' | 'getChanges';
+  method: 'status' | 'authorize' | 'list' | 'search' | 'getById' | 'getChanges';
   params?: Record<string, any>;
 }
 

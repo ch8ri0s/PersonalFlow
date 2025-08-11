@@ -102,10 +102,22 @@ export class CompanyEntityMixin {
       throw new Error(`Invalid order by clause: ${orderBy}. Must be one of: ${validOrderFields.join(', ')} followed by ASC or DESC`);
     }
     
-    const sanitizedOrderBy = `${field.toLowerCase()} ${direction.toUpperCase()}`;
+    // Use parameterized query with safe column/direction whitelist
+    // Since ORDER BY doesn't support parameters, we use a safe mapping
+    const orderByMap: Record<string, string> = {
+      'name ASC': 'name ASC',
+      'name DESC': 'name DESC',
+      'created_at ASC': 'created_at ASC',
+      'created_at DESC': 'created_at DESC',
+      'updated_at ASC': 'updated_at ASC', 
+      'updated_at DESC': 'updated_at DESC'
+    };
+    
+    const orderByClause = orderByMap[`${field.toLowerCase()} ${direction.toUpperCase()}`] || 'name ASC';
     
     const entities = await db.dbAll(
-      `SELECT * FROM entities WHERE type = 'company' ORDER BY ${sanitizedOrderBy}`
+      `SELECT * FROM entities WHERE type = ? ORDER BY ${orderByClause}`,
+      ['company']
     );
     return entities.map((e: any) => this.entityToCompany(e)).filter(Boolean) as Company[];
   }

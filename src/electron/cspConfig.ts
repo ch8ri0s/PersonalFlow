@@ -37,39 +37,35 @@ const _VITE_SCRIPT_HASHES = [
   "'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo='", // Vite HMR
 ];
 
-// Development CSP directives (COMPLETELY RELAXED for easier development)
+// Development CSP directives (More secure while allowing dev tools)
 const developmentDirectives = {
   'default-src': [
     "'self'",
-    "'unsafe-inline'",
-    "'unsafe-eval'",
     'data:',
     'blob:',
-    '*',
+    'http://localhost:*',
+    'ws://localhost:*',
   ],
   'script-src': [
     "'self'",
-    "'unsafe-inline'",
-    "'unsafe-eval'",
-    'data:',
-    'blob:',
-    '*',
+    // Allow specific hashes for known inline scripts
+    "'sha256-RddFu243priM48NHyYaG5po+aLjmDWLJ5p3NHTrSCgM='",
+    // Use nonce for development inline scripts
+    () => `'nonce-${currentNonce}'`,
+    'http://localhost:*',
   ],
   'script-src-elem': [
     "'self'",
-    "'unsafe-inline'",
-    "'unsafe-eval'",
-    'data:',
-    'blob:',
-    '*',
+    () => `'nonce-${currentNonce}'`,
+    "'sha256-RddFu243priM48NHyYaG5po+aLjmDWLJ5p3NHTrSCgM='",
+    'http://localhost:*',
   ],
   'style-src': [
     "'self'",
-    "'unsafe-inline'",
-    "'unsafe-eval'",
-    'data:',
-    'blob:',
-    '*',
+    "'unsafe-inline'", // Still needed for React inline styles in dev
+    'https://fonts.googleapis.com',
+    'https://rsms.me',
+    'http://localhost:*',
   ],
   'style-src-elem': [
     "'self'",
@@ -78,16 +74,16 @@ const developmentDirectives = {
     "'https://rsms.me'",
     'sha256-RddFu243priM48NHyYaG5po+aLjmDWLJ5p3NHTrSCgM=' // Generated hash
   ],
-  'font-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
-  'img-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
-  'connect-src': ["'self'", "'unsafe-inline'", '*'],
-  'worker-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
-  'frame-src': ["'self'", "'unsafe-inline'", '*'],
-  'media-src': ["'self'", "'unsafe-inline'", 'data:', 'blob:', '*'],
-  'object-src': ["'self'", "'unsafe-inline'", '*'],
-  'base-uri': ["'self'", '*'],
-  'form-action': ["'self'", '*'],
-  'frame-ancestors': ["'self'", '*'],
+  'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://rsms.me'],
+  'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],
+  'connect-src': ["'self'", 'http://localhost:*', 'ws://localhost:*', 'https://api.github.com', 'https://*.googleapis.com'],
+  'worker-src': ["'self'", 'blob:'],
+  'frame-src': ["'self'", 'https://accounts.google.com'],
+  'media-src': ["'self'", 'data:', 'blob:'],
+  'object-src': ["'none'"],
+  'base-uri': ["'self'"],
+  'form-action': ["'self'"],
+  'frame-ancestors': ["'none'"],
 };
 
 // Production CSP directives (STRICT - no unsafe directives allowed)

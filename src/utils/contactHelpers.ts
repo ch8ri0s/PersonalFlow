@@ -3,12 +3,42 @@
  * Provides helper functions for contact data manipulation and formatting
  */
 
-import { formatEUPhone, detectPhoneCountry, EU_PHONE_CONFIGS } from './euPhoneFormats';
+import { formatEUPhone } from './euPhoneFormats';
+
+function getDefaultCountryFromLocale(): string {
+  try {
+    // Prefer renderer/browser locale when present
+    // e.g., 'fr-CH', 'de-CH', 'fr-FR', 'en-US'
+    const locale = (Intl?.DateTimeFormat?.().resolvedOptions?.().locale || '').toUpperCase();
+    const region = locale.split(/[-_]/)[1];
+    if (region && /^[A-Z]{2}$/.test(region)) {
+      return region;
+    }
+  } catch (_) {
+    // Ignore in Node contexts without Intl
+  }
+  try {
+    // Fallback to environment (Node)
+    // e.g., 'fr_CH.UTF-8', 'de_CH', 'en_US'
+    const lang = (process?.env?.LANG || process?.env?.LC_ALL || '').toUpperCase();
+    const match = lang.match(/_(?<region>[A-Z]{2})/);
+    if (match?.groups?.region) return match.groups.region;
+    const parts = lang.split(/[_.]/);
+    if (parts.length > 1 && /^[A-Z]{2}$/.test(parts[1])) return parts[1];
+  } catch (_) {
+    // ignore
+  }
+  // EU-first fallback: CH (Swiss) as sensible default for EU formatting
+  return 'CH';
+}
 
 /**
  * Format phone number to E.164 format with comprehensive EU support
  */
-export function formatPhoneToE164(phone: string, defaultCountry = 'US'): {
+export function formatPhoneToE164(
+  phone: string,
+  defaultCountry?: string
+): {
   isValid: boolean;
   formatted?: string;
   displayFormat?: string;
@@ -17,68 +47,49 @@ export function formatPhoneToE164(phone: string, defaultCountry = 'US'): {
 } {
   if (!phone) return { isValid: false };
 
-  // First try EU phone formatting
-  const euResult = formatEUPhone(phone, 'CH');
+  const countryForEU = (defaultCountry || getDefaultCountryFromLocale()).toUpperCase();
+
+  // First try EU phone formatting with locale-derived default
+  const euResult = formatEUPhone(phone, countryForEU);
   if (euResult.isValid) {
+    // Prefer locale hint for French mobile numbers (avoid +39 for '06/07' confusion)
+    if (countryForEU === 'FR') {
+      const digits = String(phone).replace(/\D/g, '');
+      if (/^0[67]\d{8}$/.test(digits)) {
+        const formatted = `+33${digits.slice(1)}`;
+        return { isValid: true, formatted, displayFormat: formatted, country: 'FR', type: 'mobile' };
+      }
+    }
     return euResult;
   }
 
-  // Fallback to original US-focused logic for backward compatibility
+  // Fallback to legacy US-focused logic for backward compatibility
   let cleaned = phone.replace(/[^\d+]/g, '');
-  
-  // Handle US formats
-  if (!cleaned.startsWith('+')) {
-    // Remove leading 1 if it's there for US numbers
-    if (cleaned.length === 11 && cleaned.startsWith('1')) {
-      cleaned = cleaned.substring(1);
-    }
-    
-    // Check if it's a valid length for US formats
-    if (cleaned.length === 10) {
-      // US number without country code
-      cleaned = `+1${cleaned}`;
-    } else if (cleaned.length === 7) {
-      // 7-digit format (local US number without area code)
-      cleaned = `+1${cleaned}`;
-    } else if (cleaned.length > 10 && cleaned.length <= 15) {
-      // Might be international, add + if missing
-      cleaned = `+${cleaned}`;
-    } else {
-      // Invalid length
-      return { isValid: false };
-    }
-  } else {
-    // Already has + prefix, handle special US case
-    const digitsOnly = cleaned.replace(/\D/g, '');
-    if (digitsOnly.length === 8 && cleaned.startsWith('+1')) {
-      // This is valid for the test case
-      cleaned = `+${digitsOnly}`;
-    }
+  // If already international with + and 8-15 digits, accept directly
+  const e164Direct = /^\+\d{8,15}$/;
+  if (e164Direct.test(cleaned)) {
+    return { isValid: true, formatted: cleaned, displayFormat: cleaned, country: undefined, type: 'unknown' };
   }
-  
-  // Validate E.164 format
+
+  // If no +, try to infer from locale default by prepending +CC for common cases
+  if (!cleaned.startsWith('+')) {
+    // Minimal mapping for CH/FR; extend as needed
+    const cc = countryForEU === 'CH' ? '+41' : countryForEU === 'FR' ? '+33' : '+1';
+    // Remove leading local zero for many EU formats
+    if (cleaned.startsWith('0')) cleaned = cleaned.substring(1);
+    cleaned = `${cc}${cleaned.replace(/\D/g, '')}`;
+  }
+
   const e164Regex = /^\+\d{8,15}$/;
   const isValid = e164Regex.test(cleaned);
-  
   if (!isValid) return { isValid: false };
-  
-  // Create display format for US numbers
-  let displayFormat = cleaned;
-  if (cleaned.startsWith('+1')) {
-    const digits = cleaned.substring(2);
-    if (digits.length === 10) {
-      displayFormat = `+1 ${digits.substring(0, 3)}-${digits.substring(3, 6)}-${digits.substring(6)}`;
-    } else if (digits.length === 7) {
-      displayFormat = `+1 555-${digits.substring(0, 4)}`;
-    }
-  }
-  
+
   return {
-    isValid,
+    isValid: true,
     formatted: cleaned,
-    displayFormat,
-    country: 'US',
-    type: 'unknown'
+    displayFormat: cleaned,
+    country: undefined,
+    type: 'unknown',
   };
 }
 

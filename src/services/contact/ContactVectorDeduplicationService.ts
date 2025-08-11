@@ -99,9 +99,9 @@ export class ContactVectorDeduplicationService extends BaseService {
                 last_name: contact.last_name,
                 emails: contact.emails as any,
                 phones: contact.phones as any,
-                company: contact.company,
-                job_title: contact.job_title,
-                notes: contact.notes,
+                company: contact.company || undefined,
+                job_title: contact.job_title || undefined,
+                notes: contact.notes || undefined,
               });
               
               // Store in vector index
@@ -256,13 +256,12 @@ export class ContactVectorDeduplicationService extends BaseService {
 
         const duplicate: DuplicateContact = {
           id: contact.id,
-          firstName: contact.first_name || '',
-          lastName: contact.last_name || '',
+          name: `${contact.first_name || ''} ${contact.last_name || ''}`.trim(),
           email: (contact.emails as any)?.[0]?.value || contact.email || '',
           phone: (contact.phones as any)?.[0]?.value || contact.phone || '',
           company: contact.company || '',
           confidence: Math.round(match.score * 100),
-          reasoning: `Vector similarity: ${(match.score * 100).toFixed(1)}%`,
+          matchingFields: ['name', 'email'], // Vector similarity matching
         };
 
         if (match.score >= this.config.similarityThreshold) {
@@ -320,14 +319,17 @@ export class ContactVectorDeduplicationService extends BaseService {
         // Let LLM analyze the borderline cases more carefully
         const llmResult = await this.llmDeduplicationService.checkForDuplicates(
           contactData,
-          borderlineCases.map(bc => ({
-            id: bc.id,
-            first_name: bc.firstName,
-            last_name: bc.lastName,
-            email: bc.email,
-            phone: bc.phone,
-            company: bc.company,
-          }))
+          borderlineCases.map(bc => {
+            const nameParts = bc.name.split(' ');
+            return {
+              id: bc.id,
+              first_name: nameParts[0] || '',
+              last_name: nameParts.slice(1).join(' ') || '',
+              email: bc.email,
+              phone: bc.phone,
+              company: bc.company,
+            };
+          })
         );
 
         if (operationId && this.monitoringService) {
@@ -416,9 +418,9 @@ export class ContactVectorDeduplicationService extends BaseService {
         last_name: contact.last_name,
         emails: contact.emails as any,
         phones: contact.phones as any,
-        company: contact.company,
-        job_title: contact.job_title,
-        notes: contact.notes,
+        company: contact.company || undefined,
+        job_title: contact.job_title || undefined,
+        notes: contact.notes || undefined,
       });
       
       await this.vectorStore.upsert(contact.id, embedding.values);

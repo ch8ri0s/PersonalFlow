@@ -132,14 +132,14 @@ describe('DatabaseService', () => {
       const testName = 'Test Name';
       const testValue = 42;
 
-      // Insert test data
-      await dbService.dbRun(`
-        INSERT INTO test_table (id, name, value)
-        VALUES ('${testId}', '${testName}', ${testValue})
-      `);
+      // Insert test data - use parameterized query
+      await dbService.dbRun(
+        'INSERT INTO test_table (id, name, value) VALUES (?, ?, ?)',
+        [testId, testName, testValue]
+      );
 
-      // Retrieve data
-      const rows = await dbService.dbAll(`SELECT * FROM test_table WHERE id = '${testId}'`);
+      // Retrieve data - use parameterized query
+      const rows = await dbService.dbAll('SELECT * FROM test_table WHERE id = ?', [testId]);
 
       expect(rows).toBeDefined();
       expect(Array.isArray(rows)).toBe(true);

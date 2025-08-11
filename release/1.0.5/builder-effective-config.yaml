@@ -22,7 +22,12 @@ mac:
     - '**/*.node'
     - '**/node_modules/onnxruntime-node/**/*'
     - '**/node_modules/@xenova/transformers/**/*'
+    - '**/node_modules/lancedb/**/*'
     - '**/database/migrations/**/*'
+  signIgnore:
+    - node_modules/better-sqlite3/build/Release/better_sqlite3.node
+    - node_modules/onnxruntime-node/*
+    - node_modules/*.node
   extendInfo:
     LSMinimumSystemVersion: 10.15.0
     NSCameraUsageDescription: This app does not use the camera.
@@ -47,10 +52,10 @@ files:
       - node_modules/**/*
       - src/database/migrations/**/*
       - package.json
-afterSign: scripts/afterSign.js
 asarUnpack:
   - '**/*.node'
   - '**/node_modules/onnxruntime-node/**/*'
   - '**/node_modules/@xenova/transformers/**/*'
+  - '**/node_modules/lancedb/**/*'
   - '**/database/migrations/**/*'
-electronVersion: 37.2.4
+electronVersion: 37.2.6

@@ -9,7 +9,8 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm overflow-hidden",
+      // Minimalist container: no border, no shadow, neutral backgrounds
+      "rounded-lg bg-white dark:bg-gray-900 overflow-hidden",
       className
     )}
     {...props}
@@ -23,7 +24,11 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex flex-col space-y-1.5 p-4 border-b border-gray-200 dark:border-gray-700", className)}
+    className={cn(
+      // Remove bottom border; keep spacing only
+      "flex flex-col space-y-1.5 p-4",
+      className
+    )}
     {...props}
   />
 ));
@@ -70,7 +75,11 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center p-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900", className)}
+    className={cn(
+      // Remove top border/background; keep spacing only
+      "flex items-center p-4",
+      className
+    )}
     {...props}
   />
 ));

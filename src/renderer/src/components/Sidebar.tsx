@@ -4,7 +4,6 @@ import {
   LayoutDashboard,
   Users,
   Building2,
-  Bell,
   BarChart4,
   Settings,
   ChevronLeft,
@@ -47,11 +46,6 @@ const Sidebar: React.FC<SidebarProps> = ({
       path: '/companies',
       label: tNavigation('companies'),
       icon: <Building2 size={18} />,
-    },
-    {
-      path: '/reminders',
-      label: tNavigation('reminders'),
-      icon: <Bell size={18} />,
     },
     {
       path: '/reports',

@@ -379,11 +379,13 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       // Attach methods to contact in both new and legacy formats
       return {
         ...contact,
+        // Modern unified methods array for UI
+        methods,
         contact_methods: methods,
         // Legacy format for backward compatibility
         email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
         phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
-        // Modern format for UI components
+        // Modern format for UI components (deprecated in favor of methods but kept for compatibility)
         emails: emails.length > 0 ? emails : undefined,
         phones: phones.length > 0 ? phones : undefined
       };
@@ -453,10 +455,12 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
 
           return {
             ...contact,
+            // Modern unified methods array for UI
+            methods,
             // Legacy format for backward compatibility
             email: emails.find(e => e.is_primary)?.email || emails[0]?.email || undefined,
             phone: phones.find(p => p.is_primary)?.phone || phones[0]?.phone || undefined,
-            // Modern format for UI components
+            // Modern format for UI components (deprecated in favor of methods but kept for compatibility)
             emails: emails.length > 0 ? emails : undefined,
             phones: phones.length > 0 ? phones : undefined
           };

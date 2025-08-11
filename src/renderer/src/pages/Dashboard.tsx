@@ -1,26 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
-import { Contact, Organization, Reminder } from '../types/index';
+import { Contact, Organization } from '../types/index';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
-import ReminderList from '../components/ReminderList';
 import ContactList from '../components/ContactList';
 import EditContactModal from '../components/EditContactModal';
 import { logger } from '../utils/logger';
 
-interface ReminderApiResponse {
-  success: boolean;
-  message?: string;
-  data?: Reminder[];
-}
 
 interface DashboardMetrics {
   totalContacts: number;
   totalCompanies: number;
-  pendingReminders: number;
 }
 
 export const Dashboard: React.FC = () => {
@@ -28,14 +21,12 @@ export const Dashboard: React.FC = () => {
   const { tDashboard, tNavigation, tMessages } = useTranslation();
   // This will automatically track the dashboard page view
   useAnalytics();
-  const [reminders, setReminders] = useState<Reminder[]>([]);
   const [recentContacts, setRecentContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<DashboardMetrics>({
     totalContacts: 0,
     totalCompanies: 0,
-    pendingReminders: 0,
   });
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
@@ -44,8 +35,6 @@ export const Dashboard: React.FC = () => {
     const fetchDashboardData = async () => {
       try {
         setLoading(true);
-        const remindersResult = await (window.api as any).invoke('reminder:getUpcoming');
-        setReminders(remindersResult);
         const contactsResult = await (window.api as any).invoke('contact:getRecent');
         
         // Handle ServiceResult format: { success: true, data: [...] }
@@ -95,7 +84,6 @@ export const Dashboard: React.FC = () => {
         setMetrics({
           totalContacts,
           totalCompanies,
-          pendingReminders: remindersResult.length,
         });
       } catch (err) {
         setError(err instanceof Error ? err.message : 'An unknown error occurred');
@@ -204,29 +192,9 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        <div 
-          className="flex items-center rounded-lg border bg-card p-6 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-primary/50"
-          onClick={() => navigate('/reminders')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              navigate('/reminders');
-            }
-          }}
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <FaBell className="h-6 w-6" />
-          </div>
-          <div className="ml-4">
-            <h3 className="text-2xl font-semibold">{metrics.pendingReminders}</h3>
-            <p className="text-sm text-muted-foreground">{tDashboard('upcomingReminders')}</p>
-          </div>
-        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6">
         <div>
           <div className="rounded-lg border bg-card shadow-sm">
             <div className="flex items-center justify-between border-b p-4">
@@ -250,24 +218,6 @@ export const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        <div>
-          <div className="rounded-lg border bg-card shadow-sm">
-            <div className="flex items-center justify-between border-b p-4">
-              <h3 className="text-lg font-medium">{tDashboard('upcomingReminders')}</h3>
-              <Link to="/reminders" className="text-sm text-primary hover:underline">
-                {tNavigation('reminders')}
-              </Link>
-            </div>
-
-            <div>
-              {reminders.length > 0 ? (
-                <ReminderList reminders={reminders} onComplete={() => {}} />
-              ) : (
-                <p className="py-6 text-center text-sm text-muted-foreground">{tMessages('noUpcomingReminders')}</p>
-              )}
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Edit Contact Modal */}

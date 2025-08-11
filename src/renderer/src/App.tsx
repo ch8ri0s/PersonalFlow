@@ -3,7 +3,6 @@ import { Routes, Route, Navigate, useLocation } from 'react-router';
 import Dashboard from './pages/Dashboard';
 import Contacts from './pages/Contacts';
 import Companies from './pages/Companies';
-import Reminders from './pages/Reminders';
 import Settings from './pages/Settings';
 import { NotFound } from './pages/NotFound';
 import { NewContact } from './pages/NewContact';
@@ -148,7 +147,6 @@ const AppLayout: React.FC<{
     if (path.startsWith('/contacts')) return 'contacts';
     if (path.startsWith('/companies') || path.startsWith('/organizations'))
       return 'companies';
-    if (path.startsWith('/reminders')) return 'reminders';
     if (path.startsWith('/reports')) return 'reports';
     if (path.startsWith('/settings')) return 'settings';
     return 'dashboard';
@@ -601,19 +599,6 @@ const App: React.FC = () => {
           <Route
             path="/organizations"
             element={<Navigate to="/companies" replace />}
-          />
-          <Route
-            path="/reminders"
-            element={
-              <AppLayout
-                themeMode={themeMode}
-                setThemeMode={setThemeMode}
-                selectedData={selectedData}
-                setSelectedData={setSelectedData}
-              >
-                <Reminders />
-              </AppLayout>
-            }
           />
           <Route
             path="/reports"

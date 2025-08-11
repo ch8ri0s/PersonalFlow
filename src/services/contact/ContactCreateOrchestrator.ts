@@ -59,18 +59,36 @@ export class ContactCreateOrchestrator {
       : null;
 
     // 1) Deduplication (server-side enforcement)
-    const dedupService: any = (services as any).contactDeduplicationService;
+    // Try vector-based deduplication first, fall back to LLM if not available
+    const vectorDedupService: any = (services as any).contactVectorDeduplicationService;
+    const llmDedupService: any = (services as any).contactDeduplicationService;
+    
+    let dedupService = vectorDedupService;
+    let dedupResult = null;
+    
+    // Use vector deduplication if available and ready
+    if (vectorDedupService && typeof vectorDedupService.isReady === 'function' && vectorDedupService.isReady()) {
+      logger.debug('Using vector-based deduplication');
+      dedupService = vectorDedupService;
+    } else if (llmDedupService && typeof llmDedupService.checkForDuplicates === 'function') {
+      logger.debug('Vector deduplication not ready, using LLM-based deduplication');
+      dedupService = llmDedupService;
+    }
+    
     if (dedupService && typeof dedupService.checkForDuplicates === 'function') {
       const unified = buildUnifiedForDedup(data);
-      const dedupResult = await dedupService.checkForDuplicates(unified);
+      dedupResult = await dedupService.checkForDuplicates(unified);
       const cfg =
         typeof dedupService.getConfig === 'function'
           ? dedupService.getConfig()
-          : { confidenceThreshold: 85 };
-      const blockThreshold: number =
-        typeof cfg.confidenceThreshold === 'number'
-          ? cfg.confidenceThreshold
-          : 85;
+          : { confidenceThreshold: 85, similarityThreshold: 0.85 };
+      
+      // Use appropriate threshold based on service type
+      const blockThreshold: number = 
+        cfg.similarityThreshold !== undefined 
+          ? cfg.similarityThreshold * 100  // Convert vector similarity to percentage
+          : (typeof cfg.confidenceThreshold === 'number' ? cfg.confidenceThreshold : 85);
+      
       if (
         dedupResult?.hasDuplicates &&
         (dedupResult.confidence || 0) >= blockThreshold
@@ -208,6 +226,17 @@ export class ContactCreateOrchestrator {
     services: Services,
     monitoringService?: ContactCreationMonitoringService
   ): Promise<void> {
+    // Update vector index for the new contact (non-blocking)
+    const vectorDedupService: any = (services as any).contactVectorDeduplicationService;
+    if (vectorDedupService && typeof vectorDedupService.updateContactVector === 'function') {
+      vectorDedupService.updateContactVector(contact).catch((error: any) => {
+        logger.warn('Failed to update vector index for new contact', {
+          contactId: contact.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }
+    
     // Start LinkedIn enrichment monitoring
     const enrichmentId = monitoringService
       ? await monitoringService.startOperation('linkedin_enrichment', {

@@ -1,5 +1,5 @@
 import React, { FC, useState, useEffect } from 'react';
-import { Check, Info, AlertCircle, Loader2, Mail } from 'lucide-react';
+import { Check, Info, AlertCircle, Loader2, Mail, Contact } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Alert, AlertDescription } from '../components/ui/alert';
 import useTranslation from '../hooks/useTranslation';
@@ -75,6 +75,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
   const [saveMessage, setSaveMessage] = useState<Message | null>(null);
   const [activeTab, setActiveTab] = useState('general');
   const [gmailStatus, setGmailStatus] = useState<{ connected: boolean; email?: string; lastSync?: Date } | null>(null);
+  const [macContactsStatus, setMacContactsStatus] = useState<{ connected: boolean; lastSync?: Date; error?: string } | null>(null);
   const [availablePrompts, setAvailablePrompts] = useState<PromptCategory[]>([]);
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   
@@ -82,6 +83,7 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
   const { refreshStatus: refreshPostHogStatus } = usePostHogAnalytics();
 
   // Integration services configuration
+  const isMac = typeof navigator !== 'undefined' && /Mac|Macintosh|Mac OS X/.test(navigator.userAgent);
   const integrationServices: IntegrationService[] = [
     {
       id: 'gmail',
@@ -95,6 +97,23 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
       },
       isLoading: false,
     },
+    // macOS Contacts only on mac platform
+    ...(
+      isMac
+        ? [{
+            id: 'macos-contacts',
+            name: 'macOS Contacts',
+            description: 'Read your Mac contacts (read-only for now). You can enable write-back later.',
+            icon: Contact,
+            status: {
+              connected: macContactsStatus?.connected || false,
+              lastSync: macContactsStatus?.lastSync,
+              error: macContactsStatus?.error,
+            },
+            isLoading: false,
+          } as IntegrationService]
+        : []
+    ),
     {
       id: 'office365',
       name: 'Office365',
@@ -113,11 +132,45 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
       if (serviceId === 'gmail') {
         await handleGmailConnect();
       }
+      if (serviceId === 'macos-contacts') {
+        try {
+          if (window.api?.['contactsNative:enable']) {
+            const result = await window.api['contactsNative:enable']();
+            if (result.success) {
+              setMacContactsStatus({ connected: true, lastSync: undefined });
+              showMessage('success', 'macOS Contacts enabled');
+            } else {
+              showMessage('error', result.error || 'Failed to enable macOS Contacts');
+            }
+          } else {
+            showMessage('info', 'macOS Contacts bridge not available in this build');
+          }
+        } catch (_error) {
+          showMessage('error', 'Failed to enable macOS Contacts');
+        }
+      }
       // Future integrations can be added here
     },
     onDisconnect: async (serviceId: string) => {
       if (serviceId === 'gmail') {
         await handleGmailDisconnect();
+      }
+      if (serviceId === 'macos-contacts') {
+        try {
+          if (window.api?.['contactsNative:disable']) {
+            const result = await window.api['contactsNative:disable']();
+            if (result.success) {
+              setMacContactsStatus({ connected: false });
+              showMessage('success', 'macOS Contacts disabled');
+            } else {
+              showMessage('error', result.error || 'Failed to disable macOS Contacts');
+            }
+          } else {
+            showMessage('info', 'macOS Contacts bridge not available in this build');
+          }
+        } catch (_error) {
+          showMessage('error', 'Failed to disable macOS Contacts');
+        }
       }
       // Future integrations can be added here
     },
@@ -134,6 +187,40 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
               gmailEmail: result.data.email,
             }));
           }
+        }
+      }
+      if (serviceId === 'macos-contacts') {
+        try {
+          // First check status
+          if (window.api?.['contactsNative:getStatus']) {
+            const statusResult = await window.api['contactsNative:getStatus']();
+            if (statusResult.success) {
+              const authorized = Boolean(statusResult.data?.authorized || statusResult.data?.connected);
+              setMacContactsStatus({ connected: authorized });
+              
+              if (authorized) {
+                // Now try to read contacts
+                if (window.api?.['contactsNative:list']) {
+                  const listResult = await window.api['contactsNative:list']();
+                  if (listResult.success) {
+                    const contactCount = Array.isArray(listResult.data) ? listResult.data.length : 0;
+                    showMessage('success', `Successfully read ${contactCount} contacts from macOS Contacts`);
+                    setMacContactsStatus({ connected: authorized, lastSync: new Date() });
+                  } else {
+                    showMessage('error', `Status OK but failed to read contacts: ${listResult.error || 'Unknown error'}`);
+                  }
+                } else {
+                  showMessage('info', 'macOS Contacts status OK but list API not available');
+                }
+              } else {
+                showMessage('info', 'macOS Contacts not authorized - please enable it first');
+              }
+            } else {
+              showMessage('error', statusResult.error || 'Failed to get macOS Contacts status');
+            }
+          }
+        } catch (_error) {
+          showMessage('error', 'Failed to refresh macOS Contacts');
         }
       }
       // Future integrations can be added here
@@ -316,6 +403,26 @@ const SettingsPage: FC<SettingsProps> = ({ themeMode, setThemeMode: _setThemeMod
 
     if (!isLoading) {
       loadPrompts();
+    }
+  }, [isLoading]);
+
+  // Load macOS Contacts status
+  useEffect(() => {
+    const loadMacContactsStatus = async () => {
+      try {
+        if (window.api?.['contactsNative:getStatus']) {
+          const result = await window.api['contactsNative:getStatus']();
+          if (result.success) {
+            const authorized = Boolean(result.data?.authorized || result.data?.connected);
+            setMacContactsStatus({ connected: authorized });
+          }
+        }
+      } catch (_error) {
+        logger.error('Failed to load macOS Contacts status');
+      }
+    };
+    if (!isLoading) {
+      loadMacContactsStatus();
     }
   }, [isLoading]);
 

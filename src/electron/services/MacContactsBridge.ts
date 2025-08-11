@@ -1,0 +1,210 @@
+import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
+import os from 'os';
+import path from 'path';
+import fs from 'fs';
+import { randomUUID } from 'crypto';
+import { logger } from '../../utils/logger';
+
+export interface MacContactsStatus {
+  platform: NodeJS.Platform;
+  supported: boolean;
+  authorized: boolean;
+  connected: boolean;
+  error?: string;
+}
+
+export interface MacContactRecord {
+  id: string;
+  first_name?: string;
+  last_name?: string;
+  organization?: string;
+  job_title?: string;
+  methods?: Array<{
+    method_type: 'email' | 'phone' | 'address' | 'social' | 'meeting';
+    subtype?: string | null;
+    value: string;
+    is_primary?: boolean;
+  }>;
+}
+
+interface RpcRequest {
+  id: string;
+  method: 'status' | 'list' | 'search' | 'getById' | 'getChanges';
+  params?: Record<string, any>;
+}
+
+interface RpcResponse<T = unknown> {
+  id: string;
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+export class MacContactsBridge {
+  private static instance: MacContactsBridge | null = null;
+  static getInstance(): MacContactsBridge {
+    if (!this.instance) this.instance = new MacContactsBridge();
+    return this.instance;
+  }
+
+  private enabled = false;
+  private helper?: ChildProcessWithoutNullStreams;
+  private pending = new Map<string, { resolve: (v: any) => void; reject: (e: any) => void }>();
+  private lastAuthorized = false;
+
+  private resolveHelperPath(): string | null {
+    try {
+      const candidates: string[] = [];
+      // 1) Production: within app bundle resources
+      if (process.resourcesPath) {
+        candidates.push(path.join(process.resourcesPath, 'ContactsHelper'));
+      }
+      // 2) Dev: SwiftPM build outputs (arm64/x86_64 and generic)
+      const devRoots = [
+        path.join(process.cwd(), 'native', 'mac', 'ContactsHelper', '.build', 'arm64-apple-macosx', 'release', 'ContactsHelper'),
+        path.join(process.cwd(), 'native', 'mac', 'ContactsHelper', '.build', 'x86_64-apple-macosx', 'release', 'ContactsHelper'),
+        path.join(process.cwd(), 'native', 'mac', 'ContactsHelper', '.build', 'release', 'ContactsHelper'),
+      ];
+      candidates.push(...devRoots);
+
+      for (const p of candidates) {
+        if (fs.existsSync(p)) {
+          try {
+            // Ensure executable bit (best-effort)
+            fs.chmodSync(p, 0o755);
+          } catch (_e) {}
+          return p;
+        }
+      }
+      logger.warn('MacContactsBridge: ContactsHelper not found. Checked candidates:', { candidates });
+      return null;
+    } catch (e) {
+      logger.error('MacContactsBridge: error resolving helper path', { error: (e as any)?.message || String(e) });
+      return null;
+    }
+  }
+
+  private ensureHelper(): void {
+    if (this.helper) return;
+    const helperPath = this.resolveHelperPath();
+    if (!helperPath) {
+      logger.warn('MacContactsBridge: helper path not resolved; cannot enable native contacts');
+      return;
+    }
+    try {
+      this.helper = spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+      this.helper.stdout.on('data', (buf) => this.onStdout(buf));
+      this.helper.stderr.on('data', (buf) => logger.warn('ContactsHelper stderr: ' + buf.toString()));
+      this.helper.on('error', (err) => {
+        logger.error('ContactsHelper spawn error', { error: (err as any)?.message || String(err), helperPath });
+      });
+      this.helper.on('exit', (code, signal) => {
+        logger.warn('ContactsHelper exited', { code, signal });
+        this.helper = undefined;
+      });
+      logger.info('ContactsHelper spawned', { helperPath });
+    } catch (e: any) {
+      logger.error('Failed to spawn ContactsHelper', { error: e?.message || String(e), helperPath });
+    }
+  }
+
+  private onStdout(buf: Buffer): void {
+    const lines = buf.toString().split(/\r?\n/).filter(Boolean);
+    for (const line of lines) {
+      try {
+        const msg = JSON.parse(line) as RpcResponse;
+        const pending = this.pending.get(msg.id);
+        if (pending) {
+          this.pending.delete(msg.id);
+          if (msg.success) pending.resolve(msg.data);
+          else pending.reject(new Error(msg.error || 'Unknown error'));
+        }
+      } catch (e) {
+        logger.warn('ContactsHelper invalid JSON', { line });
+      }
+    }
+  }
+
+  private async call<T = any>(method: RpcRequest['method'], params?: Record<string, any>): Promise<T> {
+    this.ensureHelper();
+    if (!this.helper) throw new Error('ContactsHelper not available');
+    const id = randomUUID();
+    const req: RpcRequest = { id, method, params };
+    const json = JSON.stringify(req) + '\n';
+    const result = new Promise<T>((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    this.helper.stdin.write(json, 'utf8');
+    return result;
+  }
+
+  async enable(): Promise<MacContactsStatus> {
+    if (process.platform !== 'darwin') {
+      return { platform: process.platform, supported: false, authorized: false, connected: false, error: 'Not macOS' };
+    }
+    this.enabled = true;
+    try {
+      // Proactively request authorization (one-time prompt)
+      const auth = await this.call<{ authorized: boolean; connected: boolean }>('authorize');
+      this.lastAuthorized = !!auth.authorized;
+      return { platform: process.platform, supported: true, authorized: this.lastAuthorized, connected: this.lastAuthorized };
+    } catch (e: any) {
+      logger.error('MacContactsBridge enable error', { error: e?.message || String(e) });
+      return { platform: process.platform, supported: true, authorized: false, connected: false, error: 'Helper unavailable' };
+    }
+  }
+
+  async disable(): Promise<MacContactsStatus> {
+    this.enabled = false;
+    if (this.helper) {
+      try { this.helper.kill(); } catch (_) {}
+      this.helper = undefined;
+    }
+    this.lastAuthorized = false;
+    return this.getStatus();
+  }
+
+  async getStatus(): Promise<MacContactsStatus> {
+    const supported = process.platform === 'darwin';
+    if (!supported || !this.enabled) {
+      return { platform: process.platform, supported, authorized: false, connected: false };
+    }
+    try {
+      const data = await this.call<{ authorized: boolean; connected: boolean }>('status');
+      // If helper transiently fails or reports unauthorized, fall back to last known
+      const authorized = typeof data.authorized === 'boolean' ? data.authorized : this.lastAuthorized;
+      this.lastAuthorized = authorized || this.lastAuthorized;
+      return { platform: process.platform, supported, authorized: this.lastAuthorized, connected: this.lastAuthorized };
+    } catch (e: any) {
+      // On error, do not flip to disconnected if we were authorized before
+      return { platform: process.platform, supported, authorized: this.lastAuthorized, connected: this.lastAuthorized, error: e?.message || 'Error' };
+    }
+  }
+
+  async list(params?: { limit?: number; offset?: number }): Promise<MacContactRecord[]> {
+    if (!(await this.getStatus()).authorized) return [];
+    const data = await this.call<MacContactRecord[]>('list', params);
+    return Array.isArray(data) ? data : [];
+  }
+
+  async search(query: string): Promise<MacContactRecord[]> {
+    if (!query || !(await this.getStatus()).authorized) return [];
+    // For now, reuse list and filter client-side until search implemented in helper
+    const all = await this.list();
+    const q = query.toLowerCase();
+    return all.filter(c => (c.first_name || '').toLowerCase().includes(q) || (c.last_name || '').toLowerCase().includes(q) || (c.organization || '').toLowerCase().includes(q));
+  }
+
+  async getById(id: string): Promise<MacContactRecord | null> {
+    if (!(await this.getStatus()).authorized) return null;
+    try {
+      const rec = await this.call<MacContactRecord>('getById', { id });
+      return rec || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async getChanges(_sinceToken?: string): Promise<{ contacts: MacContactRecord[]; deletes: string[]; nextToken?: string }> {
+    // Placeholder until change tracking is implemented in helper
+    return { contacts: [], deletes: [] };
+  }
+}

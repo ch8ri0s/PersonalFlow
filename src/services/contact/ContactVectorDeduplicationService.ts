@@ -1,0 +1,472 @@
+import { BaseService } from '../BaseService';
+import { logger } from '../../utils/logger';
+import { EmbeddingsService } from '../EmbeddingsService';
+import VectorStoreService from '../vector/VectorStoreService';
+import { ContactService } from '../ContactService';
+import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
+import {
+  UnifiedContactFormData,
+  DuplicateCheckResult,
+  DuplicateContact,
+} from '../../renderer/src/types/UnifiedContactModal';
+import { Contact } from '../../types';
+
+export interface VectorDeduplicationConfig {
+  enabled: boolean;
+  similarityThreshold: number; // 0-1, where 1 is identical
+  topK: number; // Number of candidates to consider
+  useLLMVerification: boolean; // Use LLM for borderline cases
+  llmVerificationThreshold: number; // Similarity range for LLM check
+  indexAllContacts: boolean; // Index existing contacts on startup
+}
+
+export class ContactVectorDeduplicationService extends BaseService {
+  private embeddingsService: EmbeddingsService;
+  private vectorStore: VectorStoreService;
+  private contactService: ContactService;
+  private config: VectorDeduplicationConfig;
+  private isIndexReady = false;
+  private indexingInProgress = false;
+
+  constructor(
+    embeddingsService: EmbeddingsService,
+    vectorStore: VectorStoreService,
+    contactService: ContactService,
+    private monitoringService?: ContactCreationMonitoringService,
+    private llmDeduplicationService?: any // Optional fallback to existing service
+  ) {
+    super('ContactVectorDeduplicationService');
+    this.embeddingsService = embeddingsService;
+    this.vectorStore = vectorStore;
+    this.contactService = contactService;
+
+    // Default configuration
+    this.config = {
+      enabled: true,
+      similarityThreshold: 0.85, // 85% similarity triggers duplicate
+      topK: 10, // Check top 10 most similar contacts
+      useLLMVerification: true, // Use LLM for scores between 0.75-0.85
+      llmVerificationThreshold: 0.75,
+      indexAllContacts: true, // Index on first run
+    };
+  }
+
+  async initializeService(): Promise<void> {
+    logger.info('Initializing ContactVectorDeduplicationService');
+    
+    // Initialize vector store with the embedding model details
+    await this.vectorStore.initialize('intfloat/e5-small-v2', 384);
+    
+    // Index existing contacts if configured
+    if (this.config.indexAllContacts && !this.isIndexReady) {
+      // Don't block initialization, index in background
+      this.indexExistingContacts().catch(error => {
+        logger.error('Failed to index existing contacts', { error });
+      });
+    }
+    
+    this.isIndexReady = true;
+    logger.info('ContactVectorDeduplicationService initialized');
+  }
+
+  /**
+   * Index all existing contacts for vector search
+   */
+  private async indexExistingContacts(): Promise<void> {
+    if (this.indexingInProgress) return;
+    
+    this.indexingInProgress = true;
+    logger.info('Starting to index existing contacts for vector search');
+    
+    try {
+      // Get all contacts
+      const allContacts = await this.contactService.getAll();
+      logger.info(`Indexing ${allContacts.length} existing contacts`);
+      
+      let indexed = 0;
+      const batchSize = 50;
+      
+      // Process in batches to avoid memory issues
+      for (let i = 0; i < allContacts.length; i += batchSize) {
+        const batch = allContacts.slice(i, i + batchSize);
+        
+        await Promise.all(
+          batch.map(async (contact) => {
+            try {
+              // Generate embedding for contact
+              const embedding = await this.embeddingsService.embedContact({
+                first_name: contact.first_name,
+                last_name: contact.last_name,
+                emails: contact.emails as any,
+                phones: contact.phones as any,
+                company: contact.company,
+                job_title: contact.job_title,
+                notes: contact.notes,
+              });
+              
+              // Store in vector index
+              await this.vectorStore.upsert(contact.id, embedding.values);
+              indexed++;
+            } catch (error) {
+              logger.warn(`Failed to index contact ${contact.id}`, { error });
+            }
+          })
+        );
+        
+        logger.debug(`Indexed ${indexed}/${allContacts.length} contacts`);
+      }
+      
+      logger.info(`Successfully indexed ${indexed} contacts for vector search`);
+      this.isIndexReady = true;
+    } catch (error) {
+      logger.error('Failed to index existing contacts', { error });
+      this.isIndexReady = false;
+    } finally {
+      this.indexingInProgress = false;
+    }
+  }
+
+  /**
+   * Check for duplicate contacts using vector similarity search
+   */
+  async checkForDuplicates(
+    contactData: UnifiedContactFormData
+  ): Promise<DuplicateCheckResult> {
+    // Start monitoring
+    const operationId = this.monitoringService
+      ? await this.monitoringService.startOperation('duplicate_detection', {
+          feature: 'vector-deduplication',
+          fallbackUsed: false,
+        })
+      : null;
+
+    try {
+      if (!this.config.enabled) {
+        const result = {
+          hasDuplicates: false,
+          confidence: 0,
+          possibleDuplicates: [],
+          reasoning: 'Vector deduplication disabled',
+        };
+
+        if (operationId && this.monitoringService) {
+          await this.monitoringService.completeOperation(
+            operationId,
+            true,
+            result,
+            undefined,
+            { fallbackUsed: true }
+          );
+        }
+
+        return result;
+      }
+
+      // Ensure vector store is ready
+      if (!this.vectorStore.isReady()) {
+        logger.warn('Vector store not ready, falling back to LLM deduplication');
+        
+        if (this.llmDeduplicationService) {
+          const result = await this.llmDeduplicationService.checkForDuplicates(contactData);
+          
+          if (operationId && this.monitoringService) {
+            await this.monitoringService.completeOperation(
+              operationId,
+              true,
+              result,
+              undefined,
+              { fallbackUsed: true }
+            );
+          }
+          
+          return result;
+        }
+        
+        return {
+          hasDuplicates: false,
+          confidence: 0,
+          possibleDuplicates: [],
+          reasoning: 'Vector store not ready and no fallback available',
+        };
+      }
+
+      logger.info('🔍 VECTOR DEDUPLICATION: Generating embedding for input contact');
+      
+      // Generate embedding for the input contact
+      const inputEmbedding = await this.embeddingsService.embedContact({
+        first_name: contactData.firstName,
+        last_name: contactData.lastName,
+        emails: contactData.emails,
+        phones: contactData.phones,
+        company: contactData.company,
+        job_title: contactData.jobTitle,
+        notes: contactData.notes,
+      });
+
+      logger.info('🔍 VECTOR DEDUPLICATION: Searching for similar contacts');
+      
+      // Search for similar contacts
+      const similarContacts = await this.vectorStore.search(
+        inputEmbedding.values,
+        this.config.topK
+      );
+
+      logger.info(`🔍 VECTOR DEDUPLICATION: Found ${similarContacts.length} similar contacts`, {
+        topScores: similarContacts.slice(0, 3).map(c => c.score),
+      });
+
+      // Filter by similarity threshold
+      const potentialDuplicates = similarContacts.filter(
+        (match) => match.score >= this.config.llmVerificationThreshold
+      );
+
+      if (potentialDuplicates.length === 0) {
+        const result: DuplicateCheckResult = {
+          hasDuplicates: false,
+          confidence: 0,
+          possibleDuplicates: [],
+          reasoning: 'No similar contacts found in vector search',
+        };
+
+        if (operationId && this.monitoringService) {
+          await this.monitoringService.completeOperation(
+            operationId,
+            true,
+            result,
+            undefined,
+            {
+              cacheHit: false,
+              confidenceScore: 0,
+              duplicatesFound: 0,
+            }
+          );
+        }
+
+        return result;
+      }
+
+      // Get full contact data for potential duplicates
+      const duplicateContacts: DuplicateContact[] = [];
+      const definiteMatches: DuplicateContact[] = [];
+      const borderlineCases: DuplicateContact[] = [];
+
+      for (const match of potentialDuplicates) {
+        const contact = await this.contactService.getById(match.id);
+        if (!contact) continue;
+
+        const duplicate: DuplicateContact = {
+          id: contact.id,
+          firstName: contact.first_name || '',
+          lastName: contact.last_name || '',
+          email: (contact.emails as any)?.[0]?.value || contact.email || '',
+          phone: (contact.phones as any)?.[0]?.value || contact.phone || '',
+          company: contact.company || '',
+          confidence: Math.round(match.score * 100),
+          reasoning: `Vector similarity: ${(match.score * 100).toFixed(1)}%`,
+        };
+
+        if (match.score >= this.config.similarityThreshold) {
+          // High confidence duplicate
+          definiteMatches.push(duplicate);
+        } else if (
+          this.config.useLLMVerification &&
+          match.score >= this.config.llmVerificationThreshold
+        ) {
+          // Borderline case for LLM verification
+          borderlineCases.push(duplicate);
+        }
+        
+        duplicateContacts.push(duplicate);
+      }
+
+      // If we have definite matches, return immediately
+      if (definiteMatches.length > 0) {
+        const topMatch = definiteMatches[0];
+        const result: DuplicateCheckResult = {
+          hasDuplicates: true,
+          confidence: topMatch.confidence,
+          possibleDuplicates: definiteMatches,
+          reasoning: `High similarity vector match found (${topMatch.confidence}% similarity)`,
+        };
+
+        logger.info('🔍 VECTOR DEDUPLICATION: Definite duplicate found', {
+          confidence: topMatch.confidence,
+          matchCount: definiteMatches.length,
+        });
+
+        if (operationId && this.monitoringService) {
+          await this.monitoringService.completeOperation(
+            operationId,
+            true,
+            result,
+            undefined,
+            {
+              cacheHit: false,
+              confidenceScore: topMatch.confidence,
+              duplicatesFound: definiteMatches.length,
+            }
+          );
+        }
+
+        return result;
+      }
+
+      // For borderline cases, optionally use LLM verification
+      if (borderlineCases.length > 0 && this.llmDeduplicationService) {
+        logger.info('🔍 VECTOR DEDUPLICATION: Using LLM for borderline verification', {
+          borderlineCount: borderlineCases.length,
+        });
+
+        // Let LLM analyze the borderline cases more carefully
+        const llmResult = await this.llmDeduplicationService.checkForDuplicates(
+          contactData,
+          borderlineCases.map(bc => ({
+            id: bc.id,
+            first_name: bc.firstName,
+            last_name: bc.lastName,
+            email: bc.email,
+            phone: bc.phone,
+            company: bc.company,
+          }))
+        );
+
+        if (operationId && this.monitoringService) {
+          await this.monitoringService.completeOperation(
+            operationId,
+            true,
+            llmResult,
+            undefined,
+            {
+              cacheHit: false,
+              confidenceScore: llmResult.confidence,
+              duplicatesFound: llmResult.possibleDuplicates.length,
+              llmVerified: true,
+            }
+          );
+        }
+
+        return llmResult;
+      }
+
+      // No duplicates found
+      const result: DuplicateCheckResult = {
+        hasDuplicates: false,
+        confidence: 0,
+        possibleDuplicates: duplicateContacts,
+        reasoning: `Similarity below threshold (highest: ${
+          potentialDuplicates[0]?.score 
+            ? (potentialDuplicates[0].score * 100).toFixed(1) 
+            : 0
+        }%)`,
+      };
+
+      if (operationId && this.monitoringService) {
+        await this.monitoringService.completeOperation(
+          operationId,
+          true,
+          result,
+          undefined,
+          {
+            cacheHit: false,
+            confidenceScore: 0,
+            duplicatesFound: 0,
+          }
+        );
+      }
+
+      return result;
+    } catch (error) {
+      logger.error('Error during vector duplicate check:', error as any);
+
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+
+      if (operationId && this.monitoringService) {
+        await this.monitoringService.completeOperation(
+          operationId,
+          false,
+          undefined,
+          errorMessage
+        );
+      }
+
+      // Fall back to LLM if available
+      if (this.llmDeduplicationService) {
+        logger.info('Falling back to LLM deduplication due to vector error');
+        return this.llmDeduplicationService.checkForDuplicates(contactData);
+      }
+
+      // Return safe fallback
+      return {
+        hasDuplicates: false,
+        confidence: 0,
+        possibleDuplicates: [],
+        reasoning: `Vector deduplication check failed: ${errorMessage}`,
+      };
+    }
+  }
+
+  /**
+   * Update vector index when a contact is created or updated
+   */
+  async updateContactVector(contact: Contact): Promise<void> {
+    try {
+      const embedding = await this.embeddingsService.embedContact({
+        first_name: contact.first_name,
+        last_name: contact.last_name,
+        emails: contact.emails as any,
+        phones: contact.phones as any,
+        company: contact.company,
+        job_title: contact.job_title,
+        notes: contact.notes,
+      });
+      
+      await this.vectorStore.upsert(contact.id, embedding.values);
+      
+      logger.debug(`Updated vector index for contact ${contact.id}`);
+    } catch (error) {
+      logger.warn(`Failed to update vector for contact ${contact.id}`, { error });
+    }
+  }
+
+  /**
+   * Remove contact from vector index
+   */
+  async removeContactVector(contactId: string): Promise<void> {
+    try {
+      await this.vectorStore.remove(contactId);
+      logger.debug(`Removed contact ${contactId} from vector index`);
+    } catch (error) {
+      logger.warn(`Failed to remove vector for contact ${contactId}`, { error });
+    }
+  }
+
+  /**
+   * Update configuration
+   */
+  async updateConfig(newConfig: Partial<VectorDeduplicationConfig>): Promise<void> {
+    this.config = { ...this.config, ...newConfig };
+    logger.info('Vector deduplication config updated', { config: this.config });
+    
+    // Re-index if needed
+    if (newConfig.indexAllContacts && !this.isIndexReady) {
+      await this.indexExistingContacts();
+    }
+  }
+
+  /**
+   * Get current configuration
+   */
+  getConfig(): VectorDeduplicationConfig {
+    return { ...this.config };
+  }
+
+  /**
+   * Check if service is ready
+   */
+  isReady(): boolean {
+    return this.isIndexReady && this.vectorStore.isReady();
+  }
+}
+
+export default ContactVectorDeduplicationService;

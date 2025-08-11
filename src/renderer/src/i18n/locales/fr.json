@@ -35,7 +35,6 @@
     "contacts": "Contacts",
     "companies": "Entreprises",
     "organizations": "Organisations",
-    "reminders": "Rappels",
     "reports": "Rapports",
     "network": "Réseau",
     "settings": "Paramètres",
@@ -47,7 +46,6 @@
     "description": "Votre vue d'ensemble et statistiques rapides",
     "totalContacts": "Total des contacts",
     "recentActivity": "Activité récente",
-    "upcomingReminders": "Rappels à venir",
     "loadingData": "Chargement des données du tableau de bord..."
   },
   "contacts": {
@@ -143,7 +141,6 @@
     "errorDeletingContact": "Erreur lors de la suppression du contact",
     "errorLoadingContacts": "Erreur lors du chargement des contacts",
     "noContactsFound": "Aucun contact trouvé",
-    "noUpcomingReminders": "Aucun rappel à venir",
     "confirmDelete": "Êtes-vous sûr de vouloir supprimer ce contact ?",
     "operationCancelled": "Opération annulée",
     "viewAll": "Voir tout"
@@ -154,7 +151,6 @@
     "companies": "Toutes les organisations et entreprises que vous suivez",
     "tasks": "Vos tâches et suivis",
     "timeline": "Vue chronologique de toutes les interactions",
-    "reminders": "Rappels et suivis programmés",
     "reports": "Analysez et visualisez vos données",
     "settings": "Gérez vos préférences et intégrations"
   },

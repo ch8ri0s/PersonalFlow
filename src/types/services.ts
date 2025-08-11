@@ -585,6 +585,10 @@ export interface Services {
   performanceMonitoringService: PerformanceMonitoringService | null;
   companyService: any | null;
   contactCreationMonitoringService: any | null;
+  embeddingsService: any | null;
+  vectorStoreService: any | null;
+  contactVectorDeduplicationService: any | null;
+  contactDeduplicationService: any | null;
 }
 
 // Knowledge Graph Service types

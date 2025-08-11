@@ -16,48 +16,37 @@
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
     
-    /* Map brand-600 to primary */
+    /* Primary brand (bluish) */
     --primary: 199 93% 45%;
     --primary-foreground: 0 0% 100%;
     
-    /* Map gray-100 to secondary */
+    /* Secondary (muted grays) */
     --secondary: 210 20% 96%;
     --secondary-foreground: 215 25% 27%;
     
-    /* Map gray-100 to muted */
+    /* Muted */
     --muted: 210 20% 96%;
     --muted-foreground: 215 16% 47%;
     
-    /* Map gray-100 to accent */
+    /* Accent */
     --accent: 210 20% 96%;
     --accent-foreground: 222 47% 11%;
     
-    /* Map error-600 to destructive */
+    /* Destructive */
     --destructive: 0 72% 51%;
     --destructive-foreground: 210 20% 98%;
     
-    /* Map gray-200 to border, input, and ring offset */
+    /* Border/input/ring */
     --border: 214 32% 91%;
     --input: 214 32% 91%;
     --ring: 199 93% 45%;
-    
-    /* Map brand-200 to ring */
     --ring-offset: 199 84% 86%;
-    
-    /* Popover */
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    
+
     /* Text color variables */
     --text-primary: 217 33% 17%;  /* gray-700 */
     --text-secondary: 215 25% 27%; /* gray-600 */
     --text-muted: 217 19% 36%; /* gray-500 */
     --text-bright: 222 47% 11%; /* gray-900 */
-    
-    /* Custom sidebar-related variables */
-    --sidebar-width-expanded: 16rem; /* 256px - w-64 */
-    --sidebar-width-collapsed: 3.5rem; /* 56px - w-14 */
-    --toolbar-height: 3.5rem; /* 56px - h-14 */
   }
  
   .dark {
@@ -80,12 +69,12 @@
     --border: 217 33% 17%;
     --input: 217 33% 17%;
     --ring: 224 76% 48%;
-    
+
     /* Text color variables */
-    --text-primary: 210 20% 98%; /* light text */
-    --text-secondary: 215 20% 80%; /* slightly dimmed */
-    --text-muted: 215 20% 65%; /* more dimmed */
-    --text-bright: 0 0% 100%; /* brightest text */
+    --text-primary: 210 20% 98%;
+    --text-secondary: 215 20% 80%;
+    --text-muted: 215 20% 65%;
+    --text-bright: 0 0% 100%;
   }
 }
 
@@ -114,119 +103,52 @@
 
 /* Typography classes */
 @layer components {
-  .text-heading {
-    @apply text-lg font-semibold text-gray-900 tracking-tight;
-  }
-
-  .text-subheading {
-    @apply text-sm font-medium text-gray-700;
-  }
-
-  .text-caption {
-    @apply text-xs font-medium text-gray-500;
-  }
-
-  .text-body {
-    @apply text-sm text-gray-700;
-  }
-
-  .text-small {
-    @apply text-xs text-gray-600;
-  }
+  .text-heading { @apply text-lg font-semibold text-gray-900 tracking-tight; }
+  .text-subheading { @apply text-sm font-medium text-gray-700; }
+  .text-caption { @apply text-xs font-medium text-gray-500; }
+  .text-body { @apply text-sm text-gray-700; }
+  .text-small { @apply text-xs text-gray-600; }
   
-  /* Form-related components */
-  .form-label {
-    @apply block text-xs font-medium text-gray-700 mb-1.5;
-  }
-  
-  .form-field {
-    @apply mb-4;
-  }
-  
-  .form-error {
-    @apply mt-1 text-xs text-error-700;
-  }
-  
-  /* Layout components */
-  .page-container {
-    @apply px-6 py-5 max-w-7xl mx-auto;
-  }
-  
-  .page-header {
-    @apply mb-6;
-  }
-  
-  .page-title {
-    @apply text-2xl font-semibold text-gray-900 tracking-tight;
-  }
-  
-  .page-description {
-    @apply text-sm text-gray-500 mt-1;
-  }
-  
+  /* Stripe/Attio minimalist: remove borders/shadows on cards and containers */
   .card {
-    @apply bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden;
+    @apply bg-white rounded-lg overflow-hidden; /* no border, no shadow */
   }
-  
-  .card-header {
-    @apply p-4 border-b border-gray-200;
-  }
-  
-  .card-body {
-    @apply p-4;
-  }
-  
-  .card-footer {
-    @apply p-4 bg-gray-50 border-t border-gray-200;
-  }
+  .card-header { @apply p-4; }
+  .card-body { @apply p-4; }
+  .card-footer { @apply p-4 bg-gray-50; }
   
   /* Data display */
   .table-container {
-    @apply rounded-lg border border-gray-200 overflow-hidden bg-white;
+    @apply overflow-hidden bg-transparent; /* no border, no shadow */
   }
+  .table-header { @apply; }
+  .table-header-cell { @apply py-3 px-4 text-xs font-medium text-gray-700; }
   
-  .table-header {
-    @apply border-b border-gray-200;
-  }
-  
-  .table-header-cell {
-    @apply py-3 px-4 text-xs font-medium text-gray-700;
-  }
-  
+  /* Row hover/selected to bluish tone globally */
   .table-row {
-    @apply border-b border-gray-100 transition-colors hover:bg-gray-50;
+    @apply border-b border-gray-100 transition-colors hover:bg-brand-50 dark:hover:bg-brand-900/30;
   }
-  
-  .table-cell {
-    @apply py-3 px-4;
+  .table-row[aria-selected='true'],
+  .table-row[data-selected='true'],
+  .table-row.is-selected {
+    @apply bg-brand-50 dark:bg-brand-900/40;
   }
-  
-  /* UI Embellishments */
-  .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+
+  /* Generic interactive list items (e.g., nav, menus) */
+  .interactive-item { @apply rounded-md transition-colors; }
+  .interactive-item:hover { @apply bg-brand-50 dark:bg-brand-900/30; }
+  .interactive-item[aria-current='page'],
+  .interactive-item[aria-selected='true'],
+  .interactive-item.is-active {
+    @apply bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300;
   }
-  
-  .badge-primary {
-    @apply bg-brand-100 text-brand-800;
-  }
-  
-  .badge-secondary {
-    @apply bg-gray-100 text-gray-800;
-  }
-  
-  .badge-success {
-    @apply bg-success-100 text-success-800;
-  }
-  
-  .badge-error {
-    @apply bg-error-100 text-error-800;
-  }
-  
-  .badge-warning {
-    @apply bg-warning-100 text-warning-800;
-  }
-  
-  .badge-info {
-    @apply bg-info-100 text-info-800;
-  }
+
+  /* Badges */
+  .badge { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium; }
+  .badge-primary { @apply bg-brand-100 text-brand-800; }
+  .badge-secondary { @apply bg-gray-100 text-gray-800; }
+  .badge-success { @apply bg-success-100 text-success-800; }
+  .badge-error { @apply bg-error-100 text-error-800; }
+  .badge-warning { @apply bg-warning-100 text-warning-800; }
+  .badge-info { @apply bg-info-100 text-info-800; }
 }

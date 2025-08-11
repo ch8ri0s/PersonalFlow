@@ -40,6 +40,14 @@ const IntegrationCard: FC<{
     );
   }
 
+  const statusLine = status.connected
+    ? (status as any).email
+      ? `Connected as ${(status as any).email}`
+      : 'Connected'
+    : status.error
+    ? `Error: ${status.error}`
+    : `Not connected to ${name}`;
+
   return (
     <Card>
       <CardHeader>
@@ -66,12 +74,7 @@ const IntegrationCard: FC<{
           <div className="space-y-1">
             <h4 className="font-medium">{name} Connection</h4>
             <p className="text-sm text-muted-foreground">
-              {status.connected 
-                ? `Connected as ${status.email}` 
-                : status.error 
-                ? `Error: ${status.error}`
-                : `Not connected to ${name}`
-              }
+              {statusLine}
             </p>
             {status.lastSync && (
               <p className="text-xs text-muted-foreground">
@@ -158,8 +161,8 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({ services, actions, onSh
           onConnect={handleConnect}
           onDisconnect={handleDisconnect}
           onRefresh={handleRefresh}
-        />
-      ))}
+        />)
+      )}
     </div>
   );
 };

@@ -37,6 +37,7 @@ import registerContactCreationMonitoringHandlers from './contactCreationMonitori
 import HandlerRegistry from './HandlerRegistry';
 import { Services } from '../../types/services';
 import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
+import { registerContactsNativeHandlers } from './contactsNativeHandlers';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -533,6 +534,11 @@ export async function registerAllHandlers(
           }
         },
         requires: [], // Contact monitoring doesn't require specific services as it handles the checks internally
+      },
+      {
+        name: 'ContactsNative',
+        requires: [],
+        register: async () => registerContactsNativeHandlers(ipcMain),
       },
     ];
 

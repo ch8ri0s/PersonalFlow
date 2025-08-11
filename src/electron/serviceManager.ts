@@ -168,22 +168,31 @@ export async function initializeServices(): Promise<boolean> {
       services.transformersService = null;
     }
 
-    // 7) Vector Services (Embeddings and Vector Store) 
+    // 7) Vector Services (Embeddings and Vector Store)
     progress(63, 'Initializing vector services');
     if (services.transformersService) {
       try {
         // Initialize embeddings service
-        const { EmbeddingsService } = await import('../services/EmbeddingsService');
+        const { EmbeddingsService } = await import(
+          '../services/EmbeddingsService'
+        );
         services.embeddingsService = new EmbeddingsService(
           services.transformersService,
           'intfloat/e5-small-v2'
         );
         logger.info('EmbeddingsService initialized');
-        
+
         // Initialize vector store
-        const { default: VectorStoreService } = await import('../services/vector/VectorStoreService');
-        services.vectorStoreService = new VectorStoreService('contacts_vectors');
-        await services.vectorStoreService.initialize('intfloat/e5-small-v2', 384);
+        const { default: VectorStoreService } = await import(
+          '../services/vector/VectorStoreService'
+        );
+        services.vectorStoreService = new VectorStoreService(
+          'contacts_vectors'
+        );
+        await services.vectorStoreService.initialize(
+          'intfloat/e5-small-v2',
+          384
+        );
         logger.info('VectorStoreService initialized');
       } catch (vectorError) {
         logError(
@@ -232,17 +241,21 @@ export async function initializeServices(): Promise<boolean> {
 
     // 10) Deduplication Services
     progress(68, 'Initializing deduplication services');
-    
+
     // Initialize LLM-based deduplication service
-    if (services.promptManager && services.aiService && services.contactService) {
+    if (
+      services.promptManager &&
+      services.aiService &&
+      services.contactService
+    ) {
       try {
         const { ContactDeduplicationService } = await import(
           '../services/contact/ContactDeduplicationService'
         );
         services.contactDeduplicationService = new ContactDeduplicationService(
           services.promptManager,
-          services.aiService,
-          services.contactService,
+          services.aiService as AIService,
+          services.contactService as ContactService,
           services.contactCreationMonitoringService
         );
         await services.contactDeduplicationService.initialize();
@@ -255,20 +268,25 @@ export async function initializeServices(): Promise<boolean> {
         services.contactDeduplicationService = null;
       }
     }
-    
+
     // Initialize vector-based deduplication service
-    if (services.embeddingsService && services.vectorStoreService && services.contactService) {
+    if (
+      services.embeddingsService &&
+      services.vectorStoreService &&
+      services.contactService
+    ) {
       try {
         const { ContactVectorDeduplicationService } = await import(
           '../services/contact/ContactVectorDeduplicationService'
         );
-        services.contactVectorDeduplicationService = new ContactVectorDeduplicationService(
-          services.embeddingsService,
-          services.vectorStoreService,
-          services.contactService,
-          services.contactCreationMonitoringService,
-          services.contactDeduplicationService // Fallback to LLM dedup
-        );
+        services.contactVectorDeduplicationService =
+          new ContactVectorDeduplicationService(
+            services.embeddingsService,
+            services.vectorStoreService,
+            services.contactService as ContactService,
+            services.contactCreationMonitoringService,
+            services.contactDeduplicationService // Fallback to LLM dedup
+          );
         await services.contactVectorDeduplicationService.initialize();
         logger.info('ContactVectorDeduplicationService initialized');
       } catch (vectorDedupError) {

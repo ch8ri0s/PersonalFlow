@@ -34,16 +34,16 @@ interface TabsContentProps {
   className?: string;
 }
 
-export const Tabs: React.FC<TabsProps> = ({ 
-  children, 
-  value: controlledValue, 
-  defaultValue = '', 
+export const Tabs: React.FC<TabsProps> = ({
+  children,
+  value: controlledValue,
+  defaultValue = '',
   onValueChange,
-  className 
+  className,
 }) => {
   const [internalValue, setInternalValue] = useState(defaultValue);
   const value = controlledValue !== undefined ? controlledValue : internalValue;
-  
+
   const handleValueChange = (newValue: string) => {
     if (controlledValue === undefined) {
       setInternalValue(newValue);
@@ -53,18 +53,17 @@ export const Tabs: React.FC<TabsProps> = ({
 
   return (
     <TabsContext.Provider value={{ value, onValueChange: handleValueChange }}>
-      <div className={cn('w-full', className)}>
-        {children}
-      </div>
+      <div className={cn('w-full', className)}>{children}</div>
     </TabsContext.Provider>
   );
 };
 
 export const TabsList: React.FC<TabsListProps> = ({ children, className }) => {
   return (
-    <div 
+    <div
       className={cn(
-        'inline-flex h-10 items-center justify-center rounded-md bg-gray-100 p-1 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
+        // Strip: no background container, rely on underline triggers
+        'flex gap-1',
         className
       )}
       role="tablist"
@@ -74,14 +73,14 @@ export const TabsList: React.FC<TabsListProps> = ({ children, className }) => {
   );
 };
 
-export const TabsTrigger: React.FC<TabsTriggerProps> = ({ 
-  children, 
-  value, 
-  className, 
-  disabled = false 
+export const TabsTrigger: React.FC<TabsTriggerProps> = ({
+  children,
+  value,
+  className,
+  disabled = false,
 }) => {
   const context = useContext(TabsContext);
-  
+
   if (!context) {
     throw new Error('TabsTrigger must be used within a Tabs component');
   }
@@ -98,25 +97,30 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
       disabled={disabled}
       onClick={() => !disabled && onValueChange(value)}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+        'relative inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] px-3 py-2 text-sm font-medium transition-colors u-focus-ring disabled:pointer-events-none disabled:opacity-[var(--opacity-disabled)]',
         isSelected
-          ? 'bg-white text-gray-950 shadow-sm dark:bg-gray-950 dark:text-gray-50'
-          : 'hover:bg-gray-50 hover:text-gray-900 dark:hover:bg-gray-700 dark:hover:text-gray-100',
+          ? 'text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]'
+          : 'text-[var(--color-gray-600)] hover:bg-[var(--hover-bg)] dark:text-[var(--color-gray-300)] dark:hover:bg-[var(--hover-bg-dark)]',
         className
       )}
     >
-      {children}
+      <span className="relative">
+        {children}
+        {isSelected && (
+          <span className="absolute -bottom-2 left-0 right-0 h-0.5 bg-[var(--color-brand-600)] dark:bg-[var(--color-brand-400)]" />
+        )}
+      </span>
     </button>
   );
 };
 
-export const TabsContent: React.FC<TabsContentProps> = ({ 
-  children, 
-  value, 
-  className 
+export const TabsContent: React.FC<TabsContentProps> = ({
+  children,
+  value,
+  className,
 }) => {
   const context = useContext(TabsContext);
-  
+
   if (!context) {
     throw new Error('TabsContent must be used within a Tabs component');
   }
@@ -133,10 +137,7 @@ export const TabsContent: React.FC<TabsContentProps> = ({
       role="tabpanel"
       id={`tabpanel-${value}`}
       aria-labelledby={`tab-${value}`}
-      className={cn(
-        'mt-2 ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2',
-        className
-      )}
+      className={cn('mt-2', className)}
     >
       {children}
     </div>
@@ -144,10 +145,9 @@ export const TabsContent: React.FC<TabsContentProps> = ({
 };
 
 // Legacy exports for backward compatibility
-export const Tab: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => {
-  return (
-    <div className={cn('p-4', className)}>
-      {children}
-    </div>
-  );
-}; 
+export const Tab: React.FC<{ children: ReactNode; className?: string }> = ({
+  children,
+  className,
+}) => {
+  return <div className={cn('p-4', className)}>{children}</div>;
+};

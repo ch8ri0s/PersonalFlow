@@ -3,7 +3,7 @@ import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Badge } from './ui/badge';
 import { Loader2, Building2, Users, TrendingUp, Zap, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
-import CompaniesTable from './CompaniesTable';
+import { VirtualizedCompaniesTable } from './VirtualizedCompaniesTable';
 import { useTranslation } from '../hooks/useTranslation';
 import { logger } from '../utils/logger';
 
@@ -190,7 +190,7 @@ const CompanyTrackingInterface: React.FC = () => {
 
       {viewMode === 'table' ? (
         // Table View
-        <CompaniesTable
+        <VirtualizedCompaniesTable
           companies={companies}
           isLoading={isLoadingCompanies}
           error={companiesError}

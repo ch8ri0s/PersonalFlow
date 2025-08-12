@@ -69,8 +69,8 @@ module.exports = {
     ],
     
     // === EXISTING RULES ===
-    // Allow console statements (warn instead of error)
-    'no-console': 'warn',
+    // Forbid console statements (use centralized logger instead)
+    'no-console': 'error',
     // Allow unused variables (warn instead of error)
     '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     // Relax explicit any usage
@@ -80,6 +80,15 @@ module.exports = {
     '@typescript-eslint/explicit-module-boundary-types': 'off',
     // Disable react prop-types check (using TS)
     'react/prop-types': 'off',
+    
+    // === REACT HOOKS RULES ===
+    // Enable exhaustive-deps to catch missing dependencies
+    'react-hooks/exhaustive-deps': 'warn',
+    
+    // === IMPORT PATH ALIASES ENFORCEMENT ===
+    // Prefer absolute imports for internal modules
+    'import/no-relative-packages': 'error',
+    'import/no-relative-parent-imports': 'error',
   },
   ignorePatterns: [
     'cypress/',

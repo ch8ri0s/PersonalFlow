@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Contact } from '../../../types/contacts';
 
 interface UseContactTableStateProps {
@@ -60,14 +60,33 @@ export const useContactTableState = ({
 
   // Search state
   const [searchValue, setSearchValue] = useState('');
+  const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
+  const debounceRef = useRef<number | undefined>(undefined);
+
+  // Debounce search input
+  useEffect(() => {
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      setDebouncedSearchValue(searchValue);
+    }, 250);
+
+    return () => {
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [searchValue]);
 
   // Filter and sort contacts
   const processedContacts = useMemo(() => {
     let filtered = [...contacts];
 
-    // Apply search filter
-    if (searchValue) {
-      const searchLower = searchValue.toLowerCase();
+    // Apply search filter using debounced value
+    if (debouncedSearchValue) {
+      const searchLower = debouncedSearchValue.toLowerCase();
       filtered = filtered.filter((contact) => {
         const firstName = contact.first_name?.toLowerCase() || '';
         const lastName = contact.last_name?.toLowerCase() || '';
@@ -129,7 +148,7 @@ export const useContactTableState = ({
     });
 
     return filtered;
-  }, [contacts, searchValue, sortField, sortDirection]);
+  }, [contacts, debouncedSearchValue, sortField, sortDirection]);
 
   // Calculate pagination
   const totalPages = Math.ceil(processedContacts.length / itemsPerPage);

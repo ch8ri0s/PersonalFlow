@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle, useRef } from 'react';
 import { 
   MoreHorizontal, 
   Building2, 
@@ -185,6 +185,8 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   }));
   
   const [searchValue, setSearchValue] = useState('');
+  const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
+  const debounceRef = useRef<number | undefined>(undefined);
   const [sortField, setSortField] = useState<string>('contact_count');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
@@ -195,6 +197,23 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   
   // New state for detailed company view
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
+
+  // Debounce search input
+  useEffect(() => {
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      setDebouncedSearchValue(searchValue);
+    }, 250);
+
+    return () => {
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [searchValue]);
   
   // Column calculations state - load from localStorage on initialization
   const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>(() => 
@@ -206,7 +225,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     companies,
     currentPage,
     itemsPerPage,
-    searchQuery: searchValue,
+    searchQuery: debouncedSearchValue,
     appliedFilters: {}, // Add filters when implemented
     sortField,
     sortDirection
@@ -239,9 +258,9 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     const companiesArray = Array.isArray(companies) ? companies : [];
     let filtered = companiesArray;
 
-    // Search filter
-    if (searchValue.trim()) {
-      const searchLower = searchValue.toLowerCase();
+    // Search filter using debounced value
+    if (debouncedSearchValue.trim()) {
+      const searchLower = debouncedSearchValue.toLowerCase();
       filtered = companiesArray.filter(company =>
         company?.name?.toLowerCase().includes(searchLower) ||
         company?.industry?.toLowerCase().includes(searchLower) ||
@@ -277,7 +296,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     }
 
     return filtered;
-  }, [companies, searchValue, sortField, sortDirection]);
+  }, [companies, debouncedSearchValue, sortField, sortDirection]);
 
   // Pagination
   const totalPages = Math.ceil(filteredAndSortedCompanies.length / itemsPerPage);
@@ -416,10 +435,10 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     if (filteredAndSortedCompanies.length === 0) {
       return (
         <TableEmptyState
-          icon={searchValue ? Search : Building2}
-          title={searchValue ? "No companies match your search" : "No companies found"}
-          description={searchValue ? "Try adjusting your search terms." : "No companies have been tracked yet."}
-          action={searchValue ? {
+          icon={debouncedSearchValue ? Search : Building2}
+          title={debouncedSearchValue ? "No companies match your search" : "No companies found"}
+          description={debouncedSearchValue ? "Try adjusting your search terms." : "No companies have been tracked yet."}
+          action={debouncedSearchValue ? {
             label: "Clear search",
             onClick: () => setSearchValue('')
           } : {

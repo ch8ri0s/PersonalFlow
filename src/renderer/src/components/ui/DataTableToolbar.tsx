@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Table } from '@tanstack/react-table';
 import { X } from 'lucide-react';
 
@@ -20,6 +20,27 @@ export function DataTableToolbar<TData>({
   showViewOptions = true,
 }: DataTableToolbarProps<TData>) {
   const isFiltered = table.getState().columnFilters.length > 0;
+  const [searchInput, setSearchInput] = useState((table.getColumn(searchColumn || '')?.getFilterValue() as string) ?? '');
+  const debounceRef = useRef<number | undefined>(undefined);
+
+  // Debounce table filter updates
+  useEffect(() => {
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      if (searchColumn) {
+        table.getColumn(searchColumn)?.setFilterValue(searchInput);
+      }
+    }, 250);
+
+    return () => {
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [searchInput, searchColumn, table]);
 
   return (
     <div className="flex items-center justify-between">
@@ -27,10 +48,8 @@ export function DataTableToolbar<TData>({
         {searchColumn && (
           <Input
             placeholder={searchPlaceholder}
-            value={(table.getColumn(searchColumn)?.getFilterValue() as string) ?? ''}
-            onChange={(event) =>
-              table.getColumn(searchColumn)?.setFilterValue(event.target.value)
-            }
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
             className="h-9 w-[250px] lg:w-[300px]"
           />
         )}

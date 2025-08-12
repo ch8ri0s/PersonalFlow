@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import CompaniesTable from '../components/CompaniesTable';
+import { VirtualizedCompaniesTable } from '../components/VirtualizedCompaniesTable';
 import { Button } from '../components/ui/button';
 import { Brain, Loader2 } from 'lucide-react';
 import { useTranslation } from '../hooks/useTranslation';
@@ -108,7 +108,7 @@ const Companies: React.FC = () => {
       </div>
 
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm dark:shadow-gray-900/20 overflow-hidden">
-        <CompaniesTable ref={companiesTableRef} />
+        <VirtualizedCompaniesTable ref={companiesTableRef} />
       </div>
     </div>
   );

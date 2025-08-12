@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { FaSearch, FaFilter, FaTimes } from 'react-icons/fa';
 
 interface SearchAndFilterProps {
@@ -19,6 +19,7 @@ const SearchAndFilter: React.FC<SearchAndFilterProps> = ({
   totalContacts 
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const debounceRef = useRef<number | undefined>(undefined);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [activeFilters, setActiveFilters] = useState<FilterOptions>({
     tags: [],
@@ -36,11 +37,28 @@ const SearchAndFilter: React.FC<SearchAndFilterProps> = ({
                            activeFilters.status.length + 
                            activeFilters.company.length;
   
+  // Debounce search calls
+  useEffect(() => {
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      onSearch(searchQuery);
+    }, 250);
+
+    return () => {
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [searchQuery, onSearch]);
+
   // Handle search input change
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setSearchQuery(value);
-    onSearch(value);
+    // onSearch call is now debounced via useEffect
   };
   
   // Toggle filter menu

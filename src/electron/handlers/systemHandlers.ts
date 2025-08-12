@@ -11,6 +11,7 @@ import { ServiceResult, SettingsService, DatabaseService } from '../../types/ser
 import { spawn } from 'child_process';
 import path from 'path';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 
 // Define our own SystemResponse type to avoid conflicts
 interface SystemResponse<T = any> {
@@ -327,21 +328,48 @@ export function registerSystemHandlers(
 
   // Settings handlers
   if (settingsService) {
+    // Strict schema for settings update (reject unknown fields)
+    const SettingsUpdateSchema = z
+      .object({
+        language: z.enum(['en', 'fr']).optional(),
+        theme: z.enum(['light', 'dark', 'system']).optional(),
+        contactsPerPage: z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).optional(),
+        companiesPerPage: z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).optional(),
+        aiModel: z.enum(['embedded', 'openai']).optional(),
+        openaiApiKey: z.string().optional(),
+        customPrompts: z.record(z.any()).optional(),
+        debugTraces: z.boolean().optional(),
+        gmailConnected: z.boolean().optional(),
+        gmailEmail: z.string().optional(),
+        analyticsSettings: z
+          .object({
+            enabled: z.boolean(),
+            posthogApiKey: z.string().optional(),
+            posthogHost: z.string().optional(),
+            shareErrorData: z.boolean(),
+            shareUsageData: z.boolean(),
+          })
+          .optional(),
+        analyticsEnabled: z.boolean().optional(),
+        defaultView: z.string().optional(),
+      })
+      .strict();
 
     const saveSettingsEvent = HandlerFactory.createCustomHandler(
       ipcMain,
-      'save-settings',
+      'settings:update',
       (settingsData: unknown) => wrapper.saveSettings(settingsData),
       {
         context: 'System Handler',
-        operation: 'Save Settings'
+        operation: 'Save Settings',
+        schema: SettingsUpdateSchema,
       }
     );
     registeredEvents.push(saveSettingsEvent);
 
     const getSettingsEvent = HandlerFactory.createCustomHandler(
       ipcMain,
-      'get-settings',
+      'settings:get',
       () => wrapper.getSettings(),
       {
         context: 'System Handler',

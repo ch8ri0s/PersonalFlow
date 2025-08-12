@@ -78,8 +78,8 @@ export interface IpcCommands {
   'ai:clearCache': () => Promise<boolean>;
 
   // Settings
-  'settings:getAll': () => Promise<Settings>;
-  'settings:save': (settings: Partial<Settings>) => Promise<boolean>;
+  'settings:get': () => Promise<Settings>;
+  'settings:update': (settings: Partial<Settings>) => Promise<boolean>;
 
   // Sync
   'sync:start': () => Promise<ServiceResult<boolean>>;

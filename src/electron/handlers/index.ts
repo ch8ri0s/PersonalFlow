@@ -1,6 +1,6 @@
-// Re-export legacy handler registration functions for backward compatibility
+// Public handler exports
 export { registerSystemHandlers } from './systemHandlers';
-export { registerContactHandlers } from './contactHandlers';
+export { registerContactHandlers } from './contact';
 export { registerAIHandlers } from './aiHandlers';
 export { registerContactEnhancementHandlers } from './contactEnhancementHandlers';
 export { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';

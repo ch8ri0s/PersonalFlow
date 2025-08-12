@@ -6,7 +6,7 @@ import Companies from './pages/Companies';
 import Settings from './pages/Settings';
 import { NotFound } from './pages/NotFound';
 import { NewContact } from './pages/NewContact';
-import { EditContactWrapper } from './components/EditContactWrapper';
+import EditContact from './pages/EditContact';
 import { ConfirmationModalProvider } from './contexts/ConfirmationModalContext';
 
 // i18n setup
@@ -21,7 +21,7 @@ import {
 
 // Pages
 import ContactDetail from './pages/ContactDetail';
-import Reports from './pages/Reports';
+import Network from './pages/Network';
 
 // Components
 import Sidebar from './components/Sidebar';
@@ -147,7 +147,7 @@ const AppLayout: React.FC<{
     if (path.startsWith('/contacts')) return 'contacts';
     if (path.startsWith('/companies') || path.startsWith('/organizations'))
       return 'companies';
-    if (path.startsWith('/reports')) return 'reports';
+    if (path.startsWith('/network')) return 'network';
     if (path.startsWith('/settings')) return 'settings';
     return 'dashboard';
   };
@@ -579,7 +579,7 @@ const App: React.FC = () => {
                 selectedData={selectedData}
                 setSelectedData={setSelectedData}
               >
-                <EditContactWrapper />
+                <EditContact />
               </AppLayout>
             }
           />
@@ -602,6 +602,10 @@ const App: React.FC = () => {
           />
           <Route
             path="/reports"
+            element={<Navigate to="/network" replace />}
+          />
+          <Route
+            path="/network"
             element={
               <AppLayout
                 themeMode={themeMode}
@@ -609,7 +613,7 @@ const App: React.FC = () => {
                 selectedData={selectedData}
                 setSelectedData={setSelectedData}
               >
-                <Reports />
+                <Network />
               </AppLayout>
             }
           />

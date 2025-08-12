@@ -5,7 +5,7 @@
 // @ts-nocheck
 import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
-import { registerContactHandlers as _registerContactHandlers } from './contactHandlers';
+import { registerContactHandlers as _registerContactHandlers } from './contact';
 import { registerUserHandlers } from './userHandlers';
 import { registerSystemHandlers } from './systemHandlers';
 import { registerExportHandlers } from './exportHandlers';

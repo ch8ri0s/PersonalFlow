@@ -48,7 +48,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       icon: <Building2 size={18} />,
     },
     {
-      path: '/reports',
+      path: '/network',
       label: tNavigation('network'),
       icon: <BarChart4 size={18} />,
     },

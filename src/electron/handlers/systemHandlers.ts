@@ -409,13 +409,11 @@ export function registerSystemHandlers(
         analyticsSettings: z
           .object({
             enabled: z.boolean(),
-            posthogApiKey: z.string().optional(),
-            posthogHost: z.string().optional(),
             shareErrorData: z.boolean(),
             shareUsageData: z.boolean(),
+            // Note: PostHog API keys configured via environment variables
           })
           .optional(),
-        analyticsEnabled: z.boolean().optional(),
         defaultView: z.string().optional(),
       })
       .strict();

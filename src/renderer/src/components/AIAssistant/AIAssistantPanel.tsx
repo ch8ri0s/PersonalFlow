@@ -383,10 +383,10 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           defaultMode: 'reminder-intelligence' as AIMode,
           availableModes: ['reminder-intelligence', 'chat'] as AIMode[]
         };
-      case 'reports':
+      case 'network':
         return {
-          title: 'Report Insights',
-          subtitle: selectedData ? `AI analysis for ${selectedData.name || 'current report'}` : 'Intelligent report analysis and recommendations',
+          title: 'Network Insights',
+          subtitle: selectedData ? `AI analysis for ${selectedData.name || 'current network'}` : 'Intelligent network analysis and recommendations',
           icon: FileText,
           defaultMode: 'report-insights' as AIMode,
           availableModes: ['report-insights', 'insights', 'chat'] as AIMode[]
@@ -429,7 +429,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       { key: 'contact-enhancement', label: 'Enhancement', icon: Brain },
       { key: 'company-intelligence', label: 'Companies', icon: Building2 },
       { key: 'reminder-intelligence', label: 'Reminders', icon: Clock },
-      { key: 'report-insights', label: 'Reports', icon: FileText },
+      { key: 'report-insights', label: 'Network', icon: FileText },
       { key: 'gmail-sync', label: 'Gmail Sync', icon: Mail },
       { key: 'chat', label: 'Chat', icon: MessageCircle },
       { key: 'processing', label: 'Processing', icon: Brain },
@@ -499,8 +499,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       case 'report-insights':
         return (
           <ReportInsightsPanel
-            contextData={currentPage === 'reports' ? createAIContext(
-              'reports',
+            contextData={currentPage === 'network' ? createAIContext(
+              'network',
               selectedData ? [selectedData] : [],
               'detail',
               ['viewing'],

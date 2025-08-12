@@ -11,6 +11,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
+import { logger } from '../../utils/logger';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
@@ -66,7 +67,7 @@ export const VirtualizedContactTable: React.FC<
           setPageSize(response.data.contactsPerPage);
         }
       } catch (error) {
-        console.error('Failed to load settings:', error);
+        logger.error('Failed to load settings');
       }
     };
 
@@ -505,7 +506,7 @@ export const VirtualizedContactTable: React.FC<
                 });
                 setPageSize(settings.pageSize);
               } catch (error) {
-                console.error('Failed to save page size setting:', error);
+                logger.error('Failed to save page size setting');
               }
             }
           },

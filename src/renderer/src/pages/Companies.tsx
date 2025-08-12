@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { VirtualizedCompaniesTable } from '../components/VirtualizedCompaniesTable';
-import { Button } from '../components/ui/button';
+import { Button } from '../ui';
 import { Brain, Loader2 } from 'lucide-react';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';

@@ -1,16 +1,7 @@
 import React, { FC, useState } from 'react';
 import { Bot, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { Button } from '../../ui/button';
-import { Input } from '../../ui/input';
+import { Button, Input, Select, SelectItem, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui';
 import { Label } from '../../ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../ui/select';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
 
 export interface AISettings {
   aiModel: 'embedded' | 'openai';
@@ -75,26 +66,21 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
         {/* AI Model Selection */}
         <div className="space-y-2">
           <Label htmlFor="aiModel">AI Model</Label>
-          <Select value={settings.aiModel} onValueChange={handleAiModelChange}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="embedded">
-                <div className="flex flex-col">
-                  <span>Enhanced Local Model</span>
-                  <span className="text-xs text-muted-foreground">
-                    LaMini-Flan-T5-248M (instruction-tuned, excellent for AI assistance)
-                  </span>
-                </div>
-              </SelectItem>
-              <SelectItem value="openai">
-                <div className="flex flex-col">
-                  <span>OpenAI</span>
-                  <span className="text-xs text-muted-foreground">GPT-4 (requires API key)</span>
-                </div>
-              </SelectItem>
-            </SelectContent>
+          <Select value={settings.aiModel} onValueChange={handleAiModelChange} placeholder="Select model">
+            <SelectItem value="embedded">
+              <div className="flex flex-col">
+                <span>Enhanced Local Model</span>
+                <span className="text-xs text-muted-foreground">
+                  LaMini-Flan-T5-248M (instruction-tuned, excellent for AI assistance)
+                </span>
+              </div>
+            </SelectItem>
+            <SelectItem value="openai">
+              <div className="flex flex-col">
+                <span>OpenAI</span>
+                <span className="text-xs text-muted-foreground">GPT-4 (requires API key)</span>
+              </div>
+            </SelectItem>
           </Select>
         </div>
 

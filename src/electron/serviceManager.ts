@@ -11,6 +11,7 @@ import DatabaseService from '../services/database';
 import SettingsService from '../services/SettingsService';
 import UserService from '../services/UserService';
 import ContactService from '../services/ContactService';
+import { EnhancedContactService } from '../services/EnhancedContactService';
 import KnowledgeGraphService from '../services/KnowledgeGraphService';
 import AIService from '../services/AIService';
 import SyncService from '../services/SyncService';
@@ -124,32 +125,41 @@ export async function initializeServices(): Promise<boolean> {
     );
     await services.userService.initialize();
 
-    // 4) Contact Service (Original and Enhanced)
+    // 4) Contact Service (base + optionally enhanced)
     progress(40, 'Initializing contact service');
-    const originalContactService = new ContactService(services.db!);
-    await originalContactService.initialize();
+    const baseContactService = new ContactService(services.db!);
+    await baseContactService.initialize();
 
     // 4.1) Company Service
     progress(42, 'Initializing company service');
     services.companyService = new CompanyService(services.db! as any);
     await services.companyService.initialize();
 
+    // 5) Knowledge Graph (optional)
+    progress(55, 'Initializing knowledge graph service');
     try {
-      progress(55, 'Initializing knowledge graph service');
       services.knowledgeGraphService = new KnowledgeGraphService(
         services.db!
       ) as any;
       await services.knowledgeGraphService!.initialize();
-
-      progress(58, 'Setting up contact service');
-      services.contactService = originalContactService as any;
     } catch (kgError) {
       logError(
-        'Knowledge Graph or Enhanced Contact Service failed. Falling back to basic contact service.',
+        'Knowledge Graph initialization failed. Continuing without KG.',
         kgError as Error
       );
-      services.contactService = originalContactService as any;
+      services.knowledgeGraphService = null as any;
     }
+
+    // 5.1) Always expose a single enhanced contact service instance
+    progress(58, 'Setting up contact service');
+    const enhanced = new EnhancedContactService(
+      baseContactService as any,
+      (services.knowledgeGraphService as any) ?? null
+    ) as any;
+    if (typeof enhanced.initialize === 'function') {
+      await enhanced.initialize();
+    }
+    services.contactService = enhanced;
 
     // 6) Transformers
     progress(62, 'Initializing transformers service');
@@ -429,10 +439,8 @@ export async function initializeServices(): Promise<boolean> {
         name: 'Contact Enhancement',
         percent: 85,
         init: async () => {
-          services.contactEnhancementService = new ContactService(
-            services.db!
-          ) as any;
-          await services.contactEnhancementService!.initialize();
+          // Reuse the main contact service (enhanced if available)
+          services.contactEnhancementService = services.contactService as any;
         },
       },
       {

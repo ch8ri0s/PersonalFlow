@@ -316,8 +316,7 @@ const SettingsPage: FC<SettingsProps> = ({
               aiModel: savedSettings.aiModel || 'embedded',
               debugTraces: Boolean(
                 savedSettings.debugTraces ||
-                  savedSettings.analyticsSettings?.enabled ||
-                  savedSettings.analyticsEnabled
+                  savedSettings.analyticsSettings?.enabled
               ),
               customPrompts: savedSettings.customPrompts || {},
             }));
@@ -541,15 +540,12 @@ const SettingsPage: FC<SettingsProps> = ({
           // Map debugTraces to analytics settings
           analyticsSettings: {
             enabled: settings.debugTraces,
-            posthogApiKey: 'phc_rth6yLhvCib02XANJwD0AF26u6HTGSmI0l6XdRwampz',
-            posthogHost: 'https://app.posthog.com',
             shareErrorData: settings.debugTraces,
             shareUsageData: settings.debugTraces,
           },
-          analyticsEnabled: settings.debugTraces, // Backward compatibility
         };
 
-        logger.info('Auto-saving settings:', settingsToSave);
+        logger.info('Auto-saving settings');
 
         if (window.api?.saveSettings) {
           try {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Input } from '../../ui/input';
+import { Input } from '../../../ui';
 import { Contact } from '../../../types/contacts';
 
 interface EditableCellProps {

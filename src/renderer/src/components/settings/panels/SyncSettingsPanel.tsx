@@ -1,6 +1,6 @@
 import React, { FC } from 'react';
 import { Cloud } from 'lucide-react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui';
 
 const SyncSettingsPanel: FC = () => {
   return (

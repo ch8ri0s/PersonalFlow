@@ -7,7 +7,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import type { Contact } from '../../types';
 import { ChangeHighlighter } from './ChangeHighlighter';
-import { EnhancementProgress, EnhancementProgressStep } from './EnhancementProgress';
+import {
+  EnhancementProgress,
+  EnhancementProgressStep,
+} from './EnhancementProgress';
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
 // CSS is imported by the actual sidebar components
@@ -49,7 +52,7 @@ const getOrCreatePortalContainer = () => {
     container = document.createElement('div');
     container.id = 'enhancement-sidebar-portal';
     document.body.appendChild(container);
-    
+
     // Apply critical styles directly to ensure proper rendering
     container.style.position = 'fixed';
     container.style.top = '0';
@@ -59,12 +62,12 @@ const getOrCreatePortalContainer = () => {
     container.style.width = '450px'; // Fixed width
     container.style.zIndex = '99999'; // Very high z-index
     container.style.pointerEvents = 'none';
-    
+
     // Check if document has dark class (used by tailwind darkMode)
     if (document.documentElement.classList.contains('dark')) {
       container.classList.add('dark');
     }
-    
+
     // Set up observer to watch for dark mode changes on html element
     const observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
@@ -78,7 +81,7 @@ const getOrCreatePortalContainer = () => {
         }
       });
     });
-    
+
     observer.observe(document.documentElement, { attributes: true });
   }
   return container;
@@ -101,49 +104,59 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
   onFieldReject,
   onViewGraph,
   onSaveRelationship,
-  onIgnoreRelationship
+  onIgnoreRelationship,
 }) => {
-  const [activeTab, setActiveTab] = useState<'suggested' | 'relationships' | 'raw'>('suggested');
-  const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>({});
-  const [rejectedFields, setRejectedFields] = useState<Record<string, boolean>>({});
-  
+  const [activeTab, setActiveTab] = useState<
+    'suggested' | 'relationships' | 'raw'
+  >('suggested');
+  const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [rejectedFields, setRejectedFields] = useState<Record<string, boolean>>(
+    {}
+  );
+
   // Enhancement process steps
   const [steps, setSteps] = useState<EnhancementProgressStep[]>([
     { id: 'initialize', label: 'Initializing...', status: 'waiting' },
     { id: 'search', label: 'Searching profiles', status: 'waiting' },
     { id: 'analyze', label: 'Analyzing data', status: 'waiting' },
     { id: 'relationships', label: 'Finding relationships', status: 'waiting' },
-    { id: 'complete', label: 'Completing enhancement', status: 'waiting' }
+    { id: 'complete', label: 'Completing enhancement', status: 'waiting' },
   ]);
-  
+
   // Update steps based on current step and progress
   useEffect(() => {
     if (!loading) {
       // Set all steps to completed when not loading
-      setSteps(prev => prev.map(step => ({
-        ...step,
-        status: 'completed'
-      })));
+      setSteps((prev) =>
+        prev.map((step) => ({
+          ...step,
+          status: 'completed',
+        }))
+      );
       return;
     }
-    
-    setSteps(prev => prev.map(step => {
-      // Current step is in progress
-      if (step.id === currentStep) {
-        return { ...step, status: 'in-progress' };
-      }
-      
-      // Steps before current are completed
-      const currentIndex = prev.findIndex(s => s.id === currentStep);
-      const stepIndex = prev.findIndex(s => s.id === step.id);
-      
-      if (stepIndex < currentIndex) {
-        return { ...step, status: 'completed' };
-      }
-      
-      // Steps after current are waiting
-      return { ...step, status: 'waiting' };
-    }));
+
+    setSteps((prev) =>
+      prev.map((step) => {
+        // Current step is in progress
+        if (step.id === currentStep) {
+          return { ...step, status: 'in-progress' };
+        }
+
+        // Steps before current are completed
+        const currentIndex = prev.findIndex((s) => s.id === currentStep);
+        const stepIndex = prev.findIndex((s) => s.id === step.id);
+
+        if (stepIndex < currentIndex) {
+          return { ...step, status: 'completed' };
+        }
+
+        // Steps after current are waiting
+        return { ...step, status: 'waiting' };
+      })
+    );
   }, [loading, currentStep]);
 
   // Check for dark mode
@@ -154,7 +167,10 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         return true;
       }
       // Fallback to media query
-      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return (
+        window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches
+      );
     }
     return false;
   });
@@ -162,15 +178,15 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
   // Update dark mode if either the document class or system preference changes
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    
+
     // Watch for document class changes (Tailwind dark mode)
     const observer = new MutationObserver(() => {
       const isDark = document.documentElement.classList.contains('dark');
       setIsDarkMode(isDark);
     });
-    
+
     observer.observe(document.documentElement, { attributes: true });
-    
+
     // Also watch for system preference changes
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = (e: MediaQueryListEvent) => {
@@ -179,7 +195,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         setIsDarkMode(e.matches);
       }
     };
-    
+
     mediaQuery.addEventListener('change', handleChange);
     return () => {
       observer.disconnect();
@@ -194,7 +210,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
     } else {
       document.body.removeAttribute('data-enhancement-sidebar-open');
     }
-    
+
     return () => {
       document.body.removeAttribute('data-enhancement-sidebar-open');
     };
@@ -225,10 +241,10 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
   // Accept all remaining fields
   const handleAcceptAll = () => {
     if (!enrichedContact) return;
-    
+
     // Get all fields that have changes
-    const changedFields = enhancementResults.map(result => result.field);
-    
+    const changedFields = enhancementResults.map((result) => result.field);
+
     // Mark all fields as accepted
     const newAccepted: Record<string, boolean> = {};
     changedFields.forEach((field) => {
@@ -236,9 +252,9 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         newAccepted[field] = true;
       }
     });
-    
+
     setAcceptedFields((prev) => ({ ...prev, ...newAccepted }));
-    
+
     // Create a merged contact with all accepted changes
     const merged = { ...contact };
     changedFields.forEach((field) => {
@@ -246,7 +262,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         merged[field] = enrichedContact[field];
       }
     });
-    
+
     onAccept?.(merged);
   };
 
@@ -266,7 +282,10 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizing) return;
       const delta = startXRef.current - e.clientX;
-      const newWidth = Math.max(200, Math.min(startWidthRef.current + delta, window.innerWidth - 50));
+      const newWidth = Math.max(
+        200,
+        Math.min(startWidthRef.current + delta, window.innerWidth - 50)
+      );
       setDrawerWidth(newWidth);
     };
     const handleMouseUp = () => {
@@ -321,9 +340,11 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
           left: 0,
           top: 0,
           bottom: 0,
-          width: '4px', 
+          width: '4px',
           cursor: 'ew-resize',
-          backgroundColor: isResizing ? 'rgb(59, 130, 246)' : 'rgba(59, 130, 246, 0.5)',
+          backgroundColor: isResizing
+            ? 'rgb(59, 130, 246)'
+            : 'rgba(59, 130, 246, 0.5)',
           zIndex: 100,
           borderLeft: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
         }}
@@ -340,40 +361,44 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
           backgroundColor: isDarkMode ? '#1f2937' : '#ffffff',
           color: isDarkMode ? '#f3f4f6' : '#374151',
           borderLeft: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
-          boxShadow: isDarkMode ? '0 10px 15px -3px rgba(0, 0, 0, 0.5)' : '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+          boxShadow: isDarkMode
+            ? '0 10px 15px -3px rgba(0, 0, 0, 0.5)'
+            : '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
         }}
       >
         {/* Updated header with improved styling */}
-        <div 
+        <div
           className="enhancement-sidebar__header"
           style={{
             display: 'flex',
             alignItems: 'center',
             padding: '16px 20px',
-            borderBottom: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+            borderBottom: isDarkMode
+              ? '1px solid #374151'
+              : '1px solid #e5e7eb',
             backgroundColor: isDarkMode ? '#2563eb' : '#2563eb',
             color: '#ffffff',
           }}
         >
-          <span 
-            className="magic-wand-icon" 
-            role="img" 
+          <span
+            className="magic-wand-icon"
+            role="img"
             aria-label="AI Assistant"
             style={{
               color: '#3b82f6',
               fontSize: '22px',
-              marginRight: '12px'
+              marginRight: '12px',
             }}
           >
             ✨
           </span>
-          <span 
+          <span
             className="enhancement-sidebar__title"
             style={{
               fontWeight: 600,
               fontSize: '18px',
               color: isDarkMode ? '#f3f4f6' : '#111827',
-              flexGrow: 1
+              flexGrow: 1,
             }}
           >
             AI Contact Enhancement
@@ -397,7 +422,9 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               transition: 'all 0.2s ease',
             }}
             onMouseOver={(e) => {
-              e.currentTarget.style.backgroundColor = isDarkMode ? '#374151' : '#f1f5f9';
+              e.currentTarget.style.backgroundColor = isDarkMode
+                ? '#374151'
+                : '#f1f5f9';
               e.currentTarget.style.color = isDarkMode ? '#f3f4f6' : '#334155';
             }}
             onMouseOut={(e) => {
@@ -408,28 +435,40 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
             ×
           </button>
         </div>
-        
-        <div style={{
-          display: 'flex',
-          borderBottom: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
-          backgroundColor: isDarkMode ? '#111827' : '#f9fafb'
-        }}>
+
+        <div
+          style={{
+            display: 'flex',
+            borderBottom: isDarkMode
+              ? '1px solid #374151'
+              : '1px solid #e5e7eb',
+            backgroundColor: isDarkMode ? '#111827' : '#f9fafb',
+          }}
+        >
           <button
             style={{
               padding: '12px 16px',
               backgroundColor: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'suggested' 
-                ? '2px solid #2563eb' 
-                : isDarkMode ? '2px solid transparent' : '2px solid transparent',
-              color: activeTab === 'suggested' 
-                ? isDarkMode ? '#f3f4f6' : '#111827'
-                : isDarkMode ? '#9ca3af' : '#6b7280',
+              borderBottom:
+                activeTab === 'suggested'
+                  ? '2px solid #2563eb'
+                  : isDarkMode
+                    ? '2px solid transparent'
+                    : '2px solid transparent',
+              color:
+                activeTab === 'suggested'
+                  ? isDarkMode
+                    ? '#f3f4f6'
+                    : '#111827'
+                  : isDarkMode
+                    ? '#9ca3af'
+                    : '#6b7280',
               fontWeight: activeTab === 'suggested' ? 600 : 400,
               transition: 'all 0.2s ease',
               cursor: 'pointer',
               flex: 1,
-              textAlign: 'center'
+              textAlign: 'center',
             }}
             onClick={() => setActiveTab('suggested')}
           >
@@ -440,36 +479,48 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               padding: '12px 16px',
               backgroundColor: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'relationships' 
-                ? '2px solid #2563eb' 
-                : isDarkMode ? '2px solid transparent' : '2px solid transparent',
-              color: activeTab === 'relationships' 
-                ? isDarkMode ? '#f3f4f6' : '#111827'
-                : isDarkMode ? '#9ca3af' : '#6b7280',
+              borderBottom:
+                activeTab === 'relationships'
+                  ? '2px solid #2563eb'
+                  : isDarkMode
+                    ? '2px solid transparent'
+                    : '2px solid transparent',
+              color:
+                activeTab === 'relationships'
+                  ? isDarkMode
+                    ? '#f3f4f6'
+                    : '#111827'
+                  : isDarkMode
+                    ? '#9ca3af'
+                    : '#6b7280',
               fontWeight: activeTab === 'relationships' ? 600 : 400,
               transition: 'all 0.2s ease',
               cursor: 'pointer',
               flex: 1,
               textAlign: 'center',
-              position: 'relative'
+              position: 'relative',
             }}
             onClick={() => setActiveTab('relationships')}
           >
             Relationships
             {relationships.length > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '6px',
-                right: '6px',
-                backgroundColor: '#2563eb',
-                color: 'white',
-                borderRadius: '9999px',
-                fontSize: '12px',
-                fontWeight: 600,
-                padding: '2px 6px',
-                minWidth: '20px',
-                textAlign: 'center'
-              }}>{relationships.length}</span>
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '6px',
+                  right: '6px',
+                  backgroundColor: '#2563eb',
+                  color: 'white',
+                  borderRadius: '9999px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  padding: '2px 6px',
+                  minWidth: '20px',
+                  textAlign: 'center',
+                }}
+              >
+                {relationships.length}
+              </span>
             )}
           </button>
           <button
@@ -477,24 +528,32 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               padding: '12px 16px',
               backgroundColor: 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'raw' 
-                ? '2px solid #2563eb' 
-                : isDarkMode ? '2px solid transparent' : '2px solid transparent',
-              color: activeTab === 'raw' 
-                ? isDarkMode ? '#f3f4f6' : '#111827'
-                : isDarkMode ? '#9ca3af' : '#6b7280',
+              borderBottom:
+                activeTab === 'raw'
+                  ? '2px solid #2563eb'
+                  : isDarkMode
+                    ? '2px solid transparent'
+                    : '2px solid transparent',
+              color:
+                activeTab === 'raw'
+                  ? isDarkMode
+                    ? '#f3f4f6'
+                    : '#111827'
+                  : isDarkMode
+                    ? '#9ca3af'
+                    : '#6b7280',
               fontWeight: activeTab === 'raw' ? 600 : 400,
               transition: 'all 0.2s ease',
               cursor: 'pointer',
               flex: 1,
-              textAlign: 'center'
+              textAlign: 'center',
             }}
             onClick={() => setActiveTab('raw')}
           >
             AI Output
           </button>
         </div>
-        
+
         <div className="enhancement-sidebar__content">
           {/* Loading State */}
           {loading && (
@@ -504,30 +563,49 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               progress={progress}
             />
           )}
-          
+
           {/* Suggested Updates Tab */}
           {activeTab === 'suggested' && !loading && (
             <>
               {enhancementResults.length > 0 ? (
                 <div className="enhancement-results">
                   {enhancementResults.map((result) => (
-                    <div 
-                      key={result.field} 
+                    <div
+                      key={result.field}
                       className={`enhancement-result ${
-                        acceptedFields[result.field] ? 'accepted' : 
-                        rejectedFields[result.field] ? 'rejected' : ''
+                        acceptedFields[result.field]
+                          ? 'accepted'
+                          : rejectedFields[result.field]
+                            ? 'rejected'
+                            : ''
                       }`}
                     >
                       <div className="enhancement-result-header">
-                        <div className="enhancement-field">{result.field.replace(/_/g, ' ')}</div>
-                        <ConfidenceIndicator score={result.confidence} size="small" />
+                        <div className="enhancement-field">
+                          {result.field.replace(/_/g, ' ')}
+                        </div>
+                        <ConfidenceIndicator
+                          score={result.confidence}
+                          size="small"
+                        />
                       </div>
-                      
+
                       <div className="enhancement-values">
-                        <div className="original-value">
+                        <div className="text-gray-400 line-through text-sm">
                           {result.oldValue || <em>Not set</em>}
                         </div>
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="arrow-icon">
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="arrow-icon"
+                        >
                           <path d="M5 12h14"></path>
                           <path d="M12 5l7 7-7 7"></path>
                         </svg>
@@ -535,30 +613,37 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
                           {result.newValue || <em>Not set</em>}
                         </div>
                       </div>
-                      
-                      {!acceptedFields[result.field] && !rejectedFields[result.field] && (
-                        <div className="enhancement-actions">
-                          <button 
-                            className="accept-btn"
-                            onClick={() => handleFieldAccept(result.field, result.newValue)}
-                          >
-                            Accept
-                          </button>
-                          <button 
-                            className="reject-btn"
-                            onClick={() => handleFieldReject(result.field)}
-                          >
-                            Reject
-                          </button>
+
+                      {!acceptedFields[result.field] &&
+                        !rejectedFields[result.field] && (
+                          <div className="enhancement-actions">
+                            <button
+                              className="accept-btn"
+                              onClick={() =>
+                                handleFieldAccept(result.field, result.newValue)
+                              }
+                            >
+                              Accept
+                            </button>
+                            <button
+                              className="reject-btn"
+                              onClick={() => handleFieldReject(result.field)}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+
+                      {acceptedFields[result.field] && (
+                        <div className="status-indicator accepted">
+                          Accepted
                         </div>
                       )}
-                      
-                      {acceptedFields[result.field] && (
-                        <div className="status-indicator accepted">Accepted</div>
-                      )}
-                      
+
                       {rejectedFields[result.field] && (
-                        <div className="status-indicator rejected">Rejected</div>
+                        <div className="status-indicator rejected">
+                          Rejected
+                        </div>
                       )}
                     </div>
                   ))}
@@ -570,7 +655,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               )}
             </>
           )}
-          
+
           {/* Relationships Tab */}
           {activeTab === 'relationships' && !loading && (
             <RelationshipDiscovery
@@ -580,7 +665,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               onIgnoreRelationship={onIgnoreRelationship}
             />
           )}
-          
+
           {/* Raw AI Output Tab */}
           {activeTab === 'raw' && !loading && (
             <div className="enhancement-sidebar__raw-output">
@@ -588,80 +673,90 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
             </div>
           )}
         </div>
-        
+
         {/* Action Buttons */}
-        {activeTab === 'suggested' && !loading && enhancementResults.length > 0 && (
-          <div 
-            className="enhancement-sidebar__actions"
-            style={{
-              display: 'flex',
-              gap: '10px',
-              padding: '16px',
-              borderTop: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
-            }}
-          >
-            <button
-              onClick={handleAcceptAll}
-              disabled={!enrichedContact}
+        {activeTab === 'suggested' &&
+          !loading &&
+          enhancementResults.length > 0 && (
+            <div
+              className="enhancement-sidebar__actions"
               style={{
-                backgroundColor: '#2563eb',
-                color: '#ffffff',
-                padding: '8px 16px',
-                borderRadius: '4px',
-                fontWeight: 500,
-                flex: 1,
-                border: 'none',
-                cursor: !enrichedContact ? 'not-allowed' : 'pointer',
-                opacity: !enrichedContact ? 0.7 : 1,
+                display: 'flex',
+                gap: '10px',
+                padding: '16px',
+                borderTop: isDarkMode
+                  ? '1px solid #374151'
+                  : '1px solid #e5e7eb',
               }}
             >
-              Accept All Changes
-            </button>
-            <button 
-              onClick={onReject} 
+              <button
+                onClick={handleAcceptAll}
+                disabled={!enrichedContact}
+                style={{
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  padding: '8px 16px',
+                  borderRadius: '4px',
+                  fontWeight: 500,
+                  flex: 1,
+                  border: 'none',
+                  cursor: !enrichedContact ? 'not-allowed' : 'pointer',
+                  opacity: !enrichedContact ? 0.7 : 1,
+                }}
+              >
+                Accept All Changes
+              </button>
+              <button
+                onClick={onReject}
+                style={{
+                  backgroundColor: isDarkMode ? '#374151' : '#f3f4f6',
+                  color: isDarkMode ? '#f3f4f6' : '#374151',
+                  padding: '8px 16px',
+                  borderRadius: '4px',
+                  fontWeight: 500,
+                  flex: 1,
+                  border: isDarkMode
+                    ? '1px solid #6b7280'
+                    : '1px solid #d1d5db',
+                  cursor: 'pointer',
+                }}
+              >
+                Reject All
+              </button>
+            </div>
+          )}
+
+        {activeTab === 'relationships' &&
+          !loading &&
+          relationships.length > 0 && (
+            <div
+              className="enhancement-sidebar__actions"
               style={{
-                backgroundColor: isDarkMode ? '#374151' : '#f3f4f6',
-                color: isDarkMode ? '#f3f4f6' : '#374151',
-                padding: '8px 16px',
-                borderRadius: '4px',
-                fontWeight: 500,
-                flex: 1,
-                border: isDarkMode ? '1px solid #6b7280' : '1px solid #d1d5db',
-                cursor: 'pointer',
+                display: 'flex',
+                gap: '10px',
+                padding: '16px',
+                borderTop: isDarkMode
+                  ? '1px solid #374151'
+                  : '1px solid #e5e7eb',
               }}
             >
-              Reject All
-            </button>
-          </div>
-        )}
-        
-        {activeTab === 'relationships' && !loading && relationships.length > 0 && (
-          <div 
-            className="enhancement-sidebar__actions"
-            style={{
-              display: 'flex',
-              gap: '10px',
-              padding: '16px',
-              borderTop: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
-            }}
-          >
-            <button
-              onClick={onViewGraph}
-              style={{
-                backgroundColor: '#2563eb',
-                color: '#ffffff',
-                padding: '8px 16px',
-                borderRadius: '4px',
-                fontWeight: 500,
-                flex: 1,
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              View Relationship Graph
-            </button>
-          </div>
-        )}
+              <button
+                onClick={onViewGraph}
+                style={{
+                  backgroundColor: '#2563eb',
+                  color: '#ffffff',
+                  padding: '8px 16px',
+                  borderRadius: '4px',
+                  fontWeight: 500,
+                  flex: 1,
+                  border: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                View Relationship Graph
+              </button>
+            </div>
+          )}
       </div>
     </aside>,
     getOrCreatePortalContainer()

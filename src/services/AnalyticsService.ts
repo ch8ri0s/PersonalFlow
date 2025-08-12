@@ -80,7 +80,7 @@ export class AnalyticsService implements BaseService {
       logger.info('AnalyticsService initialized successfully', {
         enabled: this.isEnabled,
         hasApiKey: !!this.config.apiKey,
-        userId: this.userId?.substring(0, 8) + '...'
+        userId: this.userId?.substring(0, 8) + '...',
       });
 
       // Track app startup
@@ -89,14 +89,14 @@ export class AnalyticsService implements BaseService {
           session_id: this.sessionId,
           version: process.env.npm_package_version || '1.0.5',
           platform: process.platform,
-          node_version: process.version
+          node_version: process.version,
         });
       }
 
       return true;
     } catch (error) {
-      logger.error('Failed to initialize AnalyticsService:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Failed to initialize AnalyticsService:', {
+        error: error instanceof Error ? error.message : String(error),
       });
       // Don't fail initialization - analytics should be optional
       this.isInitialized = true;
@@ -110,20 +110,25 @@ export class AnalyticsService implements BaseService {
   private async loadAnalyticsSettings(): Promise<void> {
     try {
       // Check if analytics is enabled in settings
-      this.isEnabled = await this.settingsService.get('analyticsEnabled', false);
-      
+      const analyticsSettings = await this.settingsService.get(
+        'analyticsSettings',
+        {}
+      );
+      this.isEnabled = analyticsSettings?.enabled === true;
+
       // Load PostHog configuration
-      this.config.apiKey = await this.settingsService.get('posthogApiKey', process.env.POSTHOG_API_KEY);
-      this.config.host = await this.settingsService.get('posthogHost', process.env.POSTHOG_HOST || 'https://app.posthog.com');
-      
+      // PostHog configuration comes from environment variables only
+      this.config.apiKey = process.env.POSTHOG_API_KEY || undefined;
+      this.config.host = process.env.POSTHOG_HOST || 'https://app.posthog.com';
+
       logger.info('Analytics settings loaded', {
         enabled: this.isEnabled,
         hasApiKey: !!this.config.apiKey,
-        host: this.config.host
+        host: this.config.host,
       });
     } catch (error) {
-      logger.warn('Failed to load analytics settings:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.warn('Failed to load analytics settings:', {
+        error: error instanceof Error ? error.message : String(error),
       });
       this.isEnabled = false;
     }
@@ -141,13 +146,13 @@ export class AnalyticsService implements BaseService {
       this.posthog = new PostHog(this.config.apiKey, {
         host: this.config.host,
         flushAt: this.config.flushAt,
-        flushInterval: this.config.flushInterval
+        flushInterval: this.config.flushInterval,
       });
 
       logger.info('PostHog client initialized successfully');
     } catch (error) {
-      logger.error('Failed to initialize PostHog client:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Failed to initialize PostHog client:', {
+        error: error instanceof Error ? error.message : String(error),
       });
       throw error;
     }
@@ -160,19 +165,21 @@ export class AnalyticsService implements BaseService {
     try {
       // Try to get existing user ID from settings
       this.userId = await this.settingsService.get('analyticsUserId');
-      
+
       if (!this.userId) {
         // Generate new user ID
         this.userId = uuidv4();
         // Ensure the UUID is saved as a string - use saveSettings method instead of set
-        await this.settingsService.saveSettings({ analyticsUserId: String(this.userId) });
+        await this.settingsService.saveSettings({
+          analyticsUserId: String(this.userId),
+        });
         logger.info('Generated new analytics user ID');
       } else {
         logger.info('Using existing analytics user ID');
       }
     } catch (error) {
-      logger.warn('Failed to initialize user ID:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.warn('Failed to initialize user ID:', {
+        error: error instanceof Error ? error.message : String(error),
       });
       // Fallback to session-based ID
       this.userId = this.sessionId;
@@ -181,41 +188,49 @@ export class AnalyticsService implements BaseService {
 
   /**
    * Enable analytics with user consent
+   * @deprecated apiKey parameter - use POSTHOG_API_KEY environment variable
+   * @deprecated host parameter - use POSTHOG_HOST environment variable
    */
-  async enableAnalytics(apiKey?: string, host?: string): Promise<ServiceResult<boolean>> {
+  async enableAnalytics(
+    _apiKey?: string,
+    _host?: string
+  ): Promise<ServiceResult<boolean>> {
     try {
       // Update settings
-      await this.settingsService.set('analyticsEnabled', true);
-      
-      if (apiKey) {
-        await this.settingsService.set('posthogApiKey', apiKey, true); // Encrypt API key
-      }
-      
-      if (host) {
-        await this.settingsService.set('posthogHost', host);
-      }
+      const analyticsSettings = await this.settingsService.get(
+        'analyticsSettings',
+        {}
+      );
+      await this.settingsService.set('analyticsSettings', {
+        ...analyticsSettings,
+        enabled: true,
+      });
+
+      // PostHog API keys are compile-time configuration, not user settings
+      // Configuration is handled via environment variables
+      logger.info('PostHog configuration is managed via environment variables');
 
       // Reload settings and reinitialize
       await this.loadAnalyticsSettings();
-      
+
       if (this.config.apiKey) {
         await this.initializePostHog();
       }
 
       // Track consent given
-      await this.track('analytics_enabled', {
-        timestamp: new Date().toISOString()
+      await this.track('analytics_consent_granted', {
+        timestamp: new Date().toISOString(),
       });
 
       logger.info('Analytics enabled by user');
       return { success: true, data: true };
     } catch (error) {
-      logger.error('Failed to enable analytics:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Failed to enable analytics:', {
+        error: error instanceof Error ? error.message : String(error),
       });
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : String(error) 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }
@@ -228,19 +243,26 @@ export class AnalyticsService implements BaseService {
       // Track opt-out before disabling
       if (this.isEnabled) {
         await this.track('analytics_disabled', {
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         });
-        
+
         // Flush pending events
         await this.flush();
       }
 
       // Update settings
-      await this.settingsService.set('analyticsEnabled', false);
-      
+      const analyticsSettings = await this.settingsService.get(
+        'analyticsSettings',
+        {}
+      );
+      await this.settingsService.set('analyticsSettings', {
+        ...analyticsSettings,
+        enabled: false,
+      });
+
       // Reset state
       this.isEnabled = false;
-      
+
       // Shutdown PostHog
       if (this.posthog) {
         await this.posthog.shutdown();
@@ -250,12 +272,12 @@ export class AnalyticsService implements BaseService {
       logger.info('Analytics disabled by user');
       return { success: true, data: true };
     } catch (error) {
-      logger.error('Failed to disable analytics:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Failed to disable analytics:', {
+        error: error instanceof Error ? error.message : String(error),
       });
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : String(error) 
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }
@@ -279,24 +301,27 @@ export class AnalyticsService implements BaseService {
           // Add app context
           app_version: process.env.npm_package_version || '1.0.5',
           platform: process.platform,
-          is_development: process.env.NODE_ENV === 'development'
+          is_development: process.env.NODE_ENV === 'development',
         },
-        timestamp: new Date()
+        timestamp: new Date(),
       };
 
       if (this.posthog) {
         // Send immediately if PostHog is available
         this.posthog.capture(eventData);
-        logger.debug('Analytics event tracked:', { event, properties: eventData.properties });
+        logger.debug('Analytics event tracked:', {
+          event,
+          properties: eventData.properties,
+        });
       } else {
         // Store for later if offline or not initialized
         this.pendingEvents.push(eventData);
         logger.debug('Analytics event queued:', { event });
       }
     } catch (error) {
-      logger.warn('Failed to track analytics event:', { 
+      logger.warn('Failed to track analytics event:', {
         event,
-        error: error instanceof Error ? error.message : String(error) 
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }
@@ -304,7 +329,10 @@ export class AnalyticsService implements BaseService {
   /**
    * Identify a user with properties
    */
-  async identify(userId?: string, properties?: Record<string, any>): Promise<void> {
+  async identify(
+    userId?: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
     if (!this.isEnabled) {
       return;
     }
@@ -320,15 +348,15 @@ export class AnalyticsService implements BaseService {
           distinctId,
           properties: {
             ...properties,
-            last_seen: new Date().toISOString()
-          }
+            last_seen: new Date().toISOString(),
+          },
         });
         logger.debug('User identified:', { userId: distinctId });
       }
     } catch (error) {
-      logger.warn('Failed to identify user:', { 
+      logger.warn('Failed to identify user:', {
         userId,
-        error: error instanceof Error ? error.message : String(error) 
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }
@@ -336,10 +364,13 @@ export class AnalyticsService implements BaseService {
   /**
    * Track page/view navigation
    */
-  async page(pageName: string, properties?: Record<string, any>): Promise<void> {
+  async page(
+    pageName: string,
+    properties?: Record<string, any>
+  ): Promise<void> {
     await this.track('page_view', {
       page_name: pageName,
-      ...properties
+      ...properties,
     });
   }
 
@@ -362,18 +393,21 @@ export class AnalyticsService implements BaseService {
         action,
         context,
         user_id: userId || this.userId,
-        severity: this.categorizeError(error)
+        severity: this.categorizeError(error),
       });
 
-      logger.debug('Error tracked:', { 
-        errorName: error.name, 
-        service, 
-        action 
+      logger.debug('Error tracked:', {
+        errorName: error.name,
+        service,
+        action,
       });
     } catch (trackingError) {
-      logger.warn('Failed to track error:', { 
+      logger.warn('Failed to track error:', {
         originalError: errorData.error.message,
-        trackingError: trackingError instanceof Error ? trackingError.message : String(trackingError)
+        trackingError:
+          trackingError instanceof Error
+            ? trackingError.message
+            : String(trackingError),
       });
     }
   }
@@ -386,21 +420,33 @@ export class AnalyticsService implements BaseService {
     const stack = err.stack?.toLowerCase() || '';
 
     // Critical errors
-    if (message.includes('database') || message.includes('corruption') || 
-        message.includes('out of memory') || message.includes('segmentation fault')) {
+    if (
+      message.includes('database') ||
+      message.includes('corruption') ||
+      message.includes('out of memory') ||
+      message.includes('segmentation fault')
+    ) {
       return 'critical';
     }
 
     // High severity errors
-    if (message.includes('auth') || message.includes('credential') || 
-        message.includes('permission') || message.includes('network') ||
-        stack.includes('uncaught')) {
+    if (
+      message.includes('auth') ||
+      message.includes('credential') ||
+      message.includes('permission') ||
+      message.includes('network') ||
+      stack.includes('uncaught')
+    ) {
       return 'high';
     }
 
     // Medium severity errors
-    if (message.includes('timeout') || message.includes('validation') ||
-        message.includes('parse') || message.includes('format')) {
+    if (
+      message.includes('timeout') ||
+      message.includes('validation') ||
+      message.includes('parse') ||
+      message.includes('format')
+    ) {
       return 'medium';
     }
 
@@ -415,7 +461,7 @@ export class AnalyticsService implements BaseService {
     return {
       enabled: this.isEnabled,
       userId: this.userId,
-      sessionId: this.sessionId
+      sessionId: this.sessionId,
     };
   }
 
@@ -435,14 +481,14 @@ export class AnalyticsService implements BaseService {
 
       // Force flush
       await this.posthog.flush();
-      
+
       // Clear pending events
       this.pendingEvents = [];
-      
+
       logger.debug('Analytics events flushed');
     } catch (error) {
-      logger.warn('Failed to flush analytics events:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.warn('Failed to flush analytics events:', {
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }
@@ -457,7 +503,7 @@ export class AnalyticsService implements BaseService {
       // Track app shutdown
       if (this.isEnabled) {
         await this.track('app_shutdown', {
-          session_duration: Date.now() - new Date(this.sessionId).getTime()
+          session_duration: Date.now() - new Date(this.sessionId).getTime(),
         });
       }
 
@@ -473,8 +519,8 @@ export class AnalyticsService implements BaseService {
       this.isInitialized = false;
       logger.info('AnalyticsService shut down successfully');
     } catch (error) {
-      logger.error('Error shutting down AnalyticsService:', { 
-        error: error instanceof Error ? error.message : String(error) 
+      logger.error('Error shutting down AnalyticsService:', {
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }

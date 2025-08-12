@@ -72,17 +72,16 @@ interface SettingsData {
   gmailConnected: boolean;
   gmailEmail?: string;
 
-  // Analytics Settings (for backward compatibility)
+  // Analytics Settings (user preferences only)
   analyticsSettings: {
     enabled: boolean;
-    posthogApiKey?: string;
-    posthogHost?: string;
     shareErrorData: boolean;
     shareUsageData: boolean;
+    // Note: PostHog API keys are configured via environment variables
+    // POSTHOG_API_KEY and POSTHOG_HOST, not user settings
   };
-  analyticsEnabled: boolean;
 
-  // Legacy settings (for backward compatibility)
+  // Additional dynamic settings
   syncEnabled?: boolean;
   syncFrequency?: string;
   syncLastRun?: string | null;
@@ -310,9 +309,7 @@ export interface SettingsService extends BaseService {
   ensureSettingsTable(): Promise<boolean>;
   loadSettings(): Promise<void>;
   loadSettingsFromDb(): Promise<Record<string, any> | null>;
-  loadSettingsFromFile(): void;
   saveSettingsToDb(): Promise<boolean>;
-  saveSettingsToFile(): boolean;
   getDefaultSettings(): Record<string, any>;
   shouldEncryptSetting(key: string): boolean;
   defaultSettings: Record<string, any>;

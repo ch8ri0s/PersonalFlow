@@ -216,14 +216,9 @@ export class ContactCreationMonitoringService extends BaseService {
         {}
       );
       const debugTraces = await this.settingsService.get('debugTraces', false);
-      const analyticsEnabled = await this.settingsService.get(
-        'analyticsEnabled',
-        false
-      );
 
       // Determine privacy permissions
-      const privacyEnabled =
-        analyticsSettings?.enabled || debugTraces || analyticsEnabled;
+      const privacyEnabled = analyticsSettings?.enabled || debugTraces;
 
       this.config.allowAnalyticsTracking = privacyEnabled;
       this.config.allowOpikTracing = privacyEnabled;

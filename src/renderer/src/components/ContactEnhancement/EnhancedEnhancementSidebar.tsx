@@ -1145,7 +1145,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                     </div>
 
                     <div className="enhancement-values">
-                      <div className="original-value">
+                      <div className="text-gray-400 line-through text-sm">
                         {result.oldValue || <em>Not set</em>}
                       </div>
                       <svg

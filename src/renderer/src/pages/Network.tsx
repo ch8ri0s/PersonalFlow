@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EnhancedGraphView } from '../components/RelationshipGraph/EnhancedGraphView';
-import { Button } from '../components/ui/button';
-import { Badge } from '../components/ui/badge';
+import { Button, Badge } from '../ui';
 import { RefreshCw, SlidersHorizontal, Filter, Search, X } from 'lucide-react';
 import { logger } from '../utils/logger';
 import { useTranslation } from '../hooks/useTranslation';
@@ -10,7 +9,7 @@ const degreeOptions = [1, 2, 3];
 
 type SearchEntity = { id: string; name: string; type: string };
 
-const Reports: React.FC = () => {
+const Network: React.FC = () => {
   const { tNetwork, tCommon } = useTranslation();
 
   const relationTypeOptions: { value: string; label: string }[] = useMemo(
@@ -224,7 +223,7 @@ const Reports: React.FC = () => {
                         ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
                         : ''
                     }
-                    variant={active ? 'primary' : 'default'}
+                    variant={active ? 'default' : 'outline'}
                   >
                     {opt.label}
                   </Badge>
@@ -315,4 +314,4 @@ const Reports: React.FC = () => {
   );
 };
 
-export default Reports;
+export default Network;

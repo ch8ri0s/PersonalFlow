@@ -7,18 +7,9 @@ import {
   Brain,
   AlertTriangle,
 } from 'lucide-react';
-import { Button } from '../../ui/button';
-import { Switch } from '../../ui/switch';
+import { Button, Switch, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui';
 import { Label } from '../../ui/label';
 import { Alert, AlertDescription } from '../../ui/alert';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '../../ui/card';
-import { Badge } from '../../ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -78,6 +69,11 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
     loadMonitoringStatus();
   }, []);
 
+  // Reload monitoring status when debugTraces changes
+  useEffect(() => {
+    loadMonitoringStatus();
+  }, [settings.debugTraces]);
+
   const loadMonitoringStatus = async () => {
     try {
       const api = (window as any).api;
@@ -88,7 +84,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
         setMonitoringStatus(response.data);
       }
     } catch (error) {
-      console.error('Failed to load monitoring privacy status:', error);
+      // Silently handle error - monitoring service might not be available
     }
   };
 
@@ -103,7 +99,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
         await loadMonitoringStatus();
       }
     } catch (error) {
-      console.error('Failed to reload monitoring privacy settings:', error);
+      // Silently handle error - monitoring service might not be available
     }
   };
 
@@ -231,14 +227,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span>PostHog Analytics:</span>
-                    <Badge
-                      data-testid="posthog-status"
-                      variant={
-                        monitoringStatus.externalServices.analyticsEnabled
-                          ? 'primary'
-                          : 'default'
-                      }
-                    >
+                    <Badge data-testid="posthog-status" variant={monitoringStatus.externalServices.analyticsEnabled ? 'default' : 'subtle'}>
                       {monitoringStatus.externalServices.analyticsEnabled
                         ? 'Enabled'
                         : 'Disabled'}
@@ -246,14 +235,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Opik AI Tracing:</span>
-                    <Badge
-                      data-testid="opik-status"
-                      variant={
-                        monitoringStatus.externalServices.opikEnabled
-                          ? 'primary'
-                          : 'default'
-                      }
-                    >
+                    <Badge data-testid="opik-status" variant={monitoringStatus.externalServices.opikEnabled ? 'default' : 'subtle'}>
                       {monitoringStatus.externalServices.opikEnabled
                         ? 'Enabled'
                         : 'Disabled'}

@@ -1,10 +1,4 @@
-import React, {
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-  useMemo,
-} from 'react';
+import React, { useEffect, useRef, useCallback, useMemo } from 'react';
 import { X, Plus, GripVertical, Trash2, Loader2 } from 'lucide-react';
 import { Reorder, AnimatePresence } from 'framer-motion';
 import {
@@ -12,25 +6,16 @@ import {
   UnifiedContactFormData,
   ContactMethodEntry,
   MeetingIDEntry,
-  ContactModalState,
   ValidationError,
-  DuplicateContact,
 } from '../types/UnifiedContactModal';
-import {
-  validateContactForm,
-  generateContactMethodId,
-} from '../utils/contactValidation';
+import { validateContactForm } from '../utils/contactValidation';
 import { convertSuggestionToFormData } from '../utils/suggestionDataConverter';
 import { logger } from '../utils/logger';
+import { useContactForm } from '../hooks/useContactForm';
 import { MergeContactDialog } from './MergeContactDialog';
 import { LinkedInEnrichment } from './LinkedInEnrichment';
 import { CompanyAutocomplete } from './CompanyAutocomplete';
-import {
-  checkForDuplicates,
-  getHighestConfidenceDuplicate,
-  shouldShowMergeDialog,
-  DuplicateChecker,
-} from '../utils/duplicateDetection';
+// duplicate detection handled by useContactForm
 
 const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   open,
@@ -65,35 +50,37 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     []
   );
 
-  const [modalState, setModalState] = useState<ContactModalState>({
+  const {
+    state: modalState,
+    setState: setModalState,
+    updateFormField,
+    addContactMethod,
+    removeContactMethod,
+    updateContactMethod,
+    addMeetingId,
+    removeMeetingId,
+    updateMeetingId,
+    handleSubmitInternal,
+    duplicateUI,
+  } = useContactForm({
     mode,
-    formData: createInitialFormData(),
-    validation: {
-      errors: {},
-      isValid: false,
-      isValidating: false,
-    },
-    duplicateCheck: null,
-    isDirty: false,
-    isSubmitting: false,
-    showAddAnother: false,
-    isEnrichmentLoading: false,
+    initialData,
+    enrichmentData,
+    suggestionData,
+    open,
+    onSubmit,
+    onOpenChange,
+    onDraftSave,
   });
 
   // Deduplication state
-  const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
-
-  // Merge functionality state
-  const [showMergeDialog, setShowMergeDialog] = useState(false);
-  const [selectedDuplicateForMerge, setSelectedDuplicateForMerge] =
-    useState<DuplicateContact | null>(null);
-  // Server-side dedup notice banner
-  const [serverDedupNotice, setServerDedupNotice] = useState<string | null>(
-    null
-  );
-
-  // Utility instances with debouncing
-  const _duplicateCheckerRef = useRef(new DuplicateChecker(500));
+  const {
+    isChecking: isCheckingDuplicates,
+    showMergeDialog,
+    setShowMergeDialog,
+    selectedDuplicateForMerge,
+    serverDedupNotice,
+  } = duplicateUI;
 
   // Create stable references for data objects using JSON serialization
   const initialDataString = useMemo(
@@ -246,6 +233,10 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     suggestionDataString,
     currentContactId,
     createInitialFormData,
+    initialData,
+    enrichmentData,
+    suggestionData,
+    setModalState,
   ]);
 
   const handleClose = useCallback(() => {
@@ -278,379 +269,24 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     }
   };
 
-  // Form field updates
-  const updateFormField = useCallback(
-    (field: keyof UnifiedContactFormData, value: any) => {
-      setModalState((prev) => {
-        const newFormData = { ...prev.formData, [field]: value };
+  // update handled by hook
 
-        // Run validation using shared utilities
-        const validationResult = validateContactForm(newFormData);
-        const errors: Record<string, ValidationError> = {};
+  // methods handled by hook
 
-        // Convert validation errors to modal error format
-        Object.entries(validationResult.errors).forEach(([key, error]) => {
-          errors[key] = {
-            field: error.field,
-            message: error.message,
-            severity: error.severity,
-          };
-        });
+  // handled by hook
 
-        const isValid = validationResult.isValid;
+  // handled by hook
 
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-          validation: {
-            errors,
-            isValid,
-            isValidating: false,
-          },
-        };
-      });
-    },
-    []
-  );
+  // handled by hook
 
-  // Contact method management functions
-  const addContactMethod = useCallback(
-    (type: 'emails' | 'phones' | 'addresses') => {
-      setModalState((prev) => {
-        const newEntry: ContactMethodEntry = {
-          id: generateContactMethodId(type),
-          value: '',
-          isPrimary: prev.formData[type].length === 0,
-        };
+  // handled by hook
 
-        const newFormData = {
-          ...prev.formData,
-          [type]: [...prev.formData[type], newEntry],
-        };
+  // handled by hook
 
-        // Run validation
-        const validationResult = validateContactForm(newFormData);
-        const errors: Record<string, ValidationError> = {};
-
-        Object.entries(validationResult.errors).forEach(([key, error]) => {
-          errors[key] = {
-            field: error.field,
-            message: error.message,
-            severity: error.severity,
-          };
-        });
-
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-          validation: {
-            errors,
-            isValid: validationResult.isValid,
-            isValidating: false,
-          },
-        };
-      });
-    },
-    []
-  );
-
-  const removeContactMethod = useCallback(
-    (type: 'emails' | 'phones' | 'addresses', id: string) => {
-      setModalState((prev) => {
-        const items = prev.formData[type].filter((item) => item.id !== id);
-
-        // If we removed the primary item, make the first remaining item primary
-        if (items.length > 0 && !items.some((item) => item.isPrimary)) {
-          items[0] = { ...items[0], isPrimary: true };
-        }
-
-        const newFormData = {
-          ...prev.formData,
-          [type]: items,
-        };
-
-        // Run validation
-        const validationResult = validateContactForm(newFormData);
-        const errors: Record<string, ValidationError> = {};
-
-        Object.entries(validationResult.errors).forEach(([key, error]) => {
-          errors[key] = {
-            field: error.field,
-            message: error.message,
-            severity: error.severity,
-          };
-        });
-
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-          validation: {
-            errors,
-            isValid: validationResult.isValid,
-            isValidating: false,
-          },
-        };
-      });
-    },
-    []
-  );
-
-  const updateContactMethod = useCallback(
-    (type: 'emails' | 'phones' | 'addresses', id: string, value: string) => {
-      setModalState((prev) => {
-        const items = prev.formData[type].map((item) =>
-          item.id === id ? { ...item, value } : item
-        );
-
-        const newFormData = {
-          ...prev.formData,
-          [type]: items,
-        };
-
-        // Run validation
-        const validationResult = validateContactForm(newFormData);
-        const errors: Record<string, ValidationError> = {};
-
-        Object.entries(validationResult.errors).forEach(([key, error]) => {
-          errors[key] = {
-            field: error.field,
-            message: error.message,
-            severity: error.severity,
-          };
-        });
-
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-          validation: {
-            errors,
-            isValid: validationResult.isValid,
-            isValidating: false,
-          },
-        };
-      });
-    },
-    []
-  );
-
-  // Meeting ID management functions
-  const addMeetingId = useCallback(() => {
-    setModalState((prev) => {
-      const newEntry: MeetingIDEntry = {
-        id: generateContactMethodId('meeting'),
-        platform: 'zoom',
-        meetingId: '',
-        isPrimary: prev.formData.meetingIds.length === 0,
-      };
-
-      const newFormData = {
-        ...prev.formData,
-        meetingIds: [...prev.formData.meetingIds, newEntry],
-      };
-
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-      };
-    });
-  }, []);
-
-  const removeMeetingId = useCallback((id: string) => {
-    setModalState((prev) => {
-      const items = prev.formData.meetingIds.filter((item) => item.id !== id);
-
-      // If we removed the primary item, make the first remaining item primary
-      if (items.length > 0 && !items.some((item) => item.isPrimary)) {
-        items[0] = { ...items[0], isPrimary: true };
-      }
-
-      const newFormData = {
-        ...prev.formData,
-        meetingIds: items,
-      };
-
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-      };
-    });
-  }, []);
-
-  const updateMeetingId = useCallback(
-    (id: string, field: keyof MeetingIDEntry, value: any) => {
-      setModalState((prev) => {
-        const items = prev.formData.meetingIds.map((item) =>
-          item.id === id ? { ...item, [field]: value } : item
-        );
-
-        const newFormData = {
-          ...prev.formData,
-          meetingIds: items,
-        };
-
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-        };
-      });
-    },
-    []
-  );
-
-  // Check for duplicates before submission using utility
-  const checkForDuplicatesInternal = useCallback(async (): Promise<boolean> => {
-    setIsCheckingDuplicates(true);
-    try {
-      logger.info('🔍 FRONTEND: About to check duplicates with data:', {
-        firstName: modalState.formData.firstName,
-        lastName: modalState.formData.lastName,
-        emails: modalState.formData.emails,
-        phones: modalState.formData.phones,
-        company: modalState.formData.company,
-      });
-
-      const duplicateResult = await checkForDuplicates(modalState.formData);
-
-      logger.info('🔍 FRONTEND: Duplicate check result:', duplicateResult);
-
-      setModalState((prev) => ({
-        ...prev,
-        duplicateCheck: duplicateResult,
-      }));
-
-      if (shouldShowMergeDialog(duplicateResult)) {
-        const bestMatch = getHighestConfidenceDuplicate(
-          duplicateResult.possibleDuplicates
-        );
-        if (bestMatch) {
-          setSelectedDuplicateForMerge(bestMatch);
-          setShowMergeDialog(true);
-          return false; // Block submission
-        }
-      }
-
-      return true; // Allow submission
-    } catch (error) {
-      logger.error('Duplicate check failed', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-        formData: modalState.formData,
-      });
-      return true; // Allow submission on error
-    } finally {
-      setIsCheckingDuplicates(false);
-    }
-  }, [modalState.formData]);
+  // Duplicate check is handled in the hook
 
   // Form submission with duplicate checking - moved here to fix hoisting issue
-  const handleSubmitInternal = useCallback(
-    async (skipDuplicateCheck: boolean = false) => {
-      // Inline validation to avoid dependency on validateForm that's defined later
-      const validationResult = validateContactForm(modalState.formData);
-      const errors: Record<string, ValidationError> = {};
-
-      // Convert validation errors to modal error format
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity,
-        };
-      });
-
-      setModalState((prev) => ({
-        ...prev,
-        validation: {
-          errors,
-          isValid: validationResult.isValid,
-          isValidating: false,
-        },
-      }));
-
-      if (!validationResult.isValid) {
-        return;
-      }
-
-      // Check for duplicates unless explicitly skipped
-      if (!skipDuplicateCheck) {
-        const canProceed = await checkForDuplicatesInternal();
-        if (!canProceed) {
-          return; // Duplicate dialog will handle next steps
-        }
-      }
-
-      setModalState((prev) => ({ ...prev, isSubmitting: true }));
-
-      try {
-        await onSubmit(modalState.formData);
-
-        if (modalState.showAddAnother) {
-          // Reset form but keep modal open
-          setModalState((prev) => ({
-            ...prev,
-            formData: createInitialFormData(),
-            isDirty: false,
-            isSubmitting: false,
-            validation: { errors: {}, isValid: false, isValidating: false },
-            duplicateCheck: null,
-          }));
-          setTimeout(() => {
-            firstInputRef.current?.focus();
-          }, 100);
-        } else {
-          onOpenChange(false);
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        logger.error('Error submitting contact:', { message });
-        // If backend blocked due to dedup, run local duplicate flow and open merge dialog
-        if (/duplicate/i.test(message)) {
-          setServerDedupNotice(
-            'A similar contact was detected by the server. Review and merge to avoid duplicates.'
-          );
-          try {
-            const duplicateResult = await checkForDuplicates(
-              modalState.formData
-            );
-            setModalState((prev) => ({
-              ...prev,
-              duplicateCheck: duplicateResult,
-            }));
-            const bestMatch = getHighestConfidenceDuplicate(
-              duplicateResult.possibleDuplicates
-            );
-            if (bestMatch) {
-              setSelectedDuplicateForMerge(bestMatch);
-              setShowMergeDialog(true);
-            }
-          } catch (dupErr) {
-            logger.error(
-              'Failed to fetch duplicate candidates after server dedup block',
-              {
-                error:
-                  dupErr instanceof Error ? dupErr.message : String(dupErr),
-              }
-            );
-          }
-        }
-        setModalState((prev) => ({ ...prev, isSubmitting: false }));
-      }
-    },
-    [
-      modalState.formData,
-      modalState.showAddAnother,
-      checkForDuplicatesInternal,
-      onSubmit,
-      onOpenChange,
-      createInitialFormData,
-    ]
-  );
+  // submit handled by hook
 
   // Legacy duplicate resolution removed; use MergeContactDialog only
 
@@ -664,7 +300,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       }));
       onOpenChange(false);
     },
-    [onOpenChange]
+    [onOpenChange, setModalState]
   );
 
   // All contact method and meeting ID management functions are handled above in the comprehensive section
@@ -719,47 +355,50 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         };
       });
     },
-    []
+    [setModalState]
   );
 
   // Handle meeting ID reordering
-  const handleMeetingIdReorder = useCallback((newItems: MeetingIDEntry[]) => {
-    // Update primary designation - first item is always primary
-    const updatedItems = newItems.map((item, index) => ({
-      ...item,
-      isPrimary: index === 0,
-    }));
+  const handleMeetingIdReorder = useCallback(
+    (newItems: MeetingIDEntry[]) => {
+      // Update primary designation - first item is always primary
+      const updatedItems = newItems.map((item, index) => ({
+        ...item,
+        isPrimary: index === 0,
+      }));
 
-    setModalState((prev) => {
-      const newFormData = {
-        ...prev.formData,
-        meetingIds: updatedItems,
-      };
+      setModalState((prev) => {
+        const newFormData = {
+          ...prev.formData,
+          meetingIds: updatedItems,
+        };
 
-      // Run validation
-      const validationResult = validateContactForm(newFormData);
-      const errors: Record<string, ValidationError> = {};
+        // Run validation
+        const validationResult = validateContactForm(newFormData);
+        const errors: Record<string, ValidationError> = {};
 
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity,
+        Object.entries(validationResult.errors).forEach(([key, error]) => {
+          errors[key] = {
+            field: error.field,
+            message: error.message,
+            severity: error.severity,
+          };
+        });
+
+        return {
+          ...prev,
+          formData: newFormData,
+          isDirty: true,
+          validation: {
+            errors,
+            isValid: validationResult.isValid,
+            isValidating: false,
+          },
         };
       });
-
-      return {
-        ...prev,
-        formData: newFormData,
-        isDirty: true,
-        validation: {
-          errors,
-          isValid: validationResult.isValid,
-          isValidating: false,
-        },
-      };
-    });
-  }, []);
+    },
+    [setModalState]
+  );
 
   // Render contact method list with Framer Motion drag-and-drop
   const renderContactMethodList = (

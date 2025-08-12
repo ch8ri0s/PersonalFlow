@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { Contact, ContactUpdateResponse } from '../types';
 import { VirtualizedContactTable } from '../components/ContactTable/VirtualizedContactTable';
 import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
-import { Button } from '../components/ui/button';
+import { Button } from '../ui';
 import { logger } from '../utils/logger';
 import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
 import {

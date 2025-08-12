@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { AlertTriangle, Users, X } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
+import { logger } from '../../utils/logger';
 import type {
   UnifiedContactFormData,
   DuplicateContact,
@@ -56,7 +57,7 @@ export const DuplicateDetectionManager: React.FC<
         setShowMergeDialog(true);
       }
     } catch (error) {
-      console.error('Duplicate check failed:', error);
+      logger.error('Duplicate check failed');
     } finally {
       setIsCheckingDuplicates(false);
     }

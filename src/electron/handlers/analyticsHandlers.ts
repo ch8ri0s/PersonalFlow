@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { createSuccessResult } from '../../utils/ipcErrorHandler';
+import { z } from 'zod';
 
 /**
  * Register analytics-related IPC handlers using HandlerFactory pattern
@@ -11,6 +12,37 @@ import { createSuccessResult } from '../../utils/ipcErrorHandler';
 export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
   const registeredEvents: string[] = [];
   logger.info('Registering analytics handlers');
+
+  const EnableSchema = z.tuple([z.string().optional(), z.string().optional()]);
+  const TrackSchema = z.tuple([
+    z.string().min(1),
+    z.record(z.string(), z.any()).optional(),
+  ]);
+  const IdentifySchema = z.tuple([
+    z.string().optional(),
+    z.record(z.string(), z.any()).optional(),
+  ]);
+  const PageSchema = z.tuple([
+    z.string().min(1),
+    z.record(z.string(), z.any()).optional(),
+  ]);
+  const TrackErrorSchema = z.tuple([
+    z
+      .object({
+        error: z
+          .object({
+            name: z.string(),
+            message: z.string(),
+            stack: z.string().optional(),
+          })
+          .strict(),
+        context: z.record(z.string(), z.any()).optional(),
+        userId: z.string().optional(),
+        service: z.string().optional(),
+        action: z.string().optional(),
+      })
+      .strict(),
+  ]);
 
   // Enable analytics with user consent
   registeredEvents.push(
@@ -32,6 +64,7 @@ export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
       {
         context: 'Analytics Handler',
         operation: 'Enable Analytics',
+        schema: EnableSchema,
       }
     )
   );
@@ -88,6 +121,7 @@ export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
         context: 'Analytics Handler',
         operation: 'Track Event',
         requiredParams: ['eventName'],
+        schema: TrackSchema,
       }
     )
   );
@@ -115,6 +149,7 @@ export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
       {
         context: 'Analytics Handler',
         operation: 'Identify User',
+        schema: IdentifySchema,
       }
     )
   );
@@ -143,6 +178,7 @@ export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
         context: 'Analytics Handler',
         operation: 'Track Page View',
         requiredParams: ['pageName'],
+        schema: PageSchema,
       }
     )
   );
@@ -195,6 +231,7 @@ export function registerAnalyticsHandlers(ipcMain: IpcMain): string[] {
         context: 'Analytics Handler',
         operation: 'Track Error',
         requiredParams: ['errorData'],
+        schema: TrackErrorSchema,
       }
     )
   );

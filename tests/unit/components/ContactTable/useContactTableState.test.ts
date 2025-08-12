@@ -122,13 +122,18 @@ describe('useContactTableState', () => {
     expect(result.current.totalPages).toBe(2);
   });
 
-  it('should filter contacts by search value', () => {
-    const { result } = renderHook(() =>
+  it('should filter contacts by search value', async () => {
+    const { result, waitForNextUpdate } = renderHook(() =>
       useContactTableState({ contacts: mockContacts })
     );
 
     act(() => {
       result.current.setSearchValue('john');
+    });
+
+    // Wait for debounce timeout (250ms + buffer)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
     });
 
     expect(result.current.processedContacts).toHaveLength(2); // John Doe and Bob Johnson

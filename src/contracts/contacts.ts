@@ -58,7 +58,7 @@ export const ContactCreateInputSchema = z
     notes: z.string().optional(),
     tags: z.array(z.string()).optional().default([]),
   })
-  .passthrough();
+  .strict();
 
 export const ContactUpdateInputSchema = z.object({
   id: z.string().uuid(),

@@ -35,10 +35,8 @@ export function registerIntelligenceHandlers(
         throw new Error('required parameters');
       }
       // Perform merge
-      const result = await extendedContactService.mergeDuplicateContacts(
-        duplicateId,
-        []
-      );
+      const result =
+        await extendedContactService.mergeDuplicateContacts(duplicateId);
       // Trigger post-merge orchestration (profile + company enhancement)
       try {
         if (result?.mergedContact) {

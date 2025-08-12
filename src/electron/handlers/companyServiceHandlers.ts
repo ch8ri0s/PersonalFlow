@@ -3,6 +3,7 @@ import { logger } from '../../utils/logger';
 import DatabaseService from '../../services/database';
 import { CompanyService, BulkEnrichmentProgress } from '../../services/company';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 import {
   createSuccessResult,
   createErrorResult,
@@ -54,6 +55,15 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Create Company',
       requiredParams: ['companyData'],
+      schema: z
+        .object({
+          name: z.string().min(1),
+          domain: z.string().optional(),
+          industry: z.string().optional(),
+          website: z.string().optional(),
+          description: z.string().optional(),
+        })
+        .strict(),
     }
   );
   registeredEvents.push(createEvent);
@@ -73,6 +83,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Get Company By ID',
       requiredParams: ['id'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(getByIdEvent);
@@ -131,6 +142,18 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Update Company',
       requiredParams: ['id', 'updates'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z
+          .object({
+            name: z.string().min(1).optional(),
+            domain: z.string().optional(),
+            industry: z.string().optional(),
+            website: z.string().optional(),
+            description: z.string().optional(),
+          })
+          .strict(),
+      ]),
     }
   );
   registeredEvents.push(updateEvent);
@@ -153,6 +176,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Delete Company',
       requiredParams: ['id'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(deleteEvent);
@@ -176,6 +200,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Extract Company from Email',
       requiredParams: ['email'],
+      schema: z.tuple([z.string().email()]),
     }
   );
   registeredEvents.push(extractFromEmailEvent);
@@ -198,6 +223,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Extract Company from Email Signature',
       requiredParams: ['signature', 'email'],
+      schema: z.tuple([z.string().min(1), z.string().email()]),
     }
   );
   registeredEvents.push(extractFromEmailSignatureEvent);
@@ -236,6 +262,7 @@ export function registerCompanyServiceHandlers(
     {
       context: 'Company Service',
       operation: 'Find Duplicate Companies',
+      schema: z.tuple([z.record(z.string(), z.any()).optional()]),
     }
   );
   registeredEvents.push(findDuplicatesEvent);
@@ -261,6 +288,10 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Get Merge Preview',
       requiredParams: ['primaryId', 'duplicateId'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.string().uuid().or(z.string().min(1)),
+      ]),
     }
   );
   registeredEvents.push(getMergePreviewEvent);
@@ -287,6 +318,11 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Merge Duplicate Companies',
       requiredParams: ['primaryId', 'duplicateId'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.string().uuid().or(z.string().min(1)),
+        z.record(z.string(), z.any()).optional(),
+      ]),
     }
   );
   registeredEvents.push(mergeDuplicatesEvent);
@@ -308,6 +344,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Enhance Company with AI',
       requiredParams: ['companyId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(enhanceWithAIEvent);
@@ -327,6 +364,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Classify Company Industry',
       requiredParams: ['companyId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(classifyIndustryEvent);
@@ -349,6 +387,10 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Verify Company Manually',
       requiredParams: ['companyId', 'verificationData'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.record(z.string(), z.any()),
+      ]),
     }
   );
   registeredEvents.push(verifyManuallyEvent);
@@ -442,6 +484,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Get Company Insights',
       requiredParams: ['companyId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(getCompanyInsightsEvent);
@@ -470,6 +513,11 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Link Contact to Company',
       requiredParams: ['contactId', 'companyId'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.string().uuid().or(z.string().min(1)),
+        z.record(z.string(), z.any()).optional(),
+      ]),
     }
   );
   registeredEvents.push(linkContactToCompanyEvent);
@@ -489,6 +537,7 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Get Contact Companies',
       requiredParams: ['contactId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(getContactCompaniesEvent);
@@ -510,6 +559,15 @@ export function registerCompanyServiceHandlers(
       context: 'Company Service',
       operation: 'Validate Company Data',
       requiredParams: ['companyData'],
+      schema: z
+        .object({
+          name: z.string().min(1).optional(),
+          domain: z.string().optional(),
+          industry: z.string().optional(),
+          website: z.string().optional(),
+          description: z.string().optional(),
+        })
+        .strict(),
     }
   );
   registeredEvents.push(validateCompanyEvent);

@@ -37,6 +37,7 @@ module.exports = {
     // Complexity limits
     'complexity': ['error', { max: 10 }],
     'max-depth': ['error', { max: 4 }],
+    'max-nested-callbacks': ['error', { max: 2 }],
     'max-params': ['error', { max: 5 }],
     
     // Import organization and circular dependency prevention
@@ -54,6 +55,18 @@ module.exports = {
           'index',
         ],
         'newlines-between': 'always',
+      },
+    ],
+    // Disallow legacy duplicate imports and enforce alias-first imports
+    'no-restricted-imports': [
+      'error',
+      {
+        patterns: [
+          {
+            group: ['**/ContactService.original', '**/GmailAuthenticationService.original'],
+            message: 'Legacy duplicate detected. Use the unified service module instead.',
+          },
+        ],
       },
     ],
     
@@ -90,6 +103,29 @@ module.exports = {
     'import/no-relative-packages': 'error',
     'import/no-relative-parent-imports': 'error',
   },
+  overrides: [
+    // Stricter caps for renderer components to keep them testable and maintainable
+    {
+      files: ['src/renderer/**/*.tsx'],
+      rules: {
+        'max-lines': ['error', { max: 300, skipComments: true, skipBlankLines: true }],
+        'max-lines-per-function': ['error', { max: 80, skipComments: true, skipBlankLines: true }],
+        'react/jsx-max-depth': ['error', { max: 5 }],
+        'complexity': ['error', { max: 8 }],
+        'max-depth': ['error', { max: 3 }],
+        'max-params': ['error', { max: 4 }],
+      },
+    },
+    // General TS/TSX caps
+    {
+      files: ['src/**/*.ts', 'src/**/*.tsx'],
+      rules: {
+        'complexity': ['error', { max: 10 }],
+        'max-depth': ['error', { max: 4 }],
+        'max-params': ['error', { max: 5 }],
+      },
+    },
+  ],
   ignorePatterns: [
     'cypress/',
     'cypress/**/*',

@@ -209,18 +209,28 @@ const Contacts: React.FC = () => {
       if (result.success && result.data) {
         const contactId = result.data.id;
 
-        // Add contact methods
+        // Add contact methods (temporarily disabled until handlers are implemented)
         try {
           // Add all emails
           if (formData.emails && formData.emails.length > 0) {
             for (const emailEntry of formData.emails) {
               if (emailEntry.value) {
+                // TODO: Re-enable when contact:addContactMethod handler is implemented
+                logger.debug(
+                  'Skipping email addition - contact:addContactMethod not implemented',
+                  {
+                    contactId,
+                    email: emailEntry.value,
+                  }
+                );
+                /*
                 await window.api.invoke('contact:addContactMethod', contactId, {
                   method_type: 'email',
                   subtype: 'work',
                   value: emailEntry.value,
                   is_primary: emailEntry.isPrimary,
                 });
+                */
               }
             }
           }
@@ -229,12 +239,22 @@ const Contacts: React.FC = () => {
           if (formData.phones && formData.phones.length > 0) {
             for (const phoneEntry of formData.phones) {
               if (phoneEntry.value) {
+                // TODO: Re-enable when contact:addContactMethod handler is implemented
+                logger.debug(
+                  'Skipping phone addition - contact:addContactMethod not implemented',
+                  {
+                    contactId,
+                    phone: phoneEntry.value,
+                  }
+                );
+                /*
                 await window.api.invoke('contact:addContactMethod', contactId, {
                   method_type: 'phone',
                   subtype: 'work',
                   value: phoneEntry.value,
                   is_primary: phoneEntry.isPrimary,
                 });
+                */
               }
             }
           }
@@ -243,12 +263,22 @@ const Contacts: React.FC = () => {
           if (formData.addresses && formData.addresses.length > 0) {
             for (const addressEntry of formData.addresses) {
               if (addressEntry.value) {
+                // TODO: Re-enable when contact:addContactMethod handler is implemented
+                logger.debug(
+                  'Skipping address addition - contact:addContactMethod not implemented',
+                  {
+                    contactId,
+                    address: addressEntry.value,
+                  }
+                );
+                /*
                 await window.api.invoke('contact:addContactMethod', contactId, {
                   method_type: 'address',
                   subtype: 'work',
                   value: addressEntry.value,
                   is_primary: addressEntry.isPrimary,
                 });
+                */
               }
             }
           }
@@ -257,12 +287,22 @@ const Contacts: React.FC = () => {
           if (formData.meetingIds && formData.meetingIds.length > 0) {
             for (const meeting of formData.meetingIds) {
               if (meeting.meetingId) {
+                // TODO: Re-enable when contact:addContactMethod handler is implemented
+                logger.debug(
+                  'Skipping meeting ID addition - contact:addContactMethod not implemented',
+                  {
+                    contactId,
+                    meetingId: meeting.meetingId,
+                  }
+                );
+                /*
                 await window.api.invoke('contact:addContactMethod', contactId, {
                   method_type: 'meeting',
                   subtype: meeting.platform,
                   value: meeting.meetingId,
                   is_primary: meeting.isPrimary,
                 });
+                */
               }
             }
           }

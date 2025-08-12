@@ -6,7 +6,6 @@ import { IpcMain } from 'electron';
 import { logger } from '../../../utils/logger';
 import { Services } from '../../../types/serviceManager';
 import { rateLimiterManager } from '../../../utils/rateLimiter';
-import { z } from 'zod';
 import {
   ContactEvents,
   ContactCreateInputSchema,
@@ -35,10 +34,10 @@ import {
   INTELLIGENCE_EVENTS,
 } from './intelligence';
 
-// Prefer contract schemas (keep permissive catchall to ease transition)
-const contactCreateSchema = ContactCreateInputSchema.catchall(z.any());
-const contactUpdateSchema = ContactUpdateInputSchema.catchall(z.any());
-const idOnlySchema = ContactIdParamSchema.catchall(z.any());
+// Enforce strict schemas (reject unknown fields)
+const contactCreateSchema = ContactCreateInputSchema.strict();
+const contactUpdateSchema = ContactUpdateInputSchema.strict();
+const idOnlySchema = ContactIdParamSchema.strict();
 
 // Export all events for external use
 export const CONTACT_EVENTS = {

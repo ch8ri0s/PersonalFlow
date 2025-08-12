@@ -8,6 +8,7 @@ import { ipcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 
 /**
  * Knowledge Graph service wrapper for HandlerFactory
@@ -156,6 +157,20 @@ export function registerKnowledgeGraphHandlers(): string[] {
 
   try {
     const wrapper = new KnowledgeGraphServiceWrapper();
+    // Strict schemas for KG
+    const KgEntitySchema = z
+      .object({
+        id: z.string().uuid().optional(),
+        type: z.string(),
+        name: z.string().min(1),
+        properties: z.record(z.string(), z.any()).optional(),
+      })
+      .strict();
+    const KgIdTuple = z.tuple([z.string().uuid()]);
+    const KgUpdateTuple = z.tuple([
+      z.string().uuid(),
+      z.record(z.string(), z.any()),
+    ]);
 
     // Entity operations
     const createEntityEvent = HandlerFactory.createCustomHandler(
@@ -166,6 +181,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Create Entity',
         requiredParams: ['entity'],
+        schema: KgEntitySchema,
       }
     );
     registeredEvents.push(createEntityEvent);
@@ -178,10 +194,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Get Entity',
         requiredParams: ['id'],
-        validateParams: (args) => {
-          const [id] = args;
-          return typeof id === 'string' && id.length > 0;
-        },
+        schema: KgIdTuple,
       }
     );
     registeredEvents.push(getEntityEvent);
@@ -194,14 +207,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Update Entity',
         requiredParams: ['id', 'updates'],
-        validateParams: (args) => {
-          const [id, updates] = args;
-          return (
-            typeof id === 'string' &&
-            id.length > 0 &&
-            typeof updates === 'object'
-          );
-        },
+        schema: KgUpdateTuple,
       }
     );
     registeredEvents.push(updateEntityEvent);
@@ -214,10 +220,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Delete Entity',
         requiredParams: ['id'],
-        validateParams: (args) => {
-          const [id] = args;
-          return typeof id === 'string' && id.length > 0;
-        },
+        schema: KgIdTuple,
       }
     );
     registeredEvents.push(deleteEntityEvent);
@@ -230,6 +233,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Search Entities',
         requiredParams: ['query'],
+        schema: z.tuple([z.record(z.string(), z.any())]),
       }
     );
     registeredEvents.push(searchEntitiesEvent);

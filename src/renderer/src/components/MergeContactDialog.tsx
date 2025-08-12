@@ -1,18 +1,37 @@
 import React, { useState, useCallback } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './ui/dialog';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { CheckCircle2, Circle, User, Building, Mail, Phone, Calendar, MapPin } from 'lucide-react';
+import {
+  CheckCircle2,
+  Circle,
+  User,
+  Building,
+  Mail,
+  Phone,
+  Calendar,
+  MapPin,
+} from 'lucide-react';
 import { cn } from '../lib/utils';
 import { logger } from '../utils/logger';
-import { DuplicateContact, UnifiedContactFormData, ContactMethodEntry } from '../types/UnifiedContactModal';
-import { 
-  MergeSelections, 
-  initializeMergeSelections, 
-  mergeSelectionsToFormData, 
-  executeContactMerge 
+import {
+  DuplicateContact,
+  UnifiedContactFormData,
+  ContactMethodEntry,
+} from '../types/UnifiedContactModal';
+import {
+  MergeSelections,
+  initializeMergeSelections,
+  mergeSelectionsToFormData,
+  executeContactMerge,
 } from '../utils/contactMerge';
 
 interface MergeContactDialogProps {
@@ -40,67 +59,77 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
   duplicateValue,
   selectedValue,
   onSelect,
-  type = 'text'
+  type = 'text',
 }) => {
   if (!currentValue && !duplicateValue) return null;
 
-  const renderValue = (value: string, source: 'current' | 'duplicate') => {
-    if (!value) return <span className="text-muted-foreground">Not provided</span>;
-    
-    if (type === 'badge') {
-      return <Badge variant="outline">{value}</Badge>;
-    }
-    
-    return <span className="font-medium">{value}</span>;
+  const renderValue = (value: string) => {
+    if (!value)
+      return (
+        <span className="text-gray-500 dark:text-gray-400">Not provided</span>
+      );
+    if (type === 'badge') return <Badge variant="outline">{value}</Badge>;
+    return (
+      <span className="font-medium text-gray-900 dark:text-gray-100">
+        {value}
+      </span>
+    );
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
         {icon}
         <h4 className="text-sm font-medium">{label}</h4>
       </div>
-      
       <div className="grid grid-cols-2 gap-4">
-        <Card 
+        <Card
           className={cn(
-            "cursor-pointer transition-colors border-2",
-            selectedValue === currentValue ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground"
+            'cursor-pointer transition-colors border-2',
+            selectedValue === currentValue
+              ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20'
+              : 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500'
           )}
           onClick={() => onSelect(currentValue)}
         >
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
               <div className="flex-1">
-                <div className="text-xs text-muted-foreground mb-1">New Contact</div>
-                {renderValue(currentValue, 'current')}
+                <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                  New Contact
+                </div>
+                {renderValue(currentValue)}
               </div>
               {selectedValue === currentValue ? (
-                <CheckCircle2 className="h-4 w-4 text-primary" />
+                <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               ) : (
-                <Circle className="h-4 w-4 text-muted-foreground" />
+                <Circle className="h-4 w-4 text-gray-400" />
               )}
             </div>
           </CardContent>
         </Card>
 
-        <Card 
+        <Card
           className={cn(
-            "cursor-pointer transition-colors border-2",
-            selectedValue === duplicateValue ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground"
+            'cursor-pointer transition-colors border-2',
+            selectedValue === duplicateValue
+              ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20'
+              : 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500'
           )}
           onClick={() => onSelect(duplicateValue)}
         >
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
               <div className="flex-1">
-                <div className="text-xs text-muted-foreground mb-1">Existing Contact</div>
-                {renderValue(duplicateValue, 'duplicate')}
+                <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                  Existing Contact
+                </div>
+                {renderValue(duplicateValue)}
               </div>
               {selectedValue === duplicateValue ? (
-                <CheckCircle2 className="h-4 w-4 text-primary" />
+                <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               ) : (
-                <Circle className="h-4 w-4 text-muted-foreground" />
+                <Circle className="h-4 w-4 text-gray-400" />
               )}
             </div>
           </CardContent>
@@ -125,44 +154,53 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
   currentItems,
   duplicateItems,
   selectedItems,
-  onSelect
+  onSelect,
 }) => {
   const allItems = [...currentItems, ...duplicateItems];
-  const uniqueItems = allItems.filter((item, index, arr) => 
-    arr.findIndex(i => i.value === item.value) === index
+  const uniqueItems = allItems.filter(
+    (item, index, arr) => arr.findIndex((i) => i.value === item.value) === index
   );
 
-  // Define hooks before any conditional return
-  const toggleItem = useCallback((item: ContactMethodEntry) => {
-    const isSelected = selectedItems.some(selected => selected.value === item.value);
-    
-    if (isSelected) {
-      onSelect(selectedItems.filter(selected => selected.value !== item.value));
-    } else {
-      onSelect([...selectedItems, item]);
-    }
-  }, [selectedItems, onSelect]);
+  const toggleItem = React.useCallback(
+    (item: ContactMethodEntry) => {
+      const isSelected = selectedItems.some(
+        (selected) => selected.value === item.value
+      );
+      onSelect(
+        isSelected
+          ? selectedItems.filter((selected) => selected.value !== item.value)
+          : [...selectedItems, item]
+      );
+    },
+    [selectedItems, onSelect]
+  );
 
   if (uniqueItems.length === 0) return null;
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
         {icon}
         <h4 className="text-sm font-medium">{label}</h4>
       </div>
-      
+
       <div className="space-y-2">
         {uniqueItems.map((item) => {
-          const isSelected = selectedItems.some(selected => selected.value === item.value);
-          const isFromCurrent = currentItems.some(current => current.value === item.value);
-          
+          const isSelected = selectedItems.some(
+            (selected) => selected.value === item.value
+          );
+          const isFromCurrent = currentItems.some(
+            (current) => current.value === item.value
+          );
+
           return (
-            <Card 
+            <Card
               key={item.id}
               className={cn(
-                "cursor-pointer transition-colors border-2",
-                isSelected ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground"
+                'cursor-pointer transition-colors border-2',
+                isSelected
+                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20'
+                  : 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500'
               )}
               onClick={() => toggleItem(item)}
             >
@@ -170,17 +208,23 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium">{item.value}</span>
-                      {item.isPrimary && <Badge variant="secondary" className="text-xs">Primary</Badge>}
+                      <span className="font-medium text-gray-900 dark:text-gray-100">
+                        {item.value}
+                      </span>
+                      {item.isPrimary && (
+                        <Badge variant="secondary" className="text-xs">
+                          Primary
+                        </Badge>
+                      )}
                     </div>
-                    <div className="text-xs text-muted-foreground mt-1">
+                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                       From {isFromCurrent ? 'new contact' : 'existing contact'}
                     </div>
                   </div>
                   {isSelected ? (
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                    <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                   ) : (
-                    <Circle className="h-4 w-4 text-muted-foreground" />
+                    <Circle className="h-4 w-4 text-gray-400" />
                   )}
                 </div>
               </CardContent>
@@ -197,7 +241,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
   onOpenChange,
   duplicate,
   currentForm,
-  onMergeComplete
+  onMergeComplete,
 }) => {
   const [mergeSelections, setMergeSelections] = useState<MergeSelections>(() =>
     initializeMergeSelections(currentForm, duplicate)
@@ -206,35 +250,34 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
   const handleMerge = useCallback(async () => {
     setIsExecuting(true);
-    
     try {
       const mergedData = mergeSelectionsToFormData(mergeSelections);
       await executeContactMerge(duplicate.id, mergedData);
-      
       logger.info('Contact merge completed successfully', {
         duplicateId: duplicate.id,
-        mergedData
+        mergedData,
       });
-      
       onMergeComplete(mergedData);
       onOpenChange(false);
     } catch (error) {
       logger.error('Failed to execute contact merge', {
         error: error instanceof Error ? error.message : 'Unknown error',
-        duplicateId: duplicate.id
+        duplicateId: duplicate.id,
       });
-      // TODO: Show error toast
     } finally {
       setIsExecuting(false);
     }
   }, [mergeSelections, duplicate.id, onMergeComplete, onOpenChange]);
 
-  const updateSelection = useCallback((field: keyof MergeSelections, value: any) => {
-    setMergeSelections(prev => ({
-      ...prev,
-      [field]: value
-    }));
-  }, []);
+  const updateSelection = useCallback(
+    (field: keyof MergeSelections, value: any) => {
+      setMergeSelections((prev) => ({
+        ...prev,
+        [field]: value,
+      }));
+    },
+    []
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -245,23 +288,24 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
             Merge Contacts
           </DialogTitle>
           <DialogDescription>
-            We found a potential duplicate contact. Choose which information to keep for the merged contact.
+            We found a potential duplicate contact. Choose which information to
+            keep for the merged contact.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
           {/* Duplicate Detection Info */}
-          <Card className="bg-amber-50 border-amber-200 dark:bg-amber-950/20 dark:border-amber-800">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+          <Card className="bg-white dark:bg-gray-900">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2 text-gray-900 dark:text-gray-100">
+                <Badge variant="primary" className="text-xs">
                   {Math.round(duplicate.confidence)}% Match
                 </Badge>
                 Potential Duplicate Detected
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
-              <div className="text-sm text-muted-foreground">
+              <div className="text-sm text-gray-600 dark:text-gray-400">
                 <strong>Existing contact:</strong> {duplicate.name}
                 {duplicate.email && (
                   <>
@@ -278,9 +322,15 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               </div>
               {duplicate.matchingFields.length > 0 && (
                 <div className="mt-2">
-                  <span className="text-xs text-muted-foreground">Matching fields: </span>
-                  {duplicate.matchingFields.map((field, index) => (
-                    <Badge key={field} variant="outline" className="text-xs mr-1">
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    Matching fields:{' '}
+                  </span>
+                  {duplicate.matchingFields.map((field) => (
+                    <Badge
+                      key={field}
+                      variant="outline"
+                      className="text-xs mr-1"
+                    >
                       {field}
                     </Badge>
                   ))}
@@ -291,8 +341,10 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
           {/* Basic Information */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Basic Information</h3>
-            
+            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              Basic Information
+            </h3>
+            {/* FieldComparison sections remain, using updated palette */}
             <FieldComparison
               label="First Name"
               icon={<User className="h-4 w-4" />}
@@ -301,16 +353,16 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               selectedValue={mergeSelections.firstName}
               onSelect={(value) => updateSelection('firstName', value)}
             />
-
             <FieldComparison
               label="Last Name"
               icon={<User className="h-4 w-4" />}
               currentValue={currentForm.lastName}
-              duplicateValue={duplicate.name?.split(' ').slice(1).join(' ') || ''}
+              duplicateValue={
+                duplicate.name?.split(' ').slice(1).join(' ') || ''
+              }
               selectedValue={mergeSelections.lastName}
               onSelect={(value) => updateSelection('lastName', value)}
             />
-
             <FieldComparison
               label="Company"
               icon={<Building className="h-4 w-4" />}
@@ -319,12 +371,11 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               selectedValue={mergeSelections.company}
               onSelect={(value) => updateSelection('company', value)}
             />
-
             <FieldComparison
               label="Job Title"
               icon={<Badge className="h-4 w-4" />}
               currentValue={currentForm.jobTitle}
-              duplicateValue="" // Duplicate doesn't have job title in interface
+              duplicateValue=""
               selectedValue={mergeSelections.jobTitle}
               onSelect={(value) => updateSelection('jobTitle', value)}
             />
@@ -334,39 +385,50 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
           {/* Contact Methods */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Contact Methods</h3>
-            
+            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              Contact Methods
+            </h3>
             <ContactMethodComparison
               label="Email Addresses"
               icon={<Mail className="h-4 w-4" />}
               currentItems={currentForm.emails}
-              duplicateItems={duplicate.email ? [{
-                id: `duplicate-email-${duplicate.id}`,
-                value: duplicate.email,
-                isPrimary: false
-              }] : []}
+              duplicateItems={
+                duplicate.email
+                  ? [
+                      {
+                        id: `duplicate-email-${duplicate.id}`,
+                        value: duplicate.email,
+                        isPrimary: false,
+                      },
+                    ]
+                  : []
+              }
               selectedItems={mergeSelections.emails}
               onSelect={(items) => updateSelection('emails', items)}
             />
-
             <ContactMethodComparison
               label="Phone Numbers"
               icon={<Phone className="h-4 w-4" />}
               currentItems={currentForm.phones}
-              duplicateItems={duplicate.phone ? [{
-                id: `duplicate-phone-${duplicate.id}`,
-                value: duplicate.phone,
-                isPrimary: false
-              }] : []}
+              duplicateItems={
+                duplicate.phone
+                  ? [
+                      {
+                        id: `duplicate-phone-${duplicate.id}`,
+                        value: duplicate.phone,
+                        isPrimary: false,
+                      },
+                    ]
+                  : []
+              }
               selectedItems={mergeSelections.phones}
               onSelect={(items) => updateSelection('phones', items)}
             />
-
             <ContactMethodComparison
               label="Addresses"
               icon={<MapPin className="h-4 w-4" />}
               currentItems={currentForm.addresses}
-              duplicateItems={[]} // Duplicate doesn't have addresses in interface
+              duplicateItems={[]}
               selectedItems={mergeSelections.addresses}
               onSelect={(items) => updateSelection('addresses', items)}
             />
@@ -376,29 +438,29 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
           {/* Additional Information */}
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold">Additional Information</h3>
-            
+            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              Additional Information
+            </h3>
             <FieldComparison
               label="LinkedIn URL"
               icon={<Building className="h-4 w-4" />}
               currentValue={currentForm.linkedinUrl}
-              duplicateValue="" // Duplicate doesn't have LinkedIn URL in interface
+              duplicateValue=""
               selectedValue={mergeSelections.linkedinUrl}
               onSelect={(value) => updateSelection('linkedinUrl', value)}
             />
-
             <FieldComparison
               label="Notes"
               icon={<Calendar className="h-4 w-4" />}
               currentValue={currentForm.notes}
-              duplicateValue="" // Duplicate doesn't have notes in interface
+              duplicateValue=""
               selectedValue={mergeSelections.notes}
               onSelect={(value) => updateSelection('notes', value)}
             />
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-6 border-t">
+        <div className="flex justify-end gap-2 pt-6">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
@@ -408,10 +470,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
           </Button>
           <Button
             variant="secondary"
-            onClick={() => {
-              // Create separate contact (just close dialog)
-              onOpenChange(false);
-            }}
+            onClick={() => onOpenChange(false)}
             disabled={isExecuting}
           >
             Create Separate

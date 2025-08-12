@@ -19,13 +19,17 @@ if (!global.crypto) {
 
 // Polyfill crypto.randomUUID for tests
 if (!global.crypto.randomUUID) {
-  global.crypto.randomUUID = (): `${string}-${string}-${string}-${string}-${string}` => {
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-      const r = Math.random() * 16 | 0;
-      const v = c === 'x' ? r : (r & 0x3 | 0x8);
-      return v.toString(16);
-    }) as `${string}-${string}-${string}-${string}-${string}`;
-  };
+  global.crypto.randomUUID =
+    (): `${string}-${string}-${string}-${string}-${string}` => {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(
+        /[xy]/g,
+        function (c) {
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        }
+      ) as `${string}-${string}-${string}-${string}-${string}`;
+    };
 }
 
 // Set test environment variables
@@ -187,9 +191,14 @@ global.createMockDatabaseService = () => ({
   commitTransaction: jest.fn().mockResolvedValue(undefined),
   rollbackTransaction: jest.fn().mockResolvedValue(undefined),
   encrypt: jest.fn().mockImplementation((data: any) => `encrypted:${data}`),
-  decrypt: jest.fn().mockImplementation((data: any) => 
-    typeof data === 'string' ? data.replace('encrypted:', '') : ''),
-  sqlEscape: jest.fn().mockImplementation((str: any) => str?.replace(/'/g, "''")),
+  decrypt: jest
+    .fn()
+    .mockImplementation((data: any) =>
+      typeof data === 'string' ? data.replace('encrypted:', '') : ''
+    ),
+  sqlEscape: jest
+    .fn()
+    .mockImplementation((str: any) => str?.replace(/'/g, "''")),
   prepare: jest.fn().mockReturnValue({
     run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
     get: jest.fn().mockReturnValue(null),
@@ -215,10 +224,10 @@ afterEach(async () => {
   } catch (error) {
     // Ignore cleanup errors in individual tests
   }
-  
+
   // Clear all mocks
   jest.clearAllMocks();
-  
+
   // Reset modules to ensure fresh imports
   jest.resetModules();
 });
@@ -226,10 +235,10 @@ afterEach(async () => {
 // Suppress console output in tests unless explicitly needed
 if (!process.env.VERBOSE_TESTS) {
   const originalConsole = { ...console };
-  
+
   // Suppress debug logs completely in tests
   console.debug = () => {};
-  
+
   // Suppress info logs unless they're important
   console.info = (...args) => {
     const message = args.join(' ');
@@ -243,7 +252,7 @@ if (!process.env.VERBOSE_TESTS) {
       originalConsole.info(...args);
     }
   };
-  
+
   console.warn = (...args) => {
     const message = args.join(' ');
     if (
@@ -259,12 +268,20 @@ if (!process.env.VERBOSE_TESTS) {
 
   console.error = (...args) => {
     const message = args.join(' ');
+
+    // Skip intentional test error messages
+    const isIntentionalTestError =
+      message.includes('Failed to update contact field') ||
+      message.includes('Failed to delete contact') ||
+      message.includes('Failed to delete contact in bulk operation');
+
     if (
-      message.includes('Error:') ||
-      message.includes('Failed') ||
-      process.env.VERBOSE_TESTS
+      !isIntentionalTestError &&
+      (message.includes('Error:') ||
+        message.includes('Failed') ||
+        process.env.VERBOSE_TESTS)
     ) {
       originalConsole.error(...args);
     }
   };
-} 
+}

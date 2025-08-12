@@ -959,7 +959,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     <div className="fixed inset-0 z-50">
       {/* Overlay */}
       <div
-        className="fixed inset-0 bg-zinc-900/20 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/20 backdrop-blur-[2px] transition-opacity"
         onClick={handleOverlayClick}
       />
 
@@ -967,13 +967,13 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       <div className="fixed inset-0 flex items-start justify-center pt-4 sm:pt-8 overflow-y-auto pointer-events-none">
         <div
           ref={modalRef}
-          className="w-full max-w-sm sm:max-w-md md:max-w-3xl lg:max-w-5xl mx-2 sm:mx-4 max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-4rem)] flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-white/30 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-xl shadow-2xl ring-1 ring-white/20 dark:ring-zinc-800 pointer-events-auto"
+          className="w-full max-w-sm sm:max-w-md md:max-w-3xl lg:max-w-5xl mx-2 sm:mx-4 max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-4rem)] flex flex-col overflow-hidden rounded-[var(--radius-lg)] bg-white dark:bg-gray-900 pointer-events-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modalTitle"
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4 border-b border-white/20 dark:border-zinc-800">
+          <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4">
             <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
               <h2
                 id="modalTitle"
@@ -998,7 +998,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
 
           {/* Server-side dedup notice */}
           {serverDedupNotice && (
-            <div className="px-4 md:px-6 py-3 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 border-b border-amber-200/50 dark:border-amber-700/50 text-sm">
+            <div className="px-4 md:px-6 py-3 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200">
               {serverDedupNotice}
             </div>
           )}
@@ -1168,7 +1168,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           </form>
 
           {/* Footer */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6 py-4 border-t border-white/20 dark:border-zinc-800">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6 py-4">
             <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
               <input
                 type="checkbox"
@@ -1188,7 +1188,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="flex-1 sm:flex-none px-4 py-2 text-sm rounded-lg hover:bg-white/30 dark:hover:bg-zinc-800/30 transition text-zinc-700 dark:text-zinc-300"
+                className="flex-1 sm:flex-none px-4 py-2 text-sm rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20 transition text-zinc-700 dark:text-zinc-300"
                 disabled={modalState.isSubmitting || isCheckingDuplicates}
               >
                 Cancel
@@ -1201,7 +1201,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                   isCheckingDuplicates ||
                   !modalState.validation.isValid
                 }
-                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {(modalState.isSubmitting || isCheckingDuplicates) && (
                   <Loader2 className="w-4 h-4 animate-spin" />

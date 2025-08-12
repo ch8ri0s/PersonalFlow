@@ -7,7 +7,11 @@ import { logger } from '../../utils/logger';
 import { LogLevel } from '../../types/logger';
 import { initializeServices } from '../serviceManager';
 import { Services } from '../../types/serviceManager';
-import { ServiceResult, SettingsService, DatabaseService } from '../../types/services';
+import {
+  ServiceResult,
+  SettingsService,
+  DatabaseService,
+} from '../../types/services';
 import { spawn } from 'child_process';
 import path from 'path';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
@@ -28,8 +32,14 @@ interface SystemResponse<T = any> {
 async function safeGitCommand(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     // Validate git arguments
-    const validGitArgs = ['describe', '--tags', '--exact-match', 'HEAD', '--abbrev=0'];
-    if (!args.every(arg => validGitArgs.includes(arg))) {
+    const validGitArgs = [
+      'describe',
+      '--tags',
+      '--exact-match',
+      'HEAD',
+      '--abbrev=0',
+    ];
+    if (!args.every((arg) => validGitArgs.includes(arg))) {
       reject(new Error('Invalid git arguments'));
       return;
     }
@@ -43,7 +53,7 @@ async function safeGitCommand(args: string[]): Promise<string> {
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false, // Disable shell to prevent command injection
       windowsHide: true,
-      timeout: 5000 // 5 second timeout
+      timeout: 5000, // 5 second timeout
     });
 
     let stdout = '';
@@ -132,7 +142,9 @@ interface DatabaseResetOptions {
 
 // Extended interfaces for additional functionality not in base service types
 interface ExtendedSettingsService extends SettingsService {
-  saveSettings(settings: Partial<SettingsData>): Promise<ServiceResult<boolean>>;
+  saveSettings(
+    settings: Partial<SettingsData>
+  ): Promise<ServiceResult<boolean>>;
 }
 
 interface ExtendedDatabaseService extends DatabaseService {
@@ -153,7 +165,7 @@ class SystemServiceWrapper {
     if (!this.settingsService) {
       throw new Error('Settings service not available');
     }
-    
+
     const typedSettings = settingsData as Partial<SettingsData>;
     const result = await this.settingsService.saveSettings(typedSettings);
     if (!result.success) {
@@ -170,7 +182,9 @@ class SystemServiceWrapper {
     return { success: true, data: settings };
   }
 
-  async resetDatabase(options: DatabaseResetOptions = { backup: true, confirmationCode: '' }): Promise<SystemResponse> {
+  async resetDatabase(
+    options: DatabaseResetOptions = { backup: true, confirmationCode: '' }
+  ): Promise<SystemResponse> {
     if (!this.databaseService) {
       throw new Error('Database service not available');
     }
@@ -195,7 +209,8 @@ class SystemServiceWrapper {
     if (!servicesInitialized) {
       return {
         success: false,
-        message: 'Database reset was successful but services failed to initialize',
+        message:
+          'Database reset was successful but services failed to initialize',
       } as SystemResponse;
     }
 
@@ -214,36 +229,64 @@ class SystemServiceWrapper {
       // Try to get the exact tag for current commit
       let gitVersion = '';
       try {
-        gitVersion = await safeGitCommand(['describe', '--tags', '--exact-match', 'HEAD']);
+        gitVersion = await safeGitCommand([
+          'describe',
+          '--tags',
+          '--exact-match',
+          'HEAD',
+        ]);
       } catch (exactError) {
         // If exact match fails, try getting the latest tag
         try {
-          gitVersion = await safeGitCommand(['describe', '--tags', '--abbrev=0']);
+          gitVersion = await safeGitCommand([
+            'describe',
+            '--tags',
+            '--abbrev=0',
+          ]);
         } catch (latestError) {
-          logger.warn('Could not get git version, falling back to package.json version:', { 
-            exactError,
-            latestError
-          });
-          return { success: true, data: app.getVersion() } as SystemResponse<string>;
+          logger.warn(
+            'Could not get git version, falling back to package.json version:',
+            {
+              exactError,
+              latestError,
+            }
+          );
+          return {
+            success: true,
+            data: app.getVersion(),
+          } as SystemResponse<string>;
         }
       }
-      
+
       if (gitVersion && gitVersion !== 'no-tags') {
         return { success: true, data: gitVersion } as SystemResponse<string>;
       } else {
         // Fallback to package.json version if no git tags
-        return { success: true, data: app.getVersion() } as SystemResponse<string>;
+        return {
+          success: true,
+          data: app.getVersion(),
+        } as SystemResponse<string>;
       }
     } catch (error: any) {
-      logger.warn('Could not get git version, falling back to package.json version:', { 
-        error: error.message 
-      });
+      logger.warn(
+        'Could not get git version, falling back to package.json version:',
+        {
+          error: error.message,
+        }
+      );
       // Fallback to package.json version
-      return { success: true, data: app.getVersion() } as SystemResponse<string>;
+      return {
+        success: true,
+        data: app.getVersion(),
+      } as SystemResponse<string>;
     }
   }
 
-  async logFromRenderer(level: LogLevel, message: string, data: Record<string, any> = {}) {
+  async logFromRenderer(
+    level: LogLevel,
+    message: string,
+    data: Record<string, any> = {}
+  ) {
     try {
       // Add source information
       const logData = {
@@ -286,8 +329,14 @@ class SystemServiceWrapper {
 
   async initializeLinkedInCredentials(): Promise<SystemResponse> {
     // LinkedIn credentials service has been removed - public scraping only
-    logger.info('LinkedIn credentials service no longer supported - using public scraping only');
-    return { success: true, message: 'LinkedIn credentials service no longer supported - using public scraping only' };
+    logger.info(
+      'LinkedIn credentials service no longer supported - using public scraping only'
+    );
+    return {
+      success: true,
+      message:
+        'LinkedIn credentials service no longer supported - using public scraping only',
+    };
   }
 
   async openExternalURL(url: string): Promise<SystemResponse> {
@@ -333,11 +382,27 @@ export function registerSystemHandlers(
       .object({
         language: z.enum(['en', 'fr']).optional(),
         theme: z.enum(['light', 'dark', 'system']).optional(),
-        contactsPerPage: z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).optional(),
-        companiesPerPage: z.union([z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).optional(),
+        contactsPerPage: z
+          .union([
+            z.literal(5),
+            z.literal(10),
+            z.literal(20),
+            z.literal(50),
+            z.literal(100),
+          ])
+          .optional(),
+        companiesPerPage: z
+          .union([
+            z.literal(5),
+            z.literal(10),
+            z.literal(20),
+            z.literal(50),
+            z.literal(100),
+          ])
+          .optional(),
         aiModel: z.enum(['embedded', 'openai']).optional(),
         openaiApiKey: z.string().optional(),
-        customPrompts: z.record(z.any()).optional(),
+        customPrompts: z.record(z.string(), z.any()).optional(),
         debugTraces: z.boolean().optional(),
         gmailConnected: z.boolean().optional(),
         gmailEmail: z.string().optional(),
@@ -373,7 +438,7 @@ export function registerSystemHandlers(
       () => wrapper.getSettings(),
       {
         context: 'System Handler',
-        operation: 'Get Settings'
+        operation: 'Get Settings',
       }
     );
     registeredEvents.push(getSettingsEvent);
@@ -396,9 +461,12 @@ export function registerSystemHandlers(
         operation: 'Reset Database',
         validateParams: (args) => {
           const [options] = args;
-          return !options || (typeof options === 'object' && 
-            typeof options.confirmationCode === 'string');
-        }
+          return (
+            !options ||
+            (typeof options === 'object' &&
+              typeof options.confirmationCode === 'string')
+          );
+        },
       }
     );
     registeredEvents.push(resetDatabaseEvent);
@@ -417,7 +485,7 @@ export function registerSystemHandlers(
     () => wrapper.getAppVersion(),
     {
       context: 'System Handler',
-      operation: 'Get App Version'
+      operation: 'Get App Version',
     }
   );
   registeredEvents.push(getAppVersionEvent);
@@ -429,7 +497,7 @@ export function registerSystemHandlers(
     () => wrapper.getGitVersion(),
     {
       context: 'System Handler',
-      operation: 'Get Git Version'
+      operation: 'Get Git Version',
     }
   );
   registeredEvents.push(getGitVersionEvent);
@@ -438,7 +506,7 @@ export function registerSystemHandlers(
   const logEvent = HandlerFactory.createCustomHandler(
     ipcMain,
     'log',
-    (level: LogLevel, message: string, data: Record<string, any>) => 
+    (level: LogLevel, message: string, data: Record<string, any>) =>
       wrapper.logFromRenderer(level, message, data),
     {
       context: 'System Handler',
@@ -447,7 +515,7 @@ export function registerSystemHandlers(
       validateParams: (args) => {
         const [level, message] = args;
         return typeof level === 'string' && typeof message === 'string';
-      }
+      },
     }
   );
   registeredEvents.push(logEvent);
@@ -459,7 +527,7 @@ export function registerSystemHandlers(
     () => wrapper.initializeLinkedInCredentials(),
     {
       context: 'System Handler',
-      operation: 'Initialize LinkedIn Credentials Table (Deprecated)'
+      operation: 'Initialize LinkedIn Credentials Table (Deprecated)',
     }
   );
   registeredEvents.push(initLinkedInEvent);
@@ -476,13 +544,13 @@ export function registerSystemHandlers(
       validateParams: (args) => {
         const [url] = args;
         return typeof url === 'string' && url.trim().length > 0;
-      }
+      },
     }
   );
   registeredEvents.push(openExternalURLEvent);
 
   logger.info('System handlers registered successfully using HandlerFactory:', {
-    events: registeredEvents
+    events: registeredEvents,
   });
   return registeredEvents;
 }

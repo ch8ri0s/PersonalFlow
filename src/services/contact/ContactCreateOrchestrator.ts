@@ -60,35 +60,80 @@ export class ContactCreateOrchestrator {
 
     // 1) Deduplication (server-side enforcement)
     // Try vector-based deduplication first, fall back to LLM if not available
-    const vectorDedupService: any = (services as any).contactVectorDeduplicationService;
+    logger.debug('ContactCreateOrchestrator: Starting deduplication check', {
+      firstName: data.firstName,
+      lastName: data.lastName,
+      email: findPrimaryEmail(data),
+    });
+    const vectorDedupService: any = (services as any)
+      .contactVectorDeduplicationService;
     const llmDedupService: any = (services as any).contactDeduplicationService;
-    
+
     let dedupService = vectorDedupService;
     let dedupResult: any = null;
-    
+
     // Use vector deduplication if available and ready
-    if (vectorDedupService && typeof vectorDedupService.isReady === 'function' && vectorDedupService.isReady()) {
+    if (
+      vectorDedupService &&
+      typeof vectorDedupService.isReady === 'function' &&
+      vectorDedupService.isReady()
+    ) {
       logger.debug('Using vector-based deduplication');
       dedupService = vectorDedupService;
-    } else if (llmDedupService && typeof llmDedupService.checkForDuplicates === 'function') {
-      logger.debug('Vector deduplication not ready, using LLM-based deduplication');
+    } else if (
+      llmDedupService &&
+      typeof llmDedupService.checkForDuplicates === 'function'
+    ) {
+      logger.debug(
+        'Vector deduplication not ready, using LLM-based deduplication'
+      );
       dedupService = llmDedupService;
     }
-    
+
     if (dedupService && typeof dedupService.checkForDuplicates === 'function') {
       const unified = buildUnifiedForDedup(data);
-      dedupResult = await dedupService.checkForDuplicates(unified);
+      logger.debug('ContactCreateOrchestrator: Calling checkForDuplicates', {
+        serviceType: dedupService.constructor.name,
+        unified,
+      });
+
+      // Add timeout to prevent hanging
+      let timeoutId: NodeJS.Timeout | undefined;
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error('Deduplication timeout')),
+          15000
+        ); // 15 second timeout
+      });
+
+      try {
+        dedupResult = await Promise.race([
+          dedupService.checkForDuplicates(unified),
+          timeoutPromise,
+        ]);
+      } finally {
+        // Clean up the timeout to prevent open handles
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+      }
+      logger.debug('ContactCreateOrchestrator: Deduplication result', {
+        hasDuplicates: dedupResult?.hasDuplicates,
+        confidence: dedupResult?.confidence,
+      });
       const cfg =
         typeof dedupService.getConfig === 'function'
           ? dedupService.getConfig()
           : { confidenceThreshold: 85, similarityThreshold: 0.85 };
-      
+
       // Use appropriate threshold based on service type
-      const blockThreshold: number = 
-        cfg.similarityThreshold !== undefined 
-          ? cfg.similarityThreshold * 100  // Convert vector similarity to percentage
-          : (typeof cfg.confidenceThreshold === 'number' ? cfg.confidenceThreshold : 85);
-      
+      const blockThreshold: number =
+        cfg.similarityThreshold !== undefined
+          ? cfg.similarityThreshold * 100 // Convert vector similarity to percentage
+          : typeof cfg.confidenceThreshold === 'number'
+            ? cfg.confidenceThreshold
+            : 85;
+
       if (
         dedupResult?.hasDuplicates &&
         (dedupResult.confidence || 0) >= blockThreshold
@@ -109,6 +154,7 @@ export class ContactCreateOrchestrator {
 
     // 2) Company extraction
     // 2a) Prefer LLM-based decision (existing vs new)
+    logger.debug('ContactCreateOrchestrator: Starting company extraction');
     const companyLLM: any = (services as any).companyLLMExtractionService;
     const companyService: any = (services as any).companyService;
     let llmHandled = false;
@@ -117,10 +163,31 @@ export class ContactCreateOrchestrator {
       typeof companyLLM.extractOrCreateFromInput === 'function'
     ) {
       try {
-        const llmRes = await companyLLM.extractOrCreateFromInput({
-          email: findPrimaryEmail(data),
-          company: data.company,
+        logger.debug(
+          'ContactCreateOrchestrator: Calling companyLLM.extractOrCreateFromInput'
+        );
+        // Add timeout to prevent hanging
+        const timeoutPromise = new Promise((_, reject) => {
+          setTimeout(
+            () => reject(new Error('Company LLM extraction timeout')),
+            10000
+          ); // 10 second timeout
         });
+
+        const llmRes = await Promise.race([
+          companyLLM.extractOrCreateFromInput({
+            email: findPrimaryEmail(data),
+            company: data.company,
+          }),
+          timeoutPromise,
+        ]);
+        logger.debug(
+          'ContactCreateOrchestrator: Company LLM extraction completed',
+          {
+            success: llmRes?.success,
+            hasData: !!llmRes?.data,
+          }
+        );
         if (llmRes?.success && llmRes.data) {
           logger.debug('orchestration.company.llm.result', {
             data: llmRes.data,
@@ -154,6 +221,12 @@ export class ContactCreateOrchestrator {
           llmHandled = true;
         }
       } catch (e) {
+        logger.warn(
+          'ContactCreateOrchestrator: Company LLM extraction failed, will try legacy',
+          {
+            error: e instanceof Error ? e.message : String(e),
+          }
+        );
         // non-fatal, will try legacy
       }
     }
@@ -213,6 +286,9 @@ export class ContactCreateOrchestrator {
       await monitoringService.completeOperation(orchestrationId, true, data);
     }
 
+    logger.debug(
+      'ContactCreateOrchestrator: Pre-create orchestration completed successfully'
+    );
     return data;
   }
 
@@ -227,8 +303,12 @@ export class ContactCreateOrchestrator {
     monitoringService?: ContactCreationMonitoringService
   ): Promise<void> {
     // Update vector index for the new contact (non-blocking)
-    const vectorDedupService: any = (services as any).contactVectorDeduplicationService;
-    if (vectorDedupService && typeof vectorDedupService.updateContactVector === 'function') {
+    const vectorDedupService: any = (services as any)
+      .contactVectorDeduplicationService;
+    if (
+      vectorDedupService &&
+      typeof vectorDedupService.updateContactVector === 'function'
+    ) {
       vectorDedupService.updateContactVector(contact).catch((error: any) => {
         logger.warn('Failed to update vector index for new contact', {
           contactId: contact.id,
@@ -236,7 +316,7 @@ export class ContactCreateOrchestrator {
         });
       });
     }
-    
+
     // Start LinkedIn enrichment monitoring
     const enrichmentId = monitoringService
       ? await monitoringService.startOperation('linkedin_enrichment', {

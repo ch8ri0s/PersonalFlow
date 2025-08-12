@@ -61,8 +61,5 @@ export interface ExtendedContactService extends ContactServiceInterface {
   // Contact intelligence methods
   findDuplicates: (contactId?: string) => Promise<any[]>;
   getMergePreview: (contactIds: string[]) => Promise<any>;
-  mergeDuplicateContacts: (
-    primaryContactId: string,
-    duplicateContactIds: string[]
-  ) => Promise<any>;
+  mergeDuplicateContacts: (duplicateId: string) => Promise<any>;
 }

@@ -52,7 +52,10 @@ export function registerCrudHandlers(
     middleware: [
       // Argument validation based on operation
       async (context, next) => {
-        const validationMiddleware = contactValidationMiddlewares[context.operation as keyof typeof contactValidationMiddlewares];
+        const validationMiddleware =
+          contactValidationMiddlewares[
+            context.operation as keyof typeof contactValidationMiddlewares
+          ];
         if (validationMiddleware) {
           return await validationMiddleware(context, next);
         }
@@ -68,10 +71,20 @@ export function registerCrudHandlers(
         if (context.operation === 'create') {
           const [data] = context.args as any[];
           if (data && typeof data === 'object') {
-            context.args[0] = await ContactCreateOrchestrator.runPreCreate(
-              data,
-              services
-            );
+            try {
+              context.args[0] = await ContactCreateOrchestrator.runPreCreate(
+                data,
+                services
+              );
+            } catch (error) {
+              logger.warn(
+                'ContactCreateOrchestrator.runPreCreate failed, proceeding with original data',
+                {
+                  error: error instanceof Error ? error.message : String(error),
+                }
+              );
+              // Continue with original data if orchestrator fails
+            }
           }
         }
         return await next();

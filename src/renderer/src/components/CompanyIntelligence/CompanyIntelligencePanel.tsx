@@ -16,11 +16,7 @@ import {
   Zap,
   X
 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Input } from '../ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Button, Card, CardContent, Badge, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui';
 import BulkEnrichmentDialog from '../Company/BulkEnrichmentDialog';
 import SmartMergeDialog from '../Company/SmartMergeDialog';
 

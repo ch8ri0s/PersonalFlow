@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Button } from './ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
-import { Badge } from './ui/badge';
+import { Button } from '../ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui';
+import { Badge } from '../ui';
 import { Loader2, Building2, Users, TrendingUp, Zap, AlertCircle, CheckCircle, ArrowLeft } from 'lucide-react';
 import { VirtualizedCompaniesTable } from './VirtualizedCompaniesTable';
 import { useTranslation } from '../hooks/useTranslation';

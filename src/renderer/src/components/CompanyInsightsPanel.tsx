@@ -16,12 +16,10 @@ import {
 } from 'lucide-react';
 import { cn } from "../utils/cn";
 
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Badge } from './ui/badge';
-import { Button } from './ui/button';
-import { Progress } from './ui/progress';
-import { Separator } from './ui/separator';
-import { Alert, AlertDescription } from './ui/alert';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Badge, Button, Separator } from '../ui';
+import { Progress } from '../ui';
+import { Alert, AlertDescription } from '../ui';
 
 interface CompanyInsight {
   type: 'opportunity' | 'risk' | 'trend' | 'recommendation';

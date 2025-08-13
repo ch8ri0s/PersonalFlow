@@ -3,12 +3,10 @@ import { logger } from '../utils/logger';
 import { Building2, Globe, Users, MapPin, Calendar, DollarSign, TrendingUp, ExternalLink, ArrowLeft, Eye, EyeOff, Network, Info, Phone, Mail, Linkedin, UserCheck, ChevronDown, ChevronUp, Sparkles, BarChart3, Brain, Settings, Share, BookmarkPlus, AlertCircle } from 'lucide-react';
 import { cn } from "../utils/cn";
 
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Separator } from './ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Alert, AlertDescription } from './ui/alert';
+import { Button, Badge, Separator } from '../ui';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
+import { Alert, AlertDescription } from '../ui';
 import { RelationshipGraph } from './RelationshipGraph';
 import CompanyInsightsPanel from './CompanyInsightsPanel';
 // CompanyEnhancementModal removed - focusing on contact enrichment
@@ -359,13 +357,13 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
         {/* Status Badges */}
         <div className="flex items-center gap-2">
           {entity && (
-            <Badge variant="secondary" className="bg-green-100 text-green-800">
+            <Badge variant="outline" className="bg-green-100 text-green-800 border-green-200">
               <Network className="h-3 w-3 mr-1" />
               Knowledge Graph
             </Badge>
           )}
           {lastEnhancement && (
-            <Badge variant="secondary" className="bg-blue-100 text-blue-800">
+            <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-200">
               <Sparkles className="h-3 w-3 mr-1" />
               Enhanced
             </Badge>
@@ -470,17 +468,17 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <span className="text-sm text-muted-foreground">Contacts</span>
-                    <Badge variant="secondary">{company.contact_count}</Badge>
+                    <Badge variant="outline">{company.contact_count}</Badge>
                   </div>
                   {entity && (
                     <>
                       <div className="flex justify-between items-center">
                         <span className="text-sm text-muted-foreground">Knowledge Items</span>
-                        <Badge variant="secondary">{entity.observations?.length || 0}</Badge>
+                        <Badge variant="outline">{entity.observations?.length || 0}</Badge>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-sm text-muted-foreground">Relationships</span>
-                        <Badge variant="secondary">
+                        <Badge variant="outline">
                           {(entity.relations_from?.length || 0) + (entity.relations_to?.length || 0)}
                         </Badge>
                       </div>

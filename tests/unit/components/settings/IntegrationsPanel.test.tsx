@@ -16,7 +16,7 @@ jest.mock('lucide-react', () => ({
 }));
 
 // Mock UI components
-jest.mock('../../../../src/renderer/src/components/ui/card', () => ({
+jest.mock('../../../../src/renderer/src/ui/Card', () => ({
   Card: ({ children, className }: any) => (
     <div className={className}>{children}</div>
   ),
@@ -34,7 +34,7 @@ jest.mock('../../../../src/renderer/src/components/ui/card', () => ({
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/button', () => ({
+jest.mock('../../../../src/renderer/src/ui/Button', () => ({
   Button: ({ children, onClick, disabled, variant, className }: any) => (
     <button
       onClick={onClick}
@@ -47,7 +47,7 @@ jest.mock('../../../../src/renderer/src/components/ui/button', () => ({
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/alert', () => ({
+jest.mock('../../../../src/renderer/src/ui/Alert', () => ({
   Alert: ({ children, variant, className }: any) => (
     <div className={className} data-variant={variant}>
       {children}
@@ -58,7 +58,7 @@ jest.mock('../../../../src/renderer/src/components/ui/alert', () => ({
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/badge', () => ({
+jest.mock('../../../../src/renderer/src/ui/Badge', () => ({
   Badge: ({ children, variant, className }: any) => (
     <div className={className} data-variant={variant}>
       {children}

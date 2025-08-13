@@ -6,6 +6,8 @@ import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
 import { logger } from '../utils/logger';
+import { PageHeader } from '../components/molecules/PageHeader';
+import { TableCard } from '../components/organisms/TableCard';
 
 const Companies: React.FC = () => {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
@@ -82,21 +84,11 @@ const Companies: React.FC = () => {
 
   return (
     <div className="px-6 py-5 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
-            Companies
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Track companies and their relationships with your contacts
-          </p>
-        </div>
-        <div className="flex items-center space-x-3">
-          <Button
-            onClick={handleAIRefresh}
-            disabled={isProcessingAI}
-            className="h-9 px-4 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 dark:from-purple-700 dark:to-blue-700 dark:hover:from-purple-600 dark:hover:to-blue-600 text-white border-0 shadow-md"
-          >
+      <PageHeader
+        title="Companies"
+        description="Track companies and their relationships with your contacts"
+        actions={
+          <Button onClick={handleAIRefresh} disabled={isProcessingAI} className="h-9 px-4">
             {isProcessingAI ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : (
@@ -104,12 +96,12 @@ const Companies: React.FC = () => {
             )}
             {isProcessingAI ? 'Processing...' : 'AI Refresh'}
           </Button>
-        </div>
-      </div>
+        }
+      />
 
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm dark:shadow-gray-900/20 overflow-hidden">
+      <TableCard title="" elevation="sm" aria-label="Companies table" contentId="companies-table">
         <VirtualizedCompaniesTable ref={companiesTableRef} />
-      </div>
+      </TableCard>
     </div>
   );
 };

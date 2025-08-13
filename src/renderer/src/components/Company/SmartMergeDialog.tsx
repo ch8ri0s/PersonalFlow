@@ -8,14 +8,23 @@ import {
   RefreshCw,
   Zap,
 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
-import { Label } from '../ui/label';
-import { Input } from '../ui/input';
-import { Textarea } from '../ui/textarea';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Badge,
+  RadioGroup,
+  RadioGroupItem,
+  Label,
+  Input,
+  Textarea,
+} from '../../ui';
 import { logger } from '../../utils/logger';
 
 interface DuplicateCompany {
@@ -315,7 +324,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
               <div className="grid grid-cols-2 gap-6">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Badge variant="primary" className="text-xs">
+                    <Badge variant="default" className="text-xs">
                       Primary
                     </Badge>
                     <h3 className="font-medium">
@@ -372,11 +381,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {duplicateData.reasons.map((reason, index) => (
-                      <Badge
-                        key={index}
-                        variant="secondary"
-                        className="text-xs"
-                      >
+                      <Badge key={index} variant="subtle" className="text-xs">
                         {reason}
                       </Badge>
                     ))}

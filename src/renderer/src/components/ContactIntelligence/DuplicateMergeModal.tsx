@@ -1,10 +1,26 @@
 import React, { useState } from 'react';
-import { X, AlertTriangle, Check, Merge, User, Mail, Phone, Building, Calendar } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Separator } from '../ui/separator';
-import { Alert, AlertDescription } from '../ui/alert';
+import {
+  X,
+  AlertTriangle,
+  Check,
+  Merge,
+  User,
+  Mail,
+  Phone,
+  Building,
+  Calendar,
+} from 'lucide-react';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Badge,
+  Separator,
+  Alert,
+  AlertDescription,
+} from '../../ui';
 
 interface ContactMergeData {
   id: string;
@@ -47,7 +63,10 @@ interface DuplicateMergeModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mergeData: ContactMergeData | null;
-  onConfirmMerge: (mergeData: ContactMergeData, customMerge?: any) => Promise<void>;
+  onConfirmMerge: (
+    mergeData: ContactMergeData,
+    customMerge?: any
+  ) => Promise<void>;
   loading?: boolean;
 }
 
@@ -56,34 +75,52 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
   onOpenChange,
   mergeData,
   onConfirmMerge,
-  loading = false
+  loading = false,
 }) => {
   const [customMerge, setCustomMerge] = useState<any>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   if (!mergeData) return null;
 
-  const { primaryContact, duplicateContact, suggestedMerge, conflictFields, confidence } = mergeData;
+  const {
+    primaryContact,
+    duplicateContact,
+    suggestedMerge,
+    conflictFields,
+    confidence,
+  } = mergeData;
 
   const getFieldIcon = (field: string) => {
     switch (field.toLowerCase()) {
-      case 'email': return Mail;
-      case 'phone': return Phone;
-      case 'company': return Building;
-      case 'name': return User;
-      default: return User;
+      case 'email':
+        return Mail;
+      case 'phone':
+        return Phone;
+      case 'company':
+        return Building;
+      case 'name':
+        return User;
+      default:
+        return User;
     }
   };
 
   const getFieldValue = (contact: any, field: string) => {
     switch (field.toLowerCase()) {
-      case 'name': return contact.name;
-      case 'email': return contact.email;
-      case 'phone': return contact.phone;
-      case 'company': return contact.company;
-      case 'linkedin': return contact.linkedin;
-      case 'notes': return contact.notes;
-      default: return contact[field];
+      case 'name':
+        return contact.name;
+      case 'email':
+        return contact.email;
+      case 'phone':
+        return contact.phone;
+      case 'company':
+        return contact.company;
+      case 'linkedin':
+        return contact.linkedin;
+      case 'notes':
+        return contact.notes;
+      default:
+        return contact[field];
     }
   };
 
@@ -96,10 +133,20 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
     onOpenChange(false);
   };
 
-  const handleFieldSelection = (field: string, source: 'primary' | 'duplicate' | 'custom', value?: any) => {
+  const handleFieldSelection = (
+    field: string,
+    source: 'primary' | 'duplicate' | 'custom',
+    value?: any
+  ) => {
     setCustomMerge((prev: any) => ({
       ...prev,
-      [field]: source === 'custom' ? value : getFieldValue(source === 'primary' ? primaryContact : duplicateContact, field)
+      [field]:
+        source === 'custom'
+          ? value
+          : getFieldValue(
+              source === 'primary' ? primaryContact : duplicateContact,
+              field
+            ),
     }));
   };
 
@@ -108,7 +155,8 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
     const primaryValue = getFieldValue(primaryContact, field);
     const duplicateValue = getFieldValue(duplicateContact, field);
     const isConflict = conflictFields.includes(field);
-    const selectedValue = customMerge?.[field] || getFieldValue(suggestedMerge, field);
+    const selectedValue =
+      customMerge?.[field] || getFieldValue(suggestedMerge, field);
 
     if (!primaryValue && !duplicateValue) return null;
 
@@ -118,45 +166,71 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
           <Icon className="h-4 w-4 text-gray-500" />
           <span className="font-medium capitalize">{field}</span>
           {isConflict && (
-            <Badge variant="destructive" className="text-xs">
+            <Badge variant="error" className="text-xs">
               Conflict
             </Badge>
           )}
         </div>
-        
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {/* Primary Contact Value */}
-          <Card className={`cursor-pointer transition-all ${
-            selectedValue === primaryValue ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950' : 'hover:bg-gray-50 dark:hover:bg-gray-800'
-          }`} onClick={() => handleFieldSelection(field, 'primary')}>
+          <Card
+            className={`cursor-pointer transition-all ${
+              selectedValue === primaryValue
+                ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950'
+                : 'hover:bg-gray-50 dark:hover:bg-gray-800'
+            }`}
+            onClick={() => handleFieldSelection(field, 'primary')}
+          >
             <CardContent className="p-3">
               <div className="text-xs text-gray-500 mb-1">Primary Contact</div>
-              <div className="text-sm font-medium truncate">{primaryValue || '—'}</div>
-              <div className="text-xs text-gray-400 mt-1">Created: {formatDate(primaryContact.created_at)}</div>
+              <div className="text-sm font-medium truncate">
+                {primaryValue || '—'}
+              </div>
+              <div className="text-xs text-gray-400 mt-1">
+                Created: {formatDate(primaryContact.created_at)}
+              </div>
             </CardContent>
           </Card>
 
           {/* Duplicate Contact Value */}
-          <Card className={`cursor-pointer transition-all ${
-            selectedValue === duplicateValue ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950' : 'hover:bg-gray-50 dark:hover:bg-gray-800'
-          }`} onClick={() => handleFieldSelection(field, 'duplicate')}>
+          <Card
+            className={`cursor-pointer transition-all ${
+              selectedValue === duplicateValue
+                ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-950'
+                : 'hover:bg-gray-50 dark:hover:bg-gray-800'
+            }`}
+            onClick={() => handleFieldSelection(field, 'duplicate')}
+          >
             <CardContent className="p-3">
-              <div className="text-xs text-gray-500 mb-1">Duplicate Contact</div>
-              <div className="text-sm font-medium truncate">{duplicateValue || '—'}</div>
-              <div className="text-xs text-gray-400 mt-1">Created: {formatDate(duplicateContact.created_at)}</div>
+              <div className="text-xs text-gray-500 mb-1">
+                Duplicate Contact
+              </div>
+              <div className="text-sm font-medium truncate">
+                {duplicateValue || '—'}
+              </div>
+              <div className="text-xs text-gray-400 mt-1">
+                Created: {formatDate(duplicateContact.created_at)}
+              </div>
             </CardContent>
           </Card>
 
           {/* Suggested Merge Value */}
-          <Card className={`${
-            !customMerge?.[field] ? 'ring-2 ring-green-500 bg-green-50 dark:bg-green-950' : 'bg-gray-50 dark:bg-gray-800'
-          }`}>
+          <Card
+            className={`${
+              !customMerge?.[field]
+                ? 'ring-2 ring-green-500 bg-green-50 dark:bg-green-950'
+                : 'bg-gray-50 dark:bg-gray-800'
+            }`}
+          >
             <CardContent className="p-3">
               <div className="text-xs text-gray-500 mb-1 flex items-center gap-1">
                 <Check className="h-3 w-3" />
                 Suggested
               </div>
-              <div className="text-sm font-medium truncate">{selectedValue || '—'}</div>
+              <div className="text-sm font-medium truncate">
+                {selectedValue || '—'}
+              </div>
               <div className="text-xs text-gray-400 mt-1">AI Suggestion</div>
             </CardContent>
           </Card>
@@ -168,8 +242,11 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
   return (
     <div className={`fixed inset-0 z-50 ${open ? 'block' : 'hidden'}`}>
       {/* Overlay */}
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => onOpenChange(false)} />
-      
+      <div
+        className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+        onClick={() => onOpenChange(false)}
+      />
+
       {/* Modal */}
       <div className="fixed inset-0 flex items-center justify-center p-4 overflow-y-auto">
         <div className="w-full max-w-4xl max-h-[90vh] bg-white dark:bg-gray-900 rounded-lg shadow-xl overflow-hidden">
@@ -184,11 +261,16 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                   Merge Duplicate Contacts
                 </h2>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
-                  {confidence}% confidence match • {conflictFields.length} conflict{conflictFields.length !== 1 ? 's' : ''}
+                  {confidence}% confidence match • {conflictFields.length}{' '}
+                  conflict{conflictFields.length !== 1 ? 's' : ''}
                 </p>
               </div>
             </div>
-            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+            >
               <X className="h-4 w-4" />
             </Button>
           </div>
@@ -199,8 +281,10 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
               <Alert className="mb-6">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>
-                  Found {conflictFields.length} conflicting field{conflictFields.length !== 1 ? 's' : ''}: {conflictFields.join(', ')}. 
-                  Please review and select the correct values below.
+                  Found {conflictFields.length} conflicting field
+                  {conflictFields.length !== 1 ? 's' : ''}:{' '}
+                  {conflictFields.join(', ')}. Please review and select the
+                  correct values below.
                 </AlertDescription>
               </Alert>
             )}
@@ -217,10 +301,22 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-2 text-sm">
-                      <div><strong>Name:</strong> {primaryContact.name}</div>
-                      <div><strong>Email:</strong> {primaryContact.email}</div>
-                      {primaryContact.phone && <div><strong>Phone:</strong> {primaryContact.phone}</div>}
-                      {primaryContact.company && <div><strong>Company:</strong> {primaryContact.company}</div>}
+                      <div>
+                        <strong>Name:</strong> {primaryContact.name}
+                      </div>
+                      <div>
+                        <strong>Email:</strong> {primaryContact.email}
+                      </div>
+                      {primaryContact.phone && (
+                        <div>
+                          <strong>Phone:</strong> {primaryContact.phone}
+                        </div>
+                      )}
+                      {primaryContact.company && (
+                        <div>
+                          <strong>Company:</strong> {primaryContact.company}
+                        </div>
+                      )}
                       <div className="text-xs text-gray-500 mt-2">
                         Created: {formatDate(primaryContact.created_at)}
                       </div>
@@ -237,10 +333,22 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-2 text-sm">
-                      <div><strong>Name:</strong> {duplicateContact.name}</div>
-                      <div><strong>Email:</strong> {duplicateContact.email}</div>
-                      {duplicateContact.phone && <div><strong>Phone:</strong> {duplicateContact.phone}</div>}
-                      {duplicateContact.company && <div><strong>Company:</strong> {duplicateContact.company}</div>}
+                      <div>
+                        <strong>Name:</strong> {duplicateContact.name}
+                      </div>
+                      <div>
+                        <strong>Email:</strong> {duplicateContact.email}
+                      </div>
+                      {duplicateContact.phone && (
+                        <div>
+                          <strong>Phone:</strong> {duplicateContact.phone}
+                        </div>
+                      )}
+                      {duplicateContact.company && (
+                        <div>
+                          <strong>Company:</strong> {duplicateContact.company}
+                        </div>
+                      )}
                       <div className="text-xs text-gray-500 mt-2">
                         Created: {formatDate(duplicateContact.created_at)}
                       </div>
@@ -264,8 +372,8 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                   </Button>
                 </div>
 
-                {['name', 'email', 'phone', 'company', 'linkedin', 'notes'].map(field => 
-                  renderFieldComparison(field)
+                {['name', 'email', 'phone', 'company', 'linkedin', 'notes'].map(
+                  (field) => renderFieldComparison(field)
                 )}
               </div>
 
@@ -273,18 +381,24 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
                 <div className="space-y-4">
                   <Separator />
                   <h3 className="text-lg font-medium">Advanced Options</h3>
-                  
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Card>
                       <CardContent className="p-4">
                         <div className="flex items-center gap-2 mb-2">
                           <Calendar className="h-4 w-4" />
-                          <span className="font-medium">History Preservation</span>
+                          <span className="font-medium">
+                            History Preservation
+                          </span>
                         </div>
                         <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
                           Keep interaction history from both contacts
                         </p>
-                        <Badge variant={suggestedMerge.keepHistory ? 'default' : 'outline'}>
+                        <Badge
+                          variant={
+                            suggestedMerge.keepHistory ? 'default' : 'outline'
+                          }
+                        >
                           {suggestedMerge.keepHistory ? 'Enabled' : 'Disabled'}
                         </Badge>
                       </CardContent>
@@ -311,10 +425,15 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
           {/* Footer */}
           <div className="flex items-center justify-between p-6 border-t border-gray-200 dark:border-gray-700">
             <div className="text-sm text-gray-600 dark:text-gray-400">
-              This action cannot be undone. The duplicate contact will be permanently removed.
+              This action cannot be undone. The duplicate contact will be
+              permanently removed.
             </div>
             <div className="flex gap-3">
-              <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
+              <Button
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={loading}
+              >
                 Cancel
               </Button>
               <Button onClick={handleConfirmMerge} disabled={loading}>

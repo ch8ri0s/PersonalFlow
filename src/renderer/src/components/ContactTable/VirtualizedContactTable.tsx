@@ -12,20 +12,19 @@ import {
 } from 'lucide-react';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
-import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
-import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
-import { VirtualizedDataTable } from '../ui/VirtualizedDataTable';
+import { Button, Badge, Avatar, AvatarImage, AvatarFallback } from '../ui';
+import { Link } from 'react-router-dom';
+import { VirtualizedDataTable } from '../ui';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
-} from '../ui/dropdown-menu';
+} from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
-import ConfirmationModal from '../ui/ConfirmationModal';
+import { ConfirmationModal } from '../ui';
 import { useColumnPersistence } from '../../hooks/useColumnPersistence';
 
 interface VirtualizedContactTableProps {
@@ -152,7 +151,7 @@ export const VirtualizedContactTable: React.FC<
         header: ({ table }) => (
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            className="h-4 w-4 rounded border-[var(--color-gray-300)] text-[var(--color-brand-600)] focus:ring-[var(--color-brand-600)]"
             checked={table.getIsAllPageRowsSelected()}
             onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
           />
@@ -160,7 +159,7 @@ export const VirtualizedContactTable: React.FC<
         cell: ({ row }) => (
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            className="h-4 w-4 rounded border-[var(--color-gray-300)] text-[var(--color-brand-600)] focus:ring-[var(--color-brand-600)]"
             checked={row.getIsSelected()}
             onChange={(e) => row.toggleSelected(e.target.checked)}
           />
@@ -180,7 +179,7 @@ export const VirtualizedContactTable: React.FC<
                 src={contact.avatar_url || undefined}
                 alt={getDisplayName(contact)}
               />
-              <AvatarFallback className="text-xs bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-300">
+              <AvatarFallback className="text-xs bg-[var(--color-brand-100)] text-[var(--color-brand-600)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]">
                 {getInitials(contact)}
               </AvatarFallback>
             </Avatar>
@@ -199,14 +198,14 @@ export const VirtualizedContactTable: React.FC<
 
           return (
             <div className="flex flex-col">
-              <button
-                onClick={() => onContactView?.(contact.id)}
-                className="font-medium text-gray-900 dark:text-gray-100 hover:text-brand-600 dark:hover:text-brand-400 text-left transition-colors"
+              <Link
+                to={`/contacts/${contact.id}`}
+                className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] hover:text-[var(--color-brand-600)] dark:hover:text-[var(--color-brand-400)] text-left transition-colors"
               >
                 {displayName}
-              </button>
+              </Link>
               {contact.display_name && contact.display_name !== displayName && (
-                <span className="text-xs text-gray-500 dark:text-gray-400">
+                <span className="text-xs text-[var(--color-gray-500)]">
                   "{contact.display_name}"
                 </span>
               )}
@@ -224,16 +223,16 @@ export const VirtualizedContactTable: React.FC<
 
           if (!email) {
             return (
-              <span className="text-gray-400 dark:text-gray-500">No email</span>
+              <span className="text-[var(--color-gray-400)]">No email</span>
             );
           }
 
           return (
             <div className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-gray-400" />
+              <Mail className="h-4 w-4 text-[var(--color-gray-400)]" />
               <a
                 href={`mailto:${email}`}
-                className="text-blue-600 dark:text-blue-400 hover:underline text-sm"
+                className="text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)] hover:underline text-sm"
                 onClick={(e) => e.stopPropagation()}
               >
                 {email}
@@ -252,16 +251,16 @@ export const VirtualizedContactTable: React.FC<
 
           if (!phone) {
             return (
-              <span className="text-gray-400 dark:text-gray-500">No phone</span>
+              <span className="text-[var(--color-gray-400)]">No phone</span>
             );
           }
 
           return (
             <div className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-gray-400" />
+              <Phone className="h-4 w-4 text-[var(--color-gray-400)]" />
               <a
                 href={`tel:${phone}`}
-                className="text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 text-sm"
+                className="text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] hover:text-[var(--color-brand-600)] dark:hover:text-[var(--color-brand-400)] text-sm"
                 onClick={(e) => e.stopPropagation()}
               >
                 {phone}
@@ -280,16 +279,14 @@ export const VirtualizedContactTable: React.FC<
 
           if (!company) {
             return (
-              <span className="text-gray-400 dark:text-gray-500">
-                No company
-              </span>
+              <span className="text-[var(--color-gray-400)]">No company</span>
             );
           }
 
           return (
             <div className="flex items-center gap-2">
-              <Building className="h-4 w-4 text-gray-400" />
-              <span className="text-sm text-gray-900 dark:text-gray-100">
+              <Building className="h-4 w-4 text-[var(--color-gray-400)]" />
+              <span className="text-sm text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
                 {company}
               </span>
             </div>
@@ -306,12 +303,12 @@ export const VirtualizedContactTable: React.FC<
 
           if (!jobTitle) {
             return (
-              <span className="text-gray-400 dark:text-gray-500">No title</span>
+              <span className="text-[var(--color-gray-400)]">No title</span>
             );
           }
 
           return (
-            <Badge variant="secondary" className="text-xs">
+            <Badge variant="subtle" className="text-xs">
               {jobTitle}
             </Badge>
           );
@@ -327,7 +324,7 @@ export const VirtualizedContactTable: React.FC<
 
           if (!tags || tags.length === 0) {
             return (
-              <span className="text-gray-400 dark:text-gray-500">No tags</span>
+              <span className="text-[var(--color-gray-400)]">No tags</span>
             );
           }
 
@@ -358,7 +355,7 @@ export const VirtualizedContactTable: React.FC<
           if (!date) return null;
 
           return (
-            <span className="text-xs text-gray-500 dark:text-gray-400">
+            <span className="text-xs text-[var(--color-gray-500)]">
               {new Date(date).toLocaleDateString()}
             </span>
           );
@@ -454,8 +451,8 @@ export const VirtualizedContactTable: React.FC<
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-        <span className="ml-2 text-gray-600 dark:text-gray-400">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--color-brand-600)]"></div>
+        <span className="ml-2 text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
           Loading contacts...
         </span>
       </div>
@@ -469,7 +466,9 @@ export const VirtualizedContactTable: React.FC<
           <p className="text-red-600 dark:text-red-400 mb-2">
             Error loading contacts
           </p>
-          <p className="text-gray-600 dark:text-gray-400 text-sm">{error}</p>
+          <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] text-sm">
+            {error}
+          </p>
         </div>
       </div>
     );

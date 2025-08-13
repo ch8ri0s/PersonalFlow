@@ -1,10 +1,6 @@
 import React from 'react';
 import { X, Play, CheckCircle, AlertCircle, RefreshCw, Download, BarChart3 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
-import { Progress } from '../ui/progress';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { Badge } from '../ui/badge';
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Progress, Card, CardContent, CardHeader, CardTitle, Badge } from '../../ui';
 import { logger } from '../../utils/logger';
 
 interface BulkEnrichmentProgress {

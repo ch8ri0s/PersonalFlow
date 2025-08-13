@@ -1,9 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EnhancedGraphView } from '../components/RelationshipGraph/EnhancedGraphView';
-import { Button, Badge } from '../ui';
+import {
+  Button,
+  Badge,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '../ui';
 import { RefreshCw, SlidersHorizontal, Filter, Search, X } from 'lucide-react';
 import { logger } from '../utils/logger';
 import { useTranslation } from '../hooks/useTranslation';
+import { PageHeader } from '../components/molecules/PageHeader';
 
 const degreeOptions = [1, 2, 3];
 
@@ -152,18 +160,11 @@ const Network: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-6 p-1">
-      {/* Header: consistent with Settings */}
       <div className="px-1">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-              {tNetwork('title')}
-            </h1>
-            <p className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-0.5">
-              {tNetwork('description')}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
+        <PageHeader
+          title={tNetwork('title')}
+          description={tNetwork('description')}
+          actions={
             <Button
               onClick={() => setRefreshKey((k) => k + 1)}
               variant="ghost"
@@ -173,8 +174,8 @@ const Network: React.FC = () => {
               <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
               {tCommon('refresh')}
             </Button>
-          </div>
-        </div>
+          }
+        />
       </div>
 
       {/* Controls strip: design tokens */}
@@ -191,10 +192,10 @@ const Network: React.FC = () => {
                   key={d}
                   onClick={() => setDegrees(d)}
                   className={[
-                    'h-7 px-2 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-blue-600 transition-colors',
+                    'h-7 px-2 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-600)] transition-colors',
                     active
-                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
-                      : 'text-gray-700 hover:bg-blue-50 dark:text-gray-300 dark:hover:bg-blue-900/20',
+                      ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)]/40 dark:text-[var(--color-brand-300)]'
+                      : 'text-[var(--color-gray-700)] hover:bg-[var(--color-brand-50)] dark:text-[var(--color-gray-300)] dark:hover:bg-[var(--color-brand-900)]/20',
                   ].join(' ')}
                 >
                   {d}
@@ -204,33 +205,38 @@ const Network: React.FC = () => {
           </div>
         </div>
 
-        {/* Relations chips */}
+        {/* Relations filter using dropdown */}
         <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
           <Filter className="h-4 w-4" />
           <span className="text-sm">{tNetwork('relations')}</span>
-          <div className="flex flex-wrap items-center gap-1">
-            {relationTypeOptions.map((opt) => {
-              const active = selectedRelations.includes(opt.value);
-              return (
-                <button
-                  key={opt.value}
-                  onClick={() => toggleRelation(opt.value)}
-                  className="focus:outline-none"
-                >
-                  <Badge
-                    className={
-                      active
-                        ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300'
-                        : ''
-                    }
-                    variant={active ? 'default' : 'outline'}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 px-2">
+                {selectedRelations.length} selected
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              {relationTypeOptions.map((opt) => {
+                const active = selectedRelations.includes(opt.value);
+                return (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onClick={() => toggleRelation(opt.value)}
+                    className="flex items-center gap-2"
                   >
-                    {opt.label}
-                  </Badge>
-                </button>
-              );
-            })}
-          </div>
+                    <span className="flex-1 text-[var(--color-gray-800)] dark:text-[var(--color-gray-100)]">
+                      {opt.label}
+                    </span>
+                    {active && (
+                      <span className="text-[10px] text-[var(--color-brand-600)]">
+                        Selected
+                      </span>
+                    )}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         {/* Search input: strip background */}

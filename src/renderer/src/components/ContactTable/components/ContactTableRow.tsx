@@ -2,8 +2,7 @@ import React from 'react';
 import { Link } from 'react-router';
 import { cn } from '../../../utils/cn';
 import { Contact } from '../../../types/contacts';
-import { Avatar, AvatarFallback } from '../../ui/avatar';
-import { Badge } from '../../ui/badge';
+import { Avatar, AvatarFallback, Badge } from '../../../ui';
 import { ContactTableActions } from './ContactTableActions';
 import { EditableCell } from './EditableCell';
 
@@ -81,7 +80,6 @@ export const ContactTableRow: React.FC<ContactTableRowProps> = ({
             <Link
               to={`/contacts/${contact.id}`}
               className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-              onClick={() => onContactView(contact.id)}
             >
               {contact.first_name} {contact.last_name}
             </Link>

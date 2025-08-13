@@ -17,11 +17,11 @@ import {
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 
-import { Avatar, AvatarFallback } from './ui/avatar';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { SimpleTooltip } from './ui/tooltip';
-import { VirtualizedDataTable } from './ui/VirtualizedDataTable';
+import { Avatar, AvatarFallback } from '../ui';
+import { Button } from '../ui';
+import { Badge } from '../ui';
+import { SimpleTooltip } from '../ui';
+import { VirtualizedDataTable } from '../ui';
 import ContactsModal from './ContactsModal';
 import CompanyDetailView from './EnhancedCompanyDetailView';
 import {
@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
-} from './ui/DropdownMenu';
+} from '../ui';
 
 import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
 import { logger } from '../utils/logger';
@@ -194,18 +194,18 @@ export const VirtualizedCompaniesTable = forwardRef<
             return (
               <div className="flex items-center space-x-3 py-2">
                 <Avatar className="h-8 w-8">
-                  <AvatarFallback className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+                  <AvatarFallback className="text-xs bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]">
                     {company.name
                       ? company.name.substring(0, 2).toUpperCase()
                       : '??'}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                  <p className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] truncate">
                     {company.name || 'Unknown Company'}
                   </p>
                   {company.domain && (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                    <p className="text-xs text-[var(--color-gray-500)] truncate">
                       {company.domain}
                     </p>
                   )}
@@ -223,7 +223,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             return (
               <div className="py-2">
                 {company.industry && (
-                  <Badge variant="secondary" className="text-xs">
+                  <Badge variant="subtle" className="text-xs">
                     {company.industry}
                   </Badge>
                 )}
@@ -233,7 +233,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   </Badge>
                 )}
                 {!company.industry && !company.sector && (
-                  <span className="text-gray-400 dark:text-gray-500 text-sm">
+                  <span className="text-[var(--color-gray-400)] text-sm">
                     -
                   </span>
                 )}
@@ -256,7 +256,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/20"
+                    className="h-8 px-3 text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] hover:bg-[var(--color-brand-50)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)] dark:hover:bg-[var(--color-brand-900)]/20"
                     onClick={() => {
                       setSelectedCompany({
                         id: company.id,
@@ -286,7 +286,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             if (!website) {
               return (
                 <div className="py-2">
-                  <span className="text-gray-400 dark:text-gray-500 text-sm">
+                  <span className="text-[var(--color-gray-400)] text-sm">
                     -
                   </span>
                 </div>
@@ -299,7 +299,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
+                    className="h-8 px-3 text-[var(--color-gray-600)] hover:text-[var(--color-gray-800)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
                     onClick={() => window.open(website, '_blank')}
                   >
                     <Globe className="h-4 w-4 mr-1" />

@@ -10,11 +10,19 @@ import {
   MoreHorizontal,
   RefreshCw,
 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
-import { Alert, AlertDescription } from '../ui/alert';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Badge,
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  Alert,
+  AlertDescription,
+} from '../../ui';
 import type { DuplicateContact } from './types';
 
 interface DuplicateContactsPanelProps {
@@ -64,7 +72,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           <Merge className="h-4 w-4 mr-2" />
           Duplicate Detection
           {scannedContactsCount !== null && (
-            <Badge variant="secondary" className="ml-2">
+            <Badge variant="subtle" className="ml-2">
               {scannedContactsCount} contacts scanned
             </Badge>
           )}

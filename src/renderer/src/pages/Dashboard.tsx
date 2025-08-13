@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { FaUser, FaBuilding, FaBell, FaEnvelope } from 'react-icons/fa';
-import { Contact, Organization } from '../types/index';
+import { Link, useNavigate } from 'react-router-dom';
+import { Users, Building2 } from 'lucide-react';
+import { Contact } from '../types/index';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -9,6 +9,8 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import ContactList from '../components/ContactList';
 import EditContactModal from '../components/EditContactModal';
 import { logger } from '../utils/logger';
+import { PageHeader } from '../components/molecules/PageHeader';
+import StatCard from '../components/molecules/StatCard';
 
 interface DashboardMetrics {
   totalContacts: number;
@@ -195,80 +197,34 @@ export const Dashboard: React.FC = () => {
 
   return (
     <div className="container mx-auto px-4 pb-8">
-      <div className="mb-6 px-1">
-        <div>
-          <h1 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
-            {tDashboard('title')}
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            Overview of your contacts and recent activity
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title={tDashboard('title')}
+        description="Overview of your contacts and recent activity"
+      />
 
       <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <div
-          className="flex items-center rounded-md bg-white dark:bg-gray-900 p-6 cursor-pointer transition-colors hover:bg-blue-50 dark:hover:bg-blue-900/20"
+        <StatCard
+          icon={<Users className="h-6 w-6" />}
+          value={metrics.totalContacts}
+          label={tDashboard('totalContacts')}
           onClick={() => navigate('/contacts')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              navigate('/contacts');
-            }
-          }}
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
-            <FaUser className="h-6 w-6" />
-          </div>
-          <div className="ml-4">
-            <h3 className="text-[20px] font-semibold text-gray-900 dark:text-gray-100">
-              {metrics.totalContacts}
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {tDashboard('totalContacts')}
-            </p>
-          </div>
-        </div>
-
-        <div
-          className="flex items-center rounded-md bg-white dark:bg-gray-900 p-6 cursor-pointer transition-colors hover:bg-blue-50 dark:hover:bg-blue-900/20"
+          data-testid="stat-contacts"
+        />
+        <StatCard
+          icon={<Building2 className="h-6 w-6" />}
+          value={metrics.totalCompanies}
+          label={tNavigation('companies')}
           onClick={() => navigate('/companies')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              navigate('/companies');
-            }
-          }}
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400">
-            <FaBuilding className="h-6 w-6" />
-          </div>
-          <div className="ml-4">
-            <h3 className="text-[20px] font-semibold text-gray-900 dark:text-gray-100">
-              {metrics.totalCompanies}
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {tNavigation('companies')}
-            </p>
-          </div>
-        </div>
+          data-testid="stat-companies"
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6">
         <div>
-          <div className="rounded-md bg-white dark:bg-gray-900">
+          <div className="rounded-[var(--radius-md)] bg-[var(--surface-default)]">
             <div className="flex items-center justify-between p-4">
-              <h3 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
-                {tDashboard('recentActivity')}
-              </h3>
-              <Link
-                to="/contacts"
-                className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
-              >
+              <h3 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">{tDashboard('recentActivity')}</h3>
+              <Link to="/contacts" className="text-xs text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)] transition-colors">
                 {tNavigation('contacts')}
               </Link>
             </div>
@@ -281,7 +237,7 @@ export const Dashboard: React.FC = () => {
                   onEditContact={handleEditContact}
                 />
               ) : (
-                <p className="py-6 text-center text-xs text-gray-500 dark:text-gray-400">
+                <p className="py-6 text-center text-xs text-[var(--color-gray-500)]">
                   {tMessages('noContactsFound')}
                 </p>
               )}

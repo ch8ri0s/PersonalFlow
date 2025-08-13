@@ -1,0 +1,81 @@
+/* Sidebar variants and density tokens (Tailwind 4-compatible via CSS vars) */
+
+.sidebar {
+  --sidebar-fg: var(--color-gray-700);
+  --sidebar-hover-bg: var(--color-brand-50);
+  --sidebar-selected-bg: var(--color-brand-100);
+  --sidebar-selected-fg: var(--color-brand-700);
+  --sidebar-item-height: 2.25rem; /* 36px ~ h-9 */
+  --sidebar-item-padding-x: 0.75rem; /* px-3 */
+
+  /* Container aesthetics: borderless, subtle elevation */
+  background: var(--surface-default);
+  color: var(--sidebar-fg);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.06);
+}
+
+.dark .sidebar {
+  --sidebar-fg: var(--color-gray-300);
+  --sidebar-hover-bg: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+  --sidebar-selected-bg: color-mix(in oklab, var(--color-brand-900) 40%, transparent);
+  --sidebar-selected-fg: var(--color-brand-300);
+  background: var(--color-gray-900);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.25), 0 8px 24px rgba(0,0,0,0.35);
+}
+
+/* Context-specific variants (map to different accent hues) */
+.sidebar--default {}
+
+.sidebar--contacts {
+  --color-brand-50: var(--color-emerald-50);
+  --color-brand-100: var(--color-emerald-100);
+  --color-brand-700: var(--color-emerald-700);
+  --color-brand-900: var(--color-emerald-900);
+  --sidebar-hover-bg: var(--color-emerald-50);
+  --sidebar-selected-bg: var(--color-emerald-100);
+  --sidebar-selected-fg: var(--color-emerald-700);
+}
+
+.sidebar--companies {
+  --color-brand-50: var(--color-purple-50);
+  --color-brand-100: var(--color-purple-100);
+  --color-brand-700: var(--color-purple-700);
+  --color-brand-900: var(--color-purple-900);
+  --sidebar-hover-bg: var(--color-purple-50);
+  --sidebar-selected-bg: var(--color-purple-100);
+  --sidebar-selected-fg: var(--color-purple-700);
+}
+
+.sidebar--network {
+  --color-brand-50: var(--color-indigo-50);
+  --color-brand-100: var(--color-indigo-100);
+  --color-brand-700: var(--color-indigo-700);
+  --color-brand-900: var(--color-indigo-900);
+  --sidebar-hover-bg: var(--color-indigo-50);
+  --sidebar-selected-bg: var(--color-indigo-100);
+  --sidebar-selected-fg: var(--color-indigo-700);
+}
+
+.sidebar--settings {
+  --color-brand-50: var(--color-slate-50);
+  --color-brand-100: var(--color-slate-200);
+  --color-brand-700: var(--color-slate-700);
+  --color-brand-900: var(--color-slate-900);
+  --sidebar-hover-bg: var(--color-slate-100);
+  --sidebar-selected-bg: var(--color-slate-200);
+  --sidebar-selected-fg: var(--color-slate-800);
+}
+
+/* Density */
+.sidebar--compact {
+  --sidebar-item-height: 2.25rem; /* h-9 */
+  --sidebar-item-padding-x: 0.75rem; /* px-3 */
+}
+
+.sidebar--spacious {
+  --sidebar-item-height: 2.75rem; /* ~ h-11 */
+  --sidebar-item-padding-x: 1rem;   /* px-4 */
+}
+
+
+

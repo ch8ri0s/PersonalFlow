@@ -1,8 +1,8 @@
 import React from 'react';
 import { Network, Users, Link, GitBranch, Target, TrendingUp, Globe, Building2 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Badge } from './ui/badge';
-import { Progress } from './ui/progress';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Badge } from '../ui';
+import { Progress } from '../ui';
 import { cn } from "../utils/cn";
 
 interface NetworkNode {

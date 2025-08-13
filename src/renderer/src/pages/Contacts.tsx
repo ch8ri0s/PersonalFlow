@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+// import { useNavigate } from 'react-router';
 import { Contact, ContactUpdateResponse } from '../types';
 import { VirtualizedContactTable } from '../components/ContactTable/VirtualizedContactTable';
 import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
@@ -11,10 +11,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '../components/ui/DropdownMenu';
+} from '../ui';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import '../styles/Contacts.css';
+import { ContactDetailsSidebar } from '../components/SidePanel';
+import { mapDBContactToUIContact } from '../types/contacts';
+import { PageHeader } from '../components/molecules/PageHeader';
+import { TableCard } from '../components/organisms/TableCard';
 
 interface ContactsApiResponse {
   success: boolean;
@@ -25,15 +29,17 @@ interface ContactsApiResponse {
 
 const Contacts: React.FC = () => {
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
+  // const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  // const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const { tContacts, tCommon } = useTranslation();
-  const { trackFeatureUsage, trackClick } = useAnalytics();
-  const navigate = useNavigate();
+  const { trackFeatureUsage } = useAnalytics();
+  // const navigate = useNavigate();
 
   useEffect(() => {
     const fetchContacts = async () => {
@@ -67,17 +73,7 @@ const Contacts: React.FC = () => {
     fetchContacts();
   }, []);
 
-  useEffect(() => {
-    const lowercasedFilter = searchTerm.toLowerCase();
-    // Ensure contacts is an array before filtering
-    const contactsArray = Array.isArray(contacts) ? contacts : [];
-    const filteredData = contactsArray.filter((item) => {
-      return Object.keys(item).some((key) =>
-        item[key]?.toString().toLowerCase().includes(lowercasedFilter)
-      );
-    });
-    setFilteredContacts(filteredData);
-  }, [contacts, searchTerm]);
+  // Local filtering moved to table-level search; keep data source minimal
 
   const handleUpdate = async (
     contactId: string,
@@ -132,9 +128,28 @@ const Contacts: React.FC = () => {
     }
   };
 
-  const handleContactView = (contactId: string) => {
-    navigate(`/contacts/${contactId}`);
-    trackFeatureUsage('contact_view', { contactId });
+  const handleContactView = async (contactId: string) => {
+    // Prefer using already-loaded contact if present
+    const found = contacts.find((c) => c.id === contactId);
+    if (found) {
+      setSelectedContact(found);
+      setDetailsOpen(true);
+      trackFeatureUsage('contact_view', { contactId });
+      return;
+    }
+
+    // Fallback: fetch full contact and map to UI shape
+    try {
+      const result = await window.api.invoke('contact:getById', contactId);
+      if (result?.success && result.data) {
+        const mapped = mapDBContactToUIContact(result.data);
+        setSelectedContact(mapped as unknown as Contact);
+        setDetailsOpen(true);
+        trackFeatureUsage('contact_view', { contactId });
+      }
+    } catch (err) {
+      logger.error('Failed to load contact for side panel', { err, contactId });
+    }
   };
 
   const handleCreate = async (formData: any) => {
@@ -333,59 +348,45 @@ const Contacts: React.FC = () => {
 
   return (
     <div className="px-6 py-5 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-[15px] font-medium text-gray-900 dark:text-gray-100">
-            {tContacts('title')}
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            {tContacts('description')}
-          </p>
-        </div>
-        <div className="flex items-center space-x-3">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                className="h-9 px-3 border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-              >
-                <Download className="h-4 w-4 mr-1.5" />
-                {tCommon('import')} / {tCommon('export')}
-                <ChevronDown className="h-4 w-4 ml-1.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="w-48 dark:bg-gray-800 dark:border-gray-700"
-            >
-              <DropdownMenuItem
-                onClick={() => logger.info('Import contacts clicked')}
-                className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
-              >
-                <Upload className="h-4 w-4 mr-2" />
-                {tCommon('import')} {tContacts('title')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => logger.info('Export contacts clicked')}
-                className="cursor-pointer dark:text-gray-300 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
-              >
-                <Download className="h-4 w-4 mr-2" />
-                {tCommon('export')} {tContacts('title')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+      <PageHeader
+        title={tContacts('title')}
+        description={tContacts('description')}
+        actions={
+          <div className="flex items-center gap-[var(--spacing-3)]">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="h-9 px-3">
+                  <Download className="h-4 w-4 mr-1.5" />
+                  {tCommon('import')} / {tCommon('export')}
+                  <ChevronDown className="h-4 w-4 ml-1.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={() => logger.info('Import contacts clicked')}>
+                  <Upload className="h-4 w-4 mr-2" />
+                  {tCommon('import')} {tContacts('title')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => logger.info('Export contacts clicked')}>
+                  <Download className="h-4 w-4 mr-2" />
+                  {tCommon('export')} {tContacts('title')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-          <Button
-            onClick={() => setShowAddModal(true)}
-            className="h-9 px-3 bg-brand-600 hover:bg-brand-700 dark:bg-brand-700 dark:hover:bg-brand-600 text-white"
-          >
-            <Plus className="h-4 w-4 mr-1.5" />
-            {tCommon('add')} {tContacts('title').slice(0, -1)}
-          </Button>
-        </div>
-      </div>
+            <Button onClick={() => setShowAddModal(true)} className="h-9 px-3">
+              <Plus className="h-4 w-4 mr-1.5" />
+              {tCommon('add')} {tContacts('title').slice(0, -1)}
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm dark:shadow-gray-900/20 overflow-hidden">
+      <TableCard
+        title=""
+        elevation="sm"
+        aria-label="Contacts table"
+        contentId="contacts-table"
+      >
         <VirtualizedContactTable
           contacts={contacts}
           isLoading={loading}
@@ -394,7 +395,7 @@ const Contacts: React.FC = () => {
           onDeleteContact={handleDelete}
           onContactView={handleContactView}
         />
-      </div>
+      </TableCard>
 
       <UnifiedAddContactModal
         open={showAddModal}
@@ -403,6 +404,16 @@ const Contacts: React.FC = () => {
         loading={submitting}
         mode="create"
         source="contact-list"
+      />
+
+      {/* Right-side contact details panel */}
+      <ContactDetailsSidebar
+        open={detailsOpen}
+        onClose={() => {
+          setDetailsOpen(false);
+          setSelectedContact(null);
+        }}
+        contact={selectedContact}
       />
     </div>
   );

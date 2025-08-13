@@ -5,11 +5,11 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-} from './ui/dialog';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Separator } from './ui/separator';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+  DialogFooter,
+  DialogClose,
+} from '../ui';
+import { Button, Badge, Separator } from '../ui';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
 import {
   CheckCircle2,
   Circle,
@@ -212,7 +212,7 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
                         {item.value}
                       </span>
                       {item.isPrimary && (
-                        <Badge variant="secondary" className="text-xs">
+                        <Badge variant="outline" className="text-xs">
                           Primary
                         </Badge>
                       )}
@@ -298,7 +298,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
           <Card className="bg-white dark:bg-gray-900">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2 text-gray-900 dark:text-gray-100">
-                <Badge variant="primary" className="text-xs">
+                <Badge variant="default" className="text-xs">
                   {Math.round(duplicate.confidence)}% Match
                 </Badge>
                 Potential Duplicate Detected
@@ -461,15 +461,11 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
         </div>
 
         <div className="flex justify-end gap-2 pt-6">
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isExecuting}
-          >
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isExecuting}>
             Cancel
           </Button>
           <Button
-            variant="secondary"
+            variant="ghost"
             onClick={() => onOpenChange(false)}
             disabled={isExecuting}
           >

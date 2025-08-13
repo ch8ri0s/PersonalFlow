@@ -1,7 +1,17 @@
 import React, { FC, useState } from 'react';
 import { Bot, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { Button, Input, Select, SelectItem, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui';
-import { Label } from '../../ui/label';
+import {
+  Button,
+  Input,
+  Select,
+  SelectItem,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Label,
+} from '../../../ui';
 
 export interface AISettings {
   aiModel: 'embedded' | 'openai';
@@ -25,7 +35,8 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
   const [showApiKey, setShowApiKey] = useState(false);
   const [isTestingConnection, setIsTestingConnection] = useState(false);
 
-  const handleAiModelChange = (aiModel: 'embedded' | 'openai') => {
+  const handleAiModelChange = (value: string) => {
+    const aiModel = value as 'embedded' | 'openai';
     onSettingsChange({ aiModel });
   };
 
@@ -42,7 +53,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
     setIsTestingConnection(true);
     try {
       // TODO: Implement actual API key validation
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Mock delay
+      await new Promise((resolve) => setTimeout(resolve, 1000)); // Mock delay
       onShowMessage('success', 'Connection successful');
     } catch (error) {
       onShowMessage('error', 'Connection failed');
@@ -66,19 +77,26 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
         {/* AI Model Selection */}
         <div className="space-y-2">
           <Label htmlFor="aiModel">AI Model</Label>
-          <Select value={settings.aiModel} onValueChange={handleAiModelChange} placeholder="Select model">
+          <Select
+            value={settings.aiModel}
+            onValueChange={handleAiModelChange}
+            placeholder="Select model"
+          >
             <SelectItem value="embedded">
               <div className="flex flex-col">
                 <span>Enhanced Local Model</span>
                 <span className="text-xs text-muted-foreground">
-                  LaMini-Flan-T5-248M (instruction-tuned, excellent for AI assistance)
+                  LaMini-Flan-T5-248M (instruction-tuned, excellent for AI
+                  assistance)
                 </span>
               </div>
             </SelectItem>
             <SelectItem value="openai">
               <div className="flex flex-col">
                 <span>OpenAI</span>
-                <span className="text-xs text-muted-foreground">GPT-4 (requires API key)</span>
+                <span className="text-xs text-muted-foreground">
+                  GPT-4 (requires API key)
+                </span>
               </div>
             </SelectItem>
           </Select>
@@ -93,7 +111,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                 <div className="relative flex-1">
                   <Input
                     id="openaiApiKey"
-                    type={showApiKey ? "text" : "password"}
+                    type={showApiKey ? 'text' : 'password'}
                     value={settings.openaiApiKey || ''}
                     onChange={(e) => handleApiKeyChange(e.target.value)}
                     placeholder="Enter your OpenAI API key"
@@ -105,15 +123,19 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                     className="absolute right-0 top-0 h-full px-3 py-2"
                     onClick={() => setShowApiKey(!showApiKey)}
                   >
-                    {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showApiKey ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
                   </Button>
                 </div>
               </div>
             </div>
-            
+
             {/* Test Connection Button */}
             <div className="flex space-x-2">
-              <Button 
+              <Button
                 onClick={testOpenAIConnection}
                 disabled={!settings.openaiApiKey || isTestingConnection}
                 size="sm"

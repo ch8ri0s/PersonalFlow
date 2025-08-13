@@ -17,7 +17,7 @@ import {
   Video,
   Calendar,
 } from 'lucide-react';
-import { Button } from '../ui/button';
+import { Button } from '../../ui';
 import type { Contact } from '../../types/contacts';
 
 interface ContactDetailsTabProps {

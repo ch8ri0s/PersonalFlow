@@ -1,27 +1,6 @@
-import React, { useState, useRef } from 'react';
-import {
-  Menu,
-  Search,
-  Plus,
-  Sun,
-  Moon,
-  UserPlus,
-  Building,
-  FileText,
-  Info,
-  HelpCircle,
-  User,
-  LogOut,
-  ChevronDown,
-  ChevronRight,
-  Laptop,
-  Brain,
-} from 'lucide-react';
-import { Link } from 'react-router';
-
-import { cn } from '../../utils/cn';
-import { Avatar, AvatarFallback } from '../ui/avatar';
-import { Button } from '../ui/button';
+import React from 'react';
+import { Sun, Moon, ChevronDown, Plus, Settings, HelpCircle, Menu, Search, UserPlus, FileText, Brain } from 'lucide-react';
+import { useTranslation } from '../../hooks/useTranslation';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,14 +9,16 @@ import {
   DropdownMenuTrigger,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-} from '../ui/DropdownMenu';
-import {
+  Button,
+  Avatar,
+  AvatarFallback,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '../ui/tooltip';
-import { useTranslation } from '../../hooks/useTranslation';
+} from '../../ui';
+import { cn } from '../../utils/cn';
+import { Link } from 'react-router';
 
 export interface ToolbarProps {
   darkMode: boolean;
@@ -86,7 +67,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       case 'dark':
         return <Moon size={16} />;
       case 'system':
-        return <Laptop size={16} />;
+        return <Settings size={16} />;
     }
   };
 
@@ -186,7 +167,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   value="system"
                   className="cursor-pointer dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-blue-900/20"
                 >
-                  <Laptop size={16} className="mr-2" />
+                  <Settings size={16} className="mr-2" />
                   <span>System</span>
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>

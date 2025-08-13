@@ -3,10 +3,8 @@ import { useNavigate } from 'react-router';
 import { logger } from '../utils/logger';
 import { X, User, Mail, Phone, Briefcase, Linkedin, ExternalLink, Loader2, AlertCircle, Crown } from 'lucide-react';
 
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Alert, AlertDescription } from './ui/alert';
+import { Avatar, AvatarFallback, AvatarImage, Button, Badge } from '../ui';
+import { Alert, AlertDescription } from '../ui';
 
 interface Contact {
   id: string;

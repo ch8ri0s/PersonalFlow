@@ -1,6 +1,6 @@
 import React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '../../lib/utils';
+import { cn } from '../lib/utils';
 
 const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 select-none disabled:opacity-[var(--opacity-disabled)] disabled:cursor-not-allowed transition-colors duration-[var(--transition-base)] ease-[var(--easing-standard)] rounded-[var(--radius-md)] px-3 py-2 text-sm focus-visible:outline-none u-focus-ring',

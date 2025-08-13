@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { logger } from '../utils/logger';
-import { 
-  BarChart3, 
-  TrendingUp, 
-  Users, 
+import {
+  BarChart3,
+  TrendingUp,
+  Users,
   Network,
   DollarSign,
   Calendar,
@@ -22,17 +22,22 @@ import {
   Minus,
   Filter,
   Download,
-  RefreshCw
+  RefreshCw,
 } from 'lucide-react';
-import { cn } from "../utils/cn";
+import { cn } from '../utils/cn';
 
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Badge } from './ui/badge';
-import { Button } from './ui/button';
-import { Progress } from './ui/progress';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { DateRangePicker } from './ui/DateRangePicker';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Badge, Button } from '../ui';
+import { Progress } from '../ui';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui';
+import { DateRangePicker } from '../ui';
 
 // Import separated components
 import EngagementMetrics from './EngagementMetrics';
@@ -114,34 +119,36 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
   contacts,
   observations,
   relationships,
-  dateRange
+  dateRange,
 }) => {
   const [metrics, setMetrics] = useState<CompanyMetrics | null>(null);
   const [timeline, setTimeline] = useState<InteractionTimeline[]>([]);
   const [competitors, setCompetitors] = useState<CompetitorAnalysis[]>([]);
   const [opportunities, setOpportunities] = useState<OpportunityInsight[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedTimeframe, setSelectedTimeframe] = useState<'week' | 'month' | 'quarter' | 'year'>('month');
+  const [selectedTimeframe, setSelectedTimeframe] = useState<
+    'week' | 'month' | 'quarter' | 'year'
+  >('month');
   const [refreshing, setRefreshing] = useState(false);
 
   // Derive interactions from contacts and observations
   const interactions = useMemo(() => {
-    const contactInteractions = contacts.map(contact => ({
+    const contactInteractions = contacts.map((contact) => ({
       id: `contact-${contact.id}`,
       type: 'contact',
       contact_id: contact.id,
       date: contact.updated_at || contact.created_at,
       description: `Contact: ${contact.first_name} ${contact.last_name}`,
-      direction: 'outbound'
+      direction: 'outbound',
     }));
 
-    const observationInteractions = observations.map(obs => ({
+    const observationInteractions = observations.map((obs) => ({
       id: `observation-${obs.id}`,
       type: 'note',
       contact_id: obs.entity_id,
       date: obs.created_at,
       description: obs.content?.substring(0, 100) + '...',
-      direction: 'internal'
+      direction: 'internal',
     }));
 
     return [...contactInteractions, ...observationInteractions].sort(
@@ -155,7 +162,7 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
 
   const loadAnalytics = async () => {
     setLoading(true);
-    
+
     try {
       // Calculate metrics based on available data
       const calculatedMetrics = calculateMetrics();
@@ -172,7 +179,6 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       // Generate opportunity insights
       const opportunityData = generateOpportunities();
       setOpportunities(opportunityData);
-
     } catch (error) {
       logger.error('Error loading analytics:', { error });
     } finally {
@@ -189,18 +195,26 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
 
     // Network metrics
     const totalConnections = relationships.length;
-    const strongConnections = relationships.filter(r => r.strength > 0.7).length;
+    const strongConnections = relationships.filter(
+      (r) => r.strength > 0.7
+    ).length;
     const networkReach = totalConnections * 2.5; // Estimated reach
     const influence = strongConnections / Math.max(totalConnections, 1);
-    const clustering = relationships.length > 1 ? 
-      relationships.reduce((sum, r) => sum + r.strength, 0) / relationships.length : 0;
+    const clustering =
+      relationships.length > 1
+        ? relationships.reduce((sum, r) => sum + r.strength, 0) /
+          relationships.length
+        : 0;
 
     // Business metrics
-    const hasFinancialData = observations.some(o => o.category === 'financial');
-    const hasRecentActivity = contacts.some(c => 
-      new Date(c.updated_at) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+    const hasFinancialData = observations.some(
+      (o) => o.category === 'financial'
     );
-    
+    const hasRecentActivity = contacts.some(
+      (c) =>
+        new Date(c.updated_at) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+    );
+
     let opportunityScore = 50; // Base score
     if (hasFinancialData) opportunityScore += 20;
     if (hasRecentActivity) opportunityScore += 15;
@@ -212,31 +226,41 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
         trend: 'up', // Would be calculated from historical data
         change: 12,
         interactions: contacts.length + observations.length,
-        lastContact: contacts.length > 0 ? 
-          Math.max(...contacts.map(c => new Date(c.updated_at).getTime())).toString() : 
-          new Date().toISOString()
+        lastContact:
+          contacts.length > 0
+            ? Math.max(
+                ...contacts.map((c) => new Date(c.updated_at).getTime())
+              ).toString()
+            : new Date().toISOString(),
       },
       network: {
         totalConnections,
         strongConnections,
         networkReach: Math.round(networkReach),
         influence: Math.round(influence * 100),
-        clustering: Math.round(clustering * 100)
+        clustering: Math.round(clustering * 100),
       },
       business: {
         opportunityScore: Math.min(opportunityScore, 100),
-        riskLevel: opportunityScore > 70 ? 'low' : opportunityScore > 40 ? 'medium' : 'high',
+        riskLevel:
+          opportunityScore > 70
+            ? 'low'
+            : opportunityScore > 40
+              ? 'medium'
+              : 'high',
         dealPotential: Math.round(opportunityScore * 0.8),
         competitivePosition: 65,
-        marketSize: hasFinancialData ? 'Large' : 'Medium'
+        marketSize: hasFinancialData ? 'Large' : 'Medium',
       },
       activity: {
         emailsSent: Math.floor(Math.random() * 50) + 10,
         emailsReceived: Math.floor(Math.random() * 30) + 5,
         meetings: Math.floor(Math.random() * 10) + 1,
         callsMade: Math.floor(Math.random() * 20) + 2,
-        lastActivity: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString()
-      }
+        lastActivity: new Date(
+          Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000
+        ).toISOString(),
+      },
     };
   };
 
@@ -246,13 +270,22 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       date: interaction.date,
       type: interaction.type as any,
       description: interaction.description,
-      contact: interaction.contact_id ? `Contact ${interaction.contact_id}` : undefined,
-      outcome: Math.random() > 0.7 ? 'Positive' : Math.random() > 0.4 ? 'Neutral' : 'Follow-up needed',
-      priority: index < 3 ? 'high' : index < 7 ? 'medium' : 'low'
+      contact: interaction.contact_id
+        ? `Contact ${interaction.contact_id}`
+        : undefined,
+      outcome:
+        Math.random() > 0.7
+          ? 'Positive'
+          : Math.random() > 0.4
+            ? 'Neutral'
+            : 'Follow-up needed',
+      priority: index < 3 ? 'high' : index < 7 ? 'medium' : 'low',
     }));
   };
 
-  const generateCompetitorAnalysis = async (): Promise<CompetitorAnalysis[]> => {
+  const generateCompetitorAnalysis = async (): Promise<
+    CompetitorAnalysis[]
+  > => {
     // Mock competitor analysis
     return [
       {
@@ -260,15 +293,15 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
         marketShare: 35,
         connectionOverlap: 15,
         advantages: ['Market leader', 'Strong brand'],
-        weaknesses: ['Higher pricing', 'Less innovation']
+        weaknesses: ['Higher pricing', 'Less innovation'],
       },
       {
         competitor: 'Competitor B',
         marketShare: 20,
         connectionOverlap: 8,
         advantages: ['Lower pricing', 'Fast delivery'],
-        weaknesses: ['Quality issues', 'Limited features']
-      }
+        weaknesses: ['Quality issues', 'Limited features'],
+      },
     ];
   };
 
@@ -277,21 +310,23 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       {
         type: 'deal',
         title: 'Enterprise Contract Opportunity',
-        description: 'Based on recent engagement patterns, there appears to be strong interest in enterprise solutions.',
+        description:
+          'Based on recent engagement patterns, there appears to be strong interest in enterprise solutions.',
         probability: 75,
         value: '$50K-100K',
         timeline: 'Q2 2024',
-        nextAction: 'Schedule executive meeting'
+        nextAction: 'Schedule executive meeting',
       },
       {
         type: 'partnership',
         title: 'Strategic Partnership Potential',
-        description: 'Network analysis shows potential for mutually beneficial partnership.',
+        description:
+          'Network analysis shows potential for mutually beneficial partnership.',
         probability: 60,
         value: 'Strategic',
         timeline: 'Q3 2024',
-        nextAction: 'Prepare partnership proposal'
-      }
+        nextAction: 'Prepare partnership proposal',
+      },
     ];
   };
 
@@ -308,20 +343,20 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       timeline,
       competitors,
       opportunities,
-      exportDate: new Date().toISOString()
+      exportDate: new Date().toISOString(),
     };
-    
+
     const dataStr = JSON.stringify(analyticsData, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    
+
     const link = document.createElement('a');
     link.href = url;
     link.download = `${companyName}-analytics-${new Date().toISOString().split('T')[0]}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    
+
     URL.revokeObjectURL(url);
   };
 
@@ -388,9 +423,13 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
       {/* Header Controls */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Select 
-            value={selectedTimeframe} 
-            onValueChange={(value: 'week' | 'month' | 'quarter' | 'year') => setSelectedTimeframe(value)}
+          <Select
+            value={selectedTimeframe}
+            onValueChange={(value) =>
+              setSelectedTimeframe(
+                value as 'week' | 'month' | 'quarter' | 'year'
+              )
+            }
           >
             <SelectTrigger className="w-32">
               <SelectValue />
@@ -402,18 +441,20 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
               <SelectItem value="year">1 Year</SelectItem>
             </SelectContent>
           </Select>
-          
+
           <DateRangePicker />
         </div>
-        
+
         <div className="flex items-center gap-2">
-          <Button 
-            variant="outline" 
-            size="sm" 
+          <Button
+            variant="outline"
+            size="sm"
             onClick={handleRefresh}
             disabled={refreshing}
           >
-            <RefreshCw className={cn("h-4 w-4 mr-2", refreshing && "animate-spin")} />
+            <RefreshCw
+              className={cn('h-4 w-4 mr-2', refreshing && 'animate-spin')}
+            />
             Refresh
           </Button>
           <Button variant="outline" size="sm" onClick={exportAnalytics}>
@@ -429,9 +470,13 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Engagement Score</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Engagement Score
+                </p>
                 <div className="flex items-center gap-2">
-                  <p className="text-2xl font-bold">{metrics.engagement.score}</p>
+                  <p className="text-2xl font-bold">
+                    {metrics.engagement.score}
+                  </p>
                   {getTrendIcon(metrics.engagement.trend)}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -447,8 +492,12 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Network Reach</p>
-                <p className="text-2xl font-bold">{metrics.network.networkReach}</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Network Reach
+                </p>
+                <p className="text-2xl font-bold">
+                  {metrics.network.networkReach}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {metrics.network.strongConnections} strong connections
                 </p>
@@ -462,8 +511,12 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Opportunity Score</p>
-                <p className="text-2xl font-bold">{metrics.business.opportunityScore}</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Opportunity Score
+                </p>
+                <p className="text-2xl font-bold">
+                  {metrics.business.opportunityScore}
+                </p>
                 <Badge className={getRiskColor(metrics.business.riskLevel)}>
                   {metrics.business.riskLevel} risk
                 </Badge>
@@ -477,10 +530,17 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Interactions</p>
-                <p className="text-2xl font-bold">{metrics.engagement.interactions}</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  Total Interactions
+                </p>
+                <p className="text-2xl font-bold">
+                  {metrics.engagement.interactions}
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Last: {new Date(metrics.engagement.lastContact).toLocaleDateString()}
+                  Last:{' '}
+                  {new Date(
+                    metrics.engagement.lastContact
+                  ).toLocaleDateString()}
                 </p>
               </div>
               <BarChart3 className="h-8 w-8 text-orange-500" />
@@ -533,19 +593,27 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
             <CardContent>
               <div className="space-y-4">
                 {timeline.map((item, index) => (
-                  <div key={index} className="flex items-start gap-4 p-4 border rounded-lg">
+                  <div
+                    key={index}
+                    className="flex items-start gap-4 p-4 border rounded-lg"
+                  >
                     <div className="flex-shrink-0 p-2 bg-gray-100 rounded-full">
                       {getActivityIcon(item.type)}
                     </div>
                     <div className="flex-1">
                       <div className="flex items-center justify-between mb-1">
                         <h4 className="font-medium">{item.description}</h4>
-                        <Badge variant="outline" className={cn(
-                          "text-xs",
-                          item.priority === 'high' ? 'border-red-200 text-red-700' :
-                          item.priority === 'medium' ? 'border-yellow-200 text-yellow-700' :
-                          'border-green-200 text-green-700'
-                        )}>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            'text-xs',
+                            item.priority === 'high'
+                              ? 'border-red-200 text-red-700'
+                              : item.priority === 'medium'
+                                ? 'border-yellow-200 text-yellow-700'
+                                : 'border-green-200 text-green-700'
+                          )}
+                        >
                           {item.priority}
                         </Badge>
                       </div>
@@ -592,17 +660,21 @@ const CompanyAnalyticsDashboard: React.FC<CompanyAnalyticsDashboardProps> = ({
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                       <div>
-                        <span className="font-medium">Probability:</span> {opportunity.probability}%
+                        <span className="font-medium">Probability:</span>{' '}
+                        {opportunity.probability}%
                       </div>
                       <div>
-                        <span className="font-medium">Value:</span> {opportunity.value}
+                        <span className="font-medium">Value:</span>{' '}
+                        {opportunity.value}
                       </div>
                       <div>
-                        <span className="font-medium">Timeline:</span> {opportunity.timeline}
+                        <span className="font-medium">Timeline:</span>{' '}
+                        {opportunity.timeline}
                       </div>
                     </div>
                     <div className="mt-3 p-3 bg-gray-50 rounded">
-                      <span className="font-medium text-sm">Next Action:</span> {opportunity.nextAction}
+                      <span className="font-medium text-sm">Next Action:</span>{' '}
+                      {opportunity.nextAction}
                     </div>
                   </div>
                 ))}

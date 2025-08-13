@@ -1,46 +1,15 @@
-import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle, useRef } from 'react';
-import { 
-  MoreHorizontal, 
-  Building2, 
-  Search,
-  Globe,
-  Users,
-  ExternalLink,
-  Eye
-} from 'lucide-react';
-import { cn } from "../utils/cn";
-
-import { Avatar, AvatarFallback } from './ui/avatar';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { SimpleTooltip } from './ui/tooltip';
-import ContactsModal from './ContactsModal';
-import CompanyDetailView from './EnhancedCompanyDetailView';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuLabel
-} from './ui/DropdownMenu';
-
-// Import shared table components
-import {
-  TableContainer,
-  Table,
-  TableSearchBar,
-  TablePagination,
-  TableLoadingState,
-  TableErrorState,
-  TableEmptyState,
-  TableColumn,
-  TableFooter
-} from './ui/TableShared';
-
-// Import analytics hooks
-import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
+import React, { useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
+import { ColumnDef } from '@tanstack/react-table';
+import { Building2, MoreHorizontal, Pencil, Trash2, Users, Globe, ExternalLink, Eye, Search } from 'lucide-react';
 import { logger } from '../utils/logger';
+import { Avatar, AvatarFallback, Button, Badge, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '../ui';
+import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '../ui';
+import { Link } from 'react-router';
+import { TableContainer, Table, TableSearchBar, TablePagination, TableLoadingState, TableErrorState, TableEmptyState, TableColumn, TableFooter } from '../ui';
+import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
+import ContactsModal from './ContactsModal';
+import EnhancedCompanyDetailView from './EnhancedCompanyDetailView';
+import { cn } from '../utils/cn';
 
 // Storage key for persisting column calculations
 const CALCULATIONS_STORAGE_KEY = 'personalflow-companies-calculations';
@@ -307,7 +276,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   // If a company is selected for detailed view, show the detailed view
   if (selectedCompanyForDetail) {
     return (
-      <CompanyDetailView
+      <EnhancedCompanyDetailView
         company={selectedCompanyForDetail}
         onBack={() => setSelectedCompanyForDetail(null)}
       />
@@ -518,36 +487,38 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                 </div>
               </td>
               <td className="py-3 px-4">
-                <SimpleTooltip
-                  content={
-                    contactTooltips[company.id] ? (
-                      <div className="space-y-1">
-                        <div className="font-medium">Contacts:</div>
-                        {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
-                          <div key={idx} className="text-sm">{name}</div>
-                        ))}
-                        {contactTooltips[company.id].length > 5 && (
-                          <div className="text-xs text-gray-400 dark:text-gray-300">
-                            +{contactTooltips[company.id].length - 5} more...
-                          </div>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div 
+                        className={cn(
+                          "flex items-center text-sm text-gray-900 dark:text-gray-100",
+                          company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
                         )}
+                        onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
+                        onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
+                      >
+                        <Users className="h-4 w-4 mr-1 text-gray-400" />
+                        {company.contact_count}
                       </div>
-                    ) : 'Loading contact names...'
-                  }
-                  disabled={company.contact_count === 0}
-                >
-                  <div 
-                    className={cn(
-                      "flex items-center text-sm text-gray-900 dark:text-gray-100",
-                      company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-                    )}
-                    onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
-                    onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
-                  >
-                    <Users className="h-4 w-4 mr-1 text-gray-400" />
-                    {company.contact_count}
-                  </div>
-                </SimpleTooltip>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-xs">
+                      {contactTooltips[company.id] ? (
+                        <div className="space-y-1">
+                          <div className="font-medium">Contacts:</div>
+                          {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
+                            <div key={idx} className="text-sm">{name}</div>
+                          ))}
+                          {contactTooltips[company.id].length > 5 && (
+                            <div className="text-xs text-gray-400 dark:text-gray-300">
+                              +{contactTooltips[company.id].length - 5} more...
+                            </div>
+                          )}
+                        </div>
+                      ) : 'Loading contact names...'}
+                    </TooltipContent>
+                  </Tooltip>
+                  </TooltipProvider>
               </td>
               <td className="py-3 px-4">
                 {company.website ? (
@@ -574,7 +545,6 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuItem 
                       onClick={() => handleCompanyNameClick(company)}
                     >

@@ -1,9 +1,7 @@
 // @ts-nocheck
 import React from 'react';
 import { Calendar, Clock, CheckCircle, AlertCircle, Plus, Brain, TrendingUp, Filter } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
+import { Button, Card, CardHeader, CardTitle, CardContent, Badge } from '../../ui';
 import { ReminderContextData } from '../../types/aiContext';
 import { logger } from '../../utils/logger';
 

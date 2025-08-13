@@ -1,27 +1,41 @@
-import React from 'react';
-import { Plus, X, Tag, Building } from 'lucide-react';
-import { Contact, ContactUpdateResponse } from '../types/contacts';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import ConfirmationModal from './ui/ConfirmationModal';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ColumnDef } from '@tanstack/react-table';
+import { Link } from 'react-router';
 import {
-  TableContainer,
-  FilterTag,
-  TableFooter,
-  Table,
-  TableHeader,
-  TableSearchBar,
-  TablePagination,
-  TableLoadingState,
-  TableErrorState,
-  TableEmptyState,
-} from './ui/TableShared';
+  Mail,
+  Phone,
+  Building,
+  MoreHorizontal,
+  Plus,
+  X,
+  Tag as TagIcon,
+} from 'lucide-react';
+import { useTranslation } from '../hooks/useTranslation';
+import { useAnalytics } from '../hooks/useAnalytics';
+import { Contact, ContactUpdateResponse } from '../types/contacts';
+import { Button } from '../ui';
+import { Badge } from '../ui';
+import { Avatar, AvatarImage, AvatarFallback } from '../ui';
+import { VirtualizedDataTable } from '../ui';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from './ui/DropdownMenu';
+} from '../ui';
+import {
+  TableContainer,
+  Table,
+  TableHeader,
+  TableFooter,
+  TablePagination,
+  TableSearchBar,
+  TableLoadingState,
+  TableErrorState,
+  TableEmptyState,
+  FilterTag,
+} from '../ui';
+import { ConfirmationModal } from '../ui';
 
 // Import hooks
 import { useContactTableState } from './ContactTable/hooks/useContactTableState';
@@ -258,10 +272,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
-                      <Tag className="h-4 w-4 mr-2" />
+                      <TagIcon className="h-4 w-4 mr-2" />
                       Tags
                       {filters.selectedTags.length > 0 && (
-                        <Badge variant="secondary" className="ml-2">
+                        <Badge variant="subtle" className="ml-2">
                           {filters.selectedTags.length}
                         </Badge>
                       )}
@@ -301,7 +315,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       <Building className="h-4 w-4 mr-2" />
                       Companies
                       {filters.selectedCompanies.length > 0 && (
-                        <Badge variant="secondary" className="ml-2">
+                        <Badge variant="subtle" className="ml-2">
                           {filters.selectedCompanies.length}
                         </Badge>
                       )}

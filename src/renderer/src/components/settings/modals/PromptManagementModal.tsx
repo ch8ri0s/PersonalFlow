@@ -1,8 +1,6 @@
 import React, { FC, useState } from 'react';
 import { Edit, RotateCcw } from 'lucide-react';
-import { Button } from '../../ui/button';
-import { Label } from '../../ui/label';
-import { TiptapEditor } from '../../ui/TiptapEditor';
+import { Button, Label, Textarea } from '../../../ui';
 
 // Types from existing Settings component
 export interface PromptTemplate {
@@ -156,13 +154,12 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
             <div className="space-y-2">
               <Label htmlFor="promptText">Prompt Template</Label>
               <div className="relative">
-                <TiptapEditor
+                <Textarea
+                  id="promptText"
                   value={editedPromptText}
-                  onChange={setEditedPromptText}
+                  onChange={(e) => setEditedPromptText(e.target.value)}
                   placeholder="Enter your prompt template..."
-                  mode="code"
-                  language="markdown"
-                  className="h-64 min-h-[16rem]"
+                  className="h-64 min-h-[16rem] font-mono text-sm"
                 />
                 <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-white dark:bg-gray-800 px-2 py-1 rounded border">
                   Template Editor

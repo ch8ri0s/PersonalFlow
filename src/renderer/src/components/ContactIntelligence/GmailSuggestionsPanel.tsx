@@ -12,11 +12,19 @@ import {
   TrendingUp,
   Plug,
 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
-import { Alert, AlertDescription } from '../ui/alert';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Badge,
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  Alert,
+  AlertDescription,
+} from '../../ui';
 import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
@@ -229,7 +237,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           <Mail className="h-4 w-4 mr-2" />
           Gmail Contact Suggestions (LLM-Enhanced v2.0 🎯)
           {suggestions.length > 0 && (
-            <Badge variant="secondary" className="ml-2">
+            <Badge variant="subtle" className="ml-2">
               {suggestions.length} suggestions
             </Badge>
           )}

@@ -7,17 +7,15 @@ import {
   Brain,
   AlertTriangle,
 } from 'lucide-react';
-import { Button, Switch, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui';
-import { Label } from '../../ui/label';
-import { Alert, AlertDescription } from '../../ui/alert';
+import { Button, Switch, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Label, Alert, Dialog } from '../../../ui';
+import { AlertDescription } from '../../../ui/Alert';
 import {
-  Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../ui/dialog';
+} from '../../../ui/Dialog';
 
 export interface PrivacySettings {
   debugTraces: boolean;

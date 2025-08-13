@@ -27,7 +27,7 @@ import './EnhancementSidebar-updated.css';
 import './EnhancementProgress.css';
 import './ConfidenceIndicator.css';
 import './RelationshipDiscovery.css';
-import { Button } from '../ui/button';
+import { Button } from '../../ui';
 import { Loader2 } from 'lucide-react';
 import { logger } from '../../utils/logger';
 

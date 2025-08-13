@@ -5,8 +5,6 @@ import Contacts from './pages/Contacts';
 import Companies from './pages/Companies';
 import Settings from './pages/Settings';
 import { NotFound } from './pages/NotFound';
-import { NewContact } from './pages/NewContact';
-import EditContact from './pages/EditContact';
 import { ConfirmationModalProvider } from './contexts/ConfirmationModalContext';
 
 // i18n setup
@@ -24,7 +22,7 @@ import ContactDetail from './pages/ContactDetail';
 import Network from './pages/Network';
 
 // Components
-import Sidebar from './components/Sidebar';
+import Sidebar from './components/sidebar';
 import { Toolbar } from './components/Toolbar/Toolbar';
 import { ContextualDrawer } from './components/Drawer';
 import FeedbackWidget from './components/FeedbackWidget';
@@ -91,6 +89,9 @@ const AppLayout: React.FC<{
   const [aiAssistantWidth, setAiAssistantWidth] = useState(384); // Default width
   const [showGlobalAddModal, setShowGlobalAddModal] = useState(false);
   const [submittingContact, setSubmittingContact] = useState(false);
+  const [sidebarDensity, setSidebarDensity] = useState<'compact' | 'spacious'>(
+    typeof window !== 'undefined' && window.innerWidth < 1024 ? 'compact' : 'spacious'
+  );
 
   // Check if current page is contact details page
   const isContactDetailPage =
@@ -343,6 +344,7 @@ const AppLayout: React.FC<{
       if (window.innerWidth < 768) {
         setSidebarCollapsed(true);
       }
+      setSidebarDensity(window.innerWidth < 1024 ? 'compact' : 'spacious');
     };
 
     handleResize();
@@ -398,6 +400,18 @@ const AppLayout: React.FC<{
           collapsed={sidebarCollapsed}
           currentPath={location.pathname}
           onCollapse={toggleSidebar}
+          contextVariant={
+            location.pathname.startsWith('/companies') || location.pathname.startsWith('/organizations')
+              ? 'companies'
+              : location.pathname.startsWith('/contacts')
+              ? 'contacts'
+              : location.pathname.startsWith('/network')
+              ? 'network'
+              : location.pathname.startsWith('/settings')
+              ? 'settings'
+              : 'default'
+          }
+          density={sidebarDensity}
         />
 
         <div className="flex flex-1 flex-col overflow-hidden bg-background toolbar-container">
@@ -545,19 +559,6 @@ const App: React.FC = () => {
             }
           />
           <Route
-            path="/contacts/new"
-            element={
-              <AppLayout
-                themeMode={themeMode}
-                setThemeMode={setThemeMode}
-                selectedData={selectedData}
-                setSelectedData={setSelectedData}
-              >
-                <NewContact />
-              </AppLayout>
-            }
-          />
-          <Route
             path="/contacts/:id"
             element={
               <AppLayout
@@ -567,19 +568,6 @@ const App: React.FC = () => {
                 setSelectedData={setSelectedData}
               >
                 <ContactDetail setSelectedData={setSelectedData} />
-              </AppLayout>
-            }
-          />
-          <Route
-            path="/contacts/edit/:id"
-            element={
-              <AppLayout
-                themeMode={themeMode}
-                setThemeMode={setThemeMode}
-                selectedData={selectedData}
-                setSelectedData={setSelectedData}
-              >
-                <EditContact />
               </AppLayout>
             }
           />

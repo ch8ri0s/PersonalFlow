@@ -5,8 +5,8 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from '../components/ui/tabs';
-import { Alert, AlertDescription } from '../components/ui/alert';
+} from '../ui';
+import { Alert, AlertDescription } from '../ui';
 import useTranslation from '../hooks/useTranslation';
 import { usePostHogAnalytics } from '../hooks/usePostHogAnalytics';
 import IntegrationsPanel from '../components/settings/panels/IntegrationsPanel';
@@ -20,6 +20,7 @@ import {
   IntegrationActions,
 } from '../components/settings/types';
 import { logger } from '../utils/logger';
+import PageHeader from '../components/molecules/PageHeader';
 
 interface SettingsProps {
   themeMode: 'light' | 'dark' | 'system';
@@ -667,6 +668,10 @@ const SettingsPage: FC<SettingsProps> = ({
 
   return (
     <div className="flex flex-col gap-6 p-1">
+      <PageHeader
+        title="Settings"
+        description="Manage your preferences, integrations, and privacy options."
+      />
       {/* Status Messages and Auto-save indicator - only when needed */}
       {(saveMessage || isSaving) && (
         <div className="px-1">

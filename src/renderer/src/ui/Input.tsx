@@ -5,12 +5,15 @@ import { cn } from '../lib/utils';
 const inputVariants = cva(
   [
     'w-full rounded-[var(--radius-md)]',
-    'bg-[var(--surface-default)] text-[var(--color-gray-900)]',
+    'bg-[color-mix(in_oklab,_var(--color-gray-100)_60%,_#fff)] dark:bg-[color-mix(in_oklab,_var(--color-gray-800)_50%,_#000)]',
+    'text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]',
     'placeholder:text-[var(--color-gray-400)]',
-    'border border-[var(--border-default)]',
-    'focus-visible:outline-none u-focus-ring',
+    // Borderless default, rely on background + shadow
+    'border-0 shadow-inner',
+    // Focus treatment: bright ring + subtle outer shadow
+    'focus-visible:outline-none u-focus-ring focus:shadow-sm',
     'disabled:opacity-[var(--opacity-disabled)] disabled:cursor-not-allowed',
-    'transition-colors duration-[var(--transition-base)] ease-[var(--easing-standard)]',
+    'transition-[background,box-shadow,color] duration-[var(--transition-base)] ease-[var(--easing-standard)]',
   ].join(' '),
   {
     variants: {
@@ -20,13 +23,18 @@ const inputVariants = cva(
         lg: 'h-11 px-3 text-base',
       },
       invalid: {
-        true: 'border-[var(--color-error-400)] focus-visible:ring-[var(--color-error-300)]',
+        true: 'ring-2 ring-[color-mix(in_oklab,_var(--color-error-500)_60%,_transparent)]',
         false: '',
+      },
+      tone: {
+        default: '',
+        subtle: 'bg-[color-mix(in_oklab,_var(--color-gray-100)_40%,_#fff)]',
       },
     },
     defaultVariants: {
       size: 'md',
       invalid: false,
+      tone: 'default',
     },
   }
 );
@@ -38,9 +46,9 @@ export interface InputProps
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, size, invalid, ...props }, ref) => {
+  ({ className, size, invalid, tone, ...props }, ref) => {
     return (
-      <input ref={ref} className={cn(inputVariants({ size, invalid }), className)} {...props} />
+      <input ref={ref} className={cn(inputVariants({ size, invalid, tone }), className)} {...props} />
     );
   }
 );

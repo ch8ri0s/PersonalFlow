@@ -1,0 +1,53 @@
+/* Storybook-only stylesheet with tokens and minimal utilities */
+
+/* Design tokens */
+:root {
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-brand-800: #075985;
+  --color-brand-900: #0c4a6e;
+
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #64748b;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #0f172a;
+
+  --surface-default: #ffffff;
+  --surface-subtle: var(--color-gray-50);
+  --surface-subtle-dark: var(--color-gray-900);
+
+  --focus-ring-color: var(--color-brand-600);
+  --focus-ring-offset: 2px;
+  --focus-ring-width: 2px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --opacity-disabled: 0.5;
+
+  --transition-fast: 150ms;
+  --transition-base: 200ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --hover-bg: var(--color-brand-50);
+  --hover-bg-dark: rgba(12, 74, 110, 0.2);
+  --selected-bg: var(--color-brand-100);
+}
+
+/* Minimal utilities used by components */
+.u-focus-ring { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-offset); }
+.u-hover-tint:hover { background-color: var(--hover-bg); }
+.dark .u-hover-tint:hover { background-color: var(--hover-bg-dark); }

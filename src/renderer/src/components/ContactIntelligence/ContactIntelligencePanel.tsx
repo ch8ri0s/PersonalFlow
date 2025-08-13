@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
-import { Alert, AlertDescription } from '../ui/alert';
+import { Tabs, TabsContent, TabsList, TabsTrigger, Alert, AlertDescription } from '../../ui';
 import { withComponentErrorHandling } from '../../../../utils/errorHandling';
 
 // Import decomposed components

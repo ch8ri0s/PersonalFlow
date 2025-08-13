@@ -8,15 +8,15 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { Button } from '../../../ui';
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
-} from '../../ui/DropdownMenu';
+} from '../../../ui';
 import { Contact } from '../../../types/contacts';
 
 interface ContactTableActionsProps {

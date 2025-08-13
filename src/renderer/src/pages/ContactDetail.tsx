@@ -19,6 +19,7 @@ import '../styles/ContactDetailPage.css';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
 import { sanitizeContactsForLog } from '../../../utils/piiSanitizer';
 import { logger } from '../utils/logger';
+import PageHeader from '../components/molecules/PageHeader';
 
 // Import decomposed components
 import { ContactDetailHeader } from '../components/ContactDetail/ContactDetailHeader';
@@ -579,6 +580,10 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       className={`min-h-screen contact-detail-page ${enhancementSidebarOpen ? 'enhancement-sidebar-open' : ''}`}
     >
       <Toaster position="top-right" />
+      <PageHeader
+        title={contactFullName}
+        description="Contact details and enrichment"
+      />
       {/* Header */}
       <ContactDetailHeader
         contact={contact}

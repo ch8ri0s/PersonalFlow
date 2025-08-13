@@ -1,9 +1,7 @@
 // @ts-nocheck
 import React from 'react';
 import { BarChart3, TrendingUp, Download, RefreshCw, Eye, Filter, Calendar, Users, Building2, Zap } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
+import { Button, Card, CardHeader, CardTitle, CardContent, Badge } from '../../ui';
 import { ReportContextData } from '../../types/aiContext';
 import { logger } from '../../utils/logger';
 

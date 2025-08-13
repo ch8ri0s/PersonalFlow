@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import ConfirmationModal from '../ui/ConfirmationModal';
+import ConfirmationModal from '../../ui/ConfirmationModal';
 import type { Contact } from '../../types/contacts';
 
 interface DeleteModalState {

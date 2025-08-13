@@ -6,9 +6,7 @@ import AIContextualChat from './AIContextualChat';
 import ResizeHandle from './ResizeHandle';
 import ReminderIntelligencePanel from './ReminderIntelligencePanel';
 import ReportInsightsPanel from './ReportInsightsPanel';
-import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
+import { Button, Badge, Card, CardHeader, CardTitle, CardContent } from '../../ui';
 import ContactIntelligencePanel from '../ContactIntelligence/ContactIntelligencePanel';
 import CompanyIntelligencePanel from '../CompanyIntelligence/CompanyIntelligencePanel';
 // ContactEnhancementPanel removed

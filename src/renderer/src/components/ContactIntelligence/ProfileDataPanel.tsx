@@ -13,13 +13,24 @@ import {
   AlertTriangle,
   CheckCircle,
 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
-import { Separator } from '../ui/separator';
-import { Alert, AlertDescription } from '../ui/alert';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Badge,
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Separator,
+  Alert,
+  AlertDescription,
+} from '../../ui';
 import type {
   PublicProfileData,
   LinkedInProfileData,
@@ -78,7 +89,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           )}
           <div className="flex flex-wrap gap-2 text-xs">
             {data.company && (
-              <Badge variant="secondary" className="flex items-center">
+              <Badge variant="subtle" className="flex items-center">
                 <Building className="h-3 w-3 mr-1" />
                 {data.company}
               </Badge>
@@ -92,7 +103,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           </div>
         </div>
         {data.profileUrl && (
-          <Button size="sm" variant="outline" asChild>
+          <Button size="sm" variant="outline">
             <a href={data.profileUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-3 w-3 mr-1" />
               View Profile
@@ -175,7 +186,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           )}
         </div>
         {data.url && (
-          <Button size="sm" variant="outline" asChild>
+          <Button size="sm" variant="outline">
             <a href={data.url} target="_blank" rel="noopener noreferrer">
               <Globe className="h-3 w-3 mr-1" />
               Wikipedia

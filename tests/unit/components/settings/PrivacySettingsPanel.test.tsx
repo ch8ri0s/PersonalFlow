@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PrivacySettingsPanel from '../../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel';
 
 // Minimal mocks for UI primitives used in the panel
-jest.mock('../../../../src/renderer/src/components/ui/card', () => ({
+jest.mock('../../../../src/renderer/src/ui/Card', () => ({
   Card: ({ children }: any) => <div>{children}</div>,
   CardHeader: ({ children }: any) => <div>{children}</div>,
   CardTitle: ({ children }: any) => <div>{children}</div>,
@@ -11,22 +11,22 @@ jest.mock('../../../../src/renderer/src/components/ui/card', () => ({
   CardContent: ({ children }: any) => <div>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/alert', () => ({
+jest.mock('../../../../src/renderer/src/ui/Alert', () => ({
   Alert: ({ children }: any) => <div>{children}</div>,
   AlertDescription: ({ children }: any) => <div>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/button', () => ({
+jest.mock('../../../../src/renderer/src/ui/Button', () => ({
   Button: ({ children, onClick }: any) => (
     <button onClick={onClick}>{children}</button>
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/badge', () => ({
+jest.mock('../../../../src/renderer/src/ui/Badge', () => ({
   Badge: ({ children, ...props }: any) => <div {...props}>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/components/ui/switch', () => ({
+jest.mock('../../../../src/renderer/src/ui/Switch', () => ({
   Switch: ({ checked, onCheckedChange }: any) => (
     <input
       aria-label="analytics-toggle"

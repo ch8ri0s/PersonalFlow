@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Plus, GripVertical, Trash2 } from 'lucide-react';
 import { Contact } from '../types';
 import { logger } from '../utils/logger';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Textarea } from './ui/textarea';
+import { Button } from '../ui';
+import { Input } from '../ui';
+import { Textarea } from '../ui';
 
 interface ContactModalProps {
   open: boolean;

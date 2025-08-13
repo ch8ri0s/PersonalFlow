@@ -1,7 +1,15 @@
 import React, { FC } from 'react';
 import { Settings as SettingsIcon } from 'lucide-react';
-import { Label } from '../../ui/label';
-import { Select, SelectItem, Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../ui';
+import {
+  Select,
+  SelectItem,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Label,
+} from '../../../ui';
 
 export interface GeneralSettings {
   language: 'en' | 'fr';
@@ -20,7 +28,8 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
   onSettingsChange,
   onLanguageChange,
 }) => {
-  const handleLanguageChange = async (language: 'en' | 'fr') => {
+  const handleLanguageChange = async (value: string) => {
+    const language = value as 'en' | 'fr';
     if (onLanguageChange) {
       await onLanguageChange(language);
     }
@@ -52,16 +61,23 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
         {/* Language Selection */}
         <div className="space-y-2">
           <Label htmlFor="language">Language</Label>
-          <Select value={settings.language} onValueChange={handleLanguageChange} placeholder="Select language">
+          <Select
+            value={settings.language}
+            onValueChange={handleLanguageChange}
+            placeholder="Select language"
+          >
             <SelectItem value="en">English</SelectItem>
             <SelectItem value="fr">Français</SelectItem>
           </Select>
         </div>
-        
+
         {/* Contacts Per Page */}
         <div className="space-y-2">
           <Label htmlFor="contactsPerPage">Contacts per page</Label>
-          <Select value={settings.contactsPerPage.toString()} onValueChange={handleContactsPerPageChange}>
+          <Select
+            value={settings.contactsPerPage.toString()}
+            onValueChange={handleContactsPerPageChange}
+          >
             <SelectItem value="5">5 contacts</SelectItem>
             <SelectItem value="10">10 contacts</SelectItem>
             <SelectItem value="20">20 contacts</SelectItem>
@@ -73,7 +89,10 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
         {/* Companies Per Page */}
         <div className="space-y-2">
           <Label htmlFor="companiesPerPage">Companies per page</Label>
-          <Select value={settings.companiesPerPage.toString()} onValueChange={handleCompaniesPerPageChange}>
+          <Select
+            value={settings.companiesPerPage.toString()}
+            onValueChange={handleCompaniesPerPageChange}
+          >
             <SelectItem value="5">5 companies</SelectItem>
             <SelectItem value="10">10 companies</SelectItem>
             <SelectItem value="20">20 companies</SelectItem>

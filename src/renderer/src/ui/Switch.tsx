@@ -13,14 +13,19 @@ export const Switch = React.forwardRef<
   SwitchProps
 >(({ className, size = 'md', ...props }, ref) => {
   const dim = size === 'sm' ? 'w-9 h-5' : 'w-11 h-6';
-  const thumb = size === 'sm' ? 'w-4 h-4 translate-x-0.5 data-[state=checked]:translate-x-4' : 'w-5 h-5 translate-x-0.5 data-[state=checked]:translate-x-5';
+  const thumb =
+    size === 'sm'
+      ? 'w-4 h-4 translate-x-0.5 data-[state=checked]:translate-x-4'
+      : 'w-5 h-5 translate-x-0.5 data-[state=checked]:translate-x-5';
   return (
     <RadixSwitch.Root
       ref={ref}
       className={cn(
-        'peer inline-flex shrink-0 cursor-pointer items-center rounded-full border border-[var(--border-default)]',
-        'transition-colors duration-[var(--transition-base)] ease-[var(--easing-standard)]',
-        'data-[state=unchecked]:bg-[var(--surface-subtle)] data-[state=checked]:bg-[var(--color-brand-600)]',
+        'peer inline-flex shrink-0 cursor-pointer items-center rounded-full',
+        // Borderless track with soft background
+        'data-[state=unchecked]:bg-[color-mix(in_oklab,_var(--color-gray-100)_60%,_#fff)]',
+        'data-[state=checked]:bg-[var(--color-brand-600)]',
+        'transition-[background] duration-[var(--transition-base)] ease-[var(--easing-standard)]',
         'focus-visible:outline-none u-focus-ring',
         'disabled:opacity-[var(--opacity-disabled)] disabled:cursor-not-allowed',
         dim,
@@ -30,7 +35,7 @@ export const Switch = React.forwardRef<
     >
       <RadixSwitch.Thumb
         className={cn(
-          'pointer-events-none block rounded-full bg-white shadow transition-transform',
+          'pointer-events-none block rounded-full bg-white shadow-sm transition-transform',
           thumb
         )}
       />

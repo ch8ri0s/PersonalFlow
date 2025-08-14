@@ -25,6 +25,8 @@
     "dist-electron*",
     "**/*.test.*",
     "tests",
-    "src/electron/**/*"
+    "src/electron/**/*",
+    "src/renderer/src/ui/shadcn/**/*",
+    "figma_export/**/*"
   ]
 }

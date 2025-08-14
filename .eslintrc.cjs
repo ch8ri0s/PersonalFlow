@@ -141,5 +141,7 @@ module.exports = {
     '**/__tests__/**',
     '**/*.test.*',
     '**/*.js',
+    'src/renderer/src/ui/shadcn/',
+    'figma_export/',
   ],
 };

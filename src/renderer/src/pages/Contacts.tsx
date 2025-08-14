@@ -14,7 +14,6 @@ import {
 } from '../ui';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
-import '../styles/Contacts.css';
 import { ContactDetailsSidebar } from '../components/SidePanel';
 import { mapDBContactToUIContact } from '../types/contacts';
 import { PageHeader } from '../components/molecules/PageHeader';

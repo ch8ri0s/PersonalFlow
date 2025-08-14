@@ -2,7 +2,6 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import App from './App';
-import './index.css';
 import './styles/tailwind.css';
 import { logger } from './utils/logger';
 // You might need to uncomment this if you're using index.css for global styles

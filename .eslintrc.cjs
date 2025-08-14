@@ -104,9 +104,17 @@ module.exports = {
     'import/no-relative-parent-imports': 'error',
   },
   overrides: [
+    // Disable strict parsing for shadcn components
+    {
+      files: ['src/renderer/src/ui/shadcn/**/*'],
+      parserOptions: {
+        project: null,
+      },
+    },
     // Stricter caps for renderer components to keep them testable and maintainable
     {
       files: ['src/renderer/**/*.tsx'],
+      excludedFiles: ['src/renderer/src/ui/shadcn/**/*'],
       rules: {
         'max-lines': ['error', { max: 300, skipComments: true, skipBlankLines: true }],
         'max-lines-per-function': ['error', { max: 80, skipComments: true, skipBlankLines: true }],
@@ -119,6 +127,7 @@ module.exports = {
     // General TS/TSX caps
     {
       files: ['src/**/*.ts', 'src/**/*.tsx'],
+      excludedFiles: ['src/renderer/src/ui/shadcn/**/*'],
       rules: {
         'complexity': ['error', { max: 10 }],
         'max-depth': ['error', { max: 4 }],
@@ -127,6 +136,8 @@ module.exports = {
     },
   ],
   ignorePatterns: [
+    'figma_export/',
+    'figma_export/**/*',
     'cypress/',
     'cypress/**/*',
     'cypress.config.ts',
@@ -142,6 +153,6 @@ module.exports = {
     '**/*.test.*',
     '**/*.js',
     'src/renderer/src/ui/shadcn/',
-    'figma_export/',
+    'src/renderer/src/ui/shadcn/**/*',
   ],
 };

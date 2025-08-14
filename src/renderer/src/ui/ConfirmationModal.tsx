@@ -48,27 +48,27 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     switch (variant) {
       case 'danger':
         return {
-          iconColor: 'text-red-600 dark:text-red-400',
+          iconColor: 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]',
           confirmButtonClass:
-            'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white',
+            'bg-[var(--color-error-600)] hover:bg-[var(--color-error-700)] text-white',
         };
       case 'warning':
         return {
-          iconColor: 'text-yellow-600 dark:text-yellow-400',
+          iconColor: 'text-[var(--color-warning-600)] dark:text-[var(--color-warning-400)]',
           confirmButtonClass:
-            'bg-yellow-600 hover:bg-yellow-700 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white',
+            'bg-[var(--color-warning-600)] hover:bg-[var(--color-warning-700)] text-white',
         };
       case 'info':
         return {
-          iconColor: 'text-blue-600 dark:text-blue-400',
+          iconColor: 'text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]',
           confirmButtonClass:
-            'bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-700 text-white',
+            'bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)] text-white',
         };
       default:
         return {
-          iconColor: 'text-red-600 dark:text-red-400',
+          iconColor: 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]',
           confirmButtonClass:
-            'bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700 text-white',
+            'bg-[var(--color-error-600)] hover:bg-[var(--color-error-700)] text-white',
         };
     }
   };
@@ -76,7 +76,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   const { iconColor, confirmButtonClass } = getVariantStyles();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-bg)]">
       <div
         role="dialog"
         aria-modal="true"

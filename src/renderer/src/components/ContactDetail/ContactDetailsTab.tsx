@@ -254,7 +254,7 @@ export const ContactDetailsTab: React.FC<ContactDetailsTabProps> = ({
           )}
 
           {methodsRaw.length === 0 && (
-            <p className="text-gray-500 dark:text-gray-400 italic">
+            <p className="text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] italic">
               No contact methods added yet.
             </p>
           )}
@@ -340,7 +340,7 @@ export default ContactDetailsTab;
 function BadgePlatform({ platform }: { platform?: string }) {
   const label = (platform || 'other').toString().replace(/_/g, ' ');
   return (
-    <span className="text-xs px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 capitalize">
+    <span className="text-xs px-2 py-0.5 rounded bg-[var(--surface-muted)] dark:bg-[var(--color-gray-700)] text-[var(--color-gray-700)] dark:text-[var(--color-gray-200)] capitalize">
       {label}
     </span>
   );

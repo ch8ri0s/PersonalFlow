@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { RelationshipGraph, GraphNode, GraphEdge, GraphData, GraphOptions } from './RelationshipGraph';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
-import './RelationshipGraph.css';
 
 interface GraphLegendProps {
   nodeTypes: { type: string; label: string; color: string }[];

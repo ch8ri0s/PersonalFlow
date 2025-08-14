@@ -12,7 +12,7 @@ import { TableCard } from '../components/organisms/TableCard';
 const Companies: React.FC = () => {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const companiesTableRef = useRef<{ refreshData: () => void }>(null);
-  const { tCompanies: _tCompanies } = useTranslation();
+  const { tCompanies } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
   const { trackEvent, trackPageView } = usePostHogAnalytics();
 
@@ -85,8 +85,8 @@ const Companies: React.FC = () => {
   return (
     <div className="px-6 py-5 max-w-7xl mx-auto">
       <PageHeader
-        title="Companies"
-        description="Track companies and their relationships with your contacts"
+        title={tCompanies('title')}
+        description={tCompanies('description')}
         actions={
           <Button onClick={handleAIRefresh} disabled={isProcessingAI} className="h-9 px-4">
             {isProcessingAI ? (
@@ -94,7 +94,7 @@ const Companies: React.FC = () => {
             ) : (
               <Brain className="h-4 w-4 mr-2" />
             )}
-            {isProcessingAI ? 'Processing...' : 'AI Refresh'}
+            {isProcessingAI ? tCompanies('processing') : tCompanies('processContacts')}
           </Button>
         }
       />

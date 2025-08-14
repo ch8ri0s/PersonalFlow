@@ -155,99 +155,126 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
         if (!o) handleClose();
       }}
     >
-      <DialogContent className="w-full max-w-sm sm:max-w-md md:max-w-3xl lg:max-w-5xl max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-4rem)]">
-        <DialogHeader>
-          <DialogTitle id="modalTitle">{modalTitle}</DialogTitle>
-          <DialogDescription>
-            {mode === 'edit'
-              ? 'Update the contact details'
-              : 'Fill the form to add a new contact'}
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          onSubmit={handleSubmit}
-          className="flex-1 flex flex-col overflow-hidden"
-        >
-          <div className="flex-1 overflow-y-auto px-2 md:px-4 py-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <div className="col-span-1">
-                <BasicInfoSection
-                  formData={modalState.formData}
-                  onFieldUpdate={updateFormField}
-                  validation={modalState.validation}
-                  firstInputRef={
-                    firstInputRef as React.RefObject<HTMLInputElement>
-                  }
-                />
-              </div>
-              <div className="col-span-1">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-4">
-                  Communication
-                </h3>
-                <ContactMethodsSection
-                  emails={modalState.formData.emails}
-                  phones={modalState.formData.phones}
-                  meetingIds={modalState.formData.meetingIds}
-                  onAddEmail={addEmail}
-                  onAddPhone={addPhone}
-                  onAddMeetingId={addMeetingId}
-                  onUpdateEmail={updateEmail}
-                  onUpdatePhone={updatePhone}
-                  onUpdateMeetingId={updateMeetingId}
-                  onRemoveEmail={removeEmail}
-                  onRemovePhone={removePhone}
-                  onRemoveMeetingId={removeMeetingId}
-                  onReorderEmails={reorderEmails}
-                  onReorderPhones={reorderPhones}
-                  onReorderMeetingIds={reorderMeetingIds}
-                />
-              </div>
-              <div className="col-span-1">
-                <NotesSection
-                  notes={modalState.formData.notes || ''}
-                  onNotesChange={(notes: string) =>
-                    updateFormField('notes', notes)
-                  }
-                />
+      <DialogContent className="w-[90vw] h-[90vh] max-w-none max-h-none p-0 overflow-hidden">
+        <div className="flex flex-col h-full">
+          <DialogHeader className="px-8 py-6 border-b shrink-0">
+            <div className="flex items-center justify-between">
+              <div>
+                <DialogTitle className="text-xl text-gray-900 dark:text-gray-100" id="modalTitle">{modalTitle}</DialogTitle>
+                <DialogDescription className="text-gray-500 dark:text-gray-400">
+                  {mode === 'edit'
+                    ? 'Update the contact information below.'
+                    : 'Fill the form to add a new contact to your network.'}
+                </DialogDescription>
               </div>
             </div>
+          </DialogHeader>
+
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <form
+              onSubmit={handleSubmit}
+              className="flex-1 flex flex-col overflow-hidden"
+            >
+              <div className="flex-1 overflow-y-auto p-8">
+                <div className="grid grid-cols-3 gap-8 h-full min-h-[600px]">
+                  {/* Column 1: Basic Information */}
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">Basic Information</h3>
+                      <BasicInfoSection
+                        formData={modalState.formData}
+                        onFieldUpdate={updateFormField}
+                        validation={modalState.validation}
+                        firstInputRef={
+                          firstInputRef as React.RefObject<HTMLInputElement>
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  {/* Column 2: Contact Information */}
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">Communication</h3>
+                      <ContactMethodsSection
+                        emails={modalState.formData.emails}
+                        phones={modalState.formData.phones}
+                        meetingIds={modalState.formData.meetingIds}
+                        onAddEmail={addEmail}
+                        onAddPhone={addPhone}
+                        onAddMeetingId={addMeetingId}
+                        onUpdateEmail={updateEmail}
+                        onUpdatePhone={updatePhone}
+                        onUpdateMeetingId={updateMeetingId}
+                        onRemoveEmail={removeEmail}
+                        onRemovePhone={removePhone}
+                        onRemoveMeetingId={removeMeetingId}
+                        onReorderEmails={reorderEmails}
+                        onReorderPhones={reorderPhones}
+                        onReorderMeetingIds={reorderMeetingIds}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Column 3: Notes */}
+                  <div className="space-y-6">
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">Notes</h3>
+                      <NotesSection
+                        notes={modalState.formData.notes || ''}
+                        onNotesChange={(notes: string) =>
+                          updateFormField('notes', notes)
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t px-8 py-6 shrink-0">
+                <div className="flex items-center justify-between">
+                  {mode === 'create' && (
+                    <div className="flex items-center space-x-2">
+                      <Checkbox
+                        id="addAnother"
+                        checked={modalState.showAddAnother}
+                        onCheckedChange={(checked) => setShowAddAnother(checked as boolean)}
+                      />
+                      <label htmlFor="addAnother" className="text-sm text-foreground">
+                        Add another contact after this one
+                      </label>
+                    </div>
+                  )}
+                  
+                  <div className="flex gap-3 ml-auto">
+                    <Button 
+                      variant="outline" 
+                      onClick={handleClose}
+                      disabled={modalState.isSubmitting || isCheckingDuplicates}
+                    >
+                      Cancel
+                    </Button>
+                    
+                    <Button
+                      type="submit"
+                      disabled={
+                        modalState.isSubmitting ||
+                        isCheckingDuplicates ||
+                        !modalState.validation.isValid
+                      }
+                      className="bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground"
+                    >
+                      {(modalState.isSubmitting || isCheckingDuplicates) && (
+                        <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                      )}
+                      {submitText}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </form>
           </div>
-
-          <DialogFooter className="gap-3 pt-4">
-            {mode === 'create' && (
-              <label className="flex items-center gap-2 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] mr-auto">
-                <Checkbox
-                  checked={modalState.showAddAnother}
-                  onCheckedChange={(v) => setShowAddAnother(Boolean(v))}
-                />
-                Add another contact
-              </label>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleClose}
-              disabled={modalState.isSubmitting || isCheckingDuplicates}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={
-                modalState.isSubmitting ||
-                isCheckingDuplicates ||
-                !modalState.validation.isValid
-              }
-            >
-              {(modalState.isSubmitting || isCheckingDuplicates) && (
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-              )}
-              {submitText}
-            </Button>
-          </DialogFooter>
-        </form>
+        </div>
       </DialogContent>
 
       {/* Merge Dialog */}

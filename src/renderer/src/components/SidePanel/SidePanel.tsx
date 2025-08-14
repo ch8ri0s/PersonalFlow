@@ -1,7 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { cn } from "../../utils/cn";
 import { X } from 'lucide-react';
-import './SidePanel.css';
 
 interface SidePanelProps {
   open: boolean;

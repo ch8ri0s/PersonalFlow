@@ -95,7 +95,7 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
   return (
     <div className="enhancement-tab">
       <div className="enhancement-header mb-6">
-        <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+        <h3 className="text-lg font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] mb-4">
           AI Enhancement
         </h3>
 
@@ -105,8 +105,8 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
               onClick={() => setEnhancementView('sidebar')}
               className={`px-3 py-1 text-sm rounded ${
                 enhancementView === 'sidebar'
-                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300'
-                  : 'text-gray-600 dark:text-gray-400'
+                  ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]'
+                  : 'text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]'
               }`}
             >
               Sidebar View
@@ -115,8 +115,8 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
               onClick={() => setEnhancementView('inline')}
               className={`px-3 py-1 text-sm rounded ${
                 enhancementView === 'inline'
-                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300'
-                  : 'text-gray-600 dark:text-gray-400'
+                  ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]'
+                  : 'text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]'
               }`}
             >
               Inline View
@@ -125,8 +125,8 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
               onClick={() => setEnhancementView('history')}
               className={`px-3 py-1 text-sm rounded ${
                 enhancementView === 'history'
-                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300'
-                  : 'text-gray-600 dark:text-gray-400'
+                  ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]'
+                  : 'text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]'
               }`}
             >
               History
@@ -136,7 +136,7 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
           <button
             onClick={handleEnhanceContact}
             disabled={isEnhancing}
-            className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white px-4 py-2 rounded-lg transition-colors"
+            className="flex items-center space-x-2 bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)] disabled:bg-[var(--color-brand-400)] text-white px-4 py-2 rounded-lg transition-colors"
           >
             {isEnhancing ? (
               <Loader className="h-4 w-4 animate-spin" />
@@ -150,10 +150,10 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
 
       {/* Error Display */}
       {enhancementError && (
-        <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+        <div className="mb-4 p-4 bg-[var(--color-error-50)] dark:bg-[var(--color-error-900)]/20 border border-[var(--color-error-200)] dark:border-[var(--color-error-800)] rounded-lg">
           <div className="flex items-center space-x-2">
-            <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-            <span className="text-red-800 dark:text-red-200">
+            <AlertCircle className="h-4 w-4 text-[var(--color-error-600)] dark:text-[var(--color-error-400)]" />
+            <span className="text-[var(--color-error-800)] dark:text-[var(--color-error-200)]">
               Enhancement Error: {enhancementError}
             </span>
           </div>
@@ -187,17 +187,17 @@ export const ContactEnhancementTab: React.FC<ContactEnhancementTabProps> = ({
 
         {!enhancementResult && !isEnhancing && (
           <div className="text-center py-12">
-            <Sparkles className="h-12 w-12 text-gray-400 dark:text-gray-600 mx-auto mb-4" />
-            <h4 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+            <Sparkles className="h-12 w-12 text-[var(--color-gray-400)] dark:text-[var(--color-gray-600)] mx-auto mb-4" />
+            <h4 className="text-lg font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] mb-2">
               Enhance this contact with AI
             </h4>
-            <p className="text-gray-600 dark:text-gray-400 mb-6 max-w-md mx-auto">
+            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-6 max-w-md mx-auto">
               Use AI to automatically find and add missing information like job
               titles, company details, social profiles, and more.
             </p>
             <button
               onClick={handleEnhanceContact}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg transition-colors"
+              className="bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)] text-white px-6 py-3 rounded-lg transition-colors"
             >
               Start Enhancement
             </button>

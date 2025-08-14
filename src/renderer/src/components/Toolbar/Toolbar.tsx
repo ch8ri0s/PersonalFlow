@@ -30,7 +30,7 @@ import {
   TooltipTrigger,
 } from '../../ui';
 import { cn } from '../../utils/cn';
-import { Link } from 'react-router';
+// Removed unused Link import
 
 export interface ToolbarProps {
   darkMode: boolean;
@@ -69,7 +69,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onToggleAiAssistant,
   aiAssistantOpen = false,
 }) => {
-  const { tCommon, tContacts, tNavigation } = useTranslation();
+  const { tCommon, tContacts, tNavigation, tSettings } = useTranslation();
 
   // Get theme icon based on current mode
   const getThemeIcon = () => {
@@ -105,7 +105,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[var(--color-gray-400)] h-4 w-4" />
               <input
                 type="text"
-                placeholder="Search..."
+                placeholder={tCommon('search')}
                 className="h-9 pl-9 pr-4 u-surface-subtle border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring-color)] focus:border-[var(--focus-ring-color)] bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] transition-colors"
               />
             </div>
@@ -160,21 +160,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   className="cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
                 >
                   <Sun size={16} className="mr-2" />
-                  <span>Light</span>
+                  <span>{tSettings('lightMode')}</span>
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
                   value="dark"
                   className="cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
                 >
                   <Moon size={16} className="mr-2" />
-                  <span>Dark</span>
+                  <span>{tSettings('darkMode')}</span>
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
                   value="system"
                   className="cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
                 >
                   <Settings size={16} className="mr-2" />
-                  <span>System</span>
+                  <span>{tSettings('systemMode')}</span>
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
@@ -198,7 +198,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>
-                  <p>AI Assistant</p>
+                  <p>{tSettings('ai')}</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>

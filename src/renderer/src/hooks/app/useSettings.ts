@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
 
 export interface Settings {
@@ -115,18 +115,57 @@ export const useSettings = (
     }
   };
 
-  const saveSettings = async (newSettings: Partial<Settings>) => {
+  // Auto-save functionality
+  const handleSave = useCallback(async (settingsToSave: Partial<Settings>) => {
     try {
       setIsSaving(true);
 
-      const updatedSettings = { ...settings, ...newSettings };
-      const result = await window.api.invoke('settings:set', updatedSettings);
+      // Only send the partial settings to avoid schema validation issues
+      const result = await window.api.saveSettings(settingsToSave);
 
-      if (result.success) {
+      // Handle both ServiceResult format and simple boolean
+      const isSuccess = result === true || (result && result.success === true);
+      
+      if (isSuccess) {
+        // Update local state with merged settings
+        const updatedSettings = { ...settings, ...settingsToSave };
+        setSettings(updatedSettings);
+        showMessage('success', 'Settings saved');
+      } else {
+        const errorMessage = result && result.error ? result.error : 'Failed to save settings';
+        throw new Error(errorMessage);
+      }
+    } catch (error) {
+      logger.error('Failed to save settings:', error as any);
+      showMessage('error', 'Failed to save settings');
+      throw error;
+    } finally {
+      setIsSaving(false);
+    }
+  }, [settings]);
+
+  const saveSettings = async (newSettings: Partial<Settings>) => {
+    await handleSave(newSettings);
+  };
+
+  const saveSettingsImmediate = async (newSettings: Partial<Settings>) => {
+    try {
+      setIsSaving(true);
+
+      // Only send the partial settings to avoid schema validation issues
+      const result = await window.api.saveSettings(newSettings);
+
+      // Handle both ServiceResult format and simple boolean
+      const isSuccess = result === true || (result && result.success === true);
+      
+      if (isSuccess) {
+        // Update local state with merged settings
+        const updatedSettings = { ...settings, ...newSettings };
         setSettings(updatedSettings);
         showMessage('success', 'Settings saved successfully');
       } else {
-        throw new Error(result.error || 'Failed to save settings');
+        const errorMessage = result && result.error ? result.error : 'Failed to save settings';
+        throw new Error(errorMessage);
       }
     } catch (error) {
       logger.error('Failed to save settings:', error as any);
@@ -141,6 +180,9 @@ export const useSettings = (
     value: Settings[K]
   ) => {
     const newSettings = { [key]: value } as Partial<Settings>;
+    // Update local state immediately for responsive UI
+    setSettings(prev => ({ ...prev, [key]: value }));
+    // Auto-save with debouncing
     saveSettings(newSettings);
   };
 
@@ -156,10 +198,33 @@ export const useSettings = (
     setSaveMessage(null);
   };
 
+
   // Integration management
   const connectIntegration = async (serviceId: string) => {
     try {
-      const result = await window.api.invoke(`${serviceId}:connect`);
+      let result;
+      
+      if (serviceId === 'gmail') {
+        logger.info('Starting Gmail OAuth connection flow...');
+        // Gmail uses OAuth flow
+        result = await window.api.invoke('gmail:startOAuth');
+        logger.info('Gmail OAuth invoke result:', result);
+        
+        // Since OAuth happens in browser, we'll just show info message
+        // and let the normal status refresh handle the connection detection
+        if (result.success) {
+          showMessage('info', 'Please complete Gmail authorization in your browser...');
+          logger.info('Gmail OAuth URL opened successfully, waiting for user to complete authorization');
+        } else {
+          logger.error('Gmail OAuth failed:', result);
+        }
+      } else if (serviceId === 'macContacts') {
+        // Mac Contacts might have its own connect method
+        result = await window.api.invoke(`${serviceId}:connect`);
+      } else {
+        result = await window.api.invoke(`${serviceId}:connect`);
+      }
+      
       if (result.success) {
         if (serviceId === 'gmail') {
           await loadGmailStatus();
@@ -219,18 +284,25 @@ export const useSettings = (
 
   const loadGmailStatus = async () => {
     try {
+      logger.info('Loading Gmail status...');
       const result = await window.api.invoke('gmail:getStatus');
+      logger.info('Gmail status result:', result);
+      
       if (result.success) {
-        setGmailStatus({
+        const status = {
           connected: result.data.connected,
           email: result.data.email,
           lastSync: result.data.lastSync
             ? new Date(result.data.lastSync)
             : undefined,
-        });
+        };
+        logger.info('Setting Gmail status:', status);
+        setGmailStatus(status);
+      } else {
+        logger.warn('Gmail status check failed:', result);
       }
     } catch (error) {
-      logger.debug('Gmail status not available:', error as any);
+      logger.error('Gmail status not available:', error as any);
     }
   };
 
@@ -259,6 +331,7 @@ export const useSettings = (
     macContactsStatus,
     updateSetting,
     saveSettings,
+    saveSettingsImmediate,
     showMessage,
     clearMessage,
     connectIntegration,

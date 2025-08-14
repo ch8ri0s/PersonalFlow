@@ -33,17 +33,21 @@ class AppLogger implements Logger {
   constructor() {
     this.options = { ...defaultOptions };
 
-    // Use app support directory for log output instead of local .logs folder
+    // In development, use project folder for easier log access
+    const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+    
     try {
-      // Check if we're in the main process and app is ready
-      if (app && app.isReady()) {
+      if (isDev) {
+        // Use project folder logs for development
+        this.logDir = path.join(process.cwd(), 'logs');
+      } else if (app && app.isReady()) {
         this.logDir = path.join(app.getPath('userData'), 'logs');
       } else if (app) {
         // If app exists but not ready, wait for it to be ready and use shared location
         this.logDir = path.join(app.getPath('userData'), 'logs');
         app.whenReady().then(() => {
           // Ensure directory is set up once app is ready
-          this.logDir = path.join(app.getPath('userData'), 'logs');
+          this.logDir = isDev ? path.join(process.cwd(), 'logs') : path.join(app.getPath('userData'), 'logs');
         });
       } else {
         // Fallback for renderer process or when app is not available

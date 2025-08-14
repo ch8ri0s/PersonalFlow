@@ -84,28 +84,28 @@ export const EditableCell: React.FC<EditableCellProps> = ({
             onChange={onChange}
             onBlur={onBlur}
             onKeyDown={onKeyDown}
-            className={`h-7 w-full py-0 text-xs dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700 ${
+            className={`h-7 w-full py-0 text-xs bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] border-[var(--border-default)] ${
               saveError
-                ? 'border-red-300 focus:ring-red-200 dark:border-red-800 dark:focus:ring-red-900'
-                : 'border-brand-300 focus:ring-brand-200 dark:border-brand-700 dark:focus:ring-brand-800'
+                ? 'focus:ring-[var(--color-error-200)]'
+                : 'focus:ring-[var(--focus-ring-color)]'
             }`}
             autoFocus
             disabled={isSubmitting}
           />
           {saveError && (
-            <div className="absolute left-0 -bottom-6 z-10 bg-red-50 text-red-600 text-xs p-1 rounded shadow-sm border border-red-200">
+            <div className="absolute left-0 -bottom-6 z-10 bg-[var(--color-error-50)] text-[var(--color-error-600)] text-xs p-1 rounded shadow-sm border border-[var(--color-error-200)]">
               {saveError}
             </div>
           )}
           {isSubmitting && (
             <div className="absolute right-2 top-1">
-              <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--color-gray-400)]" />
             </div>
           )}
         </div>
       ) : (
         <div
-          className="py-1 px-0.5 rounded-sm hover:bg-gray-50 dark:hover:bg-gray-800 cursor-text w-full text-sm text-gray-600 dark:text-gray-400"
+          className="py-1 px-0.5 rounded-sm hover:bg-[var(--hover-bg)] cursor-text w-full text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]"
           onDoubleClick={() => setIsEditing(true)}
         >
           <span className="text-sm">{value || '-'}</span>

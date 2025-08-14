@@ -7,7 +7,6 @@ import { initializeLanguageFromSettings } from './i18n';
 
 // Styles and utilities
 import './styles/tailwind.css';
-import './styles/MainContentAdjuster.css';
 
 // Layout
 import { AppRoutes } from './layout/AppRoutes';

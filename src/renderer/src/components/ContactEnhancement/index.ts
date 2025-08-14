@@ -32,6 +32,3 @@ export interface EnhancementResult {
   export { RelationshipDiscovery } from './RelationshipDiscovery';
   
   // Import CSS for components that use it
-  import './EnhancementProgress.css';
-  import './ConfidenceIndicator.css';
-  import './RelationshipDiscovery.css';

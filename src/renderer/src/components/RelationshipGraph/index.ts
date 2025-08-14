@@ -81,4 +81,3 @@ export { GraphControls } from './GraphControls';
 export { GraphView } from './GraphView';
 
 // Import CSS
-import './RelationshipGraph.css';

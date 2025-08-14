@@ -460,12 +460,12 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                   <div className="flex flex-col">
                     <button
                       onClick={() => handleCompanyNameClick(company)}
-                      className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 text-left"
+                      className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] hover:text-brand-600 dark:hover:text-brand-400 text-left"
                     >
                       {company.name}
                     </button>
                     {company.domain && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-1">
                         {company.domain}
                       </span>
                     )}
@@ -480,7 +480,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     </Badge>
                   )}
                   {company.sector && (
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                    <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
                       {company.sector}
                     </span>
                   )}
@@ -492,13 +492,13 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     <TooltipTrigger asChild>
                       <div 
                         className={cn(
-                          "flex items-center text-sm text-gray-900 dark:text-gray-100",
+                          "flex items-center text-sm text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]",
                           company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
                         )}
                         onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
                         onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
                       >
-                        <Users className="h-4 w-4 mr-1 text-gray-400" />
+                        <Users className="h-4 w-4 mr-1 text-[var(--color-gray-400)]" />
                         {company.contact_count}
                       </div>
                     </TooltipTrigger>
@@ -510,7 +510,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                             <div key={idx} className="text-sm">{name}</div>
                           ))}
                           {contactTooltips[company.id].length > 5 && (
-                            <div className="text-xs text-gray-400 dark:text-gray-300">
+                            <div className="text-xs text-[var(--color-gray-400)] dark:text-[var(--color-gray-300)]">
                               +{contactTooltips[company.id].length - 5} more...
                             </div>
                           )}
@@ -533,7 +533,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     <ExternalLink className="h-3 w-3 ml-1" />
                   </a>
                 ) : (
-                  <span className="text-sm text-gray-400">-</span>
+                  <span className="text-sm text-[var(--color-gray-400)]">-</span>
                 )}
               </td>
               <td className="py-3 px-4 text-right">

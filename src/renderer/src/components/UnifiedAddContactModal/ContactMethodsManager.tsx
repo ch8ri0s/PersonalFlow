@@ -6,6 +6,7 @@ import type {
   MeetingIDEntry,
 } from '../../types/UnifiedContactModal';
 import { generateContactMethodId } from '../../utils/contactValidation';
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '../../ui';
 
 interface ContactMethodsManagerProps {
   contactMethods: ContactMethodEntry[];
@@ -90,11 +91,11 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
       {/* Contact Methods Section */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-medium text-gray-900">Contact Methods</h3>
+          <h3 className="text-lg font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">Contact Methods</h3>
           <button
             type="button"
             onClick={handleAddContactMethod}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm bg-blue-50 text-blue-600 border border-blue-200 rounded-md hover:bg-blue-100 transition-colors"
+            className="flex items-center gap-2 px-3 py-1.5 text-sm bg-[var(--color-brand-50)] text-[var(--color-brand-600)] border border-[var(--color-brand-200)] rounded-md hover:bg-[var(--color-brand-100)] transition-colors"
           >
             <Plus className="w-4 h-4" />
             Add Method
@@ -112,44 +113,48 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
               <Reorder.Item
                 key={method.id}
                 value={method}
-                className="bg-gray-50 border border-gray-200 rounded-lg p-4"
+                className="bg-[var(--surface-muted)] border border-[var(--border-default)] rounded-lg p-4"
               >
                 <div className="flex items-start gap-3">
                   <div className="flex-shrink-0 mt-2 cursor-grab active:cursor-grabbing">
-                    <GripVertical className="w-4 h-4 text-gray-400" />
+                    <GripVertical className="w-4 h-4 text-[var(--color-gray-400)]" />
                   </div>
 
                   <div className="flex-1 grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label className="block text-sm font-medium text-[var(--color-gray-700)] mb-1">
                         Type
                       </label>
-                      <div className="text-sm text-gray-600 py-2">Email</div>
+                      <div className="text-sm text-[var(--color-gray-600)] py-2">Email</div>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label className="block text-sm font-medium text-[var(--color-gray-700)] mb-1">
                         Label
                       </label>
-                      <select
-                        value={(method as any).label || 'work'}
-                        onChange={(e) =>
+                      <Select
+                        value={((method as any).label || 'work') as string}
+                        onValueChange={(val) =>
                           handleUpdateContactMethod(method.id, {
-                            label: e.target.value,
+                            label: val,
                           } as any)
                         }
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                       >
-                        <option value="work">Work</option>
-                        <option value="personal">Personal</option>
-                        <option value="mobile">Mobile</option>
-                        <option value="home">Home</option>
-                        <option value="other">Other</option>
-                      </select>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="work">Work</SelectItem>
+                          <SelectItem value="personal">Personal</SelectItem>
+                          <SelectItem value="mobile">Mobile</SelectItem>
+                          <SelectItem value="home">Home</SelectItem>
+                          <SelectItem value="other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="col-span-2">
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label className="block text-sm font-medium text-[var(--color-gray-700)] mb-1">
                         Value
                       </label>
                       <input
@@ -160,7 +165,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                             value: e.target.value,
                           })
                         }
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className="w-full px-3 py-2 border border-[var(--border-default)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring-color)] focus:border-transparent bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]"
                         placeholder={`Enter email...`}
                       />
                     </div>
@@ -172,8 +177,8 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                       onClick={() => handleSetPrimary(method.id)}
                       className={`px-2 py-1 text-xs rounded transition-colors ${
                         method.isPrimary
-                          ? 'bg-blue-100 text-blue-700 border border-blue-300'
-                          : 'bg-gray-100 text-gray-600 border border-gray-300 hover:bg-gray-200'
+                          ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] border border-[var(--color-brand-300)]'
+                          : 'bg-[var(--surface-muted)] text-[var(--color-gray-600)] border border-[var(--border-default)] hover:bg-[var(--hover-bg)]'
                       }`}
                     >
                       {method.isPrimary ? 'Primary' : 'Set Primary'}
@@ -182,7 +187,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDeleteContactMethod(method.id)}
-                      className="p-1 text-red-600 hover:bg-red-50 rounded transition-colors"
+                      className="p-1 text-[var(--color-error-600)] hover:bg-[var(--color-error-50)] rounded transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -194,7 +199,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
         )}
 
         {contactMethods.length === 0 && (
-          <div className="text-center py-8 text-gray-500">
+          <div className="text-center py-8 text-[var(--color-gray-500)]">
             <p>No contact methods added yet.</p>
             <p className="text-sm mt-1">Click "Add Method" to get started.</p>
           </div>
@@ -204,11 +209,11 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
       {/* Meeting IDs Section */}
       <div>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-medium text-gray-900">Meeting IDs</h3>
+          <h3 className="text-lg font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">Meeting IDs</h3>
           <button
             type="button"
             onClick={handleAddMeetingId}
-            className="flex items-center gap-2 px-3 py-1.5 text-sm bg-green-50 text-green-600 border border-green-200 rounded-md hover:bg-green-100 transition-colors"
+            className="flex items-center gap-2 px-3 py-1.5 text-sm bg-[var(--color-success-50)] text-[var(--color-success-600)] border border-[var(--color-success-200)] rounded-md hover:bg-[var(--color-success-100)] transition-colors"
           >
             <Plus className="w-4 h-4" />
             Add Meeting ID
@@ -220,33 +225,36 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
             {meetingIds.map((meetingId) => (
               <div
                 key={meetingId.id}
-                className="bg-green-50 border border-green-200 rounded-lg p-4"
+                className="bg-[var(--color-success-50)] border border-[var(--color-success-200)] rounded-lg p-4"
               >
                 <div className="grid grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-[var(--color-gray-700)] mb-1">
                       Platform
                     </label>
-                    <select
-                      value={meetingId.platform}
-                      onChange={(e) =>
+                    <Select
+                      value={(meetingId.platform || 'zoom') as string}
+                      onValueChange={(val) =>
                         handleUpdateMeetingId(meetingId.id, {
-                          platform: e.target
-                            .value as MeetingIDEntry['platform'],
+                          platform: val as MeetingIDEntry['platform'],
                         })
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-green-500 focus:border-transparent"
                     >
-                      <option value="zoom">Zoom</option>
-                      <option value="teams">Microsoft Teams</option>
-                      <option value="meet">Google Meet</option>
-                      <option value="webex">Webex</option>
-                      <option value="other">Other</option>
-                    </select>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="zoom">Zoom</SelectItem>
+                        <SelectItem value="teams">Microsoft Teams</SelectItem>
+                        <SelectItem value="meet">Google Meet</SelectItem>
+                        <SelectItem value="webex">Webex</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-[var(--color-gray-700)] mb-1">
                       Label
                     </label>
                     <input
@@ -257,14 +265,14 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                           label: e.target.value,
                         } as any)
                       }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                      className="w-full px-3 py-2 border border-[var(--border-default)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring-color)] focus:border-transparent bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]"
                       placeholder="e.g., Personal Room"
                     />
                   </div>
 
                   <div className="flex gap-2">
                     <div className="flex-1">
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label className="block text-sm font-medium text-[var(--color-gray-700)] mb-1">
                         Meeting ID
                       </label>
                       <input
@@ -275,7 +283,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                             meetingId: e.target.value,
                           })
                         }
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                        className="w-full px-3 py-2 border border-[var(--border-default)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring-color)] focus:border-transparent bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]"
                         placeholder="Enter meeting ID..."
                       />
                     </div>
@@ -284,7 +292,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteMeetingId(meetingId.id)}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded transition-colors"
+                        className="p-2 text-[var(--color-error-600)] hover:bg-[var(--color-error-50)] rounded transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -297,7 +305,7 @@ export const ContactMethodsManager: React.FC<ContactMethodsManagerProps> = ({
         )}
 
         {meetingIds.length === 0 && (
-          <div className="text-center py-6 text-gray-500 bg-green-50 border border-green-200 rounded-lg">
+          <div className="text-center py-6 text-[var(--color-gray-500)] bg-[var(--color-success-50)] border border-[var(--color-success-200)] rounded-lg">
             <p>No meeting IDs added yet.</p>
             <p className="text-sm mt-1">
               Add meeting room IDs for quick access.

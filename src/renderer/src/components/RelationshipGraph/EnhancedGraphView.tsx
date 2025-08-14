@@ -10,7 +10,6 @@ import { RelationshipGraph, GraphNode, GraphEdge, GraphData, GraphOptions } from
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { Entity, EntityRelation } from '../../../../types/knowledgeGraph';
-import './RelationshipGraph.css';
 import { logger } from '../../utils/logger';
 
 interface GraphLegendProps {

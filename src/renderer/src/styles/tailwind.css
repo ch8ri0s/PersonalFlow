@@ -1,80 +1,57 @@
 /* Font imports */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  :root {
-    /* Base design tokens */
-    --radius: 0.5rem;
-    
-    /* Mapping brand colors to shadcn variables */
-    --background: 0 0% 100%;
-    --foreground: 217 33% 17%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    
-    /* Primary brand (bluish) */
-    --primary: 199 93% 45%;
-    --primary-foreground: 0 0% 100%;
-    
-    /* Secondary (muted grays) */
-    --secondary: 210 20% 96%;
-    --secondary-foreground: 215 25% 27%;
-    
-    /* Muted */
-    --muted: 210 20% 96%;
-    --muted-foreground: 215 16% 47%;
-    
-    /* Accent */
-    --accent: 210 20% 96%;
-    --accent-foreground: 222 47% 11%;
-    
-    /* Destructive */
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 20% 98%;
-    
-    /* Border/input/ring */
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 199 93% 45%;
-    --ring-offset: 199 84% 86%;
+@source "src/renderer/src/**/*.{js,ts,jsx,tsx}";
+@source "src/renderer/index.html";
 
-    /* Text color variables */
-    --text-primary: 217 33% 17%;  /* gray-700 */
-    --text-secondary: 215 25% 27%; /* gray-600 */
-    --text-muted: 217 19% 36%; /* gray-500 */
-    --text-bright: 222 47% 11%; /* gray-900 */
+@theme {
+  --font-family-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  
+  /* Core color definitions */
+  --color-background: #fefefe;
+  --color-foreground: #3c2f2a;
+  --color-card: #ffffff;
+  --color-card-foreground: #3c2f2a;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #3c2f2a;
+  --color-primary: #3c2f2a;
+  --color-primary-foreground: #fefefe;
+  --color-secondary: #f7f5f3;
+  --color-secondary-foreground: #3c2f2a;
+  --color-muted: #f1efed;
+  --color-muted-foreground: #8b7355;
+  --color-accent: #ebe8e4;
+  --color-accent-foreground: #3c2f2a;
+  --color-destructive: #d4183d;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #e5e7eb;
+  --color-input: #f9f7f5;
+  --color-ring: #8b7355;
+  
+  /* Blue primary colors from Figma */
+  --color-blue-primary: #3b82f6;
+  --color-blue-primary-foreground: #ffffff;
+  --color-blue-secondary: #dbeafe;
+  --color-blue-accent: #eff6ff;
+  
+  /* Radius */
+  --radius: 0.625rem;
+}
+
+/* Shadow utilities for cards and modals */
+@layer utilities {
+  .shadow-card {
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
   }
- 
-  .dark {
-    --background: 222 47% 11%;
-    --foreground: 210 20% 98%;
-    --card: 222 47% 11%;
-    --card-foreground: 210 20% 98%;
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 199 89% 48%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 224 76% 48%;
-
-    /* Text color variables */
-    --text-primary: 210 20% 98%;
-    --text-secondary: 215 20% 80%;
-    --text-muted: 215 20% 65%;
-    --text-bright: 0 0% 100%;
+  
+  .shadow-modal {
+    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  }
+  
+  .shadow-dropdown {
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
 }
 
@@ -87,68 +64,201 @@
   }
   
   * {
-    @apply border-[hsl(var(--border))];
+    border-color: hsl(var(--border));
   }
   
   body {
-    @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
     font-feature-settings: "rlig" 1, "calt" 1, "cv01", "cv02", "cv03", "ss01";
   }
   
   /* Focus ring styling */
   *:focus-visible {
-    @apply outline-none ring-2 ring-[hsl(var(--ring))] ring-offset-2 ring-offset-[hsl(var(--ring-offset))];
+    outline: none;
+    box-shadow: 0 0 0 2px hsl(var(--ring));
   }
 }
 
-/* Typography classes */
+/* Card and component styling following Figma patterns */
 @layer components {
-  .text-heading { @apply text-lg font-semibold text-gray-900 tracking-tight; }
-  .text-subheading { @apply text-sm font-medium text-gray-700; }
-  .text-caption { @apply text-xs font-medium text-gray-500; }
-  .text-body { @apply text-sm text-gray-700; }
-  .text-small { @apply text-xs text-gray-600; }
+  /* Cards with shadows instead of borders */
+  .card-shadcn {
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    border-radius: var(--radius);
+    border: none;
+  }
   
-  /* Stripe/Attio minimalist: remove borders/shadows on cards and containers */
+  /* Modal styling */
+  .modal-shadcn {
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+    border-radius: var(--radius);
+    border: none;
+  }
+  
+  /* Input styling */
+  .input-shadcn {
+    background-color: var(--color-input);
+    border-color: var(--color-border);
+    border-radius: calc(var(--radius) * 0.75);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  
+  .input-shadcn:focus {
+    border-color: var(--color-ring);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-ring);
+  }
+  
+  /* Button styling */
+  .button-primary-shadcn {
+    background-color: var(--color-blue-primary);
+    color: var(--color-blue-primary-foreground);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  
+  .button-primary-shadcn:hover {
+    background-color: var(--color-blue-primary);
+    opacity: 0.9;
+  }
+  
+  .button-secondary-shadcn {
+    background-color: var(--color-secondary);
+    color: var(--color-secondary-foreground);
+    border: 1px solid var(--color-border);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  
+  .button-secondary-shadcn:hover {
+    background-color: var(--color-secondary);
+    opacity: 0.8;
+  }
+  
+  /* Typography classes */
+  .text-heading { 
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: hsl(var(--foreground));
+    letter-spacing: -0.025em;
+  }
+  
+  .text-subheading { 
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+  }
+  
+  .text-caption { 
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: hsl(var(--muted-foreground));
+  }
+  
+  .text-body { 
+    font-size: 0.875rem;
+    color: hsl(var(--foreground));
+  }
+  
+  .text-small { 
+    font-size: 0.75rem;
+    color: hsl(var(--muted-foreground));
+  }
+  
+  /* Card components with shadows */
   .card {
-    @apply bg-white rounded-lg overflow-hidden; /* no border, no shadow */
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    border-radius: var(--radius);
+    border: none;
   }
-  .card-header { @apply p-4; }
-  .card-body { @apply p-4; }
-  .card-footer { @apply p-4 bg-gray-50; }
   
-  /* Data display */
-  .table-container {
-    @apply overflow-hidden bg-transparent; /* no border, no shadow */
+  .card-header { 
+    padding: 1.5rem;
   }
-  .table-header { @apply; }
-  .table-header-cell { @apply py-3 px-4 text-xs font-medium text-gray-700; }
+  
+  .card-body { 
+    padding: 1.5rem;
+  }
+  
+  .card-footer { 
+    padding: 1.5rem;
+    background-color: var(--color-muted);
+    opacity: 0.5;
+  }
+  
+  /* Data display with shadows */
+  .table-container {
+    background-color: var(--color-card);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  
+  .table-header { }
+  
+  .table-header-cell { 
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #374151;
+  }
   
   /* Row hover/selected to bluish tone globally */
   .table-row {
-    @apply border-b border-gray-100 transition-colors hover:bg-brand-50 dark:hover:bg-brand-900/30;
+    border-bottom: 1px solid #f3f4f6;
+    transition: colors 0.2s;
   }
+  
+  .table-row:hover {
+    background-color: #dbeafe;
+  }
+  
   .table-row[aria-selected='true'],
   .table-row[data-selected='true'],
   .table-row.is-selected {
-    @apply bg-brand-50 dark:bg-brand-900/40;
+    background-color: #dbeafe;
   }
 
   /* Generic interactive list items (e.g., nav, menus) */
-  .interactive-item { @apply rounded-md transition-colors; }
-  .interactive-item:hover { @apply bg-brand-50 dark:bg-brand-900/30; }
+  .interactive-item { 
+    border-radius: 0.375rem;
+    transition: colors 0.2s;
+  }
+  
+  .interactive-item:hover { 
+    background-color: #dbeafe;
+  }
+  
   .interactive-item[aria-current='page'],
   .interactive-item[aria-selected='true'],
   .interactive-item.is-active {
-    @apply bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300;
+    background-color: #dbeafe;
+    color: #1d4ed8;
   }
 
   /* Badges */
-  .badge { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium; }
-  .badge-primary { @apply bg-brand-100 text-brand-800; }
-  .badge-secondary { @apply bg-gray-100 text-gray-800; }
-  .badge-success { @apply bg-success-100 text-success-800; }
-  .badge-error { @apply bg-error-100 text-error-800; }
-  .badge-warning { @apply bg-warning-100 text-warning-800; }
-  .badge-info { @apply bg-info-100 text-info-800; }
+  .badge { 
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+  
+  .badge-primary { 
+    background-color: #dbeafe;
+    color: #1e40af;
+  }
+  
+  .badge-secondary { 
+    background-color: #f3f4f6;
+    color: #1f2937;
+  }
 }

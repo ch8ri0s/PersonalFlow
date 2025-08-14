@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import './RelationshipGraph.css';
 
 // Node and edge types with proper typing
 export interface GraphNodeData {

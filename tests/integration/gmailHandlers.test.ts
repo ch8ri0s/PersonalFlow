@@ -117,7 +117,7 @@ describe('Gmail IPC Handlers Integration', () => {
 
       mockGmailService.getConnectionStatus.mockResolvedValue(mockStatus);
 
-      const handler = handlers.get('gmail:getConnectionStatus');
+      const handler = handlers.get('gmail:getStatus');
       expect(handler).toBeDefined();
 
       const result = await handler({});
@@ -136,7 +136,7 @@ describe('Gmail IPC Handlers Integration', () => {
 
       mockGmailService.getConnectionStatus.mockResolvedValue(mockStatus);
 
-      const handler = handlers.get('gmail:getConnectionStatus');
+      const handler = handlers.get('gmail:getStatus');
       const result = await handler({});
 
       expect(result.success).toBe(true);
@@ -148,7 +148,7 @@ describe('Gmail IPC Handlers Integration', () => {
         new Error('Status check failed')
       );
 
-      const handler = handlers.get('gmail:getConnectionStatus');
+      const handler = handlers.get('gmail:getStatus');
       const result = await handler({});
 
       expect(result.success).toBe(false);
@@ -254,7 +254,7 @@ describe('Gmail IPC Handlers Integration', () => {
     it('should register all expected handlers', () => {
       const expectedHandlers = [
         'gmail:startOAuth',
-        'gmail:getConnectionStatus',
+        'gmail:getStatus',
         'gmail:disconnect',
         'gmail:getRecentMessages',
         'gmail:getRecentCalendarEvents',
@@ -292,7 +292,7 @@ describe('Gmail IPC Handlers Integration', () => {
         throw new Error('Service initialization error');
       });
 
-      const handler = handlers.get('gmail:getConnectionStatus');
+      const handler = handlers.get('gmail:getStatus');
       const result = await handler({});
 
       expect(result.success).toBe(false);
@@ -303,7 +303,7 @@ describe('Gmail IPC Handlers Integration', () => {
         new Error('Async operation failed')
       );
 
-      const handler = handlers.get('gmail:getConnectionStatus');
+      const handler = handlers.get('gmail:getStatus');
       const result = await handler({});
 
       expect(result.success).toBe(false);

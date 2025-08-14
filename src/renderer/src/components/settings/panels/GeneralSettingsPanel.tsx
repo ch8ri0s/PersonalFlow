@@ -1,15 +1,14 @@
 import React, { FC } from 'react';
-import { Settings as SettingsIcon } from 'lucide-react';
 import {
-  Select,
-  SelectItem,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Label,
+  Separator,
 } from '../../../ui';
+import SettingsRow from '../components/SettingsRow';
+import SettingsSelect from '../components/SettingsSelect';
 
 export interface GeneralSettings {
   language: 'en' | 'fr';
@@ -36,70 +35,55 @@ const GeneralSettingsPanel: FC<GeneralSettingsPanelProps> = ({
     onSettingsChange({ language });
   };
 
-  const handleContactsPerPageChange = (value: string) => {
-    const contactsPerPage = parseInt(value) as 5 | 10 | 20 | 50 | 100;
-    onSettingsChange({ contactsPerPage });
-  };
-
-  const handleCompaniesPerPageChange = (value: string) => {
-    const companiesPerPage = parseInt(value) as 5 | 10 | 20 | 50 | 100;
-    onSettingsChange({ companiesPerPage });
+  const handleItemsPerPageChange = (value: string) => {
+    const itemsPerPage = parseInt(value) as 5 | 10 | 20 | 50 | 100;
+    onSettingsChange({ 
+      contactsPerPage: itemsPerPage,
+      companiesPerPage: itemsPerPage 
+    });
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <SettingsIcon className="h-5 w-5" />
-          General Preferences
-        </CardTitle>
-        <CardDescription>
-          Configure your basic application settings and preferences
-        </CardDescription>
+        <CardTitle className="text-foreground">Application Settings</CardTitle>
+        <CardDescription>Customize your application preferences</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Language Selection */}
-        <div className="space-y-2">
-          <Label htmlFor="language">Language</Label>
-          <Select
+      <CardContent className="space-y-4">
+        <SettingsRow
+          label="Language"
+          description="Select your preferred language"
+        >
+          <SettingsSelect
             value={settings.language}
             onValueChange={handleLanguageChange}
-            placeholder="Select language"
-          >
-            <SelectItem value="en">English</SelectItem>
-            <SelectItem value="fr">Français</SelectItem>
-          </Select>
-        </div>
-
-        {/* Contacts Per Page */}
-        <div className="space-y-2">
-          <Label htmlFor="contactsPerPage">Contacts per page</Label>
-          <Select
+            options={[
+              { value: 'en', label: 'English' },
+              { value: 'fr', label: 'Français' },
+            ]}
+            data-testid="language-select"
+          />
+        </SettingsRow>
+        
+        <Separator />
+        
+        <SettingsRow
+          label="Table Pagination"
+          description="Number of items per page in tables"
+        >
+          <SettingsSelect
             value={settings.contactsPerPage.toString()}
-            onValueChange={handleContactsPerPageChange}
-          >
-            <SelectItem value="5">5 contacts</SelectItem>
-            <SelectItem value="10">10 contacts</SelectItem>
-            <SelectItem value="20">20 contacts</SelectItem>
-            <SelectItem value="50">50 contacts</SelectItem>
-            <SelectItem value="100">100 contacts</SelectItem>
-          </Select>
-        </div>
-
-        {/* Companies Per Page */}
-        <div className="space-y-2">
-          <Label htmlFor="companiesPerPage">Companies per page</Label>
-          <Select
-            value={settings.companiesPerPage.toString()}
-            onValueChange={handleCompaniesPerPageChange}
-          >
-            <SelectItem value="5">5 companies</SelectItem>
-            <SelectItem value="10">10 companies</SelectItem>
-            <SelectItem value="20">20 companies</SelectItem>
-            <SelectItem value="50">50 companies</SelectItem>
-            <SelectItem value="100">100 companies</SelectItem>
-          </Select>
-        </div>
+            onValueChange={handleItemsPerPageChange}
+            options={[
+              { value: '10', label: '10' },
+              { value: '25', label: '25' },
+              { value: '50', label: '50' },
+              { value: '100', label: '100' },
+            ]}
+            className="w-20"
+            data-testid="pagination-select"
+          />
+        </SettingsRow>
       </CardContent>
     </Card>
   );

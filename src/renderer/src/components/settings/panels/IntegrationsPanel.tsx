@@ -65,43 +65,19 @@ const IntegrationCard: FC<{
       : `Not connected to ${name}`;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Icon className="h-5 w-5" />
-          {name}
-          {status.connected && (
-            <Badge
-              variant="default"
-              className="ml-auto bg-green-100 text-green-800"
-            >
-              <Check className="h-3 w-3 mr-1" />
-              Connected
-            </Badge>
-          )}
-          {status.error && (
-            <Badge variant="error" className="ml-auto">
-              <AlertCircle className="h-3 w-3 mr-1" />
-              Error
-            </Badge>
-          )}
-        </CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-center justify-between">
-          <div className="space-y-1">
-            <h4 className="font-medium">{name} Connection</h4>
-            <p className="text-sm text-muted-foreground">{statusLine}</p>
+    <div className="flex items-center justify-between p-3 border rounded-lg">
+      <div className="flex items-center gap-3">
+        <Icon className="h-8 w-8 text-foreground" />
+        <div>
+          <h4 className="text-foreground font-medium">{name}</h4>
+          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        {status.connected ? (
+          <>
             {status.lastSync && (
-              <p className="text-xs text-muted-foreground">
-                Last sync: {new Date(status.lastSync).toLocaleString()}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {status.connected && (
               <Button
                 onClick={() => onRefresh(id)}
                 variant="ghost"
@@ -116,30 +92,44 @@ const IntegrationCard: FC<{
                 )}
               </Button>
             )}
-
             <Button
-              onClick={
-                status.connected ? () => onDisconnect(id) : () => onConnect(id)
-              }
-              variant={status.connected ? 'outline' : 'default'}
+              onClick={() => onDisconnect(id)}
+              variant="outline"
               size="sm"
               disabled={isLoading}
+              className="text-destructive border-destructive hover:bg-destructive/10"
             >
               {isLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  {status.connected ? 'Disconnecting...' : 'Connecting...'}
+                  Disconnecting...
                 </>
-              ) : status.connected ? (
-                'Disconnect'
               ) : (
-                `Connect ${name}`
+                'Disconnect'
               )}
             </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+            <Badge className="btn-blue">Connected</Badge>
+          </>
+        ) : (
+          <Button
+            onClick={() => onConnect(id)}
+            variant="outline"
+            size="sm"
+            disabled={isLoading}
+            className="border-blue text-blue hover:bg-blue-accent"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                Connecting...
+              </>
+            ) : (
+              'Connect'
+            )}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 };
 
@@ -190,17 +180,23 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {services.map((service) => (
-        <IntegrationCard
-          key={service.id}
-          service={service}
-          onConnect={handleConnect}
-          onDisconnect={handleDisconnect}
-          onRefresh={handleRefresh}
-        />
-      ))}
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-foreground">Connected Services</CardTitle>
+        <CardDescription>Manage your third-party integrations</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {services.map((service) => (
+          <IntegrationCard
+            key={service.id}
+            service={service}
+            onConnect={handleConnect}
+            onDisconnect={handleDisconnect}
+            onRefresh={handleRefresh}
+          />
+        ))}
+      </CardContent>
+    </Card>
   );
 };
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, TrendingUp, Filter, AlertCircle, CheckCircle, Eye } from 'lucide-react';
 import { logger } from '../../utils/logger';
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '../../ui';
 
 interface EnrichmentLog {
   id: string;
@@ -149,16 +150,20 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
         
         <div className="flex items-center space-x-2">
           <Filter className="h-4 w-4 text-gray-500" />
-          <select
-            value={minConfidence}
-            onChange={(e) => setMinConfidence(Number(e.target.value))}
-            className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          <Select
+            value={String(minConfidence)}
+            onValueChange={(val) => setMinConfidence(Number(val))}
           >
-            <option value={0}>All confidence levels</option>
-            <option value={0.5}>50%+ confidence</option>
-            <option value={0.7}>70%+ confidence</option>
-            <option value={0.9}>90%+ confidence</option>
-          </select>
+            <SelectTrigger className="h-8">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">All confidence levels</SelectItem>
+              <SelectItem value="0.5">50%+ confidence</SelectItem>
+              <SelectItem value="0.7">70%+ confidence</SelectItem>
+              <SelectItem value="0.9">90%+ confidence</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

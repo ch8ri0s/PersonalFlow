@@ -2,7 +2,6 @@ import React from 'react';
 import { CollapsedSidebar } from './Collapsed';
 import { ExpandedSidebar } from './Expanded';
 import { SidebarProps } from '../../types';
-import './sidebar.css';
 
 export const Sidebar: React.FC<
   SidebarProps & {

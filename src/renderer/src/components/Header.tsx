@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import '../styles/Header.css';
 import { HeaderProps } from '../types/index';
 import { Bell, Search } from 'lucide-react';
 import { UserNav } from './UserNav';

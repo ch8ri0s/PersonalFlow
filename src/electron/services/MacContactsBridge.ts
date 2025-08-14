@@ -72,7 +72,9 @@ export class MacContactsBridge {
           try {
             // Ensure executable bit (best-effort)
             fs.chmodSync(p, 0o755);
-          } catch (_e) {}
+          } catch (_e) {
+            // Ignore chmod errors - not critical
+          }
           return p;
         }
       }
@@ -155,7 +157,9 @@ export class MacContactsBridge {
   async disable(): Promise<MacContactsStatus> {
     this.enabled = false;
     if (this.helper) {
-      try { this.helper.kill(); } catch (_) {}
+      try { this.helper.kill(); } catch (_) {
+        // Ignore kill errors - process might already be dead
+      }
       this.helper = undefined;
     }
     this.lastAuthorized = false;

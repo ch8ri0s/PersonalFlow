@@ -47,6 +47,50 @@ if (typeof globalThis !== 'undefined') {
   }
 }
 
+// Mock DOM methods required by Radix UI components (only in jsdom environment)
+if (typeof Element !== 'undefined' && Element.prototype) {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: jest.fn(),
+    writable: true,
+    configurable: true,
+  });
+}
+
+// Mock ResizeObserver
+global.ResizeObserver = jest.fn().mockImplementation(() => ({
+  observe: jest.fn(),
+  unobserve: jest.fn(),
+  disconnect: jest.fn(),
+}));
+
+// Mock IntersectionObserver
+global.IntersectionObserver = jest.fn().mockImplementation(() => ({
+  observe: jest.fn(),
+  unobserve: jest.fn(),
+  disconnect: jest.fn(),
+}));
+
+// Mock getComputedStyle (only in jsdom environment)
+if (typeof window !== 'undefined') {
+  window.getComputedStyle = jest.fn().mockReturnValue({
+    getPropertyValue: jest.fn().mockReturnValue(''),
+  });
+}
+
+// Mock matchMedia (only in jsdom environment)
+if (typeof window !== 'undefined') {
+  window.matchMedia = jest.fn().mockImplementation((query) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: jest.fn(),
+    removeListener: jest.fn(),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    dispatchEvent: jest.fn(),
+  }));
+}
+
 // Mock logger before other imports
 jest.mock('@/utils/logger', () => ({
   logger: {

@@ -171,7 +171,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText('Connect Gmail')).toBeInTheDocument();
+      expect(screen.getByText('Connect')).toBeInTheDocument();
       expect(screen.getByText('Not connected to Gmail')).toBeInTheDocument();
     });
 
@@ -414,7 +414,7 @@ describe('IntegrationsPanel', () => {
       );
 
       expect(screen.getByText('Gmail')).toBeInTheDocument();
-      expect(screen.getByText('Connect Gmail')).toBeInTheDocument();
+      expect(screen.getByText('Connect')).toBeInTheDocument();
     });
   });
 
@@ -544,7 +544,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      expect(screen.getByText('Connect Gmail')).toBeInTheDocument();
+      expect(screen.getByText('Connect')).toBeInTheDocument();
     });
   });
 });

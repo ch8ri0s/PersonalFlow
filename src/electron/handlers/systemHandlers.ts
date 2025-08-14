@@ -430,6 +430,7 @@ export function registerSystemHandlers(
     );
     registeredEvents.push(saveSettingsEvent);
 
+
     const getSettingsEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'settings:get',

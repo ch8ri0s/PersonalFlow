@@ -116,12 +116,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         setLoading(true);
         setError(null);
 
-        if (!window.api?.getCompanies) {
-          logger.error('Companies API not available');
-          throw new Error('Companies API not available');
-        }
-
-        const response = await window.api.getCompanies();
+        const response = await window.api.invoke('company:getAll');
         if (response.success && Array.isArray(response.data)) {
           setCompanies(response.data);
           logger.info('Companies data fetched successfully', {
@@ -376,7 +371,7 @@ export const VirtualizedCompaniesTable = forwardRef<
         <div className="flex items-center justify-center h-64">
           <div className="text-center">
             <div className="animate-spin h-8 w-8 border-4 border-brand-600 border-t-transparent rounded-full mx-auto mb-4"></div>
-            <p className="text-gray-600 dark:text-gray-400">
+            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
               Loading companies...
             </p>
           </div>
@@ -388,11 +383,11 @@ export const VirtualizedCompaniesTable = forwardRef<
       return (
         <div className="flex items-center justify-center h-64">
           <div className="text-center">
-            <Building2 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600 dark:text-gray-400 mb-4">
+            <Building2 className="h-12 w-12 text-[var(--color-gray-400)] mx-auto mb-4" />
+            <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-4">
               Failed to load companies
             </p>
-            <p className="text-sm text-red-600 dark:text-red-400 mb-4">
+            <p className="text-sm text-[var(--color-error-600)] dark:text-[var(--color-error-400)] mb-4">
               {error}
             </p>
             {onRetry && (

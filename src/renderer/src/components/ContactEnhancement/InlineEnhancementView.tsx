@@ -201,18 +201,18 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
   const getSourceColor = (source: string) => {
     switch (source) {
       case 'linkedin':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
+        return 'bg-[var(--color-brand-50)] text-[var(--color-brand-800)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-200)]';
       case 'google':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
+        return 'bg-[var(--color-success-50)] text-[var(--color-success-800)] dark:bg-[var(--color-success-900)] dark:text-[var(--color-success-200)]';
       default:
-        return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200';
+        return 'bg-[var(--color-accent-50)] text-[var(--color-accent-800)] dark:bg-[var(--color-accent-900)] dark:text-[var(--color-accent-200)]';
     }
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.8) return 'text-green-600 dark:text-green-400';
-    if (confidence >= 0.6) return 'text-yellow-600 dark:text-yellow-400';
-    return 'text-red-600 dark:text-red-400';
+    if (confidence >= 0.8) return 'text-[var(--color-success-600)] dark:text-[var(--color-success-400)]';
+    if (confidence >= 0.6) return 'text-[var(--color-warning-600)] dark:text-[var(--color-warning-400)]';
+    return 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]';
   };
 
   const formatFieldName = (fieldName: string) => {
@@ -226,8 +226,8 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
       <Card className="mb-6">
         <CardContent className="p-6">
           <div className="flex items-center justify-center space-x-3">
-            <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
-            <span className="text-gray-600 dark:text-gray-400">
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--color-brand-600)]" />
+            <span className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
               Searching Google and LinkedIn for profile data...
             </span>
           </div>
@@ -238,15 +238,15 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
 
   if (error) {
     return (
-      <Alert className="mb-6 border-red-200 bg-red-50 dark:bg-red-950">
-        <AlertCircle className="w-4 h-4 text-red-600" />
-        <AlertDescription className="text-red-700 dark:text-red-300">
+      <Alert className="mb-6 border-[var(--color-error-200)] bg-[var(--color-error-50)] dark:bg-[var(--color-error-950)]">
+        <AlertCircle className="w-4 h-4 text-[var(--color-error-600)]" />
+        <AlertDescription className="text-[var(--color-error-700)] dark:text-[var(--color-error-300)]">
           {error}
           <Button
             onClick={enhanceContact}
             variant="ghost"
             size="sm"
-            className="ml-2 h-auto p-0 text-red-700 dark:text-red-300 underline"
+            className="ml-2 h-auto p-0 text-[var(--color-error-700)] dark:text-[var(--color-error-300)] underline"
           >
             Try again
           </Button>
@@ -259,8 +259,8 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
     return (
       <Card className="mb-6">
         <CardContent className="p-6 text-center">
-          <CheckCircle className="w-8 h-8 mx-auto mb-2 text-gray-400" />
-          <p className="text-gray-600 dark:text-gray-400">
+          <CheckCircle className="w-8 h-8 mx-auto mb-2 text-[var(--color-gray-400)]" />
+          <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
             No additional profile data found. Contact information appears
             complete.
           </p>
@@ -280,12 +280,12 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
   const hasAcceptedChanges = acceptedFields.size > 0;
 
   return (
-    <Card className="mb-6 border-blue-200 bg-blue-50 dark:bg-blue-950 dark:border-blue-800">
+    <Card className="mb-6 border-[var(--color-brand-200)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-950)] dark:border-[var(--color-brand-800)]">
       <CardContent className="p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+            <h3 className="text-lg font-semibold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
               Profile Enhancement Suggestions
             </h3>
             <div className="flex items-center space-x-2 mt-1">
@@ -308,7 +308,7 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
             onClick={enhanceContact}
             variant="ghost"
             size="sm"
-            className="text-gray-500 hover:text-gray-700"
+            className="text-[var(--color-gray-500)] hover:text-[var(--color-gray-700)]"
           >
             <RefreshCw className="w-4 h-4" />
           </Button>
@@ -327,16 +327,16 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
                   border rounded-lg p-4 transition-colors
                   ${
                     isAccepted
-                      ? 'border-green-300 bg-green-50 dark:bg-green-950 dark:border-green-700'
+                      ? 'border-[var(--color-success-300)] bg-[var(--color-success-50)] dark:bg-[var(--color-success-950)] dark:border-[var(--color-success-700)]'
                       : isRejected
-                        ? 'border-red-300 bg-red-50 dark:bg-red-950 dark:border-red-700'
-                        : 'border-gray-200 bg-white dark:bg-gray-800 dark:border-gray-700'
+                        ? 'border-[var(--color-error-300)] bg-[var(--color-error-50)] dark:bg-[var(--color-error-950)] dark:border-[var(--color-error-700)]'
+                        : 'border-[var(--border-default)] bg-[var(--surface-default)]'
                   }
                 `}
               >
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center space-x-2">
-                    <span className="font-medium text-gray-900 dark:text-gray-100">
+                    <span className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
                       {formatFieldName(suggestion.field)}
                     </span>
                     <Badge className={getSourceColor(suggestion.source)}>
@@ -355,27 +355,27 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-4 mb-3">
                   <div>
-                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400 block mb-1">
+                    <span className="text-xs font-medium text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] block mb-1">
                       Current
                     </span>
-                    <div className="p-2 bg-gray-100 dark:bg-gray-700 rounded text-sm">
+                    <div className="p-2 bg-[var(--surface-muted)] dark:bg-[var(--color-gray-700)] rounded text-sm">
                       {suggestion.currentValue || (
-                        <em className="text-gray-400">Not set</em>
+                        <em className="text-[var(--color-gray-400)]">Not set</em>
                       )}
                     </div>
                   </div>
                   <div>
-                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400 block mb-1">
+                    <span className="text-xs font-medium text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] block mb-1">
                       Suggested
                     </span>
-                    <div className="p-2 bg-blue-100 dark:bg-blue-800 rounded text-sm">
+                    <div className="p-2 bg-[var(--color-brand-100)] dark:bg-[var(--color-brand-800)] rounded text-sm">
                       {suggestion.suggestedValue}
                     </div>
                   </div>
                 </div>
 
                 {suggestion.reasoning && (
-                  <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
+                  <p className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-3">
                     {suggestion.reasoning}
                   </p>
                 )}
@@ -385,7 +385,7 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
                     <Button
                       onClick={() => handleAcceptField(suggestion.field)}
                       size="sm"
-                      className="bg-green-600 hover:bg-green-700 text-white"
+                      className="bg-[var(--color-success-600)] hover:bg-[var(--color-success-700)] text-white"
                     >
                       <CheckCircle className="w-4 h-4 mr-1" />
                       Accept
@@ -402,14 +402,14 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
                 )}
 
                 {isAccepted && (
-                  <div className="flex items-center space-x-2 text-green-700 dark:text-green-300">
+                  <div className="flex items-center space-x-2 text-[var(--color-success-700)] dark:text-[var(--color-success-300)]">
                     <CheckCircle className="w-4 h-4" />
                     <span className="text-sm font-medium">Accepted</span>
                     <Button
                       onClick={() => handleRejectField(suggestion.field)}
                       variant="ghost"
                       size="sm"
-                      className="h-auto p-0 text-green-700 dark:text-green-300"
+                      className="h-auto p-0 text-[var(--color-success-700)] dark:text-[var(--color-success-300)]"
                     >
                       Undo
                     </Button>
@@ -417,14 +417,14 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
                 )}
 
                 {isRejected && (
-                  <div className="flex items-center space-x-2 text-red-700 dark:text-red-300">
+                  <div className="flex items-center space-x-2 text-[var(--color-error-700)] dark:text-[var(--color-error-300)]">
                     <XCircle className="w-4 h-4" />
                     <span className="text-sm font-medium">Rejected</span>
                     <Button
                       onClick={() => handleAcceptField(suggestion.field)}
                       variant="ghost"
                       size="sm"
-                      className="h-auto p-0 text-red-700 dark:text-red-300"
+                      className="h-auto p-0 text-[var(--color-error-700)] dark:text-[var(--color-error-300)]"
                     >
                       Undo
                     </Button>
@@ -436,7 +436,7 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-between pt-4 border-t border-[var(--border-default)]">
           <Button onClick={onCancel} variant="outline">
             Cancel
           </Button>
@@ -460,7 +460,7 @@ const InlineEnhancementView: React.FC<InlineEnhancementViewProps> = ({
             <Button
               onClick={handleApplyChanges}
               disabled={!hasAcceptedChanges}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              className="bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)] text-white"
             >
               Apply Changes ({acceptedFields.size})
             </Button>

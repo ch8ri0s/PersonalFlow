@@ -5,8 +5,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
-  DialogClose,
 } from '../ui';
 import { Button, Badge, Separator } from '../ui';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui';
@@ -72,7 +70,7 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
       );
     if (type === 'badge') return <Badge variant="outline">{value}</Badge>;
     return (
-      <span className="font-medium text-gray-900 dark:text-gray-100">
+      <span className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
         {value}
       </span>
     );
@@ -90,7 +88,7 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
             'cursor-pointer transition-colors border-2',
             selectedValue === currentValue
               ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
-              : 'border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] hover:border-[var(--color-brand-300)] dark:hover:border-[var(--color-brand-500)]'
+              : 'border-[var(--border-default)] hover:border-[var(--color-brand-300)]'
           )}
           onClick={() => onSelect(currentValue)}
         >
@@ -116,7 +114,7 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
             'cursor-pointer transition-colors border-2',
             selectedValue === duplicateValue
               ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
-              : 'border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] hover:border-[var(--color-brand-300)] dark:hover;border-[var(--color-brand-500)]'
+              : 'border-[var(--border-default)] hover:border-[var(--color-brand-300)]'
           )}
           onClick={() => onSelect(duplicateValue)}
         >
@@ -181,7 +179,7 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+      <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
         {icon}
         <h4 className="text-sm font-medium">{label}</h4>
       </div>
@@ -201,8 +199,8 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
               className={cn(
                 'cursor-pointer transition-colors border-2',
                 isSelected
-                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20'
-                  : 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500'
+                  ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
+                  : 'border-[var(--border-default)] hover:border-[var(--color-brand-300)]'
               )}
               onClick={() => toggleItem(item)}
             >
@@ -210,7 +208,7 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-gray-900 dark:text-gray-100">
+                      <span className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
                         {item.value}
                       </span>
                       {item.isPrimary && (
@@ -219,14 +217,14 @@ const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
                         </Badge>
                       )}
                     </div>
-                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-1">
                       From {isFromCurrent ? 'new contact' : 'existing contact'}
                     </div>
                   </div>
                   {isSelected ? (
-                    <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    <CheckCircle2 className="h-4 w-4 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
                   ) : (
-                    <Circle className="h-4 w-4 text-gray-400" />
+                    <Circle className="h-4 w-4 text-[var(--color-gray-400)]" />
                   )}
                 </div>
               </CardContent>
@@ -297,9 +295,9 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
         <div className="space-y-6">
           {/* Duplicate Detection Info */}
-          <Card className="bg-white dark:bg-gray-900">
+          <Card className="bg-[var(--surface-default)]">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2 text-gray-900 dark:text-gray-100">
+              <CardTitle className="text-sm flex items-center gap-2 text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
                 <Badge variant="default" className="text-xs">
                   {Math.round(duplicate.confidence)}% Match
                 </Badge>
@@ -307,7 +305,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-0">
-              <div className="text-sm text-gray-600 dark:text-gray-400">
+              <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
                 <strong>Existing contact:</strong> {duplicate.name}
                 {duplicate.email && (
                   <>
@@ -324,7 +322,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
               </div>
               {duplicate.matchingFields.length > 0 && (
                 <div className="mt-2">
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                  <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
                     Matching fields:{' '}
                   </span>
                   {duplicate.matchingFields.map((field) => (
@@ -343,7 +341,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
           {/* Basic Information */}
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
               Basic Information
             </h3>
             {/* FieldComparison sections remain, using updated palette */}
@@ -387,7 +385,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
           {/* Contact Methods */}
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
               Contact Methods
             </h3>
             <ContactMethodComparison
@@ -440,7 +438,7 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
 
           {/* Additional Information */}
           <div className="space-y-4">
-            <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
               Additional Information
             </h3>
             <FieldComparison

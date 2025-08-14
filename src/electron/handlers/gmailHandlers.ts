@@ -90,7 +90,7 @@ export function registerGmailHandlers(
   registeredEvents.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
-      'gmail:getConnectionStatus',
+      'gmail:getStatus',
       async () => {
         logger.info('Getting Gmail connection status');
         const status = await gmailService.getConnectionStatus();

@@ -1,0 +1,399 @@
+/**
+ * Global Design System - PersonalFlow
+ * Consolidates design tokens, themes, and base styles
+ * Based on figma_export architecture for consistency
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --font-size: 14px;
+  
+  /* Core Colors - Light Theme */
+  --background: #fefefe;
+  --foreground: #3c2f2a;
+  --card: #fefefe;
+  --card-foreground: #3c2f2a;
+  --popover: #fefefe;
+  --popover-foreground: #3c2f2a;
+  --primary: #3c2f2a;
+  --primary-foreground: #fefefe;
+  --secondary: #f7f5f3;
+  --secondary-foreground: #3c2f2a;
+  --muted: #f1efed;
+  --muted-foreground: #8b7355;
+  --accent: #ebe8e4;
+  --accent-foreground: #3c2f2a;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(139, 115, 85, 0.2);
+  --input: transparent;
+  --input-background: #f9f7f5;
+  --switch-background: #d4c4b0;
+  --ring: #8b7355;
+  
+  /* Chart Colors */
+  --chart-1: #3b82f6;
+  --chart-2: #8b7355;
+  --chart-3: #6b5b73;
+  --chart-4: #a67c5a;
+  --chart-5: #8fbc8f;
+  
+  /* Radius */
+  --radius: 0.625rem;
+  
+  /* Sidebar Colors */
+  --sidebar: #faf9f7;
+  --sidebar-foreground: #3c2f2a;
+  --sidebar-primary: #3c2f2a;
+  --sidebar-primary-foreground: #faf9f7;
+  --sidebar-accent: #f5f3f0;
+  --sidebar-accent-foreground: #3c2f2a;
+  --sidebar-border: #ede8e2;
+  --sidebar-ring: #8b7355;
+  
+  /* Blue Action Colors */
+  --blue-primary: #3b82f6;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #dbeafe;
+  --blue-accent: #eff6ff;
+  
+  /* Extended Gray Scale for Components */
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #64748b;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #0f172a;
+  
+  /* Brand Colors */
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-brand-800: #075985;
+  --color-brand-900: #0c4a6e;
+  
+  /* Success Colors */
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-300: #86efac;
+  --color-success-400: #4ade80;
+  --color-success-600: #16a34a;
+  --color-success-700: #15803d;
+  --color-success-950: #052e16;
+  
+  /* Warning Colors */
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-400: #fbbf24;
+  --color-warning-600: #d97706;
+  
+  /* Error Colors */
+  --color-error-50: #fef2f2;
+  --color-error-100: #fee2e2;
+  --color-error-300: #fca5a5;
+  --color-error-500: #ef4444;
+  --color-error-600: #dc2626;
+  --color-error-700: #b91c1c;
+  --color-error-950: #450a0a;
+  
+  /* Context-specific Brand Colors */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-700: #047857;
+  --color-emerald-900: #064e3b;
+  
+  --color-purple-50: #faf5ff;
+  --color-purple-100: #f3e8ff;
+  --color-purple-700: #7c3aed;
+  --color-purple-900: #581c87;
+  
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-700: #4338ca;
+  --color-indigo-900: #312e81;
+  
+  --color-slate-50: #f8fafc;
+  --color-slate-200: #e2e8f0;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  
+  /* Surface tokens */
+  --surface-default: var(--background);
+  --surface-subtle: var(--muted);
+  --surface-contrast: var(--card);
+  --surface-tint: color-mix(in oklab, var(--color-brand-50) 45%, transparent);
+  
+  /* Hover and interaction states */
+  --hover-bg: rgba(139, 115, 85, 0.1);
+  --selected-bg: var(--accent);
+  --focus-ring-color: var(--ring);
+  
+  /* Border tokens */
+  --border-default: var(--border);
+  --border-subtle: rgba(139, 115, 85, 0.1);
+}
+
+.dark {
+  /* Core Colors - Dark Theme */
+  --background: #1a1612;
+  --foreground: #f5f1eb;
+  --card: #1a1612;
+  --card-foreground: #f5f1eb;
+  --popover: #1a1612;
+  --popover-foreground: #f5f1eb;
+  --primary: #f5f1eb;
+  --primary-foreground: #2d251f;
+  --secondary: #2d251f;
+  --secondary-foreground: #f5f1eb;
+  --muted: #2d251f;
+  --muted-foreground: #a38b6f;
+  --accent: #2d251f;
+  --accent-foreground: #f5f1eb;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #2d251f;
+  --input: #2d251f;
+  --ring: #6b5b47;
+  
+  /* Chart Colors - Dark */
+  --chart-1: #60a5fa;
+  --chart-2: #a38b6f;
+  --chart-3: #8b7d8b;
+  --chart-4: #d4a574;
+  --chart-5: #a8d5a8;
+  
+  /* Sidebar Colors - Dark */
+  --sidebar: #2d251f;
+  --sidebar-foreground: #f5f1eb;
+  --sidebar-primary: #60a5fa;
+  --sidebar-primary-foreground: #f5f1eb;
+  --sidebar-accent: #3a302a;
+  --sidebar-accent-foreground: #f5f1eb;
+  --sidebar-border: #3a302a;
+  --sidebar-ring: #6b5b47;
+  
+  /* Blue Action Colors - Dark */
+  --blue-primary: #60a5fa;
+  --blue-primary-foreground: #ffffff;
+  --blue-secondary: #1e3a8a;
+  --blue-accent: #1e40af;
+  
+  /* Gray Scale - Dark Theme Adjustments */
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #64748b;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-900: #f8fafc; /* Inverted for dark mode consistency */
+  
+  /* Surface tokens - Dark */
+  --surface-default: var(--background);
+  --surface-subtle: var(--muted);
+  --surface-contrast: var(--card);
+  --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+  
+  /* Hover and interaction states - Dark */
+  --hover-bg: rgba(163, 139, 111, 0.1);
+  --hover-bg-dark: var(--hover-bg);
+  --selected-bg: var(--accent);
+  --selected-bg-dark: var(--accent);
+}
+
+/* Tailwind color mapping */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-switch-background: var(--switch-background);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-blue-primary: var(--blue-primary);
+  --color-blue-primary-foreground: var(--blue-primary-foreground);
+  --color-blue-secondary: var(--blue-secondary);
+  --color-blue-accent: var(--blue-accent);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* Blue Action Utilities */
+@layer utilities {
+  .btn-blue {
+    @apply bg-blue-primary text-blue-primary-foreground hover:bg-blue-primary/90 border-blue-primary;
+  }
+  
+  .border-blue {
+    @apply border-blue-primary;
+  }
+  
+  .text-blue {
+    @apply text-blue-primary;
+  }
+  
+  .bg-blue-accent {
+    @apply bg-blue-accent;
+  }
+  
+  .hover\:bg-blue-accent:hover {
+    @apply bg-blue-accent;
+  }
+}
+
+/* Base styles */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+}
+
+/* Base typography */
+@layer base {
+  :where(:not(:has([class*=" text-"]), :not(:has([class^="text-"])))) {
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h3 {
+      font-size: 1.125rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h4 {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    p {
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    label {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    button {
+      font-size: 1rem;
+      font-weight: 500;
+      line-height: 1.5;
+    }
+
+    input {
+      font-size: 1rem;
+      font-weight: 400;
+      line-height: 1.5;
+    }
+  }
+}
+
+html {
+  font-size: var(--font-size);
+}
+
+/* Common background utilities */
+.bg-background { 
+  background-color: var(--color-background); 
+}
+
+.bg-muted { 
+  background-color: var(--color-muted); 
+}
+
+/* Blue action utilities */
+.btn-blue {
+  background-color: var(--color-blue-primary);
+  color: var(--color-blue-primary-foreground);
+}
+
+.btn-blue:hover {
+  background-color: #2563eb;
+}
+
+.text-blue {
+  color: var(--color-blue-primary);
+}
+
+.border-blue {
+  border-color: var(--color-blue-secondary);
+}
+
+.bg-blue-accent {
+  background-color: var(--color-blue-accent);
+}
+
+/* Text utilities */
+.text-foreground {
+  color: var(--color-foreground);
+}
+
+.text-muted-foreground {
+  color: var(--color-muted-foreground);
+}

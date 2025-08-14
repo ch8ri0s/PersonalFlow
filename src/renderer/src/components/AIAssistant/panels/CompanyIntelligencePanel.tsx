@@ -362,26 +362,26 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   const getFinancialHealthColor = (health?: string) => {
     switch (health) {
       case 'strong':
-        return 'bg-green-100 text-green-800';
+        return 'bg-[var(--color-success-50)] text-[var(--color-success-800)]';
       case 'moderate':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-[var(--color-warning-50)] text-[var(--color-warning-800)]';
       case 'weak':
-        return 'bg-red-100 text-red-800';
+        return 'bg-[var(--color-error-50)] text-[var(--color-error-800)]';
       default:
-        return 'bg-gray-100 text-gray-800';
+        return 'bg-[var(--surface-muted)] text-[var(--color-gray-800)]';
     }
   };
 
   const getTrendColor = (trend?: string) => {
     switch (trend) {
       case 'growing':
-        return 'text-green-600';
+        return 'text-[var(--color-success-600)]';
       case 'stable':
-        return 'text-blue-600';
+        return 'text-[var(--color-brand-600)]';
       case 'declining':
-        return 'text-red-600';
+        return 'text-[var(--color-error-600)]';
       default:
-        return 'text-gray-600';
+        return 'text-[var(--color-gray-600)]';
     }
   };
 
@@ -399,18 +399,18 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
 
   return (
     <div
-      className="fixed top-0 right-0 h-full bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-700 shadow-xl z-50 flex flex-col"
+      className="fixed top-0 right-0 h-full bg-[var(--surface-default)] border-l border-[var(--border-default)] shadow-xl z-50 flex flex-col"
       style={{ width: `${panelWidth}px` }}
     >
       {/* Header */}
-      <div className="flex-shrink-0 p-4 border-b border-gray-200 dark:border-gray-700">
+      <div className="flex-shrink-0 p-4 border-b border-[var(--border-default)]">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] flex items-center gap-2">
               <Building2 className="w-5 h-5" />
               Company Intelligence
             </h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <p className="text-sm text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
               AI-powered company analysis and insights
             </p>
           </div>
@@ -466,12 +466,12 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         {isAnalyzing && (
           <div className="mb-4">
             <div className="flex items-center justify-between text-sm mb-1">
-              <span className="text-gray-600">AI Analysis Progress</span>
-              <span className="text-gray-900">{analysisProgress}%</span>
+              <span className="text-[var(--color-gray-600)]">AI Analysis Progress</span>
+              <span className="text-[var(--color-gray-900)]">{analysisProgress}%</span>
             </div>
-            <div className="w-full bg-gray-200 rounded-full h-2">
+            <div className="w-full bg-[var(--color-gray-200)] rounded-full h-2">
               <div
-                className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                className="bg-[var(--color-brand-600)] h-2 rounded-full transition-all duration-300"
                 style={{ width: `${analysisProgress}%` }}
               />
             </div>
@@ -505,37 +505,37 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       </div>
 
       {/* Stats Summary */}
-      <div className="flex-shrink-0 p-4 border-b border-gray-100 dark:border-gray-700">
+      <div className="flex-shrink-0 p-4 border-b border-[var(--border-default)]">
         <div className="grid grid-cols-4 gap-4">
           <div className="text-center">
-            <div className="text-2xl font-bold text-gray-900 dark:text-white">
+            <div className="text-2xl font-bold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
               {companies.length}
             </div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">
+            <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
               Total Companies
             </div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-blue-600">
+            <div className="text-2xl font-bold text-[var(--color-brand-600)]">
               {analyses.length}
             </div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">
+            <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
               Analyzed
             </div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-green-600">
+            <div className="text-2xl font-bold text-[var(--color-success-600)]">
               {analyses.filter((a) => a.financialHealth === 'strong').length}
             </div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">
+            <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
               Strong Health
             </div>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-purple-600">
+            <div className="text-2xl font-bold text-[var(--color-brand-600)]">
               {industries.length}
             </div>
-            <div className="text-xs text-gray-500 dark:text-gray-400">
+            <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
               Industries
             </div>
           </div>
@@ -550,7 +550,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
             Loading companies...
           </div>
         ) : filteredCompanies.length === 0 ? (
-          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+          <div className="text-center py-8 text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
             <Building2 className="w-12 h-12 mx-auto mb-3 opacity-50" />
             <p>No companies found</p>
             <p className="text-xs">
@@ -564,13 +564,13 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
               return (
                 <Card
                   key={company.id}
-                  className="hover:shadow-md transition-shadow cursor-pointer dark:bg-gray-800 dark:border-gray-700"
+                  className="hover:shadow-md transition-shadow cursor-pointer bg-[var(--surface-default)] border border-[var(--border-default)]"
                 >
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-2">
-                          <h3 className="font-medium text-gray-900 dark:text-white">
+                          <h3 className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
                             {company.name}
                           </h3>
                           {analysis && (
@@ -584,7 +584,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
                           )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4 text-sm text-gray-600 dark:text-gray-300">
+                        <div className="grid grid-cols-2 gap-4 text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-300)]">
                           {company.domain && (
                             <div className="flex items-center gap-1">
                               <Globe className="w-3 h-3" />
@@ -669,8 +669,8 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
                     </div>
 
                     {analysis?.description && (
-                      <div className="mt-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
-                        <p className="text-sm text-gray-700 dark:text-gray-300">
+                      <div className="mt-3 p-3 bg-[var(--surface-muted)] rounded-lg">
+                        <p className="text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
                           {analysis.description}
                         </p>
                       </div>

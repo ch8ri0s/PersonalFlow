@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import '../../styles/GmailContactModal.css'
 import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 

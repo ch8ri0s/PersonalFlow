@@ -3,6 +3,7 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "!src/renderer/src/ui/shadcn/**/*",
     "cypress/**/*.ts",
     "debug/**/*.ts",
     "release/**/*.ts",
@@ -19,6 +20,7 @@
   ],
   "exclude": [
     "src/renderer/src/ui/shadcn/**/*",
+    "src/renderer/src/ui/shadcn",
     "figma_export/**/*"
   ]
 }

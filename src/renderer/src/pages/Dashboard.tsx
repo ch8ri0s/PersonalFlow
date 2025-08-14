@@ -199,7 +199,7 @@ export const Dashboard: React.FC = () => {
     <div className="container mx-auto px-4 pb-8">
       <PageHeader
         title={tDashboard('title')}
-        description="Overview of your contacts and recent activity"
+        description={tDashboard('description')}
       />
 
       <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">

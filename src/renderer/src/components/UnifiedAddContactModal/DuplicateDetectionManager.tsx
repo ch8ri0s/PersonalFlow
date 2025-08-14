@@ -74,10 +74,11 @@ export const DuplicateDetectionManager: React.FC<
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.8) return 'text-red-600 bg-red-50 border-red-200';
+    if (confidence >= 0.8)
+      return 'text-[var(--color-error-700)] bg-[var(--color-error-50)] border-[var(--color-error-200)]';
     if (confidence >= 0.6)
-      return 'text-yellow-600 bg-yellow-50 border-yellow-200';
-    return 'text-blue-600 bg-blue-50 border-blue-200';
+      return 'text-[var(--color-warning-700)] bg-[var(--color-warning-50)] border-[var(--color-warning-200)]';
+    return 'text-[var(--color-brand-700)] bg-[var(--color-brand-50)] border-[var(--color-brand-200)]';
   };
 
   const getConfidenceLabel = (confidence: number) => {
@@ -91,22 +92,22 @@ export const DuplicateDetectionManager: React.FC<
       {/* Server-side Deduplication Notice */}
       <AnimatePresence>
         {serverDedupNotice && (
-          <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="mb-4 p-4 bg-[var(--color-brand-50)] border border-[var(--color-brand-200)] rounded-lg">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                <Users className="w-5 h-5 text-[var(--color-brand-600)] flex-shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-sm font-medium text-blue-900">
+                  <h4 className="text-sm font-medium text-[var(--color-brand-900)]">
                     Duplicate Detection Notice
                   </h4>
-                  <p className="text-sm text-blue-700 mt-1">
+                  <p className="text-sm text-[var(--color-brand-700)] mt-1">
                     {serverDedupNotice}
                   </p>
                 </div>
               </div>
               <button
                 onClick={onDismissNotice}
-                className="text-blue-400 hover:text-blue-600 transition-colors"
+                className="text-[var(--color-brand-500)] hover:text-[var(--color-brand-700)] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -123,11 +124,11 @@ export const DuplicateDetectionManager: React.FC<
           disabled={
             isCheckingDuplicates || !formData.firstName || !formData.lastName
           }
-          className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-[var(--surface-muted)] hover:bg-[var(--hover-bg)] text-[var(--color-gray-700)] border border-[var(--border-default)] rounded-md disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {isCheckingDuplicates ? (
             <>
-              <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-[var(--color-gray-400)] border-t-transparent rounded-full animate-spin" />
               Checking for duplicates...
             </>
           ) : (
@@ -142,11 +143,11 @@ export const DuplicateDetectionManager: React.FC<
       {/* Duplicate Results */}
       <AnimatePresence>
         {duplicates.length > 0 && (
-          <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+          <div className="mb-6 p-4 bg-[var(--color-warning-50)] border border-[var(--color-warning-200)] rounded-lg">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[var(--color-warning-600)] flex-shrink-0 mt-0.5" />
               <div className="flex-1">
-                <h4 className="text-sm font-medium text-yellow-900 mb-2">
+                <h4 className="text-sm font-medium text-[var(--color-warning-900)] mb-2">
                   Potential Duplicates Found ({duplicates.length})
                 </h4>
                 <div className="space-y-2">
@@ -176,7 +177,7 @@ export const DuplicateDetectionManager: React.FC<
                         <button
                           type="button"
                           onClick={() => handleShowMergeDialog(duplicate)}
-                          className="px-3 py-1 bg-white border border-current rounded text-xs font-medium hover:bg-current hover:bg-opacity-10 transition-colors"
+                          className="px-3 py-1 bg-[var(--surface-default)] border border-current rounded text-xs font-medium hover:bg-current hover:bg-opacity-10 transition-colors"
                         >
                           Merge
                         </button>

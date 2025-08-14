@@ -53,9 +53,9 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
   onLoadProfile,
 }) => {
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 80) return 'bg-green-100 text-green-800';
-    if (confidence >= 60) return 'bg-yellow-100 text-yellow-800';
-    return 'bg-red-100 text-red-800';
+    if (confidence >= 80) return 'bg-[var(--color-success-50)] text-[var(--color-success-700)]';
+    if (confidence >= 60) return 'bg-[var(--color-warning-50)] text-[var(--color-warning-700)]';
+    return 'bg-[var(--color-error-50)] text-[var(--color-error-700)]';
   };
 
   const formatSources = (sources: string[]) => {
@@ -255,7 +255,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <User className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+            <User className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               Select a contact to view public profile data
             </p>
@@ -313,7 +313,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
 
         {!loadingProfile && !profileData && !profileError && (
           <div className="text-center py-8">
-            <Globe className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+            <Globe className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
               No profile data loaded
             </p>
@@ -346,7 +346,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   <Building className="h-4 w-4 mr-1" />
                   LinkedIn
                   {profileData.linkedin && (
-                    <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
+                    <CheckCircle className="h-3 w-3 ml-1 text-[var(--color-success-600)]" />
                   )}
                 </TabsTrigger>
                 <TabsTrigger
@@ -357,7 +357,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   <Globe className="h-4 w-4 mr-1" />
                   Wikipedia
                   {profileData.wikipedia && (
-                    <CheckCircle className="h-3 w-3 ml-1 text-green-600" />
+                    <CheckCircle className="h-3 w-3 ml-1 text-[var(--color-success-600)]" />
                   )}
                 </TabsTrigger>
               </TabsList>
@@ -367,7 +367,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   <LinkedInProfileSection data={profileData.linkedin} />
                 ) : (
                   <div className="text-center py-8">
-                    <Building className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                    <Building className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">
                       No LinkedIn profile found
                     </p>
@@ -380,7 +380,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
                   <WikipediaProfileSection data={profileData.wikipedia} />
                 ) : (
                   <div className="text-center py-8">
-                    <Globe className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+                    <Globe className="h-8 w-8 text-[var(--color-gray-400)] mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">
                       No Wikipedia profile found
                     </p>

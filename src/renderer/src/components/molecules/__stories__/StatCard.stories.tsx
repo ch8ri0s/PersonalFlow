@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Users, Building2 } from 'lucide-react';
 import StatCard from '../StatCard';
 
@@ -42,7 +42,7 @@ export const Clickable: Story = {
     value: 99,
     label: 'Clickable',
     onClick: () => {
-      // eslint-disable-next-line no-alert
+       
       alert('Stat clicked');
     },
   },

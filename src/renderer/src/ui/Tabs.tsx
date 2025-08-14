@@ -99,8 +99,8 @@ export const TabsTrigger: React.FC<TabsTriggerProps> = ({
       className={cn(
         'relative flex items-center justify-center whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 w-full',
         isSelected
-          ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)]/40 dark:text-[var(--color-brand-300)]'
-          : 'text-[var(--color-gray-600)] hover:bg-[var(--color-brand-50)] dark:text-[var(--color-gray-300)] dark:hover:bg-[var(--color-brand-900)]/20',
+          ? 'bg-blue-primary text-blue-primary-foreground shadow-sm'
+          : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         className
       )}
     >

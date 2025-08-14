@@ -14,8 +14,6 @@ import { Toaster, toast } from 'react-hot-toast';
 import { ContactDetailsSidebar } from '../components/SidePanel';
 import EnhancedEnhancementSidebar from '../components/ContactEnhancement/EnhancedEnhancementSidebar';
 import { SidebarContext } from '../App';
-import '../styles/ContactDetail.css';
-import '../styles/ContactDetailPage.css';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
 import { sanitizeContactsForLog } from '../../../utils/piiSanitizer';
 import { logger } from '../utils/logger';

@@ -1,7 +1,15 @@
 export { Button } from './shadcn/button';
 export { Input } from './shadcn/input';
-export { Select, SelectItem } from './Select';
-export { SelectTrigger, SelectValue, SelectContent } from './SelectComponents';
+export {
+  Select,
+  SelectGroup,
+  SelectValue,
+  SelectTrigger,
+  SelectContent,
+  SelectLabel,
+  SelectItem,
+  SelectSeparator,
+} from './shadcn/select';
 export { Switch } from './shadcn/switch';
 export { Badge } from './Badge';
 export {

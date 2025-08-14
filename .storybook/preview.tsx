@@ -68,7 +68,7 @@ export const decorators = [
 
 // Provide safe mocks for Electron bridge in Storybook to avoid loading hangs
 // while components attempt to access window.api.*
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const w = window as any;
 if (!w.api) {
   w.api = new Proxy(

@@ -14,9 +14,6 @@ import {
 import { RelationshipDiscovery, Relationship } from './RelationshipDiscovery';
 import { ConfidenceIndicator } from './ConfidenceIndicator';
 // CSS is imported by the actual sidebar components
-import './EnhancementProgress.css';
-import './ConfidenceIndicator.css';
-import './RelationshipDiscovery.css';
 
 interface EnhancementResult {
   field: string;

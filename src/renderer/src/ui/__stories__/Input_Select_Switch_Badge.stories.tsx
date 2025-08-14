@@ -1,8 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Input } from '../Input';
-import { Select, SelectItem } from '../Select';
-import { Switch } from '../Switch';
-import { Badge } from '../Badge';
+import { Input, Select, SelectItem, Switch, Badge } from '../index';
 
 const meta: Meta = {
   title: 'UI/Atoms/FormPrimitives',

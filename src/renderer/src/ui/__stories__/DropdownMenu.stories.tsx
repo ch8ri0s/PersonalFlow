@@ -11,8 +11,8 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-} from '../DropdownMenu';
-import { Button } from '../Button';
+  Button,
+} from '../index';
 
 const meta: Meta = {
   title: 'UI/Atoms/DropdownMenu',
@@ -76,4 +76,3 @@ export const CheckboxAndRadio: Story = {
     </DropdownMenu>
   ),
 };
-

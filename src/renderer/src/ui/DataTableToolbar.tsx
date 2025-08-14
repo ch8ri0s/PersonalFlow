@@ -1,7 +1,7 @@
 import React from 'react';
 import { Table } from '@tanstack/react-table';
 import { Search } from 'lucide-react';
-import { Input } from './Input';
+import { Input } from './index';
 
 interface DataTableToolbarProps<TData> {
   table: Table<TData>;
@@ -24,7 +24,9 @@ export function DataTableToolbar<TData>({
         <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
           placeholder={searchPlaceholder}
-          value={(table.getColumn(searchColumn)?.getFilterValue() as string) ?? ''}
+          value={
+            (table.getColumn(searchColumn)?.getFilterValue() as string) ?? ''
+          }
           onChange={(event) =>
             table.getColumn(searchColumn)?.setFilterValue(event.target.value)
           }

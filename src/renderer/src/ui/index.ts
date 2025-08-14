@@ -1,8 +1,8 @@
-export { Button } from './Button';
-export { Input } from './Input';
+export { Button } from './shadcn/button';
+export { Input } from './shadcn/input';
 export { Select, SelectItem } from './Select';
 export { SelectTrigger, SelectValue, SelectContent } from './SelectComponents';
-export { Switch } from './Switch';
+export { Switch } from './shadcn/switch';
 export { Badge } from './Badge';
 export {
   Card,
@@ -30,9 +30,9 @@ export {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuRadioGroup,
-} from '../ui/DropdownMenu';
+} from './shadcn/dropdown-menu';
 
-export { Avatar, AvatarImage, AvatarFallback } from '../ui/Avatar';
+export { Avatar, AvatarImage, AvatarFallback } from './Avatar';
 export {
   Dialog,
   DialogContent,
@@ -42,26 +42,26 @@ export {
   DialogFooter,
   DialogTrigger,
   DialogClose,
-} from '../ui/Dialog';
-export { Popover, PopoverTrigger, PopoverContent } from '../ui/Popover';
+} from './shadcn/dialog';
+export { Popover, PopoverTrigger, PopoverContent } from './Popover';
 export {
   Tooltip,
   TooltipProvider,
   TooltipTrigger,
   TooltipContent,
   SimpleTooltip,
-} from '../ui/Tooltip';
-export { Checkbox } from '../ui/Checkbox';
-export { Label } from '../ui/Label';
-export { RadioGroup, RadioGroupItem } from '../ui/RadioGroup';
-export { Separator } from '../ui/Separator';
+} from './Tooltip';
+export { Checkbox } from './shadcn/checkbox';
+export { Label } from './Label';
+export { RadioGroup, RadioGroupItem } from './RadioGroup';
+export { Separator } from './Separator';
 
 // Additional wrappers re-exported for consolidation
-export { Progress } from '../ui/Progress';
-export { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/Tabs';
-export { Alert, AlertDescription, AlertTitle } from '../ui/Alert';
-export { Textarea } from '../ui/Textarea';
-export { DateRangePicker } from '../ui/DateRangePicker';
+export { Progress } from './Progress';
+export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
+export { Alert, AlertDescription, AlertTitle } from './Alert';
+export { Textarea } from './Textarea';
+export { DateRangePicker } from './DateRangePicker';
 
 // Forms
 export {
@@ -70,11 +70,11 @@ export {
   FormMessage,
   FormControl,
   FormDescription,
-} from '../ui/Form';
+} from './Form';
 
 // Tables and shared table UI
-export { VirtualizedDataTable } from '../ui/VirtualizedDataTable';
-export { DataTableToolbar } from '../ui/DataTableToolbar';
+export { VirtualizedDataTable } from './VirtualizedDataTable';
+export { DataTableToolbar } from './DataTableToolbar';
 export {
   TableContainer,
   Table,
@@ -86,7 +86,7 @@ export {
   TableFooter,
   TableHeader,
   FilterTag,
-} from '../ui/TableShared';
-export type { TableColumn } from '../ui/TableShared';
+} from './TableShared';
+export type { TableColumn } from './TableShared';
 
-export { default as ConfirmationModal } from '../ui/ConfirmationModal';
+export { default as ConfirmationModal } from './ConfirmationModal';

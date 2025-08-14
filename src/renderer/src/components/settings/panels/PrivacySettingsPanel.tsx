@@ -7,15 +7,25 @@ import {
   Brain,
   AlertTriangle,
 } from 'lucide-react';
-import { Button, Switch, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Label, Alert, Dialog } from '../../../ui';
-import { AlertDescription } from '../../../ui/Alert';
 import {
+  Button,
+  Switch,
+  Badge,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Label,
+  Alert,
+  AlertDescription,
+  Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../../ui/Dialog';
+} from '../../../ui';
 
 export interface PrivacySettings {
   debugTraces: boolean;
@@ -225,7 +235,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span>PostHog Analytics:</span>
-                    <Badge data-testid="posthog-status" variant={monitoringStatus.externalServices.analyticsEnabled ? 'default' : 'subtle'}>
+                    <Badge
+                      data-testid="posthog-status"
+                      variant={
+                        monitoringStatus.externalServices.analyticsEnabled
+                          ? 'default'
+                          : 'subtle'
+                      }
+                    >
                       {monitoringStatus.externalServices.analyticsEnabled
                         ? 'Enabled'
                         : 'Disabled'}
@@ -233,7 +250,14 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Opik AI Tracing:</span>
-                    <Badge data-testid="opik-status" variant={monitoringStatus.externalServices.opikEnabled ? 'default' : 'subtle'}>
+                    <Badge
+                      data-testid="opik-status"
+                      variant={
+                        monitoringStatus.externalServices.opikEnabled
+                          ? 'default'
+                          : 'subtle'
+                      }
+                    >
                       {monitoringStatus.externalServices.opikEnabled
                         ? 'Enabled'
                         : 'Disabled'}

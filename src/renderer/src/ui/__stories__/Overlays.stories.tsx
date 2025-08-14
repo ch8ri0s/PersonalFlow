@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Button } from '../Button';
+import { Button } from '../index';
 import {
   Dialog,
   DialogTrigger,
@@ -30,7 +30,7 @@ export const DialogExample: Story = {
   render: () => (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="primary">Open dialog</Button>
+        <Button variant="default">Open dialog</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Contact } from '../types';
-import ContactModal from './ContactModal';
+import UnifiedAddContactModal from './UnifiedAddContactModal';
 
 interface AddContactModalProps {
   open: boolean;
@@ -16,13 +16,30 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   loading = false,
 }) => {
   return (
-    <ContactModal
+    <UnifiedAddContactModal
       open={open}
       onOpenChange={onOpenChange}
-      onSubmit={onSubmit}
+      onSubmit={async (formData) => {
+        // Map UnifiedAddContactModal data to Partial<Contact>
+        const mapped: Partial<Contact> = {
+          first_name: formData.firstName?.trim(),
+          last_name: formData.lastName?.trim(),
+          email:
+            formData.emails?.find((e: any) => e.isPrimary)?.value ||
+            formData.emails?.[0]?.value,
+          phone:
+            formData.phones?.find((p: any) => p.isPrimary)?.value ||
+            formData.phones?.[0]?.value,
+          company: formData.company,
+          job_title: formData.jobTitle,
+          linkedin: formData.linkedinUrl,
+          notes: formData.notes,
+        };
+        await onSubmit(mapped);
+      }}
       loading={loading}
-      contact={null} // null indicates add mode
-      title="Add New Contact"
+      mode="create"
+      source="add-contact-modal"
     />
   );
 };

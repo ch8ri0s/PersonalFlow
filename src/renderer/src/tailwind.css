@@ -13,6 +13,7 @@
  */
 
 @import "tailwindcss";
+@import "../../../figma_export/styles/globals.css";
 
 /* Content sources for TailwindCSS */
 @source "src/renderer/src/**/*.{js,ts,jsx,tsx}";
@@ -89,13 +90,24 @@
   --color-error-500: #ef4444;
   --color-error-600: #dc2626;
 
+  /* Alias reds (used by components) mapped to error scale */
+  --color-red-50: var(--color-error-50);
+  --color-red-100: var(--color-error-100);
+  --color-red-500: var(--color-error-500);
+  --color-red-600: var(--color-error-600);
+  --color-red-700: #b91c1c;
+
   /* Strip surfaces (no-line/no-shadow) */
   --surface-base: var(--color-gray-50);
   --surface-contrast: #ffffff;
+  --surface-default: var(--surface-contrast);
   --surface-subtle: var(--color-gray-50);
   --surface-subtle-dark: var(--color-gray-900);
-  --surface-tint: color-mix(in oklab, var(--color-brand-50) 40%, transparent);
-  --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 15%, transparent);
+  --surface-tint: color-mix(in oklab, var(--color-brand-50) 45%, transparent);
+  --surface-tint-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+
+  /* Overlay background for dialogs (opaque) */
+  --overlay-bg: rgba(0, 0, 0, 0.6);
 
   /* Focus ring (global) */
   --focus-ring-color: var(--color-brand-600);
@@ -120,10 +132,14 @@
 
   /* Interactive states (apply via utilities/classes) */
   --hover-bg: var(--color-brand-50);
-  --hover-bg-dark: color-mix(in oklab, var(--color-brand-900) 20%, transparent);
+  --hover-bg-dark: color-mix(in oklab, var(--color-brand-900) 30%, transparent);
   --selected-bg: var(--color-brand-100);
-  --selected-bg-dark: color-mix(in oklab, var(--color-brand-900) 40%, transparent);
+  --selected-bg-dark: color-mix(in oklab, var(--color-brand-900) 50%, transparent);
 }
+
+/* Ensure surface-default is defined in both themes */
+:root { --surface-default: #ffffff; }
+.dark, [data-theme="dark"], html[data-theme="dark"] { --surface-default: #0f172a; }
 
 /* Optional utilities (kept minimal to avoid style drift) */
 @layer utilities {
@@ -152,5 +168,20 @@
   }
   .dark .u-selected {
     background-color: rgba(12, 74, 110, 0.4); /* brand-900 with 40% opacity */
+  }
+}
+
+/* Figma token aliasing: safely map our tokens to Figma globals when available */
+@layer base {
+  :root {
+    /* Surfaces */
+    --surface-default: var(--color-card, var(--surface-default));
+    --surface-contrast: var(--color-card, var(--surface-contrast));
+    /* Focus ring */
+    --focus-ring-color: var(--color-ring, var(--focus-ring-color));
+  }
+  .dark {
+    --surface-default: var(--color-card, var(--surface-default));
+    --surface-contrast: var(--color-card, var(--surface-contrast));
   }
 }

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Button } from '../Button';
+import { Button } from '../index';
 
 const meta: Meta<typeof Button> = {
   title: 'UI/Atoms/Button',
@@ -18,7 +18,7 @@ type Story = StoryObj<typeof Button>;
 
 export const Primary: Story = {
   args: {
-    variant: 'primary',
+    variant: 'default',
   },
 };
 
@@ -50,10 +50,11 @@ export const Sizes: Story = {
   render: () => (
     <div className="flex gap-3">
       <Button size="sm">Small</Button>
-      <Button size="md">Medium</Button>
+      <Button size="default">Medium</Button>
       <Button size="lg">Large</Button>
-      <Button size="icon" aria-label="Icon button">🎯</Button>
+      <Button size="icon" aria-label="Icon button">
+        🎯
+      </Button>
     </div>
   ),
 };
-

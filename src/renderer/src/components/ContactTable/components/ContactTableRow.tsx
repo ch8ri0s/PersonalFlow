@@ -51,8 +51,9 @@ export const ContactTableRow: React.FC<ContactTableRowProps> = ({
   return (
     <tr
       className={cn(
-        'hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors',
-        isSelected && 'bg-blue-50 dark:bg-blue-900/20'
+        'transition-colors hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20',
+        isSelected &&
+          'bg-[var(--color-brand-100)] dark:bg-[var(--color-brand-900)]/20'
       )}
     >
       {/* Checkbox Column */}
@@ -60,7 +61,7 @@ export const ContactTableRow: React.FC<ContactTableRowProps> = ({
         <div className="flex items-center">
           <input
             type="checkbox"
-            className="h-4 w-4 text-brand-600 dark:text-brand-500 rounded border-gray-300 dark:border-gray-700 focus:ring-brand-500 dark:focus:ring-brand-400"
+            className="h-4 w-4 text-brand-600 dark:text-brand-500 rounded border-[var(--color-gray-300)] dark:border-[var(--color-gray-700)] focus:ring-brand-500 dark:focus:ring-brand-400"
             checked={isSelected}
             onChange={() => onToggleSelection(contact.id)}
             aria-label={`Select ${contact.first_name} ${contact.last_name}`}
@@ -79,7 +80,7 @@ export const ContactTableRow: React.FC<ContactTableRowProps> = ({
           <div className="flex flex-col">
             <Link
               to={`/contacts/${contact.id}`}
-              className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+              className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
             >
               {contact.first_name} {contact.last_name}
             </Link>

@@ -192,14 +192,14 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-md">
+          <div className="bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 p-3 rounded-md">
             <div className="flex items-center gap-2 mb-1">
-              <Zap className="h-3 w-3 text-blue-600" />
-              <span className="text-xs font-medium text-blue-800 dark:text-blue-200">
+              <Zap className="h-3 w-3 text-[var(--color-brand-600)]" />
+              <span className="text-xs font-medium text-[var(--color-brand-800)] dark:text-[var(--color-brand-200)]">
                 AI Suggestion
               </span>
             </div>
-            <p className="text-xs text-blue-700 dark:text-blue-300">
+            <p className="text-xs text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]">
               {conflict.reasoning}
             </p>
           </div>
@@ -219,9 +219,9 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                   >
                     Keep Primary ({duplicateData.primaryCompany.name})
                   </Label>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 p-2 rounded">
+                  <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] bg-[var(--surface-subtle)] dark:bg-[var(--color-gray-800)] p-2 rounded">
                     {conflict.primary || (
-                      <em className="text-gray-400">Empty</em>
+                      <em className="text-[var(--color-gray-400)]">Empty</em>
                     )}
                   </div>
                 </div>
@@ -235,9 +235,9 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                   >
                     Keep Duplicate ({duplicateData.duplicateCompany.name})
                   </Label>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 p-2 rounded">
+                  <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] bg-[var(--surface-subtle)] dark:bg-[var(--color-gray-800)] p-2 rounded">
                     {conflict.duplicate || (
-                      <em className="text-gray-400">Empty</em>
+                      <em className="text-[var(--color-gray-400)]">Empty</em>
                     )}
                   </div>
                 </div>
@@ -249,11 +249,12 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                     htmlFor={`${field}-suggested`}
                     className="text-sm font-medium flex items-center gap-1"
                   >
-                    <Zap className="h-3 w-3 text-blue-500" /> Use AI Suggestion
+                    <Zap className="h-3 w-3 text-[var(--color-brand-500)]" />{' '}
+                    Use AI Suggestion
                   </Label>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 bg-blue-50 dark:bg-blue-900/20 p-2 rounded border border-blue-200 dark:border-blue-800">
+                  <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 p-2 rounded border border-[var(--color-brand-200)] dark:border-[var(--color-brand-800)]">
                     {conflict.suggested || (
-                      <em className="text-gray-400">Empty</em>
+                      <em className="text-[var(--color-gray-400)]">Empty</em>
                     )}
                   </div>
                 </div>

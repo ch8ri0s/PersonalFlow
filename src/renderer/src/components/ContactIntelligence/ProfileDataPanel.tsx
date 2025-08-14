@@ -129,7 +129,10 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           </h4>
           <div className="space-y-2">
             {data.experience.slice(0, 3).map((exp, index) => (
-              <div key={index} className="border-l-2 border-blue-200 pl-3">
+              <div
+                key={index}
+                className="border-l-2 border-[var(--color-brand-200)] pl-3"
+              >
                 <h5 className="text-sm font-medium">{exp.title}</h5>
                 <p className="text-xs text-muted-foreground">{exp.company}</p>
                 {exp.duration && (
@@ -157,7 +160,10 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           </h4>
           <div className="space-y-2">
             {data.education.slice(0, 2).map((edu, index) => (
-              <div key={index} className="border-l-2 border-green-200 pl-3">
+              <div
+                key={index}
+                className="border-l-2 border-[var(--color-success-100)] pl-3"
+              >
                 <h5 className="text-sm font-medium">{edu.school}</h5>
                 {edu.degree && (
                   <p className="text-xs text-muted-foreground">{edu.degree}</p>

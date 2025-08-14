@@ -34,7 +34,7 @@ jest.mock('../../../../src/renderer/src/ui/Card', () => ({
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Button', () => ({
+jest.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
   Button: ({ children, onClick, disabled, variant, className }: any) => (
     <button
       onClick={onClick}

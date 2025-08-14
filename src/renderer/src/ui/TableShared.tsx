@@ -12,8 +12,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
-import { Button } from './Button';
-import { Input } from './Input';
+import { Button } from './shadcn/button';
+import { Input } from './shadcn/input';
 import { Alert, AlertDescription } from './Alert';
 import { Badge } from './Badge';
 import {
@@ -23,7 +23,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
-} from './DropdownMenu';
+} from './shadcn/dropdown-menu';
 
 // Shared interfaces
 export interface TableColumn {
@@ -361,7 +361,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
                     </span>
                   )}
                   <Button
-                    variant={currentPage === page ? 'primary' : 'outline'}
+                    variant={currentPage === page ? 'default' : 'outline'}
                     size="sm"
                     onClick={() => onPageChange(page)}
                     className="text-xs w-8 h-8 p-0"
@@ -479,7 +479,7 @@ export const TableFooter: React.FC<TableFooterProps> = ({
       <tr>
         {showCheckbox && <td className="py-3 px-4"></td>}
         <td className="py-3 px-4">
-          <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
+          <span className="text-xs font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
             {totalCount} total
           </span>
         </td>

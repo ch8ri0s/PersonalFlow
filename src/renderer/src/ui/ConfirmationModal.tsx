@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { cn } from '../utils/cn';
-import { Button } from './Button';
+import { Button } from './shadcn/button';
 
 interface ConfirmationModalProps {
   isOpen: boolean;

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { TableCard } from '../TableCard';
-import { Button } from '../../../ui/Button';
+import { Button } from '../../../ui';
 import { Download, Plus } from 'lucide-react';
 
 const meta: Meta<typeof TableCard> = {
@@ -64,4 +64,3 @@ export const Default: Story = {
     </TableCard>
   ),
 };
-

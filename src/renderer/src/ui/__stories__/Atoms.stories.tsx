@@ -1,15 +1,20 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Checkbox } from '../Checkbox';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '../Tabs';
 import {
+  Checkbox,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
   TooltipProvider,
   Tooltip,
   TooltipTrigger,
   TooltipContent,
-} from '../Tooltip';
-import { Progress } from '../Progress';
-import { Popover, PopoverTrigger, PopoverContent } from '../Popover';
+  Progress,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from '../index';
 
 const meta: Meta = {
   title: 'UI/Atoms',

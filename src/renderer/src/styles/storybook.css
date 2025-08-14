@@ -1,5 +1,10 @@
 /* Storybook-only stylesheet with tokens and minimal utilities */
 
+/* Import Tailwind CSS */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 /* Design tokens */
 :root {
   --color-brand-50: #f0f9ff;
@@ -24,6 +29,14 @@
   --color-gray-800: #1e293b;
   --color-gray-900: #0f172a;
 
+  /* Error/Success/Warning colors */
+  --color-error-500: #ef4444;
+  --color-error-600: #dc2626;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+
   --surface-default: #ffffff;
   --surface-subtle: var(--color-gray-50);
   --surface-subtle-dark: var(--color-gray-900);
@@ -45,9 +58,56 @@
   --hover-bg: var(--color-brand-50);
   --hover-bg-dark: rgba(12, 74, 110, 0.2);
   --selected-bg: var(--color-brand-100);
+  
+  /* Text colors for UI components */
+  --text-foreground: var(--color-gray-900);
+  --text-muted-foreground: var(--color-gray-500);
+  
+  /* Border colors */
+  --border: var(--color-gray-200);
+}
+
+/* Dark mode overrides */
+.dark {
+  --color-gray-50: #0f172a;
+  --color-gray-100: #1e293b;
+  --color-gray-200: #334155;
+  --color-gray-300: #475569;
+  --color-gray-400: #64748b;
+  --color-gray-500: #94a3b8;
+  --color-gray-600: #cbd5e1;
+  --color-gray-700: #e2e8f0;
+  --color-gray-800: #f1f5f9;
+  --color-gray-900: #f8fafc;
+  
+  --surface-default: #0f172a;
+  --surface-subtle: var(--color-gray-100);
+  
+  --text-foreground: var(--color-gray-100);
+  --text-muted-foreground: var(--color-gray-400);
+  
+  --border: var(--color-gray-700);
+}
+
+/* Base styles to ensure components render properly */
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background-color: var(--surface-default);
+  color: var(--text-foreground);
 }
 
 /* Minimal utilities used by components */
 .u-focus-ring { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-offset); }
 .u-hover-tint:hover { background-color: var(--hover-bg); }
 .dark .u-hover-tint:hover { background-color: var(--hover-bg-dark); }
+
+/* Common text utilities */
+.text-muted-foreground { color: var(--text-muted-foreground); }
+.text-foreground { color: var(--text-foreground); }
+
+/* Common background utilities */
+.bg-background { background-color: var(--surface-default); }
+.bg-muted { background-color: var(--surface-subtle); }
+
+/* Common border utilities */
+.border { border-color: var(--border); }

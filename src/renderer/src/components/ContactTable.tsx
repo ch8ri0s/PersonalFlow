@@ -196,7 +196,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
           allSelected={tableState.isAllSelected}
           onSelectAll={tableState.toggleSelectAll}
         />
-        <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+        <tbody className="bg-[var(--surface-default)] divide-y divide-[var(--color-gray-200)] dark:divide-[var(--color-gray-700)]">
           {paginatedContacts.map((contact, idx) => (
             <ContactTableRow
               key={contact.id}
@@ -251,7 +251,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   return (
     <div className="flex flex-col h-full">
       {/* Search and Filter Controls */}
-      <div className="bg-white dark:bg-gray-900 px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+      <div className="bg-[var(--surface-default)] px-4 py-3 border-b border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
         <div className="flex flex-col gap-3">
           {/* Search Bar */}
           <div className="flex items-center gap-3">
@@ -363,7 +363,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
           {/* Selected Items Actions */}
           {tableState.selectedContactIds.length > 0 && (
-            <div className="flex items-center gap-3 p-2 bg-blue-50 dark:bg-blue-900/20 rounded">
+            <div className="flex items-center gap-3 p-2 bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 rounded">
               <span className="text-sm font-medium">
                 {tableState.selectedContactIds.length} selected
               </span>

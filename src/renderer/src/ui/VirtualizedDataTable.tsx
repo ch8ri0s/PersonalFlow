@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from './Table';
-import { Button } from './Button';
+import { Button } from './shadcn/button';
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,7 +36,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from './DropdownMenu';
+} from './shadcn/dropdown-menu';
 
 interface VirtualizedDataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
@@ -663,7 +663,7 @@ export function VirtualizedDataTable<TData, TValue>({
 
             {/* Footer Statistics */}
             {showFooterStats && onCalculationChange && (
-              <tfoot className="bg-gray-50 dark:bg-gray-800/50 border-t border-gray-200 dark:border-gray-700">
+              <tfoot className="bg-[var(--surface-subtle)] dark:bg-[var(--surface-subtle-dark)] border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
                 <tr>
                   {table.getVisibleFlatColumns().map((column, index) => {
                     const columnDef = column.columnDef as any;
@@ -678,7 +678,7 @@ export function VirtualizedDataTable<TData, TValue>({
                     if (index === 0) {
                       return (
                         <td key={column.id} className="py-2 px-4">
-                          <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                          <span className="text-xs font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
                             {table.getFilteredRowModel().rows.length} total
                           </span>
                         </td>
@@ -725,7 +725,7 @@ export function VirtualizedDataTable<TData, TValue>({
                             </DropdownMenuContent>
                           </DropdownMenu>
                         ) : (
-                          <span className="text-xs text-gray-400 dark:text-gray-600"></span>
+                          <span className="text-xs text-[var(--color-gray-400)] dark:text-[var(--color-gray-600)]"></span>
                         )}
                       </td>
                     );

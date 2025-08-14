@@ -121,7 +121,7 @@ const IntegrationCard: FC<{
               onClick={
                 status.connected ? () => onDisconnect(id) : () => onConnect(id)
               }
-              variant={status.connected ? 'outline' : 'primary'}
+              variant={status.connected ? 'outline' : 'default'}
               size="sm"
               disabled={isLoading}
             >

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { PageHeader } from '../PageHeader';
-import { Button } from '../../../ui/Button';
+import { Button } from '../../../ui';
 import { Download, Plus } from 'lucide-react';
 
 const meta: Meta<typeof PageHeader> = {
@@ -33,4 +33,3 @@ export const Default: Story = {
     ),
   },
 };
-

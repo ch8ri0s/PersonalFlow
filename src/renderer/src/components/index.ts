@@ -8,13 +8,8 @@ export { Sidebar } from './sidebar';
 
 // Export contact-related components
 export { default as ContactList } from './ContactList';
-export { ContactForm } from './ContactForm';
 export { AddContactModal } from './AddContactModal';
 export { EditContactModal } from './EditContactModal';
 
 // Export company-related components
 export { default as CompaniesTable } from './CompaniesTable';
-
-
-// Export AI-related components
-export { default as AIAgents } from './AIAgents';

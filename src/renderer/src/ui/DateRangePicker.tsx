@@ -1,12 +1,8 @@
 import React, { useState } from 'react';
 import { Calendar, ChevronDown } from 'lucide-react';
-import { Button } from './Button';
+import { Button } from './index';
 import { Card, CardContent } from './Card';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from './Popover';
+import { Popover, PopoverContent, PopoverTrigger } from './Popover';
 
 interface DateRange {
   from: Date;
@@ -22,7 +18,7 @@ interface DateRangePickerProps {
 const DateRangePicker: React.FC<DateRangePickerProps> = ({
   value,
   onChange,
-  placeholder = "Select date range"
+  placeholder = 'Select date range',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [tempRange, setTempRange] = useState<DateRange | null>(value || null);
@@ -36,7 +32,7 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
     const to = new Date();
     const from = new Date();
     from.setDate(to.getDate() - days);
-    
+
     const range = { from, to };
     setTempRange(range);
     if (onChange) {
@@ -50,13 +46,16 @@ const DateRangePicker: React.FC<DateRangePickerProps> = ({
     { label: 'Last 30 days', days: 30 },
     { label: 'Last 3 months', days: 90 },
     { label: 'Last 6 months', days: 180 },
-    { label: 'Last year', days: 365 }
+    { label: 'Last year', days: 365 },
   ];
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger>
-        <Button variant="outline" className="justify-start text-left font-normal">
+        <Button
+          variant="outline"
+          className="justify-start text-left font-normal"
+        >
           <Calendar className="mr-2 h-4 w-4" />
           {formatDateRange(tempRange)}
           <ChevronDown className="ml-auto h-4 w-4" />

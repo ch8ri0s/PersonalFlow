@@ -137,7 +137,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
         {!loadingProfile && contact && (
           <div className="space-y-4">
             {/* Contact Overview */}
-            <div className="flex items-start space-x-3 p-4 bg-gray-50 rounded-lg">
+            <div className="flex items-start space-x-3 p-4 bg-[var(--surface-subtle)] dark:bg-[var(--surface-subtle-dark)] rounded-[var(--radius-lg)]">
               <Avatar className="h-12 w-12">
                 <AvatarImage src="" />
                 <AvatarFallback>
@@ -168,7 +168,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
               <h4 className="text-sm font-medium">Enhancement Status</h4>
 
               {lastEnhanced ? (
-                <div className="flex items-center space-x-2 text-sm text-green-600">
+                <div className="flex items-center space-x-2 text-sm text-[var(--color-success-600)]">
                   <CheckCircle className="h-4 w-4" />
                   <span>
                     Last enhanced: {lastEnhanced.toLocaleDateString()}
@@ -240,7 +240,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
               <h4 className="text-sm font-medium">Enhancement Opportunities</h4>
               <div className="space-y-1 text-xs">
                 {!contact.company && (
-                  <div className="flex items-center space-x-2 text-blue-600">
+                  <div className="flex items-center space-x-2 text-[var(--color-brand-600)]">
                     <ExternalLink className="h-3 w-3" />
                     <span>
                       Company information can be enhanced via LinkedIn
@@ -248,13 +248,13 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
                   </div>
                 )}
                 {!contact.job_title && (
-                  <div className="flex items-center space-x-2 text-blue-600">
+                  <div className="flex items-center space-x-2 text-[var(--color-brand-600)]">
                     <ExternalLink className="h-3 w-3" />
                     <span>Job title can be enhanced via LinkedIn</span>
                   </div>
                 )}
                 {!contact.phone && (
-                  <div className="flex items-center space-x-2 text-blue-600">
+                  <div className="flex items-center space-x-2 text-[var(--color-brand-600)]">
                     <ExternalLink className="h-3 w-3" />
                     <span>
                       Phone number may be available via public profiles
@@ -262,7 +262,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
                   </div>
                 )}
                 {contact.company && contact.first_name && contact.last_name && (
-                  <div className="flex items-center space-x-2 text-green-600">
+                  <div className="flex items-center space-x-2 text-[var(--color-success-600)]">
                     <CheckCircle className="h-3 w-3" />
                     <span>Ready for comprehensive profile enhancement</span>
                   </div>
@@ -274,9 +274,9 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
             {debugInfo.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-sm font-medium">Debug Info</h4>
-                <div className="bg-gray-100 p-2 rounded text-xs font-mono space-y-1 max-h-32 overflow-y-auto">
+                <div className="bg-[var(--color-gray-100)] dark:bg-[var(--color-gray-800)] p-2 rounded-[var(--radius-sm)] text-xs font-mono space-y-1 max-h-32 overflow-y-auto">
                   {debugInfo.map((info, index) => (
-                    <div key={index} className="text-gray-600">
+                    <div key={index} className="text-[var(--color-gray-600)]">
                       {info}
                     </div>
                   ))}

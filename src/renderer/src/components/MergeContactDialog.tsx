@@ -66,7 +66,9 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
   const renderValue = (value: string) => {
     if (!value)
       return (
-        <span className="text-gray-500 dark:text-gray-400">Not provided</span>
+        <span className="text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
+          Not provided
+        </span>
       );
     if (type === 'badge') return <Badge variant="outline">{value}</Badge>;
     return (
@@ -78,7 +80,7 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+      <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
         {icon}
         <h4 className="text-sm font-medium">{label}</h4>
       </div>
@@ -87,23 +89,23 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
           className={cn(
             'cursor-pointer transition-colors border-2',
             selectedValue === currentValue
-              ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20'
-              : 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500'
+              ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
+              : 'border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] hover:border-[var(--color-brand-300)] dark:hover:border-[var(--color-brand-500)]'
           )}
           onClick={() => onSelect(currentValue)}
         >
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
               <div className="flex-1">
-                <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mb-1">
                   New Contact
                 </div>
                 {renderValue(currentValue)}
               </div>
               {selectedValue === currentValue ? (
-                <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <CheckCircle2 className="h-4 w-4 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
               ) : (
-                <Circle className="h-4 w-4 text-gray-400" />
+                <Circle className="h-4 w-4 text-[var(--color-gray-400)]" />
               )}
             </div>
           </CardContent>
@@ -113,23 +115,23 @@ const FieldComparison: React.FC<FieldComparisonProps> = ({
           className={cn(
             'cursor-pointer transition-colors border-2',
             selectedValue === duplicateValue
-              ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/20'
-              : 'border-gray-200 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-500'
+              ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
+              : 'border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] hover:border-[var(--color-brand-300)] dark:hover;border-[var(--color-brand-500)]'
           )}
           onClick={() => onSelect(duplicateValue)}
         >
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
               <div className="flex-1">
-                <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mb-1">
                   Existing Contact
                 </div>
                 {renderValue(duplicateValue)}
               </div>
               {selectedValue === duplicateValue ? (
-                <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <CheckCircle2 className="h-4 w-4 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
               ) : (
-                <Circle className="h-4 w-4 text-gray-400" />
+                <Circle className="h-4 w-4 text-[var(--color-gray-400)]" />
               )}
             </div>
           </CardContent>
@@ -461,7 +463,11 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
         </div>
 
         <div className="flex justify-end gap-2 pt-6">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isExecuting}>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isExecuting}
+          >
             Cancel
           </Button>
           <Button

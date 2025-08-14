@@ -1,10 +1,15 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Separator } from '../Separator';
-import { Progress } from '../Progress';
-import { FormItem, FormLabel, FormMessage, FormControl } from '../Form';
-import { Input } from '../Input';
-import ConfirmationModal from '../ConfirmationModal';
+import {
+  Separator,
+  Progress,
+  FormItem,
+  FormLabel,
+  FormMessage,
+  FormControl,
+  Input,
+  ConfirmationModal,
+} from '../index';
 
 const meta: Meta = {
   title: 'UI/Atoms/Primitives',

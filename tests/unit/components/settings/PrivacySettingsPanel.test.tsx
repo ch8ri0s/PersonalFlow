@@ -16,7 +16,7 @@ jest.mock('../../../../src/renderer/src/ui/Alert', () => ({
   AlertDescription: ({ children }: any) => <div>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Button', () => ({
+jest.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
   Button: ({ children, onClick }: any) => (
     <button onClick={onClick}>{children}</button>
   ),
@@ -26,7 +26,7 @@ jest.mock('../../../../src/renderer/src/ui/Badge', () => ({
   Badge: ({ children, ...props }: any) => <div {...props}>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Switch', () => ({
+jest.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
   Switch: ({ checked, onCheckedChange }: any) => (
     <input
       aria-label="analytics-toggle"

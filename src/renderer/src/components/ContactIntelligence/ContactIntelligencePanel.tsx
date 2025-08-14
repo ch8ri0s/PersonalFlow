@@ -1,6 +1,13 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger, Alert, AlertDescription } from '../../ui';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Alert,
+  AlertDescription,
+} from '../../ui';
 import { withComponentErrorHandling } from '../../../../utils/errorHandling';
 
 // Import decomposed components
@@ -258,7 +265,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
       {/* Summary Alert */}
       {((duplicateDetection.duplicates?.length || 0) > 0 ||
         (gmailSuggestions.suggestions?.length || 0) > 0) && (
-        <Alert>
+        <Alert className="m-4 u-strip-surface">
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
             {(duplicateDetection.duplicates?.length || 0) > 0 && (
@@ -310,7 +317,9 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
 
       <UnifiedAddContactModal
         open={modalState.isModalOpen('standardContactModal')}
-        onOpenChange={(open) => !open && modalState.closeStandardContactModal()}
+        onOpenChange={(open: boolean) =>
+          !open && modalState.closeStandardContactModal()
+        }
         onSubmit={handleContactCreate}
         mode="create"
         source="external"

@@ -1,17 +1,53 @@
 // Legacy UI index: re-export design-system atoms via shim and keep local wrappers
 export * from './atoms';
 
-// Additional UI wrappers still local
-export * from '../../ui/DropdownMenu';
-export * from '../../ui/Dialog';
-export * from '../../ui/Popover';
-export * from '../../ui/Tooltip';
-export * from '../../ui/Avatar';
-export * from '../../ui/Checkbox';
-export * from '../../ui/RadioGroup';
-export * from '../../ui/Label';
-export * from '../../ui/Separator';
-export * from '../../ui/TableShared';
-// DataTable components don't exist
-export * from '../../ui/VirtualizedDataTable';
-export * from '../../ui/ConfirmationModal';
+// Re-export everything from the main UI barrel
+export {
+  // Overlays
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  DialogTrigger,
+  DialogClose,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  Tooltip,
+  TooltipProvider,
+  TooltipTrigger,
+  TooltipContent,
+  SimpleTooltip,
+
+  // Components
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  Checkbox,
+  RadioGroup,
+  RadioGroupItem,
+  Label,
+  Separator,
+
+  // Tables
+  VirtualizedDataTable,
+  DataTableToolbar,
+  TableContainer,
+  Table,
+  TableSearchBar,
+  TablePagination,
+  TableLoadingState,
+  TableErrorState,
+  TableEmptyState,
+  TableFooter,
+  TableHeader,
+  FilterTag,
+
+  // Modal
+  ConfirmationModal,
+} from '../../ui/index';
+
+// Re-export types
+export type { TableColumn } from '../../ui/index';

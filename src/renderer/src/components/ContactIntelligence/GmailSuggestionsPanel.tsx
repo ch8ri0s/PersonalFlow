@@ -353,7 +353,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
               {suggestions.map((suggestion) => (
                 <div
                   key={suggestion.id}
-                  className="border rounded-lg p-4 hover:bg-gray-50 transition-colors"
+                  className="border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-[var(--radius-lg)] p-4 hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20 transition-colors"
                   data-llm-enhanced={!!suggestion.relevanceScore}
                 >
                   <div className="flex items-start justify-between">
@@ -372,7 +372,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center space-x-2 mb-1">
                           <button
-                            className="text-sm font-medium truncate hover:text-blue-600 text-left"
+                            className="text-sm font-medium truncate text-left hover:text-[var(--color-brand-600)]"
                             onClick={() => onContactClick(suggestion)}
                           >
                             {suggestion.name}
@@ -398,7 +398,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
                             </p>
                           )}
                           {suggestion.relationshipType && (
-                            <p className="text-blue-600">
+                            <p className="text-[var(--color-brand-600)]">
                               Relationship: {suggestion.relationshipType}
                             </p>
                           )}
@@ -417,7 +417,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
                           {suggestion.analysisMetadata?.keyIndicators &&
                             suggestion.analysisMetadata.keyIndicators.length >
                               0 && (
-                              <p className="text-purple-600">
+                              <p className="text-[var(--color-brand-700)]">
                                 Key:{' '}
                                 {suggestion.analysisMetadata.keyIndicators
                                   .slice(0, 2)
@@ -430,7 +430,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
 
                     <div className="flex items-center space-x-2 ml-4">
                       <button
-                        className="text-red-500 hover:text-red-700 p-1"
+                        className="text-[var(--color-red-600)] hover:text-[var(--color-red-700)] p-1"
                         onClick={() => onRejectSuggestion(suggestion)}
                         aria-label="Reject suggestion"
                       >
@@ -467,7 +467,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
               )}
 
               {blacklistedIds.size > 0 && (
-                <div className="text-center pt-4 border-t">
+                <div className="text-center pt-4 border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
                   <Button
                     onClick={onResetBlacklist}
                     variant="outline"

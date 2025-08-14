@@ -1,21 +1,29 @@
-import React, { useEffect, useRef, useCallback, useMemo } from 'react';
-import { X, Plus, GripVertical, Trash2, Loader2 } from 'lucide-react';
-import { Reorder, AnimatePresence } from 'framer-motion';
-import {
-  UnifiedContactModalProps,
-  UnifiedContactFormData,
-  ContactMethodEntry,
-  MeetingIDEntry,
-  ValidationError,
-} from '../types/UnifiedContactModal';
-import { validateContactForm } from '../utils/contactValidation';
-import { convertSuggestionToFormData } from '../utils/suggestionDataConverter';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { UnifiedContactModalProps } from '../types/UnifiedContactModal';
 import { logger } from '../utils/logger';
-import { useContactForm } from '../hooks/useContactForm';
+import { checkForDuplicates as _checkForDuplicates } from '../utils/duplicateDetection';
 import { MergeContactDialog } from './MergeContactDialog';
-import { LinkedInEnrichment } from './LinkedInEnrichment';
-import { CompanyAutocomplete } from './CompanyAutocomplete';
-// duplicate detection handled by useContactForm
+
+// Import the new sections
+import { BasicInfoSection } from './UnifiedAddContactModal/sections/BasicInfoSection';
+import { ContactMethodsSection } from './UnifiedAddContactModal/sections/ContactMethodsSection';
+import { NotesSection } from './UnifiedAddContactModal/sections/NotesSection';
+
+// Import the new hook
+import { useModalState } from './UnifiedAddContactModal/hooks/useModalState';
+// UI primitives (shadcn via barrel)
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+  Button,
+  Checkbox,
+} from '../ui';
 
 const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   open,
@@ -24,853 +32,237 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   mode = 'create',
   initialData = {},
   enrichmentData,
-  source = 'navigation',
+  source: _source = 'navigation',
   loading: _loading = false,
-  onDraftSave,
+  onDraftSave: _onDraftSave,
   suggestionData,
 }) => {
-  const modalRef = useRef<HTMLDivElement>(null);
-  const firstInputRef = useRef<HTMLInputElement>(null);
+  const _modalRef = useRef<HTMLDivElement>(null);
+  const firstInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Initialize form data
-  const createInitialFormData = useCallback(
-    (): UnifiedContactFormData => ({
-      firstName: '',
-      lastName: '',
-      displayName: '',
-      emails: [{ id: 'email-0', value: '', isPrimary: true }],
-      phones: [{ id: 'phone-0', value: '', isPrimary: true }],
-      addresses: [],
-      meetingIds: [],
-      company: '',
-      jobTitle: '',
-      linkedinUrl: '',
-      notes: '',
-    }),
-    []
-  );
-
+  // Use the new modal state hook
   const {
-    state: modalState,
-    setState: setModalState,
+    modalState,
     updateFormField,
-    addContactMethod,
-    removeContactMethod,
-    updateContactMethod,
+    resetForm,
+    setSubmitting,
+    setShowAddAnother,
+    // Contact method management
+    addEmail,
+    updateEmail,
+    removeEmail,
+    reorderEmails,
+    addPhone,
+    updatePhone,
+    removePhone,
+    reorderPhones,
     addMeetingId,
-    removeMeetingId,
     updateMeetingId,
-    handleSubmitInternal,
-    duplicateUI,
-  } = useContactForm({
-    mode,
-    initialData,
-    enrichmentData,
-    suggestionData,
-    open,
-    onSubmit,
-    onOpenChange,
-    onDraftSave,
-  });
+    removeMeetingId,
+    reorderMeetingIds,
+  } = useModalState(mode, initialData, enrichmentData?.fields, suggestionData);
 
-  // Deduplication state
-  const {
-    isChecking: isCheckingDuplicates,
-    showMergeDialog,
-    setShowMergeDialog,
-    selectedDuplicateForMerge,
-    serverDedupNotice,
-  } = duplicateUI;
+  // Duplicate detection state
+  const [isCheckingDuplicates, _setIsCheckingDuplicates] = useState(false);
+  const [showMergeDialog, setShowMergeDialog] = useState(false);
+  const [potentialMergeContact, setPotentialMergeContact] = useState<any>(null);
 
-  // Create stable references for data objects using JSON serialization
-  const initialDataString = useMemo(
-    () => JSON.stringify(initialData),
-    [initialData]
-  );
-  const enrichmentDataString = useMemo(
-    () => JSON.stringify(enrichmentData),
-    [enrichmentData]
-  );
-  const suggestionDataString = useMemo(
-    () => JSON.stringify(suggestionData),
-    [suggestionData]
-  );
-
-  // Track previous values to prevent unnecessary re-initialization
-  const prevOpenRef = useRef(open);
-  const initialDataStringRef = useRef(initialDataString);
-  const enrichmentDataStringRef = useRef(enrichmentDataString);
-  const suggestionDataStringRef = useRef(suggestionDataString);
-  const modeRef = useRef(mode);
-  const initializedRef = useRef(false);
-
-  // Track contact ID to detect when switching between contacts
-  const contactIdRef = useRef<string | null>(null);
-  const currentContactId =
-    initialData?.firstName && initialData?.lastName
-      ? `${initialData.firstName}-${initialData.lastName}-${JSON.stringify(initialData.emails)}-${JSON.stringify(initialData.phones)}`
-      : null;
-
-  // Initialize form data when modal opens
+  // Focus management
   useEffect(() => {
-    // Only initialize if modal is transitioning from closed to open
-    // or if the data has actually changed (not just a new object reference)
-    const isOpening = open && !prevOpenRef.current;
-    const hasInitialDataChanged =
-      initialDataString !== initialDataStringRef.current;
-    const hasEnrichmentDataChanged =
-      enrichmentDataString !== enrichmentDataStringRef.current;
-    const hasSuggestionDataChanged =
-      suggestionDataString !== suggestionDataStringRef.current;
-    const hasModeChanged = mode !== modeRef.current;
-    const hasContactChanged = currentContactId !== contactIdRef.current;
-
-    logger.debug('UnifiedAddContactModal useEffect triggered', {
-      open,
-      isOpening,
-      hasInitialDataChanged,
-      hasEnrichmentDataChanged,
-      hasSuggestionDataChanged,
-      hasModeChanged,
-      hasContactChanged,
-      currentContactId,
-      previousContactId: contactIdRef.current,
-      initialData,
-      mode,
-      initialized: initializedRef.current,
-    });
-
-    // Always initialize if modal is open and we have initial data, or any of the change conditions are met
-    if (
-      open &&
-      (isOpening ||
-        hasInitialDataChanged ||
-        hasEnrichmentDataChanged ||
-        hasSuggestionDataChanged ||
-        hasModeChanged ||
-        hasContactChanged ||
-        !initializedRef.current)
-    ) {
-      const baseFormData = createInitialFormData();
-      let formData = { ...baseFormData, ...initialData };
-
-      logger.debug('Initializing form data', {
-        baseFormData,
-        initialData,
-        formData,
-      });
-
-      // Apply suggestion data if provided (generic handling)
-      if (suggestionData && suggestionData.data) {
-        logger.info(`Processing ${suggestionData.source} suggestion data`, {
-          source: suggestionData.source,
-          hasData: !!suggestionData.data,
-          confidence: suggestionData.confidence,
-        });
-        const suggestionFormData = convertSuggestionToFormData(
-          suggestionData.data,
-          {
-            source: suggestionData.source,
-            confidence: suggestionData.confidence,
-            includeNotes: true,
-          }
-        );
-        logger.debug('Converted suggestion to form data', {
-          suggestionFormData,
-        });
-        formData = { ...formData, ...suggestionFormData };
-      }
-
-      // Apply enrichment data if provided (takes precedence over suggestion data)
-      if (enrichmentData) {
-        formData = { ...formData, ...enrichmentData.fields };
-      }
-
-      // Validate initial data using shared validation
-      const validationResult = validateContactForm(formData);
-      const errors: Record<string, ValidationError> = {};
-
-      // Convert validation errors to modal error format
-      Object.entries(validationResult.errors).forEach(([key, error]) => {
-        errors[key] = {
-          field: error.field,
-          message: error.message,
-          severity: error.severity,
-        };
-      });
-
-      const isValid = validationResult.isValid;
-
-      setModalState((prev) => ({
-        ...prev,
-        mode,
-        formData,
-        isDirty: false,
-        validation: { errors, isValid, isValidating: false },
-      }));
-      initializedRef.current = true;
-
-      // Focus first input after modal opens
-      if (isOpening) {
-        setTimeout(() => {
-          firstInputRef.current?.focus();
-        }, 150);
-      }
+    if (open && firstInputRef.current) {
+      const timer = setTimeout(() => {
+        firstInputRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
     }
+  }, [open]);
 
-    // Update the refs
-    prevOpenRef.current = open;
-    initialDataStringRef.current = initialDataString;
-    enrichmentDataStringRef.current = enrichmentDataString;
-    suggestionDataStringRef.current = suggestionDataString;
-    contactIdRef.current = currentContactId;
-    modeRef.current = mode;
-  }, [
-    open,
-    mode,
-    initialDataString,
-    enrichmentDataString,
-    suggestionDataString,
-    currentContactId,
-    createInitialFormData,
-    initialData,
-    enrichmentData,
-    suggestionData,
-    setModalState,
-  ]);
+  // Reset form when modal closes
+  useEffect(() => {
+    if (!open) {
+      resetForm();
+    }
+  }, [open, resetForm]);
 
   const handleClose = useCallback(() => {
-    if (modalState.isDirty && onDraftSave) {
-      onDraftSave(modalState.formData);
+    if (!modalState.isSubmitting && !isCheckingDuplicates) {
+      onOpenChange(false);
     }
-    onOpenChange(false);
-  }, [modalState, onDraftSave, onOpenChange]);
+  }, [modalState.isSubmitting, isCheckingDuplicates, onOpenChange]);
 
-  // Handle escape key
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) {
+  const handleMergeComplete = useCallback(
+    (mergedContact: any) => {
+      setShowMergeDialog(false);
+      setPotentialMergeContact(null);
+
+      if (mergedContact) {
         handleClose();
       }
-    };
-
-    if (open) {
-      document.addEventListener('keydown', handleEscape);
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [open, handleClose]);
-
-  const handleOverlayClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) {
-      handleClose();
-    }
-  };
-
-  // update handled by hook
-
-  // methods handled by hook
-
-  // handled by hook
-
-  // handled by hook
-
-  // handled by hook
-
-  // handled by hook
-
-  // handled by hook
-
-  // Duplicate check is handled in the hook
-
-  // Form submission with duplicate checking - moved here to fix hoisting issue
-  // submit handled by hook
-
-  // Legacy duplicate resolution removed; use MergeContactDialog only
-
-  // Handle merge completion from MergeContactDialog
-  const handleMergeComplete = useCallback(
-    (mergedData: UnifiedContactFormData) => {
-      // Update form with merged data and close modal
-      setModalState((prev) => ({
-        ...prev,
-        formData: mergedData,
-      }));
-      onOpenChange(false);
     },
-    [onOpenChange, setModalState]
+    [setShowMergeDialog, setPotentialMergeContact, handleClose]
   );
 
-  // All contact method and meeting ID management functions are handled above in the comprehensive section
-
-  // Removed unused validateForm helper; inline validation used
-
-  // Form submission with duplicate checking
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await handleSubmitInternal(false);
-  };
 
-  // Handle reordering with proper state update
-  const handleContactMethodReorder = useCallback(
-    (
-      type: 'emails' | 'phones' | 'addresses',
-      newItems: ContactMethodEntry[]
-    ) => {
-      // Update primary designation - first item is always primary
-      const updatedItems = newItems.map((item, index) => ({
-        ...item,
-        isPrimary: index === 0,
-      }));
+    if (
+      !modalState.validation.isValid ||
+      modalState.isSubmitting ||
+      isCheckingDuplicates
+    ) {
+      return;
+    }
 
-      setModalState((prev) => {
-        const newFormData = {
-          ...prev.formData,
-          [type]: updatedItems,
-        };
+    try {
+      setSubmitting(true);
 
-        // Run validation
-        const validationResult = validateContactForm(newFormData);
-        const errors: Record<string, ValidationError> = {};
-
-        Object.entries(validationResult.errors).forEach(([key, error]) => {
-          errors[key] = {
-            field: error.field,
-            message: error.message,
-            severity: error.severity,
-          };
-        });
-
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-          validation: {
-            errors,
-            isValid: validationResult.isValid,
-            isValidating: false,
-          },
-        };
+      logger.debug('Submitting contact form:', {
+        mode,
+        formData: modalState.formData,
+        validation: modalState.validation,
       });
-    },
-    [setModalState]
-  );
 
-  // Handle meeting ID reordering
-  const handleMeetingIdReorder = useCallback(
-    (newItems: MeetingIDEntry[]) => {
-      // Update primary designation - first item is always primary
-      const updatedItems = newItems.map((item, index) => ({
-        ...item,
-        isPrimary: index === 0,
-      }));
+      await onSubmit(modalState.formData);
 
-      setModalState((prev) => {
-        const newFormData = {
-          ...prev.formData,
-          meetingIds: updatedItems,
-        };
-
-        // Run validation
-        const validationResult = validateContactForm(newFormData);
-        const errors: Record<string, ValidationError> = {};
-
-        Object.entries(validationResult.errors).forEach(([key, error]) => {
-          errors[key] = {
-            field: error.field,
-            message: error.message,
-            severity: error.severity,
-          };
-        });
-
-        return {
-          ...prev,
-          formData: newFormData,
-          isDirty: true,
-          validation: {
-            errors,
-            isValid: validationResult.isValid,
-            isValidating: false,
-          },
-        };
-      });
-    },
-    [setModalState]
-  );
-
-  // Render contact method list with Framer Motion drag-and-drop
-  const renderContactMethodList = (
-    type: 'emails' | 'phones' | 'addresses',
-    items: ContactMethodEntry[],
-    placeholder: string,
-    label: string,
-    inputType: string = 'text'
-  ) => (
-    <div className="space-y-3">
-      <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-        {label}
-      </label>
-      <div className="space-y-2">
-        <Reorder.Group
-          axis="y"
-          values={items}
-          onReorder={(newItems) => handleContactMethodReorder(type, newItems)}
-          className="space-y-2"
-        >
-          <AnimatePresence>
-            {items.map((item, _index) => (
-              <Reorder.Item
-                key={item.id}
-                value={item}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-                className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-grab active:cursor-grabbing"
-                whileDrag={{
-                  scale: 1.02,
-                  boxShadow:
-                    '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-                  zIndex: 10,
-                }}
-              >
-                <GripVertical className="w-4 h-4 text-zinc-400 transition-opacity opacity-60 group-hover:opacity-100" />
-
-                <div className="flex-1 relative">
-                  <input
-                    type={inputType}
-                    value={item.value}
-                    onChange={(e) =>
-                      updateContactMethod(type, item.id, e.target.value)
-                    }
-                    className="w-full bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
-                    placeholder={placeholder}
-                  />
-                  {item.isPrimary && (
-                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                      Primary
-                    </span>
-                  )}
-                </div>
-
-                {items.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removeContactMethod(type, item.id)}
-                    className="text-zinc-500 hover:text-red-600 transition opacity-0 group-hover:opacity-100"
-                    aria-label="Remove"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </Reorder.Item>
-            ))}
-          </AnimatePresence>
-        </Reorder.Group>
-
-        <button
-          type="button"
-          onClick={() => addContactMethod(type)}
-          className="flex items-center gap-2 text-sm text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Add {label.toLowerCase().substring(0, label.length - 1)}
-        </button>
-      </div>
-    </div>
-  );
-
-  // Render meeting IDs with Framer Motion drag-and-drop
-  const renderMeetingIds = () => (
-    <div className="space-y-3">
-      <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-        Meeting IDs
-      </label>
-      <div className="space-y-2">
-        <Reorder.Group
-          axis="y"
-          values={modalState.formData.meetingIds}
-          onReorder={handleMeetingIdReorder}
-          className="space-y-2"
-        >
-          <AnimatePresence>
-            {modalState.formData.meetingIds.map((meeting, _index) => (
-              <Reorder.Item
-                key={meeting.id}
-                value={meeting}
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-                className="flex items-center gap-2 p-2 rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 group hover:border-zinc-300 dark:hover:border-zinc-600 transition-colors cursor-grab active:cursor-grabbing"
-                whileDrag={{
-                  scale: 1.02,
-                  boxShadow:
-                    '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-                  zIndex: 10,
-                }}
-              >
-                <GripVertical className="w-4 h-4 text-zinc-400 transition-opacity opacity-60 group-hover:opacity-100" />
-
-                <select
-                  value={meeting.platform}
-                  onChange={(e) =>
-                    updateMeetingId(
-                      meeting.id,
-                      'platform',
-                      e.target.value as any
-                    )
-                  }
-                  className="bg-transparent text-sm outline-none text-zinc-800 dark:text-zinc-200 min-w-0"
-                >
-                  <option value="zoom">Zoom</option>
-                  <option value="google-meet">Google Meet</option>
-                  <option value="teams">Teams</option>
-                  <option value="webex">WebEx</option>
-                  <option value="other">Other</option>
-                </select>
-
-                <input
-                  type="text"
-                  value={meeting.meetingId}
-                  onChange={(e) =>
-                    updateMeetingId(meeting.id, 'meetingId', e.target.value)
-                  }
-                  className="flex-1 bg-transparent text-sm outline-none placeholder-zinc-500 text-zinc-800 dark:text-zinc-200"
-                  placeholder="Meeting ID or URL"
-                />
-
-                {meeting.isPrimary && (
-                  <span className="text-xs text-indigo-600 dark:text-indigo-400 font-medium">
-                    Primary
-                  </span>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => removeMeetingId(meeting.id)}
-                  className="text-zinc-500 hover:text-red-600 transition opacity-0 group-hover:opacity-100"
-                  aria-label="Remove"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </Reorder.Item>
-            ))}
-          </AnimatePresence>
-        </Reorder.Group>
-
-        <button
-          type="button"
-          onClick={addMeetingId}
-          className="flex items-center gap-2 text-sm text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Add meeting ID
-        </button>
-      </div>
-    </div>
-  );
-
-  const getModalTitle = () => {
-    switch (modalState.mode) {
-      case 'edit':
-        return 'Update Contact';
-      case 'quick-add':
-        return 'Quick Add Contact';
-      default:
-        return 'Add New Contact';
+      if (modalState.showAddAnother && mode === 'create') {
+        resetForm();
+        firstInputRef.current?.focus();
+      } else {
+        handleClose();
+      }
+    } catch (error) {
+      logger.error('Error submitting contact form:', { error });
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const getSourceBadge = () => {
-    if (suggestionData?.source === 'gmail') return 'Via Gmail';
-    if (suggestionData?.source === 'linkedin') return 'Via LinkedIn';
-    if (suggestionData?.source === 'office365') return 'Via Office 365';
-    if (source === 'suggestion') return 'Via Suggestion';
-    return null;
-  };
+  // Rely on Dialog's open prop; no early return needed
 
-  if (!open) return null;
+  const modalTitle = mode === 'edit' ? 'Edit Contact' : 'Add New Contact';
+  const submitText = modalState.isSubmitting
+    ? 'Saving...'
+    : isCheckingDuplicates
+      ? 'Checking for duplicates...'
+      : mode === 'edit'
+        ? 'Update Contact'
+        : 'Add Contact';
 
   return (
-    <div className="fixed inset-0 z-50">
-      {/* Overlay */}
-      <div
-        className="fixed inset-0 bg-black/20 backdrop-blur-[2px] transition-opacity"
-        onClick={handleOverlayClick}
-      />
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) handleClose();
+      }}
+    >
+      <DialogContent className="w-full max-w-sm sm:max-w-md md:max-w-3xl lg:max-w-5xl max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-4rem)]">
+        <DialogHeader>
+          <DialogTitle id="modalTitle">{modalTitle}</DialogTitle>
+          <DialogDescription>
+            {mode === 'edit'
+              ? 'Update the contact details'
+              : 'Fill the form to add a new contact'}
+          </DialogDescription>
+        </DialogHeader>
 
-      {/* Modal */}
-      <div className="fixed inset-0 flex items-start justify-center pt-4 sm:pt-8 overflow-y-auto pointer-events-none">
-        <div
-          ref={modalRef}
-          className="w-full max-w-sm sm:max-w-md md:max-w-3xl lg:max-w-5xl mx-2 sm:mx-4 max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-4rem)] flex flex-col overflow-hidden rounded-[var(--radius-lg)] bg-white dark:bg-gray-900 pointer-events-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modalTitle"
+        <form
+          onSubmit={handleSubmit}
+          className="flex-1 flex flex-col overflow-hidden"
         >
-          {/* Header */}
-          <div className="flex items-center justify-between px-4 md:px-6 py-3 md:py-4">
-            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-              <h2
-                id="modalTitle"
-                className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-800 dark:text-zinc-200"
-              >
-                {getModalTitle()}
-              </h2>
-              {getSourceBadge() && (
-                <span className="px-2 py-1 text-xs font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 rounded-full whitespace-nowrap">
-                  {getSourceBadge()}
-                </span>
-              )}
-            </div>
-            <button
-              onClick={handleClose}
-              className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition"
-              aria-label="Close"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Server-side dedup notice */}
-          {serverDedupNotice && (
-            <div className="px-4 md:px-6 py-3 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200">
-              {serverDedupNotice}
-            </div>
-          )}
-
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6 p-4 md:p-6">
-              {/* Column 1: Basic Information */}
-              <div className="space-y-4 md:col-span-2 lg:col-span-1">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
-                  Basic Information
-                </h3>
-
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      First Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      ref={firstInputRef}
-                      required
-                      value={modalState.formData.firstName}
-                      onChange={(e) =>
-                        updateFormField('firstName', e.target.value)
-                      }
-                      className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
-                      placeholder="Dana"
-                    />
-                    {modalState.validation.errors.firstName && (
-                      <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                        {modalState.validation.errors.firstName.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      Last Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      required
-                      value={modalState.formData.lastName}
-                      onChange={(e) =>
-                        updateFormField('lastName', e.target.value)
-                      }
-                      className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
-                      placeholder="Scully"
-                    />
-                    {modalState.validation.errors.lastName && (
-                      <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                        {modalState.validation.errors.lastName.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      Display Name
-                    </label>
-                    <input
-                      value={modalState.formData.displayName || ''}
-                      onChange={(e) =>
-                        updateFormField('displayName', e.target.value)
-                      }
-                      className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
-                      placeholder="Optional display name"
-                    />
-                  </div>
-                </div>
+          <div className="flex-1 overflow-y-auto px-2 md:px-4 py-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="col-span-1">
+                <BasicInfoSection
+                  formData={modalState.formData}
+                  onFieldUpdate={updateFormField}
+                  validation={modalState.validation}
+                  firstInputRef={
+                    firstInputRef as React.RefObject<HTMLInputElement>
+                  }
+                />
               </div>
-
-              {/* Column 2: Contact Methods */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
-                  Contact Methods
-                </h3>
-
-                {renderContactMethodList(
-                  'emails',
-                  modalState.formData.emails,
-                  'jane@doe.com',
-                  'Emails',
-                  'email'
-                )}
-                {renderContactMethodList(
-                  'phones',
-                  modalState.formData.phones,
-                  '+1 555-1234',
-                  'Phone Numbers',
-                  'tel'
-                )}
-                {renderContactMethodList(
-                  'addresses',
-                  modalState.formData.addresses,
-                  '123 Main St, City, State',
-                  'Addresses'
-                )}
-              </div>
-
-              {/* Column 3: Professional & Communication */}
-              <div className="space-y-4">
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1">
-                  Professional
-                </h3>
-
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      Company
-                    </label>
-                    <CompanyAutocomplete
-                      value={modalState.formData.company}
-                      onChange={(value) => updateFormField('company', value)}
-                      emails={modalState.formData.emails
-                        .map((e) => e.value)
-                        .filter(Boolean)}
-                      placeholder="Acme Inc."
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      Job Title
-                    </label>
-                    <input
-                      value={modalState.formData.jobTitle}
-                      onChange={(e) =>
-                        updateFormField('jobTitle', e.target.value)
-                      }
-                      className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500"
-                      placeholder="Software Engineer"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                      LinkedIn URL
-                    </label>
-                    <LinkedInEnrichment
-                      linkedinUrl={modalState.formData.linkedinUrl}
-                      currentFormData={modalState.formData}
-                      onFieldUpdate={updateFormField}
-                    />
-                  </div>
-                </div>
-
-                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-1 mt-6">
+              <div className="col-span-1">
+                <h3 className="text-sm font-medium text-zinc-700 dark:text-zinc-300 border-b border-zinc-200 dark:border-zinc-700 pb-2 mb-4">
                   Communication
                 </h3>
-
-                {renderMeetingIds()}
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300 mb-1">
-                    Notes
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={modalState.formData.notes}
-                    onChange={(e) => updateFormField('notes', e.target.value)}
-                    className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500 resize-none"
-                    placeholder="Important details..."
-                  />
-                </div>
+                <ContactMethodsSection
+                  emails={modalState.formData.emails}
+                  phones={modalState.formData.phones}
+                  meetingIds={modalState.formData.meetingIds}
+                  onAddEmail={addEmail}
+                  onAddPhone={addPhone}
+                  onAddMeetingId={addMeetingId}
+                  onUpdateEmail={updateEmail}
+                  onUpdatePhone={updatePhone}
+                  onUpdateMeetingId={updateMeetingId}
+                  onRemoveEmail={removeEmail}
+                  onRemovePhone={removePhone}
+                  onRemoveMeetingId={removeMeetingId}
+                  onReorderEmails={reorderEmails}
+                  onReorderPhones={reorderPhones}
+                  onReorderMeetingIds={reorderMeetingIds}
+                />
+              </div>
+              <div className="col-span-1">
+                <NotesSection
+                  notes={modalState.formData.notes || ''}
+                  onNotesChange={(notes: string) =>
+                    updateFormField('notes', notes)
+                  }
+                />
               </div>
             </div>
-          </form>
-
-          {/* Footer */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-4 md:px-6 py-4">
-            <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
-              <input
-                type="checkbox"
-                checked={modalState.showAddAnother}
-                onChange={(e) =>
-                  setModalState((prev) => ({
-                    ...prev,
-                    showAddAnother: e.target.checked,
-                  }))
-                }
-                className="rounded border-zinc-300 dark:border-zinc-600 text-indigo-600 focus:ring-indigo-500"
-              />
-              Add another contact
-            </label>
-
-            <div className="flex gap-3 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="flex-1 sm:flex-none px-4 py-2 text-sm rounded-md hover:bg-blue-50 dark:hover:bg-blue-900/20 transition text-zinc-700 dark:text-zinc-300"
-                disabled={modalState.isSubmitting || isCheckingDuplicates}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                onClick={handleSubmit}
-                disabled={
-                  modalState.isSubmitting ||
-                  isCheckingDuplicates ||
-                  !modalState.validation.isValid
-                }
-                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {(modalState.isSubmitting || isCheckingDuplicates) && (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                )}
-                {isCheckingDuplicates
-                  ? 'Checking for duplicates...'
-                  : modalState.isSubmitting
-                    ? 'Saving...'
-                    : modalState.mode === 'edit'
-                      ? 'Update Contact'
-                      : 'Create Contact'}
-              </button>
-            </div>
           </div>
-        </div>
-      </div>
 
-      {/* Legacy duplicate detection dialog removed; using MergeContactDialog only */}
+          <DialogFooter className="gap-3 pt-4">
+            {mode === 'create' && (
+              <label className="flex items-center gap-2 text-sm text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] mr-auto">
+                <Checkbox
+                  checked={modalState.showAddAnother}
+                  onCheckedChange={(v) => setShowAddAnother(Boolean(v))}
+                />
+                Add another contact
+              </label>
+            )}
 
-      {/* Merge Contact Dialog */}
-      {showMergeDialog && selectedDuplicateForMerge && (
-        <MergeContactDialog
-          open={showMergeDialog}
-          onOpenChange={setShowMergeDialog}
-          duplicate={selectedDuplicateForMerge}
-          currentForm={modalState.formData}
-          onMergeComplete={handleMergeComplete}
-        />
-      )}
-    </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleClose}
+              disabled={modalState.isSubmitting || isCheckingDuplicates}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={
+                modalState.isSubmitting ||
+                isCheckingDuplicates ||
+                !modalState.validation.isValid
+              }
+            >
+              {(modalState.isSubmitting || isCheckingDuplicates) && (
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              )}
+              {submitText}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+
+      {/* Merge Dialog */}
+      <AnimatePresence>
+        {showMergeDialog && potentialMergeContact && (
+          <MergeContactDialog
+            open={showMergeDialog}
+            onOpenChange={setShowMergeDialog}
+            duplicate={potentialMergeContact}
+            currentForm={modalState.formData}
+            onMergeComplete={handleMergeComplete}
+          />
+        )}
+      </AnimatePresence>
+    </Dialog>
   );
 };
 

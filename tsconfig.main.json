@@ -35,6 +35,8 @@
     "tests",
     "src/renderer/**/*",
     "src/utils/test-utils.tsx",
-    "src/utils/test-mocks.ts"
+    "src/utils/test-mocks.ts",
+    "cypress.config.ts",
+    "vitest.config.ts"
   ]
 }

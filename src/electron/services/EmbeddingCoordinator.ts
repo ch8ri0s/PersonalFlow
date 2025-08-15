@@ -8,6 +8,12 @@ let initialized = false;
 
 async function ensureInitialized() {
   if (initialized) return;
+  
+  // Skip initialization if services are not available (deferred for faster startup)
+  if (!process.env.ENABLE_EMBEDDINGS) {
+    return;
+  }
+  
   try {
     const { default: TransformersService } = await import(
       '../../services/TransformersService'
@@ -18,19 +24,38 @@ async function ensureInitialized() {
     const { default: VectorStoreService } = await import(
       '../../services/vector/VectorStoreService'
     );
-    transformers = new (TransformersService as any)({ useLocalModels: false });
-    embeddingsSvc = new (EmbeddingsService as any)(
-      transformers,
-      'intfloat/e5-small-v2'
+    
+    // Add timeout to prevent hanging
+    const initPromise = (async () => {
+      transformers = new (TransformersService as any)({ useLocalModels: false });
+      embeddingsSvc = new (EmbeddingsService as any)(
+        transformers,
+        'intfloat/e5-small-v2'
+      );
+      vectorStore = new (VectorStoreService as any)();
+      await vectorStore.initialize('intfloat/e5-small-v2', 384);
+    })();
+    
+    // Timeout after 5 seconds to prevent startup hang
+    const timeoutPromise = new Promise((_, reject) => 
+      setTimeout(() => reject(new Error('Embedding initialization timeout')), 5000)
     );
-    vectorStore = new (VectorStoreService as any)();
-    await vectorStore.initialize('intfloat/e5-small-v2', 384);
+    
+    await Promise.race([initPromise, timeoutPromise]);
     initialized = true;
-    logger.info('EmbeddingCoordinator initialized');
+    if (logger?.info) {
+      logger.info('EmbeddingCoordinator initialized');
+    } else {
+      console.log('EmbeddingCoordinator initialized');
+    }
   } catch (e) {
-    logger.warn('EmbeddingCoordinator init failed; embeddings disabled', {
-      error: e instanceof Error ? e.message : String(e),
-    });
+    const errorMsg = e instanceof Error ? e.message : String(e);
+    // Use console.warn as fallback if logger is not initialized
+    if (logger?.warn) {
+      logger.warn('EmbeddingCoordinator init failed; embeddings disabled', { error: errorMsg });
+    } else {
+      console.warn('EmbeddingCoordinator init failed; embeddings disabled', errorMsg);
+    }
   }
 }
 

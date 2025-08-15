@@ -1,0 +1,158 @@
+import { defineConfig } from 'vitest/config';
+import { resolve } from 'path';
+
+export default defineConfig({
+  test: {
+    // Global test configuration
+    globals: true,
+    environment: 'node', // Default environment
+    
+    // Include patterns for test files
+    include: [
+      'tests/unit/**/*.{test,spec}.{js,ts}',
+      'tests/integration/**/*.{test,spec}.{js,ts}',
+      'src/**/*.{test,spec}.{js,ts}'
+    ],
+    
+    // Exclude patterns
+    exclude: [
+      'node_modules',
+      'dist',
+      'dist-electron',
+      'coverage',
+      'build',
+      'release',
+      'tests/e2e/**',
+      'tests/system/**',
+      'cypress/**',
+      // Legacy test files
+      'tests/unit/ContactService.test.js',
+      'tests/unit/schemaValidator.test.js',
+      'tests/unit/DatabaseService.test.old.js',
+    ],
+
+    // Setup files
+    setupFiles: ['./tests/setup/vitest.setup.ts'],
+
+    // Test execution
+    testTimeout: process.env.CI ? 30000 : 15000,
+    hookTimeout: 10000,
+    teardownTimeout: 10000,
+    maxConcurrency: process.env.CI ? 1 : 5,
+    
+    // Coverage configuration
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'text-summary', 'html', 'lcov'],
+      reportsDirectory: './coverage',
+      include: [
+        'src/**/*.{js,jsx,ts,tsx}',
+      ],
+      exclude: [
+        'src/**/*.d.ts',
+        'src/main/index.ts',
+        'src/preload.ts',
+        'src/main/preload.ts',
+        'src/**/types/**',
+        'src/**/__tests__/**',
+        'src/**/*.{test,spec}.{js,jsx,ts,tsx}',
+        'src/**/index.{js,ts,tsx}',
+        'src/renderer/src/main.tsx',
+        'src/renderer/dist-electron/**',
+        'node_modules/**',
+        'dist/**',
+        'coverage/**',
+        'build/**',
+      ],
+      thresholds: {
+        branches: 60,
+        functions: 60,
+        lines: 60,
+        statements: 60,
+      },
+    },
+
+    // Reporter configuration
+    reporters: process.env.CI 
+      ? ['default', 'junit']
+      : ['default'],
+    outputFile: {
+      junit: './coverage/junit.xml',
+    },
+
+    // Projects for environment-specific configurations
+    projects: [
+      // Node.js environment for backend/service tests
+      {
+        test: {
+          name: 'node',
+          environment: 'node',
+          globals: true,
+          setupFiles: ['./tests/setup/vitest.setup.ts'],
+          include: [
+            'tests/unit/services/**/*.{test,spec}.{js,ts}',
+            'tests/unit/utils/**/*.{test,spec}.{js,ts}',
+            'tests/integration/**/*.{test,spec}.{js,ts}',
+            'src/services/**/*.{test,spec}.{js,ts}',
+            'src/utils/**/*.{test,spec}.{js,ts}',
+            'tests/unit/handlers/**/*.{test,spec}.{js,ts}',
+            'tests/unit/electron/**/*.{test,spec}.{js,ts}',
+            'tests/unit/contracts/**/*.{test,spec}.{js,ts}',
+            'tests/unit/preload/**/*.{test,spec}.{js,ts}',
+            'tests/unit/contactRanking.test.ts',
+            'tests/unit/emailParser.test.ts',
+            'tests/unit/esModuleTest.test.ts',
+            'tests/unit/FormHandling.test.js',
+          ],
+        },
+      },
+      // Happy DOM environment for React component tests
+      {
+        test: {
+          name: 'happy-dom',
+          environment: 'happy-dom',
+          globals: true,
+          setupFiles: ['./tests/setup/vitest.setup.ts'],
+          include: [
+            'tests/unit/components/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            'tests/unit/pages/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            'tests/unit/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            'tests/unit/hooks/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            'src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
+          ],
+        },
+      },
+    ],
+  },
+
+  // Resolve configuration
+  resolve: {
+    alias: {
+      '@': resolve(__dirname, './src'),
+      '@main': resolve(__dirname, './src/main'),
+      '@electron': resolve(__dirname, './src/electron'),
+      '@services': resolve(__dirname, './src/services'),
+      '@types': resolve(__dirname, './src/types'),
+      '@tests': resolve(__dirname, './tests'),
+      '@utils': resolve(__dirname, './src/utils'),
+      '@database': resolve(__dirname, './src/database'),
+      // Handle CSS and asset imports
+      '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
+      // Mock electron-store
+      'electron-store': resolve(__dirname, './src/__mocks__/electron-store.js'),
+      // Mock keytar  
+      'keytar': resolve(__dirname, './tests/__mocks__/keytar.js'),
+    },
+  },
+
+  // Esbuild configuration for TypeScript
+  esbuild: {
+    target: 'node18',
+  },
+
+  // Define global constants
+  define: {
+    __dirname: 'import.meta.dirname',
+    __filename: 'import.meta.filename',
+  },
+});

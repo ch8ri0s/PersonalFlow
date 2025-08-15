@@ -231,7 +231,13 @@ export class CompanyService extends CompanyEntityMixin {
           })),
         });
 
-        const companies = await this.getAllCompanies(this.db, 'name ASC');
+        let companies: Company[] = [];
+        try {
+          companies = await this.getAllCompanies(this.db, 'name ASC');
+        } catch (error) {
+          logger.info('getAll: No companies in entities table or table does not exist yet', { error: error.message });
+          companies = [];
+        }
 
         // Add contact count for each company
         const companiesWithCounts = await Promise.all(
@@ -269,8 +275,15 @@ export class CompanyService extends CompanyEntityMixin {
         return { success: true, data: companiesWithCounts };
       } catch (error) {
         logger.error('Failed to retrieve companies from database', { error });
-        // If table doesn't exist or other error, return empty array
-        return { success: true, data: [] };
+        
+        // Check if this is a "table doesn't exist" error
+        if (error.message && error.message.includes('no such table')) {
+          logger.warn('Entities table does not exist - database may need migration');
+          return { success: true, data: [] };
+        }
+        
+        // Return proper error for other issues
+        return { success: false, error: error.message || 'Failed to fetch companies' };
       }
     });
   }

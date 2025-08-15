@@ -117,12 +117,29 @@ export const VirtualizedCompaniesTable = forwardRef<
         setError(null);
 
         const response = await window.api.invoke('company:getAll');
-        if (response.success && Array.isArray(response.data)) {
-          setCompanies(response.data);
+        logger.info('Companies response:', response);
+        
+        if (response.success) {
+          // Handle both direct array and wrapped array responses
+          const companiesData = Array.isArray(response.data) 
+            ? response.data 
+            : (response.data?.data && Array.isArray(response.data.data))
+              ? response.data.data
+              : [];
+              
+          setCompanies(companiesData);
           logger.info('Companies data fetched successfully', {
-            count: response.data.length,
+            count: companiesData.length,
           });
         } else {
+          logger.error('API returned error:', {
+            success: response.success,
+            dataType: typeof response.data,
+            isArray: Array.isArray(response.data),
+            data: response.data,
+            error: response.error,
+            fullResponse: response
+          });
           throw new Error(response.error || 'Failed to fetch companies');
         }
       } catch (err: any) {

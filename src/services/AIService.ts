@@ -19,10 +19,6 @@ import {
 import { ErrorMigrationHelpers } from '../utils/modernErrorHandling';
 
 // Define the response types to avoid any
-interface MistralResponse {
-  choices: Array<{ message: { content: string } }>;
-}
-
 interface OpenAIResponse {
   choices: Array<{ message: { content: string } }>;
   error?: { message: string };
@@ -43,67 +39,15 @@ interface Note {
 }
 
 /**
- * Client for Mistral AI API
- */
-class MistralClient {
-  private apiKey: string;
-
-  constructor(apiKey: string) {
-    this.apiKey = apiKey;
-  }
-
-  async chat(options: {
-    model: string;
-    messages: Array<{ role: string; content: string }>;
-    temperature: number;
-    max_tokens: number;
-  }): Promise<MistralResponse> {
-    try {
-      const response = await fetch(
-        'https://api.mistral.ai/v1/chat/completions',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${this.apiKey}`,
-          },
-          body: JSON.stringify(options),
-        }
-      );
-
-      if (!response.ok) {
-        const error = (await response.json()) as { message?: string };
-        const apiErrorCheck = ErrorMigrationHelpers.validateCondition(
-          response.ok,
-          `Mistral API error: ${error.message || response.statusText}`,
-          { service: 'AIService', operation: 'mistralChat' }
-        );
-        if (apiErrorCheck && 'error' in apiErrorCheck) {
-          throw new Error(apiErrorCheck.error!);
-        }
-      }
-
-      return (await response.json()) as MistralResponse;
-    } catch (error) {
-      logger.error('Error in Mistral client:', { error });
-      throw error;
-    }
-  }
-}
-
-/**
  * AIService handles AI operations with different providers
  */
 export class AIService {
   private settingsService: SettingsService;
-  private mistralClient: MistralClient | null;
   private apiKeys: {
-    mistral: string | null;
     openai: string | null;
     anthropic: string | null;
   };
   private modelMap: {
-    mistral: string;
     openai: string;
     anthropic: string;
   };
@@ -119,15 +63,12 @@ export class AIService {
     opikService?: OpikService | null
   ) {
     this.settingsService = settingsService;
-    this.mistralClient = null;
     this.apiKeys = {
-      mistral: null,
       openai: null,
       anthropic: null,
     };
 
     this.modelMap = {
-      mistral: 'mistral-tiny',
       openai: 'gpt-4',
       anthropic: 'claude-3-haiku-20240307',
     };
@@ -153,15 +94,9 @@ export class AIService {
         );
       }
       this.apiKeys = {
-        mistral: settings.mistralApiKey || null,
         openai: settings.openaiApiKey || null,
         anthropic: settings.anthropicApiKey || null,
       };
-
-      // Initialize Mistral client if API key is available
-      if (this.apiKeys.mistral) {
-        this.mistralClient = new MistralClient(this.apiKeys.mistral);
-      }
 
       // Load YAML configs
       this.contactEnrichmentConfig = this.loadContactEnrichmentConfig();
@@ -251,21 +186,14 @@ export class AIService {
 
       // Generate template based on model
       switch (aiModel) {
-        case 'mistral':
-          return await this.generateWithMistral(prompt);
         case 'openai':
           return await this.generateWithOpenAI(prompt);
         case 'anthropic':
           return await this.generateWithAnthropic(prompt);
         case 'local':
         default:
-          // For local models, we'd use a local implementation
-          // But for now, use Mistral if API key is available, or return fallback
-          if (this.apiKeys.mistral) {
-            return await this.generateWithMistral(prompt);
-          } else {
-            return this.getFallbackTemplate(contact, purpose);
-          }
+          // For local models, return fallback
+          return this.getFallbackTemplate(contact, purpose);
       }
     } catch (error) {
       logger.error('Error generating outreach template:', { error });
@@ -293,21 +221,14 @@ export class AIService {
 
       // Generate summary based on model
       switch (aiModel) {
-        case 'mistral':
-          return await this.generateWithMistral(prompt);
         case 'openai':
           return await this.generateWithOpenAI(prompt);
         case 'anthropic':
           return await this.generateWithAnthropic(prompt);
         case 'local':
         default:
-          // For local models, we'd use a local implementation
-          // But for now, use Mistral if API key is available, or return fallback
-          if (this.apiKeys.mistral) {
-            return await this.generateWithMistral(prompt);
-          } else {
-            return this.getFallbackSummary(contact, notes);
-          }
+          // For local models, return fallback
+          return this.getFallbackSummary(contact, notes);
       }
     } catch (error) {
       logger.error('Error generating notes summary:', { error });
@@ -371,42 +292,6 @@ export class AIService {
       3. Identify important dates or deadlines mentioned
       4. Be concise and well-structured
     `;
-  }
-
-  /**
-   * Generate text with Mistral AI
-   * @param prompt - Input prompt
-   * @returns Generated text
-   */
-  private async generateWithMistral(prompt: string): Promise<string> {
-    try {
-      if (!this.mistralClient) {
-        if (this.apiKeys.mistral) {
-          this.mistralClient = new MistralClient(this.apiKeys.mistral);
-        } else {
-          const apiKeyCheck = ErrorMigrationHelpers.validateCondition(
-            false,
-            'Mistral API key not configured',
-            { service: 'AIService', operation: 'generateTextWithMistral' }
-          );
-          if (apiKeyCheck && 'error' in apiKeyCheck) {
-            throw new Error(apiKeyCheck.error!);
-          }
-        }
-      }
-
-      const response = await this.mistralClient.chat({
-        model: this.modelMap.mistral,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.7,
-        max_tokens: 1000,
-      });
-
-      return response.choices[0].message.content;
-    } catch (error) {
-      logger.error('Error generating with Mistral:', { error });
-      throw error;
-    }
   }
 
   /**
@@ -765,10 +650,11 @@ Best regards,
         JSON.stringify(contact)
       );
 
-      // Call LLM (placeholder: use Mistral if available)
-      const result = await this.generateWithMistral(prompt);
+      // Call LLM (use available provider)
+      const result = await this.generateText(prompt, {});
+      const resultText = result.text || '';
       // TODO: Parse and return structured enrichment result
-      return { raw: result };
+      return { raw: resultText };
     } catch (error) {
       logger.error('Error in enrichContactWithAgent', { error });
       return { error: error instanceof Error ? error.message : String(error) };
@@ -797,10 +683,11 @@ Best regards,
       const domain = email.split('@')[1] || email;
       const prompt = config.prompt_template.replace('{domain}', domain);
 
-      // Call LLM (placeholder: use Mistral if available)
-      const result = await this.generateWithMistral(prompt);
+      // Call LLM (use available provider)
+      const result = await this.generateText(prompt, {});
+      const resultText = result.text || '';
       // TODO: Parse and return structured company tracking result
-      return { raw: result };
+      return { raw: resultText };
     } catch (error) {
       logger.error('Error in trackCompanyByDomain', { error });
       return { error: error instanceof Error ? error.message : String(error) };
@@ -949,10 +836,6 @@ Please suggest:
 
       // Generate based on model
       switch (aiModel) {
-        case 'mistral':
-          provider = 'mistral';
-          response = await this.generateWithMistral(prompt);
-          break;
         case 'openai':
           provider = 'openai';
           response = await this.generateWithOpenAI(prompt);
@@ -971,9 +854,6 @@ Please suggest:
               prompt,
               options
             );
-          } else if (this.apiKeys.mistral) {
-            provider = 'mistral';
-            response = await this.generateWithMistral(prompt);
           } else {
             response = this.getFallbackResponse(prompt);
           }
@@ -1071,9 +951,6 @@ Please suggest:
 
       let text: string;
       switch (provider) {
-        case 'mistral':
-          text = await this.generateWithMistral(_prompt);
-          break;
         case 'openai':
           text = await this.generateWithOpenAI(_prompt);
           break;

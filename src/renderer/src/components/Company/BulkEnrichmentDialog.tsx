@@ -143,11 +143,11 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
         return <RefreshCw className="h-5 w-5 animate-spin" />;
       case 'completed':
         return (
-          <CheckCircle className="h-5 w-5 text-[var(--color-success-600)]" />
+          <CheckCircle className="h-5 w-5 text-green-600" />
         );
       case 'failed':
         return (
-          <AlertCircle className="h-5 w-5 text-[var(--color-error-600)]" />
+          <AlertCircle className="h-5 w-5 text-red-600" />
         );
       default:
         return <BarChart3 className="h-5 w-5" />;
@@ -235,7 +235,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
             <CardContent>
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
-                  <span className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                  <span className="text-muted-foreground">
                     Target:
                   </span>
                   <div className="font-medium">
@@ -245,7 +245,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                   </div>
                 </div>
                 <div>
-                  <span className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                  <span className="text-muted-foreground">
                     Process:
                   </span>
                   <div className="font-medium">AI-powered data enhancement</div>
@@ -279,7 +279,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                 {progress.status === 'processing' &&
                   progress.currentCompany && (
                     <div className="text-sm">
-                      <span className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                      <span className="text-muted-foreground">
                         Currently processing:{' '}
                       </span>
                       <span className="font-medium">
@@ -291,26 +291,26 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                 {/* Statistics */}
                 <div className="grid grid-cols-3 gap-4 pt-2">
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-[var(--color-success-600)]">
+                    <div className="text-2xl font-bold text-green-600">
                       {progress.enriched}
                     </div>
-                    <div className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                    <div className="text-xs text-muted-foreground">
                       Enhanced
                     </div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+                    <div className="text-2xl font-bold text-foreground">
                       {progress.processed}
                     </div>
-                    <div className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                    <div className="text-xs text-muted-foreground">
                       Processed
                     </div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-[var(--color-error-600)]">
+                    <div className="text-2xl font-bold text-red-600">
                       {progress.failed}
                     </div>
-                    <div className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                    <div className="text-xs text-muted-foreground">
                       Failed
                     </div>
                   </div>
@@ -324,7 +324,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <CheckCircle className="h-4 w-4 text-[var(--color-success-600)]" />
+                  <CheckCircle className="h-4 w-4 text-green-600" />
                   Enrichment Complete
                 </CardTitle>
               </CardHeader>
@@ -332,7 +332,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                      <span className="text-sm text-muted-foreground">
                         ✓ Companies Enhanced:
                       </span>
                       <span className="font-medium">
@@ -340,7 +340,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                      <span className="text-sm text-muted-foreground">
                         ✓ Total Processed:
                       </span>
                       <span className="font-medium">
@@ -350,16 +350,16 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                   </div>
                   <div className="space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                      <span className="text-sm text-muted-foreground">
                         ⚠ Failed:
                       </span>
                       <span className="font-medium">{finalResults.failed}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+                      <span className="text-sm text-muted-foreground">
                         Success Rate:
                       </span>
-                      <span className="font-medium text-[var(--color-success-600)]">
+                      <span className="font-medium text-green-600">
                         {Math.round(
                           (finalResults.enriched / finalResults.total) * 100
                         )}
@@ -370,11 +370,11 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                 </div>
 
                 {finalResults.failed > 0 && (
-                  <div className="mt-4 p-3 bg-[var(--color-warning-50)] dark:bg-[var(--color-warning-600)]/20 rounded-lg">
-                    <div className="text-sm font-medium text-[var(--color-warning-700)] dark:text-[var(--color-warning-200)] mb-1">
+                  <div className="mt-4 p-3 bg-yellow-50 dark:bg-yellow-600/20 rounded-lg">
+                    <div className="text-sm font-medium text-yellow-700 dark:text-yellow-200 mb-1">
                       {finalResults.failed} companies need manual review
                     </div>
-                    <div className="text-xs text-[var(--color-warning-600)] dark:text-[var(--color-warning-400)]">
+                    <div className="text-xs text-yellow-600 dark:text-yellow-400">
                       These companies may have incomplete data or require
                       verification
                     </div>
@@ -389,7 +389,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
             <Card>
               <CardHeader>
                 <CardTitle className="text-base flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 text-[var(--color-error-600)]" />
+                  <AlertCircle className="h-4 w-4 text-red-600" />
                   Issues ({progress.errors.length})
                 </CardTitle>
               </CardHeader>
@@ -398,13 +398,13 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
                   {progress.errors.slice(0, 5).map((error, index) => (
                     <div
                       key={index}
-                      className="text-sm text-[var(--color-error-600)] dark:text-[var(--color-error-400)] bg-[var(--color-error-50)] dark:bg-[var(--color-error-600)]/20 p-2 rounded"
+                      className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-600/20 p-2 rounded"
                     >
                       {error}
                     </div>
                   ))}
                   {progress.errors.length > 5 && (
-                    <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] italic">
+                    <div className="text-xs text-muted-foreground italic">
                       ... and {progress.errors.length - 5} more issues
                     </div>
                   )}

@@ -20,8 +20,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-10 w-full items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-gray-200)] bg-[var(--surface-default)] px-3 py-2 text-sm text-[var(--color-gray-900)] placeholder:text-[var(--color-gray-400)] focus:outline-none focus:ring-2 focus:ring-[var(--color-blue-500)] disabled:cursor-not-allowed disabled:opacity-50',
-      'dark:border-[var(--color-gray-700)] dark:bg-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] dark:placeholder:text-[var(--color-gray-500)]',
+      'flex h-10 w-full items-center justify-between rounded-md border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring disabled:cursor-not-allowed disabled:opacity-50',
       className
     )}
     {...props}
@@ -63,8 +62,7 @@ const SelectContent = React.forwardRef<
     <SelectPrimitive.Content
       ref={ref}
       className={cn(
-        'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-gray-200)] bg-[var(--surface-default)] text-[var(--color-gray-900)] shadow-md',
-        'dark:border-[var(--color-gray-700)] dark:bg-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]',
+        'relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md',
         className
       )}
       position={position}
@@ -105,8 +103,7 @@ const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-[var(--color-gray-100)] focus:text-[var(--color-gray-900)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-      'dark:focus:bg-[var(--color-gray-800)] dark:focus:text-[var(--color-gray-100)]',
+      'relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className
     )}
     {...props}
@@ -122,7 +119,7 @@ const SelectSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.Separator
     ref={ref}
-    className={cn('-mx-1 my-1 h-px bg-[var(--color-gray-200)] dark:bg-[var(--color-gray-700)]', className)}
+    className={cn('-mx-1 my-1 h-px bg-border', className)}
     {...props}
   />
 ));

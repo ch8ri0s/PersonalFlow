@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { registerSystemHandlers } from '../../src/electron/handlers/systemHandlers';
 import { Services } from '../../src/types/serviceManager';
@@ -6,14 +7,14 @@ import { DatabaseService } from '../../src/services/DatabaseService';
 import { logger } from '../../src/utils/logger';
 
 // Mock logger
-jest.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    debug: jest.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   },
-  logError: jest.fn(),
+  logError: vi.fn(),
 }));
 
 describe('Settings Persistence Integration Tests', () => {
@@ -26,21 +27,21 @@ describe('Settings Persistence Integration Tests', () => {
     // Create mock IPC main
     handlers = new Map();
     ipcMain = {
-      handle: jest.fn((channel: string, handler: Function) => {
+      handle: vi.fn((channel: string, handler: Function) => {
         handlers.set(channel, handler);
       }),
-      removeHandler: jest.fn(),
+      removeHandler: vi.fn(),
     } as any;
 
     // Create real settings service with mock database
     const mockDb = {
-      isConnected: jest.fn().mockReturnValue(true),
-      dbRun: jest.fn().mockResolvedValue(undefined),
-      dbAll: jest.fn().mockResolvedValue([]),
-      dbGet: jest.fn().mockResolvedValue(null),
-      encrypt: jest.fn((value: string) => `encrypted_${value}`),
-      decrypt: jest.fn((value: string) => value.replace('encrypted_', '')),
-      resetDatabase: jest.fn().mockResolvedValue(true),
+      isConnected: vi.fn().mockReturnValue(true),
+      dbRun: vi.fn().mockResolvedValue(undefined),
+      dbAll: vi.fn().mockResolvedValue([]),
+      dbGet: vi.fn().mockResolvedValue(null),
+      encrypt: vi.fn((value: string) => `encrypted_${value}`),
+      decrypt: vi.fn((value: string) => value.replace('encrypted_', '')),
+      resetDatabase: vi.fn().mockResolvedValue(true),
     } as any;
 
     settingsService = new SettingsService(mockDb);
@@ -338,7 +339,7 @@ describe('Settings Persistence Integration Tests', () => {
       const event = {} as IpcMainInvokeEvent;
 
       // Make database throw an error
-      jest.spyOn(settingsService, 'saveSettings').mockResolvedValueOnce({
+      vi.spyOn(settingsService, 'saveSettings').mockResolvedValueOnce({
         success: false,
         error: 'Database connection lost',
       });
@@ -353,7 +354,7 @@ describe('Settings Persistence Integration Tests', () => {
       // Create handlers without settings service
       const noServiceHandlers = new Map();
       const noServiceIpc = {
-        handle: jest.fn((channel: string, handler: Function) => {
+        handle: vi.fn((channel: string, handler: Function) => {
           noServiceHandlers.set(channel, handler);
         }),
       } as any;

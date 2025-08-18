@@ -1,23 +1,24 @@
+import { vi } from 'vitest';
 import { ContactDeduplicationService } from '../../../../src/services/contact/ContactDeduplicationService';
 
-jest.mock('../../../../src/services/contact/deduplicationResponseParser', () => ({
-  parseLLMResponse: jest.fn((data: any) => data.__mockParsed || { possibleDuplicates: [], reasoning: 'mock' }),
+vi.mock('../../../../src/services/contact/deduplicationResponseParser', () => ({
+  parseLLMResponse: vi.fn((data: any) => data.__mockParsed || { possibleDuplicates: [], reasoning: 'mock' }),
 }));
 
 describe('ContactDeduplicationService', () => {
   const makeMocks = () => {
     const promptManager = {
-      isInitialized: jest.fn().mockReturnValue(true),
-      initialize: jest.fn().mockResolvedValue(undefined),
-      getPrompt: jest.fn().mockResolvedValue('CONFIDENCE_THRESHOLD: 85\nPrompt body...'),
+      isInitialized: vi.fn().mockReturnValue(true),
+      initialize: vi.fn().mockResolvedValue(undefined),
+      getPrompt: vi.fn().mockResolvedValue('CONFIDENCE_THRESHOLD: 85\nPrompt body...'),
     } as any;
 
     const aiService = {
-      generateResponse: jest.fn().mockResolvedValue({ success: true, data: { __mockParsed: { possibleDuplicates: [], reasoning: 'ok' } } }),
+      generateResponse: vi.fn().mockResolvedValue({ success: true, data: { __mockParsed: { possibleDuplicates: [], reasoning: 'ok' } } }),
     } as any;
 
     const contactService = {
-      getAll: jest.fn().mockResolvedValue([{ id: 'e1', first_name: 'John', last_name: 'Doe' }]),
+      getAll: vi.fn().mockResolvedValue([{ id: 'e1', first_name: 'John', last_name: 'Doe' }]),
     } as any;
 
     return { promptManager, aiService, contactService };
@@ -48,7 +49,7 @@ describe('ContactDeduplicationService', () => {
 
   test('returns no duplicates when there are no existing contacts', async () => {
     const { promptManager, aiService } = makeMocks();
-    const contactService = { getAll: jest.fn().mockResolvedValue([]) } as any;
+    const contactService = { getAll: vi.fn().mockResolvedValue([]) } as any;
     const svc = new ContactDeduplicationService(promptManager, aiService, contactService);
     const res = await svc.checkForDuplicates(makeForm());
     expect(res.hasDuplicates).toBe(false);
@@ -124,7 +125,7 @@ describe('ContactDeduplicationService', () => {
 
   test('falls back to fuzzy matching when AI fails', async () => {
     const { promptManager, contactService } = makeMocks();
-    const aiService = { generateResponse: jest.fn().mockResolvedValue({ success: false }) } as any;
+    const aiService = { generateResponse: vi.fn().mockResolvedValue({ success: false }) } as any;
     const svc = new ContactDeduplicationService(promptManager, aiService, contactService);
     const res = await svc.checkForDuplicates(makeForm('Jon', 'Do', 'jon@acme.com'));
     // Should not throw; structure should be valid

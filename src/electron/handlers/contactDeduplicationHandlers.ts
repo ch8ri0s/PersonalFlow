@@ -1,5 +1,4 @@
 import { IpcMain } from 'electron';
-import { ContactDeduplicationService } from '../../services/contact/ContactDeduplicationService';
 import { PromptManager } from '../../services/PromptManager';
 import AIService from '../../services/AIService';
 import { ContactService } from '../../services/ContactService';
@@ -8,19 +7,34 @@ import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
 import { UnifiedContactFormData } from '../../renderer/src/types/UnifiedContactModal';
 
-export function registerContactDeduplicationHandlers(
+export async function registerContactDeduplicationHandlers(
   ipcMain: IpcMain,
-  promptManager: PromptManager,
-  aiService: AIService,
-  contactService: ContactService
-): string[] {
+  services: {
+    promptManager: PromptManager;
+    aiService: AIService;
+    contactService: ContactService;
+    embeddingsService?: any;
+    vectorStoreService?: any;
+    contactDeduplicationService?: any;
+    contactVectorDeduplicationService?: any;
+  }
+): Promise<string[]> {
   logger.info('🔍 DEDUPLICATION: Starting handler registration...');
   
-  const deduplicationService = new ContactDeduplicationService(
-    promptManager,
-    aiService,
-    contactService
-  );
+  const deduplicationService = services.contactDeduplicationService;
+  
+  // Validate that we have a properly initialized deduplication service
+  if (!deduplicationService) {
+    logger.error('🔍 DEDUPLICATION: No ContactDeduplicationService provided from serviceManager');
+    throw new Error('No deduplication service available from serviceManager');
+  }
+  
+  // Log which services are available for debugging
+  logger.info('🔍 DEDUPLICATION: Using pre-initialized ContactDeduplicationService from serviceManager', {
+    hasVectorService: !!services.contactVectorDeduplicationService,
+    hasEmbeddingsService: !!services.embeddingsService,
+    hasVectorStoreService: !!services.vectorStoreService
+  });
   
   logger.info('🔍 DEDUPLICATION: Service created successfully');
 

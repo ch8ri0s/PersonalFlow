@@ -10,10 +10,9 @@ const AIService = require('../src/services/AIService').default;
 class MockSettingsService {
   async getAll() {
     return {
-      mistralApiKey: process.env.MISTRAL_API_KEY || null,
       openaiApiKey: process.env.OPENAI_API_KEY || null,
       anthropicApiKey: process.env.ANTHROPIC_API_KEY || null,
-      aiModel: 'mistral' // or 'openai', 'anthropic'
+      aiModel: 'openai' // or 'anthropic', 'local'
     };
   }
 }
@@ -171,11 +170,10 @@ async function testCompanyExtraction() {
 // Check API key configuration
 function checkConfiguration() {
   console.log('⚙️ Configuration Check:');
-  console.log(`Mistral API Key: ${process.env.MISTRAL_API_KEY ? '✅ Set' : '❌ Missing'}`);
   console.log(`OpenAI API Key: ${process.env.OPENAI_API_KEY ? '✅ Set' : '❌ Missing'}`);
   console.log(`Anthropic API Key: ${process.env.ANTHROPIC_API_KEY ? '✅ Set' : '❌ Missing'}`);
   
-  if (!process.env.MISTRAL_API_KEY && !process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) {
     console.log('\n⚠️  Warning: No API keys found. Tests will use local model fallback.');
     console.log('   Add API keys to .env file for better results.');
   }

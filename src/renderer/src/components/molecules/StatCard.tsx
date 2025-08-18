@@ -29,14 +29,14 @@ export const StatCard: React.FC<StatCardProps> = ({
 
   const content = (
     <div className={cn('p-4 sm:p-5 flex items-center', className)}>
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-brand-100)] text-[var(--color-brand-700)]">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-accent text-blue-primary">
         {icon}
       </div>
       <div className="ml-4 min-w-0">
-        <div className="text-[20px] leading-none font-semibold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] truncate">
+        <div className="text-[20px] leading-none font-semibold text-foreground truncate">
           {value}
         </div>
-        <div className="mt-1 text-xs text-[var(--color-gray-500)] truncate">
+        <div className="mt-1 text-xs text-muted-foreground truncate">
           {label}
         </div>
       </div>
@@ -48,7 +48,7 @@ export const StatCard: React.FC<StatCardProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className="w-full text-left rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-600)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface-default)]"
+        className="w-full text-left rounded-[var(--radius-md)] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         {...rest}
       >
         <Card className="cursor-pointer">

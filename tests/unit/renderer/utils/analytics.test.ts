@@ -1,13 +1,14 @@
+import { vi } from 'vitest';
 // Mock all dependencies before imports
 const mockWindowApi = {
-  analyticsEnable: jest.fn(),
-  analyticsDisable: jest.fn(),
-  analyticsTrack: jest.fn(),
-  analyticsIdentify: jest.fn(),
-  analyticsPage: jest.fn(),
-  analyticsTrackError: jest.fn(),
-  analyticsGetStatus: jest.fn(),
-  analyticsFlush: jest.fn()
+  analyticsEnable: vi.fn(),
+  analyticsDisable: vi.fn(),
+  analyticsTrack: vi.fn(),
+  analyticsIdentify: vi.fn(),
+  analyticsPage: vi.fn(),
+  analyticsTrackError: vi.fn(),
+  analyticsGetStatus: vi.fn(),
+  analyticsFlush: vi.fn()
 };
 
 // Mock globals before any imports
@@ -25,8 +26,8 @@ const mockWindowApi = {
 };
 
 // Mock console methods
-console.debug = jest.fn();
-console.error = jest.fn();
+console.debug = vi.fn();
+console.error = vi.fn();
 
 // Setup default mock return values
 mockWindowApi.analyticsGetStatus.mockResolvedValue({
@@ -36,13 +37,13 @@ mockWindowApi.analyticsGetStatus.mockResolvedValue({
 });
 
 // Import after all mocks are set up
-import { Analytics } from '../../../../src/renderer/src/utils/analytics';
+import { Analytics, trackFeature } from '../../../../src/renderer/src/utils/analytics';
 
 describe('Analytics class', () => {
   let analyticsInstance: Analytics;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     analyticsInstance = new Analytics();
   });
 
@@ -447,7 +448,7 @@ describe('Analytics class', () => {
 
 describe('analytics utility exports', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should export a singleton analytics instance', () => {

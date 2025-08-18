@@ -25,10 +25,10 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="flex items-center justify-between p-4 bg-[var(--surface-default)] border-b border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
+    <header className="flex items-center justify-between p-4 bg-background border-b border-border">
       <button
         onClick={toggleSidebar}
-        className="p-2 rounded-[var(--radius-md)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20"
+        className="p-2 rounded-md hover:bg-blue-accent transition-colors"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -47,18 +47,18 @@ const Header: React.FC<HeaderProps> = ({
       </button>
       <div className="flex-1 mx-4">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--color-gray-400)]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <input
             type="search"
             placeholder="Search..."
-            className="w-full pl-10 pr-4 py-2 rounded-[var(--radius-md)] border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-600)]"
+            className="w-full pl-10 pr-4 py-2 rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-blue-primary"
           />
         </div>
       </div>
       <div className="flex items-center space-x-4">
         <button
           onClick={handleSync}
-          className="p-2 rounded-[var(--radius-md)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20"
+          className="p-2 rounded-md hover:bg-blue-accent transition-colors"
         >
           <Bell className="w-6 h-6" />
         </button>

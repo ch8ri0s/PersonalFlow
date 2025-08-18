@@ -1,20 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
 
-// Pages
-import Dashboard from '../pages/Dashboard';
-import Contacts from '../pages/Contacts';
-import Companies from '../pages/Companies';
-import Settings from '../pages/Settings';
-import { NotFound } from '../pages/NotFound';
-import ContactDetail from '../pages/ContactDetail';
-import Network from '../pages/Network';
+// Lazy load pages for better HMR performance
+const Dashboard = lazy(() => import('../pages/Dashboard'));
+const Contacts = lazy(() => import('../pages/Contacts'));
+const Companies = lazy(() => import('../pages/Companies'));
+const Settings = lazy(() => import('../pages/Settings'));
+const NotFound = lazy(() => import('../pages/NotFound'));
+const ContactDetail = lazy(() => import('../pages/ContactDetail'));
+const Network = lazy(() => import('../pages/Network'));
 
 // Layout
 import { AppLayout } from './AppLayout';
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
+
+// Lightweight loading component for faster initial render
+const PageLoading = () => (
+  <div className="flex items-center justify-center min-h-screen">
+    <div className="animate-spin rounded-full h-6 w-6 border-2 border-blue-600 border-t-transparent"></div>
+  </div>
+);
 
 export const AppRoutes: React.FC = () => {
   const [selectedData, setSelectedData] = useState<any>(null);
@@ -29,7 +36,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <Dashboard />
+            <Suspense fallback={<PageLoading />}>
+              <Dashboard />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -40,7 +49,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <Dashboard />
+            <Suspense fallback={<PageLoading />}>
+              <Dashboard />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -51,7 +62,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <Contacts />
+            <Suspense fallback={<PageLoading />}>
+              <Contacts />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -62,7 +75,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <ContactDetail setSelectedData={setSelectedData} />
+            <Suspense fallback={<PageLoading />}>
+              <ContactDetail setSelectedData={setSelectedData} />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -73,7 +88,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <Companies />
+            <Suspense fallback={<PageLoading />}>
+              <Companies />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -89,7 +106,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <Network />
+            <Suspense fallback={<PageLoading />}>
+              <Network />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -100,7 +119,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
+            <Suspense fallback={<PageLoading />}>
+              <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
+            </Suspense>
           </AppLayout>
         }
       />
@@ -111,7 +132,9 @@ export const AppRoutes: React.FC = () => {
             selectedData={selectedData}
             setSelectedData={setSelectedData}
           >
-            <NotFound />
+            <Suspense fallback={<PageLoading />}>
+              <NotFound />
+            </Suspense>
           </AppLayout>
         }
       />

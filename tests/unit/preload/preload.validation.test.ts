@@ -1,18 +1,17 @@
-import '../testSetup';
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 // We will import the built preload bundle if available; otherwise, we simulate the exported api.
 // For this codebase, we directly test the strict schemas by mocking ipcRenderer and calling the exposed functions.
 
 describe('Preload strict validation', () => {
-  const invokeMock = jest.fn();
-  const sendMock = jest.fn();
-  const onMock = jest.fn();
+  const invokeMock = vi.fn();
+  const sendMock = vi.fn();
+  const onMock = vi.fn();
 
   beforeEach(() => {
     jest.resetModules();
     (global as any).window = {} as any;
-    jest.doMock(
+    vi.doMock(
       'electron',
       () => ({
         contextBridge: {

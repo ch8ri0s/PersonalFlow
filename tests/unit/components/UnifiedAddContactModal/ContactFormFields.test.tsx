@@ -1,9 +1,10 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ContactFormFields } from '../../../../src/renderer/src/components/UnifiedAddContactModal/ContactFormFields';
 
 // Mock the translation hook
-jest.mock('../../../../src/renderer/src/hooks/useTranslation', () => ({
+vi.mock('../../../../src/renderer/src/hooks/useTranslation', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -28,12 +29,12 @@ const mockErrors = [
 const defaultProps = {
   formData: mockFormData,
   errors: mockErrors,
-  onChange: jest.fn(),
+  onChange: vi.fn(),
 };
 
 describe('ContactFormFields', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should render all form fields', () => {
@@ -62,7 +63,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle first name change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const firstNameInput = screen.getByDisplayValue('John');
@@ -72,7 +73,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle last name change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const lastNameInput = screen.getByDisplayValue('Doe');
@@ -82,7 +83,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle company change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const companyInput = screen.getByDisplayValue('Acme Corp');
@@ -92,7 +93,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle job title change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const jobTitleInput = screen.getByDisplayValue('Software Engineer');
@@ -102,7 +103,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle LinkedIn URL change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const linkedinInput = screen.getByDisplayValue(
@@ -118,7 +119,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle notes change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const notesInput = screen.getByDisplayValue('Met at conference');
@@ -132,7 +133,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle email change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const emailInput = screen.getByDisplayValue('john@example.com');
@@ -146,7 +147,7 @@ describe('ContactFormFields', () => {
   });
 
   it('should handle phone change', () => {
-    const mockOnChange = jest.fn();
+    const mockOnChange = vi.fn();
     render(<ContactFormFields {...defaultProps} onChange={mockOnChange} />);
 
     const phoneInput = screen.getByDisplayValue('+1-555-0123');

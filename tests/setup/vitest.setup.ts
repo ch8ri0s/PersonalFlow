@@ -1,0 +1,373 @@
+import { vi } from 'vitest';
+import { webcrypto } from 'crypto';
+import { TextEncoder, TextDecoder } from 'util';
+// Import testing library matchers for Vitest
+import '@testing-library/jest-dom/vitest';
+
+// Add TextEncoder/TextDecoder polyfill
+if (!global.TextEncoder) {
+  global.TextEncoder = TextEncoder;
+}
+if (!global.TextDecoder) {
+  global.TextDecoder = TextDecoder;
+}
+
+// Ensure crypto is available in test environment
+if (!global.crypto) {
+  global.crypto = webcrypto as any;
+}
+
+// Polyfill crypto.randomUUID for tests
+if (!global.crypto.randomUUID) {
+  global.crypto.randomUUID =
+    (): `${string}-${string}-${string}-${string}-${string}` => {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(
+        /[xy]/g,
+        function (c) {
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        }
+      ) as `${string}-${string}-${string}-${string}-${string}`;
+    };
+}
+
+// Set test environment variables
+process.env.NODE_ENV = 'test';
+process.env.TESTING = 'true';
+process.env.LOG_LEVEL = 'error'; // Reduce log noise
+
+// ES module compatibility helpers
+if (typeof globalThis !== 'undefined') {
+  if (!globalThis.__dirname) {
+    globalThis.__dirname = process.cwd();
+  }
+  if (!globalThis.__filename) {
+    globalThis.__filename = 'vitest-test-file';
+  }
+}
+
+// Mock DOM methods required by Radix UI components (only in DOM environment)
+if (typeof Element !== 'undefined' && Element.prototype) {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    value: vi.fn(),
+    writable: true,
+    configurable: true,
+  });
+}
+
+// Mock ResizeObserver
+global.ResizeObserver = vi.fn().mockImplementation(() => ({
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
+}));
+
+// Mock IntersectionObserver
+global.IntersectionObserver = vi.fn().mockImplementation(() => ({
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
+}));
+
+// Mock getComputedStyle (only in DOM environment)
+if (typeof window !== 'undefined') {
+  window.getComputedStyle = vi.fn().mockReturnValue({
+    getPropertyValue: vi.fn().mockReturnValue(''),
+  });
+}
+
+// Mock matchMedia (only in DOM environment)
+if (typeof window !== 'undefined') {
+  window.matchMedia = vi.fn().mockImplementation((query) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
+// Mock logger before other imports
+vi.mock('@/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
+  },
+  logError: vi.fn(),
+  logWarning: vi.fn(),
+}));
+
+// Mock the logger import that validation.ts is trying to use
+vi.mock('../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+// Mock better-sqlite3 for database operations
+vi.mock('better-sqlite3', () => {
+  const mockPreparedStatement = {
+    run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
+    get: vi.fn().mockReturnValue(null),
+    all: vi.fn().mockReturnValue([]),
+    finalize: vi.fn(),
+  };
+
+  const mockDatabase = {
+    prepare: vi.fn(() => mockPreparedStatement),
+    exec: vi.fn(),
+    close: vi.fn(),
+    pragma: vi.fn().mockReturnValue([]),
+    transaction: vi.fn().mockImplementation((fn: Function) => fn),
+  };
+
+  return { default: vi.fn(() => mockDatabase) };
+});
+
+// Mock electron modules - comprehensive mocking for both import and require
+const mockApp = {
+  getPath: vi.fn((name) => {
+    if (name === 'userData') return '/tmp/test-userdata';
+    return `/mock-path/${name}`;
+  }),
+  getVersion: vi.fn(() => '1.0.0'),
+  getName: vi.fn(() => 'PersonalFlow'),
+  isReady: vi.fn(() => true),
+  whenReady: vi.fn().mockResolvedValue(undefined),
+  quit: vi.fn(),
+  on: vi.fn(),
+  once: vi.fn(),
+};
+
+// Hoisted mock to override require at module level
+vi.hoisted(() => {
+  try {
+    const Module = require('module');
+    const originalRequire = Module.prototype.require;
+    
+    Module.prototype.require = function (id: string) {
+      if (id === 'electron') {
+        return { app: mockApp };
+      }
+      return originalRequire.apply(this, arguments);
+    };
+  } catch (error) {
+    // Ignore if Module patching fails in some environments
+  }
+});
+
+vi.mock('electron', () => ({
+  default: { app: mockApp },
+  app: mockApp,
+  BrowserWindow: vi.fn().mockImplementation(() => ({
+    loadURL: vi.fn(),
+    loadFile: vi.fn(),
+    show: vi.fn(),
+    hide: vi.fn(),
+    close: vi.fn(),
+    webContents: {
+      send: vi.fn(),
+      on: vi.fn(),
+    },
+    on: vi.fn(),
+  })),
+  ipcMain: {
+    handle: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
+  },
+  ipcRenderer: {
+    invoke: vi.fn(),
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
+  },
+  contextBridge: {
+    exposeInMainWorld: vi.fn(),
+  },
+  shell: {
+    openExternal: vi.fn(),
+  },
+  dialog: {
+    showOpenDialog: vi.fn(),
+    showSaveDialog: vi.fn(),
+    showMessageBox: vi.fn(),
+  },
+}));
+
+// Mock service manager to avoid circular dependencies
+vi.mock('@/electron/serviceManager', () => ({
+  getServices: vi.fn().mockReturnValue({
+    analyticsService: {
+      trackError: vi.fn().mockResolvedValue(undefined),
+    },
+  }),
+}));
+
+// Mock fs module for tests that need file operations
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    mkdtempSync: vi.fn(() => '/tmp/test-dir'),
+    existsSync: vi.fn(() => false),
+    unlinkSync: vi.fn(),
+    rmdirSync: vi.fn(),
+    rmSync: vi.fn(),
+    readFileSync: vi.fn(() => 'mock-file-content'),
+    writeFileSync: vi.fn(),
+    mkdirSync: vi.fn(),
+    readdirSync: vi.fn(() => []),
+    statSync: vi.fn(() => ({ isDirectory: () => false, isFile: () => true })),
+    appendFile: vi.fn((path, data, callback) => callback?.(null)),
+    appendFileSync: vi.fn(),
+    createWriteStream: vi.fn(() => ({
+      write: vi.fn(),
+      end: vi.fn(),
+      on: vi.fn(),
+    })),
+    promises: {
+      readFile: vi.fn().mockResolvedValue('mock-file-content'),
+      writeFile: vi.fn().mockResolvedValue(undefined),
+      unlink: vi.fn().mockResolvedValue(undefined),
+      mkdir: vi.fn().mockResolvedValue(undefined),
+      appendFile: vi.fn().mockResolvedValue(undefined),
+      stat: vi.fn().mockResolvedValue({ isDirectory: () => false, isFile: () => true }),
+      readdir: vi.fn().mockResolvedValue([]),
+    },
+  };
+});
+
+// Make electron app available globally for services that import it directly
+global.mockElectronApp = mockApp;
+
+// Global test utilities
+global.createMockContact = (overrides = {}) => ({
+  id: global.crypto.randomUUID(),
+  first_name: 'Test',
+  last_name: 'User',
+  email: 'test@example.com',
+  phone: '555-1234',
+  company: 'Test Company',
+  job_title: 'Developer',
+  notes: 'Test notes',
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+  ...overrides,
+});
+
+global.createMockDatabaseService = () => ({
+  isConnected: vi.fn().mockReturnValue(true),
+  initialize: vi.fn().mockResolvedValue(undefined),
+  close: vi.fn().mockResolvedValue(undefined),
+  shutdown: vi.fn().mockResolvedValue(undefined),
+  dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
+  dbGet: vi.fn().mockResolvedValue(null),
+  dbAll: vi.fn().mockResolvedValue([]),
+  beginTransaction: vi.fn().mockResolvedValue(undefined),
+  commitTransaction: vi.fn().mockResolvedValue(undefined),
+  rollbackTransaction: vi.fn().mockResolvedValue(undefined),
+  encrypt: vi.fn().mockImplementation((data: any) => `encrypted:${data}`),
+  decrypt: vi
+    .fn()
+    .mockImplementation((data: any) =>
+      typeof data === 'string' ? data.replace('encrypted:', '') : ''
+    ),
+  sqlEscape: vi
+    .fn()
+    .mockImplementation((str: any) => str?.replace(/'/g, "''")),
+  prepare: vi.fn().mockReturnValue({
+    run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
+    get: vi.fn().mockReturnValue(null),
+    all: vi.fn().mockReturnValue([]),
+    finalize: vi.fn(),
+  }),
+});
+
+// Clear all mocks before each test
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+// Cleanup after each test
+afterEach(async () => {
+  // Clean up any services that might have timers
+  try {
+    // Clean up rate limiter if it was used in the test
+    const { rateLimiterManager } = await import('../../src/utils/rateLimiter');
+    if (rateLimiterManager) {
+      rateLimiterManager.destroy();
+    }
+  } catch (error) {
+    // Ignore cleanup errors in individual tests
+  }
+
+  // Clear all mocks
+  vi.clearAllMocks();
+
+  // Reset modules to ensure fresh imports
+  vi.resetModules();
+});
+
+// Suppress console output in tests unless explicitly needed
+if (!process.env.VERBOSE_TESTS) {
+  const originalConsole = { ...console };
+
+  // Suppress debug logs completely in tests
+  console.debug = () => {};
+
+  // Suppress info logs unless they're important
+  console.info = (...args) => {
+    const message = args.join(' ');
+    if (
+      message.includes('ERROR') ||
+      message.includes('FAIL') ||
+      message.includes('✅') ||
+      message.includes('🔧') ||
+      process.env.VERBOSE_TESTS
+    ) {
+      originalConsole.info(...args);
+    }
+  };
+
+  console.warn = (...args) => {
+    const message = args.join(' ');
+    if (
+      message.includes('React') ||
+      message.includes('Warning:') ||
+      message.includes('Error:') ||
+      message.includes('better-sqlite3') ||
+      process.env.VERBOSE_TESTS
+    ) {
+      originalConsole.warn(...args);
+    }
+  };
+
+  console.error = (...args) => {
+    const message = args.join(' ');
+
+    // Skip intentional test error messages
+    const isIntentionalTestError =
+      message.includes('Failed to update contact field') ||
+      message.includes('Failed to delete contact') ||
+      message.includes('Failed to delete contact in bulk operation');
+
+    if (
+      !isIntentionalTestError &&
+      (message.includes('Error:') ||
+        message.includes('Failed') ||
+        process.env.VERBOSE_TESTS)
+    ) {
+      originalConsole.error(...args);
+    }
+  };
+}

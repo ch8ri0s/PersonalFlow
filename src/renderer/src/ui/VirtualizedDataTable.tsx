@@ -68,7 +68,7 @@ interface TableSettings {
 
 const STORAGE_PREFIX = 'personaflow-table-settings-';
 
-export function VirtualizedDataTable<TData, TValue>({
+export const VirtualizedDataTable = <TData, TValue>({
   columns,
   data,
   searchColumn,
@@ -84,7 +84,7 @@ export function VirtualizedDataTable<TData, TValue>({
   columnCalculations = {},
   onCalculationChange,
   persistentSettings,
-}: VirtualizedDataTableProps<TData, TValue>) {
+}: VirtualizedDataTableProps<TData, TValue>) => {
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
   // Load persisted settings

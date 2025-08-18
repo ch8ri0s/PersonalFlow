@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { IpcMain } from 'electron';
 import { registerSystemHandlers } from '../../../src/electron/handlers/systemHandlers';
 
@@ -7,12 +8,12 @@ import { registerSystemHandlers } from '../../../src/electron/handlers/systemHan
 
 describe('System settings handler validation', () => {
   test('registerSystemHandlers completes without error', () => {
-    const ipcMainMock = { handle: jest.fn() } as unknown as IpcMain;
+    const ipcMainMock = { handle: vi.fn() } as unknown as IpcMain;
     const services: any = {
       settingsService: {
-        saveSettings: jest.fn().mockResolvedValue({ success: true }),
+        saveSettings: vi.fn().mockResolvedValue({ success: true }),
       },
-      db: { resetDatabase: jest.fn() },
+      db: { resetDatabase: vi.fn() },
     };
     expect(() => registerSystemHandlers(ipcMainMock, services)).not.toThrow();
   });

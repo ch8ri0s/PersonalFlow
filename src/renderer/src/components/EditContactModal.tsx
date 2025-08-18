@@ -1,11 +1,6 @@
 import React from 'react';
 import { Contact } from '../types';
-import UnifiedAddContactModal from './UnifiedAddContactModal';
-import {
-  UnifiedContactFormData,
-  ContactMethodEntry,
-  MeetingIDEntry,
-} from '../types/UnifiedContactModal';
+import { ContactModal } from './ContactModal';
 import { logger } from '../utils/logger';
 
 // Clean unified interface - no legacy support
@@ -17,11 +12,9 @@ interface EditContactModalProps {
   loading?: boolean;
 }
 
-// Convert Contact to UnifiedContactFormData
-function contactToUnifiedFormData(
-  contact: Contact | null
-): Partial<UnifiedContactFormData> {
-  logger.debug('Converting contact to unified form data', {
+// Convert Contact to ContactModal format
+function contactToModalData(contact: Contact | null): any {
+  logger.debug('Converting contact to modal data', {
     contact,
     hasContact: !!contact,
     contactKeys: contact ? Object.keys(contact) : [],
@@ -36,8 +29,8 @@ function contactToUnifiedFormData(
     return {};
   }
 
-  // Convert emails to ContactMethodEntry format
-  const emails: ContactMethodEntry[] = [];
+  // Convert emails to array format
+  const emails: any[] = [];
   if (contact.emails && Array.isArray(contact.emails)) {
     contact.emails.forEach((email, index) => {
       let emailValue: string = '';
@@ -69,8 +62,8 @@ function contactToUnifiedFormData(
     });
   }
 
-  // Convert phones to ContactMethodEntry format
-  const phones: ContactMethodEntry[] = [];
+  // Convert phones to array format
+  const phones: any[] = [];
   if (contact.phones && Array.isArray(contact.phones)) {
     contact.phones.forEach((phone, index) => {
       let phoneValue: string = '';
@@ -102,45 +95,6 @@ function contactToUnifiedFormData(
     });
   }
 
-  // Convert meeting IDs to MeetingIDEntry format
-  const meetingIds: MeetingIDEntry[] = [];
-  if (contact.meeting_ids && Array.isArray(contact.meeting_ids)) {
-    contact.meeting_ids.forEach((meeting, index) => {
-      let meetingId = '';
-      let platform: MeetingIDEntry['platform'] = 'other';
-      let isPrimary = index === 0;
-
-      if (typeof meeting === 'string') {
-        meetingId = meeting;
-      } else if (meeting.meeting_id) {
-        meetingId = meeting.meeting_id;
-        isPrimary = meeting.is_primary || index === 0;
-        // Map database platform names to UI platform names
-        if (meeting.platform === 'google_meet') {
-          platform = 'google-meet';
-        } else if (meeting.platform === 'zoom') {
-          platform = 'zoom';
-        } else if (meeting.platform === 'teams') {
-          platform = 'teams';
-        } else {
-          platform = 'other';
-        }
-      }
-
-      if (meetingId) {
-        meetingIds.push({
-          id:
-            typeof meeting === 'object' && meeting.id
-              ? meeting.id
-              : `meeting-${contact.id}-${index}`,
-          platform,
-          meetingId,
-          isPrimary: isPrimary,
-        });
-      }
-    });
-  }
-
   const result = {
     firstName: contact.first_name || '',
     lastName: contact.last_name || '',
@@ -153,28 +107,24 @@ function contactToUnifiedFormData(
       phones.length > 0
         ? phones
         : [{ id: 'phone-0', value: '', isPrimary: true }],
-    addresses: [], // Not implemented in current Contact type
-    meetingIds: meetingIds,
     company: contact.company || '',
     jobTitle: contact.job_title || contact.jobTitle || '',
     linkedinUrl: contact.linkedin || contact.linkedin_link || '',
     notes: contact.notes || contact.description || '',
   };
 
-  logger.debug('Converted contact to form data', { formData: result });
+  logger.debug('Converted contact to modal data', { modalData: result });
   return result;
 }
 
-// Convert UnifiedContactFormData back to Contact format
-function unifiedFormDataToContact(
-  data: UnifiedContactFormData
-): Partial<Contact> {
+// Convert ContactModal data back to Contact format
+function modalDataToContact(data: any): Partial<Contact> {
   // Extract primary and secondary contact methods
   const primaryEmail =
-    data.emails.find((e) => e.isPrimary)?.value || data.emails[0]?.value || '';
+    data.emails?.find((e: any) => e.isPrimary)?.value || data.emails?.[0]?.value || '';
   const emailArray = data.emails
-    .filter((e) => e.value.trim())
-    .map((e, index) => ({
+    ?.filter((e: any) => e.value?.trim())
+    .map((e: any, index: number) => ({
       id: e.id || `email-${index}`,
       contact_id: '', // Will be set by the service
       email: e.value,
@@ -184,10 +134,10 @@ function unifiedFormDataToContact(
     }));
 
   const primaryPhone =
-    data.phones.find((p) => p.isPrimary)?.value || data.phones[0]?.value || '';
+    data.phones?.find((p: any) => p.isPrimary)?.value || data.phones?.[0]?.value || '';
   const phoneArray = data.phones
-    .filter((p) => p.value.trim())
-    .map((p, index) => ({
+    ?.filter((p: any) => p.value?.trim())
+    .map((p: any, index: number) => ({
       id: p.id || `phone-${index}`,
       contact_id: '', // Will be set by the service
       phone: p.value,
@@ -197,31 +147,14 @@ function unifiedFormDataToContact(
       created_at: new Date().toISOString(),
     }));
 
-  const meetingIdArray = data.meetingIds
-    .filter((m) => m.meetingId.trim())
-    .map((m, index) => ({
-      id: m.id || `meeting-${index}`,
-      contact_id: '', // Will be set by the service
-      platform:
-        m.platform === 'google-meet'
-          ? ('google_meet' as const)
-          : m.platform === 'webex'
-            ? ('zoom' as const) // Map webex to zoom for compatibility
-            : (m.platform as 'zoom' | 'teams' | 'other'), // Ensure type compatibility
-      meeting_id: m.meetingId,
-      is_primary: m.isPrimary,
-      created_at: new Date().toISOString(),
-    }));
-
   return {
     first_name: data.firstName,
     last_name: data.lastName,
     display_name: data.displayName,
     email: primaryEmail, // For backward compatibility
-    emails: emailArray.length > 0 ? emailArray : undefined,
+    emails: emailArray?.length > 0 ? emailArray : undefined,
     phone: primaryPhone, // For backward compatibility
-    phones: phoneArray.length > 0 ? phoneArray : undefined,
-    meeting_ids: meetingIdArray.length > 0 ? meetingIdArray : undefined,
+    phones: phoneArray?.length > 0 ? phoneArray : undefined,
     company: data.company,
     job_title: data.jobTitle,
     linkedin: data.linkedinUrl,
@@ -246,30 +179,30 @@ export const EditContactModal: React.FC<EditContactModalProps> = ({
     contactPhones: contact?.phones,
   });
 
-  const handleSubmit = async (data: UnifiedContactFormData) => {
-    logger.debug('EditContactModal handleSubmit called', { data });
-    const contactData = unifiedFormDataToContact(data);
-    logger.debug('Converted to contact format', { contactData });
-    await onSubmit(contactData);
+  const handleSubmit = async (workflowData: any) => {
+    logger.debug('EditContactModal handleSubmit called', { workflowData });
+    // Extract contact data from workflow result
+    const contactData = workflowData.information || workflowData;
+    const mapped = modalDataToContact(contactData);
+    logger.debug('Converted to contact format', { mapped });
+    await onSubmit(mapped);
   };
 
-  const initialData = contactToUnifiedFormData(contact);
+  const initialData = contactToModalData(contact);
 
-  logger.debug('Passing initial data to UnifiedAddContactModal', {
+  logger.debug('Passing initial data to ContactModal', {
     initialData,
-    mode: contact ? 'edit' : 'create',
+    mode: contact ? 'update' : 'create',
     contactId: contact?.id,
   });
 
   return (
-    <UnifiedAddContactModal
+    <ContactModal
       open={open}
       onOpenChange={onOpenChange}
       onSubmit={handleSubmit}
-      mode={contact ? 'edit' : 'create'}
+      mode={contact ? 'update' : 'create'}
       initialData={initialData}
-      loading={loading}
-      source="contact-list"
       data-testid="edit-modal"
     />
   );

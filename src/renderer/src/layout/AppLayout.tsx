@@ -1,17 +1,56 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from '../hooks/useTranslation';
 
-// Components
+// Essential components (loaded synchronously)
 import Sidebar from '../components/sidebar';
 import { Toolbar } from '../components/Toolbar/Toolbar';
-import { ContextualDrawer } from '../components/Drawer';
-import FeedbackWidget from '../components/FeedbackWidget';
-import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
-import {
-  AIAssistantPanel,
-  CompanyIntelligencePanel,
-} from '../components/AIAssistant';
+
+// Heavy components (lazy loaded for better HMR) - add lazy loading delay
+const ContextualDrawer = lazy(() => 
+  new Promise(resolve => 
+    setTimeout(() => 
+      resolve(import('../components/Drawer').then(m => ({ default: m.ContextualDrawer }))), 
+      100
+    )
+  )
+);
+
+const FeedbackWidget = lazy(() => 
+  new Promise(resolve => 
+    setTimeout(() => 
+      resolve(import('../components/FeedbackWidget')), 
+      150
+    )
+  )
+);
+
+const ContactModal = lazy(() => 
+  new Promise(resolve => 
+    setTimeout(() => 
+      resolve(import('../components/ContactModal').then(m => ({ default: m.ContactModal }))), 
+      50
+    )
+  )
+);
+
+const AIAssistantPanel = lazy(() => 
+  new Promise(resolve => 
+    setTimeout(() => 
+      resolve(import('../components/AIAssistant').then(m => ({ default: m.AIAssistantPanel }))), 
+      200
+    )
+  )
+);
+
+const CompanyIntelligencePanel = lazy(() => 
+  new Promise(resolve => 
+    setTimeout(() => 
+      resolve(import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))), 
+      200
+    )
+  )
+);
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
@@ -298,46 +337,55 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         </div>
 
         {appState.drawerOpen && (
-          <ContextualDrawer
-            entityId={appState.selectedEntityId}
-            entityType={
-              location.pathname.includes('/contacts')
-                ? 'contact'
-                : 'organization'
-            }
-            onClose={closeDrawer}
-          />
+          <Suspense fallback={<div />}>
+            <ContextualDrawer
+              entityId={appState.selectedEntityId}
+              entityType={
+                location.pathname.includes('/contacts')
+                  ? 'contact'
+                  : 'organization'
+              }
+              onClose={closeDrawer}
+            />
+          </Suspense>
         )}
 
         {/* AI Assistant Panel or Company Intelligence Panel */}
         {isCompaniesPage ? (
-          <CompanyIntelligencePanel
-            isOpen={appState.aiAssistantOpen}
-            onClose={() => setAiAssistantOpen(false)}
-            onWidthChange={setAiAssistantWidth}
-          />
+          <Suspense fallback={<div />}>
+            <CompanyIntelligencePanel
+              isOpen={appState.aiAssistantOpen}
+              onClose={() => setAiAssistantOpen(false)}
+              onWidthChange={setAiAssistantWidth}
+            />
+          </Suspense>
         ) : (
-          <AIAssistantPanel
-            isOpen={appState.aiAssistantOpen}
-            onClose={() => setAiAssistantOpen(false)}
-            currentPage={getCurrentPage()}
-            selectedData={selectedData}
-            onWidthChange={setAiAssistantWidth}
-          />
+          <Suspense fallback={<div />}>
+            <AIAssistantPanel
+              isOpen={appState.aiAssistantOpen}
+              onClose={() => setAiAssistantOpen(false)}
+              currentPage={getCurrentPage()}
+              selectedData={selectedData}
+              onWidthChange={setAiAssistantWidth}
+            />
+          </Suspense>
         )}
 
         {/* Feedback Widget */}
-        <FeedbackWidget />
+        <Suspense fallback={<div />}>
+          <FeedbackWidget />
+        </Suspense>
 
         {/* Global Add Contact Modal */}
-        <UnifiedAddContactModal
-          open={appState.showGlobalAddModal}
-          onOpenChange={setShowGlobalAddModal}
-          onSubmit={handleAddContact}
-          loading={appState.submittingContact}
-          mode="create"
-          source="navigation"
-        />
+        <Suspense fallback={<div />}>
+          <ContactModal
+            open={appState.showGlobalAddModal}
+            onOpenChange={setShowGlobalAddModal}
+            onSubmit={handleAddContact}
+            mode="create"
+            initialStep={1}
+          />
+        </Suspense>
       </div>
     </SidebarContext.Provider>
   );

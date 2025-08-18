@@ -452,20 +452,20 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
             >
               <td className="py-3 px-4">
                 <div className="flex items-center">
-                  <Avatar className="h-8 w-8 rounded-full mr-3 bg-brand-50 dark:bg-brand-900/30">
-                    <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400 font-medium">
+                  <Avatar className="h-8 w-8 rounded-full mr-3 bg-blue-accent">
+                    <AvatarFallback className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-400 font-medium">
                       <Building2 className="h-4 w-4" />
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex flex-col">
                     <button
                       onClick={() => handleCompanyNameClick(company)}
-                      className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] hover:text-brand-600 dark:hover:text-brand-400 text-left"
+                      className="text-sm font-medium text-foreground hover:text-blue-primary text-left"
                     >
                       {company.name}
                     </button>
                     {company.domain && (
-                      <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-1">
+                      <span className="text-xs text-muted-foreground mt-1">
                         {company.domain}
                       </span>
                     )}
@@ -480,7 +480,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     </Badge>
                   )}
                   {company.sector && (
-                    <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
+                    <span className="text-xs text-muted-foreground">
                       {company.sector}
                     </span>
                   )}
@@ -492,13 +492,13 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     <TooltipTrigger asChild>
                       <div 
                         className={cn(
-                          "flex items-center text-sm text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]",
-                          company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+                          "flex items-center text-sm text-foreground",
+                          company.contact_count > 0 && "cursor-pointer hover:text-blue-primary transition-colors"
                         )}
                         onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
                         onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
                       >
-                        <Users className="h-4 w-4 mr-1 text-[var(--color-gray-400)]" />
+                        <Users className="h-4 w-4 mr-1 text-muted-foreground" />
                         {company.contact_count}
                       </div>
                     </TooltipTrigger>
@@ -510,7 +510,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                             <div key={idx} className="text-sm">{name}</div>
                           ))}
                           {contactTooltips[company.id].length > 5 && (
-                            <div className="text-xs text-[var(--color-gray-400)] dark:text-[var(--color-gray-300)]">
+                            <div className="text-xs text-muted-foreground">
                               +{contactTooltips[company.id].length - 5} more...
                             </div>
                           )}
@@ -526,14 +526,14 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     href={formatUrl(company.website)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center text-sm text-brand-600 hover:text-brand-500 dark:text-brand-400 dark:hover:text-brand-300"
+                    className="flex items-center text-sm text-blue-primary hover:text-blue-primary/80"
                   >
                     <Globe className="h-4 w-4 mr-1" />
                     {company.website}
                     <ExternalLink className="h-3 w-3 ml-1" />
                   </a>
                 ) : (
-                  <span className="text-sm text-[var(--color-gray-400)]">-</span>
+                  <span className="text-sm text-muted-foreground">-</span>
                 )}
               </td>
               <td className="py-3 px-4 text-right">

@@ -1,16 +1,17 @@
+import { vi } from 'vitest';
 import CompanyLLMExtractionService from '../../../../src/services/company/CompanyLLMExtractionService';
 
 describe('CompanyLLMExtractionService', () => {
   const makeServices = (resp: any) => {
     const aiService = {
-      generateResponse: jest.fn().mockResolvedValue(resp),
+      generateResponse: vi.fn().mockResolvedValue(resp),
     } as any;
     const companyService = {
-      getAll: jest.fn().mockResolvedValue([
+      getAll: vi.fn().mockResolvedValue([
         { id: 'co-1', name: 'Acme', domain: 'acme.com' },
         { id: 'co-2', name: 'Globex', domain: 'globex.com' },
       ]),
-      create: jest.fn().mockResolvedValue({ success: true, data: { id: 'co-9', name: 'NewCo' } }),
+      create: vi.fn().mockResolvedValue({ success: true, data: { id: 'co-9', name: 'NewCo' } }),
     } as any;
     return { aiService, companyService };
   };

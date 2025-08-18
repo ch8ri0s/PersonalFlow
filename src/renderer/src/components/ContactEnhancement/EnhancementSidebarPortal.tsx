@@ -200,150 +200,90 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
     };
   }, []);
 
-  // Set a body attribute to help with CSS overrides when the sidebar is open
-  useEffect(() => {
-    if (open) {
-      document.body.setAttribute('data-enhancement-sidebar-open', 'true');
-    } else {
-      document.body.removeAttribute('data-enhancement-sidebar-open');
-    }
-
-    return () => {
-      document.body.removeAttribute('data-enhancement-sidebar-open');
-    };
-  }, [open]);
-
-  // Accept a field
-  const handleFieldAccept = (field: string, value: any) => {
-    setAcceptedFields((prev) => ({ ...prev, [field]: true }));
-    setRejectedFields((prev) => {
-      const copy = { ...prev };
-      delete copy[field];
-      return copy;
-    });
-    onFieldAccept?.(field, value);
-  };
-
-  // Reject a field
-  const handleFieldReject = (field: string) => {
-    setRejectedFields((prev) => ({ ...prev, [field]: true }));
-    setAcceptedFields((prev) => {
-      const copy = { ...prev };
-      delete copy[field];
-      return copy;
-    });
-    onFieldReject?.(field);
-  };
-
-  // Accept all remaining fields
-  const handleAcceptAll = () => {
-    if (!enrichedContact) return;
-
-    // Get all fields that have changes
-    const changedFields = enhancementResults.map((result) => result.field);
-
-    // Mark all fields as accepted
-    const newAccepted: Record<string, boolean> = {};
-    changedFields.forEach((field) => {
-      if (!acceptedFields[field] && !rejectedFields[field]) {
-        newAccepted[field] = true;
-      }
-    });
-
-    setAcceptedFields((prev) => ({ ...prev, ...newAccepted }));
-
-    // Create a merged contact with all accepted changes
-    const merged = { ...contact };
-    changedFields.forEach((field) => {
-      if (newAccepted[field] || acceptedFields[field]) {
-        merged[field] = enrichedContact[field];
-      }
-    });
-
-    onAccept?.(merged);
-  };
-
-  // Add resizable drawer state and refs
-  const [drawerWidth, setDrawerWidth] = useState<number>(450);
-  const startXRef = useRef<number>(0);
-  const startWidthRef = useRef<number>(450);
-  const [isResizing, setIsResizing] = useState<boolean>(false);
+  // Resize functionality
+  const [sidebarWidth, setSidebarWidth] = useState(450);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeRef = useRef<HTMLDivElement>(null);
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    startXRef.current = e.clientX;
-    startWidthRef.current = drawerWidth;
+    e.preventDefault();
     setIsResizing(true);
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
   };
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizing) return;
-      const delta = startXRef.current - e.clientX;
-      const newWidth = Math.max(
-        200,
-        Math.min(startWidthRef.current + delta, window.innerWidth - 50)
-      );
-      setDrawerWidth(newWidth);
+
+      const newWidth = window.innerWidth - e.clientX;
+      if (newWidth >= 300 && newWidth <= 800) {
+        setSidebarWidth(newWidth);
+        if (resizeRef.current) {
+          resizeRef.current.style.width = `${newWidth}px`;
+        }
+      }
     };
+
     const handleMouseUp = () => {
-      if (isResizing) setIsResizing(false);
+      setIsResizing(false);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
     };
+
     if (isResizing) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
     }
+
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
     };
   }, [isResizing]);
 
-  // Sync body margin with drawer width so main content resizes
-  useEffect(() => {
-    // Instead of setting margin on body which can cause layout shifts,
-    // we'll just make sure the sidebar stays fixed to the right
-    const container = document.getElementById('enhancement-sidebar-portal');
-    if (container && open) {
-      container.style.width = `${drawerWidth}px`;
-      container.style.right = '0';
-    }
-    return () => {};
-  }, [drawerWidth, open]);
+  // Get CSS custom properties for colors
+  const getColor = (property: string) => {
+    return getComputedStyle(document.documentElement).getPropertyValue(property).trim();
+  };
+
+  // Color mappings using CSS custom properties
+  const colors = {
+    background: getColor('--color-background'),
+    foreground: getColor('--color-foreground'),
+    muted: getColor('--color-muted'),
+    mutedForeground: getColor('--color-muted-foreground'),
+    border: getColor('--color-border'),
+    primary: getColor('--color-blue-primary'),
+    primaryForeground: getColor('--color-blue-primary-foreground'),
+    accent: getColor('--color-blue-accent'),
+    card: getColor('--color-card'),
+    cardForeground: getColor('--color-card-foreground'),
+  };
 
   if (!open) return null;
 
-  // Render the sidebar into a portal with improved styling
+  const container = getOrCreatePortalContainer();
+  container.style.width = `${sidebarWidth}px`;
+  container.style.pointerEvents = 'auto';
+
   return ReactDOM.createPortal(
-    <aside
-      className={`enhancement-sidebar${open ? ' open' : ''} ${isDarkMode ? 'dark' : ''}`}
-      aria-modal="true"
-      role="dialog"
-      tabIndex={-1}
-      style={{
-        pointerEvents: 'auto',
-        width: `${drawerWidth}px`,
-        position: 'relative',
-        height: '100%',
-        overflowY: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      {/* Dramatically improved resizer with clear visibility */}
+    <>
+      {/* Resize handle */}
       <div
-        className="enhancement-sidebar-resizer"
+        ref={resizeRef}
         style={{
           position: 'absolute',
-          left: 0,
+          left: '-4px',
           top: 0,
           bottom: 0,
           width: '4px',
           cursor: 'ew-resize',
           backgroundColor: isResizing
-            ? 'rgb(59, 130, 246)'
-            : 'rgba(59, 130, 246, 0.5)',
+            ? colors.primary
+            : `${colors.primary}80`,
           zIndex: 100,
-          borderLeft: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+          borderLeft: `1px solid ${colors.border}`,
         }}
         onMouseDown={handleMouseDown}
       />
@@ -355,9 +295,9 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
           height: '100%',
           display: 'flex',
           flexDirection: 'column',
-          backgroundColor: isDarkMode ? '#1f2937' : '#ffffff',
-          color: isDarkMode ? '#f3f4f6' : '#374151',
-          borderLeft: isDarkMode ? '1px solid #374151' : '1px solid #e5e7eb',
+          backgroundColor: colors.background,
+          color: colors.foreground,
+          borderLeft: `1px solid ${colors.border}`,
           boxShadow: isDarkMode
             ? '0 10px 15px -3px rgba(0, 0, 0, 0.5)'
             : '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
@@ -370,11 +310,9 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
             display: 'flex',
             alignItems: 'center',
             padding: '16px 20px',
-            borderBottom: isDarkMode
-              ? '1px solid #374151'
-              : '1px solid #e5e7eb',
-            backgroundColor: isDarkMode ? '#2563eb' : '#2563eb',
-            color: '#ffffff',
+            borderBottom: `1px solid ${colors.border}`,
+            backgroundColor: colors.primary,
+            color: colors.primaryForeground,
           }}
         >
           <span
@@ -382,7 +320,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
             role="img"
             aria-label="AI Assistant"
             style={{
-              color: '#3b82f6',
+              color: colors.primary,
               fontSize: '22px',
               marginRight: '12px',
             }}
@@ -394,7 +332,7 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
             style={{
               fontWeight: 600,
               fontSize: '18px',
-              color: isDarkMode ? '#f3f4f6' : '#111827',
+              color: colors.foreground,
               flexGrow: 1,
             }}
           >
@@ -415,18 +353,16 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
               background: 'transparent',
               cursor: 'pointer',
               fontSize: '24px',
-              color: isDarkMode ? '#9ca3af' : '#64748b',
+              color: colors.mutedForeground,
               transition: 'all 0.2s ease',
             }}
             onMouseOver={(e) => {
-              e.currentTarget.style.backgroundColor = isDarkMode
-                ? '#374151'
-                : '#f1f5f9';
-              e.currentTarget.style.color = isDarkMode ? '#f3f4f6' : '#334155';
+              e.currentTarget.style.backgroundColor = colors.muted;
+              e.currentTarget.style.color = colors.foreground;
             }}
             onMouseOut={(e) => {
               e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = isDarkMode ? '#9ca3af' : '#64748b';
+              e.currentTarget.style.color = colors.mutedForeground;
             }}
           >
             ×
@@ -436,326 +372,379 @@ export const EnhancementSidebar: React.FC<EnhancementSidebarProps> = ({
         <div
           style={{
             display: 'flex',
-            borderBottom: isDarkMode
-              ? '1px solid #374151'
-              : '1px solid #e5e7eb',
-            backgroundColor: isDarkMode ? '#111827' : '#f9fafb',
+            borderBottom: `1px solid ${colors.border}`,
           }}
         >
           <button
-            style={{
-              padding: '12px 16px',
-              backgroundColor: 'transparent',
-              border: 'none',
-              borderBottom:
-                activeTab === 'suggested'
-                  ? '2px solid #2563eb'
-                  : isDarkMode
-                    ? '2px solid transparent'
-                    : '2px solid transparent',
-              color:
-                activeTab === 'suggested'
-                  ? isDarkMode
-                    ? '#f3f4f6'
-                    : '#111827'
-                  : isDarkMode
-                    ? '#9ca3af'
-                    : '#6b7280',
-              fontWeight: activeTab === 'suggested' ? 600 : 400,
-              transition: 'all 0.2s ease',
-              cursor: 'pointer',
-              flex: 1,
-              textAlign: 'center',
-            }}
             onClick={() => setActiveTab('suggested')}
+            style={{
+              flex: 1,
+              padding: '12px 16px',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: '14px',
+              fontWeight: activeTab === 'suggested' ? 600 : 400,
+              color: activeTab === 'suggested' ? colors.primary : colors.mutedForeground,
+              borderBottom: activeTab === 'suggested'
+                ? `2px solid ${colors.primary}`
+                : '2px solid transparent',
+              transition: 'all 0.2s ease',
+            }}
+            onMouseOver={(e) => {
+              if (activeTab !== 'suggested') {
+                e.currentTarget.style.color = colors.foreground;
+              }
+            }}
+            onMouseOut={(e) => {
+              if (activeTab !== 'suggested') {
+                e.currentTarget.style.color = colors.mutedForeground;
+              }
+            }}
           >
-            Suggested Updates
+            Suggested Changes
           </button>
           <button
-            style={{
-              padding: '12px 16px',
-              backgroundColor: 'transparent',
-              border: 'none',
-              borderBottom:
-                activeTab === 'relationships'
-                  ? '2px solid #2563eb'
-                  : isDarkMode
-                    ? '2px solid transparent'
-                    : '2px solid transparent',
-              color:
-                activeTab === 'relationships'
-                  ? isDarkMode
-                    ? '#f3f4f6'
-                    : '#111827'
-                  : isDarkMode
-                    ? '#9ca3af'
-                    : '#6b7280',
-              fontWeight: activeTab === 'relationships' ? 600 : 400,
-              transition: 'all 0.2s ease',
-              cursor: 'pointer',
-              flex: 1,
-              textAlign: 'center',
-              position: 'relative',
-            }}
             onClick={() => setActiveTab('relationships')}
+            style={{
+              flex: 1,
+              padding: '12px 16px',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: '14px',
+              fontWeight: activeTab === 'relationships' ? 600 : 400,
+              color: activeTab === 'relationships' ? colors.primary : colors.mutedForeground,
+              borderBottom: activeTab === 'relationships'
+                ? `2px solid ${colors.primary}`
+                : '2px solid transparent',
+              transition: 'all 0.2s ease',
+            }}
+            onMouseOver={(e) => {
+              if (activeTab !== 'relationships') {
+                e.currentTarget.style.color = colors.foreground;
+              }
+            }}
+            onMouseOut={(e) => {
+              if (activeTab !== 'relationships') {
+                e.currentTarget.style.color = colors.mutedForeground;
+              }
+            }}
           >
             Relationships
-            {relationships.length > 0 && (
-              <span
-                style={{
-                  position: 'absolute',
-                  top: '6px',
-                  right: '6px',
-                  backgroundColor: '#2563eb',
-                  color: 'white',
-                  borderRadius: '9999px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  padding: '2px 6px',
-                  minWidth: '20px',
-                  textAlign: 'center',
-                }}
-              >
-                {relationships.length}
-              </span>
-            )}
           </button>
           <button
-            style={{
-              padding: '12px 16px',
-              backgroundColor: 'transparent',
-              border: 'none',
-              borderBottom:
-                activeTab === 'raw'
-                  ? '2px solid #2563eb'
-                  : isDarkMode
-                    ? '2px solid transparent'
-                    : '2px solid transparent',
-              color:
-                activeTab === 'raw'
-                  ? isDarkMode
-                    ? '#f3f4f6'
-                    : '#111827'
-                  : isDarkMode
-                    ? '#9ca3af'
-                    : '#6b7280',
-              fontWeight: activeTab === 'raw' ? 600 : 400,
-              transition: 'all 0.2s ease',
-              cursor: 'pointer',
-              flex: 1,
-              textAlign: 'center',
-            }}
             onClick={() => setActiveTab('raw')}
+            style={{
+              flex: 1,
+              padding: '12px 16px',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: '14px',
+              fontWeight: activeTab === 'raw' ? 600 : 400,
+              color: activeTab === 'raw' ? colors.primary : colors.mutedForeground,
+              borderBottom: activeTab === 'raw'
+                ? `2px solid ${colors.primary}`
+                : '2px solid transparent',
+              transition: 'all 0.2s ease',
+            }}
+            onMouseOver={(e) => {
+              if (activeTab !== 'raw') {
+                e.currentTarget.style.color = colors.foreground;
+              }
+            }}
+            onMouseOut={(e) => {
+              if (activeTab !== 'raw') {
+                e.currentTarget.style.color = colors.mutedForeground;
+              }
+            }}
           >
-            AI Output
+            Raw Output
           </button>
         </div>
 
-        <div className="enhancement-sidebar__content">
-          {/* Loading State */}
+        {/* Content area */}
+        <div
+          style={{
+            flex: 1,
+            overflow: 'auto',
+            padding: '20px',
+            backgroundColor: colors.background,
+          }}
+        >
           {loading && (
-            <EnhancementProgress
-              steps={steps}
-              currentStep={currentStep}
-              progress={progress}
-            />
+            <div style={{ marginBottom: '20px' }}>
+              <EnhancementProgress steps={steps} progress={progress} currentStep={currentStep} />
+            </div>
           )}
 
-          {/* Suggested Updates Tab */}
-          {activeTab === 'suggested' && !loading && (
-            <>
-              {enhancementResults.length > 0 ? (
-                <div className="enhancement-results">
-                  {enhancementResults.map((result) => (
+          {activeTab === 'suggested' && (
+            <div>
+              <h3
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  marginBottom: '16px',
+                  color: colors.foreground,
+                }}
+              >
+                Suggested Enhancements
+              </h3>
+              {enhancementResults.length === 0 ? (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    padding: '40px 20px',
+                    color: colors.mutedForeground,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '48px',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    ✨
+                  </div>
+                  <p>No enhancements available yet.</p>
+                  <p style={{ fontSize: '14px', marginTop: '8px' }}>
+                    AI is analyzing your contact data...
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  {enhancementResults.map((result, index) => (
                     <div
-                      key={result.field}
-                      className={`enhancement-result ${
-                        acceptedFields[result.field]
-                          ? 'accepted'
-                          : rejectedFields[result.field]
-                            ? 'rejected'
-                            : ''
-                      }`}
+                      key={index}
+                      style={{
+                        padding: '16px',
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: '8px',
+                        marginBottom: '12px',
+                        backgroundColor: colors.card,
+                      }}
                     >
-                      <div className="enhancement-result-header">
-                        <div className="enhancement-field">
-                          {result.field.replace(/_/g, ' ')}
-                        </div>
-                        <ConfidenceIndicator
-                          score={result.confidence}
-                          size="small"
-                        />
-                      </div>
-
-                      <div className="enhancement-values">
-                        <div className="text-gray-400 line-through text-sm">
-                          {result.oldValue || <em>Not set</em>}
-                        </div>
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className="arrow-icon"
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          marginBottom: '8px',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontWeight: 600,
+                            color: colors.foreground,
+                            textTransform: 'capitalize',
+                          }}
                         >
-                          <path d="M5 12h14"></path>
-                          <path d="M12 5l7 7-7 7"></path>
-                        </svg>
-                        <div className="new-value">
-                          {result.newValue || <em>Not set</em>}
-                        </div>
+                          {result.field.replace(/_/g, ' ')}
+                        </span>
+                        <ConfidenceIndicator score={result.confidence} />
                       </div>
-
-                      {!acceptedFields[result.field] &&
-                        !rejectedFields[result.field] && (
-                          <div className="enhancement-actions">
-                            <button
-                              className="accept-btn"
-                              onClick={() =>
-                                handleFieldAccept(result.field, result.newValue)
-                              }
-                            >
-                              Accept
-                            </button>
-                            <button
-                              className="reject-btn"
-                              onClick={() => handleFieldReject(result.field)}
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        )}
-
-                      {acceptedFields[result.field] && (
-                        <div className="status-indicator accepted">
-                          Accepted
-                        </div>
-                      )}
-
-                      {rejectedFields[result.field] && (
-                        <div className="status-indicator rejected">
-                          Rejected
-                        </div>
-                      )}
+                      <ChangeHighlighter
+                        original={{ [result.field]: result.oldValue }}
+                        enhanced={{ [result.field]: result.newValue }}
+                      />
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: '8px',
+                          marginTop: '12px',
+                        }}
+                      >
+                        <button
+                          onClick={() => onFieldAccept?.(result.field, result.newValue)}
+                          style={{
+                            padding: '6px 12px',
+                            backgroundColor: colors.primary,
+                            color: colors.primaryForeground,
+                            border: 'none',
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            fontWeight: 500,
+                          }}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          onClick={() => onFieldReject?.(result.field)}
+                          style={{
+                            padding: '6px 12px',
+                            backgroundColor: 'transparent',
+                            color: colors.mutedForeground,
+                            border: `1px solid ${colors.border}`,
+                            borderRadius: '4px',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            fontWeight: 500,
+                          }}
+                        >
+                          Reject
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'relationships' && (
+            <div>
+              <h3
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  marginBottom: '16px',
+                  color: colors.foreground,
+                }}
+              >
+                Discovered Relationships
+              </h3>
+              {relationships.length === 0 ? (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    padding: '40px 20px',
+                    color: colors.mutedForeground,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '48px',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    🔗
+                  </div>
+                  <p>No relationships found yet.</p>
+                  <p style={{ fontSize: '14px', marginTop: '8px' }}>
+                    AI is analyzing your network...
+                  </p>
+                </div>
               ) : (
-                <div className="no-changes">
-                  No changes were suggested for this contact.
+                <RelationshipDiscovery
+                  relationships={relationships}
+                  onSaveRelationship={onSaveRelationship}
+                  onIgnoreRelationship={onIgnoreRelationship}
+                  onViewGraph={onViewGraph}
+                />
+              )}
+            </div>
+          )}
+
+          {activeTab === 'raw' && (
+            <div>
+              <h3
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 600,
+                  marginBottom: '16px',
+                  color: colors.foreground,
+                }}
+              >
+                Raw AI Output
+              </h3>
+              {rawAIOutput ? (
+                <pre
+                  style={{
+                    backgroundColor: colors.muted,
+                    padding: '16px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    lineHeight: '1.5',
+                    overflow: 'auto',
+                    color: colors.foreground,
+                    fontFamily: 'monospace',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {rawAIOutput}
+                </pre>
+              ) : (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    padding: '40px 20px',
+                    color: colors.mutedForeground,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: '48px',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    🤖
+                  </div>
+                  <p>No raw output available.</p>
+                  <p style={{ fontSize: '14px', marginTop: '8px' }}>
+                    AI processing will show detailed output here.
+                  </p>
                 </div>
               )}
-            </>
-          )}
-
-          {/* Relationships Tab */}
-          {activeTab === 'relationships' && !loading && (
-            <RelationshipDiscovery
-              relationships={relationships}
-              onViewGraph={onViewGraph}
-              onSaveRelationship={onSaveRelationship}
-              onIgnoreRelationship={onIgnoreRelationship}
-            />
-          )}
-
-          {/* Raw AI Output Tab */}
-          {activeTab === 'raw' && !loading && (
-            <div className="enhancement-sidebar__raw-output">
-              <pre>{rawAIOutput || 'No raw output available.'}</pre>
             </div>
           )}
         </div>
 
-        {/* Action Buttons */}
-        {activeTab === 'suggested' &&
-          !loading &&
-          enhancementResults.length > 0 && (
-            <div
-              className="enhancement-sidebar__actions"
+        {/* Footer with action buttons */}
+        <div
+          style={{
+            padding: '20px',
+            borderTop: `1px solid ${colors.border}`,
+            backgroundColor: colors.card,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              gap: '12px',
+              justifyContent: 'flex-end',
+            }}
+          >
+            <button
+              onClick={onReject}
               style={{
-                display: 'flex',
-                gap: '10px',
-                padding: '16px',
-                borderTop: isDarkMode
-                  ? '1px solid #374151'
-                  : '1px solid #e5e7eb',
+                padding: '10px 20px',
+                backgroundColor: 'transparent',
+                color: colors.mutedForeground,
+                border: `1px solid ${colors.border}`,
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontSize: '14px',
+                fontWeight: 500,
+                transition: 'all 0.2s ease',
               }}
             >
-              <button
-                onClick={handleAcceptAll}
-                disabled={!enrichedContact}
-                style={{
-                  backgroundColor: '#2563eb',
-                  color: '#ffffff',
-                  padding: '8px 16px',
-                  borderRadius: '4px',
-                  fontWeight: 500,
-                  flex: 1,
-                  border: 'none',
-                  cursor: !enrichedContact ? 'not-allowed' : 'pointer',
-                  opacity: !enrichedContact ? 0.7 : 1,
-                }}
-              >
-                Accept All Changes
-              </button>
-              <button
-                onClick={onReject}
-                style={{
-                  backgroundColor: isDarkMode ? '#374151' : '#f3f4f6',
-                  color: isDarkMode ? '#f3f4f6' : '#374151',
-                  padding: '8px 16px',
-                  borderRadius: '4px',
-                  fontWeight: 500,
-                  flex: 1,
-                  border: isDarkMode
-                    ? '1px solid #6b7280'
-                    : '1px solid #d1d5db',
-                  cursor: 'pointer',
-                }}
-              >
-                Reject All
-              </button>
-            </div>
-          )}
-
-        {activeTab === 'relationships' &&
-          !loading &&
-          relationships.length > 0 && (
-            <div
-              className="enhancement-sidebar__actions"
+              Reject All
+            </button>
+            <button
+              onClick={() => enrichedContact && onAccept(enrichedContact)}
+              disabled={!enrichedContact}
               style={{
-                display: 'flex',
-                gap: '10px',
-                padding: '16px',
-                borderTop: isDarkMode
-                  ? '1px solid #374151'
-                  : '1px solid #e5e7eb',
+                padding: '10px 20px',
+                backgroundColor: colors.primary,
+                color: colors.primaryForeground,
+                border: 'none',
+                borderRadius: '6px',
+                cursor: enrichedContact ? 'pointer' : 'not-allowed',
+                fontSize: '14px',
+                fontWeight: 500,
+                opacity: enrichedContact ? 1 : 0.5,
+                transition: 'all 0.2s ease',
               }}
             >
-              <button
-                onClick={onViewGraph}
-                style={{
-                  backgroundColor: '#2563eb',
-                  color: '#ffffff',
-                  padding: '8px 16px',
-                  borderRadius: '4px',
-                  fontWeight: 500,
-                  flex: 1,
-                  border: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                View Relationship Graph
-              </button>
-            </div>
-          )}
+              Accept All
+            </button>
+          </div>
+        </div>
       </div>
-    </aside>,
-    getOrCreatePortalContainer()
+    </>,
+    container
   );
 };

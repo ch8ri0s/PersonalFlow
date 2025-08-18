@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Contact, ContactUpdateResponse } from '../types';
 import { VirtualizedContactTable } from '../components/ContactTable/VirtualizedContactTable';
 import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
+import { ContactModal } from '../components/ContactModal';
 import { Button } from '../ui';
 import { logger } from '../utils/logger';
 import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
@@ -14,8 +15,6 @@ import {
 } from '../ui';
 import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
-import { ContactDetailsSidebar } from '../components/SidePanel';
-import { mapDBContactToUIContact } from '../types/contacts';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
 
@@ -33,9 +32,9 @@ const Contacts: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   // const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const { tContacts, tCommon } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
   // const navigate = useNavigate();
@@ -127,30 +126,180 @@ const Contacts: React.FC = () => {
     }
   };
 
-  const handleContactView = async (contactId: string) => {
-    // Prefer using already-loaded contact if present
-    const found = contacts.find((c) => c.id === contactId);
-    if (found) {
-      setSelectedContact(found);
-      setDetailsOpen(true);
-      trackFeatureUsage('contact_view', { contactId });
-      return;
-    }
+  const handleEditContact = (contact: Contact) => {
+    setEditingContact(contact);
+    setShowEditModal(true);
+    trackFeatureUsage('contact_edit_modal_open', { contactId: contact.id });
+  };
 
-    // Fallback: fetch full contact and map to UI shape
+  // Handler for the new workflow-based ContactModal
+  const handleCreateWithWorkflow = async (workflowData: any) => {
+    // The new ContactModal handles the entire workflow including:
+    // 1. Information collection
+    // 2. Duplicate checking 
+    // 3. Company processing
+    // 4. Contact creation via workflow orchestrator
+    
     try {
-      const result = await window.api.invoke('contact:getById', contactId);
-      if (result?.success && result.data) {
-        const mapped = mapDBContactToUIContact(result.data);
-        setSelectedContact(mapped as unknown as Contact);
-        setDetailsOpen(true);
-        trackFeatureUsage('contact_view', { contactId });
+      setSubmitting(true);
+      
+      logger.info('Creating contact through workflow', { workflowData });
+      
+      // ContactModal passes data in this structure:
+      // {
+      //   ...contactData,        // Direct contact fields
+      //   ...finalData,          // Data from last step
+      //   workflowData: {        // Step-wise data
+      //     information: {...},
+      //     deduplication: {...},
+      //     company: {...}
+      //   }
+      // }
+      
+      logger.debug('Received workflow data structure', { workflowData });
+      
+      // Extract or create the workflow data structure expected by the orchestrator
+      let finalSubmissionData = workflowData.workflowData;
+      
+      // If no workflowData property, create it from the direct contact data
+      if (!finalSubmissionData) {
+        // Create information step data from the contact fields
+        const informationData = {
+          firstName: workflowData.firstName || workflowData.first_name,
+          lastName: workflowData.lastName || workflowData.last_name,
+          jobTitle: workflowData.jobTitle || workflowData.job_title,
+          notes: workflowData.notes,
+          emails: workflowData.emails || (workflowData.email ? [{ value: workflowData.email, isPrimary: true }] : []),
+          phones: workflowData.phones || (workflowData.phone ? [{ value: workflowData.phone, isPrimary: true }] : []),
+          meetingIds: workflowData.meetingIds || []
+        };
+        
+        finalSubmissionData = {
+          information: informationData
+        };
       }
-    } catch (err) {
-      logger.error('Failed to load contact for side panel', { err, contactId });
+      
+      // Ensure we have the required information step data
+      if (!finalSubmissionData.information) {
+        throw new Error('Information step data is missing. Please fill out the contact information.');
+      }
+      
+      logger.debug('Submitting to workflow orchestrator', { finalSubmissionData });
+      
+      // Call the workflow orchestrator endpoint
+      const result = await window.api.invoke('contact:workflow:create', finalSubmissionData);
+      
+      if (result?.success) {
+        logger.info('Contact created successfully via workflow', { 
+          contactId: result.data?.contactId 
+        });
+        
+        // Refresh the contacts list
+        const updatedResult = await window.api.invoke('contact:getAll');
+        if (updatedResult && updatedResult.success && updatedResult.data) {
+          setContacts(
+            Array.isArray(updatedResult.data) ? updatedResult.data : []
+          );
+        }
+        
+        setShowAddModal(false);
+        
+        // Track analytics
+        trackFeatureUsage('contact_created_workflow');
+        
+        return result.data;
+      } else {
+        throw new Error(result.error || 'Failed to create contact via workflow');
+      }
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Error in workflow contact creation:', { error: err.message });
+      setError('Error creating contact: ' + (err.message || String(err)));
+      throw error;
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  // Handler for editing contacts with workflow
+  const handleEditWithWorkflow = async (workflowData: any) => {
+    if (!editingContact) {
+      throw new Error('No contact selected for editing');
+    }
+
+    try {
+      setSubmitting(true);
+      
+      logger.info('Updating contact through workflow', { 
+        contactId: editingContact.id,
+        workflowData 
+      });
+      
+      // Extract or create the workflow data structure expected by the orchestrator
+      let finalSubmissionData = workflowData.workflowData;
+      
+      // If no workflowData property, create it from the direct contact data
+      if (!finalSubmissionData) {
+        // Create information step data from the contact fields
+        const informationData = {
+          firstName: workflowData.firstName || workflowData.first_name,
+          lastName: workflowData.lastName || workflowData.last_name,
+          jobTitle: workflowData.jobTitle || workflowData.job_title,
+          notes: workflowData.notes,
+          emails: workflowData.emails || (workflowData.email ? [{ value: workflowData.email, isPrimary: true }] : []),
+          phones: workflowData.phones || (workflowData.phone ? [{ value: workflowData.phone, isPrimary: true }] : []),
+          meetingIds: workflowData.meetingIds || []
+        };
+        
+        finalSubmissionData = {
+          information: informationData
+        };
+      }
+      
+      // Ensure we have the required information step data
+      if (!finalSubmissionData.information) {
+        throw new Error('Information step data is missing. Please fill out the contact information.');
+      }
+      
+      logger.debug('Submitting to workflow orchestrator for update', { finalSubmissionData });
+      
+      // Call the workflow orchestrator update endpoint
+      const result = await window.api.invoke('contact:workflow:update', editingContact.id, finalSubmissionData);
+      
+      if (result?.success) {
+        logger.info('Contact updated successfully via workflow', { 
+          contactId: editingContact.id 
+        });
+        
+        // Refresh the contacts list
+        const updatedResult = await window.api.invoke('contact:getAll');
+        if (updatedResult && updatedResult.success && updatedResult.data) {
+          setContacts(
+            Array.isArray(updatedResult.data) ? updatedResult.data : []
+          );
+        }
+        
+        setShowEditModal(false);
+        setEditingContact(null);
+        
+        // Track analytics
+        trackFeatureUsage('contact_updated_workflow', { contactId: editingContact.id });
+        
+        return result.data;
+      } else {
+        throw new Error(result.error || 'Failed to update contact via workflow');
+      }
+    } catch (error) {
+      const err = error as Error;
+      logger.error('Error in workflow contact update:', { error: err.message });
+      setError('Error updating contact: ' + (err.message || String(err)));
+      throw error;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  
+  // Keep the original handler for backward compatibility (if needed elsewhere)
   const handleCreate = async (formData: any) => {
     setSubmitting(true);
     try {
@@ -372,7 +521,7 @@ const Contacts: React.FC = () => {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button onClick={() => setShowAddModal(true)} className="h-9 px-3">
+            <Button onClick={() => setShowAddModal(true)} className="h-9 px-3 bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground">
               <Plus className="h-4 w-4 mr-1.5" />
               {tCommon('add')} {tContacts('title').slice(0, -1)}
             </Button>
@@ -392,28 +541,42 @@ const Contacts: React.FC = () => {
           error={error}
           onUpdateContact={handleUpdate}
           onDeleteContact={handleDelete}
-          onContactView={handleContactView}
+          onEditContact={handleEditContact}
         />
       </TableCard>
 
-      <UnifiedAddContactModal
+      <ContactModal
         open={showAddModal}
         onOpenChange={setShowAddModal}
-        onSubmit={handleCreate}
-        loading={submitting}
+        onSubmit={handleCreateWithWorkflow}
         mode="create"
-        source="contact-list"
+        initialStep={1}
       />
 
-      {/* Right-side contact details panel */}
-      <ContactDetailsSidebar
-        open={detailsOpen}
-        onClose={() => {
-          setDetailsOpen(false);
-          setSelectedContact(null);
+      {/* Edit Contact Modal */}
+      <ContactModal
+        open={showEditModal}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowEditModal(false);
+            setEditingContact(null);
+          }
         }}
-        contact={selectedContact}
+        onSubmit={handleEditWithWorkflow}
+        mode="update"
+        initialStep={1}
+        initialData={editingContact ? {
+          firstName: editingContact.first_name,
+          lastName: editingContact.last_name,
+          jobTitle: editingContact.job_title,
+          company: editingContact.company,
+          notes: editingContact.notes,
+          emails: editingContact.emails?.map(e => ({ value: e.email, isPrimary: e.is_primary })) || [],
+          phones: editingContact.phones?.map(p => ({ value: p.phone, isPrimary: p.is_primary })) || [],
+          meetingIds: []
+        } : undefined}
       />
+
     </div>
   );
 };

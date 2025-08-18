@@ -79,7 +79,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           <Merge className="h-4 w-4 mr-2" />
           Duplicate Detection
           {scannedContactsCount !== null && (
-            <Badge variant="subtle" className="ml-2">
+            <Badge variant="outline" className="ml-2">
               {scannedContactsCount} contacts scanned
             </Badge>
           )}

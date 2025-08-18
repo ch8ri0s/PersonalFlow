@@ -16,7 +16,9 @@
     "tools/*.ts",
     "tools/**/*.ts",
     ".storybook/**/*.ts",
-    ".storybook/**/*.tsx"
+    ".storybook/**/*.tsx",
+    "vitest.config.ts",
+    "vitest.workspace.ts"
   ],
   "exclude": [
     "src/renderer/src/ui/shadcn/**/*",

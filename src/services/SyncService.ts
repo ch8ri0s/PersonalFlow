@@ -534,7 +534,6 @@ class SyncService implements ISyncService {
                 const value = JSON.parse(processedEntity.value);
                 if (value.openaiApiKey) value.openaiApiKey = '***';
                 if (value.anthropicApiKey) value.anthropicApiKey = '***';
-                if (value.mistralApiKey) value.mistralApiKey = '***';
                 processedEntity.value = JSON.stringify(value);
               } catch (e) {
                 // Not JSON, leave as is

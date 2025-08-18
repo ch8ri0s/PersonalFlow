@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   describe,
   it,
@@ -5,7 +6,7 @@ import {
   jest,
   beforeEach,
   afterEach,
-} from '@jest/globals';
+} from 'vitest';
 import { ipcMain } from 'electron';
 import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers';
 import { GmailService } from '../../src/services/GmailService';
@@ -15,25 +16,25 @@ import {
 } from '../../src/utils/ipcErrorHandler';
 
 // Mock electron
-jest.mock('electron', () => ({
+vi.mock('electron', () => ({
   ipcMain: {
-    handle: jest.fn(),
+    handle: vi.fn(),
   },
 }));
 
 // Mock logger
-jest.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    error: jest.fn(),
-    warn: jest.fn(),
-    debug: jest.fn(),
+    info: vi.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    debug: vi.fn(),
   },
-  logError: jest.fn(),
+  logError: vi.fn(),
 }));
 
 // Mock GmailService
-jest.mock('../../src/services/GmailService');
+vi.mock('../../src/services/GmailService');
 
 describe('Gmail IPC Handlers Integration', () => {
   let mockGmailService: jest.Mocked<GmailService>;
@@ -51,17 +52,17 @@ describe('Gmail IPC Handlers Integration', () => {
 
     // Create mock Gmail service
     mockGmailService = {
-      startOAuthFlow: jest.fn(),
-      getConnectionStatus: jest.fn(),
-      disconnect: jest.fn(),
-      getRecentMessages: jest.fn(),
-      getRecentCalendarEvents: jest.fn(),
-      syncContactInteractions: jest.fn(),
-      getContactSuggestions: jest.fn(),
-      getContactDetail: jest.fn(),
-      rejectSuggestion: jest.fn(),
-      undoRejection: jest.fn(),
-      clearExpiredUndoOperations: jest.fn(),
+      startOAuthFlow: vi.fn(),
+      getConnectionStatus: vi.fn(),
+      disconnect: vi.fn(),
+      getRecentMessages: vi.fn(),
+      getRecentCalendarEvents: vi.fn(),
+      syncContactInteractions: vi.fn(),
+      getContactSuggestions: vi.fn(),
+      getContactDetail: vi.fn(),
+      rejectSuggestion: vi.fn(),
+      undoRejection: vi.fn(),
+      clearExpiredUndoOperations: vi.fn(),
     } as any;
 
     mockServices = { gmailService: mockGmailService };
@@ -71,7 +72,7 @@ describe('Gmail IPC Handlers Integration', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     handlers.clear();
   });
 

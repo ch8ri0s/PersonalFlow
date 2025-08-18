@@ -54,8 +54,10 @@ export class ContactVectorDeduplicationService extends BaseService {
   async initializeService(): Promise<void> {
     logger.info('Initializing ContactVectorDeduplicationService');
     
-    // Initialize vector store with the embedding model details
-    await this.vectorStore.initialize('intfloat/e5-small-v2', 384);
+    // Vector store is already initialized in serviceManager, don't re-initialize
+    if (!this.vectorStore.isReady()) {
+      logger.warn('Vector store not ready, ContactVectorDeduplicationService will not be functional');
+    }
     
     // Index existing contacts if configured
     if (this.config.indexAllContacts && !this.isIndexReady) {
@@ -193,15 +195,43 @@ export class ContactVectorDeduplicationService extends BaseService {
       logger.info('🔍 VECTOR DEDUPLICATION: Generating embedding for input contact');
       
       // Generate embedding for the input contact
-      const inputEmbedding = await this.embeddingsService.embedContact({
-        first_name: contactData.firstName,
-        last_name: contactData.lastName,
-        emails: contactData.emails,
-        phones: contactData.phones,
-        company: contactData.company,
-        job_title: contactData.jobTitle,
-        notes: contactData.notes,
-      });
+      let inputEmbedding;
+      try {
+        logger.debug('🔍 VECTOR DEDUPLICATION: Calling embedContact with data', {
+          hasEmbeddingsService: !!this.embeddingsService,
+          contactData: {
+            first_name: contactData.firstName,
+            last_name: contactData.lastName,
+            emailsCount: contactData.emails?.length || 0,
+            phonesCount: contactData.phones?.length || 0,
+            company: contactData.company
+          }
+        });
+        
+        inputEmbedding = await this.embeddingsService.embedContact({
+          first_name: contactData.firstName,
+          last_name: contactData.lastName,
+          emails: contactData.emails,
+          phones: contactData.phones,
+          company: contactData.company,
+          job_title: contactData.jobTitle,
+          notes: contactData.notes,
+        });
+        
+        logger.debug('🔍 VECTOR DEDUPLICATION: Embedding generated successfully', {
+          hasDim: !!inputEmbedding?.dim,
+          hasValues: !!inputEmbedding?.values,
+          valuesLength: inputEmbedding?.values?.length
+        });
+      } catch (embeddingError) {
+        logger.error('🔍 VECTOR DEDUPLICATION: Failed to generate embedding', {
+          error: embeddingError instanceof Error ? embeddingError.message : String(embeddingError),
+          stack: embeddingError instanceof Error ? embeddingError.stack : undefined,
+          embeddingServiceType: typeof this.embeddingsService,
+          contactDataKeys: Object.keys(contactData)
+        });
+        throw embeddingError;
+      }
 
       logger.info('🔍 VECTOR DEDUPLICATION: Searching for similar contacts');
       

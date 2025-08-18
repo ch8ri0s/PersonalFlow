@@ -1035,8 +1035,8 @@ export class ContactCreationMonitoringService extends BaseService {
           : null,
       },
       externalServices: {
-        opikEnabled: this.opikService?.isEnabled() || false,
-        analyticsEnabled: !!this.analyticsService,
+        opikEnabled: this.config.allowOpikTracing,
+        analyticsEnabled: this.config.allowAnalyticsTracking,
       },
     };
   }

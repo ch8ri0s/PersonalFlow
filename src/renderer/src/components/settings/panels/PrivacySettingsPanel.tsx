@@ -97,12 +97,17 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   };
 
   const handleDebugTracesChange = async (checked: boolean) => {
+    // Update the UI immediately
     onSettingsChange({ debugTraces: checked });
 
-    // Tell monitoring service to reload privacy settings from updated settings
+    // Save settings directly and wait for completion
     try {
       const api = (window as any).api;
       if (api) {
+        // Save the setting directly to ensure it's persisted
+        await api.saveSettings({ debugTraces: checked });
+        
+        // Now reload monitoring service settings
         await api.invoke('contact-monitoring:reloadPrivacySettings');
         await loadMonitoringStatus();
       }
@@ -240,7 +245,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                       variant={
                         monitoringStatus.externalServices.analyticsEnabled
                           ? 'default'
-                          : 'subtle'
+                          : 'secondary'
                       }
                     >
                       {monitoringStatus.externalServices.analyticsEnabled
@@ -255,7 +260,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                       variant={
                         monitoringStatus.externalServices.opikEnabled
                           ? 'default'
-                          : 'subtle'
+                          : 'secondary'
                       }
                     >
                       {monitoringStatus.externalServices.opikEnabled
@@ -420,7 +425,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5 text-orange-600" />
+              <Brain className="h-5 w-5 text-destructive" />
               Delete {deleteType === 'local' ? 'Local' : 'External'} Monitoring
               Data
             </DialogTitle>
@@ -447,7 +452,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                       complete deletion)
                     </li>
                   </ul>
-                  <strong className="block mt-2 text-orange-600">
+                  <strong className="block mt-2 text-destructive">
                     External data deletion may be limited by third-party service
                     policies.
                   </strong>

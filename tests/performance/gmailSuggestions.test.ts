@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals'
+import { describe, it, expect, beforeEach, afterEach, jest } from 'vitest'
 import { performance } from 'perf_hooks'
 
 describe('Gmail Suggestions Performance Benchmarks', () => {

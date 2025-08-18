@@ -35,7 +35,7 @@ const IntegrationCard: FC<{
           <CardTitle className="flex items-center gap-2">
             <Icon className="h-5 w-5" />
             {name}
-            <Badge variant="subtle" className="ml-auto">
+            <Badge variant="outline" className="ml-auto">
               Coming Soon
             </Badge>
           </CardTitle>
@@ -64,6 +64,10 @@ const IntegrationCard: FC<{
       ? `Error: ${status.error}`
       : `Not connected to ${name}`;
 
+  const lastSyncLine = status.connected && status.lastSync
+    ? `Last sync: ${status.lastSync.toLocaleString()}`
+    : null;
+
   return (
     <div className="flex items-center justify-between p-3 border rounded-lg">
       <div className="flex items-center gap-3">
@@ -72,32 +76,35 @@ const IntegrationCard: FC<{
           <h4 className="text-foreground font-medium">{name}</h4>
           <p className="text-sm text-muted-foreground">{description}</p>
           <p className="text-xs text-muted-foreground mt-1">{statusLine}</p>
+          {lastSyncLine && (
+            <p className="text-xs text-muted-foreground">{lastSyncLine}</p>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-2">
         {status.connected ? (
           <>
-            {status.lastSync && (
-              <Button
-                onClick={() => onRefresh(id)}
-                variant="ghost"
-                size="sm"
-                disabled={isLoading}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                {isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  'Refresh'
-                )}
-              </Button>
-            )}
+            <Button
+              onClick={() => onRefresh(id)}
+              variant="ghost"
+              size="sm"
+              disabled={isLoading}
+              className="text-muted-foreground hover:text-foreground"
+              aria-label={`Refresh ${name} connection`}
+            >
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                'Refresh'
+              )}
+            </Button>
             <Button
               onClick={() => onDisconnect(id)}
               variant="outline"
               size="sm"
               disabled={isLoading}
               className="text-destructive border-destructive hover:bg-destructive/10"
+              aria-label={`Disconnect from ${name}`}
             >
               {isLoading ? (
                 <>
@@ -117,6 +124,7 @@ const IntegrationCard: FC<{
             size="sm"
             disabled={isLoading}
             className="border-blue text-blue hover:bg-blue-accent"
+            aria-label={`Connect to ${name}`}
           >
             {isLoading ? (
               <>

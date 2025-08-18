@@ -82,15 +82,15 @@ const AIContextBar: React.FC<AIContextBarProps> = ({
     switch (context.status) {
       case 'ready':
       case 'selected':
-        return 'text-[var(--color-success-600)] dark:text-[var(--color-success-400)]';
+        return 'text-green-600 dark:text-green-400';
       case 'processing':
-        return 'text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]';
+        return 'text-blue-primary dark:text-blue-400';
       case 'waiting':
-        return 'text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]';
+        return 'text-muted-foreground';
       case 'error':
-        return 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]';
+        return 'text-red-600 dark:text-red-400';
       default:
-        return 'text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]';
+        return 'text-muted-foreground';
     }
   };
 
@@ -111,17 +111,17 @@ const AIContextBar: React.FC<AIContextBarProps> = ({
   };
 
   return (
-    <div className="flex-shrink-0 bg-[var(--surface-subtle)] dark:bg-[var(--surface-subtle-dark)] border-b border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] px-4 py-3">
+    <div className="flex-shrink-0 bg-muted border-b border-border px-4 py-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <div className="flex-shrink-0">
-            <Icon className="w-5 h-5 text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]" />
+            <Icon className="w-5 h-5 text-muted-foreground" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] truncate">
+            <p className="text-sm font-medium text-foreground truncate">
               {context.title}
             </p>
-            <p className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] truncate">
+            <p className="text-xs text-muted-foreground truncate">
               {context.subtitle}
             </p>
           </div>
@@ -137,8 +137,8 @@ const AIContextBar: React.FC<AIContextBarProps> = ({
 
       {/* Active Mode Indicator */}
       <div className="mt-2 flex items-center space-x-2">
-        <div className="w-2 h-2 bg-[var(--color-brand-600)] rounded-full"></div>
-        <span className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] capitalize">
+        <div className="w-2 h-2 bg-blue-primary rounded-full"></div>
+        <span className="text-xs text-muted-foreground capitalize">
           {activeMode} mode active
         </span>
       </div>

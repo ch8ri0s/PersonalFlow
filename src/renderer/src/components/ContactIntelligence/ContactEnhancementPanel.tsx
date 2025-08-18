@@ -74,7 +74,7 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
           <User className="h-4 w-4 mr-2" />
           Contact Enhancement
           {contact && (
-            <Badge variant="subtle" className="ml-2">
+            <Badge variant="outline" className="ml-2">
               {contact.first_name} {contact.last_name}
             </Badge>
           )}

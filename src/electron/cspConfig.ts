@@ -37,7 +37,7 @@ const _VITE_SCRIPT_HASHES = [
   "'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo='", // Vite HMR
 ];
 
-// Development CSP directives (More secure while allowing dev tools)
+// Development CSP directives (Relaxed for development but still provides a policy)
 const developmentDirectives = {
   'default-src': [
     "'self'",
@@ -45,36 +45,45 @@ const developmentDirectives = {
     'blob:',
     'http://localhost:*',
     'ws://localhost:*',
+    "'unsafe-eval'",
+    "'unsafe-inline'",
   ],
   'script-src': [
     "'self'",
+    "'unsafe-eval'",
+    "'unsafe-inline'",
     // Allow specific hashes for known inline scripts
     "'sha256-RddFu243priM48NHyYaG5po+aLjmDWLJ5p3NHTrSCgM='",
+    "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
     // Use nonce for development inline scripts
     () => `'nonce-${currentNonce}'`,
     'http://localhost:*',
   ],
   'script-src-elem': [
     "'self'",
+    "'unsafe-inline'",
     () => `'nonce-${currentNonce}'`,
     "'sha256-RddFu243priM48NHyYaG5po+aLjmDWLJ5p3NHTrSCgM='",
+    "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
     'http://localhost:*',
   ],
   'style-src': [
     "'self'",
     "'unsafe-inline'", // Still needed for React inline styles in dev
     'https://fonts.googleapis.com',
+    'https://cdnjs.cloudflare.com',
     'https://rsms.me',
     'http://localhost:*',
   ],
   'style-src-elem': [
     "'self'",
-    "'https://fonts.googleapis.com'",
-    "'https://cdnjs.cloudflare.com'",
-    "'https://rsms.me'",
-    'sha256-DUccOgBhTL/3uOhfvAy3N6m+Gv6tvlNfdPt9aMd4prQ=' // Generated hash
+    "'unsafe-inline'",
+    'https://fonts.googleapis.com',
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me',
+    'http://localhost:*',
   ],
-  'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://rsms.me'],
+  'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://rsms.me', 'https://cdnjs.cloudflare.com'],
   'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],
   'connect-src': ["'self'", 'http://localhost:*', 'ws://localhost:*', 'https://api.github.com', 'https://*.googleapis.com'],
   'worker-src': ["'self'", 'blob:'],
@@ -124,7 +133,6 @@ const productionDirectives = {
   'connect-src': [
     "'self'",
     'https://api.posthog.com',
-    'https://api.mistral.ai',
     'https://api.anthropic.com',
     'https://api.openai.com',
     'https://oauth2.googleapis.com',

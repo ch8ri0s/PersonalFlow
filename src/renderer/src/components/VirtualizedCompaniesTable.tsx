@@ -206,18 +206,18 @@ export const VirtualizedCompaniesTable = forwardRef<
             return (
               <div className="flex items-center space-x-3 py-2">
                 <Avatar className="h-8 w-8">
-                  <AvatarFallback className="text-xs bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]">
+                  <AvatarFallback className="text-xs bg-blue-accent text-blue-primary dark:bg-blue-primary/20 dark:text-blue-primary">
                     {company.name
                       ? company.name.substring(0, 2).toUpperCase()
                       : '??'}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] truncate">
+                  <p className="text-sm font-medium text-foreground truncate">
                     {company.name || 'Unknown Company'}
                   </p>
                   {company.domain && (
-                    <p className="text-xs text-[var(--color-gray-500)] truncate">
+                    <p className="text-xs text-muted-foreground truncate">
                       {company.domain}
                     </p>
                   )}
@@ -235,7 +235,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             return (
               <div className="py-2">
                 {company.industry && (
-                  <Badge variant="subtle" className="text-xs">
+                  <Badge variant="outline" className="text-xs">
                     {company.industry}
                   </Badge>
                 )}
@@ -245,7 +245,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   </Badge>
                 )}
                 {!company.industry && !company.sector && (
-                  <span className="text-[var(--color-gray-400)] text-sm">
+                  <span className="text-muted-foreground text-sm">
                     -
                   </span>
                 )}
@@ -268,7 +268,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] hover:bg-[var(--color-brand-50)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)] dark:hover:bg-[var(--color-brand-900)]/20"
+                    className="h-8 px-3 text-blue-primary hover:text-blue-primary/80 hover:bg-blue-accent/50 dark:hover:bg-blue-primary/20"
                     onClick={() => {
                       setSelectedCompany({
                         id: company.id,
@@ -298,7 +298,7 @@ export const VirtualizedCompaniesTable = forwardRef<
             if (!website) {
               return (
                 <div className="py-2">
-                  <span className="text-[var(--color-gray-400)] text-sm">
+                  <span className="text-muted-foreground text-sm">
                     -
                   </span>
                 </div>
@@ -311,7 +311,7 @@ export const VirtualizedCompaniesTable = forwardRef<
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-3 text-[var(--color-gray-600)] hover:text-[var(--color-gray-800)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
+                    className="h-8 px-3 text-muted-foreground hover:text-foreground"
                     onClick={() => window.open(website, '_blank')}
                   >
                     <Globe className="h-4 w-4 mr-1" />

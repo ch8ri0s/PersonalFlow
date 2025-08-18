@@ -1,30 +1,31 @@
+import { vi } from 'vitest';
 import { ContactCreateOrchestrator } from '../../../../src/services/contact/ContactCreateOrchestrator';
 
 describe('ContactCreateOrchestrator - unit', () => {
   const makeServices = (overrides: any = {}) => {
     const services: any = {
       contactDeduplicationService: {
-        checkForDuplicates: jest.fn().mockResolvedValue({
+        checkForDuplicates: vi.fn().mockResolvedValue({
           hasDuplicates: false,
           confidence: 0,
           possibleDuplicates: [],
         }),
-        getConfig: jest.fn().mockReturnValue({ confidenceThreshold: 85 }),
+        getConfig: vi.fn().mockReturnValue({ confidenceThreshold: 85 }),
       },
       companyExtractionService: {
-        extractFromEmail: jest.fn().mockResolvedValue({
+        extractFromEmail: vi.fn().mockResolvedValue({
           success: true,
           data: { id: 'comp-1', name: 'Acme' },
         }),
       },
       companyLLMExtractionService: {
-        extractOrCreateFromInput: jest.fn().mockResolvedValue({
+        extractOrCreateFromInput: vi.fn().mockResolvedValue({
           success: true,
           data: { id: 'llm-7', name: 'LLM Co' },
         }),
       },
       publicLinkedInScraperService: {
-        enhanceContact: jest.fn().mockResolvedValue({
+        enhanceContact: vi.fn().mockResolvedValue({
           success: true,
           data: {
             jobTitle: 'CTO',
@@ -33,10 +34,10 @@ describe('ContactCreateOrchestrator - unit', () => {
         }),
       },
       contactService: {
-        update: jest.fn().mockResolvedValue({ success: true }),
+        update: vi.fn().mockResolvedValue({ success: true }),
       },
       companyService: {
-        create: jest.fn().mockResolvedValue({
+        create: vi.fn().mockResolvedValue({
           success: true,
           data: { id: 'cmp-1', name: 'Acme' },
         }),
@@ -49,10 +50,10 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('runPreCreate passes when dedup below threshold', async () => {
     const services = makeServices({
       contactDeduplicationService: {
-        checkForDuplicates: jest
+        checkForDuplicates: vi
           .fn()
           .mockResolvedValue({ hasDuplicates: true, confidence: 70 }),
-        getConfig: jest.fn().mockReturnValue({ confidenceThreshold: 85 }),
+        getConfig: vi.fn().mockReturnValue({ confidenceThreshold: 85 }),
       },
     });
 
@@ -71,10 +72,10 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('runPreCreate blocks when dedup above threshold', async () => {
     const services = makeServices({
       contactDeduplicationService: {
-        checkForDuplicates: jest
+        checkForDuplicates: vi
           .fn()
           .mockResolvedValue({ hasDuplicates: true, confidence: 90 }),
-        getConfig: jest.fn().mockReturnValue({ confidenceThreshold: 85 }),
+        getConfig: vi.fn().mockReturnValue({ confidenceThreshold: 85 }),
       },
     });
 
@@ -91,7 +92,7 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('runPreCreate attaches company_id and company from extractor', async () => {
     const services = makeServices({
       companyLLMExtractionService: {
-        extractOrCreateFromInput: jest
+        extractOrCreateFromInput: vi
           .fn()
           .mockResolvedValue({ success: true, data: null }),
       },
@@ -109,12 +110,12 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('runPreCreate prefers LLM company decision when available', async () => {
     const services = makeServices({
       companyLLMExtractionService: {
-        extractOrCreateFromInput: jest.fn().mockResolvedValue({
+        extractOrCreateFromInput: vi.fn().mockResolvedValue({
           success: true,
           data: { id: 'llm-8', name: 'LLM Preferred' },
         }),
       },
-      companyExtractionService: { extractFromEmail: jest.fn() },
+      companyExtractionService: { extractFromEmail: vi.fn() },
     });
     const input = {
       first_name: 'Nina',
@@ -132,12 +133,12 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('runPreCreate swallows extraction errors (non-fatal) when both LLM and legacy fail/return null', async () => {
     const services = makeServices({
       companyLLMExtractionService: {
-        extractOrCreateFromInput: jest
+        extractOrCreateFromInput: vi
           .fn()
           .mockResolvedValue({ success: true, data: null }),
       },
       companyExtractionService: {
-        extractFromEmail: jest.fn().mockRejectedValue(new Error('network')),
+        extractFromEmail: vi.fn().mockRejectedValue(new Error('network')),
       },
     });
     const input = {
@@ -153,13 +154,13 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('creates company via LLM result when only name/domain present (no id)', async () => {
     const services = makeServices({
       companyLLMExtractionService: {
-        extractOrCreateFromInput: jest.fn().mockResolvedValue({
+        extractOrCreateFromInput: vi.fn().mockResolvedValue({
           success: true,
           data: { name: 'Logitech', domain: 'logitech.com' },
         }),
       },
       companyService: {
-        create: jest.fn().mockResolvedValue({
+        create: vi.fn().mockResolvedValue({
           success: true,
           data: { id: 'cmp-123', name: 'Logitech' },
         }),
@@ -184,18 +185,18 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('creates company via rule-based extractor when only name/domain present (no id)', async () => {
     const services = makeServices({
       companyLLMExtractionService: {
-        extractOrCreateFromInput: jest
+        extractOrCreateFromInput: vi
           .fn()
           .mockResolvedValue({ success: true, data: null }),
       },
       companyExtractionService: {
-        extractFromEmail: jest.fn().mockResolvedValue({
+        extractFromEmail: vi.fn().mockResolvedValue({
           success: true,
           data: { name: 'Globex', domain: 'globex.com' },
         }),
       },
       companyService: {
-        create: jest.fn().mockResolvedValue({
+        create: vi.fn().mockResolvedValue({
           success: true,
           data: { id: 'cmp-9', name: 'Globex' },
         }),
@@ -239,7 +240,7 @@ describe('ContactCreateOrchestrator - unit', () => {
   test('runPostCreate swallows enrichment errors', async () => {
     const services = makeServices({
       publicLinkedInScraperService: {
-        enhanceContact: jest.fn().mockRejectedValue(new Error('rate limit')),
+        enhanceContact: vi.fn().mockRejectedValue(new Error('rate limit')),
       },
     });
     const contact: any = { id: 'c2', first_name: 'Zoe', last_name: 'King' };

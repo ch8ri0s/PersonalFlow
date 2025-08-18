@@ -41,11 +41,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     >
       <div className="flex items-start justify-between gap-[var(--spacing-3)]">
         <div className="min-w-0">
-          <h1 className="truncate text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+          <h1 className="truncate text-[15px] font-medium text-foreground">
             {title}
           </h1>
           {description ? (
-            <p className="mt-0.5 text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {description}
             </p>
           ) : null}

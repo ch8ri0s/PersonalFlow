@@ -243,7 +243,7 @@ export interface ContactEnrichmentLog {
   new_value: string | null;
   confidence_score: number;
   source: string | null; // 'linkedin', 'google', 'wikipedia', etc.
-  enrichment_agent: string | null; // 'mistral-7b', 'fire-enrich', 'public-scraper', etc.
+  enrichment_agent: string | null; // 'openai', 'anthropic', 'local-model', 'public-scraper', etc.
   created_at: string;
 }
 

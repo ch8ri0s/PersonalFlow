@@ -3,7 +3,7 @@ import { Edit, RotateCcw } from 'lucide-react';
 import {
   Button,
   Label,
-  Textarea,
+  TiptapEditor,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -117,7 +117,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
         <DialogHeader>
           <DialogTitle>AI Prompt Management</DialogTitle>
           <DialogDescription>
-            View and edit prompt templates per category
+            View and edit prompt templates per category with rich text formatting
           </DialogDescription>
         </DialogHeader>
 
@@ -137,7 +137,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
             {availablePrompts.map((category) => (
               <div
                 key={category.name}
-                className="border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-[var(--radius-md)] p-4 bg-[var(--surface-default)]"
+                className="border border-border rounded-md p-4 bg-background"
               >
                 <h3 className="font-medium mb-2">{category.name}</h3>
                 <p className="text-sm text-muted-foreground mb-3">
@@ -148,7 +148,7 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
                   {Object.entries(category.prompts).map(([key, template]) => (
                     <div
                       key={key}
-                      className="flex items-center justify-between p-2 border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-[var(--radius-sm)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20 transition-colors"
+                      className="flex items-center justify-between p-2 border border-border rounded-sm hover:bg-muted/50 transition-colors"
                     >
                       <div>
                         <p className="font-medium text-sm">{template.name}</p>
@@ -194,15 +194,14 @@ const PromptManagementModal: FC<PromptManagementModalProps> = ({
             <div className="space-y-2">
               <Label htmlFor="promptText">Prompt Template</Label>
               <div className="relative">
-                <Textarea
-                  id="promptText"
+                <TiptapEditor
                   value={editedPromptText}
-                  onChange={(e) => setEditedPromptText(e.target.value)}
-                  placeholder="Enter your prompt template..."
-                  className="h-64 min-h-[16rem] font-mono text-sm"
+                  onChange={setEditedPromptText}
+                  placeholder="Enter your prompt template with rich formatting..."
+                  className="min-h-[16rem]"
                 />
-                <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-[var(--surface-default)] px-2 py-1 rounded border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)]">
-                  Template Editor
+                <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-background px-2 py-1 rounded border border-border">
+                  Rich Text Editor
                 </div>
               </div>
             </div>

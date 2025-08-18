@@ -29,7 +29,7 @@ import standardMiddlewares, {
 } from './middlewares/standardMiddlewares';
 
 // Minimal schema interface compatible with Zod's `.parse()` without importing zod types
-type ZodSchemaLike = { parse: (input: any) => any };
+type ZodSchemaLike = { parse: (_input: any) => any };
 
 // Legacy mapping for validation errors expected by older tests
 function mapSchemaErrorToLegacyMessage(_e: unknown): string {
@@ -37,7 +37,7 @@ function mapSchemaErrorToLegacyMessage(_e: unknown): string {
   return 'required parameters';
 }
 
-type EntitySchemaRegistry = {
+type _EntitySchemaRegistry = {
   create?: ZodSchemaLike;
   update?: ZodSchemaLike;
   delete?: ZodSchemaLike;
@@ -50,11 +50,11 @@ type CustomSchemaRegistry = Record<string, ZodSchemaLike | ZodSchemaLike[]>;
  * Standard CRUD operations interface
  */
 export interface CrudService<T> {
-  create(data: Partial<T>): Promise<ServiceResult<T>>;
-  update(id: string, data: Partial<T>): Promise<ServiceResult<T>>;
-  delete(id: string): Promise<ServiceResult<boolean>>;
-  getById(id: string): Promise<T | null>;
-  getAll(filters?: any): Promise<T[]>;
+  create(_data: Partial<T>): Promise<ServiceResult<T>>;
+  update(_id: string, _data: Partial<T>): Promise<ServiceResult<T>>;
+  delete(_id: string): Promise<ServiceResult<boolean>>;
+  getById(_id: string): Promise<T | null>;
+  getAll(_filters?: any): Promise<T[]>;
 }
 
 /**

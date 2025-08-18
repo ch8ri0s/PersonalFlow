@@ -192,20 +192,20 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 p-3 rounded-md">
+          <div className="bg-blue-accent p-3 rounded-md">
             <div className="flex items-center gap-2 mb-1">
-              <Zap className="h-3 w-3 text-[var(--color-brand-600)]" />
-              <span className="text-xs font-medium text-[var(--color-brand-800)] dark:text-[var(--color-brand-200)]">
+              <Zap className="h-3 w-3 text-blue-primary" />
+              <span className="text-xs font-medium text-blue-primary">
                 AI Suggestion
               </span>
             </div>
-            <p className="text-xs text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)]">
+            <p className="text-xs text-blue-primary">
               {conflict.reasoning}
             </p>
           </div>
           <RadioGroup
             value={currentResolution}
-            onValueChange={(value) =>
+            onValueChange={(value: string) =>
               updateFieldResolution(field, value as any)
             }
           >
@@ -219,9 +219,9 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                   >
                     Keep Primary ({duplicateData.primaryCompany.name})
                   </Label>
-                  <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] bg-[var(--surface-subtle)] dark:bg-[var(--color-gray-800)] p-2 rounded">
+                  <div className="text-sm text-muted-foreground bg-muted p-2 rounded">
                     {conflict.primary || (
-                      <em className="text-[var(--color-gray-400)]">Empty</em>
+                      <em className="text-muted-foreground">Empty</em>
                     )}
                   </div>
                 </div>
@@ -235,9 +235,9 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                   >
                     Keep Duplicate ({duplicateData.duplicateCompany.name})
                   </Label>
-                  <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] bg-[var(--surface-subtle)] dark:bg-[var(--color-gray-800)] p-2 rounded">
+                  <div className="text-sm text-muted-foreground bg-muted p-2 rounded">
                     {conflict.duplicate || (
-                      <em className="text-[var(--color-gray-400)]">Empty</em>
+                      <em className="text-muted-foreground">Empty</em>
                     )}
                   </div>
                 </div>
@@ -249,12 +249,12 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                     htmlFor={`${field}-suggested`}
                     className="text-sm font-medium flex items-center gap-1"
                   >
-                    <Zap className="h-3 w-3 text-[var(--color-brand-500)]" />{' '}
+                    <Zap className="h-3 w-3 text-blue-primary" />{' '}
                     Use AI Suggestion
                   </Label>
-                  <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 p-2 rounded border border-[var(--color-brand-200)] dark:border-[var(--color-brand-800)]">
+                  <div className="text-sm text-muted-foreground bg-blue-accent p-2 rounded border border-blue-primary">
                     {conflict.suggested || (
-                      <em className="text-[var(--color-gray-400)]">Empty</em>
+                      <em className="text-muted-foreground">Empty</em>
                     )}
                   </div>
                 </div>
@@ -332,7 +332,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                       {duplicateData.primaryCompany.name}
                     </h3>
                   </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
+                  <div className="text-sm text-muted-foreground space-y-1">
                     {duplicateData.primaryCompany.domain && (
                       <div>Domain: {duplicateData.primaryCompany.domain}</div>
                     )}
@@ -352,7 +352,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                       {duplicateData.duplicateCompany.name}
                     </h3>
                   </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
+                  <div className="text-sm text-muted-foreground space-y-1">
                     {duplicateData.duplicateCompany.domain && (
                       <div>Domain: {duplicateData.duplicateCompany.domain}</div>
                     )}
@@ -377,12 +377,12 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                   </div>
                 </div>
                 <div className="mt-2">
-                  <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">
+                  <div className="text-xs text-muted-foreground mb-1">
                     Similarity based on:
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {duplicateData.reasons.map((reason, index) => (
-                      <Badge key={index} variant="subtle" className="text-xs">
+                      <Badge key={index} variant="outline" className="text-xs">
                         {reason}
                       </Badge>
                     ))}
@@ -399,7 +399,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
             <CardContent>
               <RadioGroup
                 value={mergeOptions.strategy}
-                onValueChange={(value) =>
+                onValueChange={(value: string) =>
                   setMergeOptions((prev) => ({
                     ...prev,
                     strategy: value as any,
@@ -493,7 +493,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
         </div>
 
         <div className="flex justify-between pt-4">
-          <div className="text-xs text-gray-600 dark:text-gray-400">
+          <div className="text-xs text-muted-foreground">
             This action cannot be undone. The duplicate company will be deleted.
           </div>
           <div className="flex gap-2">

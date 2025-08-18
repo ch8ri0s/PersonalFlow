@@ -1,9 +1,10 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PrivacySettingsPanel from '../../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel';
 
 // Minimal mocks for UI primitives used in the panel
-jest.mock('../../../../src/renderer/src/ui/Card', () => ({
+vi.mock('../../../../src/renderer/src/ui/Card', () => ({
   Card: ({ children }: any) => <div>{children}</div>,
   CardHeader: ({ children }: any) => <div>{children}</div>,
   CardTitle: ({ children }: any) => <div>{children}</div>,
@@ -11,22 +12,22 @@ jest.mock('../../../../src/renderer/src/ui/Card', () => ({
   CardContent: ({ children }: any) => <div>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Alert', () => ({
+vi.mock('../../../../src/renderer/src/ui/Alert', () => ({
   Alert: ({ children }: any) => <div>{children}</div>,
   AlertDescription: ({ children }: any) => <div>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
+vi.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
   Button: ({ children, onClick }: any) => (
     <button onClick={onClick}>{children}</button>
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Badge', () => ({
+vi.mock('../../../../src/renderer/src/ui/Badge', () => ({
   Badge: ({ children, ...props }: any) => <div {...props}>{children}</div>,
 }));
 
-jest.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
+vi.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
   Switch: ({ checked, onCheckedChange }: any) => (
     <input
       aria-label="analytics-toggle"
@@ -38,7 +39,7 @@ jest.mock('../../../../src/renderer/src/ui/shadcn/switch', () => ({
 }));
 
 // Mock window.api IPC calls
-const mockInvoke = jest.fn();
+const mockInvoke = vi.fn();
 
 beforeEach(() => {
   (window as any).api = { invoke: mockInvoke };

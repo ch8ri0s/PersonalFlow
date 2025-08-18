@@ -53,7 +53,6 @@ export class SettingsValidator implements SettingsValidatorInterface {
     'devMode',
     'verboseLogging',
     'anthropicApiKey',
-    'mistralApiKey',
     'googleApiKey',
     'googleSearchEngineId',
     'syncCredentials',

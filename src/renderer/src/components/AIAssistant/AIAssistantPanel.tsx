@@ -185,7 +185,7 @@ const GmailSyncPanel: React.FC = () => {
           ) : (
             <Badge
               variant="outline"
-              className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
+              className="bg-muted text-muted-foreground"
             >
               <XCircle className="h-3 w-3 mr-1" />
               Disconnected
@@ -210,7 +210,7 @@ const GmailSyncPanel: React.FC = () => {
       {connectionStatus.connected ? (
         <div className="space-y-4">
           {connectionStatus.email && (
-            <p className="text-sm text-gray-600 dark:text-gray-400">
+            <p className="text-sm text-muted-foreground">
               Connected as:{' '}
               <span className="font-medium">{connectionStatus.email}</span>
             </p>
@@ -230,22 +230,22 @@ const GmailSyncPanel: React.FC = () => {
                   {recentMessages.slice(0, 5).map((message) => (
                     <div
                       key={message.id}
-                      className="border-b border-gray-200 dark:border-gray-700 pb-2 last:border-b-0"
+                      className="border-b border-border pb-2 last:border-b-0"
                     >
-                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                      <p className="text-sm font-medium text-foreground truncate">
                         {message.from}
                       </p>
-                      <p className="text-sm text-gray-600 dark:text-gray-400 truncate">
+                      <p className="text-sm text-muted-foreground truncate">
                         {message.subject}
                       </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-500">
+                      <p className="text-xs text-muted-foreground">
                         {formatDate(message.date)}
                       </p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <p className="text-sm text-muted-foreground">
                   No recent messages found
                 </p>
               )}
@@ -266,16 +266,16 @@ const GmailSyncPanel: React.FC = () => {
                   {recentEvents.slice(0, 5).map((event) => (
                     <div
                       key={event.id}
-                      className="border-b border-gray-200 dark:border-gray-700 pb-2 last:border-b-0"
+                      className="border-b border-border pb-2 last:border-b-0"
                     >
-                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                      <p className="text-sm font-medium text-foreground truncate">
                         {event.summary}
                       </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-500">
+                      <p className="text-xs text-muted-foreground">
                         {formatDate(event.start)}
                       </p>
                       {event.attendees.length > 0 && (
-                        <p className="text-xs text-gray-500 dark:text-gray-500">
+                        <p className="text-xs text-muted-foreground">
                           {event.attendees.length} attendee
                           {event.attendees.length !== 1 ? 's' : ''}
                         </p>
@@ -284,7 +284,7 @@ const GmailSyncPanel: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <p className="text-sm text-muted-foreground">
                   No recent events found
                 </p>
               )}
@@ -293,12 +293,12 @@ const GmailSyncPanel: React.FC = () => {
         </div>
       ) : (
         <div className="text-center p-6 space-y-4">
-          <XCircle className="h-12 w-12 mx-auto text-gray-400" />
+          <XCircle className="h-12 w-12 mx-auto text-muted-foreground" />
           <div>
-            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p className="text-sm font-medium text-foreground">
               Gmail Not Connected
             </p>
-            <p className="text-sm text-gray-600 dark:text-gray-400">
+            <p className="text-sm text-muted-foreground">
               Go to Settings → Integrations → Gmail to connect your account
             </p>
           </div>
@@ -516,8 +516,8 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   flex items-center space-x-1 px-3 py-1.5 rounded-md text-sm font-medium transition-colors
                   ${
                     activeMode === mode.key
-                      ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-300)]'
-                      : 'text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] hover:text-[var(--color-gray-900)] dark:hover:text-[var(--color-gray-200)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20'
+                      ? 'bg-blue-accent text-blue-primary'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-blue-accent/50'
                   }
                 `}
               >
@@ -602,7 +602,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         );
       case 'insights':
         return (
-          <div className="flex-1 flex items-center justify-center text-gray-500 dark:text-gray-400">
+          <div className="flex-1 flex items-center justify-center text-muted-foreground">
             <div className="text-center">
               <BarChart3 className="w-12 h-12 mx-auto mb-2 opacity-50" />
               <p>Insights view coming soon</p>
@@ -616,7 +616,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   return (
     <div
-      className="fixed right-0 top-0 h-full bg-[var(--surface-default)] border-l border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] shadow-lg z-40 flex flex-col"
+      className="fixed right-0 top-0 h-full bg-background border-l border-border shadow-lg z-40 flex flex-col"
       style={{ width: `${panelWidth}px` }}
     >
       {/* Resize Handle */}
@@ -627,17 +627,17 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         initialWidth={panelWidth}
       />
       {/* Header */}
-      <div className="flex-shrink-0 border-b border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] p-4">
+      <div className="flex-shrink-0 border-b border-border p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <config.icon className="w-5 h-5 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
-            <h2 className="text-lg font-semibold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+            <config.icon className="w-5 h-5 text-blue-primary" />
+            <h2 className="text-lg font-semibold text-foreground">
               {config.title}
             </h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-md text-[var(--color-gray-400)] hover:text-[var(--color-gray-600)] dark:hover:text-[var(--color-gray-300)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20 transition-colors"
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-blue-accent/50 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -646,7 +646,7 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         {/* Mode Selection */}
         {config.availableModes.length > 1 && (
           <>
-            <p className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-3 mt-3">
+            <p className="text-sm text-muted-foreground mb-3 mt-3">
               {config.subtitle}
             </p>
             {renderModeButtons()}

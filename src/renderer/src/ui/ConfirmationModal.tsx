@@ -48,27 +48,27 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     switch (variant) {
       case 'danger':
         return {
-          iconColor: 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]',
+          iconColor: 'text-destructive',
           confirmButtonClass:
-            'bg-[var(--color-error-600)] hover:bg-[var(--color-error-700)] text-white',
+            'bg-destructive hover:bg-destructive/90 text-destructive-foreground',
         };
       case 'warning':
         return {
-          iconColor: 'text-[var(--color-warning-600)] dark:text-[var(--color-warning-400)]',
+          iconColor: 'text-orange-600 dark:text-orange-400',
           confirmButtonClass:
-            'bg-[var(--color-warning-600)] hover:bg-[var(--color-warning-700)] text-white',
+            'bg-orange-600 hover:bg-orange-700 text-white',
         };
       case 'info':
         return {
-          iconColor: 'text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]',
+          iconColor: 'text-blue-primary',
           confirmButtonClass:
-            'bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)] text-white',
+            'bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground',
         };
       default:
         return {
-          iconColor: 'text-[var(--color-error-600)] dark:text-[var(--color-error-400)]',
+          iconColor: 'text-destructive',
           confirmButtonClass:
-            'bg-[var(--color-error-600)] hover:bg-[var(--color-error-700)] text-white',
+            'bg-destructive hover:bg-destructive/90 text-destructive-foreground',
         };
     }
   };
@@ -76,12 +76,12 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   const { iconColor, confirmButtonClass } = getVariantStyles();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-bg)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className="relative w-full max-w-md mx-4 bg-[var(--surface-default)] rounded-[var(--radius-lg)] shadow-xl"
+        className="relative w-full max-w-md mx-4 bg-background rounded-lg shadow-xl border border-border"
       >
         {/* Header */}
         <div className="flex items-center justify-between p-6 pb-4">
@@ -92,7 +92,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             />
             <h2
               id="modal-title"
-              className="text-lg font-semibold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]"
+              className="text-lg font-semibold text-foreground"
             >
               {title}
             </h2>
@@ -111,7 +111,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
 
         {/* Content */}
         <div className="px-6 pb-6">
-          <p className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-300)] mb-6">
+          <p className="text-sm text-muted-foreground mb-6">
             {message}
           </p>
 

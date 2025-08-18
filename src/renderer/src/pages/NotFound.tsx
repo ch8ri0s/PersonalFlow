@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router';
 import PageHeader from '../components/molecules/PageHeader';
 
-export const NotFound: React.FC = () => {
+const NotFound: React.FC = () => {
   return (
     <div className="flex flex-col gap-6 p-6 h-full">
       <PageHeader title="Page not found" description="Sorry, the page you are looking for does not exist." />
@@ -13,4 +13,7 @@ export const NotFound: React.FC = () => {
       </div>
     </div>
   );
-}; 
+};
+
+export { NotFound };
+export default NotFound; 

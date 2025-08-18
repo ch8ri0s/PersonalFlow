@@ -237,7 +237,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           <Mail className="h-4 w-4 mr-2" />
           Gmail Contact Suggestions (LLM-Enhanced v2.0 🎯)
           {suggestions.length > 0 && (
-            <Badge variant="subtle" className="ml-2">
+            <Badge variant="outline" className="ml-2">
               {suggestions.length} suggestions
             </Badge>
           )}
@@ -298,7 +298,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
 
         {!gmailStatus.loading && !gmailStatus.isConnected && (
           <div className="text-center py-8">
-            <Plug className="h-8 w-8 text-gray-400 mx-auto mb-4" />
+            <Plug className="h-8 w-8 text-muted-foreground mx-auto mb-4" />
             <p className="text-sm text-muted-foreground mb-4">
               Gmail is not connected. Connect your Gmail account to see contact
               suggestions.
@@ -334,7 +334,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
           !isLoading &&
           suggestions.length === 0 && (
             <div className="text-center py-8">
-              <Mail className="h-8 w-8 text-gray-400 mx-auto mb-2" />
+              <Mail className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">
                 No Gmail suggestions found
               </p>
@@ -353,7 +353,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
               {suggestions.map((suggestion) => (
                 <div
                   key={suggestion.id}
-                  className="border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-[var(--radius-lg)] p-4 hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20 transition-colors"
+                  className="border border-border rounded-[var(--radius-lg)] p-4 hover:bg-blue-accent transition-colors"
                   data-llm-enhanced={!!suggestion.relevanceScore}
                 >
                   <div className="flex items-start justify-between">
@@ -372,7 +372,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center space-x-2 mb-1">
                           <button
-                            className="text-sm font-medium truncate text-left hover:text-[var(--color-brand-600)]"
+                            className="text-sm font-medium truncate text-left hover:text-blue-primary"
                             onClick={() => onContactClick(suggestion)}
                           >
                             {suggestion.name}

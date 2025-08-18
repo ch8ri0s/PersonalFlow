@@ -89,7 +89,7 @@ const ProfileDataPanel: React.FC<ProfileDataPanelProps> = ({
           )}
           <div className="flex flex-wrap gap-2 text-xs">
             {data.company && (
-              <Badge variant="subtle" className="flex items-center">
+              <Badge variant="outline" className="flex items-center">
                 <Building className="h-3 w-3 mr-1" />
                 {data.company}
               </Badge>

@@ -20,7 +20,7 @@ const Switch = React.forwardRef<
       // Disabled
       'disabled:cursor-not-allowed disabled:opacity-50',
       // Checked state
-      'data-[state=checked]:bg-primary/90',
+      'data-[state=checked]:bg-blue-primary/90',
       className
     )}
     {...props}
@@ -28,7 +28,7 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        'pointer-events-none block size-5 rounded-full bg-[var(--surface-default)] shadow transition-transform',
+        'pointer-events-none block size-5 rounded-full bg-background shadow transition-transform',
         'data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0'
       )}
     />

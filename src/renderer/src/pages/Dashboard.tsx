@@ -33,12 +33,36 @@ export const Dashboard: React.FC = () => {
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        setLoading(true);
-        const contactsResult = await (window.api as any).invoke(
-          'contact:getRecent'
-        );
+    // Small defer to allow render, but not too long
+    const timer = setTimeout(() => {
+      fetchDashboardData();
+    }, 50);
+    
+    // Listen for services-ready event to retry loading data
+    const handleServicesReady = () => {
+      logger.info('Services are ready, retrying dashboard data fetch');
+      fetchDashboardData();
+    };
+    
+    window.electron?.ipcRenderer.on('services-ready', handleServicesReady);
+    
+    return () => {
+      clearTimeout(timer);
+      window.electron?.ipcRenderer.removeListener('services-ready', handleServicesReady);
+    };
+  }, []);
+
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true);
+      
+      // Add timeout to prevent hanging if services aren't ready
+      const contactsResult = await Promise.race([
+        (window.api as any).invoke('contact:getRecent'),
+        new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Services not ready yet')), 2000)
+        )
+      ]);
 
         // Handle ServiceResult format: { success: true, data: [...] }
         if (
@@ -65,9 +89,12 @@ export const Dashboard: React.FC = () => {
         }
 
         // Get total contacts count from all contacts, not just recent
-        const allContactsResult = await (window.api as any).invoke(
-          'contact:getAll'
-        );
+        const allContactsResult = await Promise.race([
+          (window.api as any).invoke('contact:getAll'),
+          new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Services not ready yet')), 2000)
+          )
+        ]);
         let totalContacts = 0;
 
         if (
@@ -87,9 +114,12 @@ export const Dashboard: React.FC = () => {
         }
 
         // Fetch companies - use company:getAll instead of getStats for accurate count
-        const companiesResponse = await (window.api as any).invoke(
-          'company:getAll'
-        );
+        const companiesResponse = await Promise.race([
+          (window.api as any).invoke('company:getAll'),
+          new Promise((_, reject) => 
+            setTimeout(() => reject(new Error('Services not ready yet')), 2000)
+          )
+        ]);
         let totalCompanies = 0;
 
         // Handle the ServiceResult wrapper format
@@ -124,16 +154,19 @@ export const Dashboard: React.FC = () => {
           totalCompanies,
         });
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : 'An unknown error occurred'
-        );
+        const errorMessage = err instanceof Error ? err.message : 'An unknown error occurred';
+        
+        if (errorMessage.includes('Services not ready yet')) {
+          // Don't show error for services not ready - just show loading state
+          logger.info('Services not ready yet, UI will retry when services are available');
+          setError(null);
+        } else {
+          setError(errorMessage);
+        }
       } finally {
         setLoading(false);
       }
-    };
-
-    fetchDashboardData();
-  }, []);
+  };
 
   const handleEditContact = (contact: Contact) => {
     setSelectedContact(contact);
@@ -221,10 +254,10 @@ export const Dashboard: React.FC = () => {
 
       <div className="grid grid-cols-1 gap-6">
         <div>
-          <div className="rounded-[var(--radius-md)] bg-[var(--surface-default)]">
+          <div className="rounded-[var(--radius-md)] bg-background">
             <div className="flex items-center justify-between p-4">
-              <h3 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">{tDashboard('recentActivity')}</h3>
-              <Link to="/contacts" className="text-xs text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)] transition-colors">
+              <h3 className="text-[15px] font-medium text-foreground">{tDashboard('recentActivity')}</h3>
+              <Link to="/contacts" className="text-xs text-blue-primary hover:text-blue-primary/80 transition-colors">
                 {tNavigation('contacts')}
               </Link>
             </div>
@@ -237,7 +270,7 @@ export const Dashboard: React.FC = () => {
                   onEditContact={handleEditContact}
                 />
               ) : (
-                <p className="py-6 text-center text-xs text-[var(--color-gray-500)]">
+                <p className="py-6 text-center text-xs text-muted-foreground">
                   {tMessages('noContactsFound')}
                 </p>
               )}

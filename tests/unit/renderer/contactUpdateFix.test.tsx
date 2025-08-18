@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,7 +6,7 @@ import { EditContactModal } from '../../../src/renderer/src/components/EditConta
 import type { Contact, ContactEmail, ContactPhone, ContactMeetingId } from '../../../src/types/database';
 
 // Mock UI components
-jest.mock('../../../src/renderer/src/components/ui/dialog', () => ({
+vi.mock('../../../src/renderer/src/components/ui/dialog', () => ({
   Dialog: ({ open, children }: any) => open ? <div data-testid="dialog">{children}</div> : null,
   DialogContent: ({ children }: any) => <div data-testid="dialog-content">{children}</div>,
   DialogHeader: ({ children }: any) => <div data-testid="dialog-header">{children}</div>,
@@ -14,7 +15,7 @@ jest.mock('../../../src/renderer/src/components/ui/dialog', () => ({
   DialogFooter: ({ children }: any) => <div data-testid="dialog-footer">{children}</div>,
 }));
 
-jest.mock('../../../src/renderer/src/components/ui/button', () => ({
+vi.mock('../../../src/renderer/src/components/ui/button', () => ({
   Button: ({ children, onClick, disabled, type, ...props }: any) => (
     <button
       onClick={onClick}
@@ -28,7 +29,7 @@ jest.mock('../../../src/renderer/src/components/ui/button', () => ({
   ),
 }));
 
-jest.mock('../../../src/renderer/src/components/ui/input', () => ({
+vi.mock('../../../src/renderer/src/components/ui/input', () => ({
   Input: ({ onChange, onKeyDown, value, placeholder, id, ...props }: any) => (
     <input
       id={id}
@@ -42,7 +43,7 @@ jest.mock('../../../src/renderer/src/components/ui/input', () => ({
   ),
 }));
 
-jest.mock('../../../src/renderer/src/components/ui/label', () => ({
+vi.mock('../../../src/renderer/src/components/ui/label', () => ({
   Label: ({ children, htmlFor }: any) => (
     <label htmlFor={htmlFor} data-testid="label">
       {children}
@@ -50,7 +51,7 @@ jest.mock('../../../src/renderer/src/components/ui/label', () => ({
   ),
 }));
 
-jest.mock('../../../src/renderer/src/components/ui/badge', () => ({
+vi.mock('../../../src/renderer/src/components/ui/badge', () => ({
   Badge: ({ children, className, ...props }: any) => (
     <span className={className} data-testid="badge" {...props}>
       {children}
@@ -59,11 +60,11 @@ jest.mock('../../../src/renderer/src/components/ui/badge', () => ({
 }));
 
 describe('Contact Update Fix Validation', () => {
-  const mockOnSubmit = jest.fn();
-  const mockOnClose = jest.fn();
+  const mockOnSubmit = vi.fn();
+  const mockOnClose = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const mockContactWithFullData: Contact = {

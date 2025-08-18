@@ -674,7 +674,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Enter first and last name"
-                    className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 dark:focus:ring-blue-400 focus:border-blue-300 dark:focus:border-blue-500"
+                    className="flex-1 px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-primary focus:border-blue-primary"
                     disabled={searchInProgress}
                   />
                   <Button
@@ -697,10 +697,10 @@ export const EnhancedEnhancementSidebar: React.FC<
                 </div>
 
                 {/* Enhanced description with browser visibility emphasis */}
-                <div className="bg-gray-50 dark:bg-gray-800 p-3 rounded-lg">
+                <div className="bg-muted p-3 rounded-lg">
                   <div className="flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
-                    <div className="text-sm text-gray-700 dark:text-gray-300">
+                    <div className="text-sm text-foreground">
                       <p className="font-medium mb-1">
                         What happens when you search:
                       </p>
@@ -740,13 +740,13 @@ export const EnhancedEnhancementSidebar: React.FC<
                   className="progress-log h-32 overflow-y-auto p-3 bg-black text-green-400 font-mono text-xs rounded border"
                 >
                   {scrapingProgress.length === 0 ? (
-                    <div className="text-gray-500">
+                    <div className="text-muted-foreground">
                       Ready to start LinkedIn search...
                     </div>
                   ) : (
                     scrapingProgress.map((progress, index) => (
                       <div key={index} className="mb-1">
-                        <span className="text-gray-400">
+                        <span className="text-muted-foreground">
                           [{new Date(progress.timestamp).toLocaleTimeString()}]
                         </span>
                         <span className="text-blue-400 ml-2">
@@ -779,7 +779,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                   {profileCandidates.map((candidate, index) => (
                     <div
                       key={index}
-                      className="candidate-card p-3 border border-gray-200 rounded-lg hover:border-blue-300 cursor-pointer transition-colors group"
+                      className="candidate-card p-3 border border-border rounded-lg hover:border-blue-300 cursor-pointer transition-colors group"
                       onClick={() => confirmProfileSelection(candidate)}
                     >
                       <div className="flex items-start gap-3">
@@ -792,7 +792,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                         )}
                         <div className="flex-1">
                           <div className="flex items-center gap-2">
-                            <h5 className="font-medium text-gray-900">
+                            <h5 className="font-medium text-foreground">
                               {candidate.name}
                             </h5>
                             <span className="text-xs bg-blue-100 text-blue-600 px-2 py-1 rounded">
@@ -801,17 +801,17 @@ export const EnhancedEnhancementSidebar: React.FC<
                             </span>
                           </div>
                           {candidate.headline && (
-                            <p className="text-sm text-gray-600 mt-1">
+                            <p className="text-sm text-muted-foreground mt-1">
                               {candidate.headline}
                             </p>
                           )}
                           {candidate.company && (
-                            <p className="text-sm text-gray-500">
+                            <p className="text-sm text-muted-foreground">
                               {candidate.company}
                             </p>
                           )}
                           {candidate.location && (
-                            <p className="text-xs text-gray-400">
+                            <p className="text-xs text-muted-foreground">
                               {candidate.location}
                             </p>
                           )}
@@ -915,7 +915,7 @@ export const EnhancedEnhancementSidebar: React.FC<
             </div>
 
             {/* Browser Controls */}
-            <div className="browser-controls mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded">
+            <div className="browser-controls mb-4 p-3 bg-muted rounded">
               <div className="flex items-center justify-between mb-2">
                 <h4 className="font-medium">Browser Controls</h4>
                 <div className="flex gap-2">
@@ -986,7 +986,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                   <ExternalLink className="w-4 h-4" />
                   Current URL
                 </h4>
-                <div className="p-2 bg-gray-100 dark:bg-gray-700 rounded text-sm font-mono break-all">
+                <div className="p-2 bg-muted rounded text-sm font-mono break-all">
                   {debugInfo.url}
                 </div>
               </div>
@@ -1003,7 +1003,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                   <img
                     src={debugInfo.screenshot}
                     alt="Browser screenshot"
-                    className="w-full h-auto max-h-64 object-contain bg-gray-100"
+                    className="w-full h-auto max-h-64 object-contain bg-muted"
                   />
                 </div>
               </div>
@@ -1020,14 +1020,14 @@ export const EnhancedEnhancementSidebar: React.FC<
                 className="progress-log h-40 overflow-y-auto p-2 bg-black text-green-400 font-mono text-xs rounded"
               >
                 {scrapingProgress.length === 0 ? (
-                  <div className="text-gray-500">
+                  <div className="text-muted-foreground">
                     No progress data yet. Start a LinkedIn search to see live
                     progress...
                   </div>
                 ) : (
                   scrapingProgress.map((progress, index) => (
                     <div key={index} className="mb-1">
-                      <span className="text-gray-400">
+                      <span className="text-muted-foreground">
                         [{new Date(progress.timestamp).toLocaleTimeString()}]
                       </span>
                       <span className="text-blue-400 ml-2">
@@ -1062,7 +1062,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                       .map((request, index) => (
                         <div
                           key={index}
-                          className="text-xs p-1 border-b border-gray-200 dark:border-gray-600 font-mono break-all"
+                          className="text-xs p-1 border-b border-border font-mono break-all"
                         >
                           {request}
                         </div>
@@ -1141,7 +1141,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                     </div>
 
                     <div className="enhancement-values">
-                      <div className="text-gray-400 line-through text-sm">
+                      <div className="text-muted-foreground line-through text-sm">
                         {result.oldValue || <em>Not set</em>}
                       </div>
                       <svg
@@ -1168,7 +1168,7 @@ export const EnhancedEnhancementSidebar: React.FC<
                       !rejectedFields[result.field] && (
                         <div className="enhancement-actions">
                           <button
-                            className="accept-btn bg-blue-600 hover:bg-blue-700 text-white"
+                            className="accept-btn bg-blue-600 hover:bg-blue-700 text-primary-foreground"
                             onClick={() =>
                               handleFieldAccept(result.field, result.newValue)
                             }
@@ -1197,7 +1197,7 @@ export const EnhancedEnhancementSidebar: React.FC<
             ) : (
               <div className="no-changes">
                 <p>No enhancement data available.</p>
-                <p className="text-sm text-gray-600 mt-2">
+                <p className="text-sm text-muted-foreground mt-2">
                   Use the LinkedIn Search tab to find and scrape profile data.
                 </p>
               </div>

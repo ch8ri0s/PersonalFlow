@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SettingsSearch from '../../../../../src/renderer/src/components/settings/components/SettingsSearch';
@@ -29,7 +30,7 @@ describe('SettingsSearch', () => {
   });
 
   it('calls onValueChange when user types', () => {
-    const mockOnValueChange = jest.fn();
+    const mockOnValueChange = vi.fn();
     
     render(
       <SettingsSearch
@@ -82,7 +83,7 @@ describe('SettingsSearch', () => {
   });
 
   it('clears search when clear button is clicked', () => {
-    const mockOnValueChange = jest.fn();
+    const mockOnValueChange = vi.fn();
     
     render(
       <SettingsSearch

@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import ContactService from '../../../src/services/ContactService';
 import { ContactServiceTestHelper } from '../../helpers/ContactServiceTestHelper';
 
@@ -11,7 +12,7 @@ describe('ContactService.create EU/CH handling', () => {
     await service.initialize();
     // Spy on method service
     service.methodService = {
-      addContactMethod: jest.fn(async (_id: string, method: any) => ({ success: true, data: 'm1', method }))
+      addContactMethod: vi.fn(async (_id: string, method: any) => ({ success: true, data: 'm1', method }))
     };
     // Make getById return methods we inserted
     db.dbAll.mockResolvedValueOnce([]); // initial test query in initialize

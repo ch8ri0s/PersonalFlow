@@ -2,23 +2,23 @@
  * Unit tests for ContactEmailMatcher service
  */
 
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import { ContactEmailMatcher, ContactMatch, ContactInteraction } from '../../../src/services/ContactEmailMatcher';
 import { Contact } from '../../../src/types/database';
 
 // Mock logger
-jest.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    debug: jest.fn()
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn()
   }
 }));
 
 // Mock crypto for consistent UUIDs in tests
-jest.mock('crypto', () => ({
-  randomUUID: jest.fn(() => 'test-uuid-123')
+vi.mock('crypto', () => ({
+  randomUUID: vi.fn(() => 'test-uuid-123')
 }));
 
 describe('ContactEmailMatcher', () => {
@@ -29,11 +29,11 @@ describe('ContactEmailMatcher', () => {
   beforeEach(() => {
     // Create mock database service
     mockDb = {
-      isConnected: jest.fn().mockReturnValue(true),
-      initialize: jest.fn().mockResolvedValue(undefined),
-      dbGet: jest.fn(),
-      dbAll: jest.fn(),
-      dbRun: jest.fn().mockResolvedValue({ changes: 1 })
+      isConnected: vi.fn().mockReturnValue(true),
+      initialize: vi.fn().mockResolvedValue(undefined),
+      dbGet: vi.fn(),
+      dbAll: vi.fn(),
+      dbRun: vi.fn().mockResolvedValue({ changes: 1 })
     };
 
     // Create sample contacts for testing
@@ -71,7 +71,7 @@ describe('ContactEmailMatcher', () => {
     ];
 
     emailMatcher = new ContactEmailMatcher(mockDb);
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('initialization', () => {

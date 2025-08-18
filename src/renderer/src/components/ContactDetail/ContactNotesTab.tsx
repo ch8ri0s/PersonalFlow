@@ -97,12 +97,12 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
     <div className="notes-tab">
       <div className="notes-header mb-4">
         <div className="flex justify-between items-center">
-          <h3 className="text-lg font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+          <h3 className="text-lg font-medium text-foreground">
             Notes ({notes?.length || 0})
           </h3>
           <button
             onClick={() => setIsAddingNote(true)}
-            className="text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)]"
+            className="text-blue-primary hover:text-blue-primary/80"
             disabled={isAddingNote}
           >
             <Plus className="h-4 w-4" />
@@ -113,25 +113,25 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
       <div className="notes-list space-y-3">
         {/* Add new note form */}
         {isAddingNote && (
-          <div className="note-item bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 p-3 rounded-lg border border-[var(--color-brand-200)] dark:border-[var(--color-brand-800)]">
+          <div className="note-item bg-blue-accent p-3 rounded-lg border border-blue-primary">
             <textarea
               value={newNoteContent}
               onChange={(e) => setNewNoteContent(e.target.value)}
               placeholder="Enter your note..."
-              className="w-full p-2 border border-[var(--color-gray-300)] dark:border-[var(--color-gray-600)] rounded bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] resize-none"
+              className="w-full p-2 border border-border rounded bg-background text-foreground resize-none"
               rows={3}
               autoFocus
             />
             <div className="flex justify-end space-x-2 mt-2">
               <button
                 onClick={handleCancelAdd}
-                className="text-[var(--color-gray-600)] hover:text-[var(--color-gray-800)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
+                className="text-muted-foreground hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
               <button
                 onClick={handleAddNote}
-                className="text-[var(--color-success-600)] hover:text-[var(--color-success-600)]/90 dark:text-[var(--color-success-600)] dark:hover:text-[var(--color-success-600)]/90"
+                className="text-green-600 hover:text-green-600/90"
                 disabled={!newNoteContent.trim()}
               >
                 <Check className="h-4 w-4" />
@@ -144,27 +144,27 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
         {(notes || []).map((note) => (
           <div
             key={note.id}
-            className="note-item bg-[var(--surface-subtle)] dark:bg-[var(--color-gray-800)] p-3 rounded-lg"
+            className="note-item bg-muted p-3 rounded-lg"
           >
             {editingNoteId === note.id ? (
               <>
                 <textarea
                   value={editingContent}
                   onChange={(e) => setEditingContent(e.target.value)}
-                  className="w-full p-2 border border-[var(--color-gray-300)] dark:border-[var(--color-gray-600)] rounded bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] resize-none"
+                  className="w-full p-2 border border-border rounded bg-background text-foreground resize-none"
                   rows={3}
                   autoFocus
                 />
                 <div className="flex justify-end space-x-2 mt-2">
                   <button
                     onClick={handleCancelEdit}
-                    className="text-[var(--color-gray-600)] hover:text-[var(--color-gray-800)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
+                    className="text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => handleSaveNote(note.id)}
-                    className="text-[var(--color-success-600)] hover:text-[var(--color-success-600)]/90 dark:text-[var(--color-success-600)] dark:hover:text-[var(--color-success-600)]/90"
+                    className="text-green-600 hover:text-green-600/90"
                   >
                     <Check className="h-4 w-4" />
                   </button>
@@ -173,26 +173,26 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
             ) : (
               <>
                 <div className="flex justify-between items-start">
-                  <p className="text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] whitespace-pre-wrap flex-1">
+                  <p className="text-foreground whitespace-pre-wrap flex-1">
                     {note.content}
                   </p>
                   <div className="flex space-x-1 ml-2">
                     <button
                       onClick={() => handleEditNote(note)}
-                      className="text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)]"
+                      className="text-blue-primary hover:text-blue-primary/80"
                     >
                       <Edit className="h-4 w-4" />
                     </button>
                     <button
                       onClick={() => handleDeleteNote(note.id)}
-                      className="text-[var(--color-red-600)] hover:text-[var(--color-red-700)] dark:text-[var(--color-red-400)] dark:hover:text-[var(--color-red-300)]"
+                      className="text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
                     >
                       <Trash className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
                 {note.created_at && (
-                  <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-2">
+                  <div className="text-xs text-muted-foreground mt-2">
                     {new Date(note.created_at).toLocaleString()}
                   </div>
                 )}
@@ -203,12 +203,12 @@ export const ContactNotesTab: React.FC<ContactNotesTabProps> = ({
 
         {(notes?.length || 0) === 0 && !isAddingNote && (
           <div className="text-center py-8">
-            <p className="text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
+            <p className="text-muted-foreground">
               No notes yet
             </p>
             <button
               onClick={() => setIsAddingNote(true)}
-              className="text-[var(--color-brand-600)] hover:text-[var(--color-brand-700)] dark:text-[var(--color-brand-400)] dark:hover:text-[var(--color-brand-300)] mt-2"
+              className="text-blue-primary hover:text-blue-primary/80 mt-2"
             >
               Add your first note
             </button>

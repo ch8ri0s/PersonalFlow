@@ -11,7 +11,7 @@ export {
   SelectSeparator,
 } from './shadcn/select';
 export { Switch } from './shadcn/switch';
-export { Badge } from './Badge';
+export { Badge } from './shadcn/badge';
 export {
   Card,
   CardHeader,
@@ -19,7 +19,7 @@ export {
   CardDescription,
   CardContent,
   CardFooter,
-} from './Card';
+} from './shadcn/card';
 
 // Radix wrappers (migrating here as single source)
 export {
@@ -60,16 +60,19 @@ export {
   SimpleTooltip,
 } from './Tooltip';
 export { Checkbox } from './shadcn/checkbox';
-export { Label } from './Label';
+export { Label } from './shadcn/label';
 export { RadioGroup, RadioGroupItem } from './RadioGroup';
-export { Separator } from './Separator';
+export { Separator } from './shadcn/separator';
 
 // Additional wrappers re-exported for consolidation
-export { Progress } from './Progress';
+export { Progress } from './shadcn/progress';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
 export { Alert, AlertDescription, AlertTitle } from './Alert';
-export { Textarea } from './Textarea';
+export { Textarea } from './shadcn/textarea';
 export { DateRangePicker } from './DateRangePicker';
+
+// Rich text editor
+export { TiptapEditor } from './TiptapEditor';
 
 // Forms
 export {

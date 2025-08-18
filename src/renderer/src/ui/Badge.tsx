@@ -8,17 +8,15 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-[var(--color-brand-50)] text-[var(--color-brand-800)] dark:bg-[var(--color-brand-900)] dark:text-[var(--color-brand-100)]',
-        subtle:
-          'bg-[color-mix(in_oklab,_var(--color-gray-100)_60%,_#fff)] text-[var(--color-gray-700)] dark:text-[var(--color-gray-200)]',
+          'bg-primary text-primary-foreground',
+        secondary:
+          'bg-secondary text-secondary-foreground',
+        destructive:
+          'bg-destructive text-destructive-foreground',
         outline:
-          'ring-1 ring-[color-mix(in_oklab,_var(--color-gray-400)_40%,_transparent)] text-[var(--color-gray-800)]',
-        success:
-          'bg-[var(--color-success-50)] text-[var(--color-success-800)] shadow-[0_0_0_1px_theme(colors.green.200)]',
-        warning:
-          'bg-[var(--color-warning-50)] text-[var(--color-warning-800)] shadow-[0_0_0_1px_theme(colors.amber.200)]',
-        error:
-          'bg-[var(--color-error-50)] text-[var(--color-error-800)] shadow-[0_0_0_1px_theme(colors.red.200)]',
+          'border border-input bg-background text-foreground',
+        subtle:
+          'bg-muted text-muted-foreground',
       },
       tone: {
         default: '',

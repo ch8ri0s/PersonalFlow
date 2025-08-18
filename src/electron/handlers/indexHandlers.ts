@@ -35,6 +35,7 @@ import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandle
 import { registerOpikHandlers } from './opikHandlers';
 import registerContactCreationMonitoringHandlers from './contactCreationMonitoringHandlers';
 import HandlerRegistry from './HandlerRegistry';
+import { registerContactWorkflowHandlers } from './contactWorkflowHandlers';
 import { Services } from '../../types/services';
 import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
 import { registerContactsNativeHandlers } from './contactsNativeHandlers';
@@ -414,17 +415,20 @@ export async function registerAllHandlers(
       },
       {
         name: 'contactDeduplication',
-        register: () => {
+        register: async () => {
           logger.info('🔍 DEDUPLICATION: Attempting to register handlers...', {
             hasPromptManager: !!services.promptManager,
             hasAiService: !!services.aiService,
             hasContactService: !!services.contactService,
+            hasContactDeduplicationService: !!services.contactDeduplicationService,
+            hasContactVectorDeduplicationService: !!services.contactVectorDeduplicationService,
           });
 
           if (
             !services.promptManager ||
             !services.aiService ||
-            !services.contactService
+            !services.contactService ||
+            !services.contactDeduplicationService
           ) {
             logger.warn(
               '🔍 DEDUPLICATION: Required services not available for contact deduplication handlers',
@@ -432,6 +436,10 @@ export async function registerAllHandlers(
                 promptManager: !!services.promptManager,
                 aiService: !!services.aiService,
                 contactService: !!services.contactService,
+                contactDeduplicationService: !!services.contactDeduplicationService,
+                contactVectorDeduplicationService: !!services.contactVectorDeduplicationService,
+                embeddingsService: !!services.embeddingsService,
+                vectorStoreService: !!services.vectorStoreService,
               }
             );
             return [];
@@ -442,11 +450,17 @@ export async function registerAllHandlers(
           );
 
           try {
-            const deduplicationEvents = registerContactDeduplicationHandlers(
+            const deduplicationEvents = await registerContactDeduplicationHandlers(
               ipcMain,
-              services.promptManager,
-              services.aiService as any,
-              services.contactService as any
+              {
+                promptManager: services.promptManager,
+                aiService: services.aiService as any,
+                contactService: services.contactService as any,
+                embeddingsService: services.embeddingsService,
+                vectorStoreService: services.vectorStoreService,
+                contactDeduplicationService: services.contactDeduplicationService,
+                contactVectorDeduplicationService: services.contactVectorDeduplicationService
+              }
             );
             logger.info('🔍 DEDUPLICATION: Handlers registered successfully', {
               events: deduplicationEvents,
@@ -460,7 +474,7 @@ export async function registerAllHandlers(
             return [];
           }
         },
-        requires: ['promptManager', 'aiService', 'contactService'],
+        requires: ['promptManager', 'aiService', 'contactService', 'contactDeduplicationService'],
       },
       {
         name: 'companyAutocomplete',
@@ -539,6 +553,24 @@ export async function registerAllHandlers(
         name: 'ContactsNative',
         requires: [],
         register: async () => registerContactsNativeHandlers(ipcMain),
+      },
+      {
+        name: 'contactWorkflow',
+        register: () => {
+          if (!services.contactWorkflowOrchestrator) {
+            logger.warn(
+              'Contact workflow orchestrator not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering contact workflow handlers');
+          const workflowEvents = registerContactWorkflowHandlers();
+          logger.info('Contact workflow handlers registered successfully', {
+            events: workflowEvents,
+          });
+          return workflowEvents;
+        },
+        requires: ['contactWorkflowOrchestrator'],
       },
     ];
 

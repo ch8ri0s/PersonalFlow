@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 // Jest globals are automatically available
@@ -39,7 +40,7 @@ describe('SettingsSelect', () => {
   });
 
   it('calls onValueChange when option is selected', async () => {
-    const mockOnValueChange = jest.fn();
+    const mockOnValueChange = vi.fn();
     
     render(
       <SettingsSelect
@@ -90,14 +91,10 @@ describe('SettingsSelect', () => {
     const trigger = screen.getByTestId('test-select');
     fireEvent.click(trigger);
 
-    // Check all options are present using getAllBy to handle duplicates
-    const option1Elements = screen.getAllByText('Option 1');
-    const option2Elements = screen.getAllByText('Option 2');
-    const option3Elements = screen.getAllByText('Option 3');
-    
-    expect(option1Elements.length).toBeGreaterThan(0);
-    expect(option2Elements.length).toBeGreaterThan(0);
-    expect(option3Elements.length).toBeGreaterThan(0);
+    // Check all options are present in the dropdown (using role="option" to be specific)
+    await expect(screen.findByRole('option', { name: 'Option 1' })).resolves.toBeInTheDocument();
+    await expect(screen.findByRole('option', { name: 'Option 2' })).resolves.toBeInTheDocument();
+    await expect(screen.findByRole('option', { name: 'Option 3' })).resolves.toBeInTheDocument();
   });
 
   it('uses default width when no className provided', () => {

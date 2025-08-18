@@ -29,9 +29,9 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
         ref={ref}
         className={cn(
           // Surface & typography tokens
-          'rounded-[var(--radius-lg)] bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]',
+          'rounded-[var(--radius-lg)] bg-card text-card-foreground',
           // Replace borders with subtle elevation
-          `${shadow} transition-shadow duration-[var(--transition-base)] ease-[var(--easing-standard)]`,
+          `${shadow} transition-shadow duration-200 ease-in-out`,
           // Hover affordance (desktop)
           'hover:shadow-md',
           // Padding control
@@ -50,11 +50,11 @@ export const CardHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDiv
 );
 
 export const CardTitle = ({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) => (
-  <h3 className={cn('text-sm font-semibold text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]', className)} {...props} />
+  <h3 className={cn('text-sm font-semibold text-card-foreground', className)} {...props} />
 );
 
 export const CardDescription = ({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) => (
-  <p className={cn('text-sm text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]', className)} {...props} />
+  <p className={cn('text-sm text-muted-foreground', className)} {...props} />
 );
 
 export const CardContent = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

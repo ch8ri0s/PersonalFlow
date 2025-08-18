@@ -3,23 +3,24 @@ import React from 'react';
 import { render, RenderOptions } from '@testing-library/react';
 import { BrowserRouter } from 'react-router';
 import { ReactElement } from 'react';
+import { vi } from 'vitest';
 
 // Mock electron API
 const mockElectron = {
   analytics: {
-    trackPageView: jest.fn(),
-    trackFeatureUsage: jest.fn(),
-    trackClick: jest.fn(),
-    trackError: jest.fn(),
+    trackPageView: vi.fn(),
+    trackFeatureUsage: vi.fn(),
+    trackClick: vi.fn(),
+    trackError: vi.fn(),
   },
   contacts: {
-    getAll: jest.fn().mockResolvedValue({ success: true, data: [] }),
-    create: jest.fn(),
-    update: jest.fn(),
-    delete: jest.fn(),
+    getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
   },
   reminders: {
-    getAll: jest.fn().mockResolvedValue({ success: true, data: [] }),
+    getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
   },
 };
 

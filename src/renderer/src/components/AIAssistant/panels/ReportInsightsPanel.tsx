@@ -233,15 +233,15 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
   const getSeverityColor = (severity: string) => {
     switch (severity) {
       case 'error':
-        return 'bg-[var(--color-error-100)] text-[var(--color-error-700)] dark:bg-[var(--color-error-600)]/20 dark:text-[var(--color-error-500)]';
+        return 'bg-red-50 text-red-700 dark:bg-red-600/20 dark:text-red-500';
       case 'warning':
-        return 'bg-[var(--color-warning-100)] text-[var(--color-warning-600)] dark:bg-[var(--color-warning-600)]/20 dark:text-[var(--color-warning-500)]';
+        return 'bg-yellow-50 text-yellow-600 dark:bg-yellow-600/20 dark:text-yellow-500';
       case 'success':
-        return 'bg-[var(--color-success-100)] text-[var(--color-success-600)] dark:bg-[var(--color-success-600)]/20 dark:text-[var(--color-success-500)]';
+        return 'bg-green-50 text-green-600 dark:bg-green-600/20 dark:text-green-500';
       case 'info':
-        return 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)]/20 dark:text-[var(--color-brand-300)]';
+        return 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300';
       default:
-        return 'bg-[var(--color-gray-100)] text-[var(--color-gray-800)] dark:bg-[var(--color-gray-900)] dark:text-[var(--color-gray-200)]';
+        return 'bg-muted text-muted-foreground';
     }
   };
 
@@ -270,7 +270,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <div key={i} className="animate-pulse">
-              <div className="h-20 bg-[var(--color-gray-200)] dark:bg-[var(--color-gray-700)] rounded-lg"></div>
+              <div className="h-20 bg-muted rounded-lg"></div>
             </div>
           ))}
         </div>
@@ -298,7 +298,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
           <CardContent className="p-3">
             <div className="text-sm">
               <div className="font-medium">{currentReport.name}</div>
-              <div className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] text-xs">
+              <div className="text-muted-foreground text-xs">
                 {currentReport.type} • Generated{' '}
                 {new Date(currentReport.generatedAt).toLocaleDateString()}
               </div>
@@ -309,7 +309,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
 
       {/* Quick Metrics */}
       <div className="space-y-3">
-        <h3 className="text-sm font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+        <h3 className="text-sm font-medium text-foreground">
           Key Metrics
         </h3>
         <div className="grid grid-cols-1 gap-2">
@@ -320,7 +320,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
                 <CardContent className="p-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 text-[var(--color-gray-500)]" />
+                      <Icon className="h-4 w-4 text-muted-foreground" />
                       <span className="text-sm">{metric.label}</span>
                     </div>
                     <div className="text-right">
@@ -329,8 +329,8 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
                         <div
                           className={`text-xs flex items-center gap-1 ${
                             metric.change > 0
-                              ? 'text-[var(--color-success-600)]'
-                              : 'text-[var(--color-red-600)]'
+                              ? 'text-green-600'
+                              : 'text-red-600'
                           }`}
                         >
                           <TrendingUp
@@ -350,7 +350,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
 
       {/* AI Insights */}
       <div className="space-y-3">
-        <h3 className="text-sm font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+        <h3 className="text-sm font-medium text-foreground">
           AI Insights
         </h3>
         {insights.map((insight) => (
@@ -364,12 +364,12 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
                   </Badge>
                 </div>
                 {insight.value && (
-                  <span className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+                  <span className="text-sm font-medium text-foreground">
                     {insight.value}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-2">
+              <p className="text-xs text-muted-foreground mb-2">
                 {insight.description}
               </p>
               {insight.actionable && (
@@ -390,7 +390,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
 
       {/* AI Suggestions */}
       <div className="space-y-3">
-        <h3 className="text-sm font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+        <h3 className="text-sm font-medium text-foreground">
           Suggested Actions
         </h3>
         {suggestions.map((suggestion) => (
@@ -406,15 +406,15 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
                     {suggestion.title}
                   </span>
                 </div>
-                <span className="text-xs text-[var(--color-gray-500)]">
+                <span className="text-xs text-muted-foreground">
                   {Math.round(suggestion.confidence * 100)}%
                 </span>
               </div>
-              <p className="text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mb-3">
+              <p className="text-xs text-muted-foreground mb-3">
                 {suggestion.description}
               </p>
               <div className="flex justify-between items-center">
-                <span className="text-xs text-[var(--color-gray-500)]">
+                <span className="text-xs text-muted-foreground">
                   {suggestion.action}
                 </span>
                 <Button
@@ -436,7 +436,7 @@ const ReportInsightsPanel: React.FC<ReportInsightsPanelProps> = ({
       {contextData?.metadata?.dateRange && (
         <Card>
           <CardContent className="p-3">
-            <div className="flex items-center gap-2 text-xs text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Calendar className="h-3 w-3" />
               <span>
                 {contextData.metadata.dateRange.start.toLocaleDateString()} -

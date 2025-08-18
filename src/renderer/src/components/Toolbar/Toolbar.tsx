@@ -85,14 +85,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
   return (
     <TooltipProvider>
-      <div className="h-16 px-4 bg-[var(--surface-default)] flex items-center justify-between">
+      <div className="h-16 px-4 bg-background border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2">
           {showSidebarOpenIcon && (
             <Button
               variant="ghost"
               size="icon"
               onClick={onSidebarOpen}
-              className="h-11 w-11 hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)] text-[var(--color-gray-500)] hover:text-[var(--color-gray-700)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
+              className="h-11 w-11 hover:bg-muted text-muted-foreground hover:text-foreground"
             >
               <Menu size={16} />
             </Button>
@@ -102,11 +102,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         <div className="flex items-center gap-2">
           <div className="mr-2">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[var(--color-gray-400)] h-4 w-4" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
               <input
                 type="text"
                 placeholder={tCommon('search')}
-                className="h-9 pl-9 pr-4 u-surface-subtle border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring-color)] focus:border-[var(--focus-ring-color)] bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] transition-colors"
+                className="h-9 pl-9 pr-4 border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring bg-background text-foreground transition-colors"
               />
             </div>
           </div>
@@ -116,7 +116,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-10 px-4 border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] hover:text-[var(--color-gray-900)] dark:hover:text-[var(--color-gray-100)] hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)] gap-2"
+                className="h-10 px-4 border-border text-muted-foreground hover:text-foreground hover:bg-muted gap-2"
               >
                 <Plus size={16} />
                 {tCommon('create')}
@@ -126,12 +126,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem
                 onClick={onNewContact}
-                className="hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
+                className="hover:bg-muted"
               >
                 <UserPlus size={16} className="mr-2" />
                 <span>{tContacts('newContact')}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem className="hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]">
+              <DropdownMenuItem className="hover:bg-muted">
                 <FileText size={16} className="mr-2" />
                 <span>{tCommon('note')}</span>
               </DropdownMenuItem>
@@ -143,7 +143,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-16 w-16 hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)] text-[var(--color-gray-500)] hover:text-[var(--color-gray-700)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
+                className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
               >
                 {getThemeIcon()}
               </Button>
@@ -157,21 +157,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               >
                 <DropdownMenuRadioItem
                   value="light"
-                  className="cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
+                  className="cursor-pointer hover:bg-muted"
                 >
                   <Sun size={16} className="mr-2" />
                   <span>{tSettings('lightMode')}</span>
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
                   value="dark"
-                  className="cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
+                  className="cursor-pointer hover:bg-muted"
                 >
                   <Moon size={16} className="mr-2" />
                   <span>{tSettings('darkMode')}</span>
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
                   value="system"
-                  className="cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
+                  className="cursor-pointer hover:bg-muted"
                 >
                   <Settings size={16} className="mr-2" />
                   <span>{tSettings('systemMode')}</span>
@@ -189,9 +189,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                     size="icon"
                     onClick={onToggleAiAssistant}
                     className={cn(
-                      'h-16 w-16 hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)] text-[var(--color-gray-500)] hover:text-[var(--color-gray-700)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]',
+                      'h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground',
                       aiAssistantOpen &&
-                        'bg-[var(--selected-bg)] text-[var(--color-brand-700)] dark:bg-[var(--selected-bg-dark)] dark:text-[var(--color-brand-300)]'
+                        'bg-blue-accent text-blue-primary'
                     )}
                   >
                     <Brain size={16} />
@@ -208,7 +208,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             variant="ghost"
             size="icon"
             onClick={onHelpClick}
-            className="h-16 w-16 hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)] text-[var(--color-gray-500)] hover:text-[var(--color-gray-700)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)]"
+            className="h-16 w-16 hover:bg-muted text-muted-foreground hover:text-foreground"
           >
             <HelpCircle size={16} />
           </Button>

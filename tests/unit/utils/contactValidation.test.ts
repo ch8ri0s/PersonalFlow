@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 /**
  * Tests for contact validation middleware with Zod tuple schemas
  */
@@ -25,7 +26,7 @@ describe('Contact Validation Middleware', () => {
         }]
       };
       
-      const mockNext = jest.fn().mockResolvedValue('success');
+      const mockNext = vi.fn().mockResolvedValue('success');
       
       const result = await middleware(mockContext, mockNext);
       
@@ -49,7 +50,7 @@ describe('Contact Validation Middleware', () => {
         }]
       };
       
-      const mockNext = jest.fn();
+      const mockNext = vi.fn();
       
       await expect(middleware(mockContext, mockNext))
         .rejects.toThrow(/Invalid arguments for contact:create/);
@@ -68,7 +69,7 @@ describe('Contact Validation Middleware', () => {
         ]
       };
       
-      const mockNext = jest.fn().mockResolvedValue('updated');
+      const mockNext = vi.fn().mockResolvedValue('updated');
       
       const result = await middleware(mockContext, mockNext);
       
@@ -87,7 +88,7 @@ describe('Contact Validation Middleware', () => {
         ]
       };
       
-      const mockNext = jest.fn();
+      const mockNext = vi.fn();
       
       await expect(middleware(mockContext, mockNext))
         .rejects.toThrow(/Invalid arguments for contact:update/);
@@ -103,7 +104,7 @@ describe('Contact Validation Middleware', () => {
         args: ['550e8400-e29b-41d4-a716-446655440000']
       };
       
-      const mockNext = jest.fn().mockResolvedValue('deleted');
+      const mockNext = vi.fn().mockResolvedValue('deleted');
       
       const result = await middleware(mockContext, mockNext);
       
@@ -119,7 +120,7 @@ describe('Contact Validation Middleware', () => {
         args: ['550e8400-e29b-41d4-a716-446655440000']
       };
       
-      const mockNext = jest.fn().mockResolvedValue({ id: '550e8400-e29b-41d4-a716-446655440000' });
+      const mockNext = vi.fn().mockResolvedValue({ id: '550e8400-e29b-41d4-a716-446655440000' });
       
       const result = await middleware(mockContext, mockNext);
       
@@ -138,7 +139,7 @@ describe('Contact Validation Middleware', () => {
         }]
       };
       
-      const mockNext = jest.fn().mockRejectedValue(new Error('Database error'));
+      const mockNext = vi.fn().mockRejectedValue(new Error('Database error'));
       
       await expect(middleware(mockContext, mockNext))
         .rejects.toThrow('Database error');
@@ -160,7 +161,7 @@ describe('Contact Validation Middleware', () => {
         }]
       };
       
-      const mockNext = jest.fn();
+      const mockNext = vi.fn();
       
       try {
         await middleware(mockContext, mockNext);
@@ -193,7 +194,7 @@ describe('Contact Validation Middleware', () => {
         }]
       };
       
-      const mockNext = jest.fn().mockResolvedValue('success');
+      const mockNext = vi.fn().mockResolvedValue('success');
       
       const result = await middleware(mockContext, mockNext);
       

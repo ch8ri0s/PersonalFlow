@@ -1,9 +1,10 @@
+import { vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useUnifiedContactForm } from '../../../../src/renderer/src/components/UnifiedAddContactModal/useUnifiedContactForm';
 
 // Mock the validation function
-jest.mock('../../../../src/renderer/src/utils/contactValidation', () => ({
-  validateContactForm: jest.fn((formData) => ({
+vi.mock('../../../../src/renderer/src/utils/contactValidation', () => ({
+  validateContactForm: vi.fn((formData) => ({
     isValid: !!(formData.firstName && formData.lastName),
     errors: {
       firstName: formData.firstName ? '' : 'First name is required',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Contact } from '../types';
-import UnifiedAddContactModal from './UnifiedAddContactModal';
+import { ContactModal } from './ContactModal';
 
 interface AddContactModalProps {
   open: boolean;
@@ -16,30 +16,33 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
   loading = false,
 }) => {
   return (
-    <UnifiedAddContactModal
+    <ContactModal
       open={open}
       onOpenChange={onOpenChange}
-      onSubmit={async (formData) => {
-        // Map UnifiedAddContactModal data to Partial<Contact>
+      onSubmit={async (workflowData) => {
+        // The new ContactModal handles the entire workflow
+        // Extract the contact data from the workflow result
+        const contactData = workflowData.information || workflowData;
+        
+        // Map ContactModal data to Partial<Contact>
         const mapped: Partial<Contact> = {
-          first_name: formData.firstName?.trim(),
-          last_name: formData.lastName?.trim(),
+          first_name: contactData.firstName?.trim(),
+          last_name: contactData.lastName?.trim(),
           email:
-            formData.emails?.find((e: any) => e.isPrimary)?.value ||
-            formData.emails?.[0]?.value,
+            contactData.emails?.find((e: any) => e.isPrimary)?.value ||
+            contactData.emails?.[0]?.value,
           phone:
-            formData.phones?.find((p: any) => p.isPrimary)?.value ||
-            formData.phones?.[0]?.value,
-          company: formData.company,
-          job_title: formData.jobTitle,
-          linkedin: formData.linkedinUrl,
-          notes: formData.notes,
+            contactData.phones?.find((p: any) => p.isPrimary)?.value ||
+            contactData.phones?.[0]?.value,
+          company: contactData.company,
+          job_title: contactData.jobTitle,
+          linkedin: contactData.linkedinUrl,
+          notes: contactData.notes,
         };
         await onSubmit(mapped);
       }}
-      loading={loading}
       mode="create"
-      source="add-contact-modal"
+      initialStep={1}
     />
   );
 };

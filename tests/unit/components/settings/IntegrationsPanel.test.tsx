@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import IntegrationsPanel from '../../../../src/renderer/src/components/settings/panels/IntegrationsPanel';
@@ -8,7 +9,7 @@ import {
 import { Mail } from 'lucide-react';
 
 // Mock lucide-react icons
-jest.mock('lucide-react', () => ({
+vi.mock('lucide-react', () => ({
   Mail: () => <div data-testid="mail-icon" />,
   Loader2: () => <div data-testid="loader-icon" />,
   Check: () => <div data-testid="check-icon" />,
@@ -16,7 +17,7 @@ jest.mock('lucide-react', () => ({
 }));
 
 // Mock UI components
-jest.mock('../../../../src/renderer/src/ui/Card', () => ({
+vi.mock('../../../../src/renderer/src/ui/Card', () => ({
   Card: ({ children, className }: any) => (
     <div className={className}>{children}</div>
   ),
@@ -34,20 +35,22 @@ jest.mock('../../../../src/renderer/src/ui/Card', () => ({
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
-  Button: ({ children, onClick, disabled, variant, className }: any) => (
+vi.mock('../../../../src/renderer/src/ui/shadcn/button', () => ({
+  Button: ({ children, onClick, disabled, variant, className, 'aria-label': ariaLabel, ...props }: any) => (
     <button
       onClick={onClick}
       disabled={disabled}
       className={className}
       data-variant={variant}
+      aria-label={ariaLabel}
+      {...props}
     >
       {children}
     </button>
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Alert', () => ({
+vi.mock('../../../../src/renderer/src/ui/Alert', () => ({
   Alert: ({ children, variant, className }: any) => (
     <div className={className} data-variant={variant}>
       {children}
@@ -58,7 +61,7 @@ jest.mock('../../../../src/renderer/src/ui/Alert', () => ({
   ),
 }));
 
-jest.mock('../../../../src/renderer/src/ui/Badge', () => ({
+vi.mock('../../../../src/renderer/src/ui/Badge', () => ({
   Badge: ({ children, variant, className }: any) => (
     <div className={className} data-variant={variant}>
       {children}
@@ -67,7 +70,7 @@ jest.mock('../../../../src/renderer/src/ui/Badge', () => ({
 }));
 
 describe('IntegrationsPanel', () => {
-  const mockOnShowMessage = jest.fn();
+  const mockOnShowMessage = vi.fn();
 
   const mockGmailService: IntegrationService = {
     id: 'gmail',
@@ -92,13 +95,13 @@ describe('IntegrationsPanel', () => {
   };
 
   const mockActions: IntegrationActions = {
-    onConnect: jest.fn(),
-    onDisconnect: jest.fn(),
-    onRefresh: jest.fn(),
+    onConnect: vi.fn(),
+    onDisconnect: vi.fn(),
+    onRefresh: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('Component Rendering', () => {
@@ -184,7 +187,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Connect Gmail'));
+      fireEvent.click(screen.getByRole('button', { name: /Connect to Gmail/i }));
 
       expect(mockActions.onConnect).toHaveBeenCalledWith('gmail');
     });
@@ -306,7 +309,7 @@ describe('IntegrationsPanel', () => {
 
       // Coming soon integrations don't render action buttons
       expect(
-        screen.queryByRole('button', { name: /Connect Office365/i })
+        screen.queryByRole('button', { name: /Connect/i })
       ).not.toBeInTheDocument();
       expect(screen.getByText('Coming Soon')).toBeInTheDocument();
     });
@@ -394,9 +397,8 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      // Component renders empty div when no services provided
-      expect(container.firstChild).toHaveClass('space-y-6');
-      expect(container.firstChild?.childNodes).toHaveLength(0);
+      // Component renders card container even when no services provided
+      expect(container.querySelector('.space-y-4')).toBeInTheDocument();
     });
 
     it('should handle missing status gracefully', () => {
@@ -429,7 +431,7 @@ describe('IntegrationsPanel', () => {
       );
 
       const connectButton = screen.getByRole('button', {
-        name: /Connect Gmail/i,
+        name: /Connect to Gmail/i,
       });
       expect(connectButton).toBeInTheDocument();
     });
@@ -445,7 +447,6 @@ describe('IntegrationsPanel', () => {
 
       // Check that service names are rendered as headings
       expect(screen.getByText('Gmail')).toBeInTheDocument();
-      expect(screen.getByText('Gmail Connection')).toBeInTheDocument();
     });
 
     it('should handle keyboard navigation', () => {
@@ -458,7 +459,7 @@ describe('IntegrationsPanel', () => {
       );
 
       const connectButton = screen.getByRole('button', {
-        name: /Connect Gmail/i,
+        name: /Connect to Gmail/i,
       });
 
       // Simulate keyboard interaction
@@ -471,7 +472,10 @@ describe('IntegrationsPanel', () => {
     it('should call actions with correct service IDs', async () => {
       const connectedService = {
         ...mockGmailService,
-        status: { connected: true, email: 'test@gmail.com' },
+        status: { 
+          connected: true, 
+          email: 'test@gmail.com'
+        },
       };
 
       render(
@@ -500,7 +504,7 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByText('Connect Gmail'));
+      fireEvent.click(screen.getByRole('button', { name: /Connect to Gmail/i }));
 
       await waitFor(() => {
         expect(mockActions.onConnect).toHaveBeenCalledWith('gmail');
@@ -532,8 +536,8 @@ describe('IntegrationsPanel', () => {
     it('should support extensible action types', () => {
       const extendedActions = {
         ...mockActions,
-        onTest: jest.fn(),
-        onConfigure: jest.fn(),
+        onTest: vi.fn(),
+        onConfigure: vi.fn(),
       } as any;
 
       render(

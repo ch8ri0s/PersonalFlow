@@ -50,11 +50,11 @@ export const CollapsedSidebar: React.FC<SidebarProps> = ({ currentPath }) => {
 
   return (
     <div
-      className="w-16 bg-[var(--surface-default)] h-screen flex flex-col"
+      className="w-16 bg-sidebar h-screen flex flex-col"
       data-testid="sidebar"
     >
       <div className="h-16 flex items-center justify-center">
-        <div className="w-8 h-8 rounded-md flex items-center justify-center bg-[var(--color-brand-600)] text-white">
+        <div className="w-8 h-8 rounded-md flex items-center justify-center bg-blue-primary text-white">
           <span className="font-bold">P</span>
         </div>
       </div>
@@ -65,8 +65,8 @@ export const CollapsedSidebar: React.FC<SidebarProps> = ({ currentPath }) => {
               to={item.path}
               className={`h-10 w-10 rounded-md flex items-center justify-center transition-colors ${
                 currentPath?.startsWith(item.path)
-                  ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)]/40 dark:text-[var(--color-brand-300)]'
-                  : 'text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20'
+                  ? 'bg-blue-accent text-blue-primary'
+                  : 'text-sidebar-foreground hover:bg-sidebar-accent'
               }`}
             >
               {item.icon}
@@ -79,7 +79,7 @@ export const CollapsedSidebar: React.FC<SidebarProps> = ({ currentPath }) => {
           <DropdownMenuTrigger asChild>
             <button className="cursor-pointer">
               <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)]/40 dark:text-[var(--color-brand-300)]">
+                <AvatarFallback className="bg-blue-accent text-blue-primary">
                   US
                 </AvatarFallback>
               </Avatar>

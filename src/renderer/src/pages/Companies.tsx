@@ -88,7 +88,7 @@ const Companies: React.FC = () => {
         title={tCompanies('title')}
         description={tCompanies('description')}
         actions={
-          <Button onClick={handleAIRefresh} disabled={isProcessingAI} className="h-9 px-4">
+          <Button onClick={handleAIRefresh} disabled={isProcessingAI} className="h-9 px-4 bg-blue-primary hover:bg-blue-primary/90 text-blue-primary-foreground">
             {isProcessingAI ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : (
@@ -99,7 +99,8 @@ const Companies: React.FC = () => {
         }
       />
 
-      <TableCard title="" elevation="sm" aria-label="Companies table" contentId="companies-table">
+      <TableCard title="" elevation="sm" aria-label="Companies table"
+contentId="companies-table">
         <VirtualizedCompaniesTable ref={companiesTableRef} />
       </TableCard>
     </div>

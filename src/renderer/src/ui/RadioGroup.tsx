@@ -1,42 +1,64 @@
 import * as React from 'react';
-import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
+import { cn } from '../lib/utils';
 import { Circle } from 'lucide-react';
 
-import { cn } from '../utils/cn';
+interface RadioGroupProps extends React.HTMLAttributes<HTMLDivElement> {
+  value?: string;
+  onValueChange?: (value: string) => void;
+}
 
 const RadioGroup = React.forwardRef<
-  React.ElementRef<typeof RadioGroupPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root>
->(({ className, ...props }, ref) => {
+  HTMLDivElement,
+  RadioGroupProps
+>(({ className, value, onValueChange, children, ...props }, ref) => {
   return (
-    <RadioGroupPrimitive.Root
+    <div
+      ref={ref}
       className={cn('grid gap-2', className)}
       {...props}
-      ref={ref}
-    />
+    >
+      {React.Children.map(children, (child) => {
+        if (React.isValidElement(child) && child.props && typeof child.props === 'object') {
+          const childProps = child.props as any;
+          return React.cloneElement(child as React.ReactElement<any>, {
+            ...childProps,
+            checked: childProps.value === value,
+            onClick: () => onValueChange?.(childProps.value),
+          });
+        }
+        return child;
+      })}
+    </div>
   );
 });
-RadioGroup.displayName = RadioGroupPrimitive.Root.displayName;
+RadioGroup.displayName = 'RadioGroup';
 
 const RadioGroupItem = React.forwardRef<
-  React.ElementRef<typeof RadioGroupPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item>
->(({ className, children, ...props }, ref) => {
+  HTMLButtonElement,
+  React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    checked?: boolean;
+    value?: string;
+  }
+>(({ className, checked, value, ...props }, ref) => {
   return (
-    <RadioGroupPrimitive.Item
+    <button
       ref={ref}
+      type="button"
+      role="radio"
+      aria-checked={checked}
       className={cn(
-        'aspect-square h-4 w-4 rounded-full border border-[var(--color-gray-300)] text-[var(--color-brand-600)] ring-offset-background focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand-600)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        'aspect-square h-4 w-4 rounded-full border border-input text-primary ring-offset-background focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        checked && 'border-primary',
         className
       )}
       {...props}
     >
-      <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-        <Circle className="h-2.5 w-2.5 fill-current text-[var(--color-brand-600)]" />
-      </RadioGroupPrimitive.Indicator>
-    </RadioGroupPrimitive.Item>
+      {checked && (
+        <Circle className="h-2.5 w-2.5 fill-current text-primary" />
+      )}
+    </button>
   );
 });
-RadioGroupItem.displayName = RadioGroupPrimitive.Item.displayName;
+RadioGroupItem.displayName = 'RadioGroupItem';
 
 export { RadioGroup, RadioGroupItem };

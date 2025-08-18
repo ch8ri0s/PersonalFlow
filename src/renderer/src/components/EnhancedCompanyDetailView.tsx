@@ -312,13 +312,13 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
       case 'stock_symbol':
         return 'bg-purple-100 text-purple-800 border-purple-200';
       case 'description':
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return 'bg-muted text-muted-foreground border-border';
       case 'history':
         return 'bg-amber-100 text-amber-800 border-amber-200';
       case 'size':
         return 'bg-indigo-100 text-indigo-800 border-indigo-200';
       default:
-        return 'bg-gray-100 text-gray-800 border-gray-200';
+        return 'bg-muted text-muted-foreground border-border';
     }
   };
 
@@ -378,7 +378,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+          <h1 className="text-2xl font-bold text-foreground">
             {company.name}
           </h1>
           <p className="text-muted-foreground">

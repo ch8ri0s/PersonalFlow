@@ -36,14 +36,14 @@ export const ChangeHighlighter: React.FC<ChangeHighlighterProps> = ({
             key={field}
             className={`field-diff-row${accepted ? ' accepted' : ''}${rejected ? ' rejected' : ''}`}
           >
-            <div className="field-label font-medium text-sm text-gray-500">
+            <div className="field-label font-medium text-sm text-muted-foreground">
               {field.replace(/_/g, ' ')}
             </div>
             <div className="field-values flex gap-2 items-center">
-              <span className="text-xs text-gray-400 line-through">
+              <span className="text-xs text-muted-foreground line-through">
                 {original[field] ?? <em>empty</em>}
               </span>
-              <span className="arrow text-gray-300">→</span>
+              <span className="arrow text-muted-foreground">→</span>
               <span className="suggested-value text-sm font-semibold bg-yellow-50 dark:bg-yellow-900/20 px-2 py-1 rounded">
                 {enhanced[field] ?? <em>empty</em>}
               </span>

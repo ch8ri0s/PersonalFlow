@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -8,50 +9,50 @@ import {
   it,
   expect,
   jest,
-} from '@jest/globals';
+} from 'vitest';
 import { VirtualizedContactTable } from '../../../../src/renderer/src/components/ContactTable/VirtualizedContactTable';
 import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
 // Mock the virtualization library
-jest.mock('@tanstack/react-virtual', () => ({
+vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: () => ({
     getVirtualItems: () => [
       { index: 0, start: 0, end: 64, size: 64 },
       { index: 1, start: 64, end: 128, size: 64 },
     ],
     getTotalSize: () => 128,
-    measureElement: jest.fn(),
+    measureElement: vi.fn(),
   }),
 }));
 
 // Mock the hooks
-jest.mock(
+vi.mock(
   '../../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions',
   () => ({
     useContactTableActions: () => ({
-      deleteContact: jest.fn(),
+      deleteContact: vi.fn(),
       deleteModalContact: null,
-      setDeleteModalContact: jest.fn(),
-      confirmDeleteContact: jest.fn(),
-      updateContactField: jest.fn(),
-      enhanceContact: jest.fn(),
+      setDeleteModalContact: vi.fn(),
+      confirmDeleteContact: vi.fn(),
+      updateContactField: vi.fn(),
+      enhanceContact: vi.fn(),
     }),
   })
 );
 
-jest.mock(
+vi.mock(
   '../../../../src/renderer/src/components/ContactTable.analytics',
   () => ({
     useContactTableAnalytics: () => ({
-      trackContactView: jest.fn(),
-      trackContactAction: jest.fn(),
-      trackContactSearch: jest.fn(),
-      trackContactFilter: jest.fn(),
+      trackContactView: vi.fn(),
+      trackContactAction: vi.fn(),
+      trackContactSearch: vi.fn(),
+      trackContactFilter: vi.fn(),
     }),
   })
 );
 
-jest.mock('../../../../src/renderer/src/hooks/useColumnPersistence', () => ({
+vi.mock('../../../../src/renderer/src/hooks/useColumnPersistence', () => ({
   useColumnPersistence: () => ({
     columnVisibility: {
       avatar: true,
@@ -61,17 +62,17 @@ jest.mock('../../../../src/renderer/src/hooks/useColumnPersistence', () => ({
       company: true,
       actions: true,
     },
-    setColumnVisibility: jest.fn(),
+    setColumnVisibility: vi.fn(),
     columnSizing: {},
-    setColumnSizing: jest.fn(),
+    setColumnSizing: vi.fn(),
     columnOrder: [],
-    setColumnOrder: jest.fn(),
-    resetSettings: jest.fn(),
-    getAllSettings: jest.fn(),
+    setColumnOrder: vi.fn(),
+    resetSettings: vi.fn(),
+    getAllSettings: vi.fn(),
   }),
 }));
 
-jest.mock(
+vi.mock(
   '../../../../src/renderer/src/ui/ConfirmationModal',
   () => ({
     __esModule: true,
@@ -95,10 +96,10 @@ jest.mock(
 
 // Mock localStorage
 const localStorageMock = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn(),
+  setItem: vi.fn(),
+  removeItem: vi.fn(),
+  clear: vi.fn(),
 };
 Object.defineProperty(window, 'localStorage', {
   value: localStorageMock,
@@ -106,7 +107,7 @@ Object.defineProperty(window, 'localStorage', {
 
 // Mock window.api
 const mockApi = {
-  invoke: jest.fn(),
+  invoke: vi.fn(),
 };
 Object.defineProperty(window, 'api', {
   value: mockApi,
@@ -192,7 +193,7 @@ describe('VirtualizedContactTable', () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     localStorageMock.getItem.mockReturnValue(null);
     mockApi.invoke.mockResolvedValue({
       success: true,
@@ -201,7 +202,7 @@ describe('VirtualizedContactTable', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should render without crashing', () => {
@@ -360,7 +361,7 @@ describe('VirtualizedContactTable', () => {
   });
 
   it.skip('should call onContactView when contact name is clicked', async () => {
-    const mockOnContactView = jest.fn();
+    const mockOnContactView = vi.fn();
     render(
       <MemoryRouter>
         <VirtualizedContactTable
@@ -434,7 +435,7 @@ describe('VirtualizedContactTable', () => {
   });
 
   it('should handle enhance contact action', () => {
-    const mockOnEnhanceContact = jest.fn();
+    const mockOnEnhanceContact = vi.fn();
     render(
       <MemoryRouter>
         <VirtualizedContactTable

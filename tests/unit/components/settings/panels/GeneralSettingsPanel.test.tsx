@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 // Jest globals are automatically available
@@ -45,7 +46,7 @@ describe('GeneralSettingsPanel', () => {
   });
 
   it('calls onSettingsChange when language is changed', async () => {
-    const mockOnSettingsChange = jest.fn();
+    const mockOnSettingsChange = vi.fn();
     
     render(
       <GeneralSettingsPanel
@@ -66,7 +67,7 @@ describe('GeneralSettingsPanel', () => {
   });
 
   it('calls onSettingsChange with both pagination values when pagination is changed', async () => {
-    const mockOnSettingsChange = jest.fn();
+    const mockOnSettingsChange = vi.fn();
     
     render(
       <GeneralSettingsPanel
@@ -90,8 +91,8 @@ describe('GeneralSettingsPanel', () => {
   });
 
   it('calls onLanguageChange when provided', async () => {
-    const mockOnLanguageChange = jest.fn().mockResolvedValue(undefined);
-    const mockOnSettingsChange = jest.fn();
+    const mockOnLanguageChange = vi.fn().mockResolvedValue(undefined);
+    const mockOnSettingsChange = vi.fn();
     
     render(
       <GeneralSettingsPanel

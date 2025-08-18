@@ -305,6 +305,14 @@ contextBridge.exposeInMainWorld('api', {
       // Contact intelligence
       'contact:mergeDuplicate',
       'contact:getMergePreview',
+      // Contact deduplication
+      'contact:checkDuplicates',
+      'contact:updateDeduplicationConfig',
+      'contact:getDeduplicationConfig',
+      'contact:updateDeduplicationPrompt',
+      'contact:testDeduplication',
+      'contact:clearDeduplicationCache',
+      'contact:getDeduplicationCacheStats',
       'note:getByContactId',
       'note:save',
       'note:delete',

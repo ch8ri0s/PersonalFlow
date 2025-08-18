@@ -22,7 +22,7 @@ PersonalFlow CRM is a versatile tool designed for managing personal and professi
 - **Storage**: SQLLite (local) with AES-256 encryption
 - **Desktop Platforms**: Native/cross-platform tools for Mac & Windows
 - **Mobile**: React Native for iOS & Android
-- **AI Integration**: Local Mistral model with option for external APIs (GPT-4/Claude)
+- **AI Integration**: Local AI models with option for external APIs (GPT-4/Claude)
 - **Payments**: Stripe for subscription management
 
 ## Quick Start
@@ -140,7 +140,7 @@ PersonalFlow/
 
 - 🔒 **Privacy-First**: AES-256 encrypted local storage
 - 📱 **Cross-Platform**: Electron (macOS/Windows) + React Native (iOS/Android)
-- 🤖 **AI-Powered**: Local Mistral 7B + optional GPT-4/Claude integration
+- 🤖 **AI-Powered**: Local AI models + optional GPT-4/Claude integration
 - 📊 **Analytics**: Communication frequency and follow-up tracking
 - 🔄 **Sync**: Optional encrypted cloud synchronization
 - 🌐 **Multi-Language**: English and French support

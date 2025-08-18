@@ -1,11 +1,12 @@
+import { vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useContactTableActions } from '../../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions';
 import type { Contact } from '../../../../src/renderer/src/types/contacts';
 
 // Mock window.api
-const mockUpdateContact = jest.fn();
-const mockDeleteContact = jest.fn();
-const mockEnhanceContact = jest.fn();
+const mockUpdateContact = vi.fn();
+const mockDeleteContact = vi.fn();
+const mockEnhanceContact = vi.fn();
 
 // @ts-ignore
 global.window = {
@@ -27,7 +28,7 @@ const mockContact: Contact = {
 
 describe('useContactTableActions', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should initialize with empty state', () => {

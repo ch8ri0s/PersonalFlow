@@ -94,7 +94,6 @@ interface SettingsData {
   devMode?: boolean;
   verboseLogging?: boolean;
   anthropicApiKey?: string;
-  mistralApiKey?: string;
   googleApiKey?: string;
   googleSearchEngineId?: string;
   syncCredentials?: Record<string, any>;
@@ -588,6 +587,7 @@ export interface Services {
   vectorStoreService: any | null;
   contactVectorDeduplicationService: any | null;
   contactDeduplicationService: any | null;
+  contactWorkflowOrchestrator: any | null;
 }
 
 // Knowledge Graph Service types

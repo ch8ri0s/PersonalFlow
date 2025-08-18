@@ -44,21 +44,32 @@ export const EnhancementProgress: React.FC<EnhancementProgressProps> = ({
           >
             <div className="step-indicator">
               {step.status === 'completed' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon completed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon completed" width="16"
+height="16" viewBox="0 0 24 24" fill="none"
+stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12"></polyline>
                 </svg>
               )}
               {step.status === 'in-progress' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon spinner" width="16"
+height="16" viewBox="0 0 24 24" fill="none"
+stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
                   <path d="M12 6v6l4 2"></path>
                 </svg>
               )}
               {step.status === 'error' && (
-                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon error" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg xmlns="http://www.w3.org/2000/svg" className="step-icon error" width="16"
+height="16" viewBox="0 0 24 24" fill="none"
+stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="15" y1="9" x2="9" y2="15"></line>
-                  <line x1="9" y1="9" x2="15" y2="15"></line>
+                  <line x1="15" y1="9" x2="9"
+y2="15"></line>
+                  <line x1="9" y1="9" x2="15"
+y2="15"></line>
                 </svg>
               )}
               {step.status === 'waiting' && (

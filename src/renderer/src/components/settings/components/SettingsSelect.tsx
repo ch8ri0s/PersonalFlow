@@ -33,12 +33,13 @@ export const SettingsSelect: React.FC<SettingsSelectProps> = ({
   className = 'w-32',
   'data-testid': dataTestId,
 }) => {
+  // If the provided value doesn't match any option, use empty string to show placeholder
+  const validValue = options.some(option => option.value === value) ? value : '';
+  
   return (
-    <Select value={value} onValueChange={onValueChange}>
+    <Select value={validValue} onValueChange={onValueChange}>
       <SelectTrigger className={className} data-testid={dataTestId}>
-        <SelectValue>
-          {options.find(option => option.value === value)?.label || placeholder}
-        </SelectValue>
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

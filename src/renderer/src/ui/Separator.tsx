@@ -1,25 +1,24 @@
-import React from 'react';
-import { cn } from '../utils/cn';
+import * as React from 'react';
+import { cn } from '../lib/utils';
 
-interface SeparatorProps extends React.HTMLAttributes<HTMLDivElement> {
-  orientation?: 'horizontal' | 'vertical';
-}
-
-const Separator: React.FC<SeparatorProps> = ({
-  className,
-  orientation = 'horizontal',
-  ...props
-}) => {
+const Separator = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement> & {
+    orientation?: 'horizontal' | 'vertical';
+  }
+>(({ className, orientation = 'horizontal', ...props }, ref) => {
   return (
     <div
+      ref={ref}
       className={cn(
-        'shrink-0 bg-[var(--color-gray-200)] dark:bg-[var(--color-gray-700)]',
+        'shrink-0 bg-border',
         orientation === 'horizontal' ? 'h-[1px] w-full' : 'h-full w-[1px]',
         className
       )}
       {...props}
     />
   );
-};
+});
+Separator.displayName = 'Separator';
 
 export { Separator };

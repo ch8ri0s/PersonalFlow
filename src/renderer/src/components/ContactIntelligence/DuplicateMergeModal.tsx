@@ -172,7 +172,7 @@ const DuplicateMergeModal: React.FC<DuplicateMergeModalProps> = ({
           <Icon className="h-4 w-4 text-[var(--color-gray-500)]" />
           <span className="font-medium capitalize">{field}</span>
           {isConflict && (
-            <Badge variant="error" className="text-xs">
+            <Badge variant="destructive" className="text-xs">
               Conflict
             </Badge>
           )}

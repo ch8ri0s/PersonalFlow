@@ -3,7 +3,7 @@
  * Provides secure credential storage with automatic fallback to encrypted electron-store
  * and optional biometric authentication protection
  */
-import keytar from 'keytar';
+const keytar = require('keytar');
 import Store from 'electron-store';
 import { createHash } from 'crypto';
 import { logError } from '../utils/logger';

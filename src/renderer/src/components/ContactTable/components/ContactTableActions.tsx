@@ -70,7 +70,7 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
 
         <DropdownMenuItem
           onClick={() => onEnhance(contact.id)}
-          className="text-blue-600 dark:text-blue-400"
+          className="text-primary"
         >
           <Sparkles className="mr-2 h-4 w-4" />
           Enhance with AI
@@ -79,7 +79,7 @@ export const ContactTableActions: React.FC<ContactTableActionsProps> = ({
         <DropdownMenuSeparator />
 
         <DropdownMenuItem
-          className="text-red-600 dark:text-red-400"
+          className="text-destructive"
           onClick={() => onDelete(contact)}
         >
           <Trash2 className="mr-2 h-4 w-4" />

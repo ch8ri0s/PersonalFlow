@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import type { DatabaseService } from '../../src/types/services';
 
 /**
@@ -11,38 +11,38 @@ export class ContactServiceTestHelper {
    */
   static createMockDatabase(): any {
     return {
-      isConnected: jest.fn<() => boolean>().mockReturnValue(true),
-      initialize: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      dbRun: jest.fn<(sql: string, params?: any[]) => Promise<{ changes: number; lastID?: string | number }>>()
+      isConnected: vi.fn<() => boolean>().mockReturnValue(true),
+      initialize: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      dbRun: vi.fn<(sql: string, params?: any[]) => Promise<{ changes: number; lastID?: string | number }>>()
         .mockResolvedValue({ changes: 1, lastID: 'mock-id' }),
-      dbGet: jest.fn<(sql: string, params?: any[]) => Promise<any>>()
+      dbGet: vi.fn<(sql: string, params?: any[]) => Promise<any>>()
         .mockResolvedValue({ test: 1 }), // Default to successful connection test
-      dbAll: jest.fn<(sql: string, params?: any[]) => Promise<any[]>>().mockResolvedValue([]),
-      beginTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      commitTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      rollbackTransaction: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      shutdown: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
-      dbExec: jest.fn<(sql: string) => Promise<void>>().mockResolvedValue(undefined),
-      backup: jest.fn().mockResolvedValue({ success: true }),
-      restore: jest.fn().mockResolvedValue({ success: true }),
-      vacuum: jest.fn().mockResolvedValue(undefined),
-      getTableInfo: jest.fn().mockResolvedValue([]),
-      getTableNames: jest.fn().mockResolvedValue([]),
-      getIndexes: jest.fn().mockResolvedValue([]),
-      createIndex: jest.fn().mockResolvedValue(undefined),
-      dropIndex: jest.fn().mockResolvedValue(undefined),
-      getVersion: jest.fn().mockResolvedValue('1.0.0'),
-      migrate: jest.fn().mockResolvedValue(undefined),
-      runMigrations: jest.fn().mockResolvedValue(undefined),
-      revertLastMigration: jest.fn().mockResolvedValue(undefined),
-      createMigration: jest.fn().mockResolvedValue(undefined),
-      getPendingMigrations: jest.fn().mockResolvedValue([]),
-      getExecutedMigrations: jest.fn().mockResolvedValue([]),
-      getRawDatabase: jest.fn().mockReturnValue(null),
-      getEncryptionKeyStatus: jest.fn().mockResolvedValue({ encrypted: false }),
-      migrateLegacyEncryptionKey: jest.fn().mockResolvedValue(undefined),
-      regenerateEncryptionKey: jest.fn().mockResolvedValue(undefined),
-      getCurrentEncryptionKey: jest.fn().mockResolvedValue(null),
+      dbAll: vi.fn<(sql: string, params?: any[]) => Promise<any[]>>().mockResolvedValue([]),
+      beginTransaction: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      commitTransaction: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      rollbackTransaction: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      shutdown: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      dbExec: vi.fn<(sql: string) => Promise<void>>().mockResolvedValue(undefined),
+      backup: vi.fn().mockResolvedValue({ success: true }),
+      restore: vi.fn().mockResolvedValue({ success: true }),
+      vacuum: vi.fn().mockResolvedValue(undefined),
+      getTableInfo: vi.fn().mockResolvedValue([]),
+      getTableNames: vi.fn().mockResolvedValue([]),
+      getIndexes: vi.fn().mockResolvedValue([]),
+      createIndex: vi.fn().mockResolvedValue(undefined),
+      dropIndex: vi.fn().mockResolvedValue(undefined),
+      getVersion: vi.fn().mockResolvedValue('1.0.0'),
+      migrate: vi.fn().mockResolvedValue(undefined),
+      runMigrations: vi.fn().mockResolvedValue(undefined),
+      revertLastMigration: vi.fn().mockResolvedValue(undefined),
+      createMigration: vi.fn().mockResolvedValue(undefined),
+      getPendingMigrations: vi.fn().mockResolvedValue([]),
+      getExecutedMigrations: vi.fn().mockResolvedValue([]),
+      getRawDatabase: vi.fn().mockReturnValue(null),
+      getEncryptionKeyStatus: vi.fn().mockResolvedValue({ encrypted: false }),
+      migrateLegacyEncryptionKey: vi.fn().mockResolvedValue(undefined),
+      regenerateEncryptionKey: vi.fn().mockResolvedValue(undefined),
+      getCurrentEncryptionKey: vi.fn().mockResolvedValue(null),
     };
   }
 

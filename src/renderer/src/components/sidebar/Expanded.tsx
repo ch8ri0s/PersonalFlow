@@ -61,21 +61,21 @@ export const ExpandedSidebar: React.FC<SidebarProps> = ({
 
   return (
     <div
-      className="w-64 bg-[var(--surface-default)] h-screen flex flex-col"
+      className="w-64 bg-sidebar h-screen flex flex-col"
       data-testid="sidebar"
     >
       <div className="h-16 px-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center bg-[var(--color-brand-600)] text-white">
+          <div className="w-8 h-8 rounded-md flex items-center justify-center bg-blue-primary text-white">
             <span className="font-bold">P</span>
           </div>
-          <span className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+          <span className="text-[15px] font-medium text-sidebar-foreground">
             PersonalFlow
           </span>
         </div>
         <button
           onClick={onCollapse}
-          className="text-[var(--color-gray-500)] hover:text-[var(--color-gray-700)] dark:text-[var(--color-gray-400)] dark:hover:text-[var(--color-gray-200)] p-1 rounded-md hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)]"
+          className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-sidebar-accent transition-colors"
           aria-label="Collapse sidebar"
         >
           <ChevronLeft size={18} />
@@ -89,8 +89,8 @@ export const ExpandedSidebar: React.FC<SidebarProps> = ({
             to={item.path}
             className={`h-9 mb-1 px-3 rounded-md flex items-center gap-2.5 transition-colors ${
               currentPath?.startsWith(item.path)
-                ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-700)] dark:bg-[var(--color-brand-900)]/40 dark:text-[var(--color-brand-300)]'
-                : 'text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20'
+                ? 'bg-blue-accent text-blue-primary'
+                : 'text-sidebar-foreground hover:bg-sidebar-accent'
             }`}
           >
             <span>{item.icon}</span>
@@ -99,20 +99,20 @@ export const ExpandedSidebar: React.FC<SidebarProps> = ({
         ))}
       </nav>
 
-      <div className="border-t border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] p-4">
+      <div className="border-t border-border p-4">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <div className="flex items-center gap-2 cursor-pointer hover:bg-[var(--hover-bg)] dark:hover:bg-[var(--hover-bg-dark)] p-1 rounded-md">
+            <div className="flex items-center gap-2 cursor-pointer hover:bg-sidebar-accent p-1 rounded-md transition-colors">
               <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400">
+                <AvatarFallback className="bg-blue-accent text-blue-primary">
                   US
                 </AvatarFallback>
               </Avatar>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)] truncate">
+                <p className="text-sm font-medium text-sidebar-foreground truncate">
                   User
                 </p>
-                <p className="text-xs text-[var(--color-gray-500)] truncate">
+                <p className="text-xs text-muted-foreground truncate">
                   olivier@example.com
                 </p>
               </div>
@@ -121,15 +121,15 @@ export const ExpandedSidebar: React.FC<SidebarProps> = ({
           <DropdownMenuContent align="end" className="w-56">
             <div className="flex items-center justify-start p-2">
               <Avatar className="h-8 w-8 mr-3">
-                <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400">
+                <AvatarFallback className="bg-blue-accent text-blue-primary">
                   US
                 </AvatarFallback>
               </Avatar>
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+                <p className="text-sm font-medium text-foreground">
                   User
                 </p>
-                <p className="text-xs text-[var(--color-gray-500)]">
+                <p className="text-xs text-muted-foreground">
                   olivier@example.com
                 </p>
               </div>

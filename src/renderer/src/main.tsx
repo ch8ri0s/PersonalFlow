@@ -59,7 +59,15 @@ class ErrorBoundary extends React.Component<
 // Create the root and render the app
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 
-root.render(
+// Remove StrictMode in development to prevent double execution of effects
+// Keep it in production for better debugging
+const AppWrapper = process.env.NODE_ENV === 'development' ? (
+  <ErrorBoundary>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </ErrorBoundary>
+) : (
   <React.StrictMode>
     <ErrorBoundary>
       <BrowserRouter>
@@ -68,3 +76,5 @@ root.render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+root.render(AppWrapper);

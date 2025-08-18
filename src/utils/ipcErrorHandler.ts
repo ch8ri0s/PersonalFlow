@@ -60,23 +60,6 @@ export function createErrorResult<T>(
   };
 }
 
-/**
- * Wraps an async handler function with standardized error handling
- */
-export function withErrorHandling<TArgs extends any[], TResult>(
-  handler: (...args: TArgs) => Promise<ServiceResult<TResult>>,
-  options: ErrorHandlingOptions = {}
-): (...args: TArgs) => Promise<ServiceResult<TResult>> {
-  return async (...args: TArgs): Promise<ServiceResult<TResult>> => {
-    try {
-      return await handler(...args);
-    } catch (error) {
-      const errorMessage = extractErrorMessage(error);
-      const errorCode = determineErrorCode(error, errorMessage);
-      return createErrorResult<TResult>(error, errorCode, options.context);
-    }
-  };
-}
 
 /**
  * Validates required parameters and creates appropriate error if validation fails

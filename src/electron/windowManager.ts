@@ -18,12 +18,21 @@ let mainWindow: BrowserWindow | null = null;
 
 /**
  * Sets up Content Security Policy with fresh nonce for each request
- * DEVELOPMENT: CSP completely disabled for dev builds
+ * DEVELOPMENT: Basic CSP applied to reduce Electron security warnings
  */
 function setupCSP() {
-  // Skip CSP entirely in development mode
+  // Apply relaxed CSP in development to reduce security warnings
   if (isDev) {
-    logger.info('Development mode: Skipping CSP setup for easier development');
+    logger.info('Development mode: Applying relaxed CSP to reduce Electron security warnings');
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      const cspHeader = getCSPWithFreshNonce();
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [cspHeader]
+        }
+      });
+    });
     return;
   }
 

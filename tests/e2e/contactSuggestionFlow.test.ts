@@ -1,18 +1,19 @@
-import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals'
+import { vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, jest } from 'vitest'
 
 // Mock Electron APIs for E2E testing
 const mockElectronAPI = {
-  'gmail:startOAuth': jest.fn(),
-  'gmail:getConnectionStatus': jest.fn(),
-  'gmail:getContactSuggestions': jest.fn(),
-  'gmail:getContactDetail': jest.fn(),
-  'gmail:rejectSuggestion': jest.fn(),
-  'gmail:undoRejection': jest.fn(),
-  'gmail:resetBlacklist': jest.fn(),
-  createContact: jest.fn(),
+  'gmail:startOAuth': vi.fn(),
+  'gmail:getConnectionStatus': vi.fn(),
+  'gmail:getContactSuggestions': vi.fn(),
+  'gmail:getContactDetail': vi.fn(),
+  'gmail:rejectSuggestion': vi.fn(),
+  'gmail:undoRejection': vi.fn(),
+  'gmail:resetBlacklist': vi.fn(),
+  createContact: vi.fn(),
   ipcRenderer: {
-    on: jest.fn(),
-    removeListener: jest.fn()
+    on: vi.fn(),
+    removeListener: vi.fn()
   }
 };
 
@@ -23,22 +24,22 @@ const mockElectronAPI = {
 
 describe('Contact Suggestion Flow E2E', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     
     // Reset localStorage for blacklist state
     Object.defineProperty(window, 'localStorage', {
       value: {
-        getItem: jest.fn(),
-        setItem: jest.fn(),
-        removeItem: jest.fn(),
-        clear: jest.fn()
+        getItem: vi.fn(),
+        setItem: vi.fn(),
+        removeItem: vi.fn(),
+        clear: vi.fn()
       },
       writable: true
     });
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('Gmail Authorization Flow', () => {

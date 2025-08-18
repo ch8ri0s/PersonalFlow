@@ -60,7 +60,7 @@ export class TransformersService implements TransformersServiceInterface {
   private model: any = null;
   private preloadedModels: string[] = [
     'Xenova/LaMini-Flan-T5-248M', // Default instruction-tuned model
-    'Xenova/distilgpt2', // Fallback model
+    // Removed distilgpt2 to reduce memory usage and startup time
   ];
 
   constructor(options?: TransformersOptions) {
@@ -219,11 +219,10 @@ export class TransformersService implements TransformersServiceInterface {
         errorMessage.includes('Unsupported model type') ||
         errorMessage.includes('t5')
       ) {
-        logger.warn(
-          `T5 model ${modelId} not compatible with text-generation, falling back to DistilGPT-2`
+        logger.error(
+          `T5 model ${modelId} not compatible with text-generation. Please use a model designed for text generation.`
         );
-        // Fallback to a compatible model
-        return this.loadModel('Xenova/distilgpt2');
+        throw new Error(`Model ${modelId} is not compatible with text-generation pipeline`);
       }
 
       logger.error(`Error loading model ${modelId}:`, { error: errorMessage });
@@ -328,6 +327,18 @@ export class TransformersService implements TransformersServiceInterface {
    * Determine the appropriate pipeline type for a model
    */
   private determinePipelineType(modelId: string): string {
+    // Sentence transformer models (BERT-based) need feature-extraction pipeline
+    if (
+      modelId.toLowerCase().includes('sentence-transformers') ||
+      modelId.toLowerCase().includes('all-minilm') ||
+      modelId.toLowerCase().includes('bert') ||
+      modelId.toLowerCase().includes('e5-') ||
+      modelId.toLowerCase().includes('bge-') ||
+      modelId.toLowerCase().includes('xenova/all-minilm')
+    ) {
+      return 'feature-extraction';
+    }
+
     // T5 and LaMini models need text2text-generation pipeline
     if (
       modelId.toLowerCase().includes('t5') ||

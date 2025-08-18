@@ -1,0 +1,352 @@
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  Button
+} from '../ui';
+import { StepIndicator } from './components/StepIndicator';
+import { InformationStep } from './steps/InformationStep';
+import { DeduplicationStep } from './steps/DeduplicationStep';
+import { CompanyStep } from './steps/CompanyStep';
+import { logger } from '../../utils/logger';
+
+export interface ContactModalProps {
+  mode: 'create' | 'update';
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSubmit: (data: any) => void;
+  initialData?: any;
+  initialStep?: number;
+}
+
+export interface WorkflowStep {
+  id: string;
+  title: string;
+  description: string;
+  component: React.ComponentType<any>;
+  showInMode: ('create' | 'update')[];
+}
+
+const WORKFLOW_STEPS: WorkflowStep[] = [
+  {
+    id: 'information',
+    title: 'Contact Information',
+    description: 'Basic details and contact methods',
+    component: InformationStep,
+    showInMode: ['create', 'update']
+  },
+  {
+    id: 'deduplication', 
+    title: 'Duplicate Check',
+    description: 'Check for existing contacts',
+    component: DeduplicationStep,
+    showInMode: ['create']
+  },
+  {
+    id: 'company',
+    title: 'Company & Employment',
+    description: 'Work details and relationships',
+    component: CompanyStep,
+    showInMode: ['create']
+  }
+];
+
+export const ContactModal: React.FC<ContactModalProps> = ({
+  mode,
+  open,
+  onOpenChange,
+  onSubmit,
+  initialData = {},
+  initialStep = 1
+}) => {
+  // Filter steps based on mode (memoized to prevent recalculation)
+  const availableSteps = useMemo(() => 
+    WORKFLOW_STEPS.filter(step => step.showInMode.includes(mode)),
+    [mode]
+  );
+
+  const [currentStepIndex, setCurrentStepIndex] = useState(initialStep - 1);
+  const [contactData, setContactData] = useState(initialData);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [workflowData, setWorkflowData] = useState<any>({});
+  const [stepStates, setStepStates] = useState<any>({}); // Store step internal states
+  
+  // Track previous values to prevent unnecessary resets
+  const prevOpenRef = useRef(open);
+  const prevInitialDataRef = useRef(initialData);
+
+  // Reset when modal opens or when initialData genuinely changes
+  useEffect(() => {
+    const openChanged = open !== prevOpenRef.current;
+    const dataChanged = JSON.stringify(initialData) !== JSON.stringify(prevInitialDataRef.current);
+    
+    if (open && (openChanged || dataChanged)) {
+      // Always start at step 0 for create mode, regardless of initialStep
+      const stepIndex = mode === 'create' ? 0 : Math.max(0, Math.min(initialStep - 1, availableSteps.length - 1));
+      
+      logger.debug('ContactModal: Initializing modal', {
+        mode,
+        initialStep,
+        stepIndex,
+        availableStepsCount: availableSteps.length,
+        availableStepIds: availableSteps.map(s => s.id),
+        openChanged,
+        dataChanged
+      });
+      
+      setCurrentStepIndex(stepIndex);
+      setContactData(initialData);
+      setWorkflowData({});
+      setIsSubmitting(false);
+    }
+    
+    prevOpenRef.current = open;
+    prevInitialDataRef.current = initialData;
+  }, [open, initialStep, initialData, availableSteps.length, mode]);
+
+  const currentStep = availableSteps[currentStepIndex] || availableSteps[0];
+  const isLastStep = currentStepIndex === availableSteps.length - 1;
+  const isFirstStep = currentStepIndex === 0;
+
+  const handleNext = useCallback((stepData?: any) => {
+    logger.debug('ContactModal: Moving to next step', { 
+      currentStep: currentStep.id, 
+      stepData,
+      currentContactData: contactData
+    });
+
+    // If no stepData provided, extract from current contactData based on step
+    let dataToSave = stepData;
+    if (!stepData) {
+      if (currentStep.id === 'information') {
+        dataToSave = {
+          firstName: contactData.firstName,
+          lastName: contactData.lastName,
+          jobTitle: contactData.jobTitle,
+          notes: contactData.notes,
+          emails: contactData.emails || [],
+          phones: contactData.phones || [],
+          meetingIds: contactData.meetingIds || []
+        };
+      } else if (currentStep.id === 'deduplication') {
+        // For deduplication, use existing workflow data or create from step state
+        dataToSave = workflowData.deduplication || { 
+          skipDuplicateCheck: true,
+          duplicateCheckResult: { hasDuplicates: false, confidence: 0, possibleDuplicates: [] }
+        };
+      } else if (currentStep.id === 'company') {
+        // For company, extract company name
+        dataToSave = {
+          company: { name: contactData.companyName || '' },
+          companyName: contactData.companyName || ''
+        };
+      }
+    }
+
+    // Update workflow data with step results
+    if (dataToSave) {
+      setWorkflowData((prev: any) => ({
+        ...prev,
+        [currentStep.id]: dataToSave
+      }));
+    }
+
+    // Update contact data
+    setContactData((prev: any) => {
+      const newContactData = {
+        ...prev,
+        ...dataToSave
+      };
+      
+      logger.debug('ContactModal: Updating contact data', {
+        step: currentStep.id,
+        previousData: prev,
+        dataToSave,
+        newContactData,
+        hasFirstName: !!newContactData.firstName,
+        hasLastName: !!newContactData.lastName,
+        hasEmails: !!newContactData.emails?.length
+      });
+      
+      return newContactData;
+    });
+
+    if (isLastStep || dataToSave?.skipRemainingSteps) {
+      // Submit the final form
+      handleSubmit(dataToSave);
+    } else {
+      // Move to next step
+      setCurrentStepIndex(prev => prev + 1);
+    }
+  }, [currentStep, isLastStep, contactData]);
+
+  const handleBack = useCallback(() => {
+    if (!isFirstStep) {
+      logger.debug('ContactModal: Going back', { 
+        currentStepIndex, 
+        currentStepId: currentStep.id,
+        newStepIndex: currentStepIndex - 1,
+        newStepId: availableSteps[currentStepIndex - 1]?.id
+      });
+      setCurrentStepIndex(prev => prev - 1);
+    }
+  }, [isFirstStep, currentStepIndex, currentStep, availableSteps]);
+
+  const handleSubmit = useCallback(async (finalData?: any) => {
+    // Ensure we have the information step data
+    const informationData = workflowData.information || {
+      firstName: contactData.firstName || contactData.first_name,
+      lastName: contactData.lastName || contactData.last_name,
+      jobTitle: contactData.jobTitle || contactData.job_title,
+      notes: contactData.notes,
+      emails: contactData.emails || [],
+      phones: contactData.phones || [],
+      meetingIds: contactData.meetingIds || []
+    };
+
+    const submissionData = {
+      workflowData: {
+        information: informationData,
+        ...workflowData,
+        ...(finalData && { company: finalData })
+      }
+    };
+
+    logger.debug('ContactModal: Submitting contact', { 
+      mode, 
+      submissionData,
+      originalContactData: contactData,
+      originalWorkflowData: workflowData,
+      hasInformationData: !!submissionData.workflowData.information,
+      informationDataKeys: submissionData.workflowData.information ? Object.keys(submissionData.workflowData.information) : []
+    });
+
+    setIsSubmitting(true);
+    try {
+      await onSubmit(submissionData);
+      onOpenChange(false);
+    } catch (error) {
+      logger.error('ContactModal: Submission failed', { error });
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [contactData, workflowData, mode, onSubmit, onOpenChange]);
+
+  const handleClose = useCallback(() => {
+    if (!isSubmitting) {
+      onOpenChange(false);
+    }
+  }, [isSubmitting, onOpenChange]);
+
+  // Generate title based on mode
+  const modalTitle = mode === 'create' ? 'Add New Contact' : 'Edit Contact';
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="w-[90vw] h-[90vh] max-w-none max-h-none flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 pt-4 pb-2 border-b bg-background">
+          <DialogTitle>{modalTitle}</DialogTitle>
+          <DialogDescription>
+            {mode === 'create' 
+              ? 'Add a new contact to your network with detailed information.'
+              : 'Update the contact information and save your changes.'
+            }
+          </DialogDescription>
+          
+          {/* Step indicator for create mode */}
+          {mode === 'create' && (
+            <StepIndicator
+              steps={availableSteps.map(step => ({
+                id: step.id,
+                title: step.title,
+                description: step.description
+              }))}
+              currentStep={currentStepIndex}
+            />
+          )}
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentStep?.id || 'step-0'}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.2 }}
+              className="h-full p-4"
+            >
+              {currentStep && (
+                <currentStep.component
+                  contactData={contactData}
+                  workflowData={workflowData}
+                  onNext={handleNext}
+                  onBack={isFirstStep ? undefined : handleBack}
+                  onSubmit={handleSubmit}
+                  mode={mode}
+                  isSubmitting={isSubmitting}
+                  hideButtons={true}
+                  onChange={(data: any) => {
+                    setContactData((prev: any) => ({ ...prev, ...data }));
+                    // Also store in workflow data if it's step-specific data
+                    if (data.duplicateCheckResult) {
+                      setWorkflowData((prev: any) => ({
+                        ...prev,
+                        deduplication: data
+                      }));
+                    }
+                  }}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* Fixed Footer with Navigation Buttons */}
+        <div className="flex justify-between items-center pt-4 px-4 border-t bg-background">
+          <div>
+            {!isFirstStep && (
+              <Button variant="outline" onClick={handleBack}>
+                Back
+              </Button>
+            )}
+          </div>
+          
+          <div className="flex space-x-2">
+            <Button variant="outline" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={() => {
+                if (mode === 'update' || isLastStep) {
+                  handleSubmit();
+                } else {
+                  // Trigger current step's validation and data collection
+                  // For now, proceed without data - steps need to manage this
+                  handleNext();
+                }
+              }}
+              disabled={isSubmitting}
+              className="min-w-[200px]"
+            >
+              {isSubmitting 
+                ? 'Saving...' 
+                : mode === 'update' 
+                  ? 'Save Changes'
+                  : isLastStep 
+                    ? 'Create Contact'
+                    : 'Next: Check for Duplicates'
+              }
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+export default ContactModal;

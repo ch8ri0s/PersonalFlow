@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
   beforeEach,
@@ -6,15 +7,15 @@ import {
   it,
   expect,
   jest,
-} from '@jest/globals';
+} from 'vitest';
 import { useColumnPersistence } from '../../../src/renderer/src/hooks/useColumnPersistence';
 
 // Mock localStorage
 const localStorageMock = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn(),
+  setItem: vi.fn(),
+  removeItem: vi.fn(),
+  clear: vi.fn(),
 };
 
 Object.defineProperty(window, 'localStorage', {
@@ -26,13 +27,13 @@ describe('useColumnPersistence', () => {
   const defaultVisibility = { col1: true, col2: false };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // Mock console.warn to avoid noise in tests
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('should initialize with default values when no saved settings exist', () => {

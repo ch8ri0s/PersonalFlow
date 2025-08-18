@@ -160,8 +160,8 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           <DialogHeader className="px-8 py-6 border-b shrink-0">
             <div className="flex items-center justify-between">
               <div>
-                <DialogTitle className="text-xl text-gray-900 dark:text-gray-100" id="modalTitle">{modalTitle}</DialogTitle>
-                <DialogDescription className="text-gray-500 dark:text-gray-400">
+                <DialogTitle className="text-xl text-foreground" id="modalTitle">{modalTitle}</DialogTitle>
+                <DialogDescription className="text-muted-foreground">
                   {mode === 'edit'
                     ? 'Update the contact information below.'
                     : 'Fill the form to add a new contact to your network.'}
@@ -176,7 +176,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
               className="flex-1 flex flex-col overflow-hidden"
             >
               <div className="flex-1 overflow-y-auto p-8">
-                <div className="grid grid-cols-3 gap-8 h-full min-h-[600px]">
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-8 h-full min-h-[600px]">
                   {/* Column 1: Basic Information */}
                   <div className="space-y-6">
                     <div>

@@ -19,7 +19,6 @@ export class SettingsEncryption implements SettingsEncryptionInterface {
     'databasePassword',
     'syncPassword',
     'anthropicApiKey',
-    'mistralApiKey',
     'googleApiKey',
     'linkedinApiKey',
     'syncCredentials',

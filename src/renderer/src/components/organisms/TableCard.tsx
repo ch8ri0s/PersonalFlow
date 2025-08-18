@@ -40,7 +40,8 @@ export const TableCard: React.FC<TableCardProps> = ({
 }) => {
   return (
     <Card className={cn('w-full', className)} elevation={elevation} {...rest}>
-      <PageHeader title={title} description={description} actions={actions} rightSlot={headerRightSlot}>
+      <PageHeader title={title} description={description} actions={actions}
+rightSlot={headerRightSlot}>
         {headerChildren}
       </PageHeader>
 

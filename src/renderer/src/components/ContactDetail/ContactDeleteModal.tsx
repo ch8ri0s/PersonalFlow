@@ -38,7 +38,7 @@ export const ContactDeleteModal: React.FC<ContactDeleteModalProps> = ({
             Are you sure you want to delete{' '}
             <strong>{deleteModal.contactName}</strong>?
           </p>
-          <p className="text-sm text-amber-600 dark:text-amber-400 mt-2">
+          <p className="text-sm text-orange-600 dark:text-orange-400 mt-2">
             ⚠️ This contact has related data (notes, reminders, or
             relationships) that will also be deleted.
           </p>

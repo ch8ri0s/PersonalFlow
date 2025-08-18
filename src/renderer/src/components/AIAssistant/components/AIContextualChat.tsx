@@ -229,12 +229,12 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             >
               <div className="flex-shrink-0">
                 {message.type === 'user' ? (
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--color-brand-600)]">
-                    <User className="w-4 h-4 text-white" />
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center bg-blue-primary">
+                    <User className="w-4 h-4 text-primary-foreground" />
                   </div>
                 ) : (
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--color-gray-200)] dark:bg-[var(--color-gray-700)]">
-                    <Bot className="w-4 h-4 text-[var(--color-gray-700)] dark:text-[var(--color-gray-200)]" />
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
+                    <Bot className="w-4 h-4 text-muted-foreground" />
                   </div>
                 )}
               </div>
@@ -245,14 +245,14 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
                 <div
                   className={`rounded-md px-3 py-2 text-sm ${
                     message.type === 'user'
-                      ? 'bg-[var(--color-brand-100)] text-[var(--color-brand-800)] dark:bg-[var(--color-brand-900)]/30 dark:text-[var(--color-brand-200)]'
-                      : 'bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]'
+                      ? 'bg-blue-accent text-blue-primary'
+                      : 'bg-background text-foreground'
                   }`}
                 >
                   <div className="whitespace-pre-wrap">{message.content}</div>
                 </div>
 
-                <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-1">
+                <span className="text-xs text-muted-foreground mt-1">
                   {message.timestamp.toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -266,7 +266,7 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
                       <button
                         key={index}
                         onClick={() => handleSuggestionClick(suggestion)}
-                        className="block text-xs text-[var(--color-brand-700)] dark:text-[var(--color-brand-300)] hover:text-[var(--color-brand-800)] dark:hover:text-[var(--color-brand-200)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 px-2 py-1 rounded-md hover:bg-[var(--color-brand-100)] dark:hover:bg-[var(--color-brand-900)]/40 transition-colors text-left"
+                        className="block text-xs text-blue-primary hover:text-blue-primary/80 bg-blue-accent px-2 py-1 rounded-md hover:bg-blue-accent/80 transition-colors text-left"
                       >
                         <Lightbulb className="w-3 h-3 inline mr-1" />
                         {suggestion}
@@ -282,21 +282,21 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
         {isLoading && (
           <div className="flex justify-start">
             <div className="flex space-x-2">
-              <div className="w-8 h-8 rounded-full flex items-center justify-center bg-[var(--color-gray-200)] dark:bg-[var(--color-gray-700)]">
-                <Bot className="w-4 h-4 text-[var(--color-gray-700)] dark:text-[var(--color-gray-200)]" />
+              <div className="w-8 h-8 rounded-full flex items-center justify-center bg-muted">
+                <Bot className="w-4 h-4 text-muted-foreground" />
               </div>
-              <div className="bg-[var(--surface-default)] rounded-md px-3 py-2">
+              <div className="bg-background rounded-md px-3 py-2">
                 <div className="flex space-x-1">
                   <div
-                    className="w-2 h-2 rounded-full animate-bounce bg-[var(--color-gray-400)]"
+                    className="w-2 h-2 rounded-full animate-bounce bg-muted-foreground"
                     style={{ animationDelay: '0ms' }}
                   ></div>
                   <div
-                    className="w-2 h-2 rounded-full animate-bounce bg-[var(--color-gray-400)]"
+                    className="w-2 h-2 rounded-full animate-bounce bg-muted-foreground"
                     style={{ animationDelay: '150ms' }}
                   ></div>
                   <div
-                    className="w-2 h-2 rounded-full animate-bounce bg-[var(--color-gray-400)]"
+                    className="w-2 h-2 rounded-full animate-bounce bg-muted-foreground"
                     style={{ animationDelay: '300ms' }}
                   ></div>
                 </div>
@@ -347,13 +347,13 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
             onChange={(e) => setInputValue(e.target.value)}
             onKeyPress={handleKeyPress}
             placeholder="Ask me anything about your CRM data..."
-            className="flex-1 px-3 py-2 border border-[var(--color-gray-300)] dark:border-[var(--color-gray-700)] rounded-md focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-600)] focus:border-[var(--color-brand-600)] bg-[var(--surface-default)] text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]"
+            className="flex-1 px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-primary focus:border-blue-primary bg-background text-foreground"
             disabled={isLoading}
           />
           <button
             onClick={handleSendMessage}
             disabled={!inputValue.trim() || isLoading}
-            className="px-3 py-2 bg-[var(--color-brand-600)] hover:bg-[var(--color-brand-700)] disabled:bg-[var(--color-gray-300)] dark:disabled:bg-[var(--color-gray-600)] text-white rounded-md transition-colors disabled:cursor-not-allowed"
+            className="px-3 py-2 bg-blue-primary hover:bg-blue-primary/90 disabled:bg-muted text-primary-foreground rounded-md transition-colors disabled:cursor-not-allowed"
           >
             <Send className="w-4 h-4" />
           </button>

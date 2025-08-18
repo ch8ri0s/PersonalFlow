@@ -99,7 +99,7 @@ interface SettingsData {
   syncFrequency?: string;
   syncLastRun?: string | null;
   aiEnabled?: boolean;
-  aiModel?: 'embedded' | 'local' | 'openai' | 'anthropic' | 'mistral';
+  aiModel?: 'embedded' | 'local' | 'openai' | 'anthropic';
   notificationsEnabled?: boolean;
   reminderNotifications?: boolean;
   contactsPerPage?: number;
@@ -110,7 +110,6 @@ interface SettingsData {
   verboseLogging?: boolean;
   openaiApiKey?: string;
   anthropicApiKey?: string;
-  mistralApiKey?: string;
   syncCredentials?: Record<string, any>;
   syncPassword?: string;
   emailPassword?: string;

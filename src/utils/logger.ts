@@ -33,25 +33,44 @@ class AppLogger implements Logger {
   constructor() {
     this.options = { ...defaultOptions };
 
-    // In development, use project folder for easier log access
+    // In development, use .logs folder for easier log access
     const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
     
     try {
       if (isDev) {
-        // Use project folder logs for development
-        this.logDir = path.join(process.cwd(), 'logs');
+        // Use .logs folder in project root for development
+        this.logDir = path.join(process.cwd(), '.logs');
       } else if (app && app.isReady()) {
+        // Production: use app support directory
         this.logDir = path.join(app.getPath('userData'), 'logs');
       } else if (app) {
-        // If app exists but not ready, wait for it to be ready and use shared location
-        this.logDir = path.join(app.getPath('userData'), 'logs');
+        // If app exists but not ready, wait for it to be ready
+        this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(app.getPath('userData'), 'logs');
         app.whenReady().then(() => {
           // Ensure directory is set up once app is ready
-          this.logDir = isDev ? path.join(process.cwd(), 'logs') : path.join(app.getPath('userData'), 'logs');
+          this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(app.getPath('userData'), 'logs');
         });
       } else {
         // Fallback for renderer process or when app is not available
-        // Try to get userData path from process env or use temp location
+        if (isDev) {
+          this.logDir = path.join(process.cwd(), '.logs');
+        } else {
+          // Try to get userData path from process env or use app support location
+          const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
+          if (userDataPath) {
+            const appName = 'PersonalFlow CRM';
+            this.logDir = path.join(userDataPath, appName, 'logs');
+          } else {
+            this.logDir = path.join(process.cwd(), '.logs');
+          }
+        }
+      }
+    } catch (error) {
+      // Fallback based on environment
+      console.warn('Failed to get userData path, using fallback location:', error);
+      if (isDev) {
+        this.logDir = path.join(process.cwd(), '.logs');
+      } else {
         const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
         if (userDataPath) {
           const appName = 'PersonalFlow CRM';
@@ -59,16 +78,6 @@ class AppLogger implements Logger {
         } else {
           this.logDir = path.join(process.cwd(), '.logs');
         }
-      }
-    } catch (error) {
-      // Fallback to shared location if app.getPath fails
-      console.warn('Failed to get userData path, trying alternative shared location:', error);
-      const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
-      if (userDataPath) {
-        const appName = 'PersonalFlow CRM';
-        this.logDir = path.join(userDataPath, appName, 'logs');
-      } else {
-        this.logDir = path.join(process.cwd(), '.logs');
       }
     }
   }
@@ -109,19 +118,19 @@ class AppLogger implements Logger {
       datePart = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
         2,
         '0'
-      )}-${String(date.getDate()).padStart(2, '0')}`;
+      )}-${String(date.getDate()).padStart(2, '0')}-${String(date.getHours()).padStart(2, '0')}h`;
     } else if (fileOptions.rotationInterval === 'weekly') {
       const firstDayOfWeek = new Date(
         date.setDate(date.getDate() - date.getDay())
       );
       datePart = `${firstDayOfWeek.getFullYear()}-W${Math.ceil(
         (firstDayOfWeek.getDate() + 1 + firstDayOfWeek.getDay()) / 7
-      )}`;
+      )}-${String(date.getHours()).padStart(2, '0')}h`;
     } else if (fileOptions.rotationInterval === 'monthly') {
       datePart = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
         2,
         '0'
-      )}`;
+      )}-${String(date.getHours()).padStart(2, '0')}h`;
     }
 
     return path.join(this.logDir, `app-${datePart}.log`);

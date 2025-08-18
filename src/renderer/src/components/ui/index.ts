@@ -25,6 +25,17 @@ export {
   Avatar,
   AvatarImage,
   AvatarFallback,
+  Button,
+  Input,
+  Textarea,
+  Progress,
+  Badge,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
   Checkbox,
   RadioGroup,
   RadioGroupItem,
@@ -51,4 +62,8 @@ export {
 
 // Re-export types
 export type { TableColumn } from '../../ui/index';
+
+
+
+
 

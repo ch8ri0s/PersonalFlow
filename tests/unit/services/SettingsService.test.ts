@@ -1,38 +1,39 @@
+import { vi, MockedObject } from 'vitest';
 import SettingsService from '../../../src/services/SettingsService';
 import { DatabaseService } from '../../../src/services/DatabaseService';
 import { logger } from '../../../src/utils/logger';
 
 // Mock logger to prevent actual logging during tests
-jest.mock('../../../src/utils/logger', () => ({
+vi.mock('../../../src/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    debug: jest.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   },
-  logError: jest.fn(),
+  logError: vi.fn(),
 }));
 
 describe('SettingsService', () => {
   let settingsService: SettingsService;
-  let mockDb: jest.Mocked<DatabaseService>;
+  let mockDb: MockedObject<DatabaseService>;
 
   beforeEach(() => {
     // Create mock database
     mockDb = {
-      isConnected: jest.fn().mockReturnValue(true),
-      dbRun: jest.fn().mockResolvedValue(undefined),
-      dbAll: jest.fn().mockResolvedValue([]),
-      dbGet: jest.fn().mockResolvedValue(null),
-      encrypt: jest.fn((value: string) => `encrypted_${value}`),
-      decrypt: jest.fn((value: string) => value.replace('encrypted_', '')),
+      isConnected: vi.fn().mockReturnValue(true),
+      dbRun: vi.fn().mockResolvedValue(undefined),
+      dbAll: vi.fn().mockResolvedValue([]),
+      dbGet: vi.fn().mockResolvedValue(null),
+      encrypt: vi.fn((value: string) => `encrypted_${value}`),
+      decrypt: vi.fn((value: string) => value.replace('encrypted_', '')),
     } as any;
 
     settingsService = new SettingsService(mockDb);
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('initialization', () => {
@@ -57,13 +58,13 @@ describe('SettingsService', () => {
       ];
 
       // Mock storage.getAll to return the settings
-      const mockGetAll = jest.fn().mockResolvedValue(mockSettings);
+      const mockGetAll = vi.fn().mockResolvedValue(mockSettings);
       (settingsService as any).storage = {
-        initialize: jest.fn().mockResolvedValue(true),
+        initialize: vi.fn().mockResolvedValue(true),
         getAll: mockGetAll,
-        get: jest.fn(),
-        set: jest.fn(),
-        delete: jest.fn(),
+        get: vi.fn(),
+        set: vi.fn(),
+        delete: vi.fn(),
         isConnected: () => true,
       };
 
@@ -304,11 +305,11 @@ describe('SettingsService', () => {
     it('should delete individual setting', async () => {
       // Mock storage with delete method
       const mockStorage = {
-        initialize: jest.fn().mockResolvedValue(true),
-        getAll: jest.fn().mockResolvedValue([]),
-        get: jest.fn(),
-        set: jest.fn(),
-        delete: jest.fn().mockResolvedValue(true),
+        initialize: vi.fn().mockResolvedValue(true),
+        getAll: vi.fn().mockResolvedValue([]),
+        get: vi.fn(),
+        set: vi.fn(),
+        delete: vi.fn().mockResolvedValue(true),
         isConnected: () => true,
       };
 
@@ -381,11 +382,11 @@ describe('SettingsService', () => {
     it('should handle database errors during save', async () => {
       // Mock storage to throw error
       const mockStorage = {
-        initialize: jest.fn().mockResolvedValue(true),
-        getAll: jest.fn().mockResolvedValue([]),
-        get: jest.fn(),
-        set: jest.fn().mockRejectedValue(new Error('Database write error')),
-        delete: jest.fn(),
+        initialize: vi.fn().mockResolvedValue(true),
+        getAll: vi.fn().mockResolvedValue([]),
+        get: vi.fn(),
+        set: vi.fn().mockRejectedValue(new Error('Database write error')),
+        delete: vi.fn(),
         isConnected: () => true,
       };
 

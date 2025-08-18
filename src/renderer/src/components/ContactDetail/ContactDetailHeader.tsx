@@ -36,17 +36,17 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
   };
 
   return (
-    <div className="p-4 bg-[var(--surface-default)]">
+    <div className="p-4 bg-background">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Link
             to="/contacts"
-            className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20 p-1 rounded-md transition-colors"
+            className="text-muted-foreground hover:bg-blue-accent p-1 rounded-md transition-colors"
             title="Back to contacts"
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <h1 className="text-[15px] font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+          <h1 className="text-[15px] font-medium text-foreground">
             {contact.first_name && contact.last_name
               ? `${contact.first_name} ${contact.last_name}`
               : contact.first_name || contact.last_name || 'Unnamed Contact'}
@@ -59,7 +59,7 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
             role="button"
             aria-label="Previous contact"
             onClick={handlePrevContact}
-            className={`inline-flex items-center justify-center p-1 text-[var(--color-gray-600)] dark:text-[var(--color-gray-300)] hover:text-[var(--color-brand-700)] dark:hover:text-[var(--color-brand-300)] transition-colors ${
+            className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
               isNavigationDisabled || currentContactIndex <= 0
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'
@@ -70,11 +70,11 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
           </span>
 
           {currentContactIndex >= 0 && totalContacts > 0 ? (
-            <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
+            <span className="text-xs text-muted-foreground">
               {currentContactIndex + 1} / {totalContacts}
             </span>
           ) : (
-            <span className="text-xs text-[var(--color-red-600)] dark:text-[var(--color-red-400)]">
+            <span className="text-xs text-red-600">
               Not in list
             </span>
           )}
@@ -83,7 +83,7 @@ export const ContactDetailHeader: React.FC<ContactDetailHeaderProps> = ({
             role="button"
             aria-label="Next contact"
             onClick={handleNextContact}
-            className={`inline-flex items-center justify-center p-1 text-[var(--color-gray-600)] dark:text-[var(--color-gray-300)] hover:text-[var(--color-brand-700)] dark:hover:text-[var(--color-brand-300)] transition-colors ${
+            className={`inline-flex items-center justify-center p-1 text-muted-foreground hover:text-blue-primary transition-colors ${
               isNavigationDisabled || currentContactIndex >= totalContacts - 1
                 ? 'opacity-30 pointer-events-none'
                 : 'cursor-pointer'

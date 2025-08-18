@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { registerSystemHandlers } from '../../src/electron/handlers/systemHandlers';
 import { Services } from '../../src/types/serviceManager';
@@ -6,14 +7,14 @@ import { PostHogAnalyticsService } from '../../src/services/PostHogAnalyticsServ
 import { DatabaseService } from '../../src/services/DatabaseService';
 
 // Mock logger
-jest.mock('../../src/utils/logger', () => ({
+vi.mock('../../src/utils/logger', () => ({
   logger: {
-    info: jest.fn(),
-    warn: jest.fn(),
-    error: jest.fn(),
-    debug: jest.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   },
-  logError: jest.fn(),
+  logError: vi.fn(),
 }));
 
 describe('Analytics Consent Storage and Retrieval', () => {
@@ -32,16 +33,16 @@ describe('Analytics Consent Storage and Retrieval', () => {
     // Create mock IPC main
     handlers = new Map();
     ipcMain = {
-      handle: jest.fn((channel: string, handler: Function) => {
+      handle: vi.fn((channel: string, handler: Function) => {
         handlers.set(channel, handler);
       }),
-      removeHandler: jest.fn(),
+      removeHandler: vi.fn(),
     } as any;
 
     // Create mock database that simulates real persistence
     mockDb = {
-      isConnected: jest.fn().mockReturnValue(true),
-      dbRun: jest.fn().mockImplementation((query: string, params: any[]) => {
+      isConnected: vi.fn().mockReturnValue(true),
+      dbRun: vi.fn().mockImplementation((query: string, params: any[]) => {
         if (query.includes('INSERT OR REPLACE')) {
           const [key, value, encrypted] = params;
           storedSettings.set(key, { value, encrypted });
@@ -51,7 +52,7 @@ describe('Analytics Consent Storage and Retrieval', () => {
         }
         return Promise.resolve();
       }),
-      dbAll: jest.fn().mockImplementation(() => {
+      dbAll: vi.fn().mockImplementation(() => {
         const results = Array.from(storedSettings.entries()).map(
           ([key, data]) => ({
             key,
@@ -61,14 +62,14 @@ describe('Analytics Consent Storage and Retrieval', () => {
         );
         return Promise.resolve(results);
       }),
-      dbGet: jest.fn().mockImplementation((query: string, params: any[]) => {
+      dbGet: vi.fn().mockImplementation((query: string, params: any[]) => {
         const [key] = params;
         const data = storedSettings.get(key);
         return Promise.resolve(data ? { key, ...data } : null);
       }),
-      encrypt: jest.fn((value: string) => `encrypted_${value}`),
-      decrypt: jest.fn((value: string) => value.replace('encrypted_', '')),
-      resetDatabase: jest.fn().mockResolvedValue(true),
+      encrypt: vi.fn((value: string) => `encrypted_${value}`),
+      decrypt: vi.fn((value: string) => value.replace('encrypted_', '')),
+      resetDatabase: vi.fn().mockResolvedValue(true),
     } as any;
 
     // Create real services
@@ -87,7 +88,7 @@ describe('Analytics Consent Storage and Retrieval', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     storedSettings.clear();
   });
 

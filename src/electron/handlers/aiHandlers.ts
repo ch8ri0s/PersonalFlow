@@ -38,8 +38,7 @@ const aiOptionsSchema = z
         'gpt-4-turbo',
         'claude-3-sonnet',
         'claude-3-haiku',
-        'mistral-7b',
-        'local-ai',
+          'local-ai',
       ])
       .optional(),
     stream: z.boolean().optional(),
@@ -214,7 +213,6 @@ function validateAIOptions(options: any): ValidationResult {
       'gpt-4-turbo',
       'claude-3-sonnet',
       'claude-3-haiku',
-      'mistral-7b',
       'local-ai',
     ];
 

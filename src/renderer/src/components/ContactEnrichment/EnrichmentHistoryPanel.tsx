@@ -129,10 +129,10 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
     return (
       <div className={`p-4 ${className}`}>
         <div className="animate-pulse">
-          <div className="h-4 bg-gray-200 rounded w-1/4 mb-2"></div>
+          <div className="h-4 bg-muted rounded w-1/4 mb-2"></div>
           <div className="space-y-2">
             {[1, 2, 3].map(i => (
-              <div key={i} className="h-16 bg-gray-100 rounded"></div>
+                              <div key={i} className="h-16 bg-muted rounded"></div>
             ))}
           </div>
         </div>
@@ -145,11 +145,11 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center space-x-2">
           <TrendingUp className="h-5 w-5 text-blue-600" />
-          <h3 className="text-lg font-semibold text-gray-900">Enrichment History</h3>
+          <h3 className="text-lg font-semibold text-foreground">Enrichment History</h3>
         </div>
         
         <div className="flex items-center space-x-2">
-          <Filter className="h-4 w-4 text-gray-500" />
+          <Filter className="h-4 w-4 text-muted-foreground" />
           <Select
             value={String(minConfidence)}
             onValueChange={(val) => setMinConfidence(Number(val))}
@@ -174,8 +174,8 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
       )}
 
       {enrichmentHistory.length === 0 ? (
-        <div className="text-center py-8 text-gray-500">
-          <TrendingUp className="h-12 w-12 mx-auto mb-2 text-gray-300" />
+        <div className="text-center py-8 text-muted-foreground">
+          <TrendingUp className="h-12 w-12 mx-auto mb-2 text-muted-foreground" />
           <p>No enrichment history found</p>
           {minConfidence > 0 && (
             <p className="text-sm mt-1">Try lowering the confidence filter</p>
@@ -190,28 +190,28 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
             return (
               <div
                 key={log.id}
-                className="border border-gray-200 rounded-lg p-3 hover:bg-gray-50 transition-colors"
+                className="border border-border rounded-lg p-3 hover:bg-muted transition-colors"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <span className="text-lg">{getTypeIcon(log.enrichment_type)}</span>
                     <div>
                       <div className="flex items-center space-x-2">
-                        <span className="font-medium text-gray-900 capitalize">
+                        <span className="font-medium text-foreground capitalize">
                           {log.enrichment_type}
                         </span>
-                        <span className="text-sm text-gray-500">•</span>
-                        <span className="text-sm text-gray-600">{log.field_updated}</span>
+                        <span className="text-sm text-muted-foreground">•</span>
+                        <span className="text-sm text-muted-foreground">{log.field_updated}</span>
                       </div>
                       <div className="flex items-center space-x-2 mt-1">
-                        <Clock className="h-3 w-3 text-gray-400" />
-                        <span className="text-xs text-gray-500">
+                        <Clock className="h-3 w-3 text-muted-foreground" />
+                        <span className="text-xs text-muted-foreground">
                           {formatDate(log.created_at)}
                         </span>
                         {log.source && (
                           <>
-                            <span className="text-xs text-gray-400">•</span>
-                            <span className="text-xs text-gray-500 capitalize">
+                            <span className="text-xs text-muted-foreground">•</span>
+                            <span className="text-xs text-muted-foreground capitalize">
                               {log.source}
                             </span>
                           </>
@@ -227,7 +227,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
                     </div>
                     <button
                       onClick={() => toggleDetails(log.id)}
-                      className="p-1 text-gray-400 hover:text-gray-600 transition-colors"
+                      className="p-1 text-muted-foreground hover:text-foreground transition-colors"
                       title={isExpanded ? 'Hide details' : 'Show details'}
                     >
                       <Eye className="h-4 w-4" />
@@ -236,16 +236,16 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
                 </div>
 
                 {isExpanded && (
-                  <div className="mt-3 pt-3 border-t border-gray-100">
+                  <div className="mt-3 pt-3 border-t border-border">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                       <div>
-                        <span className="font-medium text-gray-600">Previous value:</span>
+                        <span className="font-medium text-muted-foreground">Previous value:</span>
                         <div className="mt-1 p-2 bg-red-50 border border-red-200 rounded text-red-800">
                           {log.previous_value || 'None'}
                         </div>
                       </div>
                       <div>
-                        <span className="font-medium text-gray-600">New value:</span>
+                        <span className="font-medium text-muted-foreground">New value:</span>
                         <div className="mt-1 p-2 bg-green-50 border border-green-200 rounded text-green-800">
                           {log.new_value || 'None'}
                         </div>
@@ -253,7 +253,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
                     </div>
                     {log.enrichment_agent && (
                       <div className="mt-2">
-                        <span className="text-xs text-gray-500">
+                        <span className="text-xs text-muted-foreground">
                           Enhanced by: {log.enrichment_agent}
                         </span>
                       </div>

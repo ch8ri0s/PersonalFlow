@@ -1,0 +1,101 @@
+/* Development optimized Tailwind CSS */
+@import "tailwindcss";
+
+/* Optimized source paths for development */
+@source "src/renderer/src/components/**/*.{ts,tsx}";
+@source "src/renderer/src/pages/**/*.{ts,tsx}";
+@source "src/renderer/src/layout/**/*.{ts,tsx}";
+@source "src/renderer/src/App.tsx";
+@source "src/renderer/src/main.tsx";
+@source "src/renderer/index.html";
+
+@theme {
+  --font-family-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  
+  /* Core color definitions */
+  --color-background: #fefefe;
+  --color-foreground: #3c2f2a;
+  --color-card: #ffffff;
+  --color-card-foreground: #3c2f2a;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #3c2f2a;
+  --color-primary: #3c2f2a;
+  --color-primary-foreground: #fefefe;
+  --color-secondary: #f7f5f3;
+  --color-secondary-foreground: #3c2f2a;
+  --color-muted: #f1efed;
+  --color-muted-foreground: #8b7355;
+  --color-accent: #ebe8e4;
+  --color-accent-foreground: #3c2f2a;
+  --color-destructive: #d4183d;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #e5e7eb;
+  --color-input: #f9f7f5;
+  --color-ring: #8b7355;
+  
+  /* Blue primary colors from Figma */
+  --color-blue-primary: #3b82f6;
+  --color-blue-primary-foreground: #ffffff;
+  --color-blue-secondary: #dbeafe;
+  --color-blue-accent: #eff6ff;
+  
+  /* Radius */
+  --radius: 0.625rem;
+}
+
+@layer base {
+  /* Base font size adjustments */
+  html {
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  
+  * {
+    border-color: hsl(var(--border));
+  }
+  
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-feature-settings: "rlig" 1, "calt" 1, "cv01", "cv02", "cv03", "ss01";
+  }
+  
+  /* Focus ring styling */
+  *:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px hsl(var(--ring));
+  }
+}
+
+@layer components {
+  /* Essential component styles only */
+  .card {
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    border-radius: var(--radius);
+    border: none;
+  }
+  
+  .button-primary {
+    background-color: var(--color-blue-primary);
+    color: var(--color-blue-primary-foreground);
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  
+  .button-primary:hover {
+    background-color: var(--color-blue-primary);
+    opacity: 0.9;
+  }
+  
+  .table-row:hover {
+    background-color: #dbeafe;
+  }
+  
+  .table-row[aria-selected='true'],
+  .table-row[data-selected='true'],
+  .table-row.is-selected {
+    background-color: #dbeafe;
+  }
+}

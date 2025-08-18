@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { ipcMain } from 'electron';
 import { registerAnalyticsHandlers } from '../../../../src/electron/handlers/analyticsHandlers';
 import { AnalyticsService } from '../../../../src/services/AnalyticsService';
@@ -5,38 +6,38 @@ import { getServices } from '../../../../src/electron/serviceManager';
 import { logger } from '../../../../src/utils/logger';
 
 // Mock dependencies
-jest.mock('electron', () => ({
+vi.mock('electron', () => ({
   ipcMain: {
-    handle: jest.fn()
+    handle: vi.fn()
   }
 }));
 
-jest.mock('../../../../src/electron/serviceManager', () => ({
-  getServices: jest.fn()
+vi.mock('../../../../src/electron/serviceManager', () => ({
+  getServices: vi.fn()
 }));
 
-jest.mock('../../../../src/utils/logger');
+vi.mock('../../../../src/utils/logger');
 
-const mockIpcMain = ipcMain as jest.Mocked<typeof ipcMain>;
-const mockGetServices = getServices as jest.MockedFunction<typeof getServices>;
+const mockIpcMain = ipcMain as any;
+const mockGetServices = getServices as any;
 
 // Mock AnalyticsService
 const mockAnalyticsService = {
-  enableAnalytics: jest.fn(),
-  disableAnalytics: jest.fn(),
-  track: jest.fn(),
-  identify: jest.fn(),
-  page: jest.fn(),
-  trackError: jest.fn(),
-  getStatus: jest.fn(),
-  flush: jest.fn()
-} as jest.Mocked<AnalyticsService>;
+  enableAnalytics: vi.fn(),
+  disableAnalytics: vi.fn(),
+  track: vi.fn(),
+  identify: vi.fn(),
+  page: vi.fn(),
+  trackError: vi.fn(),
+  getStatus: vi.fn(),
+  flush: vi.fn()
+} as any;
 
 describe('analyticsHandlers', () => {
   let handlers: { [key: string]: (event: any, ...args: any[]) => Promise<any> };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     
     // Capture the handlers registered with ipcMain.handle
     handlers = {};
@@ -53,7 +54,7 @@ describe('analyticsHandlers', () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   describe('analytics:enable', () => {

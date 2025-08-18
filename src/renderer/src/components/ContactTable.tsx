@@ -275,7 +275,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       <TagIcon className="h-4 w-4 mr-2" />
                       Tags
                       {filters.selectedTags.length > 0 && (
-                        <Badge variant="subtle" className="ml-2">
+                        <Badge variant="outline" className="ml-2">
                           {filters.selectedTags.length}
                         </Badge>
                       )}
@@ -315,7 +315,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
                       <Building className="h-4 w-4 mr-2" />
                       Companies
                       {filters.selectedCompanies.length > 0 && (
-                        <Badge variant="subtle" className="ml-2">
+                        <Badge variant="outline" className="ml-2">
                           {filters.selectedCompanies.length}
                         </Badge>
                       )}

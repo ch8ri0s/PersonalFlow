@@ -19,7 +19,7 @@ import ProfileDataPanel from './ProfileDataPanel';
 // Import modals
 import DuplicateMergeModal from './DuplicateMergeModal';
 import GmailContactModal from './GmailContactModal';
-import UnifiedAddContactModal from '../UnifiedAddContactModal';
+import { ContactModal } from '../ContactModal';
 
 // Import hooks for business logic
 import {
@@ -315,16 +315,14 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
         loading={false}
       />
 
-      <UnifiedAddContactModal
+      <ContactModal
         open={modalState.isModalOpen('standardContactModal')}
         onOpenChange={(open: boolean) =>
           !open && modalState.closeStandardContactModal()
         }
         onSubmit={handleContactCreate}
         mode="create"
-        source="external"
         initialData={modalState.getModalData('standardContactModal')}
-        loading={false}
       />
     </div>
   );

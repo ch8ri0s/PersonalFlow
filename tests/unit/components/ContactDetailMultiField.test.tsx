@@ -1,7 +1,8 @@
+import { vi } from 'vitest';
 // Mock the API BEFORE any imports
 const mockApi = {
-  invoke: jest.fn(),
-  analyticsGetStatus: jest.fn().mockResolvedValue({
+  invoke: vi.fn(),
+  analyticsGetStatus: vi.fn().mockResolvedValue({
     enabled: false,
     userId: null,
     sessionId: '',
@@ -14,11 +15,11 @@ Object.defineProperty(window, 'api', {
 });
 
 // Mock analytics module to prevent initialization issues
-jest.mock('../../../src/renderer/src/utils/analytics', () => ({
+vi.mock('../../../src/renderer/src/utils/analytics', () => ({
   analytics: {
-    track: jest.fn(),
-    identify: jest.fn(),
-    page: jest.fn(),
+    track: vi.fn(),
+    identify: vi.fn(),
+    page: vi.fn(),
     isEnabled: false,
   },
 }));
@@ -36,28 +37,30 @@ import type {
 } from '../../../src/types/database';
 
 // Mock router
-jest.mock('react-router-dom', () => ({
-  ...jest.requireActual('react-router-dom'),
-  useParams: () => ({ id: 'test-contact-id' }),
-  useNavigate: () => jest.fn(),
-  Link: ({ to, children, ...props }: any) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useParams: () => ({ id: 'test-contact-id' }),
+    useNavigate: () => vi.fn(),
+    Link: ({ to, children, ...props }: any) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
+    ),
 }));
 
 // Mock react-hot-toast
-jest.mock('react-hot-toast', () => ({
+vi.mock('react-hot-toast', () => ({
   toast: {
-    success: jest.fn(),
-    error: jest.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
   },
   Toaster: () => <div data-testid="toaster" />,
 }));
 
 // Mock the new decomposed components
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactDetail/ContactDetailHeader',
   () => ({
     ContactDetailHeader: ({ contact }: any) => (
@@ -68,7 +71,7 @@ jest.mock(
   })
 );
 
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactDetail/ContactDetailTabs',
   () => ({
     ContactDetailTabs: ({ activeTab, onTabChange }: any) => (
@@ -81,7 +84,7 @@ jest.mock(
   })
 );
 
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactDetail/ContactDetailsTab',
   () => ({
     ContactDetailsTab: ({ contact, onEdit }: any) => (
@@ -118,14 +121,14 @@ jest.mock(
   })
 );
 
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactDetail/ContactNotesTab',
   () => ({
     ContactNotesTab: () => <div data-testid="contact-notes-tab">Notes Tab</div>,
   })
 );
 
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactDetail/ContactEnhancementTab',
   () => ({
     ContactEnhancementTab: () => (
@@ -134,7 +137,7 @@ jest.mock(
   })
 );
 
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactDetail/ContactDeleteModal',
   () => ({
     ContactDeleteModal: ({ deleteModal, onConfirm }: any) =>
@@ -149,7 +152,7 @@ jest.mock(
 );
 
 // Mock components
-jest.mock('../../../src/renderer/src/components/EditContactModal', () => ({
+vi.mock('../../../src/renderer/src/components/EditContactModal', () => ({
   EditContactModal: ({ open, onSubmit, contact }: any) =>
     open ? (
       <div data-testid="edit-modal">
@@ -180,11 +183,11 @@ jest.mock('../../../src/renderer/src/components/EditContactModal', () => ({
 }));
 
 // Mock sidebar components
-jest.mock('../../../src/renderer/src/components/SidePanel', () => ({
+vi.mock('../../../src/renderer/src/components/SidePanel', () => ({
   ContactDetailsSidebar: () => <div data-testid="details-sidebar" />,
 }));
 
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/components/ContactEnhancement/EnhancedEnhancementSidebar',
   () => ({
     __esModule: true,
@@ -193,19 +196,19 @@ jest.mock(
 );
 
 // Mock utils
-jest.mock('../../../src/renderer/src/utils/contactEnhancement', () => ({
-  enhanceContact: jest.fn(() =>
+vi.mock('../../../src/renderer/src/utils/contactEnhancement', () => ({
+  enhanceContact: vi.fn(() =>
     Promise.resolve({ success: true, data: { changes: [], relationships: [] } })
   ),
 }));
 
 // Mock services
-jest.mock(
+vi.mock(
   '../../../src/renderer/src/services/LinkedInEnhancementService',
   () => ({
     LinkedInEnhancementService: {
-      areCredentialsSet: jest.fn(() => Promise.resolve(false)),
-      enhanceContact: jest.fn(() => Promise.resolve({ success: true })),
+      areCredentialsSet: vi.fn(() => Promise.resolve(false)),
+      enhanceContact: vi.fn(() => Promise.resolve({ success: true })),
     },
   })
 );
@@ -231,12 +234,12 @@ describe('ContactDetail - Multi-field Functionality', () => {
   const mockSidebarContext = {
     detailsSidebarOpen: false,
     enhancementSidebarOpen: false,
-    setDetailsSidebarOpen: jest.fn(),
-    setEnhancementSidebarOpen: jest.fn(),
+    setDetailsSidebarOpen: vi.fn(),
+    setEnhancementSidebarOpen: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockApi.invoke.mockImplementation((channel: string, ...args: any[]) => {
       if (channel === 'contact:getById') {
         return Promise.resolve({ success: true, data: mockContact });

@@ -138,7 +138,7 @@ const ContactList: React.FC<ContactListProps> = ({
                     {contact.meeting_ids.find(m => m.is_primary)?.platform || contact.meeting_ids[0]?.platform}
                   </span>
                   {contact.meeting_ids.length > 1 && (
-                    <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 rounded-full">
+                    <span className="px-2 py-0.5 text-xs bg-muted text-muted-foreground rounded-full">
                       +{contact.meeting_ids.length - 1} more
                     </span>
                   )}

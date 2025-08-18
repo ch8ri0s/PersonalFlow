@@ -159,7 +159,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
       case 'low':
         return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200';
       default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200';
+        return 'bg-muted text-muted-foreground';
     }
   };
 
@@ -184,7 +184,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <div key={i} className="animate-pulse">
-              <div className="h-20 bg-gray-200 dark:bg-gray-700 rounded-lg"></div>
+              <div className="h-20 bg-muted rounded-lg"></div>
             </div>
           ))}
         </div>
@@ -214,7 +214,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
       {contextData && (
         <Card>
           <CardContent className="p-3">
-            <div className="text-sm text-gray-600 dark:text-gray-400">
+            <div className="text-sm text-muted-foreground">
               <div className="flex items-center gap-4">
                 <span>Total: {contextData.metadata?.totalReminders || 0}</span>
                 <span>
@@ -229,7 +229,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
 
       {/* Insights */}
       <div className="space-y-3">
-        <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <h3 className="text-sm font-medium text-foreground">
           Insights
         </h3>
         {insights.map((insight, index) => (
@@ -241,7 +241,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
                     <span className="text-sm font-medium">{insight.title}</span>
                     {getTrendIcon(insight.trend)}
                   </div>
-                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     {insight.description}
                   </p>
                 </div>
@@ -258,7 +258,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
 
       {/* AI Suggestions */}
       <div className="space-y-3">
-        <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <h3 className="text-sm font-medium text-foreground">
           AI Suggestions
         </h3>
         {suggestions.map((suggestion) => (
@@ -276,16 +276,16 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
                     {suggestion.priority}
                   </Badge>
                 </div>
-                <span className="text-xs text-gray-500">
+                <span className="text-xs text-muted-foreground">
                   {Math.round(suggestion.confidence * 100)}% confidence
                 </span>
               </div>
-              <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
+              <p className="text-xs text-muted-foreground mb-3">
                 {suggestion.description}
               </p>
               <div className="flex items-center justify-between">
                 {suggestion.suggestedDate && (
-                  <div className="flex items-center gap-1 text-xs text-gray-500">
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Clock className="h-3 w-3" />
                     {suggestion.suggestedDate.toLocaleDateString()}
                   </div>
@@ -307,7 +307,7 @@ const ReminderIntelligencePanel: React.FC<ReminderIntelligencePanelProps> = ({
 
       {/* Quick Actions */}
       <div className="space-y-2">
-        <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <h3 className="text-sm font-medium text-foreground">
           Quick Actions
         </h3>
         <div className="grid grid-cols-2 gap-2">

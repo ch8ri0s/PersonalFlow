@@ -1,23 +1,23 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import CompaniesTable from '../../../src/renderer/src/components/CompaniesTable';
 
 // Mock Electron API
 const mockElectronAPI = {
   companyService: {
-    getAllCompanies: jest.fn(),
-    createCompany: jest.fn(),
-    updateCompany: jest.fn(),
-    deleteCompany: jest.fn(),
-    searchCompanies: jest.fn(),
-    getIndustryDistribution: jest.fn(),
-    exportCompanies: jest.fn(),
+    getAllCompanies: vi.fn(),
+    createCompany: vi.fn(),
+    updateCompany: vi.fn(),
+    deleteCompany: vi.fn(),
+    searchCompanies: vi.fn(),
+    getIndustryDistribution: vi.fn(),
+    exportCompanies: vi.fn(),
   },
   analyticsService: {
-    trackEvent: jest.fn(),
-    trackTableInteraction: jest.fn(),
+    trackEvent: vi.fn(),
+    trackTableInteraction: vi.fn(),
   }
 };
 
@@ -28,14 +28,14 @@ Object.defineProperty(window, 'electronAPI', {
 });
 
 // Mock React Router
-jest.mock('react-router', () => ({
+vi.mock('react-router', () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => 
     <a href={to}>{children}</a>,
-  useNavigate: () => jest.fn()
+  useNavigate: () => vi.fn()
 }));
 
 // Mock the cn utility
-jest.mock('../../../src/renderer/src/utils/cn', () => ({
+vi.mock('../../../src/renderer/src/utils/cn', () => ({
   cn: (...classes: any[]) => classes.filter(Boolean).join(' ')
 }));
 
@@ -89,7 +89,7 @@ describe('CompaniesTable', () => {
   const user = userEvent.setup();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockElectronAPI.companyService.getAllCompanies.mockResolvedValue(mockCompanies);
     mockElectronAPI.companyService.getIndustryDistribution.mockResolvedValue(mockIndustryDistribution);
   });

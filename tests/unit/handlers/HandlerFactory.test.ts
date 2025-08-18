@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import {
   HandlerFactory,
@@ -8,16 +8,16 @@ import {
 import { ServiceResult } from '../../../src/types/services';
 
 // Mock dependencies
-jest.mock('../../../src/utils/logger');
-jest.mock('../../../src/utils/ipcErrorHandler', () => ({
-  withErrorHandling: jest.fn((handler, options) => handler),
-  withServiceCall: jest.fn((serviceName, service, operation, options) =>
+vi.mock('../../../src/utils/logger');
+vi.mock('../../../src/utils/ipcErrorHandler', () => ({
+  withErrorHandling: vi.fn((handler, options) => handler),
+  withServiceCall: vi.fn((serviceName, service, operation, options) =>
     operation()
   ),
-  validateRequiredParams: jest.fn(() => null),
-  validateParamTypes: jest.fn(() => null),
-  createSuccessResult: jest.fn((data) => ({ success: true, data })),
-  createErrorResult: jest.fn((error, code, context) => ({
+  validateRequiredParams: vi.fn(() => null),
+  validateParamTypes: vi.fn(() => null),
+  createSuccessResult: vi.fn((data) => ({ success: true, data })),
+  createErrorResult: vi.fn((error, code, context) => ({
     success: false,
     error,
     code,
@@ -37,24 +37,24 @@ describe('HandlerFactory', () => {
   beforeEach(() => {
     // Create mock IpcMain
     mockIpcMain = {
-      handle: jest.fn(),
-      removeHandler: jest.fn(),
+      handle: vi.fn(),
+      removeHandler: vi.fn(),
     } as any;
 
     // Create mock service
     mockService = {
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
-      getById: jest.fn(),
-      getAll: jest.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      getById: vi.fn(),
+      getAll: vi.fn(),
     };
 
     // Create mock event
     mockEvent = {} as IpcMainInvokeEvent;
 
     // Clear all mocks
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('createCrudHandlers', () => {
@@ -62,8 +62,8 @@ describe('HandlerFactory', () => {
       entityName: 'TestEntity',
       eventPrefix: 'test',
       requiredCreateFields: ['name'],
-      validateCreate: jest.fn(() => true),
-      validateUpdate: jest.fn(() => true),
+      validateCreate: vi.fn(() => true),
+      validateUpdate: vi.fn(() => true),
     };
 
     test('should register all CRUD handlers', () => {
@@ -257,7 +257,7 @@ describe('HandlerFactory', () => {
   describe('createCustomHandler', () => {
     test('should register custom handler successfully', () => {
       const eventName = 'test:custom';
-      const mockHandler = jest.fn().mockResolvedValue('success');
+      const mockHandler = vi.fn().mockResolvedValue('success');
       const options = {
         context: 'Test Context',
         operation: 'Test Operation',
@@ -281,7 +281,7 @@ describe('HandlerFactory', () => {
       const eventName = 'test:custom';
       const testData = 'test-input';
       const expectedResult = 'test-output';
-      const mockHandler = jest.fn().mockResolvedValue(expectedResult);
+      const mockHandler = vi.fn().mockResolvedValue(expectedResult);
       const options = {
         context: 'Test Context',
         operation: 'Test Operation',
@@ -313,7 +313,7 @@ describe('HandlerFactory', () => {
         success: true,
         data: 'test-result',
       };
-      const mockHandler = jest.fn().mockResolvedValue(serviceResult);
+      const mockHandler = vi.fn().mockResolvedValue(serviceResult);
       const options = {
         context: 'Test Context',
         operation: 'Test Operation',
@@ -348,10 +348,10 @@ describe('HandlerFactory', () => {
     test('should register tag handlers when service methods exist', () => {
       const mockServiceWithTags = {
         ...mockService,
-        addTag: jest.fn(),
-        removeTag: jest.fn(),
-        getTags: jest.fn(),
-        updateTags: jest.fn(),
+        addTag: vi.fn(),
+        removeTag: vi.fn(),
+        getTags: vi.fn(),
+        updateTags: vi.fn(),
       };
 
       const events = HandlerFactory.createTagHandlers(
@@ -379,7 +379,7 @@ describe('HandlerFactory', () => {
     test('should register getContactTags as fallback for getTags', () => {
       const mockServiceWithContactTags = {
         ...mockService,
-        getContactTags: jest.fn(),
+        getContactTags: vi.fn(),
       };
 
       const events = HandlerFactory.createTagHandlers(
@@ -401,7 +401,7 @@ describe('HandlerFactory', () => {
     test('should register search handler when service method exists', () => {
       const mockServiceWithSearch = {
         ...mockService,
-        search: jest.fn(),
+        search: vi.fn(),
       };
 
       const events = HandlerFactory.createSearchHandler(
@@ -433,19 +433,19 @@ describe('Contact Handler Factory (via UnifiedHandlerFactory)', () => {
 
   beforeEach(() => {
     mockIpcMain = {
-      handle: jest.fn(),
-      removeHandler: jest.fn(),
+      handle: vi.fn(),
+      removeHandler: vi.fn(),
     } as any;
 
     mockContactService = {
-      addContactMethod: jest.fn(),
-      getContactMethods: jest.fn(),
-      addContactAddress: jest.fn(),
-      updateLastContacted: jest.fn(),
+      addContactMethod: vi.fn(),
+      getContactMethods: vi.fn(),
+      addContactAddress: vi.fn(),
+      updateLastContacted: vi.fn(),
     };
 
     mockEvent = {} as IpcMainInvokeEvent;
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('createContactSpecificHandlers', () => {

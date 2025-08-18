@@ -1,12 +1,13 @@
+import { vi } from 'vitest';
 import PublicEnhancementLLMService from '../../../../src/services/linkedin/PublicEnhancementLLMService';
 
 describe('PublicEnhancementLLMService', () => {
   const makeDeps = (llmResp: any, searchData: any) => {
     const aiService = {
-      generateResponse: jest.fn().mockResolvedValue(llmResp),
+      generateResponse: vi.fn().mockResolvedValue(llmResp),
     } as any;
     const publicLinkedInScraperService = {
-      searchLinkedInProfile: jest.fn().mockResolvedValue(searchData),
+      searchLinkedInProfile: vi.fn().mockResolvedValue(searchData),
     } as any;
     return { aiService, publicLinkedInScraperService };
   };

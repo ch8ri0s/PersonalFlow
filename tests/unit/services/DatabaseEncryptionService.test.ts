@@ -1,19 +1,20 @@
+import { vi } from 'vitest';
 /**
  * Tests for DatabaseEncryptionService AES-256-GCM implementation
  */
 import { DatabaseEncryptionService } from '../../../src/services/database/security/DatabaseEncryptionService';
 
 // Mock the secure storage service
-jest.mock('../../../src/services/SecureStorageService', () => {
+vi.mock('../../../src/services/SecureStorageService', () => {
   const mockTestKey = Buffer.alloc(32); // 32 bytes = 256 bits for AES-256
   mockTestKey.fill('a'); // Fill with 'a' characters
   
   return {
     secureStorage: {
-      generateEncryptionKey: jest.fn().mockResolvedValue(mockTestKey),
-      getEncryptionKey: jest.fn().mockResolvedValue(mockTestKey),
-      deleteEncryptionKey: jest.fn().mockResolvedValue(true),
-      migrateKeyToSecureStorage: jest.fn().mockResolvedValue(mockTestKey),
+      generateEncryptionKey: vi.fn().mockResolvedValue(mockTestKey),
+      getEncryptionKey: vi.fn().mockResolvedValue(mockTestKey),
+      deleteEncryptionKey: vi.fn().mockResolvedValue(true),
+      migrateKeyToSecureStorage: vi.fn().mockResolvedValue(mockTestKey),
     }
   };
 });

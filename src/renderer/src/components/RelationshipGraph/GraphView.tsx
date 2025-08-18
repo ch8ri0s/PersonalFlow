@@ -104,8 +104,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
       }
     };
     
-    // Mock data for now (replace with fetchGraphData later)
-    setGraphData(getMockGraphData());
+    // TODO: Implement actual graph data fetching
+    // setGraphData(getMockGraphData()); // Temporarily disabled mock data
+    setGraphData({ nodes: [], edges: [] }); // Empty data until real implementation
     setLoading(false);
     
     // fetchGraphData();

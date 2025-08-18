@@ -1,12 +1,10 @@
 import React, { useState, useEffect, createContext } from 'react';
 import { ConfirmationModalProvider } from './contexts/ConfirmationModalContext';
+import { useStartupOptimization } from './hooks/app/useStartupOptimization';
 
 // i18n setup
 import './i18n';
 import { initializeLanguageFromSettings } from './i18n';
-
-// Styles and utilities
-import './styles/tailwind.css';
 
 // Layout
 import { AppRoutes } from './layout/AppRoutes';
@@ -36,10 +34,14 @@ export const SidebarContext = createContext<{
  * Main application component
  */
 const App: React.FC = () => {
-  // Initialize i18n from settings
+  const { deferredAsyncAction } = useStartupOptimization();
+  
+  // Defer i18n initialization to prevent blocking startup
   useEffect(() => {
-    initializeLanguageFromSettings();
-  }, []);
+    return deferredAsyncAction(async () => {
+      await initializeLanguageFromSettings();
+    }, 50);
+  }, [deferredAsyncAction]);
 
   return (
     <ConfirmationModalProvider>

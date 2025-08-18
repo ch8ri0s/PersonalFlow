@@ -160,7 +160,7 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
           onChange={handleInputChange}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          className="w-full rounded-lg bg-white/50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 focus:border-indigo-500 dark:focus:border-indigo-400 px-3 py-2 text-sm outline-none transition text-zinc-800 dark:text-zinc-200 placeholder-zinc-500 pr-10"
+          className="w-full rounded-lg bg-background/50 border border-border focus:border-blue-primary px-3 py-2 text-sm outline-none transition text-foreground placeholder-muted-foreground pr-10"
           placeholder={placeholder}
         />
         <div className="absolute right-3 top-1/2 transform -translate-y-1/2 flex items-center gap-1">
@@ -173,7 +173,7 @@ export const CompanyAutocomplete: React.FC<CompanyAutocompleteProps> = ({
       {showDropdown && options.length > 0 && (
         <div
           ref={dropdownRef}
-          className="absolute z-50 w-full mt-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-lg max-h-60 overflow-y-auto"
+          className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg max-h-60 overflow-y-auto"
         >
           {options.map((option, index) => (
             <button

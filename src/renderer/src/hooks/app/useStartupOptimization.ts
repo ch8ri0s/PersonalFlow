@@ -28,7 +28,7 @@ export function useStartupOptimization() {
         try {
           action();
         } catch (error) {
-          logger.error('Deferred action failed:', error);
+          logger.error('Deferred action failed:', { error });
         }
       }, delay);
       return () => clearTimeout(timer);
@@ -39,7 +39,7 @@ export function useStartupOptimization() {
         try {
           await action();
         } catch (error) {
-          logger.error('Deferred async action failed:', error);
+          logger.error('Deferred async action failed:', { error });
         }
       }, delay);
       return () => clearTimeout(timer);

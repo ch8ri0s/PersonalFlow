@@ -44,11 +44,11 @@ export const Dashboard: React.FC = () => {
       fetchDashboardData();
     };
     
-    window.electron?.ipcRenderer.on('services-ready', handleServicesReady);
+    window.api?.ipcRenderer.on('services-ready', handleServicesReady);
     
     return () => {
       clearTimeout(timer);
-      window.electron?.ipcRenderer.removeListener('services-ready', handleServicesReady);
+      window.api?.ipcRenderer.removeListener('services-ready', handleServicesReady);
     };
   }, []);
 

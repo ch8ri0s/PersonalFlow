@@ -8,7 +8,7 @@ import { Toolbar } from '../components/Toolbar/Toolbar';
 
 // Heavy components (lazy loaded for better HMR) - add lazy loading delay
 const ContextualDrawer = lazy(() => 
-  new Promise(resolve => 
+  new Promise<{ default: React.ComponentType<any> }>(resolve => 
     setTimeout(() => 
       resolve(import('../components/Drawer').then(m => ({ default: m.ContextualDrawer }))), 
       100
@@ -17,7 +17,7 @@ const ContextualDrawer = lazy(() =>
 );
 
 const FeedbackWidget = lazy(() => 
-  new Promise(resolve => 
+  new Promise<{ default: React.ComponentType<any> }>(resolve => 
     setTimeout(() => 
       resolve(import('../components/FeedbackWidget')), 
       150
@@ -26,7 +26,7 @@ const FeedbackWidget = lazy(() =>
 );
 
 const ContactModal = lazy(() => 
-  new Promise(resolve => 
+  new Promise<{ default: React.ComponentType<any> }>(resolve => 
     setTimeout(() => 
       resolve(import('../components/ContactModal').then(m => ({ default: m.ContactModal }))), 
       50
@@ -35,7 +35,7 @@ const ContactModal = lazy(() =>
 );
 
 const AIAssistantPanel = lazy(() => 
-  new Promise(resolve => 
+  new Promise<{ default: React.ComponentType<any> }>(resolve => 
     setTimeout(() => 
       resolve(import('../components/AIAssistant').then(m => ({ default: m.AIAssistantPanel }))), 
       200
@@ -44,7 +44,7 @@ const AIAssistantPanel = lazy(() =>
 );
 
 const CompanyIntelligencePanel = lazy(() => 
-  new Promise(resolve => 
+  new Promise<{ default: React.ComponentType<any> }>(resolve => 
     setTimeout(() => 
       resolve(import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))), 
       200
@@ -183,12 +183,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         throw new Error('createContact API method not available');
       }
 
+      // Extract form data from workflowData structure if present
+      const contactInfo = formData.workflowData?.information || formData;
+      
       // Create basic contact first
-      const firstName = formData.firstName?.trim() || '';
-      const lastName = formData.lastName?.trim() || '';
+      const firstName = contactInfo.firstName?.trim() || '';
+      const lastName = contactInfo.lastName?.trim() || '';
 
       if (!firstName || !lastName) {
-        logger.error('Missing required fields', { firstName, lastName });
+        logger.error('Missing required fields', { firstName, lastName, formData, contactInfo });
         throw new Error('First name and last name are required');
       }
 

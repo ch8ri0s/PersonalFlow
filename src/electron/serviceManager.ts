@@ -210,7 +210,7 @@ export async function initializeServices(): Promise<boolean> {
         await services.aiService.initialize();
         logger.info('AI Service initialized early for deduplication support');
       } catch (aiError) {
-        logger.warn('Early AI Service initialization failed, deduplication will be limited:', aiError);
+        logger.warn('Early AI Service initialization failed, deduplication will be limited:', { error: aiError });
       }
     }
 
@@ -464,13 +464,13 @@ async function initializeBackgroundServices(): Promise<void> {
                   logger.info('✅ Enhanced existing deduplication service with vector capabilities');
                 }
               } catch (vectorDedupError) {
-                logger.warn('⚠️ Vector deduplication service background initialization failed:', vectorDedupError);
+                logger.warn('⚠️ Vector deduplication service background initialization failed:', { error: vectorDedupError });
               }
             }
             
             logger.info('✅ Vector services initialized in background');
           } catch (error) {
-            logger.warn('⚠️ Vector services background initialization failed:', error);
+            logger.warn('⚠️ Vector services background initialization failed:', { error });
           }
         }
       }
@@ -484,7 +484,7 @@ async function initializeBackgroundServices(): Promise<void> {
             (services.aiService as any).updateTransformersService(services.transformersService);
             logger.info('✅ AI Service enhanced with local transformers capability');
           } catch (error) {
-            logger.warn('⚠️ AI Service enhancement failed:', error);
+            logger.warn('⚠️ AI Service enhancement failed:', { error });
           }
         }
       }
@@ -499,7 +499,7 @@ async function initializeBackgroundServices(): Promise<void> {
             services.gmailService = gmailServiceInstance;
             logger.info('✅ Gmail Service initialized in background');
           } catch (error) {
-            logger.warn('⚠️ Gmail Service background initialization failed:', error);
+            logger.warn('⚠️ Gmail Service background initialization failed:', { error });
           }
         }
       }
@@ -515,7 +515,7 @@ async function initializeBackgroundServices(): Promise<void> {
             await services.analyticsService.initialize();
             logger.info('✅ Analytics Service initialized in background');
           } catch (error) {
-            logger.warn('⚠️ Analytics Service background initialization failed:', error);
+            logger.warn('⚠️ Analytics Service background initialization failed:', { error });
           }
         }
       }
@@ -530,7 +530,7 @@ async function initializeBackgroundServices(): Promise<void> {
             await services.biometricAuthenticationService?.initialize();
             logger.info('✅ Biometric Authentication initialized in background');
           } catch (error) {
-            logger.warn('⚠️ Biometric Authentication background initialization failed:', error);
+            logger.warn('⚠️ Biometric Authentication background initialization failed:', { error });
           }
         }
       }
@@ -552,7 +552,7 @@ async function initializeBackgroundServices(): Promise<void> {
             
             logger.info('✅ LinkedIn Services initialized in background');
           } catch (error) {
-            logger.warn('⚠️ LinkedIn Services background initialization failed:', error);
+            logger.warn('⚠️ LinkedIn Services background initialization failed:', { error });
           }
         }
       }
@@ -567,7 +567,7 @@ async function initializeBackgroundServices(): Promise<void> {
       // Small delay between services to keep UI responsive
       await new Promise(resolve => setTimeout(resolve, 500));
     } catch (error) {
-      logger.error(`❌ Background initialization failed for ${service.name}:`, error);
+      logger.error(`❌ Background initialization failed for ${service.name}:`, { error });
     }
   }
   

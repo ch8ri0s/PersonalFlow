@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
 import { logger } from '../utils/logger';

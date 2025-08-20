@@ -24,7 +24,7 @@ interface MergeContactDialogV2Props {
   onOpenChange: (open: boolean) => void;
   duplicate: DuplicateContact;
   currentForm: UnifiedContactFormData;
-  onMergeComplete: (mergedData: UnifiedContactFormData) => void;
+  onMergeComplete: (data: UnifiedContactFormData) => void;
 }
 
 interface FieldSelections {

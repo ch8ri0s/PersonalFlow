@@ -6,50 +6,25 @@ import { useTranslation } from '../hooks/useTranslation';
 import Sidebar from '../components/sidebar';
 import { Toolbar } from '../components/Toolbar/Toolbar';
 
-// Heavy components (lazy loaded for better HMR) - add lazy loading delay
+// Heavy components (lazy loaded for optimal performance)
 const ContextualDrawer = lazy(() => 
-  new Promise<{ default: React.ComponentType<any> }>(resolve => 
-    setTimeout(() => 
-      resolve(import('../components/Drawer').then(m => ({ default: m.ContextualDrawer }))), 
-      100
-    )
-  )
+  import('../components/Drawer').then(m => ({ default: m.ContextualDrawer }))
 );
 
 const FeedbackWidget = lazy(() => 
-  new Promise<{ default: React.ComponentType<any> }>(resolve => 
-    setTimeout(() => 
-      resolve(import('../components/FeedbackWidget')), 
-      150
-    )
-  )
+  import('../components/FeedbackWidget')
 );
 
 const ContactModal = lazy(() => 
-  new Promise<{ default: React.ComponentType<any> }>(resolve => 
-    setTimeout(() => 
-      resolve(import('../components/ContactModal').then(m => ({ default: m.ContactModal }))), 
-      50
-    )
-  )
+  import('../components/ContactModal').then(m => ({ default: m.ContactModal }))
 );
 
 const AIAssistantPanel = lazy(() => 
-  new Promise<{ default: React.ComponentType<any> }>(resolve => 
-    setTimeout(() => 
-      resolve(import('../components/AIAssistant').then(m => ({ default: m.AIAssistantPanel }))), 
-      200
-    )
-  )
+  import('../components/AIAssistant').then(m => ({ default: m.AIAssistantPanel }))
 );
 
 const CompanyIntelligencePanel = lazy(() => 
-  new Promise<{ default: React.ComponentType<any> }>(resolve => 
-    setTimeout(() => 
-      resolve(import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))), 
-      200
-    )
-  )
+  import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))
 );
 
 // Hooks

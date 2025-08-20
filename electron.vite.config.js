@@ -190,20 +190,8 @@ export default defineConfig({
         css: {
           charset: false
         }
-      },
-      // Enable CSS caching in development
-      postcss: {
-        plugins: [
-          require('@tailwindcss/postcss')({
-            dev: true,
-            cache: {
-              dir: 'node_modules/.cache/tailwindcss-v4',
-              expireAfter: 24 * 60 * 60 * 1000
-            }
-          }),
-          require('autoprefixer')
-        ]
       }
+      // PostCSS configuration moved to postcss.config.cjs to avoid duplication
     },
     esbuild: {
       // Optimize for faster HMR

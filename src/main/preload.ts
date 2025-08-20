@@ -318,6 +318,15 @@ contextBridge.exposeInMainWorld('api', {
       'getAvailablePrompts',
       // Mac Contacts
       'macContacts:getStatus',
+      // Company
+      'company:create',
+      'company:getById',
+      'company:getAll',
+      'company:getAllCompanies',
+      'company:update',
+      'company:delete',
+      'company:search',
+      'company:getStats',
       'note:getByContactId',
       'note:save',
       'note:delete',

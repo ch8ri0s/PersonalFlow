@@ -314,6 +314,10 @@ contextBridge.exposeInMainWorld('api', {
       'contact:testDeduplication',
       'contact:clearDeduplicationCache',
       'contact:getDeduplicationCacheStats',
+      // Prompts
+      'getAvailablePrompts',
+      // Mac Contacts
+      'macContacts:getStatus',
       'note:getByContactId',
       'note:save',
       'note:delete',
@@ -388,6 +392,7 @@ contextBridge.exposeInMainWorld('api', {
       'import-progress',
       'enrich-progress',
       'init-progress',
+      'services-ready',
     ];
     if (validChannels.includes(channel)) {
       const subscription = (_event: IpcRendererEvent, ...args: any[]) =>

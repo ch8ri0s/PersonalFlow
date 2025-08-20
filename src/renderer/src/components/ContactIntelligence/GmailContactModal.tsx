@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import '../../styles/GmailContactModal.css'
+import { logger } from '../../utils/logger';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 
 interface ContactDetail {
@@ -60,6 +60,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
 }) => {
   // Handle both prop patterns
   const modalOpen = open !== undefined ? open : (isOpen || false)
+
   const handleClose = () => {
     if (onOpenChange) {
       onOpenChange(false)
@@ -68,28 +69,8 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       onClose()
     }
   }
-  
-  // Early return if modal should not be displayed
-  if (!modalOpen) return null
-  
-  // If neither suggestion nor contactId is provided, show an error state
-  if (!suggestion && !contactId) {
-    return (
-      <div className="modal-backdrop" onClick={handleClose} data-testid="modal-backdrop">
-        <div className="modal-content" role="dialog" aria-modal="true">
-          <div className="modal-header">
-            <h2>Error</h2>
-            <button className="modal-close" onClick={handleClose} aria-label="Close modal">
-              ×
-            </button>
-          </div>
-          <div className="modal-body">
-            <div className="error">No contact information provided</div>
-          </div>
-        </div>
-      </div>
-    )
-  }
+
+  // Define all hooks BEFORE any conditional returns
   const [contactDetail, setContactDetail] = useState<ContactDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -170,7 +151,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
         })
       } else {
         setError('Error loading contact details')
-        console.error('Failed to load contact details:', error)
+        logger.error('Failed to load contact details:', error as Error)
       }
     } finally {
       setLoading(false)
@@ -195,6 +176,27 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       return () => document.removeEventListener('keydown', handleEscape)
     }
   }, [modalOpen])
+
+  // Conditional returns happen AFTER hooks are declared
+  if (!modalOpen) return null
+
+  if (!suggestion && !contactId) {
+    return (
+      <div className="modal-backdrop" onClick={handleClose} data-testid="modal-backdrop">
+        <div className="modal-content" role="dialog" aria-modal="true">
+          <div className="modal-header">
+            <h2>Error</h2>
+            <button className="modal-close" onClick={handleClose} aria-label="Close modal">
+              ×
+            </button>
+          </div>
+          <div className="modal-body">
+            <div className="error">No contact information provided</div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   const validateForm = () => {
     const errors: Record<string, string> = {}
@@ -247,7 +249,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       }
     } catch (error) {
       setError('Failed to create contact')
-      console.error('Failed to create contact:', error)
+      logger.error('Failed to create contact:', error as Error)
     } finally {
       setSubmitting(false)
     }
@@ -279,7 +281,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
       }
     } catch (error) {
       setError('Failed to reject suggestion')
-      console.error('Failed to reject suggestion:', error)
+      logger.error('Failed to reject suggestion:', error as Error)
     } finally {
       setRejecting(false)
     }
@@ -312,7 +314,7 @@ const GmailContactModal: React.FC<GmailContactModalProps> = ({
         handleClose()
       }, 1000)
     } catch (error) {
-      console.error('Failed to submit feedback:', error)
+      logger.error('Failed to submit feedback:', { error })
       // Close anyway
       setTimeout(() => {
         handleClose()

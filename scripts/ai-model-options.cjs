@@ -76,7 +76,7 @@ modelOptions.forEach((model, index) => {
 console.log('🚀 To Switch Models:');
 console.log('1. Edit src/services/TransformersService.ts');
 console.log('2. Change the modelId to desired model');
-console.log('3. Run: npm run download-llama');
+console.log('3. Run: npm run setup-ai');
 console.log('4. Restart the app');
 console.log('');
 
@@ -95,11 +95,11 @@ console.log('✅ Works offline');
 console.log('✅ No rebuild slowdowns');
 console.log('');
 
-console.log('🎯 Why NOT Llama 3.2 with current setup:');
-console.log('❌ Most Llama 3.2 models require different runtimes');
-console.log('❌ Not available in Xenova/transformers format');
-console.log('❌ Would require compilation (slow rebuilds)');
-console.log('❌ Much larger size (2-8GB+ models)');
+console.log('🎯 Current Architecture Benefits:');
+console.log('✅ All models use standard transformers runtime');
+console.log('✅ Available in Xenova/transformers format');
+console.log('✅ No compilation required (fast rebuilds)');
+console.log('✅ Reasonable model sizes (83MB-1.5GB)');
 console.log('');
 
 console.log('🏆 Current Status: OPTIMAL for "compile once" goal!'); 

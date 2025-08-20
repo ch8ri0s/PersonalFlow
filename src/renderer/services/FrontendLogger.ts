@@ -23,7 +23,7 @@ interface LogEntry {
 }
 
 // Logger API interface
-interface LoggerAPI {
+interface _LoggerAPI {
   log: (
     level: string,
     message: string,
@@ -190,6 +190,7 @@ export class FrontendLogger {
    */
   private logToConsole(level: LogLevel, message: string, data?: any): void {
     if (this.options.consoleOutput) {
+      // eslint-disable-next-line no-console
       const consoleMethod = console[level] || console.log;
       consoleMethod(message, data);
     }

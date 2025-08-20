@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import type { UseContactIntelligenceAnalyticsReturn } from '../types/contactIntelligenceTypes';
+import { logger } from '../../../utils/logger';
 
 /**
  * Custom hook for Contact Intelligence analytics tracking
@@ -20,7 +21,7 @@ export const useContactIntelligenceAnalytics = (): UseContactIntelligenceAnalyti
         });
       }
     } catch (error) {
-      console.warn('Analytics tracking failed:', error);
+      logger.warn('Analytics tracking failed:', { error });
     }
   }, []);
 

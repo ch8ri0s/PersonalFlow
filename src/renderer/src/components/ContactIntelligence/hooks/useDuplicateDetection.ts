@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useState, useCallback } from 'react';
+import { logger } from '../../../utils/logger';
 import type { 
   UseDuplicateDetectionReturn, 
   DuplicateContact, 
@@ -27,7 +28,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         window.api.analytics.track(eventName, data);
       }
     } catch (error) {
-      console.warn('Analytics tracking failed:', error);
+      logger.warn('Analytics tracking failed:', error);
     }
   }, []);
 
@@ -104,7 +105,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      console.error('Duplicate detection error:', error);
+      logger.error('Duplicate detection error:', error);
     }
   }, [safeTrackEvent]);
 
@@ -194,7 +195,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   const previewMerge = useCallback((duplicateId: string) => {
     const duplicate = state.duplicates.find(d => d.id === duplicateId);
     if (!duplicate) {
-      console.warn('Duplicate contact not found for preview:', duplicateId);
+      logger.warn('Duplicate contact not found for preview:', duplicateId);
       return;
     }
 
@@ -208,7 +209,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
     // This would typically open a modal or show preview UI
     // The actual preview logic would be handled by the parent component
-    console.log('Preview merge for duplicate:', duplicate);
+    logger.info('Preview merge for duplicate:', duplicate);
   }, [state.duplicates, safeTrackEvent]);
 
   /**

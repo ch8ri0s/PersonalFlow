@@ -334,20 +334,58 @@ export class ContactIntelligenceService extends DatabaseTransactionMixin {
   async mergeDuplicate(duplicateId: string): Promise<{ success: boolean; error?: string; data?: any }> {
     return withServiceErrorHandling(
       async () => {
-        // Parse duplicate ID to get contact IDs
+        let primaryId: string;
+        let duplicateContactId: string;
+
+        // Try to parse the new format first: dup-<contactId1>___<contactId2>
         const match = duplicateId.match(/^dup-(.+)$/);
-        if (!match) {
-          throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+        
+        if (match) {
+          // New format - extract contact IDs from the pair
+          const pairId = match[1];
+          const contactIds = pairId.split('___');
+          
+          if (contactIds.length !== 2) {
+            throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
+          }
+          
+          [primaryId, duplicateContactId] = contactIds;
+        } else {
+          // Fallback: assume duplicateId is actually a contact ID
+          // In this case, we need to find another contact to merge with
+          logger.info('Using legacy format - treating duplicate ID as contact ID', { duplicateId });
+          
+          duplicateContactId = duplicateId;
+          
+          // Find the contact to get basic info for finding merge candidates
+          const duplicateContact = await this.db.dbGet(
+            'SELECT * FROM contacts WHERE id = ?',
+            [duplicateContactId]
+          ) as Contact;
+          
+          if (!duplicateContact) {
+            throw new Error(`Contact not found: ${duplicateContactId}`);
+          }
+          
+          // Find duplicates for this contact
+          const duplicates = await this.findDuplicates(duplicateContactId);
+          
+          if (duplicates.length === 0) {
+            throw new Error(`No duplicates found for contact: ${duplicateContactId}`);
+          }
+          
+          // Use the first duplicate's primary contact as the merge target
+          const bestMatch = duplicates[0];
+          const bestMatchPairId = bestMatch.id.match(/^dup-(.+)$/)?.[1];
+          
+          if (!bestMatchPairId) {
+            throw new Error(`Invalid duplicate format found: ${bestMatch.id}`);
+          }
+          
+          const contactIds = bestMatchPairId.split('___');
+          // Set the other contact as primary (not the one we're merging)
+          primaryId = contactIds.find((id: string) => id !== duplicateContactId) || contactIds[0];
         }
-        
-        const pairId = match[1];
-        const contactIds = pairId.split('___');
-        
-        if (contactIds.length !== 2) {
-          throw new Error(`Invalid duplicate ID format: ${duplicateId}`);
-        }
-        
-        const [primaryId, duplicateContactId] = contactIds;
         
         logger.info('🔄 Starting duplicate merge', { 
           duplicateId, 

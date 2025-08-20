@@ -1,13 +1,31 @@
 import React from 'react';
-import { X, GitMerge, CheckCircle, AlertTriangle, Info, RefreshCw, Zap } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
-import { Label } from '../ui/label';
-import { Input } from '../ui/input';
-import { Textarea } from '../ui/textarea';
+import {
+  X,
+  GitMerge,
+  CheckCircle,
+  AlertTriangle,
+  Info,
+  RefreshCw,
+  Zap,
+} from 'lucide-react';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Badge,
+  RadioGroup,
+  RadioGroupItem,
+  Label,
+  Input,
+  Textarea,
+} from '../../ui';
+import { logger } from '../../utils/logger';
 
 interface DuplicateCompany {
   id: string;
@@ -19,12 +37,15 @@ interface DuplicateCompany {
   reasons: string[];
   mergePreview: {
     suggestedMerge: any;
-    conflictResolution: Record<string, {
-      primary: any;
-      duplicate: any;
-      suggested: any;
-      reasoning: string;
-    }>;
+    conflictResolution: Record<
+      string,
+      {
+        primary: any;
+        duplicate: any;
+        suggested: any;
+        reasoning: string;
+      }
+    >;
   };
 }
 
@@ -45,12 +66,14 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
   isOpen,
   onClose,
   duplicateData,
-  onMergeComplete
+  onMergeComplete,
 }) => {
   const [mergeOptions, setMergeOptions] = React.useState<MergeOptions>({
-    strategy: 'merge_all'
+    strategy: 'merge_all',
   });
-  const [customValues, setCustomValues] = React.useState<Record<string, any>>({});
+  const [customValues, setCustomValues] = React.useState<Record<string, any>>(
+    {}
+  );
   const [isMerging, setIsMerging] = React.useState(false);
   const [preview, setPreview] = React.useState<any>(null);
 
@@ -58,16 +81,21 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
     if (duplicateData && isOpen) {
       // Initialize preview with AI suggestions
       setPreview(duplicateData.mergePreview);
-      
+
       // Initialize custom resolutions
-      const initialResolutions: Record<string, 'primary' | 'duplicate' | 'custom'> = {};
-      Object.keys(duplicateData.mergePreview.conflictResolution).forEach(field => {
-        initialResolutions[field] = 'primary'; // Default to primary
-      });
-      
-      setMergeOptions(prev => ({
+      const initialResolutions: Record<
+        string,
+        'primary' | 'duplicate' | 'custom'
+      > = {};
+      Object.keys(duplicateData.mergePreview.conflictResolution).forEach(
+        (field) => {
+          initialResolutions[field] = 'primary'; // Default to primary
+        }
+      );
+
+      setMergeOptions((prev) => ({
         ...prev,
-        customResolutions: initialResolutions
+        customResolutions: initialResolutions,
       }));
     }
   }, [duplicateData, isOpen]);
@@ -83,7 +111,7 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
         duplicateData.duplicateCompany.id,
         {
           ...mergeOptions,
-          customValues
+          customValues,
         }
       );
 
@@ -96,34 +124,40 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
         throw new Error(result.error || 'Failed to merge companies');
       }
     } catch (error) {
-      console.error('Failed to merge companies:', error);
+      logger.error('Failed to merge companies:', { error });
       // Could show error toast here
     } finally {
       setIsMerging(false);
     }
   };
 
-  const updateFieldResolution = (field: string, resolution: 'primary' | 'duplicate' | 'custom') => {
-    setMergeOptions(prev => ({
+  const updateFieldResolution = (
+    field: string,
+    resolution: 'primary' | 'duplicate' | 'custom'
+  ) => {
+    setMergeOptions((prev) => ({
       ...prev,
       strategy: 'custom',
       customResolutions: {
         ...prev.customResolutions,
-        [field]: resolution
-      }
+        [field]: resolution,
+      },
     }));
   };
 
   const updateCustomValue = (field: string, value: any) => {
-    setCustomValues(prev => ({
+    setCustomValues((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
   };
 
-  const getFieldValue = (field: string, source: 'primary' | 'duplicate' | 'suggested') => {
+  const getFieldValue = (
+    field: string,
+    source: 'primary' | 'duplicate' | 'suggested'
+  ) => {
     if (!duplicateData) return '';
-    
+
     const conflict = duplicateData.mergePreview.conflictResolution[field];
     if (!conflict) return '';
 
@@ -141,16 +175,15 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
 
   const renderFieldComparison = (field: string) => {
     if (!duplicateData) return null;
-    
     const conflict = duplicateData.mergePreview.conflictResolution[field];
     if (!conflict) return null;
-
-    const currentResolution = mergeOptions.customResolutions?.[field] || 'suggested';
+    const currentResolution =
+      mergeOptions.customResolutions?.[field] || 'suggested';
     const customValue = customValues[field];
 
     return (
       <Card key={field} className="mb-4">
-        <CardHeader className="pb-3">
+        <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center justify-between">
             <span className="capitalize">{field.replace(/_/g, ' ')}</span>
             <Badge variant="outline" className="text-xs">
@@ -159,70 +192,80 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* AI Reasoning */}
-          <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg">
+          <div className="bg-blue-accent p-3 rounded-md">
             <div className="flex items-center gap-2 mb-1">
-              <Zap className="h-3 w-3 text-blue-600" />
-              <span className="text-xs font-medium text-blue-800 dark:text-blue-200">
+              <Zap className="h-3 w-3 text-blue-primary" />
+              <span className="text-xs font-medium text-blue-primary">
                 AI Suggestion
               </span>
             </div>
-            <p className="text-xs text-blue-600 dark:text-blue-400">
+            <p className="text-xs text-blue-primary">
               {conflict.reasoning}
             </p>
           </div>
-
-          {/* Resolution Options */}
           <RadioGroup
             value={currentResolution}
-            onValueChange={(value) => updateFieldResolution(field, value as any)}
+            onValueChange={(value: string) =>
+              updateFieldResolution(field, value as any)
+            }
           >
             <div className="space-y-3">
-              {/* Primary Company */}
               <div className="flex items-start space-x-2">
                 <RadioGroupItem value="primary" id={`${field}-primary`} />
                 <div className="flex-1 space-y-1">
-                  <Label htmlFor={`${field}-primary`} className="text-sm font-medium">
+                  <Label
+                    htmlFor={`${field}-primary`}
+                    className="text-sm font-medium"
+                  >
                     Keep Primary ({duplicateData.primaryCompany.name})
                   </Label>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 p-2 rounded">
-                    {conflict.primary || <em className="text-gray-400">Empty</em>}
+                  <div className="text-sm text-muted-foreground bg-muted p-2 rounded">
+                    {conflict.primary || (
+                      <em className="text-muted-foreground">Empty</em>
+                    )}
                   </div>
                 </div>
               </div>
-
-              {/* Duplicate Company */}
               <div className="flex items-start space-x-2">
                 <RadioGroupItem value="duplicate" id={`${field}-duplicate`} />
                 <div className="flex-1 space-y-1">
-                  <Label htmlFor={`${field}-duplicate`} className="text-sm font-medium">
+                  <Label
+                    htmlFor={`${field}-duplicate`}
+                    className="text-sm font-medium"
+                  >
                     Keep Duplicate ({duplicateData.duplicateCompany.name})
                   </Label>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 p-2 rounded">
-                    {conflict.duplicate || <em className="text-gray-400">Empty</em>}
+                  <div className="text-sm text-muted-foreground bg-muted p-2 rounded">
+                    {conflict.duplicate || (
+                      <em className="text-muted-foreground">Empty</em>
+                    )}
                   </div>
                 </div>
               </div>
-
-              {/* AI Suggestion */}
               <div className="flex items-start space-x-2">
                 <RadioGroupItem value="suggested" id={`${field}-suggested`} />
                 <div className="flex-1 space-y-1">
-                  <Label htmlFor={`${field}-suggested`} className="text-sm font-medium flex items-center gap-1">
-                    <Zap className="h-3 w-3 text-blue-500" />
+                  <Label
+                    htmlFor={`${field}-suggested`}
+                    className="text-sm font-medium flex items-center gap-1"
+                  >
+                    <Zap className="h-3 w-3 text-blue-primary" />{' '}
                     Use AI Suggestion
                   </Label>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 bg-blue-50 dark:bg-blue-900/20 p-2 rounded border border-blue-200 dark:border-blue-800">
-                    {conflict.suggested || <em className="text-gray-400">Empty</em>}
+                  <div className="text-sm text-muted-foreground bg-blue-accent p-2 rounded border border-blue-primary">
+                    {conflict.suggested || (
+                      <em className="text-muted-foreground">Empty</em>
+                    )}
                   </div>
                 </div>
               </div>
-
-              {/* Custom Value */}
               <div className="flex items-start space-x-2">
                 <RadioGroupItem value="custom" id={`${field}-custom`} />
                 <div className="flex-1 space-y-2">
-                  <Label htmlFor={`${field}-custom`} className="text-sm font-medium">
+                  <Label
+                    htmlFor={`${field}-custom`}
+                    className="text-sm font-medium"
+                  >
                     Custom Value
                   </Label>
                   {field === 'description' ? (
@@ -251,21 +294,21 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
   };
 
   if (!duplicateData) return null;
-
-  const conflictCount = Object.keys(duplicateData.mergePreview.conflictResolution).length;
+  const conflictCount = Object.keys(
+    duplicateData.mergePreview.conflictResolution
+  ).length;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <GitMerge className="h-5 w-5" />
-            Smart Company Merge
+            <GitMerge className="h-5 w-5" /> Smart Company Merge
           </DialogTitle>
           <Button
             variant="ghost"
             size="sm"
-            className="absolute right-4 top-4"
+            className="absolute right-4 top-4 hover:bg-blue-50 dark:hover:bg-blue-900/20"
             onClick={onClose}
             disabled={isMerging}
           >
@@ -274,52 +317,55 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto space-y-6">
-          {/* Merge Overview */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Merge Overview</CardTitle>
+              <CardTitle className="text-sm">Merge Overview</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 gap-6">
-                {/* Primary Company */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Badge variant="default" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                    <Badge variant="default" className="text-xs">
                       Primary
                     </Badge>
-                    <h3 className="font-medium">{duplicateData.primaryCompany.name}</h3>
+                    <h3 className="font-medium">
+                      {duplicateData.primaryCompany.name}
+                    </h3>
                   </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
+                  <div className="text-sm text-muted-foreground space-y-1">
                     {duplicateData.primaryCompany.domain && (
                       <div>Domain: {duplicateData.primaryCompany.domain}</div>
                     )}
                     {duplicateData.primaryCompany.industry && (
-                      <div>Industry: {duplicateData.primaryCompany.industry}</div>
+                      <div>
+                        Industry: {duplicateData.primaryCompany.industry}
+                      </div>
                     )}
                   </div>
                 </div>
-
-                {/* Duplicate Company */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200">
+                    <Badge variant="outline" className="text-xs">
                       Duplicate
                     </Badge>
-                    <h3 className="font-medium">{duplicateData.duplicateCompany.name}</h3>
+                    <h3 className="font-medium">
+                      {duplicateData.duplicateCompany.name}
+                    </h3>
                   </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400 space-y-1">
+                  <div className="text-sm text-muted-foreground space-y-1">
                     {duplicateData.duplicateCompany.domain && (
                       <div>Domain: {duplicateData.duplicateCompany.domain}</div>
                     )}
                     {duplicateData.duplicateCompany.industry && (
-                      <div>Industry: {duplicateData.duplicateCompany.industry}</div>
+                      <div>
+                        Industry: {duplicateData.duplicateCompany.industry}
+                      </div>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* Similarity Metrics */}
-              <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+              <div className="mt-4 pt-4">
                 <div className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2">
                     <CheckCircle className="h-4 w-4 text-green-600" />
@@ -330,15 +376,13 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
                     <span>{conflictCount} conflicts to resolve</span>
                   </div>
                 </div>
-
-                {/* Similarity Reasons */}
                 <div className="mt-2">
-                  <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">
+                  <div className="text-xs text-muted-foreground mb-1">
                     Similarity based on:
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {duplicateData.reasons.map((reason, index) => (
-                      <Badge key={index} variant="secondary" className="text-xs">
+                      <Badge key={index} variant="outline" className="text-xs">
                         {reason}
                       </Badge>
                     ))}
@@ -348,70 +392,99 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
             </CardContent>
           </Card>
 
-          {/* Merge Strategy */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Merge Strategy</CardTitle>
+              <CardTitle className="text-sm">Merge Strategy</CardTitle>
             </CardHeader>
             <CardContent>
               <RadioGroup
                 value={mergeOptions.strategy}
-                onValueChange={(value) => setMergeOptions(prev => ({ ...prev, strategy: value as any }))}
+                onValueChange={(value: string) =>
+                  setMergeOptions((prev) => ({
+                    ...prev,
+                    strategy: value as any,
+                  }))
+                }
               >
                 <div className="space-y-3">
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="merge_all" id="merge-all" />
-                    <Label htmlFor="merge-all" className="flex items-center gap-2">
+                    <Label
+                      htmlFor="merge-all"
+                      className="flex items-center gap-2"
+                    >
                       <Zap className="h-4 w-4 text-blue-500" />
                       <span>Use AI Suggestions (Recommended)</span>
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="keep_primary" id="keep-primary" />
-                    <Label htmlFor="keep-primary">Keep Primary Company Data</Label>
+                    <Label htmlFor="keep-primary">
+                      Keep Primary Company Data
+                    </Label>
                   </div>
                   <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="keep_duplicate" id="keep-duplicate" />
-                    <Label htmlFor="keep-duplicate">Keep Duplicate Company Data</Label>
+                    <RadioGroupItem
+                      value="keep_duplicate"
+                      id="keep-duplicate"
+                    />
+                    <Label htmlFor="keep-duplicate">
+                      Keep Duplicate Company Data
+                    </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="custom" id="custom" />
-                    <Label htmlFor="custom">Custom Resolution (Resolve Each Conflict)</Label>
+                    <Label htmlFor="custom">
+                      Custom Resolution (Resolve Each Conflict)
+                    </Label>
                   </div>
                 </div>
               </RadioGroup>
             </CardContent>
           </Card>
 
-          {/* Conflict Resolution */}
           {mergeOptions.strategy === 'custom' && conflictCount > 0 && (
             <div className="space-y-4">
               <div className="flex items-center gap-2">
                 <Info className="h-4 w-4 text-blue-600" />
-                <h3 className="text-base font-medium">Resolve Data Conflicts ({conflictCount})</h3>
+                <h3 className="text-sm font-medium">
+                  Resolve Data Conflicts ({conflictCount})
+                </h3>
               </div>
-              
-              {Object.keys(duplicateData.mergePreview.conflictResolution).map(renderFieldComparison)}
+              {Object.keys(duplicateData.mergePreview.conflictResolution).map(
+                renderFieldComparison
+              )}
             </div>
           )}
 
-          {/* Preview Final Result */}
           {mergeOptions.strategy !== 'custom' && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Merge Preview</CardTitle>
+                <CardTitle className="text-sm">Merge Preview</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2 text-sm">
-                  <div><strong>Name:</strong> {duplicateData.mergePreview.suggestedMerge.name}</div>
+                  <div>
+                    <strong>Name:</strong>{' '}
+                    {duplicateData.mergePreview.suggestedMerge.name}
+                  </div>
                   {duplicateData.mergePreview.suggestedMerge.domain && (
-                    <div><strong>Domain:</strong> {duplicateData.mergePreview.suggestedMerge.domain}</div>
+                    <div>
+                      <strong>Domain:</strong>{' '}
+                      {duplicateData.mergePreview.suggestedMerge.domain}
+                    </div>
                   )}
                   {duplicateData.mergePreview.suggestedMerge.industry && (
-                    <div><strong>Industry:</strong> {duplicateData.mergePreview.suggestedMerge.industry}</div>
+                    <div>
+                      <strong>Industry:</strong>{' '}
+                      {duplicateData.mergePreview.suggestedMerge.industry}
+                    </div>
                   )}
                   {duplicateData.mergePreview.suggestedMerge.sector && (
-                    <div><strong>Sector:</strong> {duplicateData.mergePreview.suggestedMerge.sector}</div>
+                    <div>
+                      <strong>Sector:</strong>{' '}
+                      {duplicateData.mergePreview.suggestedMerge.sector}
+                    </div>
                   )}
                 </div>
               </CardContent>
@@ -419,9 +492,8 @@ const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
           )}
         </div>
 
-        {/* Actions */}
-        <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
-          <div className="text-sm text-gray-600 dark:text-gray-400">
+        <div className="flex justify-between pt-4">
+          <div className="text-xs text-muted-foreground">
             This action cannot be undone. The duplicate company will be deleted.
           </div>
           <div className="flex gap-2">

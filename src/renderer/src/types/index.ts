@@ -78,10 +78,9 @@ export interface AppSettings {
   syncFrequency?: number;
   syncLastRun?: number;
   aiEnabled?: boolean;
-  aiModel?: 'local' | 'openai' | 'anthropic' | 'mistral';
+  aiModel?: 'local' | 'openai' | 'anthropic';
   openaiApiKey?: string;
   anthropicApiKey?: string;
-  mistralApiKey?: string;
   localAiEnabled?: boolean;
   preferredLocalModel?: string;
   remindersEnabled?: boolean;

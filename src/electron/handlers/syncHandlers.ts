@@ -6,7 +6,7 @@ import { IpcMain } from 'electron';
 import { logger, logError } from '../../utils/logger';
 import { SyncService } from '../../types/services';
 import { Services } from '../../types/serviceManager';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 interface SyncResponse<T = any> {
   success: boolean;

@@ -1,13 +1,14 @@
 /**
  * Knowledge Graph IPC Handlers
- * 
+ *
  * Electron IPC handlers for knowledge graph operations using HandlerFactory pattern
  */
 
-import { ipcMain, IpcMainInvokeEvent } from 'electron';
-import { logger, logError } from '../../utils/logger';
+import { ipcMain } from 'electron';
+import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 
 /**
  * Knowledge Graph service wrapper for HandlerFactory
@@ -83,17 +84,41 @@ class KnowledgeGraphServiceWrapper {
     return await this.knowledgeGraphService.getEntityNetwork(entityId, degrees);
   }
 
-  async findRelationshipPath(fromId: string, toId: string, maxDegrees?: number) {
-    return await this.knowledgeGraphService.findRelationshipPath(fromId, toId, maxDegrees);
+  async findRelationshipPath(
+    fromId: string,
+    toId: string,
+    maxDegrees?: number
+  ) {
+    return await this.knowledgeGraphService.findRelationshipPath(
+      fromId,
+      toId,
+      maxDegrees
+    );
   }
 
   // Integration
-  async linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean) {
-    return await this.knowledgeGraphService.linkContactToEntity(contactId, entityId, isPrimary);
+  async linkContactToEntity(
+    contactId: string,
+    entityId: string,
+    isPrimary?: boolean
+  ) {
+    return await this.knowledgeGraphService.linkContactToEntity(
+      contactId,
+      entityId,
+      isPrimary
+    );
   }
 
-  async linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean) {
-    return await this.knowledgeGraphService.linkCompanyToEntity(companyId, entityId, isPrimary);
+  async linkCompanyToEntity(
+    companyId: string,
+    entityId: string,
+    isPrimary?: boolean
+  ) {
+    return await this.knowledgeGraphService.linkCompanyToEntity(
+      companyId,
+      entityId,
+      isPrimary
+    );
   }
 
   async getEntityByContactId(contactId: string) {
@@ -132,6 +157,20 @@ export function registerKnowledgeGraphHandlers(): string[] {
 
   try {
     const wrapper = new KnowledgeGraphServiceWrapper();
+    // Strict schemas for KG
+    const KgEntitySchema = z
+      .object({
+        id: z.string().uuid().optional(),
+        type: z.string(),
+        name: z.string().min(1),
+        properties: z.record(z.string(), z.any()).optional(),
+      })
+      .strict();
+    const KgIdTuple = z.tuple([z.string().uuid()]);
+    const KgUpdateTuple = z.tuple([
+      z.string().uuid(),
+      z.record(z.string(), z.any()),
+    ]);
 
     // Entity operations
     const createEntityEvent = HandlerFactory.createCustomHandler(
@@ -141,7 +180,8 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Create Entity',
-        requiredParams: ['entity']
+        requiredParams: ['entity'],
+        schema: KgEntitySchema,
       }
     );
     registeredEvents.push(createEntityEvent);
@@ -154,10 +194,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Get Entity',
         requiredParams: ['id'],
-        validateParams: (args) => {
-          const [id] = args;
-          return typeof id === 'string' && id.length > 0;
-        }
+        schema: KgIdTuple,
       }
     );
     registeredEvents.push(getEntityEvent);
@@ -170,10 +207,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Update Entity',
         requiredParams: ['id', 'updates'],
-        validateParams: (args) => {
-          const [id, updates] = args;
-          return typeof id === 'string' && id.length > 0 && typeof updates === 'object';
-        }
+        schema: KgUpdateTuple,
       }
     );
     registeredEvents.push(updateEntityEvent);
@@ -186,10 +220,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         context: 'Knowledge Graph Handler',
         operation: 'Delete Entity',
         requiredParams: ['id'],
-        validateParams: (args) => {
-          const [id] = args;
-          return typeof id === 'string' && id.length > 0;
-        }
+        schema: KgIdTuple,
       }
     );
     registeredEvents.push(deleteEntityEvent);
@@ -201,7 +232,8 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Search Entities',
-        requiredParams: ['query']
+        requiredParams: ['query'],
+        schema: z.tuple([z.record(z.string(), z.any())]),
       }
     );
     registeredEvents.push(searchEntitiesEvent);
@@ -214,7 +246,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Add Observation',
-        requiredParams: ['observation']
+        requiredParams: ['observation'],
       }
     );
     registeredEvents.push(addObservationEvent);
@@ -226,7 +258,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Get Observations',
-        requiredParams: ['query']
+        requiredParams: ['query'],
       }
     );
     registeredEvents.push(getObservationsEvent);
@@ -241,8 +273,12 @@ export function registerKnowledgeGraphHandlers(): string[] {
         requiredParams: ['id', 'updates'],
         validateParams: (args) => {
           const [id, updates] = args;
-          return typeof id === 'string' && id.length > 0 && typeof updates === 'object';
-        }
+          return (
+            typeof id === 'string' &&
+            id.length > 0 &&
+            typeof updates === 'object'
+          );
+        },
       }
     );
     registeredEvents.push(updateObservationEvent);
@@ -258,7 +294,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         validateParams: (args) => {
           const [id] = args;
           return typeof id === 'string' && id.length > 0;
-        }
+        },
       }
     );
     registeredEvents.push(deleteObservationEvent);
@@ -271,7 +307,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Create Relation',
-        requiredParams: ['relation']
+        requiredParams: ['relation'],
       }
     );
     registeredEvents.push(createRelationEvent);
@@ -283,7 +319,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Get Relations',
-        requiredParams: ['query']
+        requiredParams: ['query'],
       }
     );
     registeredEvents.push(getRelationsEvent);
@@ -298,8 +334,12 @@ export function registerKnowledgeGraphHandlers(): string[] {
         requiredParams: ['id', 'updates'],
         validateParams: (args) => {
           const [id, updates] = args;
-          return typeof id === 'string' && id.length > 0 && typeof updates === 'object';
-        }
+          return (
+            typeof id === 'string' &&
+            id.length > 0 &&
+            typeof updates === 'object'
+          );
+        },
       }
     );
     registeredEvents.push(updateRelationEvent);
@@ -315,7 +355,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         validateParams: (args) => {
           const [id] = args;
           return typeof id === 'string' && id.length > 0;
-        }
+        },
       }
     );
     registeredEvents.push(deleteRelationEvent);
@@ -324,16 +364,20 @@ export function registerKnowledgeGraphHandlers(): string[] {
     const getEntityNetworkEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'kg:getEntityNetwork',
-      (entityId: string, degrees?: number) => wrapper.getEntityNetwork(entityId, degrees),
+      (entityId: string, degrees?: number) =>
+        wrapper.getEntityNetwork(entityId, degrees),
       {
         context: 'Knowledge Graph Handler',
         operation: 'Get Entity Network',
         requiredParams: ['entityId'],
         validateParams: (args) => {
           const [entityId, degrees] = args;
-          return typeof entityId === 'string' && entityId.length > 0 &&
-                 (!degrees || typeof degrees === 'number');
-        }
+          return (
+            typeof entityId === 'string' &&
+            entityId.length > 0 &&
+            (!degrees || typeof degrees === 'number')
+          );
+        },
       }
     );
     registeredEvents.push(getEntityNetworkEvent);
@@ -341,17 +385,22 @@ export function registerKnowledgeGraphHandlers(): string[] {
     const findRelationshipPathEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'kg:findRelationshipPath',
-      (fromId: string, toId: string, maxDegrees?: number) => wrapper.findRelationshipPath(fromId, toId, maxDegrees),
+      (fromId: string, toId: string, maxDegrees?: number) =>
+        wrapper.findRelationshipPath(fromId, toId, maxDegrees),
       {
         context: 'Knowledge Graph Handler',
         operation: 'Find Relationship Path',
         requiredParams: ['fromId', 'toId'],
         validateParams: (args) => {
           const [fromId, toId, maxDegrees] = args;
-          return typeof fromId === 'string' && fromId.length > 0 &&
-                 typeof toId === 'string' && toId.length > 0 &&
-                 (!maxDegrees || typeof maxDegrees === 'number');
-        }
+          return (
+            typeof fromId === 'string' &&
+            fromId.length > 0 &&
+            typeof toId === 'string' &&
+            toId.length > 0 &&
+            (!maxDegrees || typeof maxDegrees === 'number')
+          );
+        },
       }
     );
     registeredEvents.push(findRelationshipPathEvent);
@@ -360,17 +409,22 @@ export function registerKnowledgeGraphHandlers(): string[] {
     const linkContactToEntityEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'kg:linkContactToEntity',
-      (contactId: string, entityId: string, isPrimary?: boolean) => wrapper.linkContactToEntity(contactId, entityId, isPrimary),
+      (contactId: string, entityId: string, isPrimary?: boolean) =>
+        wrapper.linkContactToEntity(contactId, entityId, isPrimary),
       {
         context: 'Knowledge Graph Handler',
         operation: 'Link Contact to Entity',
         requiredParams: ['contactId', 'entityId'],
         validateParams: (args) => {
           const [contactId, entityId, isPrimary] = args;
-          return typeof contactId === 'string' && contactId.length > 0 &&
-                 typeof entityId === 'string' && entityId.length > 0 &&
-                 (!isPrimary || typeof isPrimary === 'boolean');
-        }
+          return (
+            typeof contactId === 'string' &&
+            contactId.length > 0 &&
+            typeof entityId === 'string' &&
+            entityId.length > 0 &&
+            (!isPrimary || typeof isPrimary === 'boolean')
+          );
+        },
       }
     );
     registeredEvents.push(linkContactToEntityEvent);
@@ -378,17 +432,22 @@ export function registerKnowledgeGraphHandlers(): string[] {
     const linkCompanyToEntityEvent = HandlerFactory.createCustomHandler(
       ipcMain,
       'kg:linkCompanyToEntity',
-      (companyId: string, entityId: string, isPrimary?: boolean) => wrapper.linkCompanyToEntity(companyId, entityId, isPrimary),
+      (companyId: string, entityId: string, isPrimary?: boolean) =>
+        wrapper.linkCompanyToEntity(companyId, entityId, isPrimary),
       {
         context: 'Knowledge Graph Handler',
         operation: 'Link Company to Entity',
         requiredParams: ['companyId', 'entityId'],
         validateParams: (args) => {
           const [companyId, entityId, isPrimary] = args;
-          return typeof companyId === 'string' && companyId.length > 0 &&
-                 typeof entityId === 'string' && entityId.length > 0 &&
-                 (!isPrimary || typeof isPrimary === 'boolean');
-        }
+          return (
+            typeof companyId === 'string' &&
+            companyId.length > 0 &&
+            typeof entityId === 'string' &&
+            entityId.length > 0 &&
+            (!isPrimary || typeof isPrimary === 'boolean')
+          );
+        },
       }
     );
     registeredEvents.push(linkCompanyToEntityEvent);
@@ -404,7 +463,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         validateParams: (args) => {
           const [contactId] = args;
           return typeof contactId === 'string' && contactId.length > 0;
-        }
+        },
       }
     );
     registeredEvents.push(getEntityByContactIdEvent);
@@ -420,7 +479,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         validateParams: (args) => {
           const [companyId] = args;
           return typeof companyId === 'string' && companyId.length > 0;
-        }
+        },
       }
     );
     registeredEvents.push(getEntityByCompanyIdEvent);
@@ -432,7 +491,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
       () => wrapper.getEntityStats(),
       {
         context: 'Knowledge Graph Handler',
-        operation: 'Get Entity Stats'
+        operation: 'Get Entity Stats',
       }
     );
     registeredEvents.push(getEntityStatsEvent);
@@ -448,7 +507,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
         validateParams: (args) => {
           const [entityId] = args;
           return typeof entityId === 'string' && entityId.length > 0;
-        }
+        },
       }
     );
     registeredEvents.push(getObservationSummaryEvent);
@@ -461,7 +520,7 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Create Person from Contact',
-        requiredParams: ['contact']
+        requiredParams: ['contact'],
       }
     );
     registeredEvents.push(createPersonFromContactEvent);
@@ -473,21 +532,26 @@ export function registerKnowledgeGraphHandlers(): string[] {
       {
         context: 'Knowledge Graph Handler',
         operation: 'Create Company from Data',
-        requiredParams: ['companyData']
+        requiredParams: ['companyData'],
       }
     );
     registeredEvents.push(createCompanyFromDataEvent);
 
-    logger.info('Knowledge graph handlers registered successfully using HandlerFactory:', {
-      events: registeredEvents
-    });
+    logger.info(
+      'Knowledge graph handlers registered successfully using HandlerFactory:',
+      {
+        events: registeredEvents,
+      }
+    );
 
     return registeredEvents;
   } catch (error) {
-    logger.warn('Knowledge graph service not available, skipping handlers registration:', {
-      error: error instanceof Error ? error.message : String(error)
-    });
+    logger.warn(
+      'Knowledge graph service not available, skipping handlers registration:',
+      {
+        error: error instanceof Error ? error.message : String(error),
+      }
+    );
     return [];
   }
 }
-

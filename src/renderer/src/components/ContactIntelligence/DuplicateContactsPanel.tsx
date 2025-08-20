@@ -1,20 +1,28 @@
 import React from 'react';
-import { 
-  Merge, 
-  Search, 
-  CheckCircle, 
-  XCircle, 
+import {
+  Merge,
+  Search,
+  CheckCircle,
+  XCircle,
   AlertTriangle,
   Loader2,
   Eye,
   MoreHorizontal,
-  RefreshCw
+  RefreshCw,
 } from 'lucide-react';
-import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
-import { Badge } from '../ui/badge';
-import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar';
-import { Alert, AlertDescription } from '../ui/alert';
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Badge,
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+  Alert,
+  AlertDescription,
+} from '../../ui';
 import type { DuplicateContact } from './types';
 
 interface DuplicateContactsPanelProps {
@@ -29,7 +37,7 @@ interface DuplicateContactsPanelProps {
   onStartMerge: (duplicate: DuplicateContact) => void;
 }
 
-export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
+const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   duplicates,
   isLoading,
   isScanning,
@@ -38,20 +46,30 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   error,
   onLoadDuplicates,
   onPreviewMerge,
-  onStartMerge
+  onStartMerge,
 }) => {
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 90) return 'bg-red-100 text-red-800';
-    if (confidence >= 75) return 'bg-orange-100 text-orange-800';
-    if (confidence >= 60) return 'bg-yellow-100 text-yellow-800';
-    return 'bg-gray-100 text-gray-800';
+    if (confidence >= 90)
+      return 'bg-[var(--color-red-100)] text-[var(--color-red-700)]';
+    if (confidence >= 75)
+      return 'bg-[var(--color-warning-100)] text-[var(--color-warning-600)]';
+    if (confidence >= 60)
+      return 'bg-[var(--color-warning-50)] text-[var(--color-warning-600)]';
+    return 'bg-[var(--color-gray-100)] text-[var(--color-gray-800)]';
   };
 
   const getConfidenceIcon = (confidence: number) => {
-    if (confidence >= 90) return <AlertTriangle className="h-4 w-4 text-red-600" />;
-    if (confidence >= 75) return <AlertTriangle className="h-4 w-4 text-orange-600" />;
-    if (confidence >= 60) return <AlertTriangle className="h-4 w-4 text-yellow-600" />;
-    return <CheckCircle className="h-4 w-4 text-green-600" />;
+    if (confidence >= 90)
+      return <AlertTriangle className="h-4 w-4 text-[var(--color-red-600)]" />;
+    if (confidence >= 75)
+      return (
+        <AlertTriangle className="h-4 w-4 text-[var(--color-warning-600)]" />
+      );
+    if (confidence >= 60)
+      return (
+        <AlertTriangle className="h-4 w-4 text-[var(--color-warning-600)]" />
+      );
+    return <CheckCircle className="h-4 w-4 text-[var(--color-success-600)]" />;
   };
 
   return (
@@ -61,13 +79,13 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           <Merge className="h-4 w-4 mr-2" />
           Duplicate Detection
           {scannedContactsCount !== null && (
-            <Badge variant="secondary" className="ml-2">
+            <Badge variant="outline" className="ml-2">
               {scannedContactsCount} contacts scanned
             </Badge>
           )}
         </CardTitle>
-        <Button 
-          onClick={onLoadDuplicates} 
+        <Button
+          onClick={onLoadDuplicates}
           disabled={isLoading || isScanning}
           size="sm"
           variant="outline"
@@ -124,20 +142,25 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
         {!isLoading && !isScanning && duplicates.length > 0 && (
           <div className="space-y-4">
             <div className="text-sm text-muted-foreground mb-3">
-              Found {duplicates.length} potential duplicate{duplicates.length !== 1 ? 's' : ''}
+              Found {duplicates.length} potential duplicate
+              {duplicates.length !== 1 ? 's' : ''}
             </div>
 
             {duplicates.map((duplicate) => (
-              <div 
-                key={duplicate.id} 
-                className="border rounded-lg p-4 hover:bg-gray-50 transition-colors"
+              <div
+                key={duplicate.id}
+                className="border border-[var(--color-gray-200)] dark:border-[var(--color-gray-700)] rounded-[var(--radius-lg)] p-4 hover:bg-[var(--color-brand-50)] dark:hover:bg-[var(--color-brand-900)]/20 transition-colors"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-start space-x-3 flex-1">
                     <Avatar className="h-10 w-10">
                       <AvatarImage src="" />
                       <AvatarFallback>
-                        {duplicate.name.split(' ').map(n => n[0]).join('').toUpperCase()}
+                        {duplicate.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')
+                          .toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
 
@@ -146,7 +169,7 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                         <h4 className="text-sm font-medium truncate">
                           {duplicate.name}
                         </h4>
-                        <Badge 
+                        <Badge
                           className={`text-xs ${getConfidenceColor(duplicate.confidence)}`}
                         >
                           {duplicate.confidence}% match
@@ -161,9 +184,15 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                         )}
                         {duplicate.conflictFields.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-2">
-                            <span className="text-xs text-orange-600">Conflicts:</span>
+                            <span className="text-xs text-orange-600">
+                              Conflicts:
+                            </span>
                             {duplicate.conflictFields.map((field) => (
-                              <Badge key={field} variant="outline" className="text-xs">
+                              <Badge
+                                key={field}
+                                variant="outline"
+                                className="text-xs"
+                              >
                                 {field}
                               </Badge>
                             ))}
@@ -183,7 +212,7 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                       <Eye className="h-3 w-3 mr-1" />
                       Preview
                     </Button>
-                    
+
                     <Button
                       size="sm"
                       onClick={() => onStartMerge(duplicate)}
@@ -206,3 +235,5 @@ export const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
     </Card>
   );
 };
+
+export default DuplicateContactsPanel;

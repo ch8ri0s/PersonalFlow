@@ -65,14 +65,16 @@ export default class UserService {
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
-    
+
     try {
       await this.ensureUserTable();
       this.initialized = true;
       logger.info('User service initialized successfully');
     } catch (error) {
       const err = error as Error;
-      logger.error('Failed to initialize user service:', { message: err.message });
+      logger.error('Failed to initialize user service:', {
+        message: err.message,
+      });
       throw error;
     }
   }
@@ -98,7 +100,9 @@ export default class UserService {
 
       await this.db.dbRun(query);
     } catch (error: any) {
-      logger.error('Error creating user_profiles table:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error creating user_profiles table:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   }
@@ -143,7 +147,9 @@ export default class UserService {
       // If no user profile exists, create a default one
       return await this.createDefaultUserProfile();
     } catch (error: any) {
-      logger.error('Error loading user profile:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error loading user profile:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return await this.createDefaultUserProfile();
     }
   }
@@ -167,7 +173,9 @@ export default class UserService {
 
       return await this.saveUserProfile(defaultProfile);
     } catch (error) {
-      logger.error('Error creating default user profile:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error creating default user profile:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
 
       // Return a basic profile as fallback
       return {
@@ -202,9 +210,8 @@ export default class UserService {
         profileToSave.preferences &&
         typeof profileToSave.preferences === 'object'
       ) {
-        serializedPreferences = serializeForStorage(
-          profileToSave.preferences
-        ) || '{}';
+        serializedPreferences =
+          serializeForStorage(profileToSave.preferences) || '{}';
       }
 
       // Convert onboarding_completed to integer
@@ -265,17 +272,20 @@ export default class UserService {
         ];
         await this.db.dbRun(insertQuery, params);
       }
-      
+
       // Return the saved profile with parsed preferences
       if (typeof profileToSave.preferences === 'string') {
-        profileToSave.preferences = deserializeFromStorage(profileToSave.preferences) || {};
+        profileToSave.preferences =
+          deserializeFromStorage(profileToSave.preferences) || {};
       }
-      
+
       this.updateUserCache(profileToSave);
 
       return profileToSave;
     } catch (error) {
-      logger.error('Error saving user profile:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error saving user profile:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   }
@@ -324,9 +334,7 @@ export default class UserService {
    * @param preferences - The preferences to update
    * @returns The updated user profile
    */
-  async updatePreferences(
-    preferences: Record<string, any>
-  ): Promise<User> {
+  async updatePreferences(preferences: Record<string, any>): Promise<User> {
     try {
       const currentProfile = await this.getCurrentUser();
       const currentPrefs =
@@ -339,7 +347,9 @@ export default class UserService {
 
       return await this.updateProfile({ preferences: updatedPreferences });
     } catch (error) {
-      logger.error('Error updating user preferences:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error updating user preferences:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   }
@@ -394,7 +404,9 @@ export default class UserService {
         onboarding_completed: completed ? 1 : 0,
       });
     } catch (error) {
-      logger.error('Error updating onboarding status:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error updating onboarding status:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   }
@@ -425,7 +437,9 @@ export default class UserService {
         onboarding_step: profile.onboarding_step || 0,
       });
     } catch (error) {
-      logger.error('Error completing onboarding:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Error completing onboarding:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw error;
     }
   }
@@ -438,7 +452,8 @@ export default class UserService {
   async setProfilePicture(_filePath: string): Promise<{ path: string }> {
     // In a real implementation, you would copy the file to a secure location
     // and save the path in the user's profile.
-    throw new Error('setProfilePicture not yet implemented');
+    logger.warn('setProfilePicture not yet implemented');
+    return Promise.reject(new Error('setProfilePicture not yet implemented'));
   }
 
   /**
@@ -463,7 +478,9 @@ export default class UserService {
         // Let's assume it's okay for now if the CREATE TABLE IF NOT EXISTS worked.
       }
     } catch (error) {
-      logger.error('Failed to ensure user table exists:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Failed to ensure user table exists:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       throw new Error('Could not create or verify the user_profiles table.');
     }
   }
@@ -488,9 +505,12 @@ export default class UserService {
   async create(userData: Partial<User>): Promise<ServiceResult<User>> {
     try {
       const defaultProfile = await this.createDefaultUserProfile();
-      const newProfile = await this.saveUserProfile({ ...defaultProfile, ...userData });
+      const newProfile = await this.saveUserProfile({
+        ...defaultProfile,
+        ...userData,
+      });
       return { success: true, data: newProfile };
-    } catch(error) {
+    } catch (error) {
       const err = error as Error;
       return { success: false, error: err.message };
     }
@@ -502,18 +522,24 @@ export default class UserService {
    * @param userData The partial user data to update
    * @returns The updated user profile
    */
-  async update(id: string, userData: Partial<User>): Promise<ServiceResult<User>> {
-     const currentUser = await this.getCurrentUser();
-     if (currentUser.id !== id) {
-       return { success: false, error: "User not found" };
-     }
-     try {
-       const updatedProfile = await this.saveUserProfile({ ...currentUser, ...userData });
-       return { success: true, data: updatedProfile };
-     } catch(error) {
-       const err = error as Error;
-       return { success: false, error: err.message };
-     }
+  async update(
+    id: string,
+    userData: Partial<User>
+  ): Promise<ServiceResult<User>> {
+    const currentUser = await this.getCurrentUser();
+    if (currentUser.id !== id) {
+      return { success: false, error: 'User not found' };
+    }
+    try {
+      const updatedProfile = await this.saveUserProfile({
+        ...currentUser,
+        ...userData,
+      });
+      return { success: true, data: updatedProfile };
+    } catch (error) {
+      const err = error as Error;
+      return { success: false, error: err.message };
+    }
   }
 
   /**
@@ -524,12 +550,12 @@ export default class UserService {
   async delete(id: string): Promise<ServiceResult<boolean>> {
     const currentUser = await this.getCurrentUser();
     if (currentUser.id !== id) {
-      return { success: false, error: "User not found" };
+      return { success: false, error: 'User not found' };
     }
     try {
       await this.saveUserProfile(await this.createDefaultUserProfile());
       return { success: true, data: true };
-    } catch(error) {
+    } catch (error) {
       return { success: false, error: (error as Error).message, data: false };
     }
   }
@@ -545,7 +571,9 @@ export default class UserService {
 
   private ensureInitialized(): void {
     if (!this.initialized) {
-      throw new Error('User service not initialized');
+      const error = new Error('User service not initialized');
+      logger.error('UserService not initialized', { error: error.message });
+      throw error;
     }
   }
 }

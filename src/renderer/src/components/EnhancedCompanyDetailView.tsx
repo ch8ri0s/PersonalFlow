@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Building2, 
-  Globe, 
-  Users, 
-  MapPin, 
+import React, { useState, useEffect, useCallback } from 'react';
+import { logger } from '../utils/logger';
+import {
+  Building2,
+  Globe,
+  Users,
+  MapPin,
   Calendar,
   DollarSign,
   TrendingUp,
@@ -25,20 +26,18 @@ import {
   Settings,
   Share,
   BookmarkPlus,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
-import { cn } from "../utils/cn";
+import { cn } from '../utils/cn';
 
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Separator } from './ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Alert, AlertDescription } from './ui/alert';
+import { Button, Badge, Separator } from '../ui';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
+import { Alert, AlertDescription } from '../ui';
 import { RelationshipGraph } from './RelationshipGraph';
 import CompanyInsightsPanel from './CompanyInsightsPanel';
 // CompanyEnhancementModal removed - focusing on contact enrichment
-import CompanyAnalyticsDashboard from './CompanyAnalyticsDashboard';
+// CompanyAnalyticsDashboard removed - component no longer exists
 
 interface Company {
   id: string;
@@ -56,7 +55,14 @@ interface Company {
 interface Entity {
   id: string;
   name: string;
-  type: 'person' | 'company' | 'event' | 'project' | 'location' | 'skill' | 'topic';
+  type:
+    | 'person'
+    | 'company'
+    | 'event'
+    | 'project'
+    | 'location'
+    | 'skill'
+    | 'topic';
   subtype?: string;
   metadata?: Record<string, any>;
   confidence_score: number;
@@ -72,7 +78,16 @@ interface Observation {
   id: string;
   entity_id: string;
   content: string;
-  observation_type: 'identity' | 'behavior' | 'preference' | 'goal' | 'fact' | 'skill' | 'interest' | 'communication_style' | 'availability';
+  observation_type:
+    | 'identity'
+    | 'behavior'
+    | 'preference'
+    | 'goal'
+    | 'fact'
+    | 'skill'
+    | 'interest'
+    | 'communication_style'
+    | 'availability';
   category?: string;
   value_type: 'text' | 'number' | 'boolean' | 'date' | 'json';
   structured_value?: any;
@@ -129,78 +144,86 @@ interface EnhancedCompanyDetailViewProps {
   onBack: () => void;
 }
 
-const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ company, onBack }) => {
+const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({
+  company,
+  onBack,
+}) => {
   const [entity, setEntity] = useState<Entity | null>(null);
-  const [entityNetwork, setEntityNetwork] = useState<EntityNetwork | null>(null);
+  const [entityNetwork, setEntityNetwork] = useState<EntityNetwork | null>(
+    null
+  );
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('overview');
   const [showAllObservations, setShowAllObservations] = useState(false);
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+  const [expandedSections, setExpandedSections] = useState<
+    Record<string, boolean>
+  >({
     financial: true,
     identity: true,
-    facts: true
+    facts: true,
   });
-  
+
   // Enhanced state management
-  const [lastEnhancement, setLastEnhancement] = useState<string | null>(null);
+  const [lastEnhancement, _setLastEnhancement] = useState<string | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
 
-  useEffect(() => {
-    loadCompanyDetails();
-    generateShareUrl();
-  }, [company.id]);
-
-  const loadCompanyDetails = async () => {
+  const loadCompanyDetails = useCallback(async () => {
     setLoading(true);
     setError(null);
-    
     try {
-      // Load company contacts
-      const contactsResponse = await window.api?.invoke('company:getContactsByCompanyId', company.id);
+      const contactsResponse = await window.api?.invoke(
+        'company:getContactsByCompanyId',
+        company.id
+      );
       if (contactsResponse) {
         setContacts(contactsResponse);
       }
-
-      // Try to get knowledge graph entity for this company
       try {
-        const entityResponse = await window.api?.knowledgeGraph?.getEntityByCompanyId(company.id);
-        
+        const entityResponse =
+          await window.api?.knowledgeGraph?.getEntityByCompanyId(company.id);
         if (entityResponse?.success && entityResponse.data) {
           const entityData = entityResponse.data;
           setEntity(entityData);
-
-          // Load entity network (2 degrees of separation)
-          const networkResponse = await window.api?.knowledgeGraph?.getEntityNetwork(entityData.id, 2);
+          const networkResponse =
+            await window.api?.knowledgeGraph?.getEntityNetwork(
+              entityData.id,
+              2
+            );
           if (networkResponse?.success && networkResponse.data) {
             setEntityNetwork(networkResponse.data);
           }
         }
-      } catch (kgError) {
-        console.log('Knowledge graph data not available for this company');
+      } catch (_kgError) {
+        logger.info('Knowledge graph data not available for this company');
       }
-
-      // Check if company is bookmarked
-      const bookmarkStatus = await window.api?.invoke('company:getBookmarkStatus', company.id);
+      const bookmarkStatus = await window.api?.invoke(
+        'company:getBookmarkStatus',
+        company.id
+      );
       if (bookmarkStatus?.success) {
         setBookmarked(bookmarkStatus.data);
       }
-
     } catch (err) {
-      console.error('Error loading company details:', err);
+      logger.error('Error loading company details:', { error: err });
       setError('Failed to load company details');
     } finally {
       setLoading(false);
     }
-  };
+  }, [company.id]);
 
-  const generateShareUrl = () => {
+  const generateShareUrl = useCallback(() => {
     const baseUrl = window.location.origin;
     const url = `${baseUrl}/companies/${company.id}`;
     setShareUrl(url);
-  };
+  }, [company.id]);
+
+  useEffect(() => {
+    void loadCompanyDetails();
+    generateShareUrl();
+  }, [company.id, loadCompanyDetails, generateShareUrl]);
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -208,10 +231,10 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
         await navigator.share({
           title: `${company.name} - Company Profile`,
           text: `Check out ${company.name}'s detailed company profile`,
-          url: shareUrl
+          url: shareUrl,
         });
       } catch (err) {
-        console.log('Error sharing:', err);
+        logger.info('Error sharing:', { error: err });
         fallbackShare();
       }
     } else {
@@ -222,17 +245,20 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
   const fallbackShare = () => {
     navigator.clipboard.writeText(shareUrl);
     // You could show a toast notification here
-    console.log('URL copied to clipboard');
+    logger.info('URL copied to clipboard');
   };
 
   const handleBookmark = async () => {
     try {
-      const result = await window.api?.invoke('company:toggleBookmark', company.id);
+      const result = await window.api?.invoke(
+        'company:toggleBookmark',
+        company.id
+      );
       if (result?.success) {
         setBookmarked(!bookmarked);
       }
     } catch (err) {
-      console.error('Error toggling bookmark:', err);
+      logger.error('Error toggling bookmark:', { error: err });
     }
   };
 
@@ -248,7 +274,7 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
 
   const groupObservationsByCategory = (observations: Observation[]) => {
     const grouped: Record<string, Observation[]> = {};
-    observations.forEach(obs => {
+    observations.forEach((obs) => {
       const category = obs.category || 'general';
       if (!grouped[category]) {
         grouped[category] = [];
@@ -260,57 +286,71 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
 
   const getCategoryIcon = (category: string) => {
     switch (category.toLowerCase()) {
-      case 'financial': return <DollarSign className="h-4 w-4" />;
-      case 'website': return <Globe className="h-4 w-4" />;
-      case 'stock_symbol': return <TrendingUp className="h-4 w-4" />;
-      case 'description': return <Info className="h-4 w-4" />;
-      case 'history': return <Calendar className="h-4 w-4" />;
-      case 'size': return <Users className="h-4 w-4" />;
-      default: return <Info className="h-4 w-4" />;
+      case 'financial':
+        return <DollarSign className="h-4 w-4" />;
+      case 'website':
+        return <Globe className="h-4 w-4" />;
+      case 'stock_symbol':
+        return <TrendingUp className="h-4 w-4" />;
+      case 'description':
+        return <Info className="h-4 w-4" />;
+      case 'history':
+        return <Calendar className="h-4 w-4" />;
+      case 'size':
+        return <Users className="h-4 w-4" />;
+      default:
+        return <Info className="h-4 w-4" />;
     }
   };
 
   const getCategoryColor = (category: string) => {
     switch (category.toLowerCase()) {
-      case 'financial': return 'bg-green-100 text-green-800 border-green-200';
-      case 'website': return 'bg-blue-100 text-blue-800 border-blue-200';
-      case 'stock_symbol': return 'bg-purple-100 text-purple-800 border-purple-200';
-      case 'description': return 'bg-gray-100 text-gray-800 border-gray-200';
-      case 'history': return 'bg-amber-100 text-amber-800 border-amber-200';
-      case 'size': return 'bg-indigo-100 text-indigo-800 border-indigo-200';
-      default: return 'bg-gray-100 text-gray-800 border-gray-200';
+      case 'financial':
+        return 'bg-green-100 text-green-800 border-green-200';
+      case 'website':
+        return 'bg-blue-100 text-blue-800 border-blue-200';
+      case 'stock_symbol':
+        return 'bg-purple-100 text-purple-800 border-purple-200';
+      case 'description':
+        return 'bg-muted text-muted-foreground border-border';
+      case 'history':
+        return 'bg-amber-100 text-amber-800 border-amber-200';
+      case 'size':
+        return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+      default:
+        return 'bg-muted text-muted-foreground border-border';
     }
   };
 
   const prepareGraphData = () => {
     if (!entityNetwork) return null;
 
-    const nodes = entityNetwork.entities.map(ent => ({
+    const nodes = entityNetwork.entities.map((ent) => ({
       id: ent.id,
       label: ent.name,
       type: ent.type,
       subType: ent.subtype,
       data: ent,
-      size: ent.id === entity?.id ? 25 : ent.type === 'person' ? 15 : 20
+      size: ent.id === entity?.id ? 25 : ent.type === 'person' ? 15 : 20,
     }));
 
-    const edges = entityNetwork.relations.map(rel => ({
+    const edges = entityNetwork.relations.map((rel) => ({
       id: rel.id,
       source: rel.from_entity_id,
       target: rel.to_entity_id,
       label: rel.relation_type.replace(/_/g, ' '),
       type: rel.relation_type,
       strength: rel.strength,
-      data: rel
+      data: rel,
     }));
 
     return { nodes, edges };
   };
 
   const toggleSection = (sectionName: string) => {
-    setExpandedSections(prev => ({
+    setExpandedSections((prev) => ({
       ...prev,
-      [sectionName]: !prev[sectionName]
+      [sectionName]: !prev[sectionName],
     }));
   };
 
@@ -329,48 +369,51 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
     <div className="space-y-6">
       {/* Enhanced Header */}
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="sm" onClick={onBack} className="h-8 w-8 p-0">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="h-8 w-8 p-0"
+        >
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{company.name}</h1>
+          <h1 className="text-2xl font-bold text-foreground">
+            {company.name}
+          </h1>
           <p className="text-muted-foreground">
-            {company.industry && (
-              <span>{company.industry}</span>
-            )}
+            {company.industry && <span>{company.industry}</span>}
             {company.industry && company.location && <span> • </span>}
-            {company.location && (
-              <span>{company.location}</span>
-            )}
+            {company.location && <span>{company.location}</span>}
           </p>
         </div>
-        
+
         {/* Action Buttons */}
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
             size="sm"
-            onClick={() => console.log('Company enhancement coming soon')}
+            onClick={() => logger.info('Company enhancement coming soon')}
             className="flex items-center gap-2"
             disabled
           >
             <Sparkles className="h-4 w-4" />
             Enhance
           </Button>
-          
+
           <Button
             variant="outline"
             size="sm"
             onClick={handleBookmark}
             className={cn(
-              "flex items-center gap-2",
-              bookmarked && "bg-yellow-50 border-yellow-200 text-yellow-800"
+              'flex items-center gap-2',
+              bookmarked && 'bg-yellow-50 border-yellow-200 text-yellow-800'
             )}
           >
             <BookmarkPlus className="h-4 w-4" />
             {bookmarked ? 'Bookmarked' : 'Bookmark'}
           </Button>
-          
+
           <Button
             variant="outline"
             size="sm"
@@ -381,17 +424,23 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
             Share
           </Button>
         </div>
-        
+
         {/* Status Badges */}
         <div className="flex items-center gap-2">
           {entity && (
-            <Badge variant="secondary" className="bg-green-100 text-green-800">
+            <Badge
+              variant="outline"
+              className="bg-green-100 text-green-800 border-green-200"
+            >
               <Network className="h-3 w-3 mr-1" />
               Knowledge Graph
             </Badge>
           )}
           {lastEnhancement && (
-            <Badge variant="secondary" className="bg-blue-100 text-blue-800">
+            <Badge
+              variant="outline"
+              className="bg-blue-100 text-blue-800 border-blue-200"
+            >
               <Sparkles className="h-3 w-3 mr-1" />
               Enhanced
             </Badge>
@@ -409,7 +458,9 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="contacts">Contacts ({contacts.length})</TabsTrigger>
+          <TabsTrigger value="contacts">
+            Contacts ({contacts.length})
+          </TabsTrigger>
           <TabsTrigger value="insights" disabled={!entity}>
             <Brain className="h-4 w-4 mr-1" />
             AI Insights
@@ -418,7 +469,9 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
             <BarChart3 className="h-4 w-4 mr-1" />
             Analytics
           </TabsTrigger>
-          <TabsTrigger value="network" disabled={!entityNetwork}>Network</TabsTrigger>
+          <TabsTrigger value="network" disabled={!entityNetwork}>
+            Network
+          </TabsTrigger>
           <TabsTrigger value="settings">
             <Settings className="h-4 w-4" />
           </TabsTrigger>
@@ -450,29 +503,31 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                       </a>
                     </div>
                   )}
-                  
+
                   {company.industry && (
                     <div className="flex items-center gap-2">
                       <TrendingUp className="h-4 w-4 text-muted-foreground" />
                       <span>{company.industry}</span>
                     </div>
                   )}
-                  
+
                   {company.location && (
                     <div className="flex items-center gap-2">
                       <MapPin className="h-4 w-4 text-muted-foreground" />
                       <span>{company.location}</span>
                     </div>
                   )}
-                  
+
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-muted-foreground" />
                     <span>{company.contact_count} contacts</span>
                   </div>
-                  
+
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
-                    <span>Added {new Date(company.created_at).toLocaleDateString()}</span>
+                    <span>
+                      Added {new Date(company.created_at).toLocaleDateString()}
+                    </span>
                   </div>
                 </div>
 
@@ -480,7 +535,8 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                   <div className="pt-4 border-t">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Sparkles className="h-4 w-4" />
-                      Last enhanced: {new Date(lastEnhancement).toLocaleDateString()}
+                      Last enhanced:{' '}
+                      {new Date(lastEnhancement).toLocaleDateString()}
                     </div>
                   </div>
                 )}
@@ -495,23 +551,34 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
               <CardContent className="space-y-4">
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <span className="text-sm text-muted-foreground">Contacts</span>
-                    <Badge variant="secondary">{company.contact_count}</Badge>
+                    <span className="text-sm text-muted-foreground">
+                      Contacts
+                    </span>
+                    <Badge variant="outline">{company.contact_count}</Badge>
                   </div>
                   {entity && (
                     <>
                       <div className="flex justify-between items-center">
-                        <span className="text-sm text-muted-foreground">Knowledge Items</span>
-                        <Badge variant="secondary">{entity.observations?.length || 0}</Badge>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-muted-foreground">Relationships</span>
-                        <Badge variant="secondary">
-                          {(entity.relations_from?.length || 0) + (entity.relations_to?.length || 0)}
+                        <span className="text-sm text-muted-foreground">
+                          Knowledge Items
+                        </span>
+                        <Badge variant="outline">
+                          {entity.observations?.length || 0}
                         </Badge>
                       </div>
                       <div className="flex justify-between items-center">
-                        <span className="text-sm text-muted-foreground">Confidence Score</span>
+                        <span className="text-sm text-muted-foreground">
+                          Relationships
+                        </span>
+                        <Badge variant="outline">
+                          {(entity.relations_from?.length || 0) +
+                            (entity.relations_to?.length || 0)}
+                        </Badge>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-sm text-muted-foreground">
+                          Confidence Score
+                        </span>
                         <Badge variant="outline">
                           {Math.round(entity.confidence_score * 100)}%
                         </Badge>
@@ -520,11 +587,13 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                   )}
                   <Separator />
                   <div className="space-y-2">
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
+                    <Button
+                      variant="outline"
+                      size="sm"
                       className="w-full"
-                      onClick={() => console.log('Company enhancement coming soon')}
+                      onClick={() =>
+                        logger.info('Company enhancement coming soon')
+                      }
                       disabled
                     >
                       <Sparkles className="h-4 w-4 mr-2" />
@@ -572,10 +641,14 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {Object.entries(groupObservationsByCategory(entity.observations)).map(([category, observations]) => {
+                  {Object.entries(
+                    groupObservationsByCategory(entity.observations)
+                  ).map(([category, observations]) => {
                     const isExpanded = expandedSections[category];
-                    const displayObservations = showAllObservations ? observations : observations.slice(0, 2);
-                    
+                    const displayObservations = showAllObservations
+                      ? observations
+                      : observations.slice(0, 2);
+
                     return (
                       <div key={category} className="space-y-2">
                         <Button
@@ -586,21 +659,27 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                         >
                           <div className="flex items-center gap-2">
                             {getCategoryIcon(category)}
-                            <span className="font-medium capitalize">{category.replace(/_/g, ' ')}</span>
+                            <span className="font-medium capitalize">
+                              {category.replace(/_/g, ' ')}
+                            </span>
                             <Badge variant="outline" className="text-xs">
                               {observations.length}
                             </Badge>
                           </div>
-                          {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
                         </Button>
-                        
+
                         {isExpanded && (
                           <div className="pl-4 space-y-2">
                             {displayObservations.map((obs) => (
                               <div
                                 key={obs.id}
                                 className={cn(
-                                  "p-3 rounded-lg border text-sm",
+                                  'p-3 rounded-lg border text-sm',
                                   getCategoryColor(category)
                                 )}
                               >
@@ -617,18 +696,19 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                                 )}
                               </div>
                             ))}
-                            {!showAllObservations && observations.length > 2 && (
-                              <div className="text-center">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => setShowAllObservations(true)}
-                                  className="text-xs"
-                                >
-                                  Show {observations.length - 2} more...
-                                </Button>
-                              </div>
-                            )}
+                            {!showAllObservations &&
+                              observations.length > 2 && (
+                                <div className="text-center">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setShowAllObservations(true)}
+                                    className="text-xs"
+                                  >
+                                    Show {observations.length - 2} more...
+                                  </Button>
+                                </div>
+                              )}
                           </div>
                         )}
                       </div>
@@ -652,13 +732,17 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
               {contacts.length === 0 ? (
                 <div className="text-center py-8">
                   <Users className="mx-auto h-12 w-12 text-muted-foreground/50" />
-                  <h3 className="mt-2 text-sm font-semibold text-muted-foreground">No contacts found</h3>
+                  <h3 className="mt-2 text-sm font-semibold text-muted-foreground">
+                    No contacts found
+                  </h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     No contacts have been added for this company yet.
                   </p>
-                  <Button 
-                    className="mt-4" 
-                    onClick={() => console.log('Company enhancement coming soon')}
+                  <Button
+                    className="mt-4"
+                    onClick={() =>
+                      logger.info('Company enhancement coming soon')
+                    }
                     disabled
                   >
                     <Sparkles className="h-4 w-4 mr-2" />
@@ -677,16 +761,18 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                               {contact.first_name} {contact.last_name}
                             </span>
                           </div>
-                          
+
                           {contact.job_title && (
-                            <p className="text-sm text-muted-foreground">{contact.job_title}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {contact.job_title}
+                            </p>
                           )}
-                          
+
                           <div className="space-y-1">
                             {contact.email && (
                               <div className="flex items-center gap-2 text-sm">
                                 <Mail className="h-3 w-3 text-muted-foreground" />
-                                <a 
+                                <a
                                   href={`mailto:${contact.email}`}
                                   className="text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
                                 >
@@ -694,11 +780,11 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                                 </a>
                               </div>
                             )}
-                            
+
                             {contact.phone && (
                               <div className="flex items-center gap-2 text-sm">
                                 <Phone className="h-3 w-3 text-muted-foreground" />
-                                <a 
+                                <a
                                   href={`tel:${contact.phone}`}
                                   className="text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
                                 >
@@ -706,11 +792,11 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                                 </a>
                               </div>
                             )}
-                            
+
                             {contact.linkedin && (
                               <div className="flex items-center gap-2 text-sm">
                                 <Linkedin className="h-3 w-3 text-muted-foreground" />
-                                <a 
+                                <a
                                   href={contact.linkedin}
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -722,10 +808,12 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                               </div>
                             )}
                           </div>
-                          
+
                           {contact.notes && (
                             <div className="mt-2 pt-2 border-t">
-                              <p className="text-xs text-muted-foreground">{contact.notes}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {contact.notes}
+                              </p>
                             </div>
                           )}
                         </div>
@@ -746,22 +834,19 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
               entityId={entity.id}
               contacts={contacts}
               observations={entity.observations || []}
-              relationships={[...(entity.relations_from || []), ...(entity.relations_to || [])]}
+              relationships={[
+                ...(entity.relations_from || []),
+                ...(entity.relations_to || []),
+              ]}
             />
           )}
         </TabsContent>
 
         <TabsContent value="analytics" className="space-y-6">
-          {entity && (
-            <CompanyAnalyticsDashboard
-              companyId={company.id}
-              companyName={company.name}
-              entityId={entity.id}
-              contacts={contacts}
-              observations={entity.observations || []}
-              relationships={[...(entity.relations_from || []), ...(entity.relations_to || [])]}
-            />
-          )}
+          {/* CompanyAnalyticsDashboard component was removed */}
+          <div className="text-center text-muted-foreground py-8">
+            Analytics dashboard coming soon
+          </div>
         </TabsContent>
 
         <TabsContent value="network" className="space-y-6">
@@ -784,22 +869,27 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                       nodeColors: {
                         company: '#9333ea',
                         person: '#4f46e5',
-                        default: '#64748b'
+                        default: '#64748b',
                       },
                       showLabels: true,
-                      animated: true
+                      animated: true,
                     }}
                     onNodeClick={(nodeId) => {
-                      const clickedEntity = entityNetwork.entities.find(e => e.id === nodeId);
+                      const clickedEntity = entityNetwork.entities.find(
+                        (e) => e.id === nodeId
+                      );
                       if (clickedEntity) {
-                        console.log('Clicked entity:', clickedEntity);
+                        logger.info('Clicked entity:', clickedEntity);
                       }
                     }}
                   />
                 </div>
                 <div className="mt-4 text-sm text-muted-foreground">
-                  <p>Interactive network showing {company.name} and related entities. 
-                     Drag nodes to rearrange, scroll to zoom, and click nodes for details.</p>
+                  <p>
+                    Interactive network showing {company.name} and related
+                    entities. Drag nodes to rearrange, scroll to zoom, and click
+                    nodes for details.
+                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -824,19 +914,17 @@ const EnhancedCompanyDetailView: React.FC<EnhancedCompanyDetailViewProps> = ({ c
                     Coming Soon
                   </Button>
                 </div>
-                
+
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="font-medium">Share URL</h4>
-                    <p className="text-sm text-muted-foreground">
-                      {shareUrl}
-                    </p>
+                    <p className="text-sm text-muted-foreground">{shareUrl}</p>
                   </div>
                   <Button variant="outline" size="sm" onClick={fallbackShare}>
                     Copy URL
                   </Button>
                 </div>
-                
+
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="font-medium">Export Data</h4>

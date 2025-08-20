@@ -6,13 +6,25 @@ import {
   ServiceResult,
 } from '../types/services';
 import { DatabaseService } from '../types/services';
+import {
+  SettingsStorage,
+  SettingsStorageInterface,
+  SettingsEntry,
+} from './settings/SettingsStorage';
+import {
+  SettingsEncryption,
+  SettingsEncryptionInterface,
+} from './settings/SettingsEncryption';
+import {
+  SettingsValidator,
+  SettingsValidatorInterface,
+} from './settings/SettingsValidator';
+import {
+  AnalyticsSettingsManager,
+  AnalyticsSettingsManagerInterface,
+} from './settings/AnalyticsSettingsManager';
 
-// Type for database entries from the settings table
-interface SettingsEntry {
-  key: string;
-  value: string;
-  encrypted: number;
-}
+// SettingsEntry is now imported from SettingsStorage
 
 // Handle running outside of Electron
 let app: { getPath: (name: string) => string };
@@ -44,28 +56,30 @@ interface SettingsData {
   theme: 'light' | 'dark' | 'system';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
-  
+
+  // Table Settings
+  showColumnStats: boolean;
+
   // AI Settings
   aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
   customPrompts?: Record<string, any>;
-  
+
   // Privacy Settings
   debugTraces: boolean;
-  
+
   // Gmail Integration
   gmailConnected: boolean;
   gmailEmail?: string;
-  
+
   // Analytics Settings (only user preferences, not API keys)
   analyticsSettings: {
     enabled: boolean;
     shareErrorData: boolean;
     shareUsageData: boolean;
   };
-  analyticsEnabled: boolean;
-  
-  // Legacy settings for backward compatibility
+
+  // Additional dynamic settings
   [key: string]: any;
 }
 
@@ -78,32 +92,40 @@ class SettingsService implements ISettingsService {
   public userDataPath: string;
   public initialized: boolean;
   public initializing: boolean;
+
+  // Decomposed modules
+  private storage: SettingsStorageInterface;
+  private encryption: SettingsEncryptionInterface;
+  private validator: SettingsValidatorInterface;
+  private analyticsManager: AnalyticsSettingsManagerInterface;
   public defaultSettings = {
     // General Settings
     language: 'en' as const,
     theme: 'system' as const,
     contactsPerPage: 20 as const,
     companiesPerPage: 20 as const,
-    
+
+    // Table Settings
+    showColumnStats: true,
+
     // AI Settings
     aiModel: 'embedded' as const,
     openaiApiKey: undefined,
     customPrompts: {},
-    
+
     // Privacy Settings
     debugTraces: false,
-    
+
     // Gmail Integration
     gmailConnected: false,
     gmailEmail: undefined,
-    
+
     // Analytics Settings (only user preferences, not API keys)
     analyticsSettings: {
       enabled: false,
       shareErrorData: false,
-      shareUsageData: false
+      shareUsageData: false,
     },
-    analyticsEnabled: false // For backward compatibility
   };
 
   constructor(db: DatabaseService | null) {
@@ -112,6 +134,43 @@ class SettingsService implements ISettingsService {
     this.userDataPath = app.getPath('userData');
     this.initialized = false;
     this.initializing = false;
+
+    // Initialize decomposed modules
+    if (db) {
+      this.storage = new SettingsStorage(db);
+      this.encryption = new SettingsEncryption(db);
+    } else {
+      // Create mock implementations for testing
+      this.storage = this.createMockStorage();
+      this.encryption = this.createMockEncryption();
+    }
+    this.validator = new SettingsValidator();
+    this.analyticsManager = new AnalyticsSettingsManager();
+  }
+
+  /**
+   * Create mock storage for testing
+   */
+  private createMockStorage(): SettingsStorageInterface {
+    return {
+      initialize: async () => true,
+      get: async () => null,
+      getAll: async () => [],
+      set: async () => true,
+      delete: async () => true,
+      isConnected: () => false,
+    };
+  }
+
+  /**
+   * Create mock encryption for testing
+   */
+  private createMockEncryption(): SettingsEncryptionInterface {
+    return {
+      encrypt: (value: string) => value,
+      decrypt: (value: string) => value,
+      shouldEncrypt: () => false,
+    };
   }
 
   /**
@@ -126,13 +185,10 @@ class SettingsService implements ISettingsService {
     try {
       logger.info('Initializing settings service');
 
-      // Ensure settings table exists
-      await this.ensureSettingsTable();
+      // Initialize storage module
+      await this.storage.initialize();
 
-      // Clean up any corrupted settings from the database
-      await this.cleanupCorruptedSettings();
-
-      // Load settings from database or file
+      // Load settings from storage
       await this.loadSettings();
 
       this.initialized = true;
@@ -144,8 +200,10 @@ class SettingsService implements ISettingsService {
 
       // Set default settings even on error
       this.settings = this.getDefaultSettings();
-
-      // Database-only storage - no file fallback needed
+      this.analyticsManager = new AnalyticsSettingsManager(
+        this.settings.analyticsSettings,
+        this.settings.debugTraces
+      );
 
       this.initialized = true;
       this.initializing = false;
@@ -155,323 +213,157 @@ class SettingsService implements ISettingsService {
     }
   }
 
-  /**
-   * Clean up corrupted or invalid settings from the database
-   */
-  private async cleanupCorruptedSettings(): Promise<void> {
-    try {
-      if (!this.db || !this.db.isConnected()) {
-        return;
-      }
-
-      // Get all settings from database
-      const allSettings = (await this.db.dbAll(
-        'SELECT key, value FROM settings'
-      )) as { key: string; value: string }[];
-
-      const allowedKeys = [
-        // General Settings
-        'language',
-        'theme',
-        'contactsPerPage',
-        'companiesPerPage',
-        
-        // AI Settings
-        'aiModel',
-        'openaiApiKey',
-        'customPrompts',
-        
-        // Privacy Settings
-        'debugTraces',
-        
-        // Gmail Integration
-        'gmailConnected',
-        'gmailEmail',
-        
-        // Analytics Settings
-        'analyticsSettings',
-        'analyticsEnabled',    // Backward compatibility
-        'analyticsUserId',     // Analytics user ID
-        
-        // Legacy settings (for backward compatibility)
-        'theme',
-        'syncEnabled',
-        'syncFrequency',
-        'syncLastRun',
-        'aiEnabled',
-        'notificationsEnabled',
-        'reminderNotifications',
-        'defaultView',
-        'startMinimized',
-        'minimizeToTray',
-        'devMode',
-        'verboseLogging',
-        'anthropicApiKey',
-        'mistralApiKey',
-        'syncCredentials',
-        'syncPassword',
-        'emailPassword',
-        'databasePassword',
-        'linkedinApiKey',
-        'contactTableSort',
-        'contactTableCalculations',
-        'aiSettings',
-        'syncSettings',
-        'linkedInSettings',
-        'colorScheme',
-        'remindersEnabled',
-        'reminderAdvanceNotice',
-        'aiAssistantPanelWidth'
-      ];
-
-      // Identify keys to delete
-      const keysToDelete: string[] = [];
-      
-      for (const setting of allSettings) {
-        // Delete unknown keys
-        if (!allowedKeys.includes(setting.key)) {
-          keysToDelete.push(setting.key);
-          continue;
-        }
-
-        // Delete keys that look like error objects or corrupted data
-        if (setting.key === 'success' || 
-            setting.key === 'message' || 
-            setting.key === 'error' ||
-            setting.key.includes('undefined') ||
-            setting.key.includes('function') ||
-            setting.key.length > 100) {
-          keysToDelete.push(setting.key);
-        }
-      }
-
-      // Delete corrupted settings
-      if (keysToDelete.length > 0) {
-        logger.info(`Cleaning up ${keysToDelete.length} corrupted settings:`, keysToDelete);
-        
-        for (const key of keysToDelete) {
-          await this.db.dbRun('DELETE FROM settings WHERE key = ?', [key]);
-        }
-        
-        logger.info('Corrupted settings cleanup completed');
-      }
-
-    } catch (error) {
-      logError('Error cleaning up corrupted settings:', error);
-      // Don't throw here - this is a cleanup operation
-    }
-  }
+  // cleanupCorruptedSettings is now handled by the storage module
 
   /**
-   * Ensure settings table exists
+   * Ensure settings table exists - delegated to storage module
    */
   public async ensureSettingsTable(): Promise<boolean> {
-    try {
-      // Only proceed if db is available
-      if (!this.db || !this.db.isConnected()) {
-        logger.warn('Database not connected, skipping settings table check');
-        return false;
-      }
-
-      // Create settings table if it doesn't exist
-      await this.db.dbRun(`
-        CREATE TABLE IF NOT EXISTS settings (
-          key TEXT PRIMARY KEY,
-          value TEXT,
-          encrypted INTEGER DEFAULT 0,
-          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-      `);
-
-      logger.info('Settings table exists or was created');
-      return true;
-    } catch (error) {
-      logError('Error ensuring settings table:', error);
-      throw error;
-    }
+    return this.storage.initialize();
   }
 
   /**
-   * Load settings from database or file
+   * Load settings from storage
    */
   async loadSettings(): Promise<void> {
     try {
       logger.info('Loading settings...');
 
-      // Load settings from database (primary storage)
-      if (this.db && this.db.isConnected()) {
-        try {
-          const dbSettings = await this.loadSettingsFromDb();
-          if (dbSettings && Object.keys(dbSettings).length > 0) {
-            logger.info('Settings loaded from database');
-            this.settings = { ...this.getDefaultSettings(), ...dbSettings };
-            
-            // Ensure analytics settings are properly structured
-            this.ensureAnalyticsSettings();
-            
-            return;
-          }
-        } catch (dbError) {
-          logError('Error loading settings from database:', dbError);
-        }
+      const dbSettings = await this.loadSettingsFromStorage();
+      if (dbSettings && Object.keys(dbSettings).length > 0) {
+        logger.info('Settings loaded from storage');
+        this.settings = { ...this.getDefaultSettings(), ...dbSettings };
+      } else {
+        logger.info('Using default settings - no stored settings found');
+        this.settings = this.getDefaultSettings();
       }
 
-      // If no settings in database, use defaults
-      logger.info('Using default settings - no database settings found');
-      this.settings = this.getDefaultSettings();
-      this.ensureAnalyticsSettings();
+      // Initialize analytics manager with loaded settings
+      this.analyticsManager = new AnalyticsSettingsManager(
+        this.settings.analyticsSettings,
+        this.settings.debugTraces
+      );
 
-      // Save defaults to database for future use
-      if (this.db && this.db.isConnected()) {
-        try {
-          await this.saveSettingsToDb();
-          logger.info('Default settings saved to database');
-        } catch (saveError) {
-          logError('Error saving default settings to database:', saveError);
-        }
+      // Save defaults to storage if nothing was found
+      if (!dbSettings || Object.keys(dbSettings).length === 0) {
+        await this.saveSettingsToStorage();
+        logger.info('Default settings saved to storage');
       }
-
     } catch (error) {
       logError('Error loading settings:', error);
       this.settings = this.getDefaultSettings();
-      this.ensureAnalyticsSettings();
+      this.analyticsManager = new AnalyticsSettingsManager(
+        this.settings.analyticsSettings,
+        this.settings.debugTraces
+      );
     }
   }
 
   /**
-   * Load settings from database
-   * @returns {Promise<SettingsData|null>} - Settings object or null if not found
+   * Load settings from storage using storage module
    */
-  public async loadSettingsFromDb(): Promise<SettingsData | null> {
+  private async loadSettingsFromStorage(): Promise<SettingsData | null> {
     try {
-      if (!this.db || !this.db.isConnected()) {
+      const settingsEntries = await this.storage.getAll();
+      if (!settingsEntries || settingsEntries.length === 0) {
         return null;
       }
 
-      try {
-        const settingsEntries = (await this.db.dbAll(
-          'SELECT key, value, encrypted FROM settings'
-        )) as SettingsEntry[];
+      const settings: Record<string, any> = {};
 
-        if (!settingsEntries || settingsEntries.length === 0) {
-          logger.info('No settings found in database');
-          return null;
+      for (const entry of settingsEntries) {
+        // Decrypt value if encrypted
+        let value = entry.value;
+        if (entry.encrypted) {
+          value = this.encryption.decrypt(value);
         }
 
-        const settings: Record<string, any> = {};
-
-        for (const entry of settingsEntries) {
-          // Decrypt value if encrypted
-          let value = entry.value;
-          if (entry.encrypted && entry.value) {
-            try {
-              // Only attempt to decrypt if function exists on database service
-              if (typeof (this.db as any).decrypt === 'function') {
-                value = (this.db as any).decrypt(value);
-              } else {
-                logger.warn(
-                  `Cannot decrypt setting ${entry.key}: decrypt method not available`
-                );
-              }
-            } catch (decryptError) {
-              logError(`Error decrypting setting ${entry.key}:`, decryptError);
-              // Use raw value if decryption fails
-            }
-          }
-
-          try {
-            // Parse JSON values if they look like JSON
-            if (
-              value &&
-              typeof value === 'string' &&
-              (value.startsWith('{') || value.startsWith('['))
-            ) {
-              settings[entry.key] = JSON.parse(value);
-            } else if (typeof value === 'string') {
-              // Convert boolean strings back to booleans
-              if (value === 'true') {
-                settings[entry.key] = true;
-              } else if (value === 'false') {
-                settings[entry.key] = false;
-              } else if (!isNaN(Number(value)) && value.trim() !== '') {
-                // Convert numeric strings back to numbers
-                settings[entry.key] = Number(value);
-              } else {
-                settings[entry.key] = value;
-              }
+        try {
+          // Parse JSON values if they look like JSON
+          if (
+            value &&
+            typeof value === 'string' &&
+            (value.startsWith('{') || value.startsWith('['))
+          ) {
+            settings[entry.key] = JSON.parse(value);
+          } else if (typeof value === 'string') {
+            // Convert boolean strings back to booleans
+            if (value === 'true') {
+              settings[entry.key] = true;
+            } else if (value === 'false') {
+              settings[entry.key] = false;
+            } else if (!isNaN(Number(value)) && value.trim() !== '') {
+              // Convert numeric strings back to numbers
+              settings[entry.key] = Number(value);
             } else {
               settings[entry.key] = value;
             }
-          } catch (parseError) {
-            // Use as-is if not valid JSON
+          } else {
             settings[entry.key] = value;
           }
+        } catch (parseError) {
+          // Use as-is if not valid JSON
+          settings[entry.key] = value;
         }
-
-        return settings as SettingsData;
-      } catch (error: any) {
-        // Handle specific "no such table" error
-        if (error.message && error.message.includes('no such table')) {
-          logger.warn('Settings table does not exist yet');
-          await this.ensureSettingsTable();
-          return null;
-        }
-
-        throw error;
       }
+
+      return settings as SettingsData;
     } catch (error) {
-      logError('Error loading settings from database:', error);
+      logError('Error loading settings from storage:', error);
       return null;
     }
+  }
+
+  /**
+   * Legacy method for compatibility - delegates to storage module
+   */
+  public async loadSettingsFromDb(): Promise<SettingsData | null> {
+    return this.loadSettingsFromStorage();
   }
 
   // File-based settings removed - using database only
 
   /**
-   * Save settings to database
+   * Save settings to storage using storage module
    */
-  public async saveSettingsToDb(): Promise<boolean> {
+  private async saveSettingsToStorage(): Promise<boolean> {
     try {
-      if (!this.db || !this.db.isConnected() || !this.settings) {
-        throw new Error('Database not available or settings not initialized');
+      if (!this.settings) {
+        throw new Error('Settings not initialized');
       }
 
-      // Ensure settings table exists
-      await this.ensureSettingsTable();
+      // Validate settings before saving
+      const validatedSettings = this.validator.validateSettings(this.settings);
 
-      // For each setting, insert or update in the database
-      for (const [key, value] of Object.entries(this.settings)) {
-        // Skip undefined or null values
+      for (const [key, value] of Object.entries(validatedSettings)) {
         if (value === undefined || value === null) {
           continue;
         }
 
-        // Determine if the value should be encrypted
-        const shouldEncrypt = this.shouldEncryptSetting(key);
-
-        // Convert objects to JSON strings
+        const shouldEncrypt = this.encryption.shouldEncrypt(key);
         const stringValue =
           typeof value === 'object' ? JSON.stringify(value) : String(value);
 
-        // Encrypt if necessary
         let dbValue = stringValue;
-        if (shouldEncrypt && typeof (this.db as any).encrypt === 'function') {
-          dbValue = await (this.db as any).encrypt(stringValue);
+        if (shouldEncrypt) {
+          dbValue = this.encryption.encrypt(stringValue);
         }
 
-        // Use INSERT OR REPLACE for simplicity
-        await this.db.dbRun(
-          'INSERT OR REPLACE INTO settings (key, value, encrypted, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)',
-          [key, dbValue, shouldEncrypt ? 1 : 0]
-        );
+        await this.storage.set(key, dbValue, shouldEncrypt);
       }
 
       return true;
     } catch (error) {
-      logError('Error saving settings to database:', error);
+      logError('Error saving settings to storage:', error);
       throw error;
     }
+  }
+
+  /**
+   * Legacy method for compatibility - delegates to storage module
+   */
+  public async saveSettingsToDb(): Promise<boolean> {
+    return this.saveSettingsToStorage();
   }
 
   // File-based settings saving removed - using database only
@@ -486,7 +378,9 @@ class SettingsService implements ISettingsService {
     }
 
     // Ensure the returned object is serializable for IPC
-    const cloneableSettings = this.settings ? this.makeCloneable({ ...this.settings }) : {};
+    const cloneableSettings = this.settings
+      ? this.makeCloneable({ ...this.settings })
+      : {};
     return cloneableSettings;
   }
 
@@ -497,14 +391,16 @@ class SettingsService implements ISettingsService {
     if (obj === null || obj === undefined) {
       return obj;
     }
-    
+
     if (typeof obj === 'function') {
       return undefined;
     }
-    
+
     if (typeof obj === 'object') {
       if (Array.isArray(obj)) {
-        return obj.map(item => this.makeCloneable(item)).filter(item => item !== undefined);
+        return obj
+          .map((item) => this.makeCloneable(item))
+          .filter((item) => item !== undefined);
       } else {
         const result: any = {};
         for (const [key, value] of Object.entries(obj)) {
@@ -516,7 +412,7 @@ class SettingsService implements ISettingsService {
         return result;
       }
     }
-    
+
     // Primitive types (string, number, boolean) are cloneable
     return obj;
   }
@@ -526,90 +422,48 @@ class SettingsService implements ISettingsService {
    * @returns {SettingsData} - Default settings object
    */
   public getDefaultSettings(): SettingsData {
-    const isDev = process.env.NODE_ENV !== 'production' || process.env.ELECTRON_DEV === 'true';
-    
+    const isDev =
+      process.env.NODE_ENV !== 'production' ||
+      process.env.ELECTRON_DEV === 'true';
+
     return {
       // General Settings
       language: 'en',
       theme: 'system',
       contactsPerPage: 20,
       companiesPerPage: 20,
-      
+
+      // Table Settings
+      showColumnStats: true,
+
       // AI Settings
       aiModel: 'embedded',
       openaiApiKey: isDev ? process.env.OPENAI_API_KEY : undefined,
       customPrompts: {},
-      
+
       // Privacy Settings
       debugTraces: false,
-      
+
       // Gmail Integration
       gmailConnected: false,
       gmailEmail: undefined,
-      
+
       // Analytics Settings (only user preferences, not API keys)
       analyticsSettings: {
         enabled: false,
         shareErrorData: false,
-        shareUsageData: false
+        shareUsageData: false,
       },
-      analyticsEnabled: false // For backward compatibility
     };
   }
 
-  /**
-   * Ensure analytics settings are properly structured
-   */
-  private ensureAnalyticsSettings(): void {
-    if (!this.settings) {
-      this.settings = this.getDefaultSettings();
-    }
-
-    // Ensure analyticsSettings exists and is properly structured
-    if (!this.settings.analyticsSettings || typeof this.settings.analyticsSettings !== 'object') {
-      this.settings.analyticsSettings = {
-        enabled: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
-        shareErrorData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled),
-        shareUsageData: Boolean(this.settings.debugTraces || this.settings.analyticsEnabled)
-      };
-      logger.info('Analytics settings initialized with defaults');
-    }
-
-    // Map debugTraces to analytics settings for BDD compliance
-    if (this.settings.debugTraces !== undefined) {
-      this.settings.analyticsSettings.enabled = this.settings.debugTraces;
-      this.settings.analyticsSettings.shareErrorData = this.settings.debugTraces;
-      this.settings.analyticsSettings.shareUsageData = this.settings.debugTraces;
-      this.settings.analyticsEnabled = this.settings.debugTraces; // Backward compatibility
-    }
-
-    // Ensure backwards compatibility with analyticsEnabled flag
-    if (this.settings.analyticsEnabled === undefined) {
-      this.settings.analyticsEnabled = this.settings.analyticsSettings.enabled;
-    }
-  }
+  // ensureAnalyticsSettings is now handled by the AnalyticsSettingsManager
 
   /**
-   * Determine if a setting should be encrypted
-   * @param {string} key - Setting key
-   * @returns {boolean} - Whether the setting should be encrypted
+   * Determine if a setting should be encrypted - delegated to encryption module
    */
   public shouldEncryptSetting(key: string): boolean {
-    const sensitiveKeys = [
-      'openaiApiKey',
-      'gmailEmail', // Email addresses should be encrypted
-      'analyticsUserId',
-      // Legacy sensitive keys
-      'anthropicApiKey',
-      'mistralApiKey',
-      'syncCredentials',
-      'syncPassword',
-      'emailPassword',
-      'databasePassword',
-      'posthogApiKey',
-    ];
-
-    return sensitiveKeys.includes(key);
+    return this.encryption.shouldEncrypt(key);
   }
 
   /**
@@ -671,10 +525,8 @@ class SettingsService implements ISettingsService {
         delete newSettings[key];
         this.settings = newSettings;
 
-        // Remove from database if connected
-        if (this.db && this.db.isConnected()) {
-          await this.db.dbRun('DELETE FROM settings WHERE key = ?', [key]);
-        }
+        // Remove from storage
+        await this.storage.delete(key);
 
         // Settings updated in database only
         return true;
@@ -693,7 +545,15 @@ class SettingsService implements ISettingsService {
    */
   async resetSettings(): Promise<ServiceResult<boolean>> {
     this.settings = this.getDefaultSettings();
-    return this.saveSettings(this.settings);
+    const result = await this.saveSettings(this.settings);
+
+    // Reinitialize analytics manager with defaults
+    this.analyticsManager = new AnalyticsSettingsManager(
+      this.settings.analyticsSettings,
+      this.settings.debugTraces
+    );
+
+    return result;
   }
 
   /**
@@ -726,39 +586,52 @@ class SettingsService implements ISettingsService {
    * @param {Partial<SettingsData>} newSettings - New settings to save
    * @returns {Promise<ServiceResult<boolean>>} - Operation success
    */
-  async saveSettings(newSettings: Partial<SettingsData>): Promise<ServiceResult<boolean>> {
+  async saveSettings(
+    newSettings: Partial<SettingsData>
+  ): Promise<ServiceResult<boolean>> {
     try {
       const existingSettings = this.settings || this.getDefaultSettings();
-      
-      // Log analytics settings being saved for debugging
-      if (newSettings.analyticsSettings || newSettings.analyticsEnabled !== undefined) {
-        logger.info('Saving analytics settings:', {
-          newAnalyticsSettings: newSettings.analyticsSettings,
-          newAnalyticsEnabled: newSettings.analyticsEnabled,
-          existingAnalyticsSettings: existingSettings.analyticsSettings,
-          existingAnalyticsEnabled: existingSettings.analyticsEnabled
+
+      // Log analytics settings being saved for debugging (without sensitive data)
+      if (newSettings.analyticsSettings) {
+        logger.info('Saving analytics settings', {
+          enabled: newSettings.analyticsSettings.enabled,
+          shareErrorData: newSettings.analyticsSettings.shareErrorData,
+          shareUsageData: newSettings.analyticsSettings.shareUsageData,
+          // Do not log API keys or other sensitive data
         });
       }
-      
-      // Sanitize new settings to ensure only valid values are saved
-      const sanitizedNewSettings = this.sanitizeSettingsForDatabase(newSettings);
-      
-      // Merge with existing settings
-      this.settings = { ...existingSettings, ...sanitizedNewSettings };
 
-      // Save to database if available
-      if (this.db && this.db.isConnected()) {
-        try {
-          await this.saveSettingsToDb();
-          logger.info('Settings saved to database');
-        } catch (dbError) {
-          logError('Error saving settings to database:', dbError);
-          // If database save fails, we should not proceed with file save
-          throw dbError;
+      // Validate settings using validator module
+      const validatedSettings = this.validator.validateSettings(newSettings);
+
+      // Merge with existing settings
+      this.settings = { ...existingSettings, ...validatedSettings };
+
+      // Update analytics manager if analytics settings or debugTraces changed
+      if (validatedSettings.analyticsSettings) {
+        this.analyticsManager.setAnalyticsSettings(
+          validatedSettings.analyticsSettings
+        );
+      }
+      if (validatedSettings.debugTraces !== undefined) {
+        this.analyticsManager.updateDebugTraces(validatedSettings.debugTraces);
+      }
+
+      // Sync analytics settings back to main settings
+      if (this.settings) {
+        this.settings.analyticsSettings =
+          this.analyticsManager.getAnalyticsSettings();
+
+        // Ensure debugTraces is also updated in settings
+        if (validatedSettings.debugTraces !== undefined) {
+          this.settings.debugTraces = validatedSettings.debugTraces;
         }
       }
 
-      // Settings saved to database only - no file backup needed
+      // Save to storage using storage module
+      await this.saveSettingsToStorage();
+      logger.info('Settings saved to storage');
 
       return { success: true, data: true };
     } catch (error: any) {
@@ -767,128 +640,15 @@ class SettingsService implements ISettingsService {
     }
   }
 
-  /**
-   * Sanitize settings data before saving to database
-   * @param {Partial<SettingsData>} settings - Raw settings data
-   * @returns {Partial<SettingsData>} - Sanitized settings data
-   */
-  private sanitizeSettingsForDatabase(settings: Partial<SettingsData>): Partial<SettingsData> {
-    const sanitized: Partial<SettingsData> = {};
-    
-    // Define allowed setting keys to prevent random data from being saved
-    const allowedKeys = [
-      // BDD Specification Settings
-      'language',
-      'theme',
-      'contactsPerPage',
-      'companiesPerPage',
-      'aiModel',
-      'openaiApiKey',
-      'customPrompts',     // AI prompt customizations
-      'debugTraces',
-      'gmailConnected',
-      'gmailEmail',
-      'analyticsSettings',
-      'analyticsEnabled',  // Backward compatibility
-      'analyticsUserId',   // Analytics user ID
-      
-      // Legacy settings (for backward compatibility)
-      'syncEnabled',
-      'syncFrequency',
-      'syncLastRun',
-      'aiEnabled',
-      'notificationsEnabled',
-      'reminderNotifications',
-      'defaultView',
-      'startMinimized',
-      'minimizeToTray',
-      'devMode',
-      'verboseLogging',
-      'anthropicApiKey',
-      'mistralApiKey',
-      'syncCredentials',
-      'syncPassword',
-      'emailPassword',
-      'databasePassword',
-      'linkedinApiKey',
-      'contactTableSort',
-      'contactTableCalculations',
-      'aiSettings',
-      'syncSettings',
-      'linkedInSettings',
-      'colorScheme',
-      'remindersEnabled',
-      'reminderAdvanceNotice'
-    ];
+  // sanitizeSettingsForDatabase is now handled by the validator module
 
-    // Only process allowed keys
-    Object.keys(settings).forEach(key => {
-      if (allowedKeys.includes(key)) {
-        const value = settings[key];
-        
-        // Only save primitive values and valid objects
-        if (this.isValidSettingValue(value)) {
-          sanitized[key] = value;
-        } else {
-          logger.warn(`Skipping invalid setting value for key '${key}':`, { 
-            type: typeof value, 
-            value: value 
-          });
-        }
-      } else {
-        logger.warn(`Skipping unknown setting key: '${key}'`);
-      }
-    });
-
-    logger.debug('Settings sanitized for database:', {
-      originalKeys: Object.keys(settings),
-      sanitizedKeys: Object.keys(sanitized),
-      skippedKeys: Object.keys(settings).filter(k => !Object.keys(sanitized).includes(k))
-    });
-
-    return sanitized;
-  }
-
-  /**
-   * Check if a value is valid for database storage
-   * @param {any} value - Value to check
-   * @returns {boolean} - Whether the value is valid
-   */
-  private isValidSettingValue(value: any): boolean {
-    // Allow null and undefined
-    if (value === null || value === undefined) {
-      return true;
-    }
-    
-    // Allow primitive types
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-      return true;
-    }
-    
-    // Allow plain objects (not functions, dates, etc.)
-    if (typeof value === 'object' && value.constructor === Object) {
-      return true;
-    }
-    
-    // Allow arrays
-    if (Array.isArray(value)) {
-      return true;
-    }
-    
-    return false;
-  }
-
-  // Missing interface methods - add as stubs for now
-  loadSettingsFromFile(): void {
-    // Legacy method - settings are now database-only
-    logger.info('loadSettingsFromFile called but settings are database-only');
-  }
-
-  saveSettingsToFile(): boolean {
-    // Legacy method - settings are now database-only
-    logger.info('saveSettingsToFile called but settings are database-only');
-    return true;
-  }
+  // isValidSettingValue is now handled by the validator module
 }
 
 export default SettingsService;
+export {
+  SettingsStorage,
+  SettingsEncryption,
+  SettingsValidator,
+  AnalyticsSettingsManager,
+};

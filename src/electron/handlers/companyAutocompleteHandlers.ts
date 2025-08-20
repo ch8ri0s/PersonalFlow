@@ -2,8 +2,12 @@ import { IpcMain } from 'electron';
 import { CompanyAutocompleteService } from '../../services/contact/CompanyAutocompleteService';
 import { CompanyService } from '../../services/company/CompanyService';
 import { logger } from '../../utils/logger';
-import { HandlerFactory } from './HandlerFactory';
-import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import {
+  createSuccessResult,
+  createErrorResult,
+  IpcErrorCode,
+} from '../../utils/ipcErrorHandler';
 
 export function registerCompanyAutocompleteHandlers(
   ipcMain: IpcMain,
@@ -18,70 +22,74 @@ export function registerCompanyAutocompleteHandlers(
     'company:autocomplete',
     async (query: string, limit?: number) => {
       logger.info('Searching companies with autocomplete', { query, limit });
-      
+
       const results = await autocompleteService.searchCompanies(query, limit);
-      
+
       logger.info('Company autocomplete completed', {
         query,
         resultCount: results.length,
-        hasCreateOption: results.some(r => !r.isExisting)
+        hasCreateOption: results.some((r) => !r.isExisting),
       });
-      
+
       return createSuccessResult(results);
     },
     {
       context: 'Company Autocomplete',
       operation: 'Search Companies',
-      requiredParams: ['query']
+      requiredParams: ['query'],
     }
   );
   registeredEvents.push(autocompleteEvent);
 
-  // Create new company
+  // Create new company (autocomplete-specific)
   const createEvent = HandlerFactory.createCustomHandler(
     ipcMain,
-    'company:create',
+    'company:autocomplete:create',
     async (companyData: any) => {
       logger.info('Creating new company', { name: companyData.name });
-      
+
       const result = await autocompleteService.createCompany(companyData);
-      
-      logger.info('Company created successfully', { 
-        id: result.id, 
-        name: result.name 
+
+      logger.info('Company created successfully', {
+        id: result.id,
+        name: result.name,
       });
-      
+
       return createSuccessResult(result);
     },
     {
       context: 'Company Autocomplete',
       operation: 'Create Company',
-      requiredParams: ['companyData']
+      requiredParams: ['companyData'],
     }
   );
   registeredEvents.push(createEvent);
 
-  // Get company by ID
+  // Get company by ID (autocomplete-specific)
   const getByIdEvent = HandlerFactory.createCustomHandler(
     ipcMain,
-    'company:getById',
+    'company:autocomplete:getById',
     async (id: string) => {
       logger.info('Getting company by ID', { id });
-      
+
       const result = await autocompleteService.getCompanyById(id);
-      
+
       if (result) {
         logger.info('Company found', { id, name: result.name });
         return createSuccessResult(result);
       } else {
         logger.warn('Company not found', { id });
-        return createErrorResult('Company not found', IpcErrorCode.NOT_FOUND, 'Company Autocomplete');
+        return createErrorResult(
+          'Company not found',
+          IpcErrorCode.NOT_FOUND,
+          'Company Autocomplete'
+        );
       }
     },
     {
       context: 'Company Autocomplete',
       operation: 'Get Company By ID',
-      requiredParams: ['id']
+      requiredParams: ['id'],
     }
   );
   registeredEvents.push(getByIdEvent);
@@ -92,14 +100,14 @@ export function registerCompanyAutocompleteHandlers(
     'company:getFromEmailDomain',
     async (email: string) => {
       logger.info('Getting company from email domain', { email });
-      
+
       const result = await autocompleteService.getCompanyFromEmailDomain(email);
-      
+
       if (result) {
-        logger.info('Company inferred from email domain', { 
-          email, 
+        logger.info('Company inferred from email domain', {
+          email,
           companyName: result.name,
-          isExisting: result.isExisting 
+          isExisting: result.isExisting,
         });
         return createSuccessResult(result);
       } else {
@@ -110,7 +118,7 @@ export function registerCompanyAutocompleteHandlers(
     {
       context: 'Company Autocomplete',
       operation: 'Get Company From Email',
-      requiredParams: ['email']
+      requiredParams: ['email'],
     }
   );
   registeredEvents.push(getFromEmailEvent);
@@ -126,7 +134,7 @@ export function registerCompanyAutocompleteHandlers(
     },
     {
       context: 'Company Autocomplete',
-      operation: 'Clear Cache'
+      operation: 'Clear Cache',
     }
   );
   registeredEvents.push(clearCacheEvent);
@@ -142,14 +150,14 @@ export function registerCompanyAutocompleteHandlers(
     },
     {
       context: 'Company Autocomplete',
-      operation: 'Get Cache Stats'
+      operation: 'Get Cache Stats',
     }
   );
   registeredEvents.push(getCacheStatsEvent);
 
   logger.info('Company autocomplete handlers registered successfully', {
     eventCount: registeredEvents.length,
-    events: registeredEvents
+    events: registeredEvents,
   });
 
   return registeredEvents;

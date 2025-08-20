@@ -3,26 +3,7 @@ import { join } from 'path';
 import { logger, logError } from '../utils/logger';
 import { sendProgressUpdate } from './appSetup';
 import { showErrorDialog } from './windowManager';
-import {
-  Services,
-  DatabaseService as DatabaseServiceType,
-  SettingsService as SettingsServiceType,
-  ContactService as ContactServiceType,
-  KnowledgeGraphService as KnowledgeGraphServiceType,
-  AIService as AIServiceType,
-  SyncService as SyncServiceType,
-  LinkedInService as LinkedInServiceType,
-  LinkedInScraperService as LinkedInScraperServiceType,
-  LinkedInCredentialsService as LinkedInCredentialsServiceType,
-  PaymentService as PaymentServiceType,
-  ReportingService as ReportingServiceType,
-  UserService as UserServiceType,
-  TransformersService as TransformersServiceType,
-  AgentManager as AgentManagerType,
-  GmailService as GmailServiceType,
-  AnalyticsService as AnalyticsServiceType,
-  BiometricAuthenticationService as BiometricAuthenticationServiceType
-} from '../types/services';
+import { Services } from '../types/services';
 import { ensureDatabaseConsistency } from '../utils/ensureDatabaseConsistency';
 
 // Statically import all core service classes
@@ -30,6 +11,7 @@ import DatabaseService from '../services/database';
 import SettingsService from '../services/SettingsService';
 import UserService from '../services/UserService';
 import ContactService from '../services/ContactService';
+import { EnhancedContactService } from '../services/EnhancedContactService';
 import KnowledgeGraphService from '../services/KnowledgeGraphService';
 import AIService from '../services/AIService';
 import SyncService from '../services/SyncService';
@@ -41,7 +23,6 @@ import TransformersService from '../services/TransformersService';
 // @ts-ignore
 import AgentManager from '../services/agents/AgentManager';
 import LinkedInService from '../services/linkedin/LinkedInService';
-import { LinkedInCredentialsService } from '../services/linkedin/LinkedInCredentialsService';
 import { GmailService } from '../services/GmailService';
 import { AnalyticsService } from '../services/AnalyticsService';
 import BiometricAuthenticationService from '../services/BiometricAuthenticationService';
@@ -49,6 +30,9 @@ import { OpikService } from '../services/OpikService';
 import { PostHogAnalyticsService } from '../services/PostHogAnalyticsService';
 import { PerformanceMonitoringService } from '../services/PerformanceMonitoringService';
 import { CompanyService } from '../services/company/CompanyService';
+import { ContactCreationMonitoringService } from '../services/monitoring/ContactCreationMonitoringService';
+import { ContactWorkflowOrchestrator } from '../services/contact/ContactWorkflowOrchestrator';
+import { ContactVectorDeduplicationService } from '../services/contact/ContactVectorDeduplicationService';
 
 // Global references to service instances
 const services: Services = {
@@ -62,7 +46,6 @@ const services: Services = {
   linkedInService: null,
   linkedInScraperService: null,
   publicLinkedInScraperService: null,
-  linkedInCredentialsService: null,
   paymentService: null,
   reportingService: null,
   transformersService: null,
@@ -77,7 +60,13 @@ const services: Services = {
   relationshipIntelligenceService: null,
   promptManager: null,
   performanceMonitoringService: null,
-  companyService: null
+  companyService: null,
+  contactCreationMonitoringService: null,
+  embeddingsService: null,
+  vectorStoreService: null,
+  contactVectorDeduplicationService: null,
+  contactDeduplicationService: null,
+  contactWorkflowOrchestrator: null,
 };
 
 // Initialization state management
@@ -97,7 +86,7 @@ export async function initializeServices(): Promise<boolean> {
     logger.warn('Service initialization already in progress, waiting...');
     // Wait for current initialization to complete
     while (isInitializing) {
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     return initializationComplete;
   }
@@ -110,7 +99,7 @@ export async function initializeServices(): Promise<boolean> {
 
   isInitializing = true;
   const userDataPath = app.getPath('userData');
-  
+
   try {
     // 0) Ensure database consistency
     progress(5, 'Checking database consistency');
@@ -133,272 +122,277 @@ export async function initializeServices(): Promise<boolean> {
 
     // 3) User
     progress(30, 'Initializing user service');
-    services.userService = new UserService(services.db!, services.settingsService!);
+    services.userService = new UserService(
+      services.db!,
+      services.settingsService!
+    );
     await services.userService.initialize();
 
-    // 4) Contact Service (Original and Enhanced)
+    // 4) Contact Service (base + optionally enhanced)
     progress(40, 'Initializing contact service');
-    const originalContactService = new ContactService(services.db!);
-    await originalContactService.initialize();
+    const baseContactService = new ContactService(services.db!);
+    await baseContactService.initialize();
 
     // 4.1) Company Service
     progress(42, 'Initializing company service');
     services.companyService = new CompanyService(services.db! as any);
     await services.companyService.initialize();
 
+    // 5) Knowledge Graph (optional)
+    progress(55, 'Initializing knowledge graph service');
     try {
-      progress(55, 'Initializing knowledge graph service');
-      services.knowledgeGraphService = new KnowledgeGraphService(services.db!) as any;
+      services.knowledgeGraphService = new KnowledgeGraphService(
+        services.db!
+      ) as any;
       await services.knowledgeGraphService!.initialize();
-      
-      progress(58, 'Initializing enhanced contact service');
-      const enhancedContactService = originalContactService;
-      await enhancedContactService.initialize();
-      services.contactService = enhancedContactService;
     } catch (kgError) {
-      logError('Knowledge Graph or Enhanced Contact Service failed. Falling back to basic contact service.', kgError as Error);
-      services.contactService = originalContactService;
+      logError(
+        'Knowledge Graph initialization failed. Continuing without KG.',
+        kgError as Error
+      );
+      services.knowledgeGraphService = null as any;
     }
 
-    // 6) Transformers
-    progress(62, 'Initializing transformers service');
-    try {
-      services.transformersService = new TransformersService({
-        cacheDir: join(userDataPath, 'models'),
-        useLocalModels: true,
-        modelName: 'Xenova/LaMini-Flan-T5-248M' // Enhanced instruction-tuned model
-      });
-      await services.transformersService.initialize();
-    } catch(tfError){
-      logError('Transformers service failed to initialize. AI features may be limited.', tfError as Error);
-      services.transformersService = null;
+    // 5.1) Always expose a single enhanced contact service instance
+    progress(58, 'Setting up contact service');
+    const enhanced = new EnhancedContactService(
+      baseContactService as any,
+      (services.knowledgeGraphService as any) ?? null
+    ) as any;
+    if (typeof enhanced.initialize === 'function') {
+      await enhanced.initialize();
     }
+    services.contactService = enhanced;
 
-    // 7) AI Service
-    progress(65, 'Initializing AI service');
-    if(services.settingsService){
-        try {
-            services.aiService = new AIService(services.settingsService, services.transformersService);
-            await services.aiService.initialize();
-        } catch(aiError){
-            logError('AI service failed to initialize. AI features will be unavailable.', aiError as Error);
-            services.aiService = null;
-        }
-    }
-    
-    // 8) Prompt Manager Service
+    // 6) Transformers - FULLY defer for instant startup
+    progress(62, 'Deferring AI services for faster startup');
+    services.transformersService = null;
+    logger.info('TransformersService initialization completely deferred for instant startup');
+
+    // 7) Vector Services - FULLY defer for instant startup
+    progress(63, 'Deferring vector services for faster startup');
+    services.embeddingsService = null;
+    services.vectorStoreService = null;
+    logger.info('Vector services initialization completely deferred for instant startup');
+
+    // 8) AI Service - Defer since it depends on TransformersService
+    progress(65, 'Deferring AI service for faster startup');
+    services.aiService = null;
+    logger.info('AI service initialization completely deferred for instant startup');
+
+    // 9) Prompt Manager Service
     progress(67, 'Initializing prompt manager');
     try {
-        const { default: PromptManager } = await import('../services/PromptManager');
-        services.promptManager = new PromptManager();
-        await services.promptManager.initialize();
-        logger.info('PromptManager initialized successfully');
+      const { default: PromptManager } = await import(
+        '../services/PromptManager'
+      );
+      services.promptManager = new PromptManager();
+      await services.promptManager.initialize();
+      logger.info('PromptManager initialized successfully');
     } catch (promptError) {
-        logError('PromptManager failed to initialize. Prompt features will be unavailable.', promptError as Error);
-        services.promptManager = null;
+      logError(
+        'PromptManager failed to initialize. Prompt features will be unavailable.',
+        promptError as Error
+      );
+      services.promptManager = null;
     }
-    
-    // Initialize other services...
-    const optionalServiceInitializers = [
-      { name: 'Sync', percent: 70, init: async () => {
-          if(services.db && services.settingsService){
-              services.syncService = new SyncService(services.db, services.settingsService);
-              await services.syncService.initialize();
-          }
-      }},
-      { name: 'LinkedIn Credentials', percent: 65, init: async () => {
-          services.linkedInCredentialsService = new LinkedInCredentialsService(services.settingsService! as any, services.db!);
-          await services.linkedInCredentialsService.initialize();
-      }},
-      { name: 'LinkedIn Scraper', percent: 77, init: async () => {
-          if(services.settingsService && services.db){
-              services.linkedInScraperService = new EnhancedLinkedInScraperService(services.settingsService as any, services.db);
-              await services.linkedInScraperService.initialize();
-          }
-      }},
-      { name: 'Public LinkedIn Scraper', percent: 78, init: async () => {
-          logger.info('Initializing Public LinkedIn Scraper Service...');
-          services.publicLinkedInScraperService = new PublicLinkedInScraperService(services.settingsService);
-          await services.publicLinkedInScraperService.initialize();
-          logger.info('Public LinkedIn Scraper Service initialized successfully');
-      }},
-      { name: 'LinkedIn Service', percent: 70, init: async () => {
-          services.linkedInService = new LinkedInService(services.settingsService! as any, services.linkedInCredentialsService! as any);
-          await services.linkedInService.initialize();
-      }},
-      { name: 'Payment', percent: 80, init: async () => {
-          if(services.settingsService){
-              services.paymentService = new PaymentService(services.settingsService);
-              await services.paymentService.initialize();
-          }
-      }},
-      { name: 'Reporting', percent: 75, init: async () => {
-          // @ts-expect-error - Temporary interface mismatch suppression
+
+    // 10) Deduplication Services - Initialize immediately for essential functionality
+    progress(68, 'Initializing deduplication services');
+
+    // Initialize AI service early for deduplication (lightweight for basic LLM)
+    if (!services.aiService && services.settingsService) {
+      try {
+        services.aiService = new AIService(
+          services.settingsService,
+          null // No transformers service for now - will use API-based models
+        );
+        await services.aiService.initialize();
+        logger.info('AI Service initialized early for deduplication support');
+      } catch (aiError) {
+        logger.warn('Early AI Service initialization failed, deduplication will be limited:', { error: aiError });
+      }
+    }
+
+    // Initialize LLM-based deduplication service (essential for contact creation)
+    if (
+      services.promptManager &&
+      services.aiService &&
+      services.contactService
+    ) {
+      try {
+        const { ContactDeduplicationService } = await import(
+          '../services/contact/ContactDeduplicationService'
+        );
+        services.contactDeduplicationService = new ContactDeduplicationService(
+          services.promptManager,
+          services.aiService as AIService,
+          services.contactService as ContactService,
+          services.contactCreationMonitoringService,
+          services.vectorStoreService, // Will be null initially
+          services.embeddingsService,   // Will be null initially
+          services.contactVectorDeduplicationService // Will be null initially
+        );
+        await services.contactDeduplicationService.initialize();
+        logger.info('ContactDeduplicationService initialized with basic LLM support');
+      } catch (dedupError) {
+        logError(
+          'ContactDeduplicationService failed to initialize.',
+          dedupError as Error
+        );
+        services.contactDeduplicationService = null;
+      }
+    }
+
+    // 11) Contact Workflow Orchestrator
+    progress(69, 'Initializing contact workflow orchestrator');
+    if (
+      services.contactService &&
+      services.companyService &&
+      services.knowledgeGraphService
+    ) {
+      try {
+        services.contactWorkflowOrchestrator = new ContactWorkflowOrchestrator(
+          services.contactService as any,
+          services.companyService,
+          services.knowledgeGraphService as any,
+          services.contactDeduplicationService
+        );
+        logger.info('ContactWorkflowOrchestrator initialized successfully');
+      } catch (orchestratorError) {
+        logError(
+          'ContactWorkflowOrchestrator failed to initialize.',
+          orchestratorError as Error
+        );
+        services.contactWorkflowOrchestrator = null;
+      }
+    }
+
+    // Initialize only ESSENTIAL services synchronously for instant startup
+    const essentialServiceInitializers = [
+      {
+        name: 'Contact Enhancement',
+        percent: 70,
+        init: async () => {
+          // Reuse the main contact service (enhanced if available)
+          services.contactEnhancementService = services.contactService as any;
+        },
+      },
+      {
+        name: 'Reporting',
+        percent: 75,
+        init: async () => {
           services.reportingService = new ReportingService(
-              // @ts-expect-error - Potential null check suppression
-              services.db, services.contactService, services.analyticsService
-          );
-          // @ts-expect-error - Temporary interface mismatch suppression
-          services.enhancedLinkedInService = new EnhancedLinkedInScraperService(
-              // @ts-expect-error - Potential null check suppression
-              services.settingsService, services.linkedInCredentialsService, services.contactService
-          );
-          services.knowledgeGraphService = new KnowledgeGraphService(
-              // @ts-expect-error - Potential null check suppression
-              services.db, services.contactService
+            services.db! as any,
+            services.contactService! as any
           ) as any;
-      }},
-      { name: 'Gmail Service', percent: 76, init: async () => {
+        },
+      },
+      {
+        name: 'Opik Service',
+        percent: 95,
+        init: async () => {
+          if (services.settingsService) {
+            services.opikService = new OpikService(services.settingsService);
+            await services.opikService.initialize();
+            logger.info('Opik service initialized successfully');
+          }
+        },
+      },
+      {
+        name: 'PostHog Analytics',
+        percent: 96,
+        init: async () => {
+          if (services.settingsService) {
+            services.postHogAnalyticsService = new PostHogAnalyticsService(
+              services.settingsService as any
+            );
+            await services.postHogAnalyticsService.initialize();
+            logger.info('PostHog analytics service initialized successfully');
+          }
+        },
+      },
+      {
+        name: 'Performance Monitoring',
+        percent: 97,
+        init: async () => {
+          if (services.settingsService) {
+            services.performanceMonitoringService =
+              new PerformanceMonitoringService(
+                services.settingsService! as any
+              );
+            await services.performanceMonitoringService.initialize();
+            logger.info(
+              'Performance monitoring service initialized successfully'
+            );
+          }
+        },
+      },
+      {
+        name: 'Contact Creation Monitoring',
+        percent: 98,
+        init: async () => {
           try {
-              logger.info('Initializing Gmail service...');
-              
-              // Check if GmailService class is available
-              logger.info('Gmail service import check', { 
-                hasGmailService: typeof GmailService,
-                gmailServiceConstructor: GmailService?.name 
-              });
-              
-              const gmailServiceInstance = new GmailService();
-              logger.info('Gmail service instance created', { hasInstance: !!gmailServiceInstance });
-              
-              await gmailServiceInstance.initialize();
-              logger.info('Gmail service initialization completed');
-              
-              services.gmailService = gmailServiceInstance;
-              logger.info('Gmail service assigned to services object', { 
-                hasServiceInServices: !!services.gmailService,
-                serviceType: typeof services.gmailService,
-                serviceName: services.gmailService?.constructor?.name
-              });
+            services.contactCreationMonitoringService =
+              new ContactCreationMonitoringService(
+                undefined, // opikService - will be set later
+                undefined, // performanceService - will be set later
+                undefined, // analyticsService - will be set later
+                services.settingsService || undefined
+              );
+            await services.contactCreationMonitoringService.initialize();
+            logger.info(
+              'Contact creation monitoring service initialized successfully'
+            );
           } catch (error) {
-              // Log the full error details
-              logger.error('Gmail service initialization failed', { 
-                error: error instanceof Error ? error.message : String(error),
-                stack: error instanceof Error ? error.stack : undefined,
-                name: error instanceof Error ? error.name : 'Unknown',
-                cause: error instanceof Error ? (error as any).cause : undefined
-              });
-              services.gmailService = null;
-              // Don't re-throw to allow other services to continue, but log clearly that Gmail won't work
-              logger.warn('Gmail service will not be available due to initialization failure');
+            logger.error(
+              'Contact creation monitoring service failed to initialize',
+              { error: error instanceof Error ? error.message : String(error) }
+            );
+            services.contactCreationMonitoringService = null;
           }
-      }},
-      { name: 'Agent Manager', percent: 80, init: async () => {
-          // @ts-ignore - Temporary interface mismatch suppression
-          services.agentManager = new AgentManager({ settingsService: services.settingsService, aiService: services.aiService });
-          // @ts-ignore - Potential null check suppression  
-          await services.agentManager.initialize();
-      }},
-      { name: 'Contact Enhancement', percent: 85, init: async () => {
-          // @ts-ignore - Temporary interface mismatch suppression
-          services.contactEnhancementService = new ContactService(services.db!);
-          // @ts-ignore - Potential null check suppression
-          await services.contactEnhancementService.initialize();
-      }},
-      { name: 'Analytics', percent: 95, init: async () => {
-          // @ts-ignore - Temporary interface mismatch suppression
-          services.analyticsService = new AnalyticsService(services.settingsService);
-          await services.analyticsService.initialize();
-      }},
-      { name: 'Biometric Authentication', percent: 90, init: async () => {
-          if(services.db){
-              services.biometricAuthenticationService = new BiometricAuthenticationService(services.db) as any;
-              await services.biometricAuthenticationService?.initialize();
-          }
-      }},
-      { name: 'Opik Service', percent: 95, init: async () => {
-          if (services.settingsService) {
-              services.opikService = new OpikService(services.settingsService);
-              await services.opikService.initialize();
-              logger.info('Opik service initialized successfully');
-          }
-      }},
-      { name: 'PostHog Analytics', percent: 96, init: async () => {
-          if (services.settingsService) {
-              services.postHogAnalyticsService = new PostHogAnalyticsService(services.settingsService as any);
-              await services.postHogAnalyticsService.initialize();
-              logger.info('PostHog analytics service initialized successfully');
-          }
-      }},
-      { name: 'Performance Monitoring', percent: 97, init: async () => {
-          if (services.settingsService) {
-              services.performanceMonitoringService = new PerformanceMonitoringService(services.settingsService! as any);
-              await services.performanceMonitoringService.initialize();
-              logger.info('Performance monitoring service initialized successfully');
-          }
-      }},
+        },
+      },
     ];
 
-    // Run all optional service initializers
-    for (const { name, percent, init } of optionalServiceInitializers) {
-        try {
-            progress(percent, `Initializing ${name}...`);
-            await init();
-            logger.info(`${name} service initialized successfully`);
-        } catch (error) {
-            logger.error(`Failed to initialize ${name} service:`, error as Error);
-            // Continue with other services
-        }
+    // Run only essential service initializers for fast startup
+    for (const { name, percent, init } of essentialServiceInitializers) {
+      try {
+        progress(percent, `Initializing ${name}...`);
+        await init();
+        logger.info(`${name} service initialized successfully`);
+      } catch (error) {
+        logger.error(`Failed to initialize ${name} service:`, error as Error);
+        // Continue with other services
+      }
     }
 
-    // Configure biometric authentication for credential services
-    if (services.biometricAuthenticationService) {
-        try {
-            progress(95, 'Configuring biometric authentication...');
-            
-            // Configure LinkedIn credentials service with biometric auth
-            if (services.linkedInCredentialsService) {
-                try {
-                    (services.linkedInCredentialsService as any).setBiometricService?.(services.biometricAuthenticationService);
-                    (services.linkedInCredentialsService as any).setUserId?.('default-user');
-                    logger.info('Configured biometric authentication for LinkedIn credentials');
-                } catch (error) {
-                    logger.warn('LinkedIn credentials service does not support biometric authentication', { error });
-                }
-            }
-            
-            // Configure Gmail service with biometric auth
-            if (services.gmailService) {
-                services.gmailService.setBiometricService(services.biometricAuthenticationService, 'default-user');
-                logger.info('Configured biometric authentication for Gmail service');
-                
-                // Force a reload of stored credentials now that biometric service is available
-                try {
-                    await services.gmailService.reloadCredentials();
-                    logger.info('Forced reload of Gmail credentials after biometric service configuration');
-                } catch (error) {
-                    logger.warn('Failed to reload Gmail credentials after biometric setup', { error });
-                }
-            }
-            
-            // Configure Gmail service with LLM analyzer
-            if (services.gmailService && services.aiService && services.promptManager) {
-                try {
-                    services.gmailService.setLLMAnalyzer(services.promptManager, services.aiService);
-                    logger.info('Configured LLM analyzer for Gmail service');
-                } catch (error) {
-                    logger.warn('Failed to configure LLM analyzer for Gmail service', { error });
-                }
-            }
+    // Defer all heavy/optional services to background loading
+    logger.info('Deferring heavy services to background initialization for instant startup:');
+    logger.info('  - Gmail Service, Analytics, AI Services, LinkedIn Services, etc.');
+    logger.info('  - These will be initialized after the UI is ready');
 
-            // Configure AI service with Opik service for observability
-            if (services.aiService && services.opikService) {
-                services.aiService.setOpikService(services.opikService);
-                logger.info('Configured Opik service for AI observability');
-            }
-            
-            logger.info('Biometric authentication configured for all credential services');
-        } catch (error) {
-            logger.warn('Failed to configure biometric authentication for credential services', { error });
-        }
-    }
+    // Skip biometric authentication configuration for now - will be done in background
+    logger.info('Biometric authentication and service configuration deferred to background initialization');
 
-    logger.info('All services initialization completed');
+    logger.info('Essential services initialization completed - UI can start!');
     initializationComplete = true;
+    
+    // Start background initialization after a short delay
+    setTimeout(() => {
+      initializeBackgroundServices().catch(error => {
+        logger.error('Background service initialization failed:', error);
+      });
+    }, 3000); // Allow UI to fully load first
+    
     return true;
   } catch (error) {
     const err = error as Error;
-    logError('A critical service failed to initialize. The application cannot continue.', err, { fatal: true });
+    logError(
+      'A critical service failed to initialize. The application cannot continue.',
+      err,
+      { fatal: true }
+    );
     showErrorDialog(
       'Fatal Application Error',
       `A critical service failed to initialize: ${err.message}. The application cannot continue.`
@@ -411,18 +405,204 @@ export async function initializeServices(): Promise<boolean> {
 }
 
 /**
+ * Initialize heavy/optional services in the background after UI is ready
+ */
+async function initializeBackgroundServices(): Promise<void> {
+  logger.info('🔄 Starting background initialization of heavy services...');
+  
+  const backgroundServices = [
+    {
+      name: 'Transformers Service',
+      init: async () => {
+        if (!services.transformersService) {
+          services.transformersService = new TransformersService({
+            useLocalModels: true,
+            modelName: 'Xenova/all-MiniLM-L6-v2',
+            cacheDir: './ai-models-cache'
+          }) as any;
+          await services.transformersService!.initialize();
+          logger.info('✅ TransformersService initialized in background');
+        }
+      }
+    },
+    {
+      name: 'Vector Services',
+      init: async () => {
+        if (services.transformersService && !services.embeddingsService) {
+          try {
+            const { EmbeddingsService } = await import('../services/EmbeddingsService');
+            services.embeddingsService = new EmbeddingsService(
+              services.transformersService as any, 
+              'Xenova/all-MiniLM-L6-v2'
+            );
+
+            const { default: VectorStoreService } = await import('../services/vector/VectorStoreService');
+            services.vectorStoreService = new VectorStoreService();
+            await services.vectorStoreService.initialize('Xenova/all-MiniLM-L6-v2', 384);
+            
+            // Initialize vector-based deduplication service now that vector services are available
+            if (services.contactService) {
+              try {
+                services.contactVectorDeduplicationService =
+                  new ContactVectorDeduplicationService(
+                    services.embeddingsService,
+                    services.vectorStoreService,
+                    services.contactService as ContactService,
+                    services.contactCreationMonitoringService,
+                    null // No fallback initially
+                  );
+                await services.contactVectorDeduplicationService.initialize();
+                logger.info('✅ ContactVectorDeduplicationService initialized in background');
+                
+                // Update existing deduplication service with vector capabilities
+                if (services.contactDeduplicationService) {
+                  (services.contactDeduplicationService as any).updateVectorServices(
+                    services.vectorStoreService,
+                    services.embeddingsService,
+                    services.contactVectorDeduplicationService
+                  );
+                  logger.info('✅ Enhanced existing deduplication service with vector capabilities');
+                }
+              } catch (vectorDedupError) {
+                logger.warn('⚠️ Vector deduplication service background initialization failed:', { error: vectorDedupError });
+              }
+            }
+            
+            logger.info('✅ Vector services initialized in background');
+          } catch (error) {
+            logger.warn('⚠️ Vector services background initialization failed:', { error });
+          }
+        }
+      }
+    },
+    {
+      name: 'AI Service Enhancement',
+      init: async () => {
+        if (services.transformersService && services.settingsService && services.aiService) {
+          try {
+            // Enhance existing AI service with transformers capability
+            (services.aiService as any).updateTransformersService(services.transformersService);
+            logger.info('✅ AI Service enhanced with local transformers capability');
+          } catch (error) {
+            logger.warn('⚠️ AI Service enhancement failed:', { error });
+          }
+        }
+      }
+    },
+    {
+      name: 'Gmail Service',
+      init: async () => {
+        if (!services.gmailService) {
+          try {
+            const gmailServiceInstance = new GmailService();
+            await gmailServiceInstance.initialize();
+            services.gmailService = gmailServiceInstance;
+            logger.info('✅ Gmail Service initialized in background');
+          } catch (error) {
+            logger.warn('⚠️ Gmail Service background initialization failed:', { error });
+          }
+        }
+      }
+    },
+    {
+      name: 'Analytics Services',
+      init: async () => {
+        if (services.settingsService && !services.analyticsService) {
+          try {
+            services.analyticsService = new AnalyticsService(
+              services.settingsService! as any
+            );
+            await services.analyticsService.initialize();
+            logger.info('✅ Analytics Service initialized in background');
+          } catch (error) {
+            logger.warn('⚠️ Analytics Service background initialization failed:', { error });
+          }
+        }
+      }
+    },
+    {
+      name: 'Biometric Authentication',
+      init: async () => {
+        if (services.db && !services.biometricAuthenticationService) {
+          try {
+            services.biometricAuthenticationService =
+              new BiometricAuthenticationService(services.db) as any;
+            await services.biometricAuthenticationService?.initialize();
+            logger.info('✅ Biometric Authentication initialized in background');
+          } catch (error) {
+            logger.warn('⚠️ Biometric Authentication background initialization failed:', { error });
+          }
+        }
+      }
+    },
+    {
+      name: 'LinkedIn Services',
+      init: async () => {
+        if (services.settingsService && !services.linkedInService) {
+          try {
+            services.linkedInService = new LinkedInService(
+              services.settingsService! as any,
+              services.contactService! as any
+            );
+            await services.linkedInService.initialize();
+            
+            services.publicLinkedInScraperService =
+              new PublicLinkedInScraperService(services.settingsService);
+            await services.publicLinkedInScraperService.initialize();
+            
+            logger.info('✅ LinkedIn Services initialized in background');
+          } catch (error) {
+            logger.warn('⚠️ LinkedIn Services background initialization failed:', { error });
+          }
+        }
+      }
+    }
+  ];
+
+  // Initialize services one by one with delays to avoid overwhelming the system
+  for (const service of backgroundServices) {
+    try {
+      logger.info(`🔄 Initializing ${service.name} in background...`);
+      await service.init();
+      // Small delay between services to keep UI responsive
+      await new Promise(resolve => setTimeout(resolve, 500));
+    } catch (error) {
+      logger.error(`❌ Background initialization failed for ${service.name}:`, { error });
+    }
+  }
+  
+  logger.info('🎉 Background service initialization completed!');
+}
+
+/**
  * Gracefully shut down all registered services
  */
 export async function shutdownServices(): Promise<boolean> {
   logger.info('Shutting down services...');
-  
+
   const shutdownOrder: (keyof Services)[] = [
-    'performanceMonitoringService', 'analyticsService', 'gmailService', 'contactEnhancementService', 'agentManager',
-    'reportingService', 'paymentService', 'linkedInService', 'linkedInScraperService', 'linkedInCredentialsService',
-    'syncService', 'aiService', 'transformersService', 'knowledgeGraphService', 'contactService', 
-    'userService', 'settingsService', 'db', 'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService'
+    'performanceMonitoringService',
+    'analyticsService',
+    'gmailService',
+    'contactEnhancementService',
+    'agentManager',
+    'reportingService',
+    'paymentService',
+    'linkedInService',
+    'linkedInScraperService',
+    'syncService',
+    'aiService',
+    'transformersService',
+    'knowledgeGraphService',
+    'contactService',
+    'userService',
+    'settingsService',
+    'db',
+    'biometricAuthenticationService',
+    'opikService',
+    'postHogAnalyticsService',
   ];
-  
+
   let allShutdown = true;
 
   for (const serviceName of shutdownOrder) {
@@ -437,7 +617,7 @@ export async function shutdownServices(): Promise<boolean> {
       }
     }
   }
-  
+
   if (allShutdown) {
     logger.info('All services shut down gracefully.');
   } else {
@@ -458,4 +638,71 @@ export function getServices(): Services {
   return services;
 }
 
+export const serviceManager = {
+  getContactWorkflowOrchestrator: () => services.contactWorkflowOrchestrator
+};
 
+// Compatibility wrapper for legacy tests expecting a class-based ServiceManager
+export class ServiceManager {
+  // Accept but ignore optional options for backward compatibility
+  async initialize(_options?: Record<string, unknown>): Promise<void> {
+    await initializeServices();
+  }
+
+  async shutdown(): Promise<void> {
+    await shutdownServices();
+  }
+
+  getService(serviceName: string): any {
+    const services = getServices();
+    switch (serviceName) {
+      case 'ContactService':
+        return services.contactService;
+      case 'DatabaseService':
+        return services.db;
+      case 'SettingsService':
+        return services.settingsService;
+      case 'AIService':
+        return services.aiService;
+      case 'GmailService':
+        return services.gmailService;
+      case 'KnowledgeGraphService':
+        return services.knowledgeGraphService;
+      case 'AnalyticsService':
+        return services.analyticsService;
+      case 'BiometricAuthenticationService':
+        return services.biometricAuthenticationService;
+      case 'CompanyService':
+        return services.companyService;
+      case 'ContactWorkflowOrchestrator':
+        return services.contactWorkflowOrchestrator;
+      default:
+        throw new Error(`Unknown service: ${serviceName}`);
+    }
+  }
+
+  getContactWorkflowOrchestrator() {
+    return services.contactWorkflowOrchestrator;
+  }
+}
+
+export default ServiceManager;
+
+// CommonJS compatibility for Jest environments that use CJS interop
+// @ts-ignore
+if (typeof module !== 'undefined' && module.exports) {
+  try {
+    const cjs = { ServiceManager } as any;
+    // Expose default for interop
+    cjs.default = ServiceManager;
+    // Mark as ES module for ts-jest interop
+    cjs.__esModule = true;
+    
+    // Check if module.exports is writable before assigning
+    if (Object.getOwnPropertyDescriptor(module, 'exports')?.writable !== false) {
+      module.exports = cjs;
+    }
+  } catch (error) {
+    // Ignore CommonJS compatibility errors in ESM environments
+  }
+}

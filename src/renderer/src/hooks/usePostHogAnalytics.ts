@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { logger } from '../utils/logger'
 
 interface UseAnalyticsReturn {
   trackEvent: (event: string, properties?: Record<string, any>) => Promise<void>
@@ -36,7 +37,7 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
           setIsEnabled(false)
         }
       } catch (error) {
-        console.error('Failed to check analytics status:', error)
+        logger.error('Failed to check analytics status:', error as Error)
         setIsReady(false)
         setIsEnabled(false)
       }
@@ -55,7 +56,7 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
         }
       }
     } catch (error) {
-      console.error('Failed to refresh analytics status:', error);
+      logger.error('Failed to refresh analytics status:', error as Error);
     }
   }, [])
 
@@ -69,10 +70,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
         const result = await window.api.posthogTrackEvent(event, properties);
         
         if (!result.success) {
-          console.error('Failed to track event:', result.error);
+          logger.error('Failed to track event:', { error: result.error });
         }
       } catch (error) {
-        console.error('Error tracking event:', error);
+        logger.error('Error tracking event:', error as Error);
       }
     },
     [isReady, isEnabled]
@@ -88,10 +89,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
         const result = await window.api.posthogTrackPageView(url, properties);
         
         if (!result.success) {
-          console.error('Failed to track page view:', result.error);
+          logger.error('Failed to track page view:', { error: result.error });
         }
       } catch (error) {
-        console.error('Error tracking page view:', error);
+        logger.error('Error tracking page view:', error as Error);
       }
     },
     [isReady, isEnabled]
@@ -104,10 +105,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
       try {
         const result = await window.api.posthogIdentifyUser(userId, properties)
         if (!result.success) {
-          console.error('Failed to identify user:', result.error)
+          logger.error('Failed to identify user:', { error: result.error })
         }
       } catch (error) {
-        console.error('Failed to identify user:', error)
+        logger.error('Failed to identify user:', error as Error)
       }
     },
     [isReady, isEnabled]
@@ -120,10 +121,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
       try {
         const result = await window.api.posthogSetOrganizationContext(organizationId, properties)
         if (!result.success) {
-          console.error('Failed to set organization context:', result.error)
+          logger.error('Failed to set organization context:', { error: result.error })
         }
       } catch (error) {
-        console.error('Failed to set organization context:', error)
+        logger.error('Failed to set organization context:', error as Error)
       }
     },
     [isReady, isEnabled]
@@ -137,7 +138,7 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
         const result = await window.api.posthogIsFeatureEnabled(flag)
         return result.success ? result.data : false
       } catch (error) {
-        console.error('Failed to check feature flag:', error)
+        logger.error('Failed to check feature flag:', error as Error)
         return false
       }
     },
@@ -151,10 +152,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
       try {
         const result = await window.api.posthogTrackBatch(events)
         if (!result.success) {
-          console.error('Failed to track batch events:', result.error)
+          logger.error('Failed to track batch events:', { error: result.error })
         }
       } catch (error) {
-        console.error('Failed to track batch events:', error)
+        logger.error('Failed to track batch events:', error as Error)
       }
     },
     [isReady, isEnabled]
@@ -167,10 +168,10 @@ export const usePostHogAnalytics = (): UseAnalyticsReturn => {
       try {
         const result = await window.api.posthogFlush()
         if (!result.success) {
-          console.error('Failed to flush analytics:', result.error)
+          logger.error('Failed to flush analytics:', { error: result.error })
         }
       } catch (error) {
-        console.error('Failed to flush analytics:', error)
+        logger.error('Failed to flush analytics:', error as Error)
       }
     },
     [isReady, isEnabled]

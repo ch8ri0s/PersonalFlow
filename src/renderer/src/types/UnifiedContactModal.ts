@@ -66,10 +66,11 @@ export interface ContactModalState {
 }
 
 export interface EnrichmentData {
-  source: 'gmail' | 'linkedin' | 'domain' | 'manual';
+  source: string; // Generic source - can be any string like 'gmail', 'linkedin', 'office365', etc.
   fields: Partial<UnifiedContactFormData>;
   confidence: number;
   metadata?: Record<string, any>;
+  originalData?: any; // Store original suggestion/source data for reference
 }
 
 export interface UnifiedContactModalProps {
@@ -79,9 +80,16 @@ export interface UnifiedContactModalProps {
   mode?: 'create' | 'edit' | 'quick-add';
   initialData?: Partial<UnifiedContactFormData>;
   enrichmentData?: EnrichmentData;
-  source?: 'navigation' | 'contact-list' | 'gmail' | 'linkedin';
+  source?: string; // Generic source - can be any string like 'navigation', 'contact-list', 'suggestion', etc.
   loading?: boolean;
   onDraftSave?: (data: UnifiedContactFormData) => void;
+  // Generic suggestion data - can be from any source (Gmail, Office365, LinkedIn, etc.)
+  suggestionData?: {
+    source: string; // 'gmail', 'office365', 'linkedin', etc.
+    data: any; // The original suggestion object
+    confidence?: number;
+    metadata?: Record<string, any>;
+  };
 }
 
 export interface DeduplicationServiceConfig {

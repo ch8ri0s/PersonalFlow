@@ -1,14 +1,15 @@
+import { vi } from 'vitest';
 // Mock fs module completely to avoid fs.mkdtempSync errors
-jest.mock('fs', () => ({
-  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
-  existsSync: jest.fn(() => false),
-  unlinkSync: jest.fn(),
-  rmdirSync: jest.fn(),
-  rmSync: jest.fn(),
+vi.mock('fs', () => ({
+  mkdtempSync: vi.fn(() => '/tmp/test-dir'),
+  existsSync: vi.fn(() => false),
+  unlinkSync: vi.fn(),
+  rmdirSync: vi.fn(),
+  rmSync: vi.fn(),
 }));
 
-jest.mock('os', () => ({
-  tmpdir: jest.fn(() => '/tmp'),
+vi.mock('os', () => ({
+  tmpdir: vi.fn(() => '/tmp'),
 }));
 
 const path = require('path');
@@ -17,36 +18,36 @@ const os = require('os');
 const { v4: uuidv4 } = require('uuid');
 
 // Mock the DatabaseService module
-jest.mock('../../src/services/DatabaseService', () => {
-  return jest.fn().mockImplementation(() => ({
-    initialize: jest.fn().mockResolvedValue(undefined),
-    close: jest.fn(),
-    encrypt: jest.fn((data) => `encrypted:${data || ''}`),
-    decrypt: jest.fn((data) => {
+vi.mock('../../src/services/DatabaseService', () => {
+  return vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn(),
+    encrypt: vi.fn((data) => `encrypted:${data || ''}`),
+    decrypt: vi.fn((data) => {
       if (!data || typeof data !== 'string' || !data.includes('encrypted:')) {
         return '';
       }
       return data.replace('encrypted:', '');
     }),
-    sqlEscape: jest.fn((str) => {
+    sqlEscape: vi.fn((str) => {
       if (!str) return '';
       return str.replace(/'/g, "''");
     }),
-    dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
-    dbAll: jest.fn().mockResolvedValue([]),
-    dbGet: jest.fn().mockResolvedValue(null),
+    dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
+    dbAll: vi.fn().mockResolvedValue([]),
+    dbGet: vi.fn().mockResolvedValue(null),
   }));
 });
 
 // Mock the ContactService module  
-jest.mock('../../src/services/ContactService', () => {
-  return jest.fn().mockImplementation(() => ({
-    initialize: jest.fn().mockResolvedValue(undefined),
-    saveContact: jest.fn(),
-    getContact: jest.fn(),
-    deleteContact: jest.fn(),
-    update: jest.fn(),
-    sqlEscape: jest.fn((str) => {
+vi.mock('../../src/services/ContactService', () => {
+  return vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue(undefined),
+    saveContact: vi.fn(),
+    getContact: vi.fn(),
+    deleteContact: vi.fn(),
+    update: vi.fn(),
+    sqlEscape: vi.fn((str) => {
       if (!str) return '';
       return str.replace(/'/g, "''");
     }),

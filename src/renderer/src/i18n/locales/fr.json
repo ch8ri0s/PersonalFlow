@@ -35,8 +35,8 @@
     "contacts": "Contacts",
     "companies": "Entreprises",
     "organizations": "Organisations",
-    "reminders": "Rappels",
     "reports": "Rapports",
+    "network": "Réseau",
     "settings": "Paramètres",
     "tasks": "Tâches",
     "timeline": "Chronologie"
@@ -46,7 +46,6 @@
     "description": "Votre vue d'ensemble et statistiques rapides",
     "totalContacts": "Total des contacts",
     "recentActivity": "Activité récente",
-    "upcomingReminders": "Rappels à venir",
     "loadingData": "Chargement des données du tableau de bord..."
   },
   "contacts": {
@@ -113,10 +112,9 @@
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
     "aiProvider": "Fournisseur d'IA",
-    "localModel": "Local (Mistral)",
+    "localModel": "Modèle Local",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
-    "mistral": "Mistral AI",
     "useLocalModel": "Utiliser le modèle local",
     "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
     "apiKey": "Clé API",
@@ -142,7 +140,6 @@
     "errorDeletingContact": "Erreur lors de la suppression du contact",
     "errorLoadingContacts": "Erreur lors du chargement des contacts",
     "noContactsFound": "Aucun contact trouvé",
-    "noUpcomingReminders": "Aucun rappel à venir",
     "confirmDelete": "Êtes-vous sûr de vouloir supprimer ce contact ?",
     "operationCancelled": "Opération annulée",
     "viewAll": "Voir tout"
@@ -153,7 +150,6 @@
     "companies": "Toutes les organisations et entreprises que vous suivez",
     "tasks": "Vos tâches et suivis",
     "timeline": "Vue chronologique de toutes les interactions",
-    "reminders": "Rappels et suivis programmés",
     "reports": "Analysez et visualisez vos données",
     "settings": "Gérez vos préférences et intégrations"
   },
@@ -162,7 +158,7 @@
     "dark": "Thème sombre",
     "system": "Thème système"
   },
-  "organizations": {
+  "companies": {
     "title": "Agent IA de Suivi d'Entreprises",
     "tableTitle": "Tableau des Entreprises",
     "description": "Extraire et organiser automatiquement les informations d'entreprise de votre base de données de contacts en utilisant l'analyse alimentée par l'IA.",
@@ -190,5 +186,31 @@
     "viewDetails": "Voir les Détails",
     "editCompany": "Modifier l'Entreprise",
     "deleteCompany": "Supprimer l'Entreprise"
+  },
+  "network": {
+    "title": "Graphique de Réseau",
+    "description": "Explorez les relations entre contacts et entreprises",
+    "depth": "Profondeur",
+    "relations": "Relations",
+    "worksAt": "Travaille chez",
+    "colleagues": "Collègues",
+    "managerOf": "Manager de",
+    "reportsTo": "Rapporte à",
+    "interactedWith": "A interagi avec",
+    "degree": "degré",
+    "degrees": "degrés",
+    "searchPlaceholder": "Rechercher des contacts ou entreprises...",
+    "searching": "Recherche en cours…",
+    "noResults": "Aucun résultat",
+    "centered": "Centré",
+    "untitled": "Sans titre",
+    "entity": "entité",
+    "searchToExplore": "Recherchez pour explorer votre réseau",
+    "searchDescription": "Tapez le nom d'un contact ou d'une entreprise ci-dessus pour centrer le graphique"
+  },
+  "sidebar": {
+    "aboutPersonalCRM": "À propos de PersonalCRM",
+    "profileSettings": "Paramètres de Profil",
+    "logout": "Se déconnecter"
   }
 } 

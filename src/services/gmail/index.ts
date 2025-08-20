@@ -25,7 +25,7 @@ export type {
   GmailTokens,
   SuggestionFilter,
   ContactEnrichmentOptions,
-  EmailFilterConfig
+  EmailFilterConfig,
 } from './types';
 
 // Main Gmail Service orchestrator
@@ -54,12 +54,12 @@ import type {
   SuggestionFilter,
   ContactEnrichmentOptions,
   FeedbackData,
-  FeedbackAnalytics
+  FeedbackAnalytics,
 } from './types';
 
 /**
  * Main Gmail Service - Orchestrates all Gmail-related functionality
- * 
+ *
  * This service coordinates the various Gmail modules:
  * - Authentication and OAuth management
  * - Gmail and Calendar API operations
@@ -77,7 +77,7 @@ export class GmailService extends BaseService {
   private enrichmentService: GmailContactEnrichmentService;
   private syncService: GmailSyncService;
   private feedbackService: GmailFeedbackService;
-  
+
   // Utility services
   private utilityService: GmailUtilityService;
   private filteringService: GmailFilteringService;
@@ -89,16 +89,25 @@ export class GmailService extends BaseService {
 
   constructor() {
     super('GmailService');
-    
+
     // Initialize core services
     this.authService = new GmailAuthenticationService();
     this.apiService = new GmailApiService(this.authService);
     this.calendarService = new GmailCalendarService(this.authService);
-    this.suggestionService = new GmailContactSuggestionService(this.apiService, this.calendarService);
-    this.enrichmentService = new GmailContactEnrichmentService(this.apiService, this.calendarService);
-    this.syncService = new GmailSyncService(this.apiService, this.calendarService);
+    this.suggestionService = new GmailContactSuggestionService(
+      this.apiService,
+      this.calendarService
+    );
+    this.enrichmentService = new GmailContactEnrichmentService(
+      this.apiService,
+      this.calendarService
+    );
+    this.syncService = new GmailSyncService(
+      this.apiService,
+      this.calendarService
+    );
     this.feedbackService = new GmailFeedbackService();
-    
+
     // Initialize utility services
     this.utilityService = new GmailUtilityService();
     this.filteringService = new GmailFilteringService();
@@ -122,12 +131,12 @@ export class GmailService extends BaseService {
       await this.feedbackService.initialize();
 
       // Get database service for ContactEmailMatcher
-      const { default: DatabaseService } = await import('../database/index');
+      const DatabaseService = (await import('../database/index')).default;
       const db = await DatabaseService.getInstance();
-      
+
       this.emailMatcher = new ContactEmailMatcher(db);
       await this.emailMatcher.initialize();
-      
+
       // Set email matcher in sync service
       this.syncService.setEmailMatcher(this.emailMatcher);
 
@@ -135,19 +144,22 @@ export class GmailService extends BaseService {
       try {
         this.promptManager = new PromptManager();
         await this.promptManager.initialize();
-        
+
         // Note: LLM analysis will be initialized separately by the service manager
-        logger.info('Gmail service initialized without LLM analysis (will be set by service manager)');
+        logger.info(
+          'Gmail service initialized without LLM analysis (will be set by service manager)'
+        );
         this.llmAnalyzer = null;
       } catch (error) {
-        logger.warn('Failed to initialize LLM analysis for Gmail service', { 
-          error: error instanceof Error ? error.message : String(error)
+        logger.warn('Failed to initialize LLM analysis for Gmail service', {
+          error: error instanceof Error ? error.message : String(error),
         });
         // Continue without LLM analysis
       }
 
-      logger.info('Gmail service and all sub-services initialized successfully');
-
+      logger.info(
+        'Gmail service and all sub-services initialized successfully'
+      );
     } catch (error) {
       logger.error('Failed to initialize Gmail service', { error });
       throw error;
@@ -176,7 +188,9 @@ export class GmailService extends BaseService {
    * Force reload of stored credentials - useful after biometric service setup
    */
   async reloadCredentials(): Promise<void> {
-    logger.info('Force reloading Gmail credentials after biometric service setup');
+    logger.info(
+      'Force reloading Gmail credentials after biometric service setup'
+    );
     return this.authService.forceReloadCredentials();
   }
 
@@ -198,7 +212,9 @@ export class GmailService extends BaseService {
   }
 
   // Contact suggestion methods
-  async getContactSuggestions(filter?: SuggestionFilter): Promise<ContactSuggestion[]> {
+  async getContactSuggestions(
+    filter?: SuggestionFilter
+  ): Promise<ContactSuggestion[]> {
     try {
       if (!this.authService.isConnected()) {
         throw new Error('Gmail not connected');
@@ -212,7 +228,10 @@ export class GmailService extends BaseService {
   }
 
   // Contact enrichment methods
-  async getContactDetail(email: string, options?: ContactEnrichmentOptions): Promise<ContactDetail | null> {
+  async getContactDetail(
+    email: string,
+    options?: ContactEnrichmentOptions
+  ): Promise<ContactDetail | null> {
     try {
       if (!this.authService.isConnected()) {
         throw new Error('Gmail not connected');
@@ -244,7 +263,7 @@ export class GmailService extends BaseService {
         emailInteractions: 0,
         calendarInteractions: 0,
         matchedContacts: 0,
-        errors: [error instanceof Error ? error.message : 'Sync failed']
+        errors: [error instanceof Error ? error.message : 'Sync failed'],
       };
     }
   }
@@ -254,8 +273,16 @@ export class GmailService extends BaseService {
     return this.feedbackService.submitFeedback(feedbackData);
   }
 
-  async rejectSuggestion(suggestionId: string, reason?: string, permanent?: boolean) {
-    return this.feedbackService.rejectSuggestion(suggestionId, reason, permanent);
+  async rejectSuggestion(
+    suggestionId: string,
+    reason?: string,
+    permanent?: boolean
+  ) {
+    return this.feedbackService.rejectSuggestion(
+      suggestionId,
+      reason,
+      permanent
+    );
   }
 
   async undoRejection(suggestionId: string) {
@@ -306,7 +333,8 @@ export class GmailService extends BaseService {
     try {
       const connectionStatus = await this.authService.getConnectionStatus();
       const syncStats = await this.syncService.getSyncStats();
-      const feedbackAnalytics = await this.feedbackService.getFeedbackAnalytics();
+      const feedbackAnalytics =
+        await this.feedbackService.getFeedbackAnalytics();
       const blacklistData = await this.feedbackService.getBlacklistManagement();
 
       return {
@@ -314,7 +342,7 @@ export class GmailService extends BaseService {
         sync: syncStats,
         feedback: feedbackAnalytics,
         blacklist: blacklistData,
-        llmEnabled: !!this.llmAnalyzer
+        llmEnabled: !!this.llmAnalyzer,
       };
     } catch (error) {
       logger.error('Failed to get service stats', { error });
@@ -332,7 +360,7 @@ export class GmailService extends BaseService {
   }> {
     const services: Record<string, boolean> = {};
     const errors: string[] = [];
-    
+
     try {
       // Check authentication
       services.authentication = this.authService.isConnected();
@@ -344,9 +372,10 @@ export class GmailService extends BaseService {
       if (services.authentication) {
         services.gmailApi = await this.apiService.validateConnection();
         services.calendarApi = await this.calendarService.validateConnection();
-        
+
         if (!services.gmailApi) errors.push('Gmail API connection failed');
-        if (!services.calendarApi) errors.push('Calendar API connection failed');
+        if (!services.calendarApi)
+          errors.push('Calendar API connection failed');
       } else {
         services.gmailApi = false;
         services.calendarApi = false;
@@ -355,20 +384,22 @@ export class GmailService extends BaseService {
       // Check LLM availability
       services.llmAnalysis = !!this.llmAnalyzer;
 
-      const healthy = services.authentication && services.gmailApi && services.calendarApi;
+      const healthy =
+        services.authentication && services.gmailApi && services.calendarApi;
 
       return {
         healthy,
         services,
-        errors
+        errors,
       };
-
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : 'Health check failed');
+      errors.push(
+        error instanceof Error ? error.message : 'Health check failed'
+      );
       return {
         healthy: false,
         services,
-        errors
+        errors,
       };
     }
   }
@@ -380,7 +411,7 @@ export class GmailService extends BaseService {
     try {
       // Cleanup callback server and disconnect authentication
       await this.authService.cleanup();
-      
+
       if (this.authService.isConnected()) {
         await this.authService.disconnect();
       }
@@ -394,12 +425,16 @@ export class GmailService extends BaseService {
 
   // Legacy method compatibility (maintaining backward compatibility)
   async createContact(data: any): Promise<any> {
-    logger.warn('createContact called on GmailService - this should use ContactService');
+    logger.warn(
+      'createContact called on GmailService - this should use ContactService'
+    );
     return null;
   }
 
   async getContactById(id: string): Promise<any> {
-    logger.warn('getContactById called on GmailService - this should use ContactService');
+    logger.warn(
+      'getContactById called on GmailService - this should use ContactService'
+    );
     return null;
   }
 
@@ -412,7 +447,11 @@ export class GmailService extends BaseService {
     return this.utilityService.extractName(emailString);
   }
 
-  isAutomatedEmail(fromEmail: string, subject?: string, content?: string): boolean {
+  isAutomatedEmail(
+    fromEmail: string,
+    subject?: string,
+    content?: string
+  ): boolean {
     return this.filteringService.isAutomatedEmail(fromEmail, subject, content);
   }
 }

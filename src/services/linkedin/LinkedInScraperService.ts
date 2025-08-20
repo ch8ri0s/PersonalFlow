@@ -3,8 +3,11 @@ import { app, session, BrowserWindow } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../../utils/logger';
-import { LinkedInScraperService as LinkedInScraperServiceType, DatabaseService } from '../../types/services';
-import { LinkedInCredentialsService } from './LinkedInCredentialsService';
+import {
+  LinkedInScraperService as LinkedInScraperServiceType,
+  DatabaseService,
+} from '../../types/services';
+// LinkedInCredentialsService removed - using public scraping only
 import SettingsService from '../SettingsService';
 
 interface LinkedInCredentials {
@@ -28,29 +31,32 @@ interface ScrapedProfile {
 /**
  * Service for scraping LinkedIn profiles using the user's LinkedIn credentials
  */
-export default class LinkedInScraperService implements LinkedInScraperServiceType {
+export default class LinkedInScraperService
+  implements LinkedInScraperServiceType
+{
   private settingsService: SettingsService;
-  private credentialsService: LinkedInCredentialsService;
+  // Credentials service removed - using public scraping only
   private cacheDir: string;
   private cookiesPath: string;
   private isLoggedIn: boolean = false;
   private browser: BrowserWindow | null = null;
-  private userAgent: string = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+  private userAgent: string =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
   public isInitialized: boolean = false;
   private _initialized: boolean = false;
-  
+
   constructor(settingsService: SettingsService, db: DatabaseService) {
     this.settingsService = settingsService;
-    this.credentialsService = new LinkedInCredentialsService(this.settingsService, db);
+    // Credentials service removed - using public scraping only
     this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
     this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
-    
+
     // Create cache directory if it doesn't exist
     if (!fs.existsSync(this.cacheDir)) {
       fs.mkdirSync(this.cacheDir, { recursive: true });
     }
   }
-  
+
   /**
    * Initialize the LinkedIn scraper service with startup validation
    */
@@ -58,48 +64,40 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     if (this._initialized) {
       return this.isLoggedIn;
     }
-    
+
     try {
       logger.info('Initializing LinkedIn scraper service');
-      
-      // Validate credentials on startup
-      const credentialStatus = await this.credentialsService.validateCredentialsOnStartup();
-      
-      if (!credentialStatus.hasCredentials) {
-        logger.info('No LinkedIn credentials found on startup');
-        this._initialized = true;
-        return false;
-      }
-      
-      if (!credentialStatus.accessible) {
-        logger.error('LinkedIn credentials found but not accessible on startup');
-        this._initialized = true;
-        return false;
-      }
-      
-      logger.info('LinkedIn credentials validated on startup', { 
-        email: credentialStatus.email,
-        lastValidated: credentialStatus.lastValidated
-      });
-      
+
+      // Public scraping mode - no credentials needed
+      logger.info(
+        'LinkedIn public scraping mode initialized - no credentials required'
+      );
+      this._initialized = true;
+
+      logger.info(
+        'LinkedIn public scraping mode initialized - no credential validation needed'
+      );
+
       // Check if we have saved session cookies
       if (fs.existsSync(this.cookiesPath)) {
         const cookiesData = fs.readFileSync(this.cookiesPath, 'utf8');
         const cookies = JSON.parse(cookiesData);
-        
+
         if (cookies && cookies.length > 0) {
           // Restore cookies to the session
           const ses = session.defaultSession;
           for (const cookie of cookies) {
             await ses.cookies.set(cookie);
           }
-          
+
           // Validate the session
           this.isLoggedIn = await this.validateSession();
-          logger.info(`LinkedIn session validation: ${this.isLoggedIn ? 'Valid' : 'Invalid'}`);
+          logger.info(
+            `LinkedIn session validation: ${this.isLoggedIn ? 'Valid' : 'Invalid'}`
+          );
         }
       }
-      
+
       this._initialized = true;
       return this.isLoggedIn;
     } catch (error) {
@@ -108,7 +106,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       return false;
     }
   }
-  
+
   /**
    * Set LinkedIn credentials with enhanced validation
    */
@@ -116,20 +114,20 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     if (!email || !password) {
       throw new Error('Email and password are required');
     }
-    
+
     try {
-      logger.info('Setting new LinkedIn credentials and performing full validation');
-      
-      // Save credentials securely with enhanced validation
-      await this.credentialsService.saveCredentials({
-        email,
-        password,
-        lastValidated: new Date().toISOString()
-      });
-      
+      logger.info(
+        'Setting new LinkedIn credentials and performing full validation'
+      );
+
+      // Credentials saving disabled - public scraping mode only
+      logger.info(
+        'LinkedIn credentials not saved - using public scraping mode'
+      );
+
       // Attempt to login with these credentials (includes 2FA support)
       const loginSuccess = await this.login();
-      
+
       if (loginSuccess) {
         logger.info('LinkedIn credentials set and validated successfully');
         return true;
@@ -139,32 +137,35 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       }
     } catch (error) {
       this.logError('Error setting LinkedIn credentials:', error);
-      throw new Error(`Failed to set LinkedIn credentials: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Failed to set LinkedIn credentials: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
-  
+
   /**
    * Log in to LinkedIn using stored credentials with enhanced 2FA support
    */
   async login(): Promise<boolean> {
     try {
-      const credentials = await this.credentialsService.getCredentials();
+      // Public scraping mode - no stored credentials
+      const credentials = null;
       if (!credentials) {
         logger.warn('No LinkedIn credentials available');
         return false;
       }
-      
+
       logger.info('Starting LinkedIn login process with enhanced 2FA support');
-      
+
       // Always close any existing browser to prevent conflicts
       if (this.browser) {
         logger.info('Closing existing browser window before login');
         this.browser.close();
         this.browser = null;
         // Wait for cleanup
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
-      
+
       // Create a new browser window for login - ALWAYS VISIBLE FOR 2FA
       logger.info('Creating new browser window for LinkedIn login');
       this.browser = new BrowserWindow({
@@ -175,7 +176,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           nodeIntegration: false,
           contextIsolation: true,
           partition: 'persist:linkedin',
-          webSecurity: true
+          webSecurity: true,
         },
         title: 'LinkedIn Login - PersonalFlow CRM',
         icon: path.join(__dirname, '../../assets/icon.png'),
@@ -187,18 +188,18 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         closable: true,
         // Explicit positioning to ensure visibility
         x: 100,
-        y: 100
+        y: 100,
       });
-      
+
       // Log initial window state
       logger.info('Initial browser window state:', {
         isVisible: this.browser.isVisible(),
         isFocused: this.browser.isFocused(),
         isMinimized: this.browser.isMinimized(),
         bounds: this.browser.getBounds(),
-        isDestroyed: this.browser.isDestroyed()
+        isDestroyed: this.browser.isDestroyed(),
       });
-      
+
       // Force show the window with multiple methods
       logger.info('Forcing login browser window to show and focus');
       this.browser.show();
@@ -206,10 +207,10 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       this.browser.focus();
       this.browser.setAlwaysOnTop(true, 'screen-saver'); // Use screen-saver level
       this.browser.moveTop(); // Move to front on macOS
-      
+
       // Add a longer delay to ensure window is processed
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+
       // Check window state after show attempts
       logger.info('Browser window state after show attempts:', {
         isVisible: this.browser.isVisible(),
@@ -217,50 +218,65 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         isMinimized: this.browser.isMinimized(),
         bounds: this.browser.getBounds(),
         isDestroyed: this.browser.isDestroyed(),
-        title: this.browser.getTitle()
+        title: this.browser.getTitle(),
       });
-      
+
       // Check if window is actually on screen
       const { screen } = require('electron');
       const displays = screen.getAllDisplays();
       const windowBounds = this.browser.getBounds();
       logger.info('Display information:', {
-        displays: displays.map(d => ({ id: d.id, bounds: d.bounds, primary: d.primary })),
-        windowBounds
+        displays: displays.map((d) => ({
+          id: d.id,
+          bounds: d.bounds,
+          primary: d.primary,
+        })),
+        windowBounds,
       });
-      
+
       // Set user agent to avoid detection
       this.browser.webContents.setUserAgent(this.userAgent);
-      
+
       // Enhanced error handling for navigation
-      this.browser.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
-        logger.error('LinkedIn page failed to load:', { errorCode, errorDescription });
-      });
-      
+      this.browser.webContents.on(
+        'did-fail-load',
+        (event, errorCode, errorDescription) => {
+          logger.error('LinkedIn page failed to load:', {
+            errorCode,
+            errorDescription,
+          });
+        }
+      );
+
       // Add console logging from the browser
-      this.browser.webContents.on('console-message', (event, level, message) => {
-        logger.info(`Browser console [${level}]:`, { message });
-      });
-      
-      logger.info('LinkedIn login window opened - please complete authentication including 2FA if required');
-      
+      this.browser.webContents.on(
+        'console-message',
+        (event, level, message) => {
+          logger.info(`Browser console [${level}]:`, { message });
+        }
+      );
+
+      logger.info(
+        'LinkedIn login window opened - please complete authentication including 2FA if required'
+      );
+
       // Navigate to LinkedIn login page
       logger.info('Navigating to LinkedIn login page');
       await this.browser.loadURL('https://www.linkedin.com/login');
-      
+
       // Wait for the page to load and log the result
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+
       const currentUrl = this.browser.webContents.getURL();
       logger.info('Current URL after navigation:', { currentUrl });
-      
+
       // Check if we're already logged in
       if (currentUrl.includes('feed')) {
         logger.info('Already logged in to LinkedIn');
         this.isLoggedIn = true;
         await this.saveCookies();
-        await this.credentialsService.updateLastValidated();
-        
+        // Credential validation skipped in public scraping mode
+
         // Keep window open for a moment to show success
         setTimeout(() => {
           if (this.browser) {
@@ -268,10 +284,10 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
             this.browser = null;
           }
         }, 3000);
-        
+
         return true;
       }
-      
+
       // Enhanced form filling with better error handling
       logger.info('Attempting to fill login form');
       const formFillResult = await this.browser.webContents.executeJavaScript(`
@@ -309,33 +325,36 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           return { success: false, message: 'Error preparing login page: ' + error.message };
         }
       `);
-      
+
       logger.info('Form preparation result:', formFillResult);
-      
+
       // Instead of auto-filling, just wait for manual login
-      logger.info('Browser window is now visible for manual LinkedIn login. Please login manually.');
-      
+      logger.info(
+        'Browser window is now visible for manual LinkedIn login. Please login manually.'
+      );
+
       // Keep the window always on top for better visibility
       this.browser.setAlwaysOnTop(true, 'floating');
-      
+
       // Wait longer for manual login (5 minutes)
       const loginTimeout = 300000; // 5 minutes
       const checkInterval = 3000; // 3 seconds
       let elapsedTime = 0;
-      
+
       while (elapsedTime < loginTimeout) {
         try {
           const currentUrl = this.browser.webContents.getURL();
-          
+
           // Check if login was successful
-          if (currentUrl.includes('feed') || 
-              currentUrl.includes('mynetwork') || 
-              currentUrl.includes('in/') ||
-              (!currentUrl.includes('login') && !currentUrl.includes('challenge'))) {
-            
+          if (
+            currentUrl.includes('feed') ||
+            currentUrl.includes('mynetwork') ||
+            currentUrl.includes('in/') ||
+            (!currentUrl.includes('login') && !currentUrl.includes('challenge'))
+          ) {
             logger.info('Manual login completed successfully');
             this.isLoggedIn = true;
-            
+
             // Update status message
             await this.browser.webContents.executeJavaScript(`
               const statusDiv = document.getElementById('personalflow-status');
@@ -344,11 +363,11 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
                 statusDiv.style.background = '#34a853';
               }
             `);
-            
+
             // Save session and update validation
-            await this.credentialsService.updateLastValidated();
+            // Credential validation skipped in public scraping mode
             await this.saveCookies();
-            
+
             // Close browser after a short delay
             setTimeout(() => {
               if (this.browser) {
@@ -356,26 +375,30 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
                 this.browser = null;
               }
             }, 3000);
-            
+
             return true;
           }
-          
+
           // Update status message with time remaining
-          const remainingMinutes = Math.floor((loginTimeout - elapsedTime) / 60000);
+          const remainingMinutes = Math.floor(
+            (loginTimeout - elapsedTime) / 60000
+          );
           await this.browser.webContents.executeJavaScript(`
             const statusDiv = document.getElementById('personalflow-status');
             if (statusDiv) {
               statusDiv.textContent = 'PersonalFlow CRM: Please login manually (${remainingMinutes} min remaining)';
             }
           `);
-          
-          await new Promise(resolve => setTimeout(resolve, checkInterval));
+
+          await new Promise((resolve) => setTimeout(resolve, checkInterval));
           elapsedTime += checkInterval;
-          
+
           // Log progress every 30 seconds
           if (elapsedTime % 30000 === 0) {
-            logger.info(`Waiting for manual login... ${remainingMinutes} minutes remaining`);
-            
+            logger.info(
+              `Waiting for manual login... ${remainingMinutes} minutes remaining`
+            );
+
             // Re-ensure window visibility
             if (this.browser && !this.browser.isDestroyed()) {
               this.browser.show();
@@ -387,7 +410,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           break;
         }
       }
-      
+
       // Timeout reached
       logger.warn('Manual login timeout reached');
       await this.browser.webContents.executeJavaScript(`
@@ -397,15 +420,16 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           statusDiv.style.background = '#d93025';
         }
       `);
-      
+
       return false;
-      
     } catch (error) {
       this.logError('Error during LinkedIn login:', error);
-      
+
       // Show error in browser if available
       if (this.browser) {
-        await this.browser.webContents.executeJavaScript(`
+        await this.browser.webContents
+          .executeJavaScript(
+            `
           const statusDiv = document.getElementById('personalflow-status');
           if (statusDiv) {
             statusDiv.textContent = 'PersonalFlow CRM: Login error - ${String(error).replace(/'/g, "\\'")}';
@@ -413,9 +437,11 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
             statusDiv.style.color = 'white';
             statusDiv.style.maxWidth = '400px';
           }
-        `).catch(() => {}); // Ignore errors when browser is not available
+        `
+          )
+          .catch(() => {}); // Ignore errors when browser is not available
       }
-      
+
       return false;
     } finally {
       // Enhanced cleanup logic - keep browser open if there was an error for debugging
@@ -472,9 +498,10 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       `);
 
       const currentUrl = this.browser.webContents.getURL();
-      const urlIndicates2FA = currentUrl.includes('challenge') || 
-                             currentUrl.includes('verification') ||
-                             currentUrl.includes('two-step');
+      const urlIndicates2FA =
+        currentUrl.includes('challenge') ||
+        currentUrl.includes('verification') ||
+        currentUrl.includes('two-step');
 
       return has2FAChallenge || urlIndicates2FA;
     } catch (error) {
@@ -498,14 +525,15 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     while (elapsedTime < maxWaitTime) {
       try {
         const currentUrl = this.browser.webContents.getURL();
-        
+
         // Check if user has successfully completed 2FA
-        if (currentUrl.includes('feed') || 
-            currentUrl.includes('mynetwork') ||
-            (!currentUrl.includes('challenge') && 
-             !currentUrl.includes('verification') && 
-             !currentUrl.includes('login'))) {
-          
+        if (
+          currentUrl.includes('feed') ||
+          currentUrl.includes('mynetwork') ||
+          (!currentUrl.includes('challenge') &&
+            !currentUrl.includes('verification') &&
+            !currentUrl.includes('login'))
+        ) {
           logger.info('2FA authentication completed successfully');
           return true;
         }
@@ -514,20 +542,24 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         const stillOnChallenge = await this.check2FAChallenge();
         if (!stillOnChallenge) {
           // Might have completed, wait a bit and double-check
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          await new Promise((resolve) => setTimeout(resolve, 2000));
           const finalUrl = this.browser.webContents.getURL();
           if (finalUrl.includes('feed') || finalUrl.includes('mynetwork')) {
             return true;
           }
         }
 
-        await new Promise(resolve => setTimeout(resolve, checkInterval));
+        await new Promise((resolve) => setTimeout(resolve, checkInterval));
         elapsedTime += checkInterval;
-        
+
         // Log progress every 30 seconds
         if (elapsedTime % 30000 === 0) {
-          const remainingMinutes = Math.floor((maxWaitTime - elapsedTime) / 60000);
-          logger.info(`Still waiting for 2FA completion... ${remainingMinutes} minutes remaining`);
+          const remainingMinutes = Math.floor(
+            (maxWaitTime - elapsedTime) / 60000
+          );
+          logger.info(
+            `Still waiting for 2FA completion... ${remainingMinutes} minutes remaining`
+          );
         }
       } catch (error) {
         this.logError('Error while waiting for 2FA:', error);
@@ -538,7 +570,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
     logger.error('2FA authentication timed out');
     return false;
   }
-  
+
   /**
    * Validate the current LinkedIn session
    */
@@ -551,11 +583,11 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         webPreferences: {
           nodeIntegration: false,
           contextIsolation: true,
-          partition: 'persist:linkedin'
-        }
+          partition: 'persist:linkedin',
+        },
       });
     }
-    
+
     try {
       await this.browser.loadURL('https://www.linkedin.com/feed/');
       const url = this.browser.webContents.getURL();
@@ -570,7 +602,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       }
     }
   }
-  
+
   /**
    * Save the current session cookies
    */
@@ -583,12 +615,12 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       this.logError('Error saving LinkedIn cookies:', error);
     }
   }
-  
+
   /**
    * Scrape a LinkedIn profile by name with enhanced debug capabilities
    */
   async scrapeProfile(
-    query: string, 
+    query: string,
     showBrowser: boolean = false, // Controls browser visibility
     debugCallback?: (debugInfo: any) => void
   ): Promise<Record<string, any>> {
@@ -604,128 +636,142 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       searchFindings: [] as any[],
       currentStep: 'initialize',
       screenshot: null,
-      timing: { start: Date.now() }
+      timing: { start: Date.now() },
     };
 
     const reportDebug = (update: any) => {
       Object.assign(debugInfo, update);
-      logger.info(`LinkedIn Scraper Progress: ${debugInfo.currentStep} - ${update.message || 'Processing...'} (${Math.round((Date.now() - debugInfo.timing.start) / 1000)}s)`);
+      logger.info(
+        `LinkedIn Scraper Progress: ${debugInfo.currentStep} - ${update.message || 'Processing...'} (${Math.round((Date.now() - debugInfo.timing.start) / 1000)}s)`
+      );
       if (debugCallback) debugCallback(debugInfo);
     };
 
     try {
-      reportDebug({ currentStep: 'initialize', message: 'Starting debug session...' });
-      
+      reportDebug({
+        currentStep: 'initialize',
+        message: 'Starting debug session...',
+      });
+
       // Add a longer delay to ensure the UI gets the initial message
       logger.info('Debug: About to wait 1 second...');
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       logger.info('Debug: Wait completed, proceeding to credentials check...');
-      
-      reportDebug({ currentStep: 'credentials', message: 'Checking credentials...' });
-      
-      // Check if we have credentials first
-      logger.info('Debug: About to call credentialsService.getCredentials()...');
-      let credentials;
-      try {
-        credentials = await this.credentialsService.getCredentials();
-        logger.info('Debug: getCredentials() completed successfully');
-      } catch (credError) {
-        logger.error('Debug: Error in getCredentials():', { error: credError instanceof Error ? credError.message : String(credError) });
-        throw new Error(`Failed to get credentials: ${credError instanceof Error ? credError.message : String(credError)}`);
-      }
-      
-      if (!credentials) {
-        logger.info('Debug: No credentials found');
-        throw new Error('No LinkedIn credentials found. Please add your credentials in Settings.');
-      }
-      
-      logger.info('Debug: Credentials found, proceeding to login check...');
-      reportDebug({ currentStep: 'login_check', message: 'Checking LinkedIn login status...' });
-      
-      if (!this.isLoggedIn) {
-        reportDebug({ currentStep: 'login_start', message: 'Logging in to LinkedIn...' });
-        
-        logger.info('Debug: About to call login()...');
-        let loginResult;
-        try {
-          loginResult = await this.login();
-          logger.info('Debug: login() completed, result:', loginResult);
-        } catch (loginError) {
-          logger.error('Debug: Error in login():', { error: loginError instanceof Error ? loginError.message : String(loginError) });
-          throw new Error(`Login failed: ${loginError instanceof Error ? loginError.message : String(loginError)}`);
-        }
-        
-        if (!loginResult) {
-          throw new Error('Failed to login to LinkedIn');
-        }
-        reportDebug({ currentStep: 'login_complete', message: 'Successfully logged in to LinkedIn' });
-      } else {
-        logger.info('Debug: Already logged in, skipping login step');
-      }
 
-      reportDebug({ currentStep: 'search_start', message: `Starting profile search for: ${query}` });
-      
+      reportDebug({
+        currentStep: 'credentials',
+        message: 'Checking credentials...',
+      });
+
+      // Public scraping mode - no credentials required
+      logger.info(
+        'Debug: Using public scraping mode - no credentials required'
+      );
+      reportDebug({
+        currentStep: 'public_mode',
+        message: 'Using public LinkedIn scraping...',
+      });
+
+      // Public scraping mode - login not required
+      logger.info('Debug: Public scraping mode - no login required');
+      reportDebug({
+        currentStep: 'ready',
+        message: 'Ready for public scraping',
+      });
+
+      reportDebug({
+        currentStep: 'search_start',
+        message: `Starting profile search for: ${query}`,
+      });
+
       // Enhanced profile search with debug info
       logger.info('Debug: About to call searchProfileWithDebug()...');
       let profileUrl;
       try {
-        profileUrl = await this.searchProfileWithDebug(query, showBrowser, reportDebug);
-        logger.info('Debug: searchProfileWithDebug() completed, profileUrl:', profileUrl);
+        profileUrl = await this.searchProfileWithDebug(
+          query,
+          showBrowser,
+          reportDebug
+        );
+        logger.info(
+          'Debug: searchProfileWithDebug() completed, profileUrl:',
+          profileUrl
+        );
       } catch (searchError) {
-        logger.error('Debug: Error in searchProfileWithDebug():', { error: searchError instanceof Error ? searchError.message : String(searchError) });
-        throw new Error(`Profile search failed: ${searchError instanceof Error ? searchError.message : String(searchError)}`);
+        logger.error('Debug: Error in searchProfileWithDebug():', {
+          error:
+            searchError instanceof Error
+              ? searchError.message
+              : String(searchError),
+        });
+        throw new Error(
+          `Profile search failed: ${searchError instanceof Error ? searchError.message : String(searchError)}`
+        );
       }
-      
+
       if (!profileUrl) {
         throw new Error(`No LinkedIn profile found for: ${query}`);
       }
 
-      reportDebug({ 
-        currentStep: 'scrape_start', 
+      reportDebug({
+        currentStep: 'scrape_start',
         message: `Found profile: ${profileUrl}`,
-        profileUrl 
+        profileUrl,
       });
 
       // Enhanced profile scraping with debug info
       logger.info('Debug: About to call scrapeProfileByUrlWithDebug()...');
       let profile;
       try {
-        profile = await this.scrapeProfileByUrlWithDebug(profileUrl, showBrowser, reportDebug);
+        profile = await this.scrapeProfileByUrlWithDebug(
+          profileUrl,
+          showBrowser,
+          reportDebug
+        );
         logger.info('Debug: scrapeProfileByUrlWithDebug() completed');
       } catch (scrapeError) {
-        logger.error('Debug: Error in scrapeProfileByUrlWithDebug():', { error: scrapeError instanceof Error ? scrapeError.message : String(scrapeError) });
-        throw new Error(`Profile scraping failed: ${scrapeError instanceof Error ? scrapeError.message : String(scrapeError)}`);
+        logger.error('Debug: Error in scrapeProfileByUrlWithDebug():', {
+          error:
+            scrapeError instanceof Error
+              ? scrapeError.message
+              : String(scrapeError),
+        });
+        throw new Error(
+          `Profile scraping failed: ${scrapeError instanceof Error ? scrapeError.message : String(scrapeError)}`
+        );
       }
-      
+
       if (!profile) {
         throw new Error('Failed to scrape profile data');
       }
 
-      reportDebug({ 
-        currentStep: 'complete', 
+      reportDebug({
+        currentStep: 'complete',
         message: 'Profile scraping completed successfully',
-        timing: { total: Date.now() - debugInfo.timing.start }
+        timing: { total: Date.now() - debugInfo.timing.start },
       });
 
       return profile;
     } catch (error) {
-      logger.error('Debug: Error in scrapeProfile main try block:', { error: error instanceof Error ? error.message : String(error) });
+      logger.error('Debug: Error in scrapeProfile main try block:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       this.logError('Error scraping LinkedIn profile:', error);
-      reportDebug({ 
-        currentStep: 'error', 
+      reportDebug({
+        currentStep: 'error',
         message: `Error: ${error}`,
-        error: String(error)
+        error: String(error),
       });
       throw error;
     }
   }
-  
+
   /**
    * Search for a LinkedIn profile by name with enhanced debug capabilities
    */
   private async searchProfileWithDebug(
-    query: string, 
-    showBrowser: boolean, 
+    query: string,
+    showBrowser: boolean,
     debugCallback: (info: any) => void
   ): Promise<string> {
     if (this.browser) {
@@ -733,7 +779,9 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       this.browser = null;
     }
 
-    logger.info(`Creating LinkedIn search browser window - showBrowser: ${showBrowser}`);
+    logger.info(
+      `Creating LinkedIn search browser window - showBrowser: ${showBrowser}`
+    );
 
     // Create browser with debug capabilities and enhanced visibility
     this.browser = new BrowserWindow({
@@ -743,15 +791,17 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        partition: 'persist:linkedin'
+        partition: 'persist:linkedin',
       },
-      title: showBrowser ? `LinkedIn Debug: Searching for "${query}"` : 'LinkedIn Search',
+      title: showBrowser
+        ? `LinkedIn Debug: Searching for "${query}"`
+        : 'LinkedIn Search',
       // Add these properties to ensure visibility on macOS
       alwaysOnTop: showBrowser, // Keep on top when debugging
       skipTaskbar: false,
       resizable: true,
       minimizable: false, // Prevent accidental minimization in debug mode
-      closable: true
+      closable: true,
     });
 
     // Force show and focus if showBrowser is true
@@ -760,16 +810,16 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       this.browser.show();
       this.browser.focus();
       this.browser.moveTop(); // Move to front on macOS
-      
+
       // Add a small delay to ensure window is visible
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
       // Log window state for debugging
       logger.info('Browser window state:', {
         isVisible: this.browser.isVisible(),
         isFocused: this.browser.isFocused(),
         isMinimized: this.browser.isMinimized(),
-        bounds: this.browser.getBounds()
+        bounds: this.browser.getBounds(),
       });
     }
 
@@ -782,22 +832,22 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
 
     try {
       const searchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(query)}`;
-      
-      debugCallback({ 
+
+      debugCallback({
         currentStep: 'navigation',
         message: `Navigating to search: ${searchUrl}`,
-        url: searchUrl 
+        url: searchUrl,
       });
 
       await this.browser.loadURL(searchUrl);
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
 
       // Update debug info with current URL
       const currentUrl = this.browser.webContents.getURL();
-      debugCallback({ 
+      debugCallback({
         currentStep: 'search_analysis',
         message: 'Analyzing search results...',
-        url: currentUrl 
+        url: currentUrl,
       });
 
       // Extract all search results with detailed analysis
@@ -951,34 +1001,33 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         })();
       `);
 
-      debugCallback({ 
+      debugCallback({
         currentStep: 'search_results',
         message: `Found ${searchResults.length} profile candidates`,
-        searchFindings: searchResults
+        searchFindings: searchResults,
       });
 
       // Get the best match (highest confidence)
       const bestMatch = searchResults
-        .filter(r => r.confidenceScore > 30) // Minimum confidence threshold
+        .filter((r) => r.confidenceScore > 30) // Minimum confidence threshold
         .sort((a, b) => b.confidenceScore - a.confidenceScore)[0];
 
       if (!bestMatch) {
-        debugCallback({ 
+        debugCallback({
           currentStep: 'search_failed',
           message: 'No suitable profile matches found',
-          searchFindings: searchResults
+          searchFindings: searchResults,
         });
         throw new Error('No suitable LinkedIn profile matches found');
       }
 
-      debugCallback({ 
+      debugCallback({
         currentStep: 'search_complete',
         message: `Selected best match: ${bestMatch.name} (${bestMatch.confidenceScore}% confidence)`,
-        selectedCandidate: bestMatch
+        selectedCandidate: bestMatch,
       });
 
       return bestMatch.profileUrl;
-
     } catch (error) {
       this.logError('Error searching for LinkedIn profile:', error);
       throw error;
@@ -989,29 +1038,29 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    * Scrape a LinkedIn profile by URL with enhanced debug capabilities
    */
   private async scrapeProfileByUrlWithDebug(
-    profileUrl: string, 
-    showBrowser: boolean, 
+    profileUrl: string,
+    showBrowser: boolean,
     debugCallback: (info: any) => void
   ): Promise<ScrapedProfile | null> {
     if (!profileUrl) {
       return null;
     }
-    
+
     try {
-      debugCallback({ 
+      debugCallback({
         currentStep: 'profile_load',
         message: `Loading profile: ${profileUrl}`,
-        profileUrl 
+        profileUrl,
       });
 
       await this.browser!.loadURL(profileUrl);
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
 
       // Update debug info
-      debugCallback({ 
+      debugCallback({
         currentStep: 'profile_analysis',
         message: 'Analyzing profile content...',
-        profileUrl 
+        profileUrl,
       });
 
       // Scroll to load all content with debug feedback
@@ -1115,28 +1164,27 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         });
       `);
 
-      debugCallback({ 
+      debugCallback({
         currentStep: 'profile_complete',
         message: 'Profile data extraction completed',
         extractedData: {
           name: `${profileData.firstName} ${profileData.lastName}`,
           headline: profileData.headline,
           company: profileData.company?.name,
-          location: profileData.location?.name
-        }
+          location: profileData.location?.name,
+        },
       });
 
       return {
         ...profileData,
-        profileUrl
+        profileUrl,
       } as ScrapedProfile;
-
     } catch (error) {
       this.logError('Error scraping LinkedIn profile:', error);
-      debugCallback({ 
+      debugCallback({
         currentStep: 'profile_error',
         message: `Error scraping profile: ${error}`,
-        error: String(error)
+        error: String(error),
       });
       return null;
     } finally {
@@ -1176,17 +1224,45 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         box-shadow: 0 2px 10px rgba(0,0,0,0.3);
       \`;
       
-      debugToolbar.innerHTML = \`
-        <div style="display: flex; align-items: center; gap: 20px;">
-          <div style="font-weight: bold;">📍 PersonalFlow LinkedIn Debug</div>
-          <div>🔍 Query: <span style="background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 4px;">${query}</span></div>
-          <div id="debug-status">Initializing...</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 15px;">
-          <div id="debug-findings">No results yet</div>
-          <div id="debug-timing">00:00</div>
-        </div>
-      \`;
+      // Create elements safely to avoid XSS
+      const mainDiv = document.createElement('div');
+      mainDiv.style.cssText = 'display: flex; align-items: center; gap: 20px;';
+      
+      const titleDiv = document.createElement('div');
+      titleDiv.style.fontWeight = 'bold';
+      titleDiv.textContent = '📍 PersonalFlow LinkedIn Debug';
+      
+      const queryDiv = document.createElement('div');
+      queryDiv.textContent = '🔍 Query: ';
+      const querySpan = document.createElement('span');
+      querySpan.style.cssText = 'background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 4px;';
+      querySpan.textContent = query; // Safe text content assignment
+      queryDiv.appendChild(querySpan);
+      
+      const statusDiv = document.createElement('div');
+      statusDiv.id = 'debug-status';
+      statusDiv.textContent = 'Initializing...';
+      
+      mainDiv.appendChild(titleDiv);
+      mainDiv.appendChild(queryDiv);
+      mainDiv.appendChild(statusDiv);
+      
+      const secondDiv = document.createElement('div');
+      secondDiv.style.cssText = 'display: flex; align-items: center; gap: 15px;';
+      
+      const findingsDiv = document.createElement('div');
+      findingsDiv.id = 'debug-findings';
+      findingsDiv.textContent = 'No results yet';
+      
+      const timingDiv = document.createElement('div');
+      timingDiv.id = 'debug-timing';
+      timingDiv.textContent = '00:00';
+      
+      secondDiv.appendChild(findingsDiv);
+      secondDiv.appendChild(timingDiv);
+      
+      debugToolbar.appendChild(mainDiv);
+      debugToolbar.appendChild(secondDiv);
       
       // Adjust page content to avoid toolbar overlap
       document.body.style.paddingTop = '60px';
@@ -1219,20 +1295,22 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       }, 1000);
     `);
   }
-  
+
   /**
    * Scrape a LinkedIn profile by URL
    */
-  private async scrapeProfileByUrl(profileUrl: string): Promise<ScrapedProfile | null> {
+  private async scrapeProfileByUrl(
+    profileUrl: string
+  ): Promise<ScrapedProfile | null> {
     if (!profileUrl) {
       return null;
     }
-    
+
     if (this.browser) {
       this.browser.close();
       this.browser = null;
     }
-    
+
     this.browser = new BrowserWindow({
       width: 1200,
       height: 800,
@@ -1240,18 +1318,18 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        partition: 'persist:linkedin'
-      }
+        partition: 'persist:linkedin',
+      },
     });
-    
+
     this.browser.webContents.setUserAgent(this.userAgent);
-    
+
     try {
       await this.browser.loadURL(profileUrl);
-      
+
       // Wait for profile to load and scroll down to load lazy content
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+
       // Scroll down to load all content
       await this.browser.webContents.executeJavaScript(`
         function scrollToBottom() {
@@ -1269,7 +1347,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           newHeight = scrollToBottom();
         }
       `);
-      
+
       // Extract profile data
       const profileData = await this.browser.webContents.executeJavaScript(`
         // Helper function to get text content safely
@@ -1344,10 +1422,10 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           profileImageUrl: profileImage
         });
       `);
-      
+
       return {
         ...profileData,
-        profileUrl
+        profileUrl,
       } as ScrapedProfile;
     } catch (error) {
       this.logError('Error scraping LinkedIn profile:', error);
@@ -1359,7 +1437,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       }
     }
   }
-  
+
   /**
    * Log out from LinkedIn
    */
@@ -1369,15 +1447,18 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       if (fs.existsSync(this.cookiesPath)) {
         fs.unlinkSync(this.cookiesPath);
       }
-      
+
       // Clear session
       await session.defaultSession.clearStorageData({
-        storages: ['cookies']
+        storages: ['cookies'],
       });
-      
+
       // Clear credentials
-      await this.credentialsService.clearCredentials();
-      
+      // No credentials to clear in public scraping mode
+      logger.info(
+        'LinkedIn credentials clearing skipped - public scraping mode'
+      );
+
       this.isLoggedIn = false;
       logger.info('Successfully logged out of LinkedIn');
     } catch (error) {
@@ -1385,7 +1466,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
       throw error;
     }
   }
-  
+
   /**
    * Clean up resources
    */
@@ -1421,8 +1502,8 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           description: null,
           website: null,
           founded: null,
-          specialties: []
-        }
+          specialties: [],
+        },
       };
     } catch (error) {
       this.logError('Failed to scrape LinkedIn company:', error);
@@ -1434,7 +1515,8 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
    * Get current credentials
    */
   async getCredentials(): Promise<LinkedInCredentials | null> {
-    return this.credentialsService.getCredentials();
+    // Public scraping mode - no stored credentials
+    return null;
   }
 
   private logError(message: string, error: unknown): void {
@@ -1448,14 +1530,14 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
   async testBrowserVisibility(): Promise<boolean> {
     try {
       logger.info('Testing browser window visibility');
-      
+
       // Close any existing browser
       if (this.browser) {
         this.browser.close();
         this.browser = null;
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
-      
+
       // Create a test browser window
       this.browser = new BrowserWindow({
         width: 800,
@@ -1463,7 +1545,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         show: false,
         webPreferences: {
           nodeIntegration: false,
-          contextIsolation: true
+          contextIsolation: true,
         },
         title: 'PersonalFlow - Browser Visibility Test',
         resizable: true,
@@ -1473,32 +1555,34 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
         skipTaskbar: false,
         closable: true,
         x: 50,
-        y: 50
+        y: 50,
       });
-      
+
       logger.info('Test browser window created, attempting to show');
-      
+
       // Force show with all methods
       this.browser.show();
       this.browser.center();
       this.browser.focus();
       this.browser.setAlwaysOnTop(true, 'screen-saver');
       this.browser.moveTop();
-      
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      
+
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+
       // Log final state
       logger.info('Test browser window final state:', {
         isVisible: this.browser.isVisible(),
         isFocused: this.browser.isFocused(),
         isMinimized: this.browser.isMinimized(),
         bounds: this.browser.getBounds(),
-        isDestroyed: this.browser.isDestroyed()
+        isDestroyed: this.browser.isDestroyed(),
       });
-      
+
       // Load a simple test page
-      await this.browser.loadURL('data:text/html,<h1 style="text-align:center;margin-top:200px;font-family:Arial">PersonalFlow Browser Test<br><p style="color:blue">If you can see this, the browser window is working!</p></h1>');
-      
+      await this.browser.loadURL(
+        'data:text/html,<h1 style="text-align:center;margin-top:200px;font-family:Arial">PersonalFlow Browser Test<br><p style="color:blue">If you can see this, the browser window is working!</p></h1>'
+      );
+
       // Keep window open for 10 seconds
       setTimeout(() => {
         if (this.browser) {
@@ -1506,7 +1590,7 @@ export default class LinkedInScraperService implements LinkedInScraperServiceTyp
           this.browser = null;
         }
       }, 10000);
-      
+
       return true;
     } catch (error) {
       this.logError('Error testing browser visibility:', error);

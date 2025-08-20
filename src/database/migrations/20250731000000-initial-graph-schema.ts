@@ -4,9 +4,10 @@
  * This is the foundation migration for PersonalFlow CRM
  */
 import { Database } from 'better-sqlite3';
+import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {
-  console.log('🔄 Creating initial graph-ready database schema...');
+  logger.info('🔄 Creating initial graph-ready database schema...');
 
   // Enable foreign keys
   db.exec('PRAGMA foreign_keys = ON;');
@@ -235,20 +236,20 @@ export async function up(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_relationships_type ON relationships(relationship_type);
   `);
 
-  console.log('✅ Initial graph-ready database schema created successfully!');
-  console.log('');
-  console.log('Schema includes:');
-  console.log('• Core entities (users, contacts, companies)');
-  console.log('• Unified contact methods system');
-  console.log('• Employment history with normalized positions');
-  console.log('• Flexible tagging system');
-  console.log('• Graph entities and relations for advanced queries');
-  console.log('• Contact-to-contact relationships');
-  console.log('• All necessary indexes for optimal performance');
+  logger.info('✅ Initial graph-ready database schema created successfully!');
+  logger.info('');
+  logger.info('Schema includes:');
+  logger.info('• Core entities (users, contacts, companies)');
+  logger.info('• Unified contact methods system');
+  logger.info('• Employment history with normalized positions');
+  logger.info('• Flexible tagging system');
+  logger.info('• Graph entities and relations for advanced queries');
+  logger.info('• Contact-to-contact relationships');
+  logger.info('• All necessary indexes for optimal performance');
 }
 
 export async function down(db: Database): Promise<void> {
-  console.log('🔄 Rolling back initial schema...');
+  logger.info('🔄 Rolling back initial schema...');
   
   // Drop tables in reverse dependency order
   db.exec(`
@@ -266,5 +267,5 @@ export async function down(db: Database): Promise<void> {
     DROP TABLE IF EXISTS users;
   `);
 
-  console.log('✅ Initial schema rollback completed');
+  logger.info('✅ Initial schema rollback completed');
 }

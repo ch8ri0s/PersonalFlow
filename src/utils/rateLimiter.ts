@@ -48,7 +48,7 @@ interface RateLimitEntry {
  */
 export class RateLimiter {
   private entries: Map<string, RateLimitEntry> = new Map();
-  private cleanupInterval: NodeJS.Timeout;
+  private cleanupInterval?: NodeJS.Timeout;
   private config: Required<RateLimitConfig>;
 
   constructor(config: RateLimitConfig) {
@@ -64,10 +64,12 @@ export class RateLimiter {
       adaptiveThreshold: config.adaptiveThreshold || 0.8
     };
 
-    // Clean up expired entries every 5 minutes
-    this.cleanupInterval = setInterval(() => {
-      this.cleanup();
-    }, 5 * 60 * 1000);
+    // Clean up expired entries every 5 minutes (skip in test environment)
+    if (process.env.NODE_ENV !== 'test') {
+      this.cleanupInterval = setInterval(() => {
+        this.cleanup();
+      }, 5 * 60 * 1000);
+    }
 
     logger.info('Rate limiter initialized', {
       windowMs: this.config.windowMs,

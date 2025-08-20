@@ -3,9 +3,10 @@
  * Created at: 2025-08-03T16:22:01.631Z
  */
 import { Database } from 'better-sqlite3';
+import { logger } from '../../utils/logger';
 
 export async function up(db: Database): Promise<void> {
-  console.log('🔄 Creating reminders table...');
+  logger.info('🔄 Creating reminders table...');
   
   db.exec(`
     CREATE TABLE IF NOT EXISTS reminders (
@@ -30,15 +31,15 @@ export async function up(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_reminders_upcoming ON reminders(completed, remind_at);
   `);
   
-  console.log('✅ Reminders table created successfully!');
+  logger.info('✅ Reminders table created successfully!');
 }
 
 export async function down(db: Database): Promise<void> {
-  console.log('🔄 Rolling back reminders table...');
+  logger.info('🔄 Rolling back reminders table...');
   
   db.exec(`
     DROP TABLE IF EXISTS reminders;
   `);
   
-  console.log('✅ Reminders table rollback completed');
+  logger.info('✅ Reminders table rollback completed');
 }

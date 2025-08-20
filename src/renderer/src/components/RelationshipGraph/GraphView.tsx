@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { RelationshipGraph, GraphNode, GraphEdge, GraphData, GraphOptions } from './RelationshipGraph';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
-import './RelationshipGraph.css';
 
 interface GraphLegendProps {
   nodeTypes: { type: string; label: string; color: string }[];
@@ -105,8 +104,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
       }
     };
     
-    // Mock data for now (replace with fetchGraphData later)
-    setGraphData(getMockGraphData());
+    // TODO: Implement actual graph data fetching
+    // setGraphData(getMockGraphData()); // Temporarily disabled mock data
+    setGraphData({ nodes: [], edges: [] }); // Empty data until real implementation
     setLoading(false);
     
     // fetchGraphData();

@@ -131,9 +131,10 @@ export class ContactSearchService extends DatabaseTransactionMixin {
         const sortField = filters.sortBy || 'last_name';
         const sortOrder = filters.sortOrder || 'ASC';
         const validSortFields = ['first_name', 'last_name', 'created_at', 'updated_at', 'last_contacted'];
+        const validSortOrders = ['ASC', 'DESC'];
         
-        if (validSortFields.includes(sortField)) {
-          sql += ` ORDER BY c.${sortField} ${sortOrder}`;
+        if (validSortFields.includes(sortField) && validSortOrders.includes(sortOrder.toUpperCase())) {
+          sql += ` ORDER BY c.${sortField} ${sortOrder.toUpperCase()}`;
         } else {
           sql += ` ORDER BY c.last_name ASC, c.first_name ASC`;
         }

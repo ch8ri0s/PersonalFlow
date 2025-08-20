@@ -5,6 +5,7 @@
 import { Contact, EnhancementResult, Relationship } from '../../../types/database';
 import { LinkedInEnhancementService } from '../services/LinkedInEnhancementService';
 import { toast } from 'react-hot-toast';
+import { logger } from './logger';
 
 // Define types for enhancement result
 export interface EnhancementResponse {
@@ -30,7 +31,7 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
     // Step 1: Try to use the main process handler if available
     try {
       // Call the main process enhanceContact handler with full contact data
-      console.log('[Enhancement] Calling enhanceContact with contact data:', { 
+      logger.info('[Enhancement] Calling enhanceContact with contact data:', { 
         id: contact.id, 
         hasFirstName: !!contact.first_name,
         hasLastName: !!contact.last_name,
@@ -43,7 +44,7 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
         return result;
       }
     } catch (error) {
-      console.warn('Main process enhancement failed, falling back to client-side enhancement:', error);
+      logger.warn('Main process enhancement failed, falling back to client-side enhancement:', { error });
     }
     
     // Step 2: Try LinkedIn enhancement
@@ -89,7 +90,7 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
         }
       }
     } catch (error) {
-      console.warn('LinkedIn enhancement failed, continuing with fallback enhancement:', error);
+      logger.warn('LinkedIn enhancement failed, continuing with fallback enhancement:', { error });
     }
     
     // Step 3: If both main process and LinkedIn failed, use fallback enhancement
@@ -133,7 +134,7 @@ export async function enhanceContact(contactId: string, contact: Contact): Promi
       }
     };
   } catch (error) {
-    console.error('Error enhancing contact:', error);
+    logger.error('Error enhancing contact:', { error });
     return {
       success: false,
       message: error instanceof Error ? error.message : 'Unknown error enhancing contact'
@@ -152,7 +153,7 @@ export async function enhanceContactFallback(contact: Contact): Promise<Enhancem
   // Implement a basic mock enhancement to get the UI working
   try {
     // Log for debugging
-    console.log('[Fallback Enhancement] Enhancing contact:', contact);
+    logger.info('[Fallback Enhancement] Enhancing contact:', contact);
     
     // Simulate network delay
     await new Promise(resolve => setTimeout(resolve, 1500));
@@ -225,7 +226,7 @@ export async function enhanceContactFallback(contact: Contact): Promise<Enhancem
       }
     };
   } catch (error) {
-    console.error('Error in fallback enhancement:', error);
+    logger.error('Error in fallback enhancement:', { error });
     return {
       success: false,
       message: error instanceof Error ? error.message : 'Unknown error in fallback enhancement'

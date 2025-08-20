@@ -49,16 +49,6 @@ function analyzeHeavyModules() {
   
   const heavyModules = [
     {
-      name: '@llama-node/llama-cpp',
-      files: ['llama-node.node'],
-      description: 'LLM C++ bindings (HEAVIEST - can take 10+ minutes)'
-    },
-    {
-      name: '@llama-node/core', 
-      files: [],
-      description: 'LLM core library'
-    },
-    {
       name: 'onnxruntime-node',
       files: ['onnxruntime_binding.node'],
       description: 'ONNX runtime for ML models (HEAVY - 2-5 minutes)'
@@ -101,11 +91,6 @@ function identifySlowCulprits() {
   
   const knownSlowModules = [
     {
-      name: '@llama-node/llama-cpp',
-      reason: 'Compiles C++ LLAMA inference engine from source',
-      solution: 'Consider removing if not using local LLM inference'
-    },
-    {
       name: 'onnxruntime-node', 
       reason: 'Large ML runtime with platform-specific binaries',
       solution: 'Check if prebuilt binaries are available for your platform'
@@ -138,7 +123,7 @@ function suggestOptimizations() {
     '1. Use prebuilt binaries: Set BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0',
     '2. Increase build parallelism: npm config set jobs max',
     '3. Use local cache: npm config set prefer-online false', 
-    '4. Consider removing @llama-node if not using local LLM',
+    '4. Use lightweight models: Focus on smaller, faster AI models',
     '5. Cache models: Set TRANSFORMERS_CACHE environment variable',
     '6. Use optimized rebuild script: npm run predev instead of full rebuild'
   ];

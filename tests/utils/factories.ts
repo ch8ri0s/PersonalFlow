@@ -1,6 +1,12 @@
 import { v4 as uuidv4 } from 'uuid';
+import { 
+  createModernMockContact, 
+  createContactServiceInput,
+  createBulkModernContacts,
+  type ContactFactoryOptions 
+} from './modernContactFactory';
 
-// Contact factory interfaces
+// Legacy interface for backward compatibility
 export interface ContactFactoryData {
   id?: string;
   first_name?: string;
@@ -44,36 +50,48 @@ export interface OrganizationFactoryData {
   updatedAt?: string;
 }
 
-// Contact factory function
+// Legacy contact factory function - now creates modern contacts
+// Note: This only exists for backward compatibility and should be migrated to modern factory
 export const createMockContact = (overrides: Partial<ContactFactoryData> = {}): ContactFactoryData => {
-  const first_name = overrides.first_name || 'John';
-  const last_name = overrides.last_name || 'Doe';
-  const email = overrides.email || `${first_name.toLowerCase()}.${last_name.toLowerCase()}@example.com`;
+  // Convert to modern contact format
+  const modernContact = createModernMockContact({
+    id: overrides.id,
+    first_name: overrides.first_name,
+    last_name: overrides.last_name,
+    notes: overrides.notes,
+    last_contacted: overrides.last_contacted,
+    created_at: overrides.created_at,
+    updated_at: overrides.updated_at,
+    // Create modern arrays by default
+    includeEmails: true,
+    includePhones: true,
+    includeCompanies: true,
+  });
   
+  // Return in legacy format but with modern data structure underneath
   return {
-    id: uuidv4(),
-    first_name,
-    last_name,
-    email,
-    phone: '+1-555-0123',
-    organization: 'Test Corporation',
-    job_title: 'Software Engineer',
-    notes: 'Test contact for automated testing',
-    tags: ['test', 'automation'],
-    linkedin: `https://linkedin.com/in/${first_name.toLowerCase()}-${last_name.toLowerCase()}`,
-    twitter: `@${first_name.toLowerCase()}${last_name.toLowerCase()}`,
-    website: `https://${first_name.toLowerCase()}${last_name.toLowerCase()}.dev`,
-    address: '123 Test Street',
-    city: 'Test City',
-    state: 'CA',
-    country: 'USA',
-    zip_code: '12345',
-    last_contacted: new Date().toISOString(),
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    user_id: 'test-user-id',
-    org_id: 'test-org-id',
-    ...overrides,
+    id: modernContact.id,
+    first_name: modernContact.first_name,
+    last_name: modernContact.last_name,
+    email: modernContact.email || undefined,
+    phone: modernContact.phone || undefined,
+    organization: modernContact.organization || undefined,
+    job_title: modernContact.job_title || undefined,
+    notes: modernContact.notes || undefined,
+    tags: overrides.tags || ['test', 'automation'],
+    linkedin: overrides.linkedin,
+    twitter: overrides.twitter,
+    website: overrides.website,
+    address: overrides.address || '123 Test Street',
+    city: overrides.city || 'Test City',
+    state: overrides.state || 'CA',
+    country: overrides.country || 'USA',
+    zip_code: overrides.zip_code || '12345',
+    last_contacted: modernContact.last_contacted || undefined,
+    created_at: modernContact.created_at,
+    updated_at: modernContact.updated_at,
+    user_id: overrides.user_id || 'test-user-id',
+    org_id: overrides.org_id || 'test-org-id',
   };
 };
 
@@ -97,7 +115,7 @@ export const createMockOrganization = (overrides: Partial<OrganizationFactoryDat
   ...overrides,
 });
 
-// Bulk data generators
+// Bulk data generators - now uses modern factory
 export const createBulkContacts = (count: number, baseData: Partial<ContactFactoryData> = {}): ContactFactoryData[] => {
   return Array.from({ length: count }, (_, index) => 
     createMockContact({
@@ -108,6 +126,9 @@ export const createBulkContacts = (count: number, baseData: Partial<ContactFacto
     })
   );
 };
+
+// New function for creating modern bulk contacts
+export const createModernBulkContacts = createBulkModernContacts;
 
 export const createBulkOrganizations = (count: number, baseData: Partial<OrganizationFactoryData> = {}): OrganizationFactoryData[] => {
   return Array.from({ length: count }, (_, index) =>
@@ -202,3 +223,12 @@ ADR:;;${contact.address};${contact.city};${contact.state};${contact.zip_code};${
 NOTE:${contact.notes}
 END:VCARD`;
 };
+
+// Re-export modern factory functions for direct access
+export {
+  createModernMockContact,
+  createContactServiceInput,
+  createBulkModernContacts,
+  ContactPresets,
+  type ContactFactoryOptions,
+} from './modernContactFactory';

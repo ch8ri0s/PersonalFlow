@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { cn } from "../../utils/cn";
+import { logger } from '../../utils/logger';
 
 export interface ContextualDrawerProps {
   entityId: string | null;
@@ -37,7 +38,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
         
         setEntity(data);
       } catch (error) {
-        console.error(`Error fetching ${entityType}:`, error);
+        logger.error(`Error fetching ${entityType}:`, { error });
       } finally {
         setLoading(false);
       }
@@ -220,7 +221,7 @@ const EntityNotes: React.FC<{ entityId: string; entityType: string }> = ({ entit
           { id: '2', content: 'Sent follow-up email regarding pricing', date: new Date(Date.now() - 86400000).toISOString() },
         ]);
       } catch (error) {
-        console.error('Error fetching notes:', error);
+        logger.error('Error fetching notes:', { error });
       } finally {
         setLoading(false);
       }

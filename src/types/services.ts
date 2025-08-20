@@ -2,13 +2,19 @@
  * TypeScript definitions for service-related types
  */
 import type { Database as SqliteDatabase } from 'better-sqlite3';
-import { User, Contact, Settings, EnhancementResult, Relationship } from './database';
-import { 
-  Entity, 
-  Observation, 
-  EntityRelation, 
-  CreateEntityRequest, 
-  CreateObservationRequest, 
+import {
+  User,
+  Contact,
+  Settings,
+  EnhancementResult,
+  Relationship,
+} from './database';
+import {
+  Entity,
+  Observation,
+  EntityRelation,
+  CreateEntityRequest,
+  CreateObservationRequest,
   CreateEntityRelationRequest,
   EntityQuery,
   ObservationQuery,
@@ -18,7 +24,7 @@ import {
   ContactEntity,
   CompanyEntity,
   EntityStats,
-  ObservationSummary
+  ObservationSummary,
 } from './knowledgeGraph';
 
 // Analytics types
@@ -53,30 +59,29 @@ interface SettingsData {
   theme: 'light' | 'dark' | 'system';
   contactsPerPage: 5 | 10 | 20 | 50 | 100;
   companiesPerPage: 5 | 10 | 20 | 50 | 100;
-  
+
   // AI Settings
   aiModel: 'embedded' | 'openai';
   openaiApiKey?: string;
   customPrompts?: Record<string, any>;
-  
+
   // Privacy Settings
   debugTraces: boolean;
-  
+
   // Gmail Integration
   gmailConnected: boolean;
   gmailEmail?: string;
-  
-  // Analytics Settings (for backward compatibility)
+
+  // Analytics Settings (user preferences only)
   analyticsSettings: {
     enabled: boolean;
-    posthogApiKey?: string;
-    posthogHost?: string;
     shareErrorData: boolean;
     shareUsageData: boolean;
+    // Note: PostHog API keys are configured via environment variables
+    // POSTHOG_API_KEY and POSTHOG_HOST, not user settings
   };
-  analyticsEnabled: boolean;
-  
-  // Legacy settings (for backward compatibility)
+
+  // Additional dynamic settings
   syncEnabled?: boolean;
   syncFrequency?: string;
   syncLastRun?: string | null;
@@ -89,7 +94,6 @@ interface SettingsData {
   devMode?: boolean;
   verboseLogging?: boolean;
   anthropicApiKey?: string;
-  mistralApiKey?: string;
   googleApiKey?: string;
   googleSearchEngineId?: string;
   syncCredentials?: Record<string, any>;
@@ -134,7 +138,10 @@ export interface DatabaseService extends BaseService {
   isConnected(): boolean;
   dbGet(sql: string, params?: any[]): Promise<any>;
   dbAll(sql: string, params?: any[]): Promise<any[]>;
-  dbRun(sql: string, params?: any[]): Promise<{ changes: number; lastID: number }>;
+  dbRun(
+    sql: string,
+    params?: any[]
+  ): Promise<{ changes: number; lastID: number }>;
   dbExec(sql: string): Promise<void>;
   prepare(sql: string): any;
   beginTransaction(): Promise<void>;
@@ -146,7 +153,11 @@ export interface DatabaseService extends BaseService {
   getTableInfo(tableName: string): Promise<any[]>;
   getTableNames(): Promise<string[]>;
   getIndexes(tableName: string): Promise<any[]>;
-  createIndex(tableName: string, columnName: string, unique?: boolean): Promise<void>;
+  createIndex(
+    tableName: string,
+    columnName: string,
+    unique?: boolean
+  ): Promise<void>;
   dropIndex(indexName: string): Promise<void>;
   getVersion(): Promise<string>;
   migrate(targetVersion?: string): Promise<void>;
@@ -224,33 +235,59 @@ export interface ContactService extends BaseService {
   getByUser(userId: string): Promise<Contact[]>;
   getByOrg(orgId: string): Promise<Contact[]>;
   search(query: string): Promise<Contact[]>;
-  update(id: string, updates: Partial<Contact>): Promise<ServiceResult<Contact>>;
+  update(
+    id: string,
+    updates: Partial<Contact>
+  ): Promise<ServiceResult<Contact>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
   addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>>;
-  removeTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>>;
+  removeTag(
+    contactId: string,
+    tagName: string
+  ): Promise<ServiceResult<boolean>>;
   getTags(contactId: string): Promise<string[]>;
-  updateTags(contactId: string, tags: string[]): Promise<ServiceResult<boolean>>;
+  updateTags(
+    contactId: string,
+    tags: string[]
+  ): Promise<ServiceResult<boolean>>;
   getContactTags(contactId: string): Promise<string[]>;
-  updateLastContacted(contactId: string, date?: string): Promise<ServiceResult<boolean>>;
+  updateLastContacted(
+    contactId: string,
+    date?: string
+  ): Promise<ServiceResult<boolean>>;
   // Compatibility methods
   createContact(data?: Partial<Contact>): Promise<Contact | null>;
   getContactById(id: string): Promise<Contact | null>;
-  getContacts(filters?: ContactFilter): Promise<{ success: boolean; contacts: Contact[] }>;
+  getContacts(
+    filters?: ContactFilter
+  ): Promise<{ success: boolean; contacts: Contact[] }>;
   getContactsByUser(userId: string): Promise<Contact[]>;
   getContactsByOrg(orgId: string): Promise<Contact[]>;
   updateContact(id: string, data: Partial<Contact>): Promise<Contact | null>;
   deleteContact(id: string): Promise<boolean>;
   searchContacts(query: string): Promise<Contact[]>;
   // Contact method operations
-  addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>>;
-  getContactMethods(contactId: string, methodType?: string): Promise<ServiceResult<any[]>>;
-  updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>>;
+  addContactMethod(
+    contactId: string,
+    method: any
+  ): Promise<ServiceResult<string>>;
+  getContactMethods(
+    contactId: string,
+    methodType?: string
+  ): Promise<ServiceResult<any[]>>;
+  updateContactMethod(
+    methodId: string,
+    updates: any
+  ): Promise<ServiceResult<boolean>>;
   removeContactMethod(methodId: string): Promise<ServiceResult<boolean>>;
   // Export methods
   exportContacts(filePath: string, format: string): Promise<void>;
-  exportContactDetails(contactId: string, filePath: string, format: string): Promise<void>;
+  exportContactDetails(
+    contactId: string,
+    filePath: string,
+    format: string
+  ): Promise<void>;
 }
-
 
 // Settings service types
 export interface SettingsService extends BaseService {
@@ -265,13 +302,13 @@ export interface SettingsService extends BaseService {
   delete(key: string): Promise<boolean>;
   resetSettings(): Promise<ServiceResult<boolean>>;
   getSettings(): Promise<Record<string, any>>;
-  saveSettings(newSettings: Partial<SettingsData>): Promise<ServiceResult<boolean>>;
+  saveSettings(
+    newSettings: Partial<SettingsData>
+  ): Promise<ServiceResult<boolean>>;
   ensureSettingsTable(): Promise<boolean>;
   loadSettings(): Promise<void>;
   loadSettingsFromDb(): Promise<Record<string, any> | null>;
-  loadSettingsFromFile(): void;
   saveSettingsToDb(): Promise<boolean>;
-  saveSettingsToFile(): boolean;
   getDefaultSettings(): Record<string, any>;
   shouldEncryptSetting(key: string): boolean;
   defaultSettings: Record<string, any>;
@@ -314,7 +351,6 @@ export interface TransformersService extends BaseService {
   modelId: string;
   cacheDir: string;
   useLocalModels: boolean;
-  model: any;
   initialize(): Promise<void>;
   shutdown(): Promise<void>;
   generateText(prompt: string, options?: any): Promise<string>;
@@ -323,6 +359,9 @@ export interface TransformersService extends BaseService {
   initializeModule(): Promise<void>;
   loadModel(modelId: string): Promise<void>;
   pipeline(task: string, ...args: any[]): Promise<any>;
+  getLoadingStatus(): Map<string, any>;
+  getCacheInfo(): Array<{ modelId: string; size: number; lastAccessed: Date }>;
+  preloadModels(modelIds: string[]): Promise<void>;
 }
 
 // LinkedIn service types
@@ -330,10 +369,12 @@ export interface LinkedInService extends BaseService {
   enrichContact(
     contactId: string,
     linkedInUrl: string
-  ): Promise<ServiceResult<{
-    data: Partial<Contact>;
-    changes: EnhancementResult[];
-  }>>;
+  ): Promise<
+    ServiceResult<{
+      data: Partial<Contact>;
+      changes: EnhancementResult[];
+    }>
+  >;
 }
 
 // LinkedIn scraper service types
@@ -341,27 +382,17 @@ export interface LinkedInScraperService extends BaseService {
   initialize(): Promise<boolean>;
   setCredentials(email: string, password: string): Promise<boolean>;
   login(): Promise<boolean>;
-  scrapeProfile(query: string, showBrowser?: boolean, debugCallback?: (debugInfo: any) => void): Promise<Record<string, any>>;
+  scrapeProfile(
+    query: string,
+    showBrowser?: boolean,
+    debugCallback?: (debugInfo: any) => void
+  ): Promise<Record<string, any>>;
   scrapeCompany(companyUrl: string): Promise<any>;
   logout(): Promise<void>;
   shutdown(): Promise<void>;
   isInitialized: boolean;
   getCredentials(): Promise<any>;
   testBrowserVisibility(): Promise<boolean>;
-}
-
-// LinkedIn credentials service types
-export interface LinkedInCredentialsService extends BaseService {
-  saveCredentials(credentials: { email: string; password: string; lastValidated?: string }): Promise<void>;
-  getCredentials(): Promise<{ email: string; password: string; lastValidated?: string } | null>;
-  clearCredentials(): Promise<void>;
-  validateCredentialsOnStartup(): Promise<{
-    hasCredentials: boolean;
-    accessible: boolean;
-    lastValidated: string | null;
-    email?: string;
-  }>;
-  updateLastValidated(timestamp?: string): Promise<void>;
 }
 
 // Payment service types
@@ -386,18 +417,26 @@ export interface ReportingService extends BaseService {
 // Agent manager types
 export interface AgentManager extends BaseService {
   getAgents(): Promise<Record<string, any>[]>;
-  runAgent(agentId: string, params: Record<string, any>): Promise<Record<string, any>>;
+  runAgent(
+    agentId: string,
+    params: Record<string, any>
+  ): Promise<Record<string, any>>;
 }
 
 // Contact enhancement service types
 export interface ContactEnhancementService extends BaseService {
-  enhanceContact(contactId: string): Promise<ServiceResult<EnhancementResult[]>>;
+  enhanceContact(
+    contactId: string
+  ): Promise<ServiceResult<EnhancementResult[]>>;
   getEnhancementHistory(contactId: string): Promise<EnhancementResult[]>;
 }
 
 // Analytics service types
 export interface AnalyticsService extends BaseService {
-  enableAnalytics(apiKey?: string, host?: string): Promise<ServiceResult<boolean>>;
+  enableAnalytics(
+    apiKey?: string,
+    host?: string
+  ): Promise<ServiceResult<boolean>>;
   disableAnalytics(): Promise<ServiceResult<boolean>>;
   track(event: string, properties?: Record<string, any>): Promise<void>;
   identify(userId?: string, properties?: Record<string, any>): Promise<void>;
@@ -413,7 +452,6 @@ export interface AnalyticsService extends BaseService {
   flush(): Promise<void>;
 }
 
-
 // Gmail service types
 export interface GmailService extends BaseService {
   startOAuthFlow(): Promise<{ success: boolean; message: string }>;
@@ -425,60 +463,94 @@ export interface GmailService extends BaseService {
 
 export interface BiometricAuthenticationService extends BaseService {
   // Platform capability detection
-  getCapabilities(): Promise<ServiceResult<{
-    available: boolean;
-    platformSupported: boolean;
-    methods: string[];
-  }>>;
-  
+  getCapabilities(): Promise<
+    ServiceResult<{
+      available: boolean;
+      platformSupported: boolean;
+      methods: string[];
+    }>
+  >;
+
   // User biometric status and settings
-  getStatus(userId: string): Promise<ServiceResult<{
-    enabled: boolean;
-    available: boolean;
-    capabilities: any;
-    lastAuth: number;
-    isAuthenticated: boolean;
-  }>>;
-  
+  getStatus(userId: string): Promise<
+    ServiceResult<{
+      enabled: boolean;
+      available: boolean;
+      capabilities: any;
+      lastAuth: number;
+      isAuthenticated: boolean;
+    }>
+  >;
+
   // Authentication methods
-  authenticate(reason?: string): Promise<ServiceResult<{
-    success: boolean;
-    timestamp: number;
-    method: string;
-  }>>;
-  
+  authenticate(reason?: string): Promise<
+    ServiceResult<{
+      success: boolean;
+      timestamp: number;
+      method: string;
+    }>
+  >;
+
   // Biometric configuration
   enable(userId: string): Promise<ServiceResult<boolean>>;
   disable(userId: string): Promise<ServiceResult<boolean>>;
-  
+
   // Session management
   isAuthenticated(): Promise<ServiceResult<boolean>>;
   getSettings(): Promise<ServiceResult<any>>;
-  
+
   // Testing and availability
-  testAvailability(): Promise<ServiceResult<{
-    available: boolean;
-    methods: string[];
-    error?: string;
-  }>>;
-  
+  testAvailability(): Promise<
+    ServiceResult<{
+      available: boolean;
+      methods: string[];
+      error?: string;
+    }>
+  >;
+
   // Custom authentication prompts
-  prompt(message: string, userId?: string): Promise<ServiceResult<{
-    success: boolean;
-    timestamp: number;
-    method: string;
-  }>>;
+  prompt(
+    message: string,
+    userId?: string
+  ): Promise<
+    ServiceResult<{
+      success: boolean;
+      timestamp: number;
+      method: string;
+    }>
+  >;
 }
 
 // Add OpikService type definition before Services interface
 export interface OpikService extends BaseService {
   isEnabled(): boolean;
   getConfiguration(): any;
-  createTrace(name: string, input: any, metadata?: Record<string, any>, tags?: string[]): Promise<string | null>;
-  completeTrace(traceId: string, output: any, metadata?: Record<string, any>, feedbackScores?: Array<{ name: string; value: number; reason?: string }>): Promise<void>;
-  logLLMCall(model: string, provider: string, prompt: string, response: string, metadata: any): Promise<void>;
+  createTrace(
+    name: string,
+    input: any,
+    metadata?: Record<string, any>,
+    tags?: string[]
+  ): Promise<string | null>;
+  completeTrace(
+    traceId: string,
+    output: any,
+    metadata?: Record<string, any>,
+    feedbackScores?: Array<{ name: string; value: number; reason?: string }>
+  ): Promise<void>;
+  logLLMCall(
+    model: string,
+    provider: string,
+    prompt: string,
+    response: string,
+    metadata: any
+  ): Promise<void>;
   createDataset(name: string, description?: string): Promise<string | null>;
-  addFeedbackScore(traceId: string, name: string, value: number, reason?: string): Promise<void>;
+  addFeedbackScore(
+    traceId: string,
+    name: string,
+    value: number,
+    reason?: string
+  ): Promise<void>;
   setEnabled(enabled: boolean): Promise<ServiceResult<boolean>>;
   updateConfiguration(config: any): Promise<ServiceResult<any>>;
   getTrackingDecorator(): any;
@@ -493,7 +565,6 @@ export interface Services {
   linkedInService: LinkedInService | null;
   linkedInScraperService: LinkedInScraperService | null;
   publicLinkedInScraperService: any | null;
-  linkedInCredentialsService: LinkedInCredentialsService | null;
   paymentService: PaymentService | null;
   reportingService: ReportingService | null;
   userService: UserService | null;
@@ -511,6 +582,12 @@ export interface Services {
   promptManager: any | null;
   performanceMonitoringService: PerformanceMonitoringService | null;
   companyService: any | null;
+  contactCreationMonitoringService: any | null;
+  embeddingsService: any | null;
+  vectorStoreService: any | null;
+  contactVectorDeduplicationService: any | null;
+  contactDeduplicationService: any | null;
+  contactWorkflowOrchestrator: any | null;
 }
 
 // Knowledge Graph Service types
@@ -518,33 +595,65 @@ export interface KnowledgeGraphService extends BaseService {
   // Core CRUD operations
   createEntity(entity: CreateEntityRequest): Promise<ServiceResult<Entity>>;
   getEntity(id: string): Promise<ServiceResult<Entity>>;
-  updateEntity(id: string, updates: Partial<Entity>): Promise<ServiceResult<Entity>>;
+  updateEntity(
+    id: string,
+    updates: Partial<Entity>
+  ): Promise<ServiceResult<Entity>>;
   deleteEntity(id: string): Promise<ServiceResult<boolean>>;
   searchEntities(query: EntityQuery): Promise<ServiceResult<Entity[]>>;
 
-  // Observation operations  
-  addObservation(observation: CreateObservationRequest): Promise<ServiceResult<Observation>>;
-  getObservations(query: ObservationQuery): Promise<ServiceResult<Observation[]>>;
-  updateObservation(id: string, updates: Partial<Observation>): Promise<ServiceResult<Observation>>;
+  // Observation operations
+  addObservation(
+    observation: CreateObservationRequest
+  ): Promise<ServiceResult<Observation>>;
+  getObservations(
+    query: ObservationQuery
+  ): Promise<ServiceResult<Observation[]>>;
+  updateObservation(
+    id: string,
+    updates: Partial<Observation>
+  ): Promise<ServiceResult<Observation>>;
   deleteObservation(id: string): Promise<ServiceResult<boolean>>;
 
   // Relationship operations
-  createRelation(relation: CreateEntityRelationRequest): Promise<ServiceResult<EntityRelation>>;
+  createRelation(
+    relation: CreateEntityRelationRequest
+  ): Promise<ServiceResult<EntityRelation>>;
   getRelations(query: RelationQuery): Promise<ServiceResult<EntityRelation[]>>;
-  updateRelation(id: string, updates: Partial<EntityRelation>): Promise<ServiceResult<EntityRelation>>;
+  updateRelation(
+    id: string,
+    updates: Partial<EntityRelation>
+  ): Promise<ServiceResult<EntityRelation>>;
   deleteRelation(id: string): Promise<ServiceResult<boolean>>;
 
   // Network analysis
-  getEntityNetwork(entityId: string, degrees?: number): Promise<ServiceResult<EntityNetwork>>;
-  findRelationshipPath(fromId: string, toId: string, maxDegrees?: number): Promise<ServiceResult<RelationshipPath[]>>;
-  
+  getEntityNetwork(
+    entityId: string,
+    degrees?: number
+  ): Promise<ServiceResult<EntityNetwork>>;
+  findRelationshipPath(
+    fromId: string,
+    toId: string,
+    maxDegrees?: number
+  ): Promise<ServiceResult<RelationshipPath[]>>;
+
   // Integration with existing data
-  linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<ContactEntity>>;
-  linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<CompanyEntity>>;
-  
+  linkContactToEntity(
+    contactId: string,
+    entityId: string,
+    isPrimary?: boolean
+  ): Promise<ServiceResult<ContactEntity>>;
+  linkCompanyToEntity(
+    companyId: string,
+    entityId: string,
+    isPrimary?: boolean
+  ): Promise<ServiceResult<CompanyEntity>>;
+
   // Analytics and insights
   getEntityStats(): Promise<ServiceResult<EntityStats>>;
-  getObservationSummary(entityId: string): Promise<ServiceResult<ObservationSummary>>;
+  getObservationSummary(
+    entityId: string
+  ): Promise<ServiceResult<ObservationSummary>>;
 
   // Convenience methods
   createPersonFromContact(contact: Contact): Promise<ServiceResult<Entity>>;
@@ -555,24 +664,35 @@ export interface KnowledgeGraphService extends BaseService {
 // PostHog Analytics Service interface
 export interface PostHogAnalyticsService extends BaseService {
   // Event tracking
-  trackEvent(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
-  trackPageView(url: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  trackEvent(
+    event: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>>;
+  trackPageView(
+    url: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>>;
   trackBatch(events: AnalyticsEvent[]): Promise<ServiceResult<void>>;
-  
+
   // User identification
-  identifyUser(userId: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
-  
+  identifyUser(
+    userId: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>>;
+
   // Organization/group tracking
-  setOrganizationContext(organizationId: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
-  
+  setOrganizationContext(
+    organizationId: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>>;
+
   // Feature flags
   isFeatureEnabled(): Promise<ServiceResult<boolean>>;
-  
+
   // Utility methods
   flush(): Promise<ServiceResult<void>>;
   reloadSettings(): Promise<ServiceResult<void>>;
 }
-
 
 // Performance Monitoring Service interface
 export interface PerformanceMonitoringService extends BaseService {

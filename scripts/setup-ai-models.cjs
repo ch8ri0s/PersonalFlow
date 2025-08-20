@@ -54,8 +54,8 @@ HF_HUB_DISABLE_TELEMETRY=1
 HF_HUB_OFFLINE=0
 
 # Default Models
-DEFAULT_LOCAL_MODEL=Xenova/Llama-3.2-3B-Instruct-q4f16
-FALLBACK_MODEL=Xenova/distilgpt2
+DEFAULT_LOCAL_MODEL=Xenova/distilgpt2
+FALLBACK_MODEL=Xenova/all-MiniLM-L6-v2
 
 # Model Loading Options
 USE_LOCAL_MODELS=true
@@ -70,14 +70,14 @@ function getCacheStatus() {
   const cacheDir = path.join(__dirname, '..', 'ai-models-cache');
   
   const models = {
-    'Llama 3.2 3B': {
-      path: path.join(cacheDir, 'Xenova', 'Llama-3.2-3B-Instruct-q4f16'),
-      expected: '~2.8GB',
-      status: 'not_cached'
-    },
     'DistilGPT-2': {
       path: path.join(cacheDir, 'Xenova', 'distilgpt2'),
-      expected: '~250MB',
+      expected: '~83MB',
+      status: 'not_cached'
+    },
+    'All-MiniLM-L6-v2': {
+      path: path.join(cacheDir, 'Xenova', 'all-MiniLM-L6-v2'),
+      expected: '~80MB',
       status: 'not_cached'
     }
   };
@@ -141,15 +141,12 @@ function generateUsageInstructions() {
 
 ## Next Steps:
 
-### 1. Download Llama 3.2 Model (One-time setup):
-   npm run download-llama
-
-### 2. Start Development:
+### 1. Start Development:
    npm run dev
 
-### 3. Model Usage in Code:
-   - Llama 3.2: Better reasoning, instruction following
-   - DistilGPT-2: Faster, lighter, basic text generation
+### 2. Model Usage in Code:
+   - DistilGPT-2: Fast text generation, basic completions
+   - All-MiniLM-L6-v2: Semantic embeddings and similarity
 
 ## Benefits of This Setup:
 
@@ -163,13 +160,13 @@ function generateUsageInstructions() {
 
 - Models: ./ai-models-cache/
 - Config: ./.env.ai
-- Scripts: ./scripts/download-llama-model.cjs
+- Scripts: ./scripts/setup-ai-models.cjs
 
 ## Troubleshooting:
 
-- Re-download: npm run download-llama:force
+- Re-setup: npm run setup-ai
 - Check status: npm run debug-rebuilds
-- Clear cache: rm -rf ai-models-cache && npm run download-llama
+- Clear cache: rm -rf ai-models-cache && npm run setup-ai
 `;
 
   console.log(instructions);
@@ -192,7 +189,7 @@ async function main() {
   // 4. Provide instructions
   generateUsageInstructions();
   
-  log('✨ Setup complete! Run `npm run download-llama` to cache Llama 3.2');
+  log('✨ Setup complete! Models will be downloaded automatically on first use.');
 }
 
 if (require.main === module) {

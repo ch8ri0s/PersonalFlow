@@ -3,6 +3,7 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "!src/renderer/src/ui/shadcn/**/*",
     "cypress/**/*.ts",
     "debug/**/*.ts",
     "release/**/*.ts",
@@ -11,6 +12,17 @@
     "cypress.config.ts",
     ".eslintrc.cjs",
     "vite.config.js",
-    "electron.vite.config.js"
+    "electron.vite.config.js",
+    "tools/*.ts",
+    "tools/**/*.ts",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.tsx",
+    "vitest.config.ts",
+    "vitest.workspace.ts"
+  ],
+  "exclude": [
+    "src/renderer/src/ui/shadcn/**/*",
+    "src/renderer/src/ui/shadcn",
+    "figma_export/**/*"
   ]
 }

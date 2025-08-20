@@ -2,8 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import App from './App';
-import './index.css';
 import './styles/tailwind.css';
+import { logger } from './utils/logger';
 // You might need to uncomment this if you're using index.css for global styles
 // import './index.css';
 
@@ -22,7 +22,7 @@ class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('React Error Boundary caught an error:', error, errorInfo);
+    logger.error('React Error Boundary caught an error:', { error, errorInfo });
     this.setState({ errorInfo });
   }
 
@@ -59,7 +59,15 @@ class ErrorBoundary extends React.Component<
 // Create the root and render the app
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 
-root.render(
+// Remove StrictMode in development to prevent double execution of effects
+// Keep it in production for better debugging
+const AppWrapper = process.env.NODE_ENV === 'development' ? (
+  <ErrorBoundary>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </ErrorBoundary>
+) : (
   <React.StrictMode>
     <ErrorBoundary>
       <BrowserRouter>
@@ -68,3 +76,5 @@ root.render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+root.render(AppWrapper);

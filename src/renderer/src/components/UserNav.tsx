@@ -1,17 +1,16 @@
 import React from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Button, Avatar, AvatarImage, AvatarFallback } from '../ui';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from './ui/dropdown-menu';
-import { Button } from './ui/button';
+  DropdownMenuLabel,
+  DropdownMenuGroup,
+} from '../ui';
 
-export function UserNav() {
+export const UserNav = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -5,6 +5,12 @@ import { GmailUtilityService } from './GmailUtilityService';
 import { GmailAuthenticationService } from './GmailAuthenticationService';
 import type { GmailMessage } from './types';
 import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
+import { 
+  safeExecute, 
+  createFailureResult, 
+  createSuccessResult,
+  ErrorMigrationHelpers 
+} from '../../utils/modernErrorHandling';
 
 /**
  * GmailApiService - Gmail API operations and message handling
@@ -24,8 +30,13 @@ export class GmailApiService {
    */
   async initialize(): Promise<void> {
     const oauth2Client = this.authService.getOAuth2Client();
-    if (!oauth2Client) {
-      throw new Error('OAuth2 client not available');
+    const clientCheck = ErrorMigrationHelpers.validateCondition(
+      !!oauth2Client,
+      'OAuth2 client not available',
+      { service: 'GmailApiService', operation: 'initialize' }
+    );
+    if (clientCheck && 'error' in clientCheck) {
+      throw new Error(clientCheck.error!);
     }
 
     this.gmail = google.gmail({ version: 'v1', auth: oauth2Client });
@@ -42,7 +53,14 @@ export class GmailApiService {
     includeHeaders?: boolean;
   } = {}): Promise<GmailMessage[]> {
     if (!this.gmail) {
-      throw new Error('Gmail API not initialized');
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+      !!this.gmail,
+      'Gmail API not initialized',
+      { service: 'GmailApiService', operation: 'checkInitialization' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
+    };
     }
 
     const {
@@ -57,7 +75,14 @@ export class GmailApiService {
         // Ensure we have valid credentials
         const refreshed = await this.authService.refreshTokenIfNeeded();
         if (!refreshed) {
-          throw new Error('Failed to refresh access token');
+          const refreshCheck = ErrorMigrationHelpers.validateCondition(
+            false,
+            'Failed to refresh access token',
+            { service: 'GmailApiService', operation: 'getRecentMessages' }
+          );
+          if (refreshCheck && 'error' in refreshCheck) {
+            throw new Error(refreshCheck.error!);
+          }
         }
 
         // Build search query
@@ -103,7 +128,14 @@ export class GmailApiService {
     );
 
     if (!result.success) {
-      throw new Error(result.error || 'Failed to fetch Gmail messages');
+      const fetchCheck = ErrorMigrationHelpers.validateCondition(
+        result.success,
+        result.error || 'Failed to fetch Gmail messages',
+        { service: 'GmailApiService', operation: 'getRecentMessages' }
+      );
+      if (fetchCheck && 'error' in fetchCheck) {
+        throw new Error(fetchCheck.error!);
+      }
     }
 
     return result.data || [];
@@ -114,7 +146,14 @@ export class GmailApiService {
    */
   async getMessageDetail(messageId: string, includeHeaders: boolean = false): Promise<GmailMessage | null> {
     if (!this.gmail) {
-      throw new Error('Gmail API not initialized');
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+      !!this.gmail,
+      'Gmail API not initialized',
+      { service: 'GmailApiService', operation: 'checkInitialization' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
+    };
     }
 
     const result = await withApiErrorHandling(
@@ -179,7 +218,14 @@ export class GmailApiService {
    */
   async getThreadMessages(threadId: string): Promise<GmailMessage[]> {
     if (!this.gmail) {
-      throw new Error('Gmail API not initialized');
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+      !!this.gmail,
+      'Gmail API not initialized',
+      { service: 'GmailApiService', operation: 'checkInitialization' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
+    };
     }
 
     try {
@@ -225,7 +271,14 @@ export class GmailApiService {
 
     } catch (error) {
       logger.error('Failed to get thread messages', { threadId, error });
-      throw new Error('Failed to fetch thread messages');
+      const threadCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        'Failed to fetch thread messages',
+        { service: 'GmailApiService', operation: 'getMessagesByThread' }
+      );
+      if (threadCheck && 'error' in threadCheck) {
+        throw new Error(threadCheck.error!);
+      }
     }
   }
 
@@ -251,7 +304,14 @@ export class GmailApiService {
     historyId: string;
   } | null> {
     if (!this.gmail) {
-      throw new Error('Gmail API not initialized');
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+      !!this.gmail,
+      'Gmail API not initialized',
+      { service: 'GmailApiService', operation: 'checkInitialization' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
+    };
     }
 
     try {
@@ -280,7 +340,14 @@ export class GmailApiService {
     textHtml?: string;
   } | null> {
     if (!this.gmail) {
-      throw new Error('Gmail API not initialized');
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+      !!this.gmail,
+      'Gmail API not initialized',
+      { service: 'GmailApiService', operation: 'checkInitialization' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
+    };
     }
 
     try {
@@ -339,7 +406,14 @@ export class GmailApiService {
     attachmentId: string;
   }>> {
     if (!this.gmail) {
-      throw new Error('Gmail API not initialized');
+      const initCheck = ErrorMigrationHelpers.validateCondition(
+      !!this.gmail,
+      'Gmail API not initialized',
+      { service: 'GmailApiService', operation: 'checkInitialization' }
+    );
+    if (initCheck && 'error' in initCheck) {
+      throw new Error(initCheck.error!);
+    };
     }
 
     try {
@@ -421,7 +495,14 @@ export class GmailApiService {
     const baseDelay = 1000; // 1 second
     
     if (retryCount >= maxRetries) {
-      throw new Error('Gmail API rate limit exceeded, max retries reached');
+      const rateLimitCheck = ErrorMigrationHelpers.validateCondition(
+        false,
+        'Gmail API rate limit exceeded, max retries reached',
+        { service: 'GmailApiService', operation: 'executeWithRetry' }
+      );
+      if (rateLimitCheck && 'error' in rateLimitCheck) {
+        throw new Error(rateLimitCheck.error!);
+      }
     }
     
     const delay = baseDelay * Math.pow(2, retryCount);

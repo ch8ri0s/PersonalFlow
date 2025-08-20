@@ -1,46 +1,47 @@
+import { vi } from 'vitest';
 const path = require('path');
 
 // Mock fs module completely to avoid fs.mkdtempSync errors
-jest.mock('fs', () => ({
-  mkdtempSync: jest.fn(() => '/tmp/test-dir'),
-  existsSync: jest.fn(() => false),
-  unlinkSync: jest.fn(),
-  rmdirSync: jest.fn(),
-  rmSync: jest.fn(),
+vi.mock('fs', () => ({
+  mkdtempSync: vi.fn(() => '/tmp/test-dir'),
+  existsSync: vi.fn(() => false),
+  unlinkSync: vi.fn(),
+  rmdirSync: vi.fn(),
+  rmSync: vi.fn(),
 }));
 
-jest.mock('os', () => ({
-  tmpdir: jest.fn(() => '/tmp'),
+vi.mock('os', () => ({
+  tmpdir: vi.fn(() => '/tmp'),
 }));
 
 const fs = require('fs');
 const os = require('os');
 
 // Mock the DatabaseService module
-jest.mock('../../src/services/DatabaseService', () => {
-  return jest.fn().mockImplementation(() => ({
-    initialize: jest.fn().mockResolvedValue(undefined),
-    close: jest.fn(),
-    dbRun: jest.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
-    dbAll: jest.fn().mockResolvedValue([]),
-    dbGet: jest.fn().mockResolvedValue(null),
+vi.mock('../../src/services/DatabaseService', () => {
+  return vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn(),
+    dbRun: vi.fn().mockResolvedValue({ changes: 1, lastID: 1 }),
+    dbAll: vi.fn().mockResolvedValue([]),
+    dbGet: vi.fn().mockResolvedValue(null),
   }));
 });
 
 // Mock the ContactService module  
-jest.mock('../../src/services/ContactService', () => {
-  return jest.fn().mockImplementation(() => ({
-    initialize: jest.fn().mockResolvedValue(undefined),
-    createContact: jest.fn(),
-    getContactById: jest.fn(),
-    searchContacts: jest.fn(),
+vi.mock('../../src/services/ContactService', () => {
+  return vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue(undefined),
+    createContact: vi.fn(),
+    getContactById: vi.fn(),
+    searchContacts: vi.fn(),
   }));
 });
 
 // Mock the SchemaValidator module
-jest.mock('../../src/utils/schemaValidator', () => {
-  return jest.fn().mockImplementation(() => ({
-    validate: jest.fn().mockResolvedValue(true),
+vi.mock('../../src/utils/schemaValidator', () => {
+  return vi.fn().mockImplementation(() => ({
+    validate: vi.fn().mockResolvedValue(true),
   }));
 });
 

@@ -1,0 +1,65 @@
+/**
+ * Contact Intelligence Handler
+ * Handles duplicate detection, merging, and other intelligence operations
+ */
+import { IpcMain } from 'electron';
+import { logger } from '../../../utils/logger';
+import { Services } from '../../../types/serviceManager';
+import { UnifiedHandlerFactory as HandlerFactory } from '../UnifiedHandlerFactory';
+import { ExtendedContactService } from './types';
+import { ContactEvents } from '../../../contracts/contacts';
+import ContactCreateOrchestrator from '../../../services/contact/ContactCreateOrchestrator';
+
+export const INTELLIGENCE_EVENTS = {
+  FIND_DUPLICATES: 'contact:findDuplicates',
+  SCAN_DUPLICATES: 'contact:scanDuplicates',
+  GET_MERGE_PREVIEW: 'contact:getMergePreview',
+  MERGE_DUPLICATE: ContactEvents.mergeDuplicate,
+};
+
+export function registerIntelligenceHandlers(
+  ipcMain: IpcMain,
+  services: Services
+): string[] {
+  const registered: string[] = [];
+  const extendedContactService =
+    services.contactService as ExtendedContactService;
+
+  // MERGE DUPLICATE (contract event) -> call existing mergeDuplicateContacts
+  const mergeEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    INTELLIGENCE_EVENTS.MERGE_DUPLICATE,
+    async (payload: { duplicateId: string; customMerge?: any }) => {
+      const { duplicateId, customMerge } = payload || ({} as any);
+      if (!duplicateId) {
+        throw new Error('required parameters');
+      }
+      // Perform merge
+      const result =
+        await extendedContactService.mergeDuplicateContacts(duplicateId);
+      // Trigger post-merge orchestration (profile + company enhancement)
+      try {
+        if (result?.mergedContact) {
+          void ContactCreateOrchestrator.runPostMerge(
+            result.mergedContact as any,
+            services
+          );
+        }
+      } catch (e) {
+        logger.debug('Post-merge orchestration failed (non-fatal):', {
+          e: e instanceof Error ? e.message : String(e),
+          duplicateId,
+        });
+      }
+      return result;
+    },
+    {
+      context: 'Contact Intelligence',
+      operation: 'Merge Duplicate',
+      requiredParams: ['duplicateId'],
+    }
+  );
+  registered.push(mergeEvent);
+
+  return registered;
+}

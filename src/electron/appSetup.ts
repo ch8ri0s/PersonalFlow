@@ -6,8 +6,6 @@ import { app, BrowserWindow } from 'electron';
 import { join, dirname } from 'path';
 import fs from 'fs';
 import { logger } from '../utils/logger';
-import { fileURLToPath } from 'url';
-import path from 'path';
 
 // Define paths type
 interface ApplicationPaths {
@@ -59,7 +57,7 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
     // Temporarily disable electron-reload to fix infinite initialization loop
     // TODO: Fix electron-reload configuration to prevent multiple restarts
     logger.info('electron-reload disabled to prevent initialization loops');
-    
+
     // Use dynamic import for electron-reload
     // const electronReload = await import('electron-reload');
     // // Use the current directory for CommonJS compatibility
@@ -113,7 +111,7 @@ export function ensureDirectories(): boolean {
         try {
           // Check permissions
           fs.accessSync(file.path, fs.constants.R_OK | fs.constants.W_OK);
-        } catch (error) {
+        } catch (_error) {
           logger.warn(
             `File ${file.path} has incorrect permissions, attempting to fix`
           );

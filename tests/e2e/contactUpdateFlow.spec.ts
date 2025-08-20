@@ -10,7 +10,7 @@ test.describe('Contact Update Flow - Comprehensive E2E Tests', () => {
   test.beforeAll(async () => {
     // Launch Electron app
     electronApp = await electron.launch({
-      args: [path.join(__dirname, '../../src/main.ts')],
+      args: [path.join(__dirname, '../../src/main/index.ts')],
       env: {
         ...process.env,
         NODE_ENV: 'test',

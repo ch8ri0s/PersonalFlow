@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { logger } from '../utils/logger';
 import { 
   Brain, 
   TrendingUp, 
@@ -15,12 +16,10 @@ import {
 } from 'lucide-react';
 import { cn } from "../utils/cn";
 
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Badge } from './ui/badge';
-import { Button } from './ui/button';
-import { Progress } from './ui/progress';
-import { Separator } from './ui/separator';
-import { Alert, AlertDescription } from './ui/alert';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Badge, Button, Separator } from '../ui';
+import { Progress } from '../ui';
+import { Alert, AlertDescription } from '../ui';
 
 interface CompanyInsight {
   type: 'opportunity' | 'risk' | 'trend' | 'recommendation';
@@ -104,7 +103,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
           }
         }
       } catch (aiError) {
-        console.log('AI insights not available, using local analysis');
+        logger.info('AI insights not available, using local analysis');
       }
 
       // Combine insights
@@ -122,7 +121,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
       setMetrics(companyMetrics);
 
     } catch (err) {
-      console.error('Error generating insights:', err);
+      logger.error('Error generating insights:', { error: err });
       setError('Failed to generate insights');
     } finally {
       setLoading(false);
@@ -322,7 +321,7 @@ const CompanyInsightsPanel: React.FC<CompanyInsightsPanelProps> = ({
     if (type === 'risk') return 'bg-red-100 text-red-800 border-red-200';
     if (priority === 'high') return 'bg-blue-100 text-blue-800 border-blue-200';
     if (priority === 'medium') return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-    return 'bg-gray-100 text-gray-800 border-gray-200';
+    return 'bg-muted text-foreground border-border';
   };
 
   const getPriorityBadgeColor = (priority: CompanyInsight['priority']) => {

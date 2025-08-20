@@ -32,24 +32,24 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
       {/* Expanded state - shows feedback options */}
       {isExpanded && (
         <div className="mb-3 mr-2 animate-in slide-in-from-bottom-2 duration-200">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-600 p-4 min-w-[280px]">
+          <div className="bg-background rounded-lg shadow-lg border border-border p-4 min-w-[280px]">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+              <h3 className="text-sm font-semibold text-foreground">
                 Share Your Feedback
               </h3>
               <button
                 onClick={toggleExpanded}
-                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                className="text-muted-foreground hover:text-foreground transition-colors"
               >
                 <X size={16} />
               </button>
             </div>
-            <p className="text-xs text-gray-600 dark:text-gray-300 mb-3">
+            <p className="text-xs text-muted-foreground mb-3">
               Help us improve PersonalFlow CRM by sharing your thoughts and suggestions.
             </p>
             <button
               onClick={handleFeedbackClick}
-              className="w-full bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium py-2 px-3 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"
+              className="w-full bg-blue-primary hover:bg-blue-primary/90 text-white text-sm font-medium py-2 px-3 rounded-md transition-colors duration-200 flex items-center justify-center gap-2"
             >
               <MessageCircle size={16} />
               Send Feedback
@@ -61,7 +61,7 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({ className = '' }) => {
       {/* Floating action button */}
       <button
         onClick={isExpanded ? handleFeedbackClick : toggleExpanded}
-        className="bg-brand-600 hover:bg-brand-700 text-white p-3 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 group"
+        className="bg-blue-primary hover:bg-blue-primary/90 text-white p-3 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 group"
         title="Feedback"
       >
         <MessageCircle 

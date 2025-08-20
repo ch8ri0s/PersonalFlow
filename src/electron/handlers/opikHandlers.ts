@@ -1,12 +1,18 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { getServices } from '../serviceManager';
-import { HandlerFactory } from './HandlerFactory';
+import { ServiceResult } from '../../types/services';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import {
   createSuccessResult,
   createErrorResult,
   IpcErrorCode
 } from '../../utils/ipcErrorHandler';
+import { 
+  safeExecute, 
+  createFailureResult, 
+  ErrorMigrationHelpers 
+} from '../../utils/modernErrorHandling';
 
 /**
  * Register Opik-related IPC handlers using HandlerFactory pattern
@@ -20,16 +26,24 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:getConfiguration',
-    async () => {
-      logger.info('Opik get configuration request received');
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.getConfiguration();
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        logger.info('Opik get configuration request received');
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'getConfiguration' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.getConfiguration();
+      }, {
+        service: 'OpikHandlers',
+        operation: 'getConfiguration'
+      });
     },
     {
       context: 'Opik Handler',
@@ -41,21 +55,29 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:updateConfiguration',
-    async (config: any) => {
-      logger.info('Opik update configuration request received', { 
-        hasApiKey: !!config.apiKey,
-        enabled: config.enabled,
-        projectName: config.projectName 
+    async (config: any): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        logger.info('Opik update configuration request received', { 
+          hasApiKey: !!config.apiKey,
+          enabled: config.enabled,
+          projectName: config.projectName 
+        });
+        
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'updateConfiguration' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.updateConfiguration(config);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'updateConfiguration'
       });
-      
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.updateConfiguration(config);
     },
     {
       context: 'Opik Handler',
@@ -68,16 +90,24 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:setEnabled',
-    async (enabled: boolean) => {
-      logger.info('Opik set enabled request received', { enabled });
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.setEnabled(enabled);
+    async (enabled: boolean): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        logger.info('Opik set enabled request received', { enabled });
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'setEnabled' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.setEnabled(enabled);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'setEnabled'
+      });
     },
     {
       context: 'Opik Handler',
@@ -90,17 +120,22 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:isEnabled',
-    async () => {
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        return createSuccessResult(false, 'Opik service not available');
-      }
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const opikService = services.opikService;
+        
+        if (!opikService) {
+          return createSuccessResult(false, 'Opik service not available');
+        }
 
-      const isEnabled = opikService.isEnabled();
-      logger.debug('Opik enabled status requested', { isEnabled });
-      return createSuccessResult(isEnabled);
+        const isEnabled = opikService.isEnabled();
+        logger.debug('Opik enabled status requested', { isEnabled });
+        return createSuccessResult(isEnabled);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'isEnabled'
+      });
     },
     {
       context: 'Opik Handler',
@@ -112,15 +147,23 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:createTrace',
-    async (name: string, input: any, metadata?: any, tags?: string[]) => {
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.createTrace(name, input, metadata, tags);
+    async (name: string, input: any, metadata?: any, tags?: string[]): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'createTrace' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.createTrace(name, input, metadata, tags);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'createTrace'
+      });
     },
     {
       context: 'Opik Handler',
@@ -133,15 +176,23 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:completeTrace',
-    async (traceId: string, output: any, metadata?: any, feedbackScores?: any[]) => {
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.completeTrace(traceId, output, metadata, feedbackScores);
+    async (traceId: string, output: any, metadata?: any, feedbackScores?: any[]): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'completeTrace' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.completeTrace(traceId, output, metadata, feedbackScores);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'completeTrace'
+      });
     },
     {
       context: 'Opik Handler',
@@ -154,15 +205,23 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:addFeedbackScore',
-    async (traceId: string, name: string, value: number, reason?: string) => {
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.addFeedbackScore(traceId, name, value, reason);
+    async (traceId: string, name: string, value: number, reason?: string): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'addFeedbackScore' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.addFeedbackScore(traceId, name, value, reason);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'addFeedbackScore'
+      });
     },
     {
       context: 'Opik Handler',
@@ -175,15 +234,23 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:createDataset',
-    async (name: string, description?: string) => {
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
-      
-      return await opikService.createDataset(name, description);
+    async (name: string, description?: string): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'createDataset' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
+        
+        return await services.opikService!.createDataset(name, description);
+      }, {
+        service: 'OpikHandlers',
+        operation: 'createDataset'
+      });
     },
     {
       context: 'Opik Handler',
@@ -196,16 +263,20 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
   registeredEvents.push(HandlerFactory.createCustomHandler(
     ipcMain,
     'opik:testConnection',
-    async () => {
-      logger.info('Opik test connection request received');
-      const services = getServices();
-      const opikService = services.opikService;
-      
-      if (!opikService) {
-        throw new Error('Opik service not available');
-      }
+    async (): Promise<ServiceResult<any>> => {
+      return safeExecute(async () => {
+        logger.info('Opik test connection request received');
+        const services = getServices();
+        const serviceCheck = ErrorMigrationHelpers.requireService(
+          services.opikService,
+          'OpikService',
+          { service: 'OpikHandlers', operation: 'testConnection' }
+        );
+        if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
+          throw new Error(serviceCheck.error!);
+        }
 
-      try {
+        const opikService = services.opikService!;
         const isEnabled = opikService.isEnabled();
         const config = opikService.getConfiguration();
         
@@ -218,10 +289,10 @@ export function registerOpikHandlers(ipcMain: IpcMain): string[] {
             projectName: config.projectName
           }
         });
-      } catch (error) {
-        logger.error('Opik connection test failed', { error });
-        throw new Error('Failed to test Opik connection');
-      }
+      }, {
+        service: 'OpikHandlers',
+        operation: 'testConnection'
+      });
     },
     {
       context: 'Opik Handler',

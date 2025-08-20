@@ -141,18 +141,21 @@ export class NetworkAnalysisService {
       const centrality: Record<string, number> = {};
 
       switch (this.config.centralityAlgorithm) {
-        case 'degree':
+        case 'degree': {
           const degreeCentrality = await this.calculateDegreeCentrality(entities);
           Object.assign(centrality, degreeCentrality);
           break;
-        case 'betweenness':
+        }
+        case 'betweenness': {
           const betweennessCentrality = await this.calculateBetweennessCentrality(entities);
           Object.assign(centrality, betweennessCentrality);
           break;
-        case 'closeness':
+        }
+        case 'closeness': {
           const closenessCentrality = await this.calculateClosenessCentrality(entities);
           Object.assign(centrality, closenessCentrality);
           break;
+        }
         default:
           throw new Error(`Unknown centrality algorithm: ${this.config.centralityAlgorithm}`);
       }

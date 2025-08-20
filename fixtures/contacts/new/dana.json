@@ -1,0 +1,22 @@
+{
+  "firstName": "Dana",
+  "lastName": "Scully",
+  "emails": [
+    {
+      "id": "email-1",
+      "value": "dana@fbi.gov",
+      "isPrimary": true
+    }
+  ],
+  "phones": [
+    {
+      "id": "phone-1",
+      "value": "+1 202-000-0000",
+      "isPrimary": true
+    }
+  ],
+  "company": "FBI",
+  "jobTitle": "",
+  "linkedinUrl": "",
+  "notes": ""
+}

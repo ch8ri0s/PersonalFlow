@@ -1,21 +1,16 @@
+import { vi } from 'vitest';
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 
 // Mock the analytics utils completely
-const mockAnalytics = {
-  getStatus: jest.fn(),
-  trackError: jest.fn()
-};
-
-const mockTrackEvent = jest.fn();
-const mockTrackPage = jest.fn();
-const mockTrackError = jest.fn();
-
-jest.mock('../../../../src/renderer/src/utils/analytics', () => ({
-  analytics: mockAnalytics,
-  trackEvent: mockTrackEvent,
-  trackPage: mockTrackPage,
-  trackError: mockTrackError
+vi.mock('../../../../src/renderer/src/utils/analytics', () => ({
+  analytics: {
+    getStatus: vi.fn(),
+    trackError: vi.fn()
+  },
+  trackEvent: vi.fn(),
+  trackPage: vi.fn(),
+  trackError: vi.fn()
 }));
 
 // Mock window.location
@@ -30,11 +25,12 @@ jest.mock('../../../../src/renderer/src/utils/analytics', () => ({
 
 // Import after mocking
 import { useAnalytics, withAnalytics, useTrackInteraction } from '../../../../src/renderer/src/hooks/useAnalytics';
+import { analytics, trackEvent, trackPage, trackError } from '../../../../src/renderer/src/utils/analytics';
 
 describe('useAnalytics', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    mockAnalytics.getStatus.mockResolvedValue({
+    vi.clearAllMocks();
+    vi.mocked(analytics.getStatus).mockResolvedValue({
       enabled: true,
       userId: 'test-user',
       sessionId: 'test-session'
@@ -42,13 +38,13 @@ describe('useAnalytics', () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('should track page view on mount', () => {
     renderHook(() => useAnalytics());
 
-    expect(mockTrackPage).toHaveBeenCalledWith('contacts');
+    expect(vi.mocked(trackPage)).toHaveBeenCalledWith('contacts');
   });
 
   it('should track home page when pathname is empty', () => {
@@ -56,7 +52,7 @@ describe('useAnalytics', () => {
     
     renderHook(() => useAnalytics());
 
-    expect(mockTrackPage).toHaveBeenCalledWith('home');
+    expect(vi.mocked(trackPage)).toHaveBeenCalledWith('home');
   });
 
   it('should provide track function', async () => {
@@ -66,7 +62,7 @@ describe('useAnalytics', () => {
       await result.current.track('test_event', { prop: 'value' });
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('test_event', { prop: 'value' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('test_event', { prop: 'value' });
   });
 
   it('should provide trackClick function', async () => {
@@ -76,7 +72,7 @@ describe('useAnalytics', () => {
       await result.current.trackClick('button', { id: 'save-btn' });
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('click', { 
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('click', { 
       element: 'button', 
       id: 'save-btn' 
     });
@@ -89,7 +85,7 @@ describe('useAnalytics', () => {
       await result.current.trackFormSubmit('contact-form', { fields: 3 });
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('form_submit', { 
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('form_submit', { 
       form_name: 'contact-form', 
       fields: 3 
     });
@@ -102,7 +98,7 @@ describe('useAnalytics', () => {
       await result.current.trackFeatureUsage('export', { format: 'csv' });
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('feature_used', { 
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('feature_used', { 
       feature: 'export', 
       format: 'csv' 
     });
@@ -116,7 +112,7 @@ describe('useAnalytics', () => {
       await result.current.trackError(error, { context: 'test' });
     });
 
-    expect(mockAnalytics.trackError).toHaveBeenCalledWith(
+    expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
       error, 
       { context: 'test' }, 
       'renderer', 
@@ -136,7 +132,7 @@ describe('useAnalytics', () => {
       });
     });
 
-    expect(mockAnalytics.getStatus).toHaveBeenCalled();
+    expect(vi.mocked(analytics.getStatus)).toHaveBeenCalled();
   });
 
   it('should memoize tracking functions', () => {
@@ -154,7 +150,7 @@ describe('useAnalytics', () => {
 
 describe('withAnalytics', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should create an analytics wrapper component', () => {
@@ -174,7 +170,7 @@ describe('withAnalytics', () => {
 
     renderHook(() => React.createElement(WrappedComponent));
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('feature_used', {
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('feature_used', {
       component: 'TestComponent'
     });
   });
@@ -182,12 +178,12 @@ describe('withAnalytics', () => {
 
 describe('useTrackInteraction', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('should track event and execute action successfully', async () => {
     const { result } = renderHook(() => useTrackInteraction());
-    const mockAction = jest.fn().mockResolvedValue(undefined);
+    const mockAction = vi.fn().mockResolvedValue(undefined);
 
     await act(async () => {
       await result.current.trackInteraction(
@@ -197,13 +193,13 @@ describe('useTrackInteraction', () => {
       );
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', { button: 'save' });
     expect(mockAction).toHaveBeenCalled();
   });
 
   it('should track event and execute synchronous action', async () => {
     const { result } = renderHook(() => useTrackInteraction());
-    const mockAction = jest.fn();
+    const mockAction = vi.fn();
 
     await act(async () => {
       await result.current.trackInteraction(
@@ -213,14 +209,14 @@ describe('useTrackInteraction', () => {
       );
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', { button: 'save' });
     expect(mockAction).toHaveBeenCalled();
   });
 
   it('should track error when action fails', async () => {
     const { result } = renderHook(() => useTrackInteraction());
     const error = new Error('Action failed');
-    const mockAction = jest.fn().mockRejectedValue(error);
+    const mockAction = vi.fn().mockRejectedValue(error);
 
     await act(async () => {
       await expect(
@@ -228,8 +224,8 @@ describe('useTrackInteraction', () => {
       ).rejects.toThrow('Action failed');
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', { button: 'save' });
-    expect(mockAnalytics.trackError).toHaveBeenCalledWith(
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
       error,
       { event: 'button_click', button: 'save' }
     );
@@ -238,7 +234,7 @@ describe('useTrackInteraction', () => {
   it('should track error when synchronous action throws', async () => {
     const { result } = renderHook(() => useTrackInteraction());
     const error = new Error('Sync action failed');
-    const mockAction = jest.fn(() => { throw error; });
+    const mockAction = vi.fn(() => { throw error; });
 
     await act(async () => {
       await expect(
@@ -246,8 +242,8 @@ describe('useTrackInteraction', () => {
       ).rejects.toThrow('Sync action failed');
     });
 
-    expect(mockTrackEvent).toHaveBeenCalledWith('button_click', undefined);
-    expect(mockAnalytics.trackError).toHaveBeenCalledWith(
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', undefined);
+    expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
       error,
       { event: 'button_click' }
     );
@@ -256,7 +252,7 @@ describe('useTrackInteraction', () => {
   it('should re-throw error after tracking', async () => {
     const { result } = renderHook(() => useTrackInteraction());
     const error = new Error('Test error');
-    const mockAction = jest.fn().mockRejectedValue(error);
+    const mockAction = vi.fn().mockRejectedValue(error);
 
     await act(async () => {
       await expect(

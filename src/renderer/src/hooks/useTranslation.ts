@@ -1,5 +1,10 @@
 import { useTranslation as useI18nTranslation } from 'react-i18next';
-import { changeLanguage, getCurrentLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage } from '../i18n';
+import {
+  changeLanguage,
+  getCurrentLanguage,
+  SUPPORTED_LANGUAGES,
+  type SupportedLanguage,
+} from '../i18n';
 
 /**
  * Custom hook for translations in PersonalFlow CRM
@@ -45,6 +50,8 @@ export const useTranslation = () => {
   const tMessages = (key: string) => t(`messages.${key}`);
   const tTooltips = (key: string) => t(`tooltips.${key}`);
   const tTheme = (key: string) => t(`theme.${key}`);
+  const tNetwork = (key: string) => t(`network.${key}`);
+  const tSidebar = (key: string) => t(`sidebar.${key}`);
 
   return {
     t,
@@ -58,11 +65,13 @@ export const useTranslation = () => {
     tMessages,
     tTooltips,
     tTheme,
+    tNetwork,
+    tSidebar,
     setLanguage,
     currentLanguage,
     supportedLanguages,
-    isReady: i18n.isInitialized
+    isReady: i18n.isInitialized,
   };
 };
 
-export default useTranslation; 
+export default useTranslation;

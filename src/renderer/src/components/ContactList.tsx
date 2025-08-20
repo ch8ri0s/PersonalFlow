@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router';
 import { FaSearch, FaPlus, FaTrash, FaEdit, FaEnvelope, FaPhone, FaStickyNote, FaVideo } from 'react-icons/fa';
 import { Contact } from '../types/contacts';
+import { useDeleteConfirmation } from '../hooks/useDeleteConfirmation';
 
 interface ContactListProps {
   contacts?: Contact[];
@@ -9,6 +10,7 @@ interface ContactListProps {
   onContactClick?: (contact: Contact) => void;
   onCreateContact?: () => void;
   onDeleteContact?: (contactId: string) => void;
+  onEditContact?: (contact: Contact) => void;
 }
 
 const ContactList: React.FC<ContactListProps> = ({
@@ -17,8 +19,20 @@ const ContactList: React.FC<ContactListProps> = ({
   onContactClick,
   onCreateContact,
   onDeleteContact,
+  onEditContact,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const confirmDelete = useDeleteConfirmation();
+
+  const handleDeleteClick = (contact: Contact) => {
+    if (onDeleteContact) {
+      confirmDelete({
+        itemType: 'contact',
+        itemName: `${contact.first_name} ${contact.last_name}`.trim() || 'this contact',
+        onConfirm: () => onDeleteContact(contact.id),
+      });
+    }
+  };
 
   if (!contacts || contacts.length === 0) {
     return (
@@ -124,7 +138,7 @@ const ContactList: React.FC<ContactListProps> = ({
                     {contact.meeting_ids.find(m => m.is_primary)?.platform || contact.meeting_ids[0]?.platform}
                   </span>
                   {contact.meeting_ids.length > 1 && (
-                    <span className="px-2 py-0.5 text-xs bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 rounded-full">
+                    <span className="px-2 py-0.5 text-xs bg-muted text-muted-foreground rounded-full">
                       +{contact.meeting_ids.length - 1} more
                     </span>
                   )}
@@ -135,13 +149,26 @@ const ContactList: React.FC<ContactListProps> = ({
 
           {showActions && (
             <div className="mt-4 flex items-center justify-end space-x-2 border-t pt-3">
-              <Link 
-                to={`/contacts/${contact.id}/edit`} 
-                className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
-              >
-                <FaEdit className="mr-1.5 h-3.5 w-3.5" />
-                Edit
-              </Link>
+              {onEditContact ? (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditContact(contact);
+                  }}
+                  className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
+                >
+                  <FaEdit className="mr-1.5 h-3.5 w-3.5" />
+                  Edit
+                </button>
+              ) : (
+                <Link 
+                  to={`/contacts/${contact.id}/edit`} 
+                  className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
+                >
+                  <FaEdit className="mr-1.5 h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              )}
               <Link 
                 to={`/contacts/${contact.id}/notes`} 
                 className="inline-flex items-center rounded-md bg-muted px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/80"
@@ -154,13 +181,7 @@ const ContactList: React.FC<ContactListProps> = ({
                   className="inline-flex items-center rounded-md bg-destructive/10 px-2.5 py-1.5 text-sm font-medium text-destructive hover:bg-destructive/20"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (
-                      window.confirm(
-                        'Are you sure you want to delete this contact?'
-                      )
-                    ) {
-                      onDeleteContact(contact.id);
-                    }
+                    handleDeleteClick(contact);
                   }}
                 >
                   <FaTrash className="mr-1.5 h-3.5 w-3.5" />

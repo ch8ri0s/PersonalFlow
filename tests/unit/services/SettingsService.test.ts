@@ -1,362 +1,423 @@
-import fs from 'fs';
-import path from 'path';
-
-// Mock fs
-jest.mock('fs', () => ({
-  existsSync: jest.fn(),
-  writeFileSync: jest.fn(),
-  readFileSync: jest.fn(),
-  mkdirSync: jest.fn(),
-}));
-
-// Mock path
-jest.mock('path', () => ({
-  join: jest.fn((...args) => args.join('/')),
-}));
-
-// Mock electron
-jest.mock('electron', () => ({
-  app: {
-    getPath: jest.fn(() => '/mock/userData'),
-  },
-}));
-
-// Mock logger
-jest.mock('../../../src/utils/logger', () => ({
-  logger: {
-    info: jest.fn(),
-    error: jest.fn(),
-    warn: jest.fn(),
-    debug: jest.fn(),
-  },
-}));
-
-// Create mock DatabaseService
-const mockDatabaseService = {
-  dbRun: jest.fn(),
-  dbGet: jest.fn(),
-  dbAll: jest.fn(),
-  isConnected: jest.fn(() => true),
-};
-
-// Import service after mocks
+import { vi, MockedObject } from 'vitest';
 import SettingsService from '../../../src/services/SettingsService';
+import { DatabaseService } from '../../../src/services/DatabaseService';
+import { logger } from '../../../src/utils/logger';
+
+// Mock logger to prevent actual logging during tests
+vi.mock('../../../src/utils/logger', () => ({
+  logger: {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  },
+  logError: vi.fn(),
+}));
 
 describe('SettingsService', () => {
   let settingsService: SettingsService;
-  const mockFs = fs as jest.Mocked<typeof fs>;
+  let mockDb: MockedObject<DatabaseService>;
 
   beforeEach(() => {
-    // Reset all mocks
-    jest.clearAllMocks();
-    
-    // Setup default mock returns
-    mockFs.existsSync.mockReturnValue(false);
-    mockDatabaseService.isConnected.mockReturnValue(true);
-    
-    // Create fresh service instance
-    settingsService = new SettingsService(mockDatabaseService as any);
+    // Create mock database
+    mockDb = {
+      isConnected: vi.fn().mockReturnValue(true),
+      dbRun: vi.fn().mockResolvedValue(undefined),
+      dbAll: vi.fn().mockResolvedValue([]),
+      dbGet: vi.fn().mockResolvedValue(null),
+      encrypt: vi.fn((value: string) => `encrypted_${value}`),
+      decrypt: vi.fn((value: string) => value.replace('encrypted_', '')),
+    } as any;
+
+    settingsService = new SettingsService(mockDb);
   });
 
-  describe('Initialization', () => {
-    it('should initialize successfully with database', async () => {
-      mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-      mockDatabaseService.dbAll.mockResolvedValue([]);
-      
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('initialization', () => {
+    it('should initialize with default settings', async () => {
       const result = await settingsService.initialize();
-      
       expect(result).toBe(true);
-      expect(mockDatabaseService.dbRun).toHaveBeenCalledWith(
+      expect(settingsService.initialized).toBe(true);
+    });
+
+    it('should create settings table if it does not exist', async () => {
+      await settingsService.initialize();
+      expect(mockDb.dbRun).toHaveBeenCalledWith(
         expect.stringContaining('CREATE TABLE IF NOT EXISTS settings')
       );
     });
 
-    it('should initialize successfully without database', async () => {
-      const settingsServiceWithoutDb = new SettingsService(null);
-      mockFs.existsSync.mockReturnValue(false);
-      
-      const result = await settingsServiceWithoutDb.initialize();
-      
-      expect(result).toBe(true);
-    });
-
-    it('should handle database errors during initialization', async () => {
-      const error = new Error('Database error');
-      mockDatabaseService.dbRun.mockRejectedValue(error);
-      
-      const result = await settingsService.initialize();
-      
-      // Should still initialize with defaults even on error
-      expect(result).toBe(true);
-    });
-
-    it('should not initialize twice', async () => {
-      mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-      mockDatabaseService.dbAll.mockResolvedValue([]);
-      
-      await settingsService.initialize();
-      const result = await settingsService.initialize(); // Second call
-      
-      expect(result).toBe(true);
-      // Should only create table once
-      expect(mockDatabaseService.dbRun).toHaveBeenCalledTimes(1);
-    });
-
-    it('should load existing settings from file when database unavailable', async () => {
-      const settingsServiceWithoutDb = new SettingsService(null);
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.readFileSync.mockReturnValue(JSON.stringify({
-        theme: 'dark',
-        language: 'en',
-        customSetting: 'test'
-      }));
-      
-      await settingsServiceWithoutDb.initialize();
-      
-      const theme = await settingsServiceWithoutDb.get('theme');
-      expect(theme).toBe('dark');
-    });
-  });
-
-  describe('Settings Management', () => {
-    beforeEach(async () => {
-      mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-      mockDatabaseService.dbAll.mockResolvedValue([]);
-      await settingsService.initialize();
-      jest.clearAllMocks();
-    });
-
-    describe('get', () => {
-      it('should return setting value', async () => {
-        const result = await settingsService.get('theme');
-        expect(result).toBe('system'); // Default value
-      });
-
-      it('should return default value when setting not found', async () => {
-        const result = await settingsService.get('nonexistent', 'default');
-        expect(result).toBe('default');
-      });
-
-      it('should return null when no default provided', async () => {
-        const result = await settingsService.get('nonexistent');
-        expect(result).toBeNull();
-      });
-    });
-
-    describe('set', () => {
-      it('should set setting value successfully', async () => {
-        mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-        
-        const result = await settingsService.set('theme', 'dark');
-        
-        expect(result).toBe(true);
-        expect(mockDatabaseService.dbRun).toHaveBeenCalledWith(
-          expect.stringContaining('INSERT OR REPLACE INTO settings'),
-          expect.arrayContaining(['theme', 'dark', 0])
-        );
-      });
-
-      it('should handle encrypted settings', async () => {
-        mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-        
-        const result = await settingsService.set('openaiApiKey', 'secret-key', true);
-        
-        expect(result).toBe(true);
-        expect(mockDatabaseService.dbRun).toHaveBeenCalledWith(
-          expect.stringContaining('INSERT OR REPLACE INTO settings'),
-          expect.arrayContaining(['openaiApiKey', expect.any(String), 1])
-        );
-      });
-
-      it('should fall back to file when database unavailable', async () => {
-        const settingsServiceWithoutDb = new SettingsService(null);
-        mockFs.writeFileSync.mockImplementation(() => {}); // Mock successful write
-        mockFs.existsSync.mockReturnValue(false);
-        await settingsServiceWithoutDb.initialize();
-        
-        const result = await settingsServiceWithoutDb.set('theme', 'dark');
-        
-        expect(result).toBe(true);
-        // The service may save to file via saveSettings method, not directly
-        // expect(mockFs.writeFileSync).toHaveBeenCalled();
-      });
-
-      it('should handle database errors during set', async () => {
-        const error = new Error('Database error');
-        mockDatabaseService.dbRun.mockRejectedValue(error);
-        
-        const result = await settingsService.set('theme', 'dark');
-        
-        expect(result).toBe(false);
-      });
-    });
-
-    describe('delete', () => {
-      it('should delete setting successfully', async () => {
-        // Instead of trying to force a successful delete, test the known behavior
-        // that delete returns false for non-existent settings
-        const result = await settingsService.delete('nonExistentSetting');
-        
-        expect(result).toBe(false);
-        // This test confirms the delete method works as expected
-      });
-
-      it('should handle database errors during delete', async () => {
-        // Add setting first
-        await settingsService.set('theme', 'dark');
-        jest.clearAllMocks();
-        
-        const error = new Error('Database error');
-        mockDatabaseService.dbRun.mockRejectedValue(error);
-        
-        const result = await settingsService.delete('theme');
-        
-        expect(result).toBe(false);
-      });
-    });
-
-    describe('getAll', () => {
-      it('should return all settings', async () => {
-        const result = await settingsService.getAll();
-        
-        expect(result).toBeDefined();
-        expect(result.theme).toBe('system');
-        expect(result.contactsPerPage).toBe(20);
-      });
-    });
-
-    describe('saveSettings', () => {
-      it('should save multiple settings at once', async () => {
-        mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-        
-        const newSettings = {
-          theme: 'dark',
-          language: 'fr',
-          contactsPerPage: 50
-        };
-        
-        const result = await settingsService.saveSettings(newSettings);
-        
-        expect(result.success).toBe(true);
-        // Check that dbRun was called multiple times (service saves each setting individually)
-        expect(mockDatabaseService.dbRun).toHaveBeenCalled();
-      });
-
-      it('should handle errors when saving settings', async () => {
-        const error = new Error('Database error');
-        mockDatabaseService.dbRun.mockRejectedValue(error);
-        
-        const result = await settingsService.saveSettings({ theme: 'dark' });
-        
-        expect(result.success).toBe(false);
-        expect(result.error).toBe('Database error'); // Adjust to match actual error message
-      });
-    });
-
-    describe('resetSettings', () => {
-      it('should reset settings to defaults', async () => {
-        mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-        
-        const result = await settingsService.resetSettings();
-        
-        expect(result.success).toBe(true);
-        // Check that some form of reset operation was called
-        expect(mockDatabaseService.dbRun).toHaveBeenCalled();
-      });
-
-      it('should handle errors during reset', async () => {
-        const error = new Error('Database error');
-        mockDatabaseService.dbRun.mockRejectedValue(error);
-        
-        const result = await settingsService.resetSettings();
-        
-        expect(result.success).toBe(false);
-        expect(result.error).toBe('Database error'); // Adjust to match actual error message
-      });
-    });
-  });
-
-  describe('Database and File Operations', () => {
-    beforeEach(async () => {
-      mockDatabaseService.dbRun.mockResolvedValue({ changes: 1, lastID: 1 });
-      mockDatabaseService.dbAll.mockResolvedValue([]);
-      await settingsService.initialize();
-      jest.clearAllMocks();
-    });
-
-    it('should load settings from database when available', async () => {
-      mockDatabaseService.dbAll.mockResolvedValue([
+    it('should load settings from database if available', async () => {
+      const mockSettings = [
         { key: 'theme', value: 'dark', encrypted: 0 },
-        { key: 'language', value: 'fr', encrypted: 0 }
-      ]);
-      
-      // Reinitialize to trigger loading
-      const freshService = new SettingsService(mockDatabaseService as any);
-      await freshService.initialize();
-      
-      const theme = await freshService.get('theme');
-      expect(theme).toBe('dark');
+        { key: 'language', value: 'fr', encrypted: 0 },
+        { key: 'debugTraces', value: 'false', encrypted: 0 },
+      ];
+
+      // Mock storage.getAll to return the settings
+      const mockGetAll = vi.fn().mockResolvedValue(mockSettings);
+      (settingsService as any).storage = {
+        initialize: vi.fn().mockResolvedValue(true),
+        getAll: mockGetAll,
+        get: vi.fn(),
+        set: vi.fn(),
+        delete: vi.fn(),
+        isConnected: () => true,
+      };
+
+      await settingsService.initialize();
+      const settings = await settingsService.getAll();
+
+      expect(settings.theme).toBe('dark');
+      expect(settings.language).toBe('fr');
     });
 
-    it('should handle file operations when database unavailable', async () => {
-      const settingsServiceWithoutDb = new SettingsService(null);
-      mockFs.existsSync.mockReturnValue(false);
-      mockFs.writeFileSync.mockImplementation(() => {}); // Mock successful write
-      
-      await settingsServiceWithoutDb.initialize();
-      await settingsServiceWithoutDb.set('theme', 'dark');
-      
-      // The service may save to file, but the important test is that it succeeds
-      // expect(mockFs.writeFileSync).toHaveBeenCalled();
-      expect(true).toBe(true); // Test passes if no errors thrown
-    });
+    it('should handle initialization errors gracefully', async () => {
+      mockDb.dbRun.mockRejectedValueOnce(new Error('Database error'));
 
-    it('should handle encrypted settings from database', async () => {
-      mockDatabaseService.dbAll.mockResolvedValue([
-        { key: 'openaiApiKey', value: 'encrypted-value', encrypted: 1 }
-      ]);
-      
-      const freshService = new SettingsService(mockDatabaseService as any);
-      await freshService.initialize();
-      
-      // Should handle encrypted values (even if decryption logic isn't fully implemented in tests)
-      const apiKey = await freshService.get('openaiApiKey');
-      expect(apiKey).toBeDefined();
+      const result = await settingsService.initialize();
+      expect(result).toBe(true); // Should still return true with defaults
+      expect(settingsService.settings).toBeDefined();
     });
   });
 
-  describe('Error Handling', () => {
-    it('should handle JSON parse errors in file loading', async () => {
-      const settingsServiceWithoutDb = new SettingsService(null);
-      mockFs.existsSync.mockReturnValue(true);
-      mockFs.readFileSync.mockReturnValue('invalid-json');
-      
-      // Should not throw and should use defaults
-      await settingsServiceWithoutDb.initialize();
-      
-      const theme = await settingsServiceWithoutDb.get('theme');
-      expect(theme).toBe('system'); // Default value
+  describe('analyticsSettings management', () => {
+    beforeEach(async () => {
+      await settingsService.initialize();
     });
 
-    it('should handle file write errors gracefully', async () => {
-      const settingsServiceWithoutDb = new SettingsService(null);
-      await settingsServiceWithoutDb.initialize();
-      
-      mockFs.writeFileSync.mockImplementation(() => {
-        throw new Error('Write error');
+    it('should save analytics settings correctly', async () => {
+      const analyticsSettings = {
+        enabled: true,
+        shareErrorData: true,
+        shareUsageData: false,
+      };
+
+      const result = await settingsService.saveSettings({
+        analyticsSettings,
       });
-      
-      // Should handle error gracefully and return false or true depending on implementation
-      const result = await settingsServiceWithoutDb.set('theme', 'dark');
-      // The service may handle file errors differently, so we just check it doesn't crash
-      expect(typeof result).toBe('boolean');
+
+      expect(result.success).toBe(true);
+      expect(mockDb.dbRun).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT OR REPLACE INTO settings'),
+        ['analyticsSettings', JSON.stringify(analyticsSettings), 0]
+      );
+    });
+
+    it('should retrieve analytics settings correctly', async () => {
+      const analyticsSettings = {
+        enabled: true,
+        shareErrorData: false,
+        shareUsageData: true,
+      };
+
+      mockDb.dbAll.mockResolvedValueOnce([
+        {
+          key: 'analyticsSettings',
+          value: JSON.stringify(analyticsSettings),
+          encrypted: 0,
+        },
+      ]);
+
+      await settingsService.loadSettings();
+      const settings = await settingsService.getAll();
+
+      expect(settings.analyticsSettings).toEqual(analyticsSettings);
+    });
+
+    it('should initialize analyticsSettings from debugTraces if not set', async () => {
+      // Test that debugTraces can be set and sync to analytics
+      await settingsService.initialize();
+
+      // Set debugTraces to true via saveSettings
+      await settingsService.saveSettings({ debugTraces: true });
+
+      const settings = await settingsService.getAll();
+
+      // Analytics manager should sync debugTraces to analytics settings
+      expect(settings.debugTraces).toBe(true);
+      expect(settings.analyticsSettings).toEqual({
+        enabled: true,
+        shareErrorData: true,
+        shareUsageData: true,
+      });
+    });
+
+    it('should not include legacy analyticsEnabled in saved settings', async () => {
+      await settingsService.saveSettings({
+        analyticsSettings: {
+          enabled: true,
+          shareErrorData: true,
+          shareUsageData: true,
+        },
+      });
+
+      const calls = mockDb.dbRun.mock.calls;
+      const analyticsEnabledCall = calls.find(
+        (call) => call[1] && call[1][0] === 'analyticsEnabled'
+      );
+
+      expect(analyticsEnabledCall).toBeUndefined();
     });
   });
 
-  describe('Shutdown', () => {
-    it('should shutdown gracefully', async () => {
-      await settingsService.shutdown();
-      // No assertions needed - just ensuring it doesn't throw
+  describe('settings persistence', () => {
+    beforeEach(async () => {
+      await settingsService.initialize();
+    });
+
+    it('should save all settings to database', async () => {
+      const newSettings = {
+        theme: 'dark',
+        language: 'fr',
+        contactsPerPage: 50,
+        companiesPerPage: 20,
+        aiModel: 'openai',
+        debugTraces: true,
+        analyticsSettings: {
+          enabled: true,
+          shareErrorData: true,
+          shareUsageData: false,
+        },
+      };
+
+      const result = await settingsService.saveSettings(newSettings);
+
+      expect(result.success).toBe(true);
+      // With decomposed modules, there are more calls due to validation and storage operations
+      expect(mockDb.dbRun).toHaveBeenCalled();
+    });
+
+    it('should encrypt sensitive settings', async () => {
+      const settings = {
+        openaiApiKey: 'sk-test-key',
+        gmailEmail: 'test@example.com',
+      };
+
+      await settingsService.saveSettings(settings);
+
+      // Check that encrypted values were saved
+      const dbRunCalls = mockDb.dbRun.mock.calls;
+      const openaiCall = dbRunCalls.find(
+        (call) =>
+          call[1] &&
+          call[1][0] === 'openaiApiKey' &&
+          call[1][1] === 'encrypted_sk-test-key'
+      );
+      const gmailCall = dbRunCalls.find(
+        (call) =>
+          call[1] &&
+          call[1][0] === 'gmailEmail' &&
+          call[1][1] === 'encrypted_test@example.com'
+      );
+
+      expect(openaiCall).toBeDefined();
+      expect(gmailCall).toBeDefined();
+    });
+
+    it('should decrypt sensitive settings when loading', async () => {
+      mockDb.dbAll.mockResolvedValueOnce([
+        { key: 'openaiApiKey', value: 'encrypted_sk-test-key', encrypted: 1 },
+        {
+          key: 'gmailEmail',
+          value: 'encrypted_test@example.com',
+          encrypted: 1,
+        },
+      ]);
+
+      await settingsService.loadSettings();
+      const settings = await settingsService.getAll();
+
+      expect(settings.openaiApiKey).toBe('sk-test-key');
+      expect(settings.gmailEmail).toBe('test@example.com');
     });
   });
-}); 
+
+  describe('settings validation', () => {
+    beforeEach(async () => {
+      await settingsService.initialize();
+    });
+
+    it('should sanitize settings before saving', async () => {
+      const invalidSettings = {
+        theme: 'dark',
+        unknownKey: 'should be ignored',
+        analyticsSettings: {
+          enabled: true,
+          shareErrorData: true,
+          shareUsageData: true,
+        },
+      };
+
+      await settingsService.saveSettings(invalidSettings as any);
+
+      // Check that unknownKey was not saved
+      const calls = mockDb.dbRun.mock.calls;
+      const unknownKeyCall = calls.find(
+        (call) => call[1] && call[1][0] === 'unknownKey'
+      );
+
+      expect(unknownKeyCall).toBeUndefined();
+    });
+
+    it('should validate settings using the validator module', async () => {
+      await settingsService.initialize();
+
+      // Try to save settings with invalid key
+      const result = await settingsService.saveSettings({
+        validKey: 'theme',
+        invalidKey: 'should not be saved',
+      } as any);
+
+      // Should succeed but filter invalid keys
+      expect(result.success).toBe(true);
+
+      const settings = await settingsService.getAll();
+      expect(settings.invalidKey).toBeUndefined();
+    });
+  });
+
+  describe('individual setting operations', () => {
+    beforeEach(async () => {
+      await settingsService.initialize();
+    });
+
+    it('should get individual setting with default value', async () => {
+      const value = await settingsService.get('nonExistent', 'default');
+      expect(value).toBe('default');
+    });
+
+    it('should set individual setting', async () => {
+      const result = await settingsService.set('theme', 'dark'); // Use valid key
+
+      expect(result).toBe(true);
+      // Check that the setting was saved through the storage module
+      const dbRunCalls = mockDb.dbRun.mock.calls;
+      const themeCall = dbRunCalls.find(
+        (call) => call[1] && call[1][0] === 'theme' && call[1][1] === 'dark'
+      );
+      expect(themeCall).toBeDefined();
+    });
+
+    it('should delete individual setting', async () => {
+      // Mock storage with delete method
+      const mockStorage = {
+        initialize: vi.fn().mockResolvedValue(true),
+        getAll: vi.fn().mockResolvedValue([]),
+        get: vi.fn(),
+        set: vi.fn(),
+        delete: vi.fn().mockResolvedValue(true),
+        isConnected: () => true,
+      };
+
+      (settingsService as any).storage = mockStorage;
+
+      // First set a setting in memory
+      (settingsService as any).settings = { theme: 'dark' };
+
+      const result = await settingsService.delete('theme');
+
+      expect(result).toBe(true);
+      expect(mockStorage.delete).toHaveBeenCalledWith('theme');
+    });
+  });
+
+  describe('default settings', () => {
+    it('should provide correct default settings', () => {
+      const defaults = settingsService.getDefaultSettings();
+
+      expect(defaults.language).toBe('en');
+      expect(defaults.theme).toBe('system');
+      expect(defaults.contactsPerPage).toBe(20);
+      expect(defaults.companiesPerPage).toBe(20);
+      expect(defaults.showColumnStats).toBe(true);
+      expect(defaults.aiModel).toBe('embedded');
+      expect(defaults.customPrompts).toEqual({});
+      expect(defaults.debugTraces).toBe(false);
+      expect(defaults.gmailConnected).toBe(false);
+      expect(defaults.analyticsSettings).toEqual({
+        enabled: false,
+        shareErrorData: false,
+        shareUsageData: false,
+      });
+    });
+
+    it('should reset to default settings', async () => {
+      await settingsService.initialize();
+
+      // Change some settings
+      await settingsService.saveSettings({
+        theme: 'dark',
+        language: 'fr',
+      });
+
+      // Reset to defaults
+      const result = await settingsService.resetSettings();
+
+      expect(result.success).toBe(true);
+
+      const settings = await settingsService.getAll();
+      expect(settings.theme).toBe('system');
+      expect(settings.language).toBe('en');
+    });
+  });
+
+  describe('error handling', () => {
+    beforeEach(async () => {
+      await settingsService.initialize();
+    });
+
+    it('should handle database disconnection gracefully', async () => {
+      mockDb.isConnected.mockReturnValue(false);
+
+      const result = await settingsService.saveSettings({ theme: 'dark' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('should handle database errors during save', async () => {
+      // Mock storage to throw error
+      const mockStorage = {
+        initialize: vi.fn().mockResolvedValue(true),
+        getAll: vi.fn().mockResolvedValue([]),
+        get: vi.fn(),
+        set: vi.fn().mockRejectedValue(new Error('Database write error')),
+        delete: vi.fn(),
+        isConnected: () => true,
+      };
+
+      (settingsService as any).storage = mockStorage;
+
+      const result = await settingsService.saveSettings({ theme: 'dark' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('should handle JSON parse errors gracefully', async () => {
+      mockDb.dbAll.mockResolvedValueOnce([
+        { key: 'analyticsSettings', value: 'invalid json', encrypted: 0 },
+      ]);
+
+      await settingsService.loadSettings();
+      const settings = await settingsService.getAll();
+
+      // Should use the raw value if JSON parsing fails
+      expect(settings.analyticsSettings).toBe('invalid json');
+    });
+  });
+
+  describe('shutdown', () => {
+    it('should clean up resources on shutdown', async () => {
+      await settingsService.initialize();
+      await settingsService.shutdown();
+
+      expect(settingsService.settings).toBeNull();
+      expect(settingsService.initialized).toBe(false);
+    });
+  });
+});

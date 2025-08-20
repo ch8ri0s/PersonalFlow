@@ -49,8 +49,8 @@ export interface ReminderContextData extends AIContextData {
   };
 }
 
-export interface ReportContextData extends AIContextData {
-  pageType: 'reports';
+export interface NetworkContextData extends AIContextData {
+  pageType: 'network';
   selectedItems: Report[];
   currentView: 'list' | 'detail' | 'analytics' | 'export';
   userActions: Array<'viewing' | 'generating' | 'exporting' | 'analyzing' | 'filtering'>;
@@ -124,7 +124,7 @@ export type AIContext =
   | ContactContextData 
   | CompanyContextData 
   | ReminderContextData 
-  | ReportContextData 
+  | NetworkContextData 
   | DashboardContextData 
   | SettingsContextData;
 

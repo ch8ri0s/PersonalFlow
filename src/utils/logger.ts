@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * Enhanced logging utility for the application with async support and file logging
  */
@@ -6,6 +7,7 @@ import { app } from 'electron';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
+// (removed self-import to avoid recursion)
 
 const appendFileAsync = promisify(fs.appendFile);
 const mkdirAsync = promisify(fs.mkdir);
@@ -31,21 +33,44 @@ class AppLogger implements Logger {
   constructor() {
     this.options = { ...defaultOptions };
 
-    // Use app support directory for log output instead of local .logs folder
+    // In development, use .logs folder for easier log access
+    const isDev = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'dev';
+    
     try {
-      // Check if we're in the main process and app is ready
-      if (app && app.isReady()) {
+      if (isDev) {
+        // Use .logs folder in project root for development
+        this.logDir = path.join(process.cwd(), '.logs');
+      } else if (app && app.isReady()) {
+        // Production: use app support directory
         this.logDir = path.join(app.getPath('userData'), 'logs');
       } else if (app) {
-        // If app exists but not ready, wait for it to be ready and use shared location
-        this.logDir = path.join(app.getPath('userData'), 'logs');
+        // If app exists but not ready, wait for it to be ready
+        this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(app.getPath('userData'), 'logs');
         app.whenReady().then(() => {
           // Ensure directory is set up once app is ready
-          this.logDir = path.join(app.getPath('userData'), 'logs');
+          this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(app.getPath('userData'), 'logs');
         });
       } else {
         // Fallback for renderer process or when app is not available
-        // Try to get userData path from process env or use temp location
+        if (isDev) {
+          this.logDir = path.join(process.cwd(), '.logs');
+        } else {
+          // Try to get userData path from process env or use app support location
+          const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
+          if (userDataPath) {
+            const appName = 'PersonalFlow CRM';
+            this.logDir = path.join(userDataPath, appName, 'logs');
+          } else {
+            this.logDir = path.join(process.cwd(), '.logs');
+          }
+        }
+      }
+    } catch (error) {
+      // Fallback based on environment
+      console.warn('Failed to get userData path, using fallback location:', error);
+      if (isDev) {
+        this.logDir = path.join(process.cwd(), '.logs');
+      } else {
         const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
         if (userDataPath) {
           const appName = 'PersonalFlow CRM';
@@ -53,16 +78,6 @@ class AppLogger implements Logger {
         } else {
           this.logDir = path.join(process.cwd(), '.logs');
         }
-      }
-    } catch (error) {
-      // Fallback to shared location if app.getPath fails
-      console.warn('Failed to get userData path, trying alternative shared location:', error);
-      const userDataPath = process.env.APPDATA || process.env.HOME || process.env.USERPROFILE;
-      if (userDataPath) {
-        const appName = 'PersonalFlow CRM';
-        this.logDir = path.join(userDataPath, appName, 'logs');
-      } else {
-        this.logDir = path.join(process.cwd(), '.logs');
       }
     }
   }
@@ -103,19 +118,19 @@ class AppLogger implements Logger {
       datePart = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
         2,
         '0'
-      )}-${String(date.getDate()).padStart(2, '0')}`;
+      )}-${String(date.getDate()).padStart(2, '0')}-${String(date.getHours()).padStart(2, '0')}h`;
     } else if (fileOptions.rotationInterval === 'weekly') {
       const firstDayOfWeek = new Date(
         date.setDate(date.getDate() - date.getDay())
       );
       datePart = `${firstDayOfWeek.getFullYear()}-W${Math.ceil(
         (firstDayOfWeek.getDate() + 1 + firstDayOfWeek.getDay()) / 7
-      )}`;
+      )}-${String(date.getHours()).padStart(2, '0')}h`;
     } else if (fileOptions.rotationInterval === 'monthly') {
       datePart = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
         2,
         '0'
-      )}`;
+      )}-${String(date.getHours()).padStart(2, '0')}h`;
     }
 
     return path.join(this.logDir, `app-${datePart}.log`);
@@ -154,7 +169,7 @@ class AppLogger implements Logger {
   info(message: string, data: Record<string, any> = {}): void {
     const logMessage = this.formatLogMessage('info', message, data);
     if (this.options.console) {
-      console.log(logMessage);
+      console.info(logMessage);
     }
     // Trigger async write but don't wait
     this.writeToFile(logMessage);
@@ -250,7 +265,7 @@ class AppLogger implements Logger {
   ): Promise<void> {
     const logMessage = this.formatLogMessage('info', message, data);
     if (this.options.console) {
-      console.log(logMessage);
+      console.info(logMessage);
     }
     await this.writeToFile(logMessage);
   }

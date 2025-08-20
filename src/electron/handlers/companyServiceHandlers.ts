@@ -2,22 +2,26 @@ import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
 import DatabaseService from '../../services/database';
 import { CompanyService, BulkEnrichmentProgress } from '../../services/company';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { z } from 'zod';
 import {
   createSuccessResult,
   createErrorResult,
-  IpcErrorCode,
 } from '../../utils/ipcErrorHandler';
+import { EmbeddingCoordinator } from '../services/EmbeddingCoordinator';
 
 let companyService: CompanyService | null = null;
-let dbService: DatabaseService | null = null;
+let _dbService: DatabaseService | null = null;
 
-export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseService): string[] {
+export function registerCompanyServiceHandlers(
+  ipcMain: IpcMain,
+  db: DatabaseService
+): string[] {
   logger.info('🏭 Registering company service handlers');
-  
+
   try {
     // Initialize company service and store database reference
-    dbService = db;
+    _dbService = db;
     companyService = new CompanyService(db);
     companyService.initialize();
     logger.info('✅ Company service initialized successfully');
@@ -35,14 +39,31 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     ipcMain,
     'company:create',
     async (companyData: any) => {
-      logger.info('IPC: company:create called', { companyName: companyData?.name });
+      logger.info('IPC: company:create called', {
+        companyName: companyData?.name,
+      });
       const result = await companyService!.create(companyData);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      if (result.success && result.data) {
+        // best-effort embedding
+        void EmbeddingCoordinator.upsertForCompany(result.data);
+      }
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Create Company',
-      requiredParams: ['companyData']
+      requiredParams: ['companyData'],
+      schema: z
+        .object({
+          name: z.string().min(1),
+          domain: z.string().optional(),
+          industry: z.string().optional(),
+          website: z.string().optional(),
+          description: z.string().optional(),
+        })
+        .strict(),
     }
   );
   registeredEvents.push(createEvent);
@@ -54,12 +75,15 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (id: string) => {
       logger.info('IPC: company:getById called', { id });
       const result = await companyService!.getById(id);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Get Company By ID',
-      requiredParams: ['id']
+      requiredParams: ['id'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(getByIdEvent);
@@ -71,11 +95,13 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async () => {
       logger.info('IPC: company:getAll called');
       const result = await companyService!.getAll();
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Get All Companies'
+      operation: 'Get All Companies',
     }
   );
   registeredEvents.push(getAllEvent);
@@ -87,11 +113,13 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async () => {
       logger.info('IPC: company:getAllCompanies called');
       const result = await companyService!.getAll();
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Get All Companies (Alias)'
+      operation: 'Get All Companies (Alias)',
     }
   );
   registeredEvents.push(getAllCompaniesEvent);
@@ -103,12 +131,29 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (id: string, updates: any) => {
       logger.info('IPC: company:update called', { id });
       const result = await companyService!.update(id, updates);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      if (result.success && result.data) {
+        void EmbeddingCoordinator.upsertForCompany(result.data);
+      }
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Update Company',
-      requiredParams: ['id', 'updates']
+      requiredParams: ['id', 'updates'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z
+          .object({
+            name: z.string().min(1).optional(),
+            domain: z.string().optional(),
+            industry: z.string().optional(),
+            website: z.string().optional(),
+            description: z.string().optional(),
+          })
+          .strict(),
+      ]),
     }
   );
   registeredEvents.push(updateEvent);
@@ -120,12 +165,18 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (id: string) => {
       logger.info('IPC: company:delete called', { id });
       const result = await companyService!.delete(id);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      if (result.success) {
+        void EmbeddingCoordinator.removeForCompany(id);
+      }
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Delete Company',
-      requiredParams: ['id']
+      requiredParams: ['id'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(deleteEvent);
@@ -137,14 +188,19 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     ipcMain,
     'company:extractFromEmail',
     async (email: string) => {
-      logger.info('IPC: company:extractFromEmail called', { email: email?.substring(0, 20) + '...' });
+      logger.info('IPC: company:extractFromEmail called', {
+        email: email?.substring(0, 20) + '...',
+      });
       const result = await companyService!.extractFromEmail(email);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Extract Company from Email',
-      requiredParams: ['email']
+      requiredParams: ['email'],
+      schema: z.tuple([z.string().email()]),
     }
   );
   registeredEvents.push(extractFromEmailEvent);
@@ -155,13 +211,19 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     'company:extractFromEmailSignature',
     async (signature: string, email: string) => {
       logger.info('IPC: company:extractFromEmailSignature called');
-      const result = await companyService!.extractFromEmailSignature(signature, email);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      const result = await companyService!.extractFromEmailSignature(
+        signature,
+        email
+      );
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Extract Company from Email Signature',
-      requiredParams: ['signature', 'email']
+      requiredParams: ['signature', 'email'],
+      schema: z.tuple([z.string().min(1), z.string().email()]),
     }
   );
   registeredEvents.push(extractFromEmailSignatureEvent);
@@ -173,11 +235,13 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async () => {
       logger.info('IPC: company:processAllContacts called');
       const result = await companyService!.processAllContacts();
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Process All Contacts'
+      operation: 'Process All Contacts',
     }
   );
   registeredEvents.push(processAllContactsEvent);
@@ -191,11 +255,14 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (companyData?: any) => {
       logger.info('IPC: company:findDuplicates called');
       const result = await companyService!.findDuplicates(companyData);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Find Duplicate Companies'
+      operation: 'Find Duplicate Companies',
+      schema: z.tuple([z.record(z.string(), z.any()).optional()]),
     }
   );
   registeredEvents.push(findDuplicatesEvent);
@@ -205,14 +272,26 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     ipcMain,
     'company:getMergePreview',
     async (primaryId: string, duplicateId: string) => {
-      logger.info('IPC: company:getMergePreview called', { primaryId, duplicateId });
-      const result = await companyService!.getMergePreview(primaryId, duplicateId);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      logger.info('IPC: company:getMergePreview called', {
+        primaryId,
+        duplicateId,
+      });
+      const result = await companyService!.getMergePreview(
+        primaryId,
+        duplicateId
+      );
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Get Merge Preview',
-      requiredParams: ['primaryId', 'duplicateId']
+      requiredParams: ['primaryId', 'duplicateId'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.string().uuid().or(z.string().min(1)),
+      ]),
     }
   );
   registeredEvents.push(getMergePreviewEvent);
@@ -222,14 +301,28 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     ipcMain,
     'company:mergeDuplicates',
     async (primaryId: string, duplicateId: string, mergeOptions?: any) => {
-      logger.info('IPC: company:mergeDuplicates called', { primaryId, duplicateId });
-      const result = await companyService!.mergeDuplicates(primaryId, duplicateId, mergeOptions);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      logger.info('IPC: company:mergeDuplicates called', {
+        primaryId,
+        duplicateId,
+      });
+      const result = await companyService!.mergeDuplicates(
+        primaryId,
+        duplicateId,
+        mergeOptions
+      );
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Merge Duplicate Companies',
-      requiredParams: ['primaryId', 'duplicateId']
+      requiredParams: ['primaryId', 'duplicateId'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.string().uuid().or(z.string().min(1)),
+        z.record(z.string(), z.any()).optional(),
+      ]),
     }
   );
   registeredEvents.push(mergeDuplicatesEvent);
@@ -243,12 +336,15 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (companyId: string) => {
       logger.info('IPC: company:enhanceWithAI called', { companyId });
       const result = await companyService!.enhanceWithAI(companyId);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Enhance Company with AI',
-      requiredParams: ['companyId']
+      requiredParams: ['companyId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(enhanceWithAIEvent);
@@ -260,12 +356,15 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (companyId: string) => {
       logger.info('IPC: company:classifyIndustry called', { companyId });
       const result = await companyService!.classifyIndustry(companyId);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Classify Company Industry',
-      requiredParams: ['companyId']
+      requiredParams: ['companyId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(classifyIndustryEvent);
@@ -276,13 +375,22 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     'company:verifyManually',
     async (companyId: string, verificationData: any) => {
       logger.info('IPC: company:verifyManually called', { companyId });
-      const result = await companyService!.verifyManually(companyId, verificationData);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      const result = await companyService!.verifyManually(
+        companyId,
+        verificationData
+      );
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Verify Company Manually',
-      requiredParams: ['companyId', 'verificationData']
+      requiredParams: ['companyId', 'verificationData'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.record(z.string(), z.any()),
+      ]),
     }
   );
   registeredEvents.push(verifyManuallyEvent);
@@ -292,23 +400,31 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     ipcMain,
     'company:bulkEnrichment',
     async (companyIds?: string[]) => {
-      logger.info('IPC: company:bulkEnrichment called', { 
-        companyCount: companyIds?.length || 'all' 
+      logger.info('IPC: company:bulkEnrichment called', {
+        companyCount: companyIds?.length || 'all',
       });
-      
-      const result = await companyService!.bulkEnrichment(companyIds, (progress: BulkEnrichmentProgress) => {
-        // Send progress updates to renderer via BrowserWindow if available
-        const mainWindow = BrowserWindow.getAllWindows()[0];
-        if (mainWindow) {
-          mainWindow.webContents.send('company:bulkEnrichmentProgress', progress);
+
+      const result = await companyService!.bulkEnrichment(
+        companyIds,
+        (progress: BulkEnrichmentProgress) => {
+          // Send progress updates to renderer via BrowserWindow if available
+          const mainWindow = BrowserWindow.getAllWindows()[0];
+          if (mainWindow) {
+            mainWindow.webContents.send(
+              'company:bulkEnrichmentProgress',
+              progress
+            );
+          }
         }
-      });
-      
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      );
+
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Bulk Company Enrichment'
+      operation: 'Bulk Company Enrichment',
     }
   );
   registeredEvents.push(bulkEnrichmentEvent);
@@ -324,11 +440,13 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async () => {
       logger.info('IPC: company:getIndustryDistribution called');
       const result = await companyService!.getIndustryDistribution();
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Get Industry Distribution'
+      operation: 'Get Industry Distribution',
     }
   );
   registeredEvents.push(getIndustryDistributionEvent);
@@ -340,11 +458,13 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async () => {
       logger.info('IPC: company:getPortfolioAnalysis called');
       const result = await companyService!.getPortfolioAnalysis();
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
-      operation: 'Get Portfolio Analysis'
+      operation: 'Get Portfolio Analysis',
     }
   );
   registeredEvents.push(getPortfolioAnalysisEvent);
@@ -356,12 +476,15 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (companyId: string) => {
       logger.info('IPC: company:getCompanyInsights called', { companyId });
       const result = await companyService!.getCompanyInsights(companyId);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Get Company Insights',
-      requiredParams: ['companyId']
+      requiredParams: ['companyId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(getCompanyInsightsEvent);
@@ -373,14 +496,28 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     ipcMain,
     'company:linkContactToCompany',
     async (contactId: string, companyId: string, employmentData?: any) => {
-      logger.info('IPC: company:linkContactToCompany called', { contactId, companyId });
-      const result = await companyService!.linkContactToCompany(contactId, companyId, employmentData);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      logger.info('IPC: company:linkContactToCompany called', {
+        contactId,
+        companyId,
+      });
+      const result = await companyService!.linkContactToCompany(
+        contactId,
+        companyId,
+        employmentData
+      );
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Link Contact to Company',
-      requiredParams: ['contactId', 'companyId']
+      requiredParams: ['contactId', 'companyId'],
+      schema: z.tuple([
+        z.string().uuid().or(z.string().min(1)),
+        z.string().uuid().or(z.string().min(1)),
+        z.record(z.string(), z.any()).optional(),
+      ]),
     }
   );
   registeredEvents.push(linkContactToCompanyEvent);
@@ -392,12 +529,15 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (contactId: string) => {
       logger.info('IPC: company:getContactCompanies called', { contactId });
       const result = await companyService!.getContactCompanies(contactId);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Get Contact Companies',
-      requiredParams: ['contactId']
+      requiredParams: ['contactId'],
+      schema: z.tuple([z.string().uuid().or(z.string().min(1))]),
     }
   );
   registeredEvents.push(getContactCompaniesEvent);
@@ -411,19 +551,30 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
     async (companyData: any) => {
       logger.info('IPC: company:validateCompany called');
       const result = await companyService!.validateCompany(companyData);
-      return result.success ? createSuccessResult(result.data) : createErrorResult(result.error);
+      return result.success
+        ? createSuccessResult(result.data)
+        : createErrorResult(result.error);
     },
     {
       context: 'Company Service',
       operation: 'Validate Company Data',
-      requiredParams: ['companyData']
+      requiredParams: ['companyData'],
+      schema: z
+        .object({
+          name: z.string().min(1).optional(),
+          domain: z.string().optional(),
+          industry: z.string().optional(),
+          website: z.string().optional(),
+          description: z.string().optional(),
+        })
+        .strict(),
     }
   );
   registeredEvents.push(validateCompanyEvent);
 
   logger.info('✅ Company service handlers registered successfully', {
     eventCount: registeredEvents.length,
-    events: registeredEvents
+    events: registeredEvents,
   });
 
   return registeredEvents;
@@ -431,18 +582,34 @@ export function registerCompanyServiceHandlers(ipcMain: IpcMain, db: DatabaseSer
 
 export function unregisterCompanyServiceHandlers(ipcMain: IpcMain) {
   logger.info('🧹 Unregistering company service handlers');
-  
+
   // List of all company service events
   const companyEvents = [
-    'company:create', 'company:getById', 'company:getAll', 'company:getAllCompanies', 'company:update', 'company:delete',
-    'company:extractFromEmail', 'company:extractFromEmailSignature', 'company:processAllContacts',
-    'company:findDuplicates', 'company:getMergePreview', 'company:mergeDuplicates',
-    'company:enhanceWithAI', 'company:classifyIndustry', 'company:verifyManually', 'company:bulkEnrichment',
-    'company:getIndustryDistribution', 'company:getPortfolioAnalysis', 'company:getCompanyInsights',
-    'company:linkContactToCompany', 'company:getContactCompanies', 'company:validateCompany'
+    'company:create',
+    'company:getById',
+    'company:getAll',
+    'company:getAllCompanies',
+    'company:update',
+    'company:delete',
+    'company:extractFromEmail',
+    'company:extractFromEmailSignature',
+    'company:processAllContacts',
+    'company:findDuplicates',
+    'company:getMergePreview',
+    'company:mergeDuplicates',
+    'company:enhanceWithAI',
+    'company:classifyIndustry',
+    'company:verifyManually',
+    'company:bulkEnrichment',
+    'company:getIndustryDistribution',
+    'company:getPortfolioAnalysis',
+    'company:getCompanyInsights',
+    'company:linkContactToCompany',
+    'company:getContactCompanies',
+    'company:validateCompany',
   ];
 
-  companyEvents.forEach(event => {
+  companyEvents.forEach((event) => {
     ipcMain.removeAllListeners(event);
   });
 

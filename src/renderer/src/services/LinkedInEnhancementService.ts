@@ -1,5 +1,6 @@
 // LinkedInEnhancementService.ts
 import { Contact } from '../../../types/database';
+import { logger } from '../utils/logger';
 
 interface LinkedInCredentials {
   email: string;
@@ -31,7 +32,7 @@ export class LinkedInEnhancementService {
       const status = await window.api.invoke('linkedin:getCredentialStatus');
       return status.hasCredentials;
     } catch (error) {
-      console.error('Error checking LinkedIn credentials:', error);
+      logger.error('Error checking LinkedIn credentials:', { error });
       return false;
     }
   }
@@ -44,7 +45,7 @@ export class LinkedInEnhancementService {
       const result = await window.api['linkedin:saveCredentials'](credentials);
       return result.success;
     } catch (error) {
-      console.error('Error saving LinkedIn credentials:', error);
+      logger.error('Error saving LinkedIn credentials:', { error });
       throw error;
     }
   }
@@ -104,7 +105,7 @@ export class LinkedInEnhancementService {
         lastName: result.lastName
       };
     } catch (error) {
-      console.error('Error enhancing contact with LinkedIn:', error);
+      logger.error('Error enhancing contact with LinkedIn:', { error });
       throw error;
     }
   }
@@ -127,7 +128,7 @@ export class LinkedInEnhancementService {
         }
       }
     } catch (error) {
-      console.error('Error initializing LinkedIn service:', error);
+      logger.error('Error initializing LinkedIn service:', { error });
       throw error;
     }
   }

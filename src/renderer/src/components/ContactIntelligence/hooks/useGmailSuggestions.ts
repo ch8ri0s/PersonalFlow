@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { logger } from '../../../utils/logger';
 import type { 
   UseGmailSuggestionsReturn, 
   GmailContactSuggestion, 
@@ -31,7 +32,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
         window.api.analytics.track(eventName, data);
       }
     } catch (error) {
-      console.warn('Analytics tracking failed:', error);
+      logger.warn('Analytics tracking failed:', { error });
     }
   }, []);
 
@@ -125,7 +126,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      console.error('Gmail suggestions loading error:', error);
+      logger.error('Gmail suggestions loading error:', { error });
     }
   }, [state.pagination.itemsPerPage, safeTrackEvent]);
 
@@ -205,7 +206,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
   const addToBlacklist = useCallback((suggestionId: string) => {
     const suggestion = state.suggestions.find(s => s.id === suggestionId);
     if (!suggestion) {
-      console.warn('Suggestion not found for blacklist:', suggestionId);
+      logger.warn('Suggestion not found for blacklist:', { suggestionId });
       return;
     }
 
@@ -228,7 +229,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
    */
   const changePage = useCallback((page: number) => {
     if (page < 1 || page > state.pagination.totalPages) {
-      console.warn('Invalid page number:', page);
+      logger.warn('Invalid page number:', { page });
       return;
     }
 

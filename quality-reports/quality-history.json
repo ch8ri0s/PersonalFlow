@@ -1,0 +1,45 @@
+[
+  {
+    "timestamp": "2025-08-09T16:02:37.466Z",
+    "metrics": {
+      "codebase": {
+        "error": "Analysis failed"
+      },
+      "components": {
+        "totalComponents": 175,
+        "largeComponents": 17,
+        "averageComplexity": "4.02",
+        "componentHealth": 90.28571428571429
+      },
+      "tests": {
+        "coverage": {
+          "lines": 0,
+          "branches": 0,
+          "functions": 0,
+          "statements": 0
+        },
+        "testFiles": 756,
+        "testRatio": 166.9,
+        "testHealth": 30
+      },
+      "dependencies": {
+        "production": 57,
+        "development": 51,
+        "total": 108,
+        "outdated": 2,
+        "vulnerable": 0,
+        "dependencyHealth": 97.22222222222223
+      },
+      "security": {
+        "potentialIssues": 40,
+        "securityScore": 0
+      },
+      "performance": {
+        "bundleSize": 2531,
+        "circularDependencies": 0,
+        "performanceScore": 40
+      },
+      "trends": {}
+    }
+  }
+]

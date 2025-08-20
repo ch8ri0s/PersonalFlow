@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { logger } from '../../../utils/logger';
 import type { 
   UseContactEnhancementReturn, 
   PublicProfileData, 
@@ -31,7 +32,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
         window.api.analytics.track(eventName, data);
       }
     } catch (error) {
-      console.warn('Analytics tracking failed:', error);
+      logger.warn('Analytics tracking failed:', { error });
     }
   }, []);
 
@@ -59,7 +60,7 @@ export const useContactEnhancement = (): UseContactEnhancementReturn => {
         throw new Error(result.error || 'Failed to load contact');
       }
     } catch (error) {
-      console.error('Failed to load contact:', error);
+      logger.error('Failed to load contact:', { error });
       setEnhancement(prev => ({
         ...prev,
         error: error instanceof Error ? error.message : 'Failed to load contact'

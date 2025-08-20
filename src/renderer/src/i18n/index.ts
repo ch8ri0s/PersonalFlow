@@ -1,6 +1,7 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import { logger } from '../utils/logger';
 
 // Import translation files
 import enTranslations from './locales/en.json';
@@ -78,7 +79,7 @@ export const changeLanguage = async (language: SupportedLanguage) => {
     
     return true;
   } catch (error) {
-    console.error('Error changing language:', error);
+    logger.error('Error changing language:', { error });
     return false;
   }
 };
@@ -101,7 +102,7 @@ export const initializeLanguageFromSettings = async () => {
       }
     }
   } catch (error) {
-    console.error('Error initializing language from settings:', error);
+    logger.error('Error initializing language from settings:', { error });
   }
 };
 

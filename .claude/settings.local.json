@@ -17,8 +17,11 @@
       "Bash(curl:*)",
       "Bash(git add:*)",
       "Bash(npm run lint)",
-      "Bash(jq:*)"
+      "Bash(jq:*)",
+      "Bash(rm:*)",
+      "Bash(timeout 60 npm test:*)"
     ],
-    "deny": []
+    "deny": [],
+    "defaultMode": "acceptEdits"
   }
 }

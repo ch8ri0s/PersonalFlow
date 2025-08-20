@@ -1,7 +1,7 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import BiometricAuthenticationService from '../../services/BiometricAuthenticationService';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import type { DatabaseService } from '../../types/services';
 
 /**

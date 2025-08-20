@@ -1,8 +1,8 @@
 import React from 'react';
 import { TrendingUp, TrendingDown, Users, MessageSquare, Clock, Activity, Target, Zap } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Badge } from './ui/badge';
-import { Progress } from './ui/progress';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui';
+import { Badge } from '../ui';
+import { Progress } from '../ui';
 import { cn } from "../utils/cn";
 
 interface EngagementMetric {

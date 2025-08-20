@@ -1,232 +1,411 @@
 /* Font imports */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  :root {
-    /* Base design tokens */
-    --radius: 0.5rem;
-    
-    /* Mapping brand colors to shadcn variables */
-    --background: 0 0% 100%;
-    --foreground: 217 33% 17%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    
-    /* Map brand-600 to primary */
-    --primary: 199 93% 45%;
-    --primary-foreground: 0 0% 100%;
-    
-    /* Map gray-100 to secondary */
-    --secondary: 210 20% 96%;
-    --secondary-foreground: 215 25% 27%;
-    
-    /* Map gray-100 to muted */
-    --muted: 210 20% 96%;
-    --muted-foreground: 215 16% 47%;
-    
-    /* Map gray-100 to accent */
-    --accent: 210 20% 96%;
-    --accent-foreground: 222 47% 11%;
-    
-    /* Map error-600 to destructive */
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 20% 98%;
-    
-    /* Map gray-200 to border, input, and ring offset */
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 199 93% 45%;
-    
-    /* Map brand-200 to ring */
-    --ring-offset: 199 84% 86%;
-    
-    /* Popover */
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    
-    /* Text color variables */
-    --text-primary: 217 33% 17%;  /* gray-700 */
-    --text-secondary: 215 25% 27%; /* gray-600 */
-    --text-muted: 217 19% 36%; /* gray-500 */
-    --text-bright: 222 47% 11%; /* gray-900 */
-    
-    /* Custom sidebar-related variables */
-    --sidebar-width-expanded: 16rem; /* 256px - w-64 */
-    --sidebar-width-collapsed: 3.5rem; /* 56px - w-14 */
-    --toolbar-height: 3.5rem; /* 56px - h-14 */
-  }
- 
-  .dark {
-    --background: 222 47% 11%;
-    --foreground: 210 20% 98%;
-    --card: 222 47% 11%;
-    --card-foreground: 210 20% 98%;
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 199 89% 48%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 20% 98%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 224 76% 48%;
-    
-    /* Text color variables */
-    --text-primary: 210 20% 98%; /* light text */
-    --text-secondary: 215 20% 80%; /* slightly dimmed */
-    --text-muted: 215 20% 65%; /* more dimmed */
-    --text-bright: 0 0% 100%; /* brightest text */
-  }
+@source "src/renderer/src/**/*.{js,ts,jsx,tsx}";
+@source "src/renderer/index.html";
+
+@theme {
+  /* Typography */
+  --font-family-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-size: 14px;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  
+  /* Light theme colors */
+  --color-background: #fefefe;
+  --color-foreground: #3c2f2a;
+  --color-card: #fefefe;
+  --color-card-foreground: #3c2f2a;
+  --color-popover: #fefefe;
+  --color-popover-foreground: #3c2f2a;
+  --color-primary: #3c2f2a;
+  --color-primary-foreground: #fefefe;
+  --color-secondary: #f7f5f3;
+  --color-secondary-foreground: #3c2f2a;
+  --color-muted: #f1efed;
+  --color-muted-foreground: #8b7355;
+  --color-accent: #ebe8e4;
+  --color-accent-foreground: #3c2f2a;
+  --color-destructive: #d4183d;
+  --color-destructive-foreground: #ffffff;
+  --color-border: rgba(139, 115, 85, 0.2);
+  --color-input: transparent;
+  --color-input-background: #f9f7f5;
+  --color-ring: #8b7355;
+  
+  /* Blue action colors */
+  --color-blue-primary: #3b82f6;
+  --color-blue-primary-foreground: #ffffff;
+  --color-blue-secondary: #dbeafe;
+  --color-blue-accent: #eff6ff;
+  
+  /* Sidebar colors */
+  --color-sidebar: #faf9f7;
+  --color-sidebar-foreground: #3c2f2a;
+  --color-sidebar-primary: #3c2f2a;
+  --color-sidebar-primary-foreground: #faf9f7;
+  --color-sidebar-accent: #f5f3f0;
+  --color-sidebar-accent-foreground: #3c2f2a;
+  --color-sidebar-border: #ede8e2;
+  --color-sidebar-ring: #8b7355;
+  
+  /* Chart colors */
+  --color-chart-1: #3b82f6;
+  --color-chart-2: #8b7355;
+  --color-chart-3: #6b5b73;
+  --color-chart-4: #a67c5a;
+  --color-chart-5: #8fbc8f;
+  
+  /* Border radius */
+  --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* Dark theme */
+.dark {
+  --color-background: #1a1612;
+  --color-foreground: #f5f1eb;
+  --color-card: #1a1612;
+  --color-card-foreground: #f5f1eb;
+  --color-popover: #1a1612;
+  --color-popover-foreground: #f5f1eb;
+  --color-primary: #f5f1eb;
+  --color-primary-foreground: #2d251f;
+  --color-secondary: #2d251f;
+  --color-secondary-foreground: #f5f1eb;
+  --color-muted: #2d251f;
+  --color-muted-foreground: #a38b6f;
+  --color-accent: #2d251f;
+  --color-accent-foreground: #f5f1eb;
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #2d251f;
+  --color-input: #2d251f;
+  --color-ring: #6b5b47;
+  --color-blue-primary: #60a5fa;
+  --color-blue-primary-foreground: #ffffff;
+  --color-blue-secondary: #1e3a8a;
+  --color-blue-accent: #1e40af;
+  --color-sidebar: #2d251f;
+  --color-sidebar-foreground: #f5f1eb;
+  --color-sidebar-primary: #60a5fa;
+  --color-sidebar-primary-foreground: #f5f1eb;
+  --color-sidebar-accent: #3a302a;
+  --color-sidebar-accent-foreground: #f5f1eb;
+  --color-sidebar-border: #3a302a;
+  --color-sidebar-ring: #6b5b47;
+  --color-chart-1: #60a5fa;
+  --color-chart-2: #a38b6f;
+  --color-chart-3: #8b7d8b;
+  --color-chart-4: #d4a574;
+  --color-chart-5: #a8d5a8;
+}
+
+/* Tailwind color mappings for shadcn components */
 @layer base {
-  /* Base font size adjustments */
+  :root {
+    --background: var(--color-background);
+    --foreground: var(--color-foreground);
+    --card: var(--color-card);
+    --card-foreground: var(--color-card-foreground);
+    --popover: var(--color-popover);
+    --popover-foreground: var(--color-popover-foreground);
+    --primary: var(--color-primary);
+    --primary-foreground: var(--color-primary-foreground);
+    --secondary: var(--color-secondary);
+    --secondary-foreground: var(--color-secondary-foreground);
+    --muted: var(--color-muted);
+    --muted-foreground: var(--color-muted-foreground);
+    --accent: var(--color-accent);
+    --accent-foreground: var(--color-accent-foreground);
+    --destructive: var(--color-destructive);
+    --destructive-foreground: var(--color-destructive-foreground);
+    --border: var(--color-border);
+    --input: var(--color-input);
+    --ring: var(--color-ring);
+  }
+
   html {
-    font-size: 15px;
+    font-size: var(--font-size);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
   
   * {
-    @apply border-[hsl(var(--border))];
+    border-color: var(--color-border);
   }
   
   body {
-    @apply bg-[hsl(var(--background))] text-[hsl(var(--foreground))];
+    background-color: var(--color-background);
+    color: var(--color-foreground);
     font-feature-settings: "rlig" 1, "calt" 1, "cv01", "cv02", "cv03", "ss01";
   }
   
   /* Focus ring styling */
   *:focus-visible {
-    @apply outline-none ring-2 ring-[hsl(var(--ring))] ring-offset-2 ring-offset-[hsl(var(--ring-offset))];
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-ring);
+  }
+  
+  /* Base typography for elements without Tailwind classes */
+  :where(:not(:has([class*=" text-"]), :not(:has([class^="text-"])))) {
+    h1 {
+      font-size: 1.5rem;
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h3 {
+      font-size: 1.125rem;
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    h4 {
+      font-size: 1rem;
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    p {
+      font-size: 1rem;
+      font-weight: var(--font-weight-normal);
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    label {
+      font-size: 1rem;
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+      color: var(--color-foreground);
+    }
+
+    button {
+      font-size: 1rem;
+      font-weight: var(--font-weight-medium);
+      line-height: 1.5;
+    }
+
+    input {
+      font-size: 1rem;
+      font-weight: var(--font-weight-normal);
+      line-height: 1.5;
+    }
   }
 }
 
-/* Typography classes */
 @layer components {
-  .text-heading {
-    @apply text-lg font-semibold text-gray-900 tracking-tight;
-  }
-
-  .text-subheading {
-    @apply text-sm font-medium text-gray-700;
-  }
-
-  .text-caption {
-    @apply text-xs font-medium text-gray-500;
-  }
-
-  .text-body {
-    @apply text-sm text-gray-700;
-  }
-
-  .text-small {
-    @apply text-xs text-gray-600;
-  }
-  
-  /* Form-related components */
-  .form-label {
-    @apply block text-xs font-medium text-gray-700 mb-1.5;
-  }
-  
-  .form-field {
-    @apply mb-4;
-  }
-  
-  .form-error {
-    @apply mt-1 text-xs text-error-700;
-  }
-  
-  /* Layout components */
-  .page-container {
-    @apply px-6 py-5 max-w-7xl mx-auto;
-  }
-  
-  .page-header {
-    @apply mb-6;
-  }
-  
-  .page-title {
-    @apply text-2xl font-semibold text-gray-900 tracking-tight;
-  }
-  
-  .page-description {
-    @apply text-sm text-gray-500 mt-1;
-  }
-  
+  /* Card components */
   .card {
-    @apply bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden;
+    background-color: var(--color-card);
+    color: var(--color-card-foreground);
+    border-radius: var(--radius);
+    border: 1px solid var(--color-border);
   }
   
   .card-header {
-    @apply p-4 border-b border-gray-200;
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--color-border);
   }
   
   .card-body {
-    @apply p-4;
+    padding: 1.5rem;
   }
   
   .card-footer {
-    @apply p-4 bg-gray-50 border-t border-gray-200;
+    padding: 1.5rem;
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-muted);
   }
   
-  /* Data display */
-  .table-container {
-    @apply rounded-lg border border-gray-200 overflow-hidden bg-white;
+  /* Button components */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius);
+    font-weight: var(--font-weight-medium);
+    transition: all 0.2s;
+    cursor: pointer;
+    border: none;
+    outline: none;
+  }
+  
+  .btn:focus-visible {
+    box-shadow: 0 0 0 2px var(--color-ring);
+  }
+  
+  .btn-primary {
+    background-color: var(--color-blue-primary);
+    color: var(--color-blue-primary-foreground);
+  }
+  
+  .btn-primary:hover {
+    background-color: var(--color-blue-primary);
+    opacity: 0.9;
+  }
+  
+  .btn-secondary {
+    background-color: var(--color-secondary);
+    color: var(--color-secondary-foreground);
+    border: 1px solid var(--color-border);
+  }
+  
+  .btn-secondary:hover {
+    background-color: var(--color-accent);
+  }
+  
+  .btn-destructive {
+    background-color: var(--color-destructive);
+    color: var(--color-destructive-foreground);
+  }
+  
+  .btn-destructive:hover {
+    background-color: var(--color-destructive);
+    opacity: 0.9;
+  }
+  
+  .btn-ghost {
+    background-color: transparent;
+    color: var(--color-foreground);
+  }
+  
+  .btn-ghost:hover {
+    background-color: var(--color-accent);
+  }
+  
+  /* Size variants */
+  .btn-sm {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+  }
+  
+  .btn-md {
+    padding: 0.75rem 1.5rem;
+    font-size: 1rem;
+  }
+  
+  .btn-lg {
+    padding: 1rem 2rem;
+    font-size: 1.125rem;
+  }
+  
+  /* Input components */
+  .input {
+    background-color: var(--color-input-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    padding: 0.75rem;
+    font-size: 1rem;
+    transition: border-color 0.2s;
+  }
+  
+  .input:focus {
+    border-color: var(--color-ring);
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-ring);
+  }
+  
+  /* Table components */
+  .table {
+    width: 100%;
+    border-collapse: collapse;
   }
   
   .table-header {
-    @apply border-b border-gray-200;
+    background-color: var(--color-muted);
   }
   
   .table-header-cell {
-    @apply py-3 px-4 text-xs font-medium text-gray-700;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-muted-foreground);
+    border-bottom: 1px solid var(--color-border);
   }
   
   .table-row {
-    @apply border-b border-gray-100 transition-colors hover:bg-gray-50;
+    border-bottom: 1px solid var(--color-border);
+    transition: background-color 0.2s;
+  }
+  
+  .table-row:hover {
+    background-color: var(--color-blue-accent);
+  }
+  
+  .table-row[aria-selected='true'],
+  .table-row[data-selected='true'],
+  .table-row.is-selected {
+    background-color: var(--color-blue-secondary);
   }
   
   .table-cell {
-    @apply py-3 px-4;
+    padding: 0.75rem 1rem;
   }
   
-  /* UI Embellishments */
+  /* Badge components */
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: var(--font-weight-medium);
   }
   
   .badge-primary {
-    @apply bg-brand-100 text-brand-800;
+    background-color: var(--color-blue-secondary);
+    color: var(--color-blue-primary);
   }
   
   .badge-secondary {
-    @apply bg-gray-100 text-gray-800;
+    background-color: var(--color-secondary);
+    color: var(--color-secondary-foreground);
   }
   
-  .badge-success {
-    @apply bg-success-100 text-success-800;
+  .badge-destructive {
+    background-color: var(--color-destructive);
+    color: var(--color-destructive-foreground);
   }
   
-  .badge-error {
-    @apply bg-error-100 text-error-800;
+  /* Utility classes */
+  .text-blue {
+    color: var(--color-blue-primary);
   }
   
-  .badge-warning {
-    @apply bg-warning-100 text-warning-800;
+  .border-blue {
+    border-color: var(--color-blue-secondary);
   }
   
-  .badge-info {
-    @apply bg-info-100 text-info-800;
+  .bg-blue-accent {
+    background-color: var(--color-blue-accent);
+  }
+  
+  .bg-sidebar {
+    background-color: var(--color-sidebar);
+    color: var(--color-sidebar-foreground);
+  }
+  
+  .bg-sidebar-accent {
+    background-color: var(--color-sidebar-accent);
+    color: var(--color-sidebar-accent-foreground);
   }
 }

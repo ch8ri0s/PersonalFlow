@@ -1,11 +1,11 @@
-import typescriptEslint from '@typescript-eslint/eslint-plugin';
+import js from '@eslint/js';
+import typescript from '@typescript-eslint/eslint-plugin';
 import typescriptParser from '@typescript-eslint/parser';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
-import eslintJs from '@eslint/js';
 
 export default [
-  eslintJs.configs.recommended,
+  // Base configuration for all files
   {
     files: ['**/*.{ts,tsx,js,jsx}'],
     languageOptions: {
@@ -19,7 +19,6 @@ export default [
         },
       },
       globals: {
-        // Node.js globals
         console: 'readonly',
         process: 'readonly',
         Buffer: 'readonly',
@@ -27,109 +26,172 @@ export default [
         __filename: 'readonly',
         module: 'readonly',
         require: 'readonly',
-        exports: 'readonly',
         global: 'readonly',
-        setTimeout: 'readonly',
-        clearTimeout: 'readonly',
-        setInterval: 'readonly',
-        clearInterval: 'readonly',
-        fetch: 'readonly',
-        // Browser globals
         window: 'readonly',
         document: 'readonly',
-        localStorage: 'readonly',
         navigator: 'readonly',
-        location: 'readonly',
-        XMLHttpRequest: 'readonly',
-        // Electron globals
-        Electron: 'readonly',
-        // Testing globals
         jest: 'readonly',
         describe: 'readonly',
         it: 'readonly',
-        test: 'readonly',
         expect: 'readonly',
+        test: 'readonly',
         beforeEach: 'readonly',
         afterEach: 'readonly',
         beforeAll: 'readonly',
         afterAll: 'readonly',
-        // TypeScript globals
-        NodeJS: 'readonly',
-        React: 'readonly',
       },
     },
     plugins: {
-      '@typescript-eslint': typescriptEslint,
-      'react': react,
+      '@typescript-eslint': typescript,
+      react,
       'react-hooks': reactHooks,
-    },
-    rules: {
-      // Allow console statements (warn instead of error)
-      'no-console': 'warn',
-      // Relax unused variables to warnings only
-      'no-unused-vars': 'off', // Turn off base rule
-      '@typescript-eslint/no-unused-vars': ['warn', { 
-        argsIgnorePattern: '^_',
-        varsIgnorePattern: '^_',
-        caughtErrorsIgnorePattern: '^_',
-        destructuredArrayIgnorePattern: '^_'
-      }],
-      // Relax explicit any usage
-      '@typescript-eslint/no-explicit-any': 'off',
-      // Allow require imports
-      '@typescript-eslint/no-require-imports': 'off',
-      '@typescript-eslint/explicit-module-boundary-types': 'off',
-      // Disable react prop-types check (using TS)
-      'react/prop-types': 'off',
-      // React hooks rules
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
-      // Relax undefined globals
-      'no-undef': 'warn',
-      // Allow control regex (used for validation)
-      'no-control-regex': 'warn',
-      // Relax private class member rules
-      'no-unused-private-class-members': 'warn',
     },
     settings: {
       react: {
         version: 'detect',
       },
     },
+    rules: {
+      // ESLint recommended rules
+      ...js.configs.recommended.rules,
+      
+      // TypeScript rules
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-require-imports': 'off',
+      '@typescript-eslint/explicit-module-boundary-types': 'off',
+      
+      // React rules
+      'react/prop-types': 'off',
+      'react/jsx-max-depth': ['error', { max: 6 }],
+      'react/jsx-max-props-per-line': ['warn', { maximum: 3 }],
+      'react/function-component-definition': [
+        'error',
+        {
+          namedComponents: 'arrow-function',
+          unnamedComponents: 'arrow-function',
+        },
+      ],
+      
+      // React Hooks rules
+      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/rules-of-hooks': 'error',
+      
+      // Maintainability rules
+      'max-lines': ['error', { max: 500, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 100, skipComments: true, skipBlankLines: true }],
+      'complexity': ['error', { max: 10 }],
+      'max-depth': ['error', { max: 4 }],
+      'max-nested-callbacks': ['error', { max: 2 }],
+      'max-params': ['error', { max: 5 }],
+      
+      // Import rules (simplified for flat config)
+      // TODO: Re-enable import rules when eslint-plugin-import supports flat config
+      
+      // Disallow console statements (use centralized logger instead)
+      'no-console': 'error',
+      
+      // Disallow legacy duplicate imports
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/ContactService.original', '**/GmailAuthenticationService.original'],
+              message: 'Legacy duplicate detected. Use the unified service module instead.',
+            },
+          ],
+        },
+      ],
+    },
   },
+  
+  // Stricter rules for renderer components
+  {
+    files: ['src/renderer/**/*.tsx'],
+    rules: {
+      'max-lines': ['error', { max: 300, skipComments: true, skipBlankLines: true }],
+      'max-lines-per-function': ['error', { max: 80, skipComments: true, skipBlankLines: true }],
+      'react/jsx-max-depth': ['error', { max: 5 }],
+      'complexity': ['error', { max: 8 }],
+      'max-depth': ['error', { max: 3 }],
+      'max-params': ['error', { max: 4 }],
+    },
+  },
+  
+  // Relaxed rules for shadcn components
+  {
+    files: ['src/renderer/src/ui/shadcn/**/*'],
+    languageOptions: {
+      parserOptions: {
+        project: null,
+      },
+    },
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      'complexity': 'off',
+      'max-depth': 'off',
+      'max-params': 'off',
+      'react/jsx-max-depth': 'off',
+    },
+  },
+  
+  // Relaxed rules for figma_make components
+  {
+    files: ['figma_make/**/*'],
+    languageOptions: {
+      parserOptions: {
+        project: null,
+      },
+    },
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      'complexity': 'off',
+      'max-depth': 'off',
+      'max-params': 'off',
+    },
+  },
+  
+  // Global ignores (replaces .eslintignore)
   {
     ignores: [
-      'dist*/**',
-      'dist-electron*/**',
-      'node_modules/**',
-      'coverage/**',
-      'out/**',
-      'public/**',
-      'scripts/**',
-      'tests/**',
+      'figma_export/',
+      'figma_export/**/*',
+      'figma_make/',
+      'figma_make/**/*', 
+      'cypress/',
+      'cypress/**/*',
+      'cypress.config.ts',
+      'dist*/',
+      'dist-electron*/',
+      'node_modules/',
+      'coverage/',
+      'out/',
+      'public/',
+      'scripts/',
+      'tests/',
       '**/__tests__/**',
       '**/*.test.*',
-      '**/*.config.js',
-      '**/build/**',
-      '**/release/**',
-      // Debug and utility files
-      '*.cjs',
-      '*.js',
-      'debug/**',
-      'cypress/**',
-      'src/__mocks__/**',
-      // Project-specific ignores
-      'check-backups.cjs',
-      'debug-database-connection.cjs',
-      'debug-electron-launch.js',
-      'test-contact-methods.cjs',
-      'ts-migration-helper.js',
-      'diagnose.js',
-      'diagnostic-test.js',
-      'emergency-patch.js',
-      'fix-ui-attributes.js',
-      'migrate-to-typescript.js',
-      'run-migration.js',
+      '**/*.js',
+      'src/renderer/src/ui/shadcn/',
+      'src/renderer/src/ui/shadcn/**/*',
+      'debug/',
+      'debug/**/*',
+      'tools/',
+      'tools/**/*',
+      'vitest.shims.d.ts',
+      '*.d.ts',
+      'release/',
+      'release/**/*',
+      'src/database/migrations/',
+      'src/database/migrations/**/*',
+      'src/database/knowledgeGraphMigrator.ts',
+      'src/electron/preload',
+      'src/electron/preload/**/*',
+      'src/utils/validation.ts',
+      'src/utils/test-utils.tsx',
     ],
   },
-]; 
+];

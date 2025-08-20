@@ -5,7 +5,7 @@
 // @ts-nocheck
 import { IpcMain, BrowserWindow } from 'electron';
 import { logger } from '../../utils/logger';
-import { registerContactHandlers } from './contactHandlers';
+import { registerContactHandlers as _registerContactHandlers } from './contact';
 import { registerUserHandlers } from './userHandlers';
 import { registerSystemHandlers } from './systemHandlers';
 import { registerExportHandlers } from './exportHandlers';
@@ -24,14 +24,21 @@ import { registerGmailHandlers } from './gmailHandlers';
 import { registerAnalyticsHandlers } from './analyticsHandlers';
 import { registerPostHogHandlers } from './postHogHandlers';
 import { registerEnrichmentHandlers } from './enrichmentHandlers';
-import { registerBiometricHandlers, initializeBiometricService } from './biometricHandlers';
+import {
+  registerBiometricHandlers,
+  initializeBiometricService,
+} from './biometricHandlers';
 import { registerPromptHandlers } from './promptHandlers';
 import { registerPerformanceHandlers } from './performanceHandlers';
 import { registerContactDeduplicationHandlers } from './contactDeduplicationHandlers';
 import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandlers';
 import { registerOpikHandlers } from './opikHandlers';
+import registerContactCreationMonitoringHandlers from './contactCreationMonitoringHandlers';
 import HandlerRegistry from './HandlerRegistry';
+import { registerContactWorkflowHandlers } from './contactWorkflowHandlers';
 import { Services } from '../../types/services';
+import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
+import { registerContactsNativeHandlers } from './contactsNativeHandlers';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -81,73 +88,102 @@ export async function registerAllHandlers(
       },
       {
         name: 'user',
-        register: () => services.userService && registerUserHandlers(ipcMain, services),
+        register: () =>
+          services.userService && registerUserHandlers(ipcMain, services),
         requires: ['userService'],
       },
       {
         name: 'contact',
         register: async () => {
           if (!services.contactService) {
-            logger.error('Contact service not available during handler registration');
+            logger.error(
+              'Contact service not available during handler registration'
+            );
             return [];
           }
-          logger.info('Registering contact handlers through HandlerRegistry', { 
-            contactServiceAvailable: !!services.contactService 
+          logger.info('Registering contact handlers through HandlerRegistry', {
+            contactServiceAvailable: !!services.contactService,
           });
-          
+
           // Use the unified HandlerRegistry system
-          const registryResult = await HandlerRegistry.registerAll(ipcMain, services, {
-            contact: true,
-            // Disable other services to avoid conflicts during contact registration
-            reminder: false,
-            user: false,
-            ai: false,
-            linkedInScraper: false,
-            companyTracking: false,
-            contactEnhancement: false,
-            contactIntelligence: false
-          });
-          
+          const registryResult = await HandlerRegistry.registerAll(
+            ipcMain,
+            services,
+            {
+              contact: true,
+              // Disable other services to avoid conflicts during contact registration
+              reminder: false,
+              user: false,
+              ai: false,
+              linkedInScraper: false,
+              companyTracking: false,
+              contactEnhancement: false,
+              contactIntelligence: false,
+            }
+          );
+
           const contactHandlers = registryResult.entities
-            .filter(entity => entity.entityName === 'Contact')
-            .flatMap(entity => entity.registeredEvents);
-          
-          logger.info('Contact handlers registered through HandlerRegistry', { 
+            .filter((entity) => entity.entityName === 'Contact')
+            .flatMap((entity) => entity.registeredEvents);
+
+          logger.info('Contact handlers registered through HandlerRegistry', {
             handlers: contactHandlers,
-            totalHandlers: registryResult.totalHandlers
+            totalHandlers: registryResult.totalHandlers,
           });
-          
+
           return contactHandlers;
         },
         requires: ['contactService'],
       },
       {
+        name: 'contactIntelligence',
+        register: () => {
+          if (!services.contactService) {
+            logger.warn(
+              'Contact service not available for intelligence handlers'
+            );
+            return [];
+          }
+          logger.info('Registering contact intelligence handlers');
+          const events = registerContactIntelligenceHandlers(
+            ipcMain,
+            services as any
+          );
+          logger.info('Contact intelligence handlers registered', { events });
+          return events;
+        },
+        requires: ['contactService'],
+      },
+      {
         name: 'reminder',
-        register: () => services.contactService &&
+        register: () =>
+          services.contactService &&
           registerReminderHandlers(ipcMain, services),
         requires: ['contactService'],
       },
       {
         name: 'note',
-        register: () => services.contactService && 
-          registerNoteHandlers(ipcMain, services),
+        register: () =>
+          services.contactService && registerNoteHandlers(ipcMain, services),
         requires: ['contactService'],
       },
       {
         name: 'export',
-        register: () => services.contactService &&
+        register: () =>
+          services.contactService &&
           registerExportHandlers(ipcMain, services, mainWindow),
         requires: ['contactService'],
       },
       {
         name: 'sync',
-        register: () => services.syncService && 
-          registerSyncHandlers(ipcMain, services),
+        register: () =>
+          services.syncService && registerSyncHandlers(ipcMain, services),
         requires: ['syncService'],
       },
       {
         name: 'reporting',
-        register: () => services.reportingService &&
+        register: () =>
+          services.reportingService &&
           registerReportingHandlers(ipcMain, services as any),
         requires: ['reportingService'],
       },
@@ -158,7 +194,9 @@ export async function registerAllHandlers(
       },
       {
         name: 'ai',
-        register: () => services.aiService && services.transformersService &&
+        register: () =>
+          services.aiService &&
+          services.transformersService &&
           registerAIHandlers(ipcMain),
         requires: ['aiService', 'transformersService'],
       },
@@ -169,7 +207,8 @@ export async function registerAllHandlers(
       },
       {
         name: 'publicLinkedIn',
-        register: () => services.publicLinkedInScraperService &&
+        register: () =>
+          services.publicLinkedInScraperService &&
           registerPublicLinkedInHandlers(),
         requires: ['publicLinkedInScraperService'],
       },
@@ -185,16 +224,23 @@ export async function registerAllHandlers(
             logger.warn('Database not available for company service handlers');
             return [];
           }
-          logger.info('Registering company service handlers with unified HandlerFactory');
+          logger.info(
+            'Registering company service handlers with unified HandlerFactory'
+          );
           try {
-            const companyEvents = registerCompanyServiceHandlers(ipcMain, services.db);
-            logger.info('Company service handlers registered successfully', { 
+            const companyEvents = registerCompanyServiceHandlers(
+              ipcMain,
+              services.db
+            );
+            logger.info('Company service handlers registered successfully', {
               events: companyEvents,
-              eventCount: companyEvents.length 
+              eventCount: companyEvents.length,
             });
             return companyEvents;
           } catch (error) {
-            logger.error('Failed to register company service handlers', { error });
+            logger.error('Failed to register company service handlers', {
+              error,
+            });
             return [];
           }
         },
@@ -204,7 +250,9 @@ export async function registerAllHandlers(
         name: 'knowledgeGraph',
         register: () => {
           if (!services.knowledgeGraphService) {
-            logger.warn('Knowledge graph service not available during handler registration');
+            logger.warn(
+              'Knowledge graph service not available during handler registration'
+            );
             return [];
           }
           logger.info('Registering knowledge graph handlers');
@@ -220,26 +268,35 @@ export async function registerAllHandlers(
             gmailServiceType: typeof services.gmailService,
             gmailServiceConstructor: services.gmailService?.constructor?.name,
             gmailServiceValue: services.gmailService,
-            allServiceKeys: Object.keys(services).filter(key => services[key as keyof Services] !== null),
+            allServiceKeys: Object.keys(services).filter(
+              (key) => services[key as keyof Services] !== null
+            ),
             servicesObjectKeys: Object.keys(services),
-            gmailServiceKey: 'gmailService' in services ? 'present' : 'missing'
+            gmailServiceKey: 'gmailService' in services ? 'present' : 'missing',
           });
-          
+
           if (!services.gmailService) {
-            logger.error('Gmail service not available during handler registration. Gmail handlers will NOT be registered.', {
-              servicesAvailable: Object.keys(services).filter(key => services[key as keyof Services] !== null),
-              gmailServiceValue: services.gmailService,
-              gmailServiceUndefined: services.gmailService === undefined,
-              gmailServiceNull: services.gmailService === null
-            });
+            logger.error(
+              'Gmail service not available during handler registration. Gmail handlers will NOT be registered.',
+              {
+                servicesAvailable: Object.keys(services).filter(
+                  (key) => services[key as keyof Services] !== null
+                ),
+                gmailServiceValue: services.gmailService,
+                gmailServiceUndefined: services.gmailService === undefined,
+                gmailServiceNull: services.gmailService === null,
+              }
+            );
             return [];
           }
-          
-          logger.info('Gmail service is available, proceeding with handler registration');
+
+          logger.info(
+            'Gmail service is available, proceeding with handler registration'
+          );
           const handlers = registerGmailHandlers(ipcMain, services);
-          logger.info('Gmail handlers registration completed', { 
+          logger.info('Gmail handlers registration completed', {
             registeredHandlers: handlers,
-            handlerCount: handlers.length 
+            handlerCount: handlers.length,
           });
           return handlers;
         },
@@ -250,7 +307,9 @@ export async function registerAllHandlers(
         register: () => {
           logger.info('Registering Analytics handlers');
           const analyticsEvents = registerAnalyticsHandlers(ipcMain);
-          logger.info('Analytics handlers registered', { events: analyticsEvents });
+          logger.info('Analytics handlers registered', {
+            events: analyticsEvents,
+          });
           return analyticsEvents;
         },
         requires: [], // Analytics is optional - can work without other services
@@ -259,12 +318,16 @@ export async function registerAllHandlers(
         name: 'posthog',
         register: () => {
           if (!services.postHogAnalyticsService) {
-            logger.warn('PostHog analytics service not available during handler registration');
+            logger.warn(
+              'PostHog analytics service not available during handler registration'
+            );
             return [];
           }
           logger.info('Registering PostHog handlers');
           const postHogEvents = registerPostHogHandlers(ipcMain);
-          logger.info('PostHog handlers registered successfully', { events: postHogEvents });
+          logger.info('PostHog handlers registered successfully', {
+            events: postHogEvents,
+          });
           return postHogEvents;
         },
         requires: ['postHogAnalyticsService'],
@@ -273,7 +336,9 @@ export async function registerAllHandlers(
         name: 'enrichment',
         register: () => {
           if (!services.contactEnhancementService || !services.db) {
-            logger.warn('Enrichment service or database not available during handler registration');
+            logger.warn(
+              'Enrichment service or database not available during handler registration'
+            );
             return [];
           }
           logger.info('Registering enrichment handlers');
@@ -290,18 +355,25 @@ export async function registerAllHandlers(
             logger.warn('Database not available for biometric authentication');
             return [];
           }
-          logger.info('Initializing and registering biometric authentication handlers');
+          logger.info(
+            'Initializing and registering biometric authentication handlers'
+          );
           try {
             // Initialize the biometric service with the database
             initializeBiometricService(services.db);
-            
+
             // Register the handlers
             const biometricEvents = registerBiometricHandlers(ipcMain);
-            
-            logger.info('Biometric authentication handlers registered', { events: biometricEvents });
+
+            logger.info('Biometric authentication handlers registered', {
+              events: biometricEvents,
+            });
             return biometricEvents;
           } catch (error) {
-            logger.error('Failed to register biometric authentication handlers', { error });
+            logger.error(
+              'Failed to register biometric authentication handlers',
+              { error }
+            );
             return [];
           }
         },
@@ -311,7 +383,9 @@ export async function registerAllHandlers(
         name: 'prompts',
         register: () => {
           if (!services.promptManager) {
-            logger.warn('PromptManager not available during handler registration');
+            logger.warn(
+              'PromptManager not available during handler registration'
+            );
             return [];
           }
           logger.info('Registering prompt handlers');
@@ -325,40 +399,90 @@ export async function registerAllHandlers(
         name: 'performance',
         register: () => {
           if (!services.performanceMonitoringService) {
-            logger.warn('Performance monitoring service not available during handler registration');
+            logger.warn(
+              'Performance monitoring service not available during handler registration'
+            );
             return [];
           }
           logger.info('Registering performance monitoring handlers');
           const performanceEvents = registerPerformanceHandlers(ipcMain);
-          logger.info('Performance monitoring handlers registered', { events: performanceEvents });
+          logger.info('Performance monitoring handlers registered', {
+            events: performanceEvents,
+          });
           return performanceEvents;
         },
         requires: ['performanceMonitoringService'],
       },
       {
         name: 'contactDeduplication',
-        register: () => {
-          if (!services.promptManager || !services.aiService || !services.contactService) {
-            logger.warn('Required services not available for contact deduplication handlers');
+        register: async () => {
+          logger.info('🔍 DEDUPLICATION: Attempting to register handlers...', {
+            hasPromptManager: !!services.promptManager,
+            hasAiService: !!services.aiService,
+            hasContactService: !!services.contactService,
+            hasContactDeduplicationService: !!services.contactDeduplicationService,
+            hasContactVectorDeduplicationService: !!services.contactVectorDeduplicationService,
+          });
+
+          if (
+            !services.promptManager ||
+            !services.aiService ||
+            !services.contactService ||
+            !services.contactDeduplicationService
+          ) {
+            logger.warn(
+              '🔍 DEDUPLICATION: Required services not available for contact deduplication handlers',
+              {
+                promptManager: !!services.promptManager,
+                aiService: !!services.aiService,
+                contactService: !!services.contactService,
+                contactDeduplicationService: !!services.contactDeduplicationService,
+                contactVectorDeduplicationService: !!services.contactVectorDeduplicationService,
+                embeddingsService: !!services.embeddingsService,
+                vectorStoreService: !!services.vectorStoreService,
+              }
+            );
             return [];
           }
-          logger.info('Registering contact deduplication handlers');
-          const deduplicationEvents = registerContactDeduplicationHandlers(
-            ipcMain, 
-            services.promptManager, 
-            services.aiService as any, 
-            services.contactService as any
+
+          logger.info(
+            '🔍 DEDUPLICATION: All services available, registering handlers...'
           );
-          logger.info('Contact deduplication handlers registered', { events: deduplicationEvents });
-          return deduplicationEvents;
+
+          try {
+            const deduplicationEvents = await registerContactDeduplicationHandlers(
+              ipcMain,
+              {
+                promptManager: services.promptManager,
+                aiService: services.aiService as any,
+                contactService: services.contactService as any,
+                embeddingsService: services.embeddingsService,
+                vectorStoreService: services.vectorStoreService,
+                contactDeduplicationService: services.contactDeduplicationService,
+                contactVectorDeduplicationService: services.contactVectorDeduplicationService
+              }
+            );
+            logger.info('🔍 DEDUPLICATION: Handlers registered successfully', {
+              events: deduplicationEvents,
+            });
+            return deduplicationEvents;
+          } catch (error) {
+            logger.error('🔍 DEDUPLICATION: Error registering handlers', {
+              error: error instanceof Error ? error.message : 'Unknown error',
+              stack: error instanceof Error ? error.stack : undefined,
+            });
+            return [];
+          }
         },
-        requires: ['promptManager', 'aiService', 'contactService'],
+        requires: ['promptManager', 'aiService', 'contactService', 'contactDeduplicationService'],
       },
       {
         name: 'companyAutocomplete',
         register: () => {
           if (!services.companyService) {
-            logger.warn('Company service not available for company autocomplete handlers');
+            logger.warn(
+              'Company service not available for company autocomplete handlers'
+            );
             return [];
           }
           logger.info('Registering company autocomplete handlers');
@@ -366,7 +490,9 @@ export async function registerAllHandlers(
             ipcMain,
             services.companyService
           );
-          logger.info('Company autocomplete handlers registered', { events: companyEvents });
+          logger.info('Company autocomplete handlers registered', {
+            events: companyEvents,
+          });
           return companyEvents;
         },
         requires: ['companyService'],
@@ -375,15 +501,76 @@ export async function registerAllHandlers(
         name: 'opik',
         register: () => {
           if (!services.opikService) {
-            logger.warn('Opik service not available during handler registration');
+            logger.warn(
+              'Opik service not available during handler registration'
+            );
             return [];
           }
           logger.info('Registering Opik handlers');
           const opikEvents = registerOpikHandlers(ipcMain);
-          logger.info('Opik handlers registered successfully', { events: opikEvents });
+          logger.info('Opik handlers registered successfully', {
+            events: opikEvents,
+          });
           return opikEvents;
         },
         requires: ['opikService'],
+      },
+      {
+        name: 'contactMonitoring',
+        register: () => {
+          logger.info('Registering contact monitoring handlers');
+          try {
+            registerContactCreationMonitoringHandlers(ipcMain, services);
+            const monitoringEvents = [
+              'contact-monitoring:getStats',
+              'contact-monitoring:getAlerts',
+              'contact-monitoring:getOperationMetrics',
+              'contact-monitoring:updateConfig',
+              'contact-monitoring:getConfig',
+              'contact-monitoring:setEnabled',
+              'contact-monitoring:getDailyCosts',
+              'contact-monitoring:updatePrivacySettings',
+              'contact-monitoring:getPrivacyStatus',
+              'contact-monitoring:deleteLocalData',
+              'contact-monitoring:deleteExternalData',
+              'contact-monitoring:reloadPrivacySettings',
+              'contact-monitoring:exportData',
+            ];
+            logger.info('Contact monitoring handlers registered successfully', {
+              events: monitoringEvents,
+            });
+            return monitoringEvents;
+          } catch (error) {
+            logger.error('Failed to register contact monitoring handlers', {
+              error,
+            });
+            return [];
+          }
+        },
+        requires: [], // Contact monitoring doesn't require specific services as it handles the checks internally
+      },
+      {
+        name: 'ContactsNative',
+        requires: [],
+        register: async () => registerContactsNativeHandlers(ipcMain),
+      },
+      {
+        name: 'contactWorkflow',
+        register: () => {
+          if (!services.contactWorkflowOrchestrator) {
+            logger.warn(
+              'Contact workflow orchestrator not available during handler registration'
+            );
+            return [];
+          }
+          logger.info('Registering contact workflow handlers');
+          const workflowEvents = registerContactWorkflowHandlers();
+          logger.info('Contact workflow handlers registered successfully', {
+            events: workflowEvents,
+          });
+          return workflowEvents;
+        },
+        requires: ['contactWorkflowOrchestrator'],
       },
     ];
 

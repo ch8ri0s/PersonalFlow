@@ -83,7 +83,7 @@ const config = {
       NSCameraUsageDescription: 'This app does not use the camera.',
       NSMicrophoneUsageDescription: 'This app does not use the microphone.',
       NSLocationUsageDescription: 'This app does not use location services.',
-      NSHumanReadableCopyright: '© 2024 PersonalFlow. All rights reserved.'
+      NSContactsUsageDescription: 'PersonalFlow needs access to your contacts to import and sync your address book.'
     },
 
     // Extra files to copy
@@ -92,6 +92,23 @@ const config = {
         from: 'node_modules/better-sqlite3/build/Release',
         to: 'Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release',
         filter: ['*.node']
+      }
+    ],
+
+    // Extra resources (non-ASAR) bundled into Contents/Resources
+    extraResources: [
+      // Bundle the signed ContactsHelper binary at Contents/Resources/ContactsHelper
+      {
+        from: 'native/mac/ContactsHelper/.build/arm64-apple-macosx/release/ContactsHelper',
+        to: 'ContactsHelper'
+      },
+      {
+        from: 'native/mac/ContactsHelper/.build/x86_64-apple-macosx/release/ContactsHelper',
+        to: 'ContactsHelper'
+      },
+      {
+        from: 'native/mac/ContactsHelper/.build/release/ContactsHelper',
+        to: 'ContactsHelper'
       }
     ]
   },
@@ -107,7 +124,7 @@ const config = {
     ],
     
     // Windows signing (if configured)
-    cscLink: process.env.WINDOWS_CERTIFICATE_FILE,
+    // cscLink/cscKeyPassword can be set via env
     cscKeyPassword: process.env.WINDOWS_CERTIFICATE_PASSWORD
   },
 
@@ -153,16 +170,8 @@ const config = {
       height: 380
     },
     contents: [
-      {
-        x: 130,
-        y: 220
-      },
-      {
-        x: 410,
-        y: 220,
-        type: 'link',
-        path: '/Applications'
-      }
+      { x: 130, y: 220 },
+      { x: 410, y: 220, type: 'link', path: '/Applications' }
     ]
   },
 
@@ -192,26 +201,7 @@ if (isDevelopment) {
 
 // CI-specific overrides
 if (isCI) {
-  console.log('🚀 Building in CI environment');
-  
-  // Use environment variables for signing
-  if (process.env.APPLE_ID && process.env.APPLE_APP_SPECIFIC_PASSWORD) {
-    config.mac.notarize = true;
-    console.log('📱 Notarization enabled with Apple ID');
-  } else if (process.env.APPLE_API_KEY) {
-    config.mac.notarize = true;
-    console.log('🔑 Notarization enabled with API key');
-  } else {
-    console.log('⚠️  No Apple credentials found - notarization disabled');
-    config.mac.notarize = false;
-  }
+  console.log('📦 CI build: using CI-specific settings');
 }
-
-// Environment-specific logging
-console.log(`📦 Electron Builder Configuration:`);
-console.log(`   Environment: ${isDevelopment ? 'Development' : 'Production'}`);
-console.log(`   Code Signing: ${config.mac.identity ? 'Enabled' : 'Disabled'}`);
-console.log(`   Notarization: ${config.mac.notarize ? 'Enabled' : 'Disabled'}`);
-console.log(`   Hardened Runtime: ${config.mac.hardenedRuntime ? 'Enabled' : 'Disabled'}`);
 
 module.exports = config;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Contact } from '../types';
-import ContactModal from './ContactModal';
+import { ContactModal } from './ContactModal';
 
 interface AddContactModalProps {
   open: boolean;
@@ -19,10 +19,30 @@ export const AddContactModal: React.FC<AddContactModalProps> = ({
     <ContactModal
       open={open}
       onOpenChange={onOpenChange}
-      onSubmit={onSubmit}
-      loading={loading}
-      contact={null} // null indicates add mode
-      title="Add New Contact"
+      onSubmit={async (workflowData) => {
+        // The new ContactModal handles the entire workflow
+        // Extract the contact data from the workflow result
+        const contactData = workflowData.information || workflowData;
+        
+        // Map ContactModal data to Partial<Contact>
+        const mapped: Partial<Contact> = {
+          first_name: contactData.firstName?.trim(),
+          last_name: contactData.lastName?.trim(),
+          email:
+            contactData.emails?.find((e: any) => e.isPrimary)?.value ||
+            contactData.emails?.[0]?.value,
+          phone:
+            contactData.phones?.find((p: any) => p.isPrimary)?.value ||
+            contactData.phones?.[0]?.value,
+          company: contactData.company,
+          job_title: contactData.jobTitle,
+          linkedin: contactData.linkedinUrl,
+          notes: contactData.notes,
+        };
+        await onSubmit(mapped);
+      }}
+      mode="create"
+      initialStep={1}
     />
   );
 };

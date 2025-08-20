@@ -1,58 +1,74 @@
-import { BaseService } from '../BaseService';
-import { PromptManager } from '../PromptManager';
-import AIService from '../AIService';
+import { Contact } from '../../types';
+import { UnifiedContactFormData, DuplicateCheckResult } from '../../renderer/src/types/UnifiedContactModal';
 import { ContactService } from '../ContactService';
 import { logger } from '../../utils/logger';
-import {
-  UnifiedContactFormData,
-  DuplicateCheckResult,
-  DuplicateContact,
-  DeduplicationServiceConfig
-} from '../../renderer/src/types/UnifiedContactModal';
-import { Contact } from '../../types';
 
-export interface DeduplicationConfig {
-  enabled: boolean;
-  confidenceThreshold: number;
-  checkFields: string[];
-  maxExistingContacts: number;
-  cacheDurationMinutes: number;
-}
+// Import strategies
+import { FuzzyMatchingStrategy } from './deduplication/strategies/FuzzyMatchingStrategy';
 
-export class ContactDeduplicationService extends BaseService {
-  private promptManager: PromptManager;
-  private aiService: AIService;
-  private contactService: ContactService;
-  private cache: Map<string, { result: DuplicateCheckResult; timestamp: number }> = new Map();
-  private config: DeduplicationConfig;
+// Import configuration and interfaces
+import { 
+  DeduplicationConfig, 
+  IDeduplicationStrategy 
+} from './deduplication/interfaces';
+import { DEFAULT_DEDUPLICATION_CONFIG } from './deduplication/constants';
+
+/**
+ * Modern ContactDeduplicationService using strategy pattern
+ * Supports multiple deduplication strategies with fallback mechanisms
+ */
+export class ContactDeduplicationService {
+  private strategies: IDeduplicationStrategy[] = [];
+  private config: DeduplicationConfig = { ...DEFAULT_DEDUPLICATION_CONFIG };
+  private initialized = false;
 
   constructor(
-    promptManager: PromptManager,
-    aiService: AIService,
-    contactService: ContactService
+    private promptManager?: any,
+    private aiService?: any,
+    private contactService?: ContactService,
+    private monitoringService?: any,
+    private vectorStoreService?: any,
+    private embeddingsService?: any,
+    private contactVectorDeduplicationService?: any
   ) {
-    super('ContactDeduplicationService');
-    this.promptManager = promptManager;
-    this.aiService = aiService;
-    this.contactService = contactService;
-    
-    // Default configuration
-    this.config = {
-      enabled: true,
-      confidenceThreshold: 70,
-      checkFields: ['firstName', 'lastName', 'emails', 'phones', 'company'],
-      maxExistingContacts: 50,
-      cacheDurationMinutes: 5
-    };
-  }
-
-  async initializeService(): Promise<void> {
-    logger.info('Initializing ContactDeduplicationService');
-    // Service is ready to use immediately
+    this.initializeStrategies();
   }
 
   /**
-   * Check for duplicate contacts using LLM analysis
+   * Initialize the deduplication service and all strategies
+   */
+  async initialize(): Promise<void> {
+    try {
+      console.log('Initializing ContactDeduplicationService');
+      
+      // Initialize all strategies
+      for (const strategy of this.strategies) {
+        try {
+          await strategy.initialize();
+          if (logger && logger.debug) {
+            logger.debug(`ContactDeduplicationService: Initialized strategy ${strategy.getName()}`);
+          }
+        } catch (error) {
+          if (logger && logger.warn) {
+            logger.warn(`ContactDeduplicationService: Failed to initialize strategy ${strategy.getName()}`, { error });
+          }
+        }
+      }
+
+      this.initialized = true;
+      if (logger && logger.info) {
+        logger.info('ContactDeduplicationService: Initialization complete');
+      }
+    } catch (error) {
+      if (logger && logger.error) {
+        logger.error('ContactDeduplicationService: Initialization failed', { error });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Check for duplicates using the best available strategy
    */
   async checkForDuplicates(contactData: UnifiedContactFormData): Promise<DuplicateCheckResult> {
     if (!this.config.enabled) {
@@ -60,70 +76,130 @@ export class ContactDeduplicationService extends BaseService {
         hasDuplicates: false,
         confidence: 0,
         possibleDuplicates: [],
-        reasoning: 'Deduplication disabled'
+        reasoning: 'Deduplication is disabled'
       };
     }
 
-    try {
-      // Check cache first
-      const cacheKey = this.generateCacheKey(contactData);
-      const cached = this.cache.get(cacheKey);
-      if (cached && (Date.now() - cached.timestamp) < (this.config.cacheDurationMinutes * 60 * 1000)) {
-        logger.debug('Returning cached deduplication result', { cacheKey });
-        return cached.result;
-      }
-
-      // Get existing contacts for comparison
-      const existingContacts = await this.getRelevantExistingContacts(contactData);
-      
-      if (existingContacts.length === 0) {
-        const result: DuplicateCheckResult = {
-          hasDuplicates: false,
-          confidence: 0,
-          possibleDuplicates: [],
-          reasoning: 'No existing contacts to compare against'
-        };
-        
-        this.cache.set(cacheKey, { result, timestamp: Date.now() });
-        return result;
-      }
-
-      // Perform LLM-based deduplication analysis
-      const result = await this.performLLMDeduplication(contactData, existingContacts);
-      
-      // Cache the result
-      this.cache.set(cacheKey, { result, timestamp: Date.now() });
-      
-      logger.info('Deduplication check completed', {
-        hasDuplicates: result.hasDuplicates,
-        confidence: result.confidence,
-        duplicateCount: result.possibleDuplicates.length
+    // Get existing contacts
+    const existingContacts = await this.getExistingContacts();
+    
+    if (logger && logger.info) {
+      logger.info('🔍 DEDUPLICATION: Getting existing contacts for comparison', {
+        inputContact: {
+          firstName: contactData.firstName,
+          lastName: contactData.lastName
+        }
       });
+    }
 
-      return result;
-    } catch (error) {
-      logger.error('Error during duplicate check:', error as any);
-      
-      // Return safe fallback
+    if (logger && logger.info) {
+      logger.info('🔍 DEDUPLICATION: Found existing contacts', {
+        count: existingContacts.length,
+        contacts: existingContacts.slice(0, 3).map(c => ({
+          id: c.id,
+          name: `${c.first_name} ${c.last_name}`
+        }))
+      });
+    }
+
+    if (existingContacts.length === 0) {
       return {
         hasDuplicates: false,
         confidence: 0,
         possibleDuplicates: [],
-        reasoning: `Deduplication check failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+        reasoning: 'No existing contacts to compare against'
       };
     }
+
+    // Try ContactVectorDeduplicationService first (highest priority)
+    if (this.contactVectorDeduplicationService && this.contactVectorDeduplicationService.isReady()) {
+      try {
+        if (logger && logger.debug) {
+          logger.debug('ContactDeduplicationService: Using ContactVectorDeduplicationService');
+        }
+        const result = await this.contactVectorDeduplicationService.checkForDuplicates(contactData);
+        
+        // Add service name to reasoning for debugging
+        result.reasoning = `[VectorService] ${result.reasoning}`;
+        
+        return result;
+      } catch (error) {
+        if (logger && logger.warn) {
+          logger.warn('ContactDeduplicationService: ContactVectorDeduplicationService failed', { error });
+        }
+      }
+    } else {
+      if (logger && logger.debug) {
+        logger.debug('ContactDeduplicationService: ContactVectorDeduplicationService not available or ready');
+      }
+    }
+
+    // Try strategies in order of priority (highest first)
+    const sortedStrategies = [...this.strategies].sort((a, b) => b.getPriority() - a.getPriority());
+    
+    for (const strategy of sortedStrategies) {
+      if (strategy.isAvailable()) {
+        try {
+          if (logger && logger.debug) {
+            logger.debug(`ContactDeduplicationService: Trying strategy ${strategy.getName()}`);
+          }
+          const result = await strategy.checkForDuplicates(contactData, existingContacts, this.config);
+          
+          // Add strategy name to reasoning for debugging
+          result.reasoning = `[${strategy.getName()}] ${result.reasoning}`;
+          
+          return result;
+        } catch (error) {
+          if (logger && logger.warn) {
+            logger.warn(`ContactDeduplicationService: Strategy ${strategy.getName()} failed`, { error });
+          }
+          // Continue to next strategy
+        }
+      } else {
+        if (logger && logger.debug) {
+          logger.debug(`ContactDeduplicationService: Strategy ${strategy.getName()} not available`);
+        }
+      }
+    }
+
+    // No strategies worked
+    return {
+      hasDuplicates: false,
+      confidence: 0,
+      possibleDuplicates: [],
+      reasoning: 'No deduplication strategies available'
+    };
   }
 
   /**
-   * Update deduplication configuration
+   * Update configuration
    */
-  async updateConfig(newConfig: Partial<DeduplicationConfig>): Promise<void> {
-    this.config = { ...this.config, ...newConfig };
+  async updateConfig(config: Partial<DeduplicationConfig>): Promise<void> {
+    this.config = { ...this.config, ...config };
     
-    // Clear cache when config changes
-    this.cache.clear();
-    
-    logger.info('Deduplication config updated', { config: this.config });
+    // Extract confidence threshold from prompt if available
+    if (this.promptManager && config.confidenceThreshold === undefined) {
+      try {
+        const prompt = await this.promptManager.getPrompt('contact-deduplication');
+        const thresholdMatch = prompt.match(/CONFIDENCE_THRESHOLD\s*[:=]\s*(\d{1,3})/i);
+        if (thresholdMatch) {
+          this.config.confidenceThreshold = parseInt(thresholdMatch[1], 10);
+          if (logger && logger.info) {
+            logger.info('🔍 DEDUPLICATION: Threshold overridden from prompt', { 
+              threshold: this.config.confidenceThreshold 
+            });
+          }
+        }
+      } catch (error) {
+        if (logger && logger.warn) {
+          logger.warn('ContactDeduplicationService: Failed to get prompt threshold', { error });
+        }
+      }
+    }
+
+    if (logger && logger.debug) {
+      logger.debug('Deduplication config updated', { config: this.config });
+    }
   }
 
   /**
@@ -134,268 +210,132 @@ export class ContactDeduplicationService extends BaseService {
   }
 
   /**
-   * Update the LLM prompt for deduplication
+   * Test specific strategy (for debugging)
    */
-  async updatePrompt(newPrompt: string): Promise<void> {
-    try {
-      // Note: PromptManager doesn't have updatePrompt method yet
-      // This would need to be implemented in PromptManager
-      logger.warn('Prompt update requested but PromptManager.updatePrompt not implemented yet');
-      
-      // Clear cache when prompt changes
-      this.cache.clear();
-      
-      logger.info('Deduplication prompt update requested');
-    } catch (error) {
-      logger.error('Failed to update deduplication prompt:', error as any);
-      throw new Error('Failed to update deduplication prompt');
+  async testWithStrategy(
+    strategyName: string,
+    newContact: UnifiedContactFormData,
+    existingContact: Contact
+  ): Promise<DuplicateCheckResult> {
+    const strategy = this.strategies.find(s => s.getName() === strategyName);
+    if (!strategy) {
+      throw new Error(`Strategy ${strategyName} not found`);
+    }
+
+    if (!strategy.isAvailable()) {
+      throw new Error(`Strategy ${strategyName} not available`);
+    }
+
+    return strategy.checkForDuplicates(newContact, [existingContact], this.config);
+  }
+
+  /**
+   * Get available strategies for debugging
+   */
+  getAvailableStrategies(): Array<{ name: string; priority: number; available: boolean }> {
+    return this.strategies.map(strategy => ({
+      name: strategy.getName(),
+      priority: strategy.getPriority(),
+      available: strategy.isAvailable()
+    }));
+  }
+
+  /**
+   * Initialize all available strategies
+   */
+  private initializeStrategies(): void {
+    // Fuzzy matching strategy (fallback)
+    const fuzzyStrategy = new FuzzyMatchingStrategy();
+    this.strategies.push(fuzzyStrategy);
+
+    if (logger && logger.debug) {
+      logger.debug('ContactDeduplicationService: Initialized strategies', {
+        strategies: this.strategies.map(s => ({ name: s.getName(), priority: s.getPriority() }))
+      });
     }
   }
 
   /**
-   * Test deduplication with sample data
+   * Get existing contacts for comparison
    */
-  async testDeduplication(
-    newContact: UnifiedContactFormData,
-    existingContact: Contact
-  ): Promise<DuplicateCheckResult> {
-    return this.performLLMDeduplication(newContact, [existingContact]);
-  }
-
-  /**
-   * Get relevant existing contacts for comparison
-   */
-  private async getRelevantExistingContacts(contactData: UnifiedContactFormData): Promise<Contact[]> {
+  private async getExistingContacts(): Promise<Contact[]> {
     try {
-      const searchTerms: string[] = [];
-      
-      // Add name-based search terms
-      if (contactData.firstName) searchTerms.push(contactData.firstName);
-      if (contactData.lastName) searchTerms.push(contactData.lastName);
-      
-      // Add email-based search terms
-      contactData.emails.forEach(email => {
-        if (email.value) {
-          searchTerms.push(email.value);
-          // Add domain for broader matching
-          const domain = email.value.split('@')[1];
-          if (domain) searchTerms.push(domain);
+      if (!this.contactService) {
+        if (logger && logger.warn) {
+          logger.warn('ContactDeduplicationService: No contact service available');
         }
-      });
-      
-      // Add phone-based search terms
-      contactData.phones.forEach(phone => {
-        if (phone.value) {
-          // Normalize phone number for search
-          const normalized = phone.value.replace(/[\s\-()]/g, '');
-          searchTerms.push(normalized);
-        }
-      });
-      
-      // Add company-based search
-      if (contactData.company) {
-        searchTerms.push(contactData.company);
+        return [];
       }
 
-      // Search for contacts using multiple criteria
-      const contacts: Contact[] = [];
+      const contacts = await this.contactService.getAll();
       
-      for (const term of searchTerms.slice(0, 3)) { // Limit search terms to avoid too many queries
-        try {
-          const searchResults = await this.contactService.searchContacts(term);
-          
-          // Add unique contacts
-          searchResults.forEach(contact => {
-            if (!contacts.find(c => c.id === contact.id)) {
-              contacts.push(contact);
-            }
-          });
-          
-          if (contacts.length >= this.config.maxExistingContacts) {
-            break;
-          }
-        } catch (searchError) {
-          logger.warn('Search failed for term:', { term, error: searchError });
-        }
+      // Limit contacts to prevent performance issues
+      const limitedContacts = contacts.slice(0, this.config.maxExistingContacts);
+      
+      if (logger && logger.debug) {
+        logger.debug('ContactDeduplicationService: Retrieved existing contacts', {
+          total: contacts.length,
+          limited: limitedContacts.length
+        });
       }
 
-      return contacts.slice(0, this.config.maxExistingContacts);
+      return limitedContacts;
     } catch (error) {
-      logger.error('Failed to get existing contacts for deduplication:', error as any);
+      if (logger && logger.error) {
+        logger.error('ContactDeduplicationService: Failed to get existing contacts', { error });
+      }
       return [];
     }
   }
 
+  // Legacy compatibility methods (can be removed once all references are updated)
+  
   /**
-   * Perform LLM-based deduplication analysis
+   * @deprecated Use checkForDuplicates instead
    */
-  private async performLLMDeduplication(
-    newContact: UnifiedContactFormData,
-    existingContacts: Contact[]
-  ): Promise<DuplicateCheckResult> {
-    try {
-      // Load deduplication prompt
-      const promptText = await this.promptManager.getPrompt('contact-deduplication', 'prompt');
-      
-      // Prepare contact data for LLM
-      const newContactData = this.formatContactForLLM(newContact);
-      const existingContactsData = existingContacts.map(contact => this.formatExistingContactForLLM(contact));
-      
-      // Build prompt with data
-      const prompt = promptText
-        .replace('{newContact}', JSON.stringify(newContactData, null, 2))
-        .replace('{existingContacts}', JSON.stringify(existingContactsData, null, 2));
+  async findPotentialDuplicates(contactData: UnifiedContactFormData): Promise<DuplicateCheckResult> {
+    if (logger && logger.warn) {
+      logger.warn('ContactDeduplicationService: Using deprecated findPotentialDuplicates method');
+    }
+    return this.checkForDuplicates(contactData);
+  }
 
-      // Call LLM
-      const response = await this.aiService.generateResponse(prompt, {
-        maxTokens: 1000,
-        temperature: 0.1, // Low temperature for consistent analysis
-        model: 'gpt-4' // Use more capable model for complex analysis
-      });
+  /**
+   * Test deduplication with specific contacts (for debugging)
+   */
+  async testDeduplication(newContact: UnifiedContactFormData, existingContact: Contact): Promise<DuplicateCheckResult> {
+    return this.testWithStrategy('FuzzyMatching', newContact, existingContact);
+  }
 
-      if (!response.success || !response.data) {
-        throw new Error(`LLM call failed: ${response.error || 'No response data'}`);
-      }
-
-      // Parse LLM response
-      const analysis = this.parseLLMResponse(response.data);
-      
-      // Apply confidence threshold
-      const filteredDuplicates = analysis.possibleDuplicates.filter(
-        duplicate => duplicate.confidence >= this.config.confidenceThreshold
-      );
-
-      return {
-        hasDuplicates: filteredDuplicates.length > 0,
-        confidence: filteredDuplicates.length > 0 ? Math.max(...filteredDuplicates.map(d => d.confidence)) : 0,
-        possibleDuplicates: filteredDuplicates,
-        reasoning: analysis.reasoning
-      };
-    } catch (error) {
-      logger.error('LLM deduplication analysis failed:', error as any);
-      throw new Error('Failed to perform deduplication analysis');
+  /**
+   * Update the deduplication prompt
+   */
+  async updatePrompt(prompt: string): Promise<void> {
+    if (this.promptManager && this.promptManager.updatePrompt) {
+      await this.promptManager.updatePrompt('contact-deduplication', prompt);
     }
   }
 
   /**
-   * Format new contact data for LLM analysis
-   */
-  private formatContactForLLM(contact: UnifiedContactFormData): any {
-    return {
-      firstName: contact.firstName,
-      lastName: contact.lastName,
-      displayName: contact.displayName,
-      emails: contact.emails.filter(e => e.value).map(e => e.value),
-      phones: contact.phones.filter(p => p.value).map(p => p.value),
-      addresses: contact.addresses.filter(a => a.value).map(a => a.value),
-      company: contact.company,
-      jobTitle: contact.jobTitle,
-      linkedinUrl: contact.linkedinUrl
-    };
-  }
-
-  /**
-   * Format existing contact data for LLM analysis
-   */
-  private formatExistingContactForLLM(contact: Contact): any {
-    return {
-      id: contact.id,
-      firstName: contact.first_name,
-      lastName: contact.last_name,
-      emails: contact.emails || [],
-      phones: contact.phones || [],
-      addresses: contact.addresses || [],
-      company: contact.company,
-      jobTitle: contact.job_title,
-      linkedinUrl: contact.linkedin || contact.linkedin_link
-    };
-  }
-
-  /**
-   * Parse LLM response into structured result
-   */
-  private parseLLMResponse(response: string): DuplicateCheckResult {
-    try {
-      // Extract JSON from response
-      const jsonMatch = response.match(/```json\n(.*?)\n```/s);
-      if (!jsonMatch) {
-        throw new Error('No JSON found in LLM response');
-      }
-
-      const parsed = JSON.parse(jsonMatch[1]);
-      
-      // Validate response structure
-      if (typeof parsed.hasDuplicates !== 'boolean' || typeof parsed.confidence !== 'number') {
-        throw new Error('Invalid response structure from LLM');
-      }
-
-      return {
-        hasDuplicates: parsed.hasDuplicates,
-        confidence: Math.min(100, Math.max(0, parsed.confidence)), // Clamp to 0-100
-        possibleDuplicates: (parsed.possibleDuplicates || []).map((dup: any) => ({
-          id: dup.id || '',
-          name: dup.name || '',
-          email: dup.email || '',
-          phone: dup.phone || '',
-          company: dup.company || '',
-          confidence: Math.min(100, Math.max(0, dup.confidence || 0)),
-          matchingFields: dup.matchingFields || [],
-          reasoning: dup.reasoning || ''
-        } as DuplicateContact)),
-        reasoning: parsed.reasoning || 'No reasoning provided'
-      };
-    } catch (error) {
-      logger.error('Failed to parse LLM response:', { response, error: error as any });
-      
-      // Fallback parsing attempt
-      return {
-        hasDuplicates: false,
-        confidence: 0,
-        possibleDuplicates: [],
-        reasoning: `Failed to parse LLM response: ${error instanceof Error ? error.message : 'Unknown error'}`
-      };
-    }
-  }
-
-  /**
-   * Generate cache key for contact data
-   */
-  private generateCacheKey(contact: UnifiedContactFormData): string {
-    const keyData = {
-      firstName: contact.firstName,
-      lastName: contact.lastName,
-      emails: contact.emails.filter(e => e.value).map(e => e.value).sort(),
-      phones: contact.phones.filter(p => p.value).map(p => p.value).sort(),
-      company: contact.company
-    };
-    
-    return Buffer.from(JSON.stringify(keyData)).toString('base64');
-  }
-
-  /**
-   * Clear deduplication cache
+   * Clear deduplication cache (placeholder - no cache implemented yet)
    */
   clearCache(): void {
-    this.cache.clear();
-    logger.debug('Deduplication cache cleared');
+    // No-op for now since we don't have caching implemented
+    if (logger && logger.debug) {
+      logger.debug('ContactDeduplicationService: Cache clear requested (no cache implemented)');
+    }
   }
 
   /**
-   * Get cache statistics
+   * Get cache statistics (placeholder - no cache implemented yet)
    */
-  getCacheStats(): { size: number; oldestEntry: number | null } {
-    const now = Date.now();
-    let oldestTimestamp: number | null = null;
-    
-    for (const [, { timestamp }] of this.cache) {
-      if (oldestTimestamp === null || timestamp < oldestTimestamp) {
-        oldestTimestamp = timestamp;
-      }
-    }
-
+  getCacheStats(): any {
     return {
-      size: this.cache.size,
-      oldestEntry: oldestTimestamp ? now - oldestTimestamp : null
+      enabled: false,
+      size: 0,
+      hits: 0,
+      misses: 0,
+      message: 'Caching not implemented yet'
     };
   }
 }

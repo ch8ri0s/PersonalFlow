@@ -18,7 +18,6 @@
   },
   "include": [
     "src/main/**/*",
-    "src/main.ts",
     "src/preload.ts",
     "src/electron/**/*",
     "src/types/**/*",
@@ -34,6 +33,10 @@
     "dist-electron*",
     "**/*.test.*",
     "tests",
-    "src/renderer/**/*"
+    "src/renderer/**/*",
+    "src/utils/test-utils.tsx",
+    "src/utils/test-mocks.ts",
+    "cypress.config.ts",
+    "vitest.config.ts"
   ]
 }

@@ -9,7 +9,6 @@ import {
   User,
   MapPin
 } from 'lucide-react';
-import './ContactDetailsSidebar.css';
 
 interface ContactDetailsSidebarProps {
   open: boolean;

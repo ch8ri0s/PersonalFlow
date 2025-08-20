@@ -313,7 +313,7 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
   async getIndustryTrends(industry: string, timeframe = '6months'): Promise<ServiceResult<IndustryTrends>> {
     return withServiceErrorHandling(async () => {
       const companyEntities = await this.db.dbAll(
-        'SELECT * FROM entities WHERE type = \'Company\' AND JSON_EXTRACT(properties, \'$.industry\') = ? ORDER BY created_at DESC',
+        'SELECT * FROM entities WHERE type = \'Company\' AND JSON_EXTRACT(properties, \'$.industry\') = ? ORDER BY created_at DESC LIMIT 100',
         [industry]
       );
       const companies = companyEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
@@ -370,6 +370,7 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
         SELECT * FROM entities 
         WHERE type = 'company' AND created_at > datetime('now', '-7 days')
         ORDER BY created_at DESC
+        LIMIT 100
       `);
       const recentCompanies = recentCompanyEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
 
@@ -395,6 +396,7 @@ export class CompanyAnalyticsService extends DatabaseTransactionMixin {
         SELECT * FROM entities 
         WHERE type = 'company' AND COALESCE(JSON_EXTRACT(properties, '$.confidence_score'), 1.0) < 0.5 
         ORDER BY COALESCE(JSON_EXTRACT(properties, '$.confidence_score'), 1.0) ASC
+        LIMIT 50
         LIMIT 5
       `);
       const lowConfidenceCompanies = lowConfidenceEntities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];

@@ -9,99 +9,135 @@
  *   npm run migration:executed
  */
 import { join } from 'path';
+import { homedir } from 'os';
 import * as Database from 'better-sqlite3';
 import { createMigrator, createMigrationFile } from './migrationConfig';
+import { safeExecute } from '../utils/modernErrorHandling';
+import { logger } from '../utils/logger';
 
-const dbPath = 
-  process.env.DB_PATH || join(process.cwd(), 'userData', 'database.db');
+const dbPath =
+  process.env.DB_PATH ||
+  join(
+    homedir(),
+    'Library',
+    'Application Support',
+    'personalflow',
+    'database.db'
+  );
 
 /**
  * Main CLI entry point
  */
 async function main() {
-  const command = process.argv[2];
-  const args = process.argv.slice(3);
+  const result = await safeExecute(
+    async () => {
+      const command = process.argv[2];
+      const args = process.argv.slice(3);
 
-  if (!command) {
-    console.error('No command specified');
+      if (!command) {
+        throw new Error('No command specified');
+      }
+
+      // Connect to the database directly, without encryption for CLI purposes
+      // In production environment, you'd want to use the DatabaseService properly
+      const db = new (Database as any)(dbPath);
+      const migrator = createMigrator(db);
+
+      return { command, args, db, migrator };
+    },
+    {
+      service: 'MigrationCLI',
+      operation: 'initialize',
+    }
+  );
+
+  if (!result.success) {
+    logger.error('Initialization failed:', { error: result.error });
     printUsage();
     process.exit(1);
   }
 
-  try {
-    // Connect to the database directly, without encryption for CLI purposes
-    // In production environment, you'd want to use the DatabaseService properly
-    const db = new (Database as any)(dbPath);
-    const migrator = createMigrator(db);
+  const { command, args, db, migrator } = result.data!;
 
-    switch (command) {
-      case 'create': {
-        if (args.length === 0) {
-          console.error('Migration name is required');
-          printUsage();
-          process.exit(1);
+  const commandResult = await safeExecute(
+    async () => {
+      switch (command) {
+        case 'create': {
+          if (args.length === 0) {
+            throw new Error('Migration name is required');
+          }
+          const name = args[0];
+          const migrationPath = createMigrationFile(name);
+          logger.info(`Created migration: ${migrationPath}`);
+          break;
         }
-        const name = args[0];
-        const migrationPath = createMigrationFile(name);
-        console.log(`Created migration: ${migrationPath}`);
-        break;
+
+        case 'up': {
+          logger.info('Running pending migrations...');
+          const results = await migrator.up();
+          if (results.length === 0) {
+            logger.info('No migrations to run');
+          } else {
+            logger.info(`Ran ${results.length} migrations:`);
+            results.forEach((migration) => logger.info(`- ${migration.name}`));
+          }
+          break;
+        }
+
+        case 'down': {
+          logger.info('Reverting last migration...');
+          const downResult = await migrator.down();
+          if (downResult.length === 0) {
+            logger.info('No migrations to revert');
+          } else {
+            logger.info(`Reverted: ${downResult[0].name}`);
+          }
+          break;
+        }
+
+        case 'pending': {
+          logger.info('Pending migrations:');
+          const pending = await migrator.pending();
+          if (pending.length === 0) {
+            logger.info('No pending migrations');
+          } else {
+            pending.forEach((migration) => logger.info(`- ${migration.name}`));
+          }
+          break;
+        }
+
+        case 'executed': {
+          logger.info('Executed migrations:');
+          const executed = await migrator.executed();
+          if (executed.length === 0) {
+            logger.info('No executed migrations');
+          } else {
+            executed.forEach((name) => logger.info(`- ${name}`));
+          }
+          break;
+        }
+
+        default:
+          throw new Error(`Unknown command: ${command}`);
       }
 
-      case 'up': {
-        console.log('Running pending migrations...');
-        const results = await migrator.up();
-        if (results.length === 0) {
-          console.log('No migrations to run');
-        } else {
-          console.log(`Ran ${results.length} migrations:`);
-          results.forEach((migration) => console.log(`- ${migration.name}`));
-        }
-        break;
-      }
-
-      case 'down': {
-        console.log('Reverting last migration...');
-        const downResult = await migrator.down();
-        if (downResult.length === 0) {
-          console.log('No migrations to revert');
-        } else {
-          console.log(`Reverted: ${downResult[0].name}`);
-        }
-        break;
-      }
-
-      case 'pending': {
-        console.log('Pending migrations:');
-        const pending = await migrator.pending();
-        if (pending.length === 0) {
-          console.log('No pending migrations');
-        } else {
-          pending.forEach((migration) => console.log(`- ${migration.name}`));
-        }
-        break;
-      }
-
-      case 'executed': {
-        console.log('Executed migrations:');
-        const executed = await migrator.executed();
-        if (executed.length === 0) {
-          console.log('No executed migrations');
-        } else {
-          executed.forEach((name) => console.log(`- ${name}`));
-        }
-        break;
-      }
-
-      default:
-        console.error(`Unknown command: ${command}`);
-        printUsage();
-        process.exit(1);
+      // Close the database connection
+      db.close();
+    },
+    {
+      service: 'MigrationCLI',
+      operation: 'executeCommand',
     }
+  );
 
-    // Close the database connection
-    db.close();
-  } catch (error) {
-    console.error('Error:', error);
+  if (!commandResult.success) {
+    logger.error('Command failed:', { error: commandResult.error });
+    if (
+      commandResult.error?.includes('Migration name is required') ||
+      commandResult.error?.includes('Unknown command')
+    ) {
+      printUsage();
+    }
     process.exit(1);
   }
 }
@@ -110,7 +146,7 @@ async function main() {
  * Prints usage information
  */
 function printUsage() {
-  console.log(`
+  logger.info(`
   Migration CLI Usage:
     npm run migration:create <migration-name>  - Create a new migration file
     npm run migration:up                       - Run all pending migrations
@@ -120,8 +156,10 @@ function printUsage() {
   `);
 }
 
-// Run the CLI
+// Run the CLI with modern error handling
 main().catch((error) => {
-  console.error('Unhandled error:', error);
+  logger.error('Unhandled error:', {
+    error: error instanceof Error ? error.message : String(error),
+  });
   process.exit(1);
 });

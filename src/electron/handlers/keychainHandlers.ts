@@ -2,7 +2,7 @@ import { IpcMain, safeStorage, app } from 'electron';
 import { logger } from '../../utils/logger';
 import path from 'path';
 import fs from 'fs';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 /**
  * Get the keychain storage directory

@@ -65,7 +65,6 @@ function optimizedRebuildForElectron() {
 
 function checkHeavyModules() {
   const heavyModules = [
-    { name: '@llama-node/llama-cpp', file: 'llama-node.node' },
     { name: 'better-sqlite3', file: 'better_sqlite3.node' },
     { name: 'keytar', file: 'keytar.node' }
   ];

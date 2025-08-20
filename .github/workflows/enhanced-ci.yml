@@ -1,0 +1,478 @@
+name: Enhanced CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, dev ]
+  pull_request:
+    branches: [ main, dev ]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      debug_enabled:
+        description: 'Enable debug mode'
+        required: false
+        default: 'false'
+        type: boolean
+      skip_tests:
+        description: 'Skip test execution'
+        required: false
+        default: 'false'
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.x'
+  DEBUG_MODE: ${{ github.event.inputs.debug_enabled || 'false' }}
+  SKIP_TESTS: ${{ github.event.inputs.skip_tests || 'false' }}
+
+jobs:
+  # Pre-flight checks
+  preflight:
+    name: Pre-flight Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      has_changes: ${{ steps.changes.outputs.has_changes }}
+      test_files_changed: ${{ steps.changes.outputs.test_files }}
+      source_files_changed: ${{ steps.changes.outputs.source_files }}
+      should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
+      should_build: ${{ steps.decide.outputs.should_build }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changes
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+            HEAD_SHA="${{ github.sha }}"
+          fi
+          
+          echo "Comparing $BASE_SHA...$HEAD_SHA"
+          
+          # Check if there are any changes
+          CHANGED_FILES=$(git diff --name-only $BASE_SHA...$HEAD_SHA || echo "")
+          if [ -n "$CHANGED_FILES" ]; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+            echo "Changed files:"
+            echo "$CHANGED_FILES" | head -20
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "No changes detected"
+          fi
+          
+          # Check for test file changes
+          TEST_FILES=$(echo "$CHANGED_FILES" | grep -E '\.(test|spec)\.(js|ts|tsx)$' || true)
+          if [ -n "$TEST_FILES" ]; then
+            echo "test_files=true" >> $GITHUB_OUTPUT
+            echo "Test files changed: $(echo "$TEST_FILES" | wc -l)"
+          else
+            echo "test_files=false" >> $GITHUB_OUTPUT
+          fi
+          
+          # Check for source file changes
+          SOURCE_FILES=$(echo "$CHANGED_FILES" | grep -E 'src/.*\.(js|ts|tsx)$' || true)
+          if [ -n "$SOURCE_FILES" ]; then
+            echo "source_files=true" >> $GITHUB_OUTPUT
+            echo "Source files changed: $(echo "$SOURCE_FILES" | wc -l)"
+          else
+            echo "source_files=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Decide what to run
+        id: decide
+        run: |
+          # Decide if we should run tests
+          if [ "${{ env.SKIP_TESTS }}" = "true" ]; then
+            echo "should_run_tests=false" >> $GITHUB_OUTPUT
+            echo "Tests skipped by manual input"
+          elif [ "${{ steps.changes.outputs.source_files }}" = "true" ] || [ "${{ steps.changes.outputs.test_files }}" = "true" ]; then
+            echo "should_run_tests=true" >> $GITHUB_OUTPUT
+            echo "Will run tests due to source/test changes"
+          else
+            echo "should_run_tests=false" >> $GITHUB_OUTPUT
+            echo "No test run needed"
+          fi
+          
+          # Decide if we should build
+          if [ "${{ github.event_name }}" = "release" ] || [ "${{ steps.changes.outputs.source_files }}" = "true" ]; then
+            echo "should_build=true" >> $GITHUB_OUTPUT
+            echo "Will run build"
+          else
+            echo "should_build=false" >> $GITHUB_OUTPUT
+            echo "No build needed"
+          fi
+
+  # Environment setup and validation
+  setup:
+    name: Environment Setup
+    runs-on: ${{ matrix.os }}
+    needs: preflight
+    if: needs.preflight.outputs.has_changes == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+      fail-fast: false
+    timeout-minutes: 10
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: System info
+        run: |
+          echo "Runner OS: ${{ runner.os }}"
+          echo "Node version: $(node --version)"
+          echo "npm version: $(npm --version)"
+          echo "Git version: $(git --version)"
+          echo "Available memory: $(if [ "$RUNNER_OS" = "macOS" ]; then vm_stat | head -5; elif [ "$RUNNER_OS" = "Linux" ]; then free -h; else systeminfo | findstr "Total Physical Memory"; fi)"
+          echo "CPU info: $(if [ "$RUNNER_OS" = "macOS" ]; then sysctl -n machdep.cpu.brand_string; elif [ "$RUNNER_OS" = "Linux" ]; then lscpu | grep "Model name" | cut -d: -f2 | xargs; else wmic cpu get name | head -2 | tail -1; fi)"
+
+      - name: Cache node_modules
+        uses: actions/cache@v3
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: Install dependencies
+        run: |
+          echo "Installing dependencies..."
+          npm ci --prefer-offline --no-audit --progress=false
+          echo "Dependencies installed successfully"
+
+      - name: Verify installation
+        run: |
+          echo "Verifying installation..."
+          node -e "console.log('Node.js working')"
+          npm list --depth=0 | head -10
+          echo "Installation verified"
+
+  # Code quality checks
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    needs: [preflight, setup]
+    if: needs.preflight.outputs.has_changes == 'true'
+    timeout-minutes: 15
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: TypeScript type checking
+        run: |
+          echo "🔍 Running TypeScript checks..."
+          echo "Main process types:"
+          npm run typecheck:main
+          echo "✅ Main process types OK"
+          
+          echo "Renderer process types:"
+          npm run typecheck:renderer
+          echo "✅ Renderer process types OK"
+
+      - name: ESLint analysis
+        run: |
+          echo "🔍 Running ESLint..."
+          npm run lint
+          echo "✅ ESLint passed"
+
+      - name: Prettier check
+        run: |
+          echo "🎨 Checking Prettier formatting..."
+          npm run format:check
+          echo "✅ Prettier formatting OK"
+
+      - name: Security audit
+        run: |
+          echo "🔒 Running security audit..."
+          npm audit --audit-level moderate --json > audit-results.json || true
+          
+          if [ -s audit-results.json ]; then
+            echo "Security issues found:"
+            cat audit-results.json | head -50
+            
+            # Check severity
+            HIGH_VULNS=$(cat audit-results.json | jq -r '.metadata.vulnerabilities.high // 0' 2>/dev/null || echo "0")
+            CRITICAL_VULNS=$(cat audit-results.json | jq -r '.metadata.vulnerabilities.critical // 0' 2>/dev/null || echo "0")
+            
+            if [ "$HIGH_VULNS" -gt 0 ] || [ "$CRITICAL_VULNS" -gt 0 ]; then
+              echo "❌ High or critical vulnerabilities found"
+              exit 1
+            else
+              echo "⚠️ Low/moderate vulnerabilities found but not blocking"
+            fi
+          else
+            echo "✅ No security vulnerabilities found"
+          fi
+
+  # Testing
+  test:
+    name: Test Suite
+    runs-on: ${{ matrix.os }}
+    needs: [preflight, quality]
+    if: needs.preflight.outputs.should_run_tests == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node-version: ['22.x']
+      fail-fast: false
+    timeout-minutes: 30
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Debug environment (if enabled)
+        if: env.DEBUG_MODE == 'true'
+        run: |
+          echo "=== DEBUG MODE ENABLED ==="
+          echo "Node version: $(node --version)"
+          echo "npm version: $(npm --version)"
+          echo "Platform: ${{ runner.os }}"
+          echo "Working directory: $(pwd)"
+          echo "Environment variables:"
+          env | grep -E "(NODE|NPM|CI)" || true
+          echo "Available memory:"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            vm_stat | head -5
+          else
+            free -h
+          fi
+          echo "=== END DEBUG ==="
+
+      - name: Run unit tests
+        run: |
+          echo "🧪 Running unit tests..."
+          npm run test:ci:unit
+          echo "✅ Unit tests completed"
+        env:
+          CI: true
+          NODE_ENV: test
+
+      - name: Run integration tests
+        run: |
+          echo "🧪 Running integration tests..."
+          npm run test:ci:coverage
+          echo "✅ Integration tests completed"
+        env:
+          CI: true
+          NODE_ENV: test
+
+      - name: Upload coverage results
+        uses: codecov/codecov-action@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          file: ./coverage/lcov.info
+          flags: unittests
+          name: codecov-umbrella
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Store test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.os }}-${{ matrix.node-version }}
+          path: |
+            coverage/
+            test-results/
+            *.log
+          retention-days: 7
+
+  # Build validation
+  build:
+    name: Build Validation
+    runs-on: ${{ matrix.os }}
+    needs: [preflight, quality]
+    if: needs.preflight.outputs.should_build == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+      fail-fast: false
+    timeout-minutes: 20
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build renderer
+        run: |
+          echo "🔨 Building renderer..."
+          npm run build:renderer
+          echo "✅ Renderer build completed"
+
+      - name: Validate build output
+        run: |
+          echo "📦 Validating build output..."
+          
+          if [ -d "dist" ]; then
+            echo "✅ dist directory exists"
+            echo "Build size: $(du -sh dist 2>/dev/null || echo 'unknown')"
+            echo "Files in dist: $(find dist -type f | wc -l)"
+          else
+            echo "❌ dist directory not found"
+            exit 1
+          fi
+
+      - name: Store build artifacts
+        uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: build-artifacts
+          path: dist/
+          retention-days: 7
+
+  # Release build (only on release events)
+  release-build:
+    name: Release Build
+    runs-on: ${{ matrix.os }}
+    needs: [test, build]
+    if: github.event_name == 'release'
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin
+          - os: windows-latest
+            platform: win32
+    timeout-minutes: 60
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup platform-specific requirements
+        if: matrix.platform == 'darwin'
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "Setting up macOS code signing..."
+          # Simplified setup - detailed implementation in original ci-cd.yml
+          if [ -n "$APPLE_CERTIFICATE_P12" ]; then
+            echo "Certificate available for signing"
+          else
+            echo "Warning: No certificate for signing"
+          fi
+
+      - name: Build application
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          echo "🔨 Building application for ${{ matrix.platform }}..."
+          
+          if [ "${{ matrix.platform }}" = "darwin" ]; then
+            npm run build:mac
+          else
+            npm run build:win
+          fi
+          
+          echo "✅ Application build completed"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            dist/*.dmg
+            dist/*.exe
+            release/**/*.dmg
+            release/**/*.exe
+          retention-days: 30
+
+  # Summary and notifications
+  summary:
+    name: Workflow Summary
+    runs-on: ubuntu-latest
+    needs: [preflight, quality, test, build, release-build]
+    if: always()
+    
+    steps:
+      - name: Generate summary
+        run: |
+          echo "# 📊 Workflow Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Step | Status | Duration |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|--------|----------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Preflight | ${{ needs.preflight.result }} | - |" >> $GITHUB_STEP_SUMMARY
+          echo "| Quality | ${{ needs.quality.result }} | - |" >> $GITHUB_STEP_SUMMARY
+          echo "| Test | ${{ needs.test.result }} | - |" >> $GITHUB_STEP_SUMMARY
+          echo "| Build | ${{ needs.build.result }} | - |" >> $GITHUB_STEP_SUMMARY
+          echo "| Release Build | ${{ needs.release-build.result }} | - |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Overall status
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "## ❌ Workflow Failed" >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "## ⏹️ Workflow Cancelled" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## ✅ Workflow Succeeded" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Workflow status
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "❌ Workflow failed"
+            exit 1
+          else
+            echo "✅ Workflow completed successfully"
+          fi

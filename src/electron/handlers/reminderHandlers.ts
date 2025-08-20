@@ -5,7 +5,7 @@
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
-import { HandlerFactory, EntityConfig } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
 import { ReminderService, Reminder } from '../../services/ReminderService';
 
 export const REMINDER_EVENTS = {

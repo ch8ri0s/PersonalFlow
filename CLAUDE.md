@@ -81,14 +81,13 @@ The application follows a modular service-oriented architecture:
 - `ContactService`: Core contact management with AI enhancement
 
 **Intelligence Services:**
-- `AIService`: LLM integration (Mistral local + external APIs)
+- `AIService`: LLM integration (local + external APIs)
 - `KnowledgeGraphService`: Entity relationships and graph analysis
 - `ContactIntelligenceService`: AI-powered contact insights
 - `RelationshipIntelligenceService`: Network analysis
 
 **Integration Services:**
 - `GmailService`: Gmail API integration with modular architecture
-- `LinkedInScraperService`: LinkedIn data enrichment
 - `SyncService`: Data synchronization
 - `BiometricAuthenticationService`: Secure credential storage
 
@@ -122,12 +121,227 @@ Biometric authentication is configured for credential services after initializat
 4. **Database**: SQLite with encrypted storage
 5. **External APIs**: Gmail API, LinkedIn, AI services
 
-### Key Patterns
-- **Error Handling**: Standardized `ServiceResult` pattern with `ipcErrorHandler`
-- **Security**: AES-256 encryption, biometric authentication, secure credential storage
-- **Testing**: Jest with separate projects for Node.js and jsdom environments
-- **Database**: Migration-based schema evolution with Umzug
-- **Native Dependencies**: Automatic rebuilding for Electron vs Node.js environments
+### Key Patterns & Methodologies
+
+#### Error Handling Factory Pattern
+The application implements a sophisticated error handling system with standardized patterns:
+
+**ServiceResult Pattern:**
+- All service methods return `ServiceResult<T>` objects with consistent structure
+- Standardized success/error states with proper typing
+- Integrated logging and error tracking
+
+**IPC Error Handling:**
+```typescript
+// Use createSuccessResult and createErrorResult from ipcErrorHandler
+import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
+
+// Success case
+return createSuccessResult(data, 'Optional success message');
+
+// Error case with proper code
+return createErrorResult(error, IpcErrorCode.VALIDATION_ERROR, 'Context');
+```
+
+**ServiceResultBuilder Utility:**
+```typescript
+// Fluent API for building results
+ServiceResultBuilder.success(data);
+ServiceResultBuilder.error('Error message');
+ServiceResultBuilder.transform(result, transformer);
+```
+
+#### IPC Handler Registration System
+Multi-layered handler registration with automatic discovery:
+
+**Unified Handler Factory:**
+- Centralized factory for CRUD and custom handlers
+- Built-in middleware support (logging, validation, rate limiting)
+- Schema validation with Zod integration
+- Automatic error handling and response formatting
+
+**Dynamic Handler Registry:**
+```typescript
+// Automatic handler discovery and registration
+await HandlerRegistry.registerAll(ipcMain, services, {
+  contact: true,  // Enable with defaults
+  reminder: {     // Custom configuration
+    entityName: 'Reminder',
+    eventPrefix: 'reminder',
+    requiredCreateFields: ['contact_id', 'remind_at'],
+    enableMetrics: true,
+    middleware: [logging, validation]
+  }
+});
+```
+
+**PreloadScript Security:**
+- Whitelist-based IPC channel validation
+- Type-safe API exposure with proper channel mapping
+- Security-first approach with explicit channel registration
+
+#### Service Initialization Patterns
+
+**Dependency Injection Container:**
+```typescript
+// Service manager with proper dependency ordering
+const services: Services = {
+  db: null,
+  settingsService: null,
+  // ... other services
+};
+
+// Ordered initialization with dependency resolution
+1. Core services (Database, Settings, User)
+2. Business logic services (Contact, AI, Knowledge Graph)  
+3. Integration services (Gmail, LinkedIn)
+4. Cross-cutting services (Analytics, Performance)
+```
+
+**Strategy Pattern Implementation:**
+```typescript
+// Deduplication service with multiple strategies
+class ContactDeduplicationService {
+  private strategies: IDeduplicationStrategy[] = [];
+  
+  // Initialize strategies in priority order
+  initializeStrategies() {
+    if (this.vectorStoreService) {
+      this.strategies.push(new VectorEmbeddingStrategy(...));
+    }
+    this.strategies.push(new FuzzyMatchingStrategy());
+  }
+  
+  // Use best available strategy
+  async checkForDuplicates(contactData) {
+    for (const strategy of sortedStrategies) {
+      if (strategy.isAvailable()) {
+        return await strategy.checkForDuplicates(...);
+      }
+    }
+  }
+}
+```
+
+**Service Health Monitoring:**
+- Graceful degradation when optional services fail
+- Comprehensive logging for service initialization states
+- Biometric authentication configuration after service startup
+
+#### Advanced Architectural Patterns
+
+**Command Pattern for Workflows:**
+```typescript
+// Contact workflow orchestrator
+class ContactWorkflowOrchestrator {
+  async createContact(workflowData) {
+    // Step-by-step workflow execution
+    const informationResult = await this.processInformation(workflowData.information);
+    const deduplicationResult = await this.processDuplication(workflowData.deduplication);
+    const companyResult = await this.processCompany(workflowData.company);
+    
+    return this.finalizeContact(informationResult, deduplicationResult, companyResult);
+  }
+}
+```
+
+**Observer Pattern for Cross-Service Communication:**
+- Event-driven architecture for service interactions
+- Decoupled service communication through event system
+- Analytics and monitoring integration through observers
+
+**Factory Method for Service Creation:**
+- Dynamic service instantiation based on availability
+- Fallback mechanisms for optional dependencies
+- Plugin-like architecture for extensible services
+
+#### Security Patterns
+- **Layered Security**: System keychain → Encrypted storage → Biometric auth
+- **Encryption at Rest**: AES-256 encryption for sensitive data
+- **IPC Security**: Channel whitelisting and parameter validation
+- **Credential Management**: Secure storage with biometric verification
+
+#### Testing Patterns
+- **Dependency Injection**: Easy mocking and testing isolation
+- **Service Factories**: Consistent test service creation
+- **Integration Testing**: End-to-end workflow validation
+- **Component Testing**: React components with jsdom environment
+
+#### Performance Patterns
+- **Lazy Loading**: Deferred service initialization for faster startup
+- **Caching Strategies**: TTL-based caching with automatic invalidation
+- **Rate Limiting**: Built-into IPC handlers for API protection
+- **Resource Management**: Automatic cleanup and memory management
+- **Background Processing**: Deferred heavy operations until after UI loads
+- **Throttled Batch Processing**: Process large datasets in small batches with delays
+
+**Background Processing Example:**
+```typescript
+// ❌ Bad - Heavy operation blocks startup and recomputes everything
+const contacts = await contactService.getAll();
+await EmbeddingCoordinator.backfill(contacts); // Blocks for minutes, recomputes all
+
+// ✅ Good - Smart deferred processing with existence checks
+setTimeout(async () => {
+  const contacts = await contactService.getAll();
+  void EmbeddingCoordinator.backfillThrottled(contacts); // Non-blocking, only new embeddings
+}, 2000);
+```
+
+**Smart Caching Pattern:**
+```typescript
+// Check if processing is needed before doing expensive operations
+static async backfillThrottled(contacts: any[]): Promise<void> {
+  // Get existing embeddings to avoid recomputation
+  const existingEmbeddings = new Set(await vectorStore.getEmbeddedContactIds());
+  const contactsNeedingEmbeddings = contacts.filter(contact => 
+    !existingEmbeddings.has(String(contact.id))
+  );
+
+  if (contactsNeedingEmbeddings.length === 0) {
+    logger.info('All contacts already have embeddings, skipping backfill');
+    return;
+  }
+  
+  // Only process what's actually needed
+  for (const contact of contactsNeedingEmbeddings) {
+    await processContact(contact);
+  }
+}
+```
+
+**Incremental Processing Pattern:**
+```typescript
+// Generate embeddings for new contacts automatically
+async createContact(data: ContactData): Promise<Contact> {
+  const contact = await this.contactService.create(data);
+  
+  // Async embedding generation - doesn't block the response
+  this.generateEmbeddingsForContact(contact).catch(error => {
+    logger.debug('Failed to generate embeddings (non-fatal)', { contactId: contact.id, error });
+  });
+  
+  return contact;
+}
+```
+
+**Throttled Processing Example:**
+```typescript
+static async backfillThrottled(items: any[]): Promise<void> {
+  const BATCH_SIZE = 2;
+  const DELAY_BETWEEN_BATCHES = 1000;
+  
+  for (let i = 0; i < items.length; i += BATCH_SIZE) {
+    const batch = items.slice(i, i + BATCH_SIZE);
+    await Promise.all(batch.map(item => processItem(item)));
+    
+    // Prevent blocking with delays between batches
+    if (i + BATCH_SIZE < items.length) {
+      await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_BATCHES));
+    }
+  }
+}
+```
 
 ### Testing Architecture
 - **Unit Tests**: Service and utility layer testing
@@ -138,12 +352,6 @@ Biometric authentication is configured for credential services after initializat
 The application emphasizes privacy with local-first data storage, optional cloud sync, and comprehensive encryption of sensitive data.
 
 ## Important Notes
-
-### Node.js Version Management
-The project automatically handles Node.js version conflicts between Electron (Node.js 18) and system Node.js:
-- `predev` script rebuilds for Electron before development
-- `pretest` script rebuilds for current Node.js before tests
-- Native modules are automatically rebuilt as needed
 
 ### Database Migrations
 All schema changes must use the migration system. Migrations are located in `src/database/migrations/` and use timestamp prefixes. Always implement both `up` and `down` functions.
@@ -158,3 +366,107 @@ Credentials use a layered approach:
 3. Biometric authentication when configured
 
 Always ensure credentials persist between application restarts by verifying the secure storage implementation.
+
+## Development Best Practices
+
+### When Adding New Services
+1. **Follow Initialization Order**: Add to `serviceManager.ts` in dependency order
+2. **Implement ServiceResult Pattern**: All methods should return `ServiceResult<T>`
+3. **Add Error Handling**: Use `ipcErrorHandler` utilities for consistent error responses
+4. **Register IPC Handlers**: Use `UnifiedHandlerFactory` or `HandlerRegistry` for automatic registration
+5. **Update Preload Security**: Add channels to `validChannels` array in preload script
+
+### When Adding New IPC Handlers
+1. **Use Factory Methods**: Prefer `UnifiedHandlerFactory.createHandler()` over manual registration
+2. **Add Validation**: Use built-in parameter validation and schema validation
+3. **Include Middleware**: Add logging, rate limiting, and caching as appropriate
+4. **Follow Naming Conventions**: Use `entity:operation` format (e.g., `contact:create`)
+5. **Document in Registry**: Add to `HandlerRegistry` default configs for automatic discovery
+
+### Error Handling Guidelines
+```typescript
+// ✅ Good - Consistent error handling
+try {
+  const result = await someService.operation(data);
+  return createSuccessResult(result);
+} catch (error) {
+  return createErrorResult(error, IpcErrorCode.INTERNAL_ERROR, 'Operation Context');
+}
+
+// ❌ Bad - Inconsistent error responses
+try {
+  return await someService.operation(data);
+} catch (error) {
+  throw error; // Unhandled error propagation
+}
+```
+
+### Service Pattern Guidelines
+```typescript
+// ✅ Good - Strategy pattern with fallbacks
+class MyService {
+  private strategies: IStrategy[] = [];
+  
+  async performOperation(data) {
+    for (const strategy of this.strategies) {
+      if (strategy.isAvailable()) {
+        try {
+          return await strategy.execute(data);
+        } catch (error) {
+          logger.warn(`Strategy ${strategy.getName()} failed`, { error });
+          // Continue to next strategy
+        }
+      }
+    }
+    throw new Error('No strategies available');
+  }
+}
+
+// ❌ Bad - Hard dependency without fallbacks
+class MyService {
+  async performOperation(data) {
+    return await this.requiredDependency.execute(data); // Fails if dependency unavailable
+  }
+}
+```
+
+### Testing Pattern Guidelines
+```typescript
+// ✅ Good - Use service factories for consistent testing
+describe('ContactService', () => {
+  let contactService: ContactService;
+  let mockDatabase: jest.Mocked<DatabaseService>;
+  
+  beforeEach(() => {
+    mockDatabase = createMockDatabase();
+    contactService = new ContactService(mockDatabase);
+  });
+});
+
+// ✅ Good - Test both success and error cases
+it('should handle validation errors correctly', async () => {
+  const result = await contactService.create({});
+  expect(result.success).toBe(false);
+  expect(result.error).toContain('required');
+});
+```
+
+### Performance Guidelines
+- **Lazy Loading**: Initialize heavy services only when needed
+- **Caching**: Use TTL-based caching for expensive operations
+- **Rate Limiting**: Apply rate limits to prevent abuse
+- **Resource Cleanup**: Always implement proper cleanup in service shutdown methods
+
+### Security Guidelines
+- **Input Validation**: Validate all inputs at IPC boundaries
+- **Channel Whitelisting**: Only expose necessary IPC channels in preload
+- **Credential Security**: Use biometric authentication for sensitive operations
+- **Logging Security**: Never log sensitive data (credentials, personal info)
+
+# LEARNING
+
+During doing a task, recognize what information would
+help you do the task better and faster next time.
+For example where is what in the project and save
+them to ai-learnings.md file in the project. Use that
+file to do things better and faster

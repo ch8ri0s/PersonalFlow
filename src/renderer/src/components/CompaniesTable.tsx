@@ -1,42 +1,15 @@
-import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
-import { 
-  MoreHorizontal, 
-  Building2, 
-  Search,
-  Globe,
-  Users,
-  ExternalLink,
-  Eye
-} from 'lucide-react';
-import { cn } from "../utils/cn";
-
-import { Avatar, AvatarFallback } from './ui/avatar';
-import { Button } from './ui/button';
-import { Badge } from './ui/badge';
-import { SimpleTooltip } from './ui/tooltip';
+import React, { useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
+import { ColumnDef } from '@tanstack/react-table';
+import { Building2, MoreHorizontal, Pencil, Trash2, Users, Globe, ExternalLink, Eye, Search } from 'lucide-react';
+import { logger } from '../utils/logger';
+import { Avatar, AvatarFallback, Button, Badge, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '../ui';
+import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '../ui';
+import { Link } from 'react-router';
+import { TableContainer, Table, TableSearchBar, TablePagination, TableLoadingState, TableErrorState, TableEmptyState, TableColumn, TableFooter } from '../ui';
+import { useCompaniesTableAnalytics } from './CompaniesTable.analytics';
 import ContactsModal from './ContactsModal';
-import CompanyDetailView from './EnhancedCompanyDetailView';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-  DropdownMenuLabel
-} from './ui/DropdownMenu';
-
-// Import shared table components
-import {
-  TableContainer,
-  Table,
-  TableSearchBar,
-  TablePagination,
-  TableLoadingState,
-  TableErrorState,
-  TableEmptyState,
-  TableColumn,
-  TableFooter
-} from './ui/TableShared';
+import EnhancedCompanyDetailView from './EnhancedCompanyDetailView';
+import { cn } from '../utils/cn';
 
 // Storage key for persisting column calculations
 const CALCULATIONS_STORAGE_KEY = 'personalflow-companies-calculations';
@@ -64,7 +37,7 @@ function getStoredCalculations(): { [key: string]: string } {
       website: 'none',
     };
   } catch (e) {
-    console.error('Error reading calculation preferences', e);
+    logger.error('Error reading calculation preferences', e as Error);
     return {
       name: 'none',
       industry: 'none',
@@ -81,7 +54,7 @@ function storeCalculations(calculations: { [key: string]: string }): void {
   try {
     localStorage.setItem(CALCULATIONS_STORAGE_KEY, JSON.stringify(calculations));
   } catch (e) {
-    console.error('Error storing calculation preferences', e);
+    logger.error('Error storing calculation preferences', e as Error);
   }
 }
 
@@ -139,7 +112,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
         throw new Error('Company API not available');
       }
     } catch (fetchError) {
-      console.error('Error fetching companies:', fetchError);
+      logger.error('Error fetching companies:', fetchError as Error);
       setError(fetchError instanceof Error ? fetchError.message : 'Unknown error occurred');
       setCompanies([]);
     } finally {
@@ -181,6 +154,8 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   }));
   
   const [searchValue, setSearchValue] = useState('');
+  const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
+  const debounceRef = useRef<number | undefined>(undefined);
   const [sortField, setSortField] = useState<string>('contact_count');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
@@ -191,11 +166,48 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   
   // New state for detailed company view
   const [selectedCompanyForDetail, setSelectedCompanyForDetail] = useState<Company | null>(null);
+
+  // Debounce search input
+  useEffect(() => {
+    if (debounceRef.current) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      setDebouncedSearchValue(searchValue);
+    }, 250);
+
+    return () => {
+      if (debounceRef.current) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [searchValue]);
   
   // Column calculations state - load from localStorage on initialization
   const [columnCalculations, setColumnCalculations] = useState<{ [key: string]: string }>(() => 
     getStoredCalculations()
   );
+
+  // Initialize analytics hooks
+  const analytics = useCompaniesTableAnalytics({
+    companies,
+    currentPage,
+    itemsPerPage,
+    searchQuery: debouncedSearchValue,
+    appliedFilters: {}, // Add filters when implemented
+    sortField,
+    sortDirection
+  });
+
+  // Analytics initialization - log once when analytics becomes available
+  useEffect(() => {
+    if (analytics) {
+      logger.debug('[CompaniesTable] Analytics hooks initialized', {
+        analyticsKeys: Object.keys(analytics)
+      });
+    }
+  }, [!!analytics]); // Only log when analytics availability changes
 
   // Define table columns
   const columns: TableColumn[] = [
@@ -210,14 +222,14 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   const filteredAndSortedCompanies = useMemo(() => {
     // Ensure companies is always an array
     if (!Array.isArray(companies)) {
-      console.warn('CompaniesTable: companies is not an array:', typeof companies, companies);
+      logger.warn('CompaniesTable: companies is not an array', { type: typeof companies, companies });
     }
     const companiesArray = Array.isArray(companies) ? companies : [];
     let filtered = companiesArray;
 
-    // Search filter
-    if (searchValue.trim()) {
-      const searchLower = searchValue.toLowerCase();
+    // Search filter using debounced value
+    if (debouncedSearchValue.trim()) {
+      const searchLower = debouncedSearchValue.toLowerCase();
       filtered = companiesArray.filter(company =>
         company?.name?.toLowerCase().includes(searchLower) ||
         company?.industry?.toLowerCase().includes(searchLower) ||
@@ -253,7 +265,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     }
 
     return filtered;
-  }, [companies, searchValue, sortField, sortDirection]);
+  }, [companies, debouncedSearchValue, sortField, sortDirection]);
 
   // Pagination
   const totalPages = Math.ceil(filteredAndSortedCompanies.length / itemsPerPage);
@@ -264,7 +276,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   // If a company is selected for detailed view, show the detailed view
   if (selectedCompanyForDetail) {
     return (
-      <CompanyDetailView
+      <EnhancedCompanyDetailView
         company={selectedCompanyForDetail}
         onBack={() => setSelectedCompanyForDetail(null)}
       />
@@ -272,11 +284,18 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   }
 
   const handleSort = (field: string) => {
+    const newDirection = sortField === field 
+      ? (sortDirection === 'asc' ? 'desc' : 'asc')
+      : 'asc';
+    
+    // Track sorting analytics
+    analytics.trackCompanySort(field, newDirection);
+    
     if (sortField === field) {
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+      setSortDirection(newDirection);
     } else {
       setSortField(field);
-      setSortDirection('asc');
+      setSortDirection(newDirection);
     }
   };
 
@@ -293,6 +312,9 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
   };
 
   const handlePageChange = (page: number) => {
+    // Track pagination analytics
+    analytics.trackCompanyPagination(page, itemsPerPage);
+    
     setCurrentPage(page);
   };
 
@@ -325,11 +347,17 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
         setContactTooltips(prev => ({ ...prev, [companyId]: contactNames }));
       }
     } catch (error) {
-      console.error('Failed to load contact names:', error);
+      logger.error('Failed to load contact names:', error as Error);
     }
   };
 
   const handleContactCountClick = (company: Company) => {
+    // Track analytics for viewing company contacts
+    analytics.trackCompanyAction('view_contacts', company.id, {
+      contactCount: company.contact_count,
+      companyName: company.name
+    });
+    
     setSelectedCompany({ id: company.id, name: company.name });
     setIsContactsModalOpen(true);
   };
@@ -341,7 +369,27 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
 
   // New handler for company name click
   const handleCompanyNameClick = (company: Company) => {
+    // Track company view analytics
+    analytics.trackCompanyView(company.id);
+    
     setSelectedCompanyForDetail(company);
+  };
+
+  // Search handler with analytics
+  const handleSearchChange = (query: string) => {
+    setSearchValue(query);
+    
+    // Track search analytics when query is not empty
+    if (query.trim()) {
+      const filteredCount = companies.filter(company => {
+        const searchLower = query.toLowerCase();
+        return (company.name && company.name.toLowerCase().includes(searchLower)) ||
+               (company.industry && company.industry.toLowerCase().includes(searchLower)) ||
+               (company.domain && company.domain.toLowerCase().includes(searchLower));
+      }).length;
+      
+      analytics.trackCompanySearch(query, filteredCount);
+    }
   };
 
   const renderTableContent = () => {
@@ -356,10 +404,10 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
     if (filteredAndSortedCompanies.length === 0) {
       return (
         <TableEmptyState
-          icon={searchValue ? Search : Building2}
-          title={searchValue ? "No companies match your search" : "No companies found"}
-          description={searchValue ? "Try adjusting your search terms." : "No companies have been tracked yet."}
-          action={searchValue ? {
+          icon={debouncedSearchValue ? Search : Building2}
+          title={debouncedSearchValue ? "No companies match your search" : "No companies found"}
+          description={debouncedSearchValue ? "Try adjusting your search terms." : "No companies have been tracked yet."}
+          action={debouncedSearchValue ? {
             label: "Clear search",
             onClick: () => setSearchValue('')
           } : {
@@ -404,20 +452,20 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
             >
               <td className="py-3 px-4">
                 <div className="flex items-center">
-                  <Avatar className="h-8 w-8 rounded-full mr-3 bg-brand-50 dark:bg-brand-900/30">
-                    <AvatarFallback className="bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-brand-400 font-medium">
+                  <Avatar className="h-8 w-8 rounded-full mr-3 bg-blue-accent">
+                    <AvatarFallback className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-400 font-medium">
                       <Building2 className="h-4 w-4" />
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex flex-col">
                     <button
                       onClick={() => handleCompanyNameClick(company)}
-                      className="text-sm font-medium text-gray-900 dark:text-white hover:text-brand-600 dark:hover:text-brand-400 text-left"
+                      className="text-sm font-medium text-foreground hover:text-blue-primary text-left"
                     >
                       {company.name}
                     </button>
                     {company.domain && (
-                      <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      <span className="text-xs text-muted-foreground mt-1">
                         {company.domain}
                       </span>
                     )}
@@ -432,43 +480,45 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     </Badge>
                   )}
                   {company.sector && (
-                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                    <span className="text-xs text-muted-foreground">
                       {company.sector}
                     </span>
                   )}
                 </div>
               </td>
               <td className="py-3 px-4">
-                <SimpleTooltip
-                  content={
-                    contactTooltips[company.id] ? (
-                      <div className="space-y-1">
-                        <div className="font-medium">Contacts:</div>
-                        {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
-                          <div key={idx} className="text-sm">{name}</div>
-                        ))}
-                        {contactTooltips[company.id].length > 5 && (
-                          <div className="text-xs text-gray-400 dark:text-gray-300">
-                            +{contactTooltips[company.id].length - 5} more...
-                          </div>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div 
+                        className={cn(
+                          "flex items-center text-sm text-foreground",
+                          company.contact_count > 0 && "cursor-pointer hover:text-blue-primary transition-colors"
                         )}
+                        onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
+                        onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
+                      >
+                        <Users className="h-4 w-4 mr-1 text-muted-foreground" />
+                        {company.contact_count}
                       </div>
-                    ) : 'Loading contact names...'
-                  }
-                  disabled={company.contact_count === 0}
-                >
-                  <div 
-                    className={cn(
-                      "flex items-center text-sm text-gray-900 dark:text-gray-100",
-                      company.contact_count > 0 && "cursor-pointer hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
-                    )}
-                    onClick={() => company.contact_count > 0 && handleContactCountClick(company)}
-                    onMouseEnter={() => company.contact_count > 0 && loadContactNamesForTooltip(company.id)}
-                  >
-                    <Users className="h-4 w-4 mr-1 text-gray-400" />
-                    {company.contact_count}
-                  </div>
-                </SimpleTooltip>
+                    </TooltipTrigger>
+                    <TooltipContent className="max-w-xs">
+                      {contactTooltips[company.id] ? (
+                        <div className="space-y-1">
+                          <div className="font-medium">Contacts:</div>
+                          {contactTooltips[company.id].slice(0, 5).map((name, idx) => (
+                            <div key={idx} className="text-sm">{name}</div>
+                          ))}
+                          {contactTooltips[company.id].length > 5 && (
+                            <div className="text-xs text-muted-foreground">
+                              +{contactTooltips[company.id].length - 5} more...
+                            </div>
+                          )}
+                        </div>
+                      ) : 'Loading contact names...'}
+                    </TooltipContent>
+                  </Tooltip>
+                  </TooltipProvider>
               </td>
               <td className="py-3 px-4">
                 {company.website ? (
@@ -476,14 +526,14 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     href={formatUrl(company.website)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center text-sm text-brand-600 hover:text-brand-500 dark:text-brand-400 dark:hover:text-brand-300"
+                    className="flex items-center text-sm text-blue-primary hover:text-blue-primary/80"
                   >
                     <Globe className="h-4 w-4 mr-1" />
                     {company.website}
                     <ExternalLink className="h-3 w-3 ml-1" />
                   </a>
                 ) : (
-                  <span className="text-sm text-gray-400">-</span>
+                  <span className="text-sm text-muted-foreground">-</span>
                 )}
               </td>
               <td className="py-3 px-4 text-right">
@@ -495,7 +545,6 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
                     <DropdownMenuItem 
                       onClick={() => handleCompanyNameClick(company)}
                     >
@@ -524,7 +573,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
                       className="text-red-600 dark:text-red-400"
                       onClick={() => {
                         // TODO: Implement delete company
-                        console.log('Delete company:', company.id);
+                        logger.debug('Delete company action triggered', { companyId: company.id, companyName: company.name });
                       }}
                     >
                       Delete company
@@ -551,7 +600,7 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
       {/* Search Bar */}
       <TableSearchBar
         searchValue={searchValue}
-        onSearchChange={setSearchValue}
+        onSearchChange={handleSearchChange}
         placeholder="Search companies..."
         resultCount={filteredAndSortedCompanies.length}
         resultLabel="companies"

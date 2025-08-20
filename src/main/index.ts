@@ -2,9 +2,8 @@
  * Main entry point for the Electron application
  * Orchestrates the application startup, window creation, and service initialization
  */
-import { app, BrowserWindow, ipcMain, IpcMain } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import path from 'path';
 import dotenv from 'dotenv';
 
 // Load environment variables from .env files
@@ -14,12 +13,10 @@ import {
   createWindow,
   showErrorDialog,
   getMainWindow,
-  closeAllWindows,
 } from '../electron/windowManager';
 import {
   setupDevelopmentEnvironment,
   ensureDirectories,
-  sendProgressUpdate,
 } from '../electron/appSetup';
 import {
   initializeServices,
@@ -37,7 +34,7 @@ const isDev =
 if (!isDev) {
   // Only enable auto-updater in production
   autoUpdater.checkForUpdatesAndNotify();
-  
+
   // Set up auto-updater event handlers
   autoUpdater.on('checking-for-update', () => {
     logger.info('Checking for updates...');
@@ -90,7 +87,7 @@ process.on('uncaughtException', (error: Error) => {
   showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
 });
 
-process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {
+process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
   logger.error('Unhandled Promise Rejection:', { reason });
 });
 
@@ -117,54 +114,89 @@ app.whenReady().then(async () => {
     }
     logger.info('Directories initialized successfully');
 
-    // Initialize services (database, contacts, settings, etc.) BEFORE creating the window
-    let servicesInitialized = false;
-    try {
-      logger.info('Attempting to initialize services...');
-      servicesInitialized = await initializeServices();
-      if (!servicesInitialized) {
-        logger.warn('initializeServices returned false.');
-      } else {
-        logger.info('initializeServices call completed successfully.');
-      }
-    } catch (serviceError: any) {
-      logger.error('*** IMMEDIATE ERROR DURING initializeServices ***:', serviceError);
-      throw new Error(`Service initialization failed: ${serviceError.message}`);
-    }
-
-    if (!servicesInitialized) {
-      throw new Error('Failed to initialize services');
-    }
-
-    // Get initialized services
-    const services = getServices();
-    const availableServices = Object.keys(services).filter(
-      (key) => services[key as keyof Services]
-    );
-    logger.info('Available services: ' + availableServices.join(', '));
-
-    if (availableServices.length === 0) {
-      throw new Error('No services available after initialization');
-    }
-
-    // Create the main application window AFTER services are ready
+    // Create the main application window IMMEDIATELY for fast startup
     mainWindow = createWindow();
     if (!mainWindow) {
       throw new Error('Failed to create main window');
     }
-    logger.info('Main window created successfully');
+    logger.info('Main window created successfully - UI ready for interaction');
 
-    // Set up IPC handlers AFTER the window exists
-    logger.info('Registering IPC handlers...');
-    const handlersRegistered = await registerAllHandlers(
-      ipcMain,
-      services as any,
-      mainWindow
-    );
-    if (!handlersRegistered) {
-      throw new Error('Failed to register IPC handlers');
+    // Initialize services in parallel while UI loads
+    logger.info('Starting service initialization in parallel with UI...');
+    const serviceInitPromise = initializeServices().then(async servicesInitialized => {
+      if (!servicesInitialized) {
+        logger.warn('initializeServices returned false.');
+        return false;
+      }
+      
+      // Get initialized services
+      const services = getServices();
+      const availableServices = Object.keys(services).filter(
+        (key) => services[key as keyof Services]
+      );
+      logger.info('Available services: ' + availableServices.join(', '));
+
+      if (availableServices.length === 0) {
+        logger.error('No services available after initialization');
+        return false;
+      }
+      
+      logger.info('✅ All services initialized successfully');
+      
+      // Set up IPC handlers AFTER services are ready
+      logger.info('Registering IPC handlers...');
+      const handlersRegistered = await registerAllHandlers(
+        ipcMain,
+        services as any,
+        mainWindow!
+      );
+      if (!handlersRegistered) {
+        logger.error('Failed to register IPC handlers');
+        return false;
+      }
+      logger.info('IPC handlers registered successfully');
+      
+      // Notify renderer that services are ready
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('services-ready');
+        logger.info('Services ready notification sent to renderer');
+      }
+      
+      return true;
+    }).catch(serviceError => {
+      logger.error(
+        '*** ERROR DURING BACKGROUND SERVICE INITIALIZATION ***:',
+        serviceError
+      );
+      // Don't crash the app, just log the error - UI can still work partially
+      return false;
+    });
+
+    // Don't await the service initialization - let it happen in background
+    logger.info('Main window created successfully - services initializing in background');
+
+    // Defer embeddings backfill until after UI is loaded to prevent startup delay
+    // Run by default unless explicitly disabled
+    const shouldRunEmbeddings = process.env.DISABLE_EMBEDDINGS !== 'true';
+    
+    if (shouldRunEmbeddings) {
+      setTimeout(async () => {
+        try {
+          const servicesAny = getServices();
+          const contactService = servicesAny.contactService;
+          if (contactService && typeof contactService.getAll === 'function') {
+            const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
+            const contacts = await contactService.getAll();
+            // Smart backfill that skips contacts that already have embeddings
+            void EmbeddingCoordinator.backfillThrottled(contacts);
+          }
+        } catch (_e) {
+          // ignore; embeddings optional
+        }
+      }, 2000); // Reduced delay since smart backfill won't reprocess existing embeddings
+    } else {
+      logger.info('Embeddings backfill skipped (explicitly disabled via DISABLE_EMBEDDINGS=true)');
     }
-    logger.info('IPC handlers registered successfully');
 
     // Set up auto-updater IPC handlers
     ipcMain.handle('check-for-updates', async () => {
@@ -187,10 +219,12 @@ app.whenReady().then(async () => {
     });
 
     logger.info('Auto-updater handlers registered');
-
   } catch (error: any) {
     logger.error('Error during app initialization:', { error: error.message });
-    showErrorDialog('Startup Error', `Failed to start the application: ${error.message}`);
+    showErrorDialog(
+      'Startup Error',
+      `Failed to start the application: ${error.message}`
+    );
     app.quit();
   }
 });
@@ -220,7 +254,7 @@ app.on('window-all-closed', () => {
 /**
  * Perform cleanup before the app exits
  */
-app.on('before-quit', async (event) => {
+app.on('before-quit', async (_event) => {
   logger.info('Application shutting down...');
   await shutdownServices();
 });

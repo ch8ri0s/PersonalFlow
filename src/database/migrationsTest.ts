@@ -7,7 +7,7 @@
 import path from 'path';
 import fs from 'fs';
 import Database from 'better-sqlite3';
-import { createMigrator, createMigrationFile } from './migrationConfig';
+import { createMigrator } from './migrationConfig';
 import { logger } from '../utils/logger';
 
 // Use an in-memory database for testing
@@ -15,7 +15,7 @@ const TEST_DB = ':memory:';
 
 async function testMigrations() {
   try {
-    console.log('Testing migration system...');
+    logger.info('Testing migration system...');
 
     // Create an in-memory database
     const db = new Database(TEST_DB);
@@ -42,31 +42,31 @@ async function testMigrations() {
     }
 
     // Check for pending migrations
-    console.log('\nChecking pending migrations...');
+    logger.info('\nChecking pending migrations...');
     const pending = await migrator.pending();
-    console.log(`Found ${pending.length} pending migrations`);
+    logger.info(`Found ${pending.length} pending migrations`);
 
     // Run migrations
-    console.log('\nRunning migrations...');
+    logger.info('\nRunning migrations...');
     const migrationResults = await migrator.up();
-    console.log(`Ran ${migrationResults.length} migrations`);
+    logger.info(`Ran ${migrationResults.length} migrations`);
 
     // Confirm the reminders table exists
     const tables = db
       .prepare(`SELECT name FROM sqlite_master WHERE type='table'`)
       .all();
     const tableNames = tables.map((t: any) => (t as any).name);
-    console.log('\nTables in database:', tableNames);
+    logger.info('\nTables in database:', tableNames);
 
     const hasRemindersTable = tableNames.includes('reminders');
-    console.log(`Reminders table exists: ${hasRemindersTable}`);
+    logger.info(`Reminders table exists: ${hasRemindersTable}`);
 
     if (hasRemindersTable) {
       // Check the structure of the reminders table
       const tableInfo = db.prepare(`PRAGMA table_info(reminders)`).all();
-      console.log('\nReminders table structure:');
+      logger.info('\nReminders table structure:');
       tableInfo.forEach((column: any) => {
-        console.log(
+        logger.info(
           `- ${column.name}: ${column.type} ${
             column.notnull ? '(NOT NULL)' : ''
           }`
@@ -94,22 +94,22 @@ async function testMigrations() {
       const reminderCount = (db
         .prepare(`SELECT COUNT(*) as count FROM reminders`)
         .get() as any).count;
-      console.log(
+      logger.info(
         `\nInserted test reminder. Total reminders: ${reminderCount}`
       );
 
       // Clean up by rolling back the migration
-      console.log('\nRolling back migration...');
+      logger.info('\nRolling back migration...');
       const downResult = await migrator.down();
-      console.log(`Rolled back ${downResult.length} migrations`);
+      logger.info(`Rolled back ${downResult.length} migrations`);
 
       // Verify rollback
       const tablesAfterRollback = db
         .prepare(`SELECT name FROM sqlite_master WHERE type='table'`)
         .all();
       const tableNamesAfterRollback = tablesAfterRollback.map((t: any) => (t as any).name);
-      console.log('\nTables after rollback:', tableNamesAfterRollback);
-      console.log(
+      logger.info('\nTables after rollback:', tableNamesAfterRollback);
+      logger.info(
         `Reminders table exists after rollback: ${tableNamesAfterRollback.includes(
           'reminders'
         )}`
@@ -118,11 +118,13 @@ async function testMigrations() {
 
     // Close the database
     db.close();
-    console.log('\nMigration test completed successfully.');
+    logger.info('\nMigration test completed successfully.');
   } catch (error) {
-    console.error('Migration test failed:', error);
+    logger.error('Migration test failed:', { error });
   }
 }
 
 // Run the test
-testMigrations().catch(console.error);
+testMigrations().catch((error) => {
+  logger.error('Migration test failed:', error);
+});

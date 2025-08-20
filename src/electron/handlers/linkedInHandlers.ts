@@ -1,7 +1,7 @@
 import { IpcMain } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
-import { HandlerFactory } from './HandlerFactory';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 /**
  * LinkedIn service wrapper for HandlerFactory

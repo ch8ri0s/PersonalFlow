@@ -1,0 +1,71 @@
+project:
+  name: PersonalFlow CRM
+  type: web-application
+  version: 0.1.0
+  description: Privacy-first personal CRM with AI-powered insights
+context:
+  business:
+    domain: relationship-management
+    target_users:
+    - professionals
+    - sales
+    - founders
+    - relationship managers
+    key_metrics:
+    - engagement_rate
+    - contact_quality
+    - interaction_frequency
+    - duplicate_prevention_rate
+  technical:
+    stack:
+    - nextjs
+    - typescript
+    - postgres
+    - docker
+    architecture: microservices
+    deployment: docker-compose
+    ai_integration: LLM for deduplication and field mapping
+documentation:
+  structure: VEST
+  sources:
+    vision: docs/00-vision/
+    roadmap: docs/01-roadmap/
+    epics: docs/02-epics/
+    stories: docs/03-user-stories/
+    specs: docs/04-specifications/
+    implementation: docs/05-implementation/
+  stats:
+    epics: 6
+    user_stories: 97
+    personas: 13
+    last_updated: '2025-08-12T12:11:01.682942'
+tools_config:
+  cursor:
+    rules_path: .cursorrules
+    context_paths:
+    - docs/00-vision
+    - docs/02-epics
+    - docs/03-user-stories
+  claude:
+    instructions_path: claude.md
+    project_knowledge:
+    - docs/
+  github_copilot:
+    includes:
+    - docs/04-specifications
+ai_instructions:
+  role: You are helping build PersonalFlow CRM, a privacy-first personal relationship
+    management system
+  context: See docs/00-vision/product-vision.md for product vision
+  principles:
+  - User privacy is paramount
+  - Prefer simple solutions
+  - Follow BDD specifications exactly
+  - Use LLM for intelligent features
+  - Ensure GDPR compliance
+  key_features:
+  - Contact management with deduplication
+  - Gmail integration for contact discovery
+  - CSV import/export with field mapping
+  - LinkedIn enrichment
+  - Analytics and observability

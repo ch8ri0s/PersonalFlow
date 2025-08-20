@@ -21,6 +21,7 @@
 import { BaseService } from './BaseService';
 import type LLMContactAnalyzer from './LLMContactAnalyzer';
 import type PromptManager from './PromptManager';
+import type { ContactSuggestion } from './gmail/types';
 
 // Import the new modular service
 import { GmailService as ModularGmailService } from './gmail';
@@ -75,7 +76,8 @@ export interface CalendarEvent {
 }
 
 // Import shared ContactSuggestion interface
-export type { ContactSuggestion } from '../types/shared/ContactSuggestion';
+// (Kept for external modules that depended on old path)
+export type { ContactSuggestion as SharedContactSuggestion } from '../types/shared/ContactSuggestion';
 
 export interface ContactDetail {
   id: string;

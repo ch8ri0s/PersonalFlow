@@ -461,6 +461,10 @@ export class EntityService {
 
     if (query.properties) {
       for (const [key, value] of Object.entries(query.properties)) {
+        // Validate and sanitize JSON path key to prevent SQL injection
+        if (!/^[a-zA-Z0-9_.-]+$/.test(key)) {
+          throw new Error(`Invalid property key: ${key}. Only alphanumeric characters, underscores, dots, and hyphens are allowed.`);
+        }
         sql += ` AND JSON_EXTRACT(properties, '$.${key}') = ?`;
         params.push(value);
       }

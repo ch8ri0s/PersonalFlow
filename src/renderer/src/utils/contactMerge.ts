@@ -6,6 +6,7 @@ import {
 import { generateContactMethodId } from './contactValidation';
 import { logger } from './logger';
 import { contactsClient } from '../ipc/contactsClient';
+import { ServiceResult } from '../../../types/services';
 
 export interface MergeSelections {
   firstName: string;
@@ -102,27 +103,40 @@ export function mergeSelectionsToFormData(
 
 /**
  * Execute contact merge via API
+ * Returns ServiceResult following established pattern
  */
 export async function executeContactMerge(
   duplicateId: string,
   mergedData: UnifiedContactFormData
-): Promise<void> {
+): Promise<ServiceResult<void>> {
   try {
     const result = await contactsClient.mergeDuplicate(duplicateId, mergedData);
     if (!result.success) {
-      throw new Error(result.error);
+      return {
+        success: false,
+        error: result.error || 'Failed to merge contacts',
+      };
     }
 
     logger.info('Contacts merged successfully', {
       originalContactId: duplicateId,
-      mergedData,
+      // Note: mergedData should be sanitized before logging
     });
+
+    return {
+      success: true,
+      data: undefined,
+    };
   } catch (error) {
     logger.error('Failed to merge contacts', {
       error: error instanceof Error ? error.message : 'Unknown error',
       duplicateId,
     });
-    throw error;
+    
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error occurred during merge',
+    };
   }
 }
 

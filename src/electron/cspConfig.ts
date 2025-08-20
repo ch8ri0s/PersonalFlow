@@ -77,11 +77,12 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'unsafe-inline'",
+    "'unsafe-inline'", // Required for Vite dev mode inline styles
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
     'http://localhost:*',
+    'sha256-dL/5PD5PJA7KaEY9nVsGnfH3PlrDDOKJKQeAdWwwqWo=' // Generated hash
   ],
   'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://rsms.me', 'https://cdnjs.cloudflare.com'],
   'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],

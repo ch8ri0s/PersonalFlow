@@ -1,7 +1,19 @@
 /* eslint-disable no-unused-vars */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
-import { logger } from '../utils/logger';
+// Import logger with proper error handling for preload context
+let logger: any;
+try {
+  logger = require('../utils/logger').logger;
+} catch (error) {
+  // Fallback logger for preload context
+  logger = {
+    error: (message: string, ...args: any[]) => console.error(`[PRELOAD-ERROR] ${message}`, ...args),
+    warn: (message: string, ...args: any[]) => console.warn(`[PRELOAD-WARN] ${message}`, ...args),
+    info: (message: string, ...args: any[]) => console.info(`[PRELOAD-INFO] ${message}`, ...args),
+    debug: (message: string, ...args: any[]) => console.debug(`[PRELOAD-DEBUG] ${message}`, ...args),
+  };
+}
 
 // Define types for our API methods
 interface ContactAPI {
@@ -402,6 +414,7 @@ contextBridge.exposeInMainWorld('api', {
       'enrich-progress',
       'init-progress',
       'services-ready',
+      'linkedin-2fa-required',
     ];
     if (validChannels.includes(channel)) {
       const subscription = (_event: IpcRendererEvent, ...args: any[]) =>

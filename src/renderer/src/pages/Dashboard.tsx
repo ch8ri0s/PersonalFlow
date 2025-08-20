@@ -44,11 +44,30 @@ export const Dashboard: React.FC = () => {
       fetchDashboardData();
     };
     
-    window.api?.ipcRenderer.on('services-ready', handleServicesReady);
+    // Setup services-ready listener with defensive checks
+    let unsubscribe: (() => void) | null = null;
+    
+    // Give the preload script time to fully expose the API
+    const setupListener = () => {
+      try {
+        if (window.api && typeof window.api.on === 'function') {
+          unsubscribe = window.api.on('services-ready', handleServicesReady);
+          logger.debug('services-ready listener setup successfully');
+        } else {
+          logger.warn('window.api.on not yet available, retrying in 100ms');
+          setTimeout(setupListener, 100);
+        }
+      } catch (error) {
+        logger.error('Failed to setup services-ready listener:', error);
+      }
+    };
+    
+    // Setup listener after a brief delay to ensure API is ready
+    setTimeout(setupListener, 10);
     
     return () => {
       clearTimeout(timer);
-      window.api?.ipcRenderer.removeListener('services-ready', handleServicesReady);
+      unsubscribe?.();
     };
   }, []);
 

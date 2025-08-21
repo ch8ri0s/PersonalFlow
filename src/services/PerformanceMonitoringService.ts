@@ -1,5 +1,7 @@
 import { app } from 'electron';
 import { logger } from '../utils/logger';
+import { ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import SettingsService from './SettingsService';
 
 export interface SystemMetrics {
@@ -62,55 +64,84 @@ export class PerformanceMonitoringService {
     this.settingsService = settingsService || null;
   }
 
-  async initialize(): Promise<void> {
-    logger.info('Initializing Performance Monitoring Service');
-    
-    // Load thresholds from settings if available
-    if (this.settingsService) {
-      const savedThresholds = await this.settingsService.get('performanceThresholds');
-      if (savedThresholds) {
-        this.thresholds = { ...this.thresholds, ...savedThresholds };
+  async initialize(): Promise<ServiceResult<void>> {
+    try {
+      logger.info('Initializing Performance Monitoring Service');
+      
+      // Load thresholds from settings if available
+      if (this.settingsService) {
+        const savedThresholds = await this.settingsService.get('performanceThresholds');
+        if (savedThresholds) {
+          this.thresholds = { ...this.thresholds, ...savedThresholds };
+        }
       }
-    }
 
-    this.startMonitoring();
-    logger.info('Performance Monitoring Service initialized successfully');
+      const startResult = this.startMonitoring();
+      if (!startResult.success) {
+        return startResult;
+      }
+      
+      logger.info('Performance Monitoring Service initialized successfully');
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to initialize Performance Monitoring Service:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
   }
 
-  startMonitoring(): void {
-    if (this.isRunning) return;
+  startMonitoring(): ServiceResult<void> {
+    if (this.isRunning) {
+      return ServiceResultBuilder.success(undefined);
+    }
 
-    this.isRunning = true;
-    
-    // Collect system metrics every 30 seconds
-    this.metricsInterval = setInterval(() => {
-      this.collectSystemMetrics();
-    }, 30000);
+    try {
+      this.isRunning = true;
+      
+      // Collect system metrics every 30 seconds
+      this.metricsInterval = setInterval(() => {
+        this.collectSystemMetrics();
+      }, 30000);
 
-    // Health checks every 2 minutes
-    this.healthCheckInterval = setInterval(() => {
-      this.performHealthChecks();
-    }, 120000);
+      // Health checks every 2 minutes
+      this.healthCheckInterval = setInterval(() => {
+        this.performHealthChecks();
+      }, 120000);
 
-    logger.info('Performance monitoring started');
+      logger.info('Performance monitoring started');
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to start performance monitoring:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
   }
 
-  stopMonitoring(): void {
-    if (!this.isRunning) return;
-
-    this.isRunning = false;
-    
-    if (this.metricsInterval) {
-      clearInterval(this.metricsInterval);
-      this.metricsInterval = null;
+  stopMonitoring(): ServiceResult<void> {
+    if (!this.isRunning) {
+      return ServiceResultBuilder.success(undefined);
     }
 
-    if (this.healthCheckInterval) {
-      clearInterval(this.healthCheckInterval);
-      this.healthCheckInterval = null;
-    }
+    try {
+      this.isRunning = false;
+      
+      if (this.metricsInterval) {
+        clearInterval(this.metricsInterval);
+        this.metricsInterval = null;
+      }
 
-    logger.info('Performance monitoring stopped');
+      if (this.healthCheckInterval) {
+        clearInterval(this.healthCheckInterval);
+        this.healthCheckInterval = null;
+      }
+
+      logger.info('Performance monitoring stopped');
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to stop performance monitoring:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
   }
 
   private async collectSystemMetrics(): Promise<void> {
@@ -235,42 +266,94 @@ export class PerformanceMonitoringService {
   }
 
   // Public API methods
-  getRecentMetrics(count = 50): SystemMetrics[] {
-    return this.metrics.slice(-count);
-  }
-
-  getServiceHealth(): ServiceHealth[] {
-    return Array.from(this.serviceHealthMap.values());
-  }
-
-  getRecentAlerts(count = 20): PerformanceAlert[] {
-    return this.alerts.slice(-count);
-  }
-
-  getCurrentMetrics(): SystemMetrics | null {
-    return this.metrics.length > 0 ? this.metrics[this.metrics.length - 1] : null;
-  }
-
-  updateThresholds(newThresholds: Partial<typeof this.thresholds>): void {
-    this.thresholds = { ...this.thresholds, ...newThresholds };
-    
-    // Save to settings if available
-    if (this.settingsService) {
-      this.settingsService.set('performanceThresholds', this.thresholds);
+  getRecentMetrics(count = 50): ServiceResult<SystemMetrics[]> {
+    try {
+      const metrics = this.metrics.slice(-count);
+      return ServiceResultBuilder.success(metrics);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to get recent metrics:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
     }
-    
-    logger.info('Performance thresholds updated', { thresholds: this.thresholds });
   }
 
-  getThresholds() {
-    return { ...this.thresholds };
+  getServiceHealth(): ServiceResult<ServiceHealth[]> {
+    try {
+      const health = Array.from(this.serviceHealthMap.values());
+      return ServiceResultBuilder.success(health);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to get service health:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
   }
 
-  async shutdown(): Promise<void> {
-    this.stopMonitoring();
-    this.metrics = [];
-    this.alerts = [];
-    this.serviceHealthMap.clear();
-    logger.info('Performance Monitoring Service shut down');
+  getRecentAlerts(count = 20): ServiceResult<PerformanceAlert[]> {
+    try {
+      const alerts = this.alerts.slice(-count);
+      return ServiceResultBuilder.success(alerts);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to get recent alerts:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
+  }
+
+  getCurrentMetrics(): ServiceResult<SystemMetrics | null> {
+    try {
+      const current = this.metrics.length > 0 ? this.metrics[this.metrics.length - 1] : null;
+      return ServiceResultBuilder.success(current);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to get current metrics:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
+  }
+
+  updateThresholds(newThresholds: Partial<typeof this.thresholds>): ServiceResult<void> {
+    try {
+      this.thresholds = { ...this.thresholds, ...newThresholds };
+      
+      // Save to settings if available
+      if (this.settingsService) {
+        this.settingsService.set('performanceThresholds', this.thresholds);
+      }
+      
+      logger.info('Performance thresholds updated', { thresholds: this.thresholds });
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to update performance thresholds:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
+  }
+
+  getThresholds(): ServiceResult<typeof this.thresholds> {
+    try {
+      return ServiceResultBuilder.success({ ...this.thresholds });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to get performance thresholds:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
+  }
+
+  async shutdown(): Promise<ServiceResult<void>> {
+    try {
+      const stopResult = this.stopMonitoring();
+      if (!stopResult.success) {
+        return stopResult;
+      }
+      
+      this.metrics = [];
+      this.alerts = [];
+      this.serviceHealthMap.clear();
+      logger.info('Performance Monitoring Service shut down');
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to shutdown Performance Monitoring Service:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
+    }
   }
 }

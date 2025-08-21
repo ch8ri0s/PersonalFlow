@@ -2,6 +2,8 @@ import { app } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { logger } from '../utils/logger';
+import { ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 
 /**
  * Interface for database service
@@ -44,7 +46,7 @@ export default class ReportingService {
   /**
    * Initialize the reporting service
    */
-  async initialize(): Promise<boolean> {
+  async initialize(): Promise<void> {
     try {
       // Create reports directory if it doesn't exist
       if (!fs.existsSync(this.reportsDir)) {
@@ -53,7 +55,6 @@ export default class ReportingService {
 
       this.initialized = true;
       logger.info('Reporting service initialized');
-      return true;
     } catch (error) {
       logger.error('Failed to initialize reporting service:', { error: error instanceof Error ? error.message : String(error) });
       throw error;
@@ -71,7 +72,7 @@ export default class ReportingService {
       startDate?: Date;
       endDate?: Date;
     } = {}
-  ): Promise<any> {
+  ): Promise<ServiceResult<any>> {
     try {
       if (!this.initialized) {
         throw new Error('Reporting service not initialized');
@@ -144,16 +145,16 @@ export default class ReportingService {
       const totalResult = await this.db.query(totalQuery);
       const totalContacts = totalResult.length > 0 ? totalResult[0].total : 0;
 
-      return {
+      return ServiceResultBuilder.success({
         timeframe,
         startDate,
         endDate,
         total: totalContacts,
         data: results,
-      };
+      });
     } catch (error) {
       logger.error('Error getting contact growth metrics:', { error: error instanceof Error ? error.message : String(error) });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact growth metrics');
     }
   }
 
@@ -168,7 +169,7 @@ export default class ReportingService {
       startDate?: Date;
       endDate?: Date;
     } = {}
-  ): Promise<any> {
+  ): Promise<ServiceResult<any>> {
     try {
       if (!this.initialized) {
         throw new Error('Reporting service not initialized');
@@ -239,7 +240,7 @@ export default class ReportingService {
       const totalReminders =
         totalRemindersResult.length > 0 ? totalRemindersResult[0].total : 0;
 
-      return {
+      return ServiceResultBuilder.success({
         timeframe,
         startDate,
         endDate,
@@ -251,10 +252,10 @@ export default class ReportingService {
           notes: notesResults,
           reminders: remindersResults,
         },
-      };
+      });
     } catch (error) {
       logger.error('Error getting activity metrics:', { error: error instanceof Error ? error.message : String(error) });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to get activity metrics');
     }
   }
 
@@ -262,7 +263,7 @@ export default class ReportingService {
    * Get contact segmentation metrics
    * @returns Contact segmentation data
    */
-  async getContactSegmentation(): Promise<any> {
+  async getContactSegmentation(): Promise<ServiceResult<any>> {
     try {
       if (!this.initialized) {
         throw new Error('Reporting service not initialized');
@@ -310,14 +311,14 @@ export default class ReportingService {
         item.percentage = Math.round((item.count / totalContacts) * 100);
       });
 
-      return {
+      return ServiceResultBuilder.success({
         companies: companyResults,
         jobTitles: titleResults,
         totalContacts,
-      };
+      });
     } catch (error) {
       logger.error('Error getting contact segmentation:', { error: error instanceof Error ? error.message : String(error) });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact segmentation');
     }
   }
 
@@ -325,7 +326,7 @@ export default class ReportingService {
    * Get follow-up effectiveness metrics
    * @returns Follow-up effectiveness data
    */
-  async getFollowUpEffectiveness(): Promise<any> {
+  async getFollowUpEffectiveness(): Promise<ServiceResult<any>> {
     try {
       if (!this.initialized) {
         throw new Error('Reporting service not initialized');
@@ -371,7 +372,7 @@ export default class ReportingService {
         conversion: 15, // Placeholder percentage
       };
 
-      return {
+      return ServiceResultBuilder.success({
         completion: {
           total,
           completed,
@@ -382,10 +383,10 @@ export default class ReportingService {
           averageDays: Math.round(avgFollowUpTime * 10) / 10, // Round to 1 decimal place
         },
         outcomes: outcomesData,
-      };
+      });
     } catch (error) {
       logger.error('Error getting follow-up effectiveness:', { error: error instanceof Error ? error.message : String(error) });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to get follow-up effectiveness');
     }
   }
 
@@ -393,7 +394,7 @@ export default class ReportingService {
    * Generate dashboard with all metrics
    * @returns Dashboard data with all metrics
    */
-  async generateDashboard(): Promise<any> {
+  async generateDashboard(): Promise<ServiceResult<any>> {
     try {
       if (!this.initialized) {
         throw new Error('Reporting service not initialized');
@@ -407,13 +408,19 @@ export default class ReportingService {
         this.getFollowUpEffectiveness(),
       ]);
 
+      // Check if any of the metrics failed
+      if (!growth.success) return growth;
+      if (!activity.success) return activity;
+      if (!segmentation.success) return segmentation;
+      if (!followUp.success) return followUp;
+
       // Build the dashboard object
       const dashboard = {
         generatedAt: new Date().toISOString(),
-        contactGrowth: growth,
-        activity,
-        segmentation,
-        followUpEffectiveness: followUp,
+        contactGrowth: growth.data,
+        activity: activity.data,
+        segmentation: segmentation.data,
+        followUpEffectiveness: followUp.data,
       };
 
       // Save dashboard to file (for persistence)
@@ -421,10 +428,10 @@ export default class ReportingService {
       fs.writeFileSync(dashboardPath, JSON.stringify(dashboard, null, 2));
 
       logger.info('Generated dashboard data');
-      return dashboard;
+      return ServiceResultBuilder.success(dashboard);
     } catch (error) {
       logger.error('Error generating dashboard:', { error: error instanceof Error ? error.message : String(error) } as Record<string, any>);
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to generate dashboard');
     }
   }
 
@@ -439,7 +446,7 @@ export default class ReportingService {
       fields?: string[];
       filter?: Record<string, any>;
     } = {}
-  ): Promise<string> {
+  ): Promise<ServiceResult<string>> {
     try {
       if (!this.initialized) {
         throw new Error('Reporting service not initialized');
@@ -483,10 +490,10 @@ export default class ReportingService {
       }
 
       logger.info(`Exported ${exportData.length} contacts to ${filePath}`);
-      return filePath;
+      return ServiceResultBuilder.success(filePath);
     } catch (error) {
       logger.error('Error exporting contacts:', { error: error instanceof Error ? error.message : String(error) });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to export contacts');
     }
   }
 
@@ -526,7 +533,7 @@ export default class ReportingService {
    * Get dashboard metrics (alias for generateDashboard)
    * @returns Dashboard data with all metrics
    */
-  async getDashboardMetrics(): Promise<any> {
+  async getDashboardMetrics(): Promise<ServiceResult<any>> {
     return this.generateDashboard();
   }
 
@@ -536,7 +543,7 @@ export default class ReportingService {
    * @param endDate - End date for the report
    * @returns Contact activity data
    */
-  async getContactActivity(startDate?: string, endDate?: string): Promise<any> {
+  async getContactActivity(startDate?: string, endDate?: string): Promise<ServiceResult<any>> {
     const options: any = {};
     if (startDate) options.startDate = new Date(startDate);
     if (endDate) options.endDate = new Date(endDate);
@@ -550,13 +557,19 @@ export default class ReportingService {
    * @param endDate - End date for the report
    * @returns Notes activity data
    */
-  async getNotesActivity(startDate?: string, endDate?: string): Promise<any> {
-    const options: any = {};
-    if (startDate) options.startDate = new Date(startDate);
-    if (endDate) options.endDate = new Date(endDate);
-    
-    const activity = await this.getActivityMetrics(options);
-    return activity.data.notes;
+  async getNotesActivity(startDate?: string, endDate?: string): Promise<ServiceResult<any>> {
+    try {
+      const options: any = {};
+      if (startDate) options.startDate = new Date(startDate);
+      if (endDate) options.endDate = new Date(endDate);
+      
+      const activity = await this.getActivityMetrics(options);
+      if (!activity.success) return activity;
+      
+      return ServiceResultBuilder.success(activity.data!.data.notes);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get notes activity');
+    }
   }
 
   /**
@@ -565,20 +578,26 @@ export default class ReportingService {
    * @param endDate - End date for the report
    * @returns Reminders activity data
    */
-  async getRemindersActivity(startDate?: string, endDate?: string): Promise<any> {
-    const options: any = {};
-    if (startDate) options.startDate = new Date(startDate);
-    if (endDate) options.endDate = new Date(endDate);
-    
-    const activity = await this.getActivityMetrics(options);
-    return activity.data.reminders;
+  async getRemindersActivity(startDate?: string, endDate?: string): Promise<ServiceResult<any>> {
+    try {
+      const options: any = {};
+      if (startDate) options.startDate = new Date(startDate);
+      if (endDate) options.endDate = new Date(endDate);
+      
+      const activity = await this.getActivityMetrics(options);
+      if (!activity.success) return activity;
+      
+      return ServiceResultBuilder.success(activity.data!.data.reminders);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get reminders activity');
+    }
   }
 
   /**
    * Generate contact report
    * @returns Contact report data
    */
-  async generateContactReport(): Promise<Record<string, any>> {
+  async generateContactReport(): Promise<ServiceResult<Record<string, any>>> {
     return this.getContactGrowthMetrics();
   }
 
@@ -586,7 +605,7 @@ export default class ReportingService {
    * Generate activity report
    * @returns Activity report data
    */
-  async generateActivityReport(): Promise<Record<string, any>> {
+  async generateActivityReport(): Promise<ServiceResult<Record<string, any>>> {
     return this.getActivityMetrics();
   }
 
@@ -594,7 +613,7 @@ export default class ReportingService {
    * Generate follow-up report
    * @returns Follow-up report data
    */
-  async generateFollowUpReport(): Promise<Record<string, any>> {
+  async generateFollowUpReport(): Promise<ServiceResult<Record<string, any>>> {
     return this.getFollowUpEffectiveness();
   }
 }

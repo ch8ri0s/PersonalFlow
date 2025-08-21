@@ -27,18 +27,18 @@ export interface _ContactUpdateData {
 
 // Extended ContactService interface to include missing methods
 export interface ExtendedContactService extends ContactServiceInterface {
-  addTag: (id: string, tag: string) => Promise<any>;
-  removeTag: (id: string, tag: string) => Promise<any>;
-  getContactTags: (id: string) => Promise<string[]>;
-  updateLastContacted: (id: string, date?: string) => Promise<any>;
+  addTag: (id: string, tag: string) => Promise<ServiceResult<boolean>>;
+  removeTag: (id: string, tag: string) => Promise<ServiceResult<boolean>>;
+  getContactTags: (id: string) => Promise<ServiceResult<string[]>>;
+  updateLastContacted: (id: string, date?: string) => Promise<ServiceResult<boolean>>;
   update: (
     id: string,
     data: Partial<Contact>
   ) => Promise<ServiceResult<Contact>>;
-  addContactAddress: (contactId: string, addressData: any) => Promise<any>;
-  updateContactAddress: (addressId: string, updates: any) => Promise<any>;
-  removeContactAddress: (addressId: string) => Promise<any>;
-  getContactAddresses: (contactId: string) => Promise<any>;
+  addContactAddress: (contactId: string, addressData: any) => Promise<ServiceResult<string>>;
+  updateContactAddress: (addressId: string, updates: any) => Promise<ServiceResult<boolean>>;
+  removeContactAddress: (addressId: string) => Promise<ServiceResult<boolean>>;
+  getContactAddresses: (contactId: string) => Promise<ServiceResult<any[]>>;
   addContactMethod: (
     contactId: string,
     method: any
@@ -59,7 +59,7 @@ export interface ExtendedContactService extends ContactServiceInterface {
     options?: any
   ) => Promise<ServiceResult<any>>;
   // Contact intelligence methods
-  findDuplicates: (contactId?: string) => Promise<any[]>;
-  getMergePreview: (contactIds: string[]) => Promise<any>;
-  mergeDuplicateContacts: (duplicateId: string) => Promise<any>;
+  findDuplicates: (contactId?: string) => Promise<ServiceResult<any[]>>;
+  getMergePreview: (contactIds: string[]) => Promise<ServiceResult<any>>;
+  mergeDuplicateContacts: (duplicateId: string) => Promise<ServiceResult<any>>;
 }

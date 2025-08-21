@@ -81,11 +81,8 @@ const buildMainProcess = async () => {
 const buildPreloadProcess = async () => {
   console.log('Building preload script for development...');
   try {
-    // Determine which preload file to use based on env variable
-    const preloadFilePath =
-      process.env.ELECTRON_PRELOAD_TS === '1'
-        ? 'src/preload.ts'
-        : 'src/preload.js';
+    // Use the main preload script
+    const preloadFilePath = 'src/main/preload.ts';
     console.log(`Using preload file: ${preloadFilePath}`);
 
     // Create a copy of preloadConfig with an isolated output directory

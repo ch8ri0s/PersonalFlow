@@ -1,4 +1,6 @@
 import { logger } from '../utils/logger';
+import { ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import TransformersService from './TransformersService';
 
 export interface EmbeddingVector {
@@ -24,7 +26,7 @@ export class EmbeddingsService {
   /**
    * Embed a text string and L2-normalize the result.
    */
-  async embedText(text: string): Promise<EmbeddingVector> {
+  async embedText(text: string): Promise<ServiceResult<EmbeddingVector>> {
     try {
       logger.debug('Starting embedText', { 
         textLength: text?.length || 0,
@@ -32,21 +34,27 @@ export class EmbeddingsService {
         hasPipeline: !!this.featurePipeline
       });
       
-      const pipeline = await this.ensureFeaturePipeline();
+      const pipelineResult = await this.ensureFeaturePipeline();
+      if (!pipelineResult.success) {
+        return pipelineResult;
+      }
+      
+      const pipeline = pipelineResult.data;
       
       // Validate pipeline again
       if (!pipeline) {
-        throw new Error('Pipeline is null/undefined after initialization');
+        return ServiceResultBuilder.error('Pipeline is null/undefined after initialization');
       }
       
       if (typeof pipeline !== 'function') {
-        throw new Error(`Pipeline is not a function, type: ${typeof pipeline}`);
+        return ServiceResultBuilder.error(`Pipeline is not a function, type: ${typeof pipeline}`);
       }
       
       const input = (text || '').trim();
       if (!input) {
         logger.debug('Empty input text, returning zero vector');
-        return { values: new Float32Array(384).fill(0), dim: 384, modelId: this.modelId };
+        const zeroVector = { values: new Float32Array(384).fill(0), dim: 384, modelId: this.modelId };
+        return ServiceResultBuilder.success(zeroVector);
       }
       
       logger.debug('Calling pipeline with input', { inputLength: input.length });
@@ -65,7 +73,8 @@ export class EmbeddingsService {
       
       if (!arr || arr.length === 0) {
         logger.warn('Pipeline returned empty result, using zero vector');
-        return { values: new Float32Array(384).fill(0), dim: 384, modelId: this.modelId };
+        const zeroVector = { values: new Float32Array(384).fill(0), dim: 384, modelId: this.modelId };
+        return ServiceResultBuilder.success(zeroVector);
       }
       
       const vec = l2normalize(new Float32Array(arr));
@@ -74,7 +83,8 @@ export class EmbeddingsService {
         vectorNorm: Math.sqrt(vec.reduce((sum, val) => sum + val * val, 0))
       });
       
-      return { values: vec, dim: vec.length, modelId: this.modelId };
+      const result = { values: vec, dim: vec.length, modelId: this.modelId };
+      return ServiceResultBuilder.success(result);
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
       const errorStack = error instanceof Error ? error.stack : undefined;
@@ -88,8 +98,9 @@ export class EmbeddingsService {
         hasPipeline: !!this.featurePipeline
       });
       
-      // Return a zero vector as fallback
-      return { values: new Float32Array(384).fill(0), dim: 384, modelId: this.modelId };
+      // Return a zero vector as fallback rather than an error
+      const fallbackVector = { values: new Float32Array(384).fill(0), dim: 384, modelId: this.modelId };
+      return ServiceResultBuilder.success(fallbackVector);
     }
   }
 
@@ -104,29 +115,37 @@ export class EmbeddingsService {
     company?: string;
     job_title?: string;
     notes?: string;
-  }): Promise<EmbeddingVector> {
-    const parts: string[] = [];
-    if (contact.first_name || contact.last_name) parts.push(`${contact.first_name || ''} ${contact.last_name || ''}`.trim());
-    const emails = (contact.emails || []).map((e: any) => (typeof e === 'string' ? e : e?.value)).filter(Boolean);
-    const phones = (contact.phones || []).map((p: any) => (typeof p === 'string' ? p : p?.value)).filter(Boolean);
-    if (emails.length) parts.push(emails.join(' '));
-    if (phones.length) parts.push(phones.join(' '));
-    if (contact.company) parts.push(contact.company);
-    if (contact.job_title) parts.push(contact.job_title);
-    if (contact.notes) parts.push(contact.notes);
-    const text = parts.join(' | ');
-    return this.embedText(text);
+  }): Promise<ServiceResult<EmbeddingVector>> {
+    try {
+      const parts: string[] = [];
+      if (contact.first_name || contact.last_name) parts.push(`${contact.first_name || ''} ${contact.last_name || ''}`.trim());
+      const emails = (contact.emails || []).map((e: any) => (typeof e === 'string' ? e : e?.value)).filter(Boolean);
+      const phones = (contact.phones || []).map((p: any) => (typeof p === 'string' ? p : p?.value)).filter(Boolean);
+      if (emails.length) parts.push(emails.join(' '));
+      if (phones.length) parts.push(phones.join(' '));
+      if (contact.company) parts.push(contact.company);
+      if (contact.job_title) parts.push(contact.job_title);
+      if (contact.notes) parts.push(contact.notes);
+      const text = parts.join(' | ');
+      return this.embedText(text);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to embed contact', { error: errorMessage, contact });
+      return ServiceResultBuilder.error(errorMessage);
+    }
   }
 
-  private async ensureFeaturePipeline(): Promise<any> {
-    if (this.featurePipeline) return this.featurePipeline;
+  private async ensureFeaturePipeline(): Promise<ServiceResult<any>> {
+    if (this.featurePipeline) {
+      return ServiceResultBuilder.success(this.featurePipeline);
+    }
     
     try {
       logger.debug(`Initializing feature-extraction pipeline for model: ${this.modelId}`);
       
       // Ensure transformers service is properly initialized
       if (!this.transformers) {
-        throw new Error('TransformersService is not initialized');
+        return ServiceResultBuilder.error('TransformersService is not initialized');
       }
       
       // Check if transformers service is initialized
@@ -137,7 +156,7 @@ export class EmbeddingsService {
       
       // Ensure pipeline method is available
       if (typeof this.transformers.pipeline !== 'function') {
-        throw new Error('TransformersService pipeline method is not available');
+        return ServiceResultBuilder.error('TransformersService pipeline method is not available');
       }
       
       // Build a feature-extraction pipeline for the chosen model
@@ -150,16 +169,16 @@ export class EmbeddingsService {
       
       // Validate pipeline was created successfully
       if (!pipeline) {
-        throw new Error('Pipeline creation returned null/undefined');
+        return ServiceResultBuilder.error('Pipeline creation returned null/undefined');
       }
       
       if (typeof pipeline !== 'function') {
-        throw new Error(`Pipeline is not a function, got: ${typeof pipeline}`);
+        return ServiceResultBuilder.error(`Pipeline is not a function, got: ${typeof pipeline}`);
       }
       
       this.featurePipeline = pipeline;
       logger.info(`Feature-extraction pipeline initialized successfully for ${this.modelId}`);
-      return this.featurePipeline;
+      return ServiceResultBuilder.success(this.featurePipeline);
       
     } catch (e) {
       const errorMsg = e instanceof Error ? e.message : String(e);
@@ -173,8 +192,7 @@ export class EmbeddingsService {
         stack: e instanceof Error ? e.stack : undefined
       });
       
-      // Don't just re-throw, make sure we return a clear error
-      throw new Error(`Feature extraction pipeline failed: ${errorMsg}`);
+      return ServiceResultBuilder.error(`Feature extraction pipeline failed: ${errorMsg}`);
     }
   }
 }

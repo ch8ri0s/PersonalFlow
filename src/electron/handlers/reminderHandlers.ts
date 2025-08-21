@@ -6,7 +6,7 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory, EntityConfig } from './UnifiedHandlerFactory';
-import { ReminderService, Reminder } from '../../services/ReminderService';
+import { Reminder } from '../../services/ReminderService';
 
 export const REMINDER_EVENTS = {
   GET_UPCOMING: 'reminder:getUpcoming',
@@ -55,13 +55,13 @@ export function registerReminderHandlers(
 ): string[] {
   const registeredEvents: string[] = [];
 
-  if (!services.db) {
-    logger.error('Database service not available, skipping reminder handlers');
+  if (!services.reminderService) {
+    logger.error('Reminder service not available, skipping reminder handlers');
     return registeredEvents;
   }
 
-  // Create reminder service instance
-  const reminderService = new ReminderService(services.db);
+  // Use the reminder service from the services container
+  const reminderService = services.reminderService;
 
   // Configuration for reminder entity
   const reminderConfig: EntityConfig = {

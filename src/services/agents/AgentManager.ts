@@ -5,6 +5,7 @@
 
 import { logger } from '../../utils/logger';
 import { IpcMain } from 'electron';
+import { ServiceResult, ServiceResultBuilder } from '../../types/services';
 import ContactImportAgent from './ContactImportAgent';
 import LinkedInEnrichmentAgent from './LinkedInEnrichmentAgent';
 
@@ -28,11 +29,6 @@ interface AgentAvailability {
   capabilities: AgentCapabilities;
 }
 
-interface ServiceResult {
-  success: boolean;
-  data?: any;
-  message?: string;
-}
 
 class AgentManager {
   private services: Services;
@@ -51,15 +47,17 @@ class AgentManager {
    * Initialize all agent instances
    * @returns Success status
    */
-  async initialize(): Promise<boolean> {
-    if (this.initialized) return true;
+  async initialize(): Promise<ServiceResult<boolean>> {
+    if (this.initialized) {
+      return ServiceResultBuilder.success(true);
+    }
 
     try {
       logger.info('Initializing AI Agents...');
 
       // Initialize ContactImportAgent with the correct DatabaseService instance
       if (!this.services.db) {
-        throw new Error(
+        return ServiceResultBuilder.error(
           'DatabaseService is required but not available in services'
         );
       }
@@ -74,11 +72,11 @@ class AgentManager {
 
       this.initialized = true;
       logger.info('AI Agents initialized successfully');
-      return true;
+      return ServiceResultBuilder.success(true);
     } catch (error) {
       logger.error('Error initializing AI Agents', { error: (error as Error).message });
       this.initialized = false;
-      return false;
+      return ServiceResultBuilder.fromError(error, 'Error initializing AI Agents');
     }
   }
 
@@ -87,35 +85,42 @@ class AgentManager {
    * @param agentType - Type of agent to get
    * @returns Agent instance or null if not found
    */
-  getAgent(agentType: string): any | null {
+  getAgent(agentType: string): ServiceResult<any | null> {
     if (!this.initialized) {
-      throw new Error('AgentManager not initialized');
+      return ServiceResultBuilder.error('AgentManager not initialized');
     }
 
-    return this.agents[agentType] || null;
+    const agent = this.agents[agentType] || null;
+    return ServiceResultBuilder.success(agent);
   }
 
   /**
    * Check if agents are available for use
    * @returns Status of agent availability
    */
-  async getAgentAvailability(): Promise<AgentAvailability> {
-    const transformersAvailable = !!(
-      this.services.transformersService &&
-      this.services.transformersService.initialized
-    );
+  async getAgentAvailability(): Promise<ServiceResult<AgentAvailability>> {
+    try {
+      const transformersAvailable = !!(
+        this.services.transformersService &&
+        this.services.transformersService.initialized
+      );
 
-    return {
-      agentsInitialized: this.initialized,
-      transformersAvailable,
-      availableAgents: this.initialized ? Object.keys(this.agents) : [],
-      capabilities: {
-        contactImport: this.initialized && !!this.agents.contactImport,
-        linkedInEnrichment:
-          this.initialized && !!this.agents.linkedInEnrichment,
-        organization: this.initialized && !!this.agents.organization,
-      },
-    };
+      const availability = {
+        agentsInitialized: this.initialized,
+        transformersAvailable,
+        availableAgents: this.initialized ? Object.keys(this.agents) : [],
+        capabilities: {
+          contactImport: this.initialized && !!this.agents.contactImport,
+          linkedInEnrichment:
+            this.initialized && !!this.agents.linkedInEnrichment,
+          organization: this.initialized && !!this.agents.organization,
+        },
+      };
+
+      return ServiceResultBuilder.success(availability);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get agent availability');
+    }
   }
 
   /**
@@ -128,82 +133,77 @@ class AgentManager {
     }
 
     // Agent availability
-    ipcMain.handle('get-agent-availability', async (): Promise<ServiceResult> => {
-      try {
-        const availability = await this.getAgentAvailability();
-        return { success: true, data: availability };
-      } catch (error) {
-        return { success: false, message: (error as Error).message };
-      }
+    ipcMain.handle('get-agent-availability', async (): Promise<ServiceResult<AgentAvailability>> => {
+      return await this.getAgentAvailability();
     });
 
     // Contact Import Agent
-    ipcMain.handle('import-contacts-from-file', async (event, filePath: string): Promise<ServiceResult> => {
+    ipcMain.handle('import-contacts-from-file', async (event, filePath: string): Promise<ServiceResult<any>> => {
       try {
         if (!this.initialized) {
-          await this.initialize();
+          const initResult = await this.initialize();
+          if (!initResult.success) {
+            return initResult;
+          }
         }
 
-        const agent = this.getAgent('contactImport');
-        if (!agent) {
-          return {
-            success: false,
-            message: 'Contact Import Agent not available',
-          };
+        const agentResult = this.getAgent('contactImport');
+        if (!agentResult.success || !agentResult.data) {
+          return ServiceResultBuilder.error('Contact Import Agent not available');
         }
 
-        const result = await agent.importFile(filePath);
-        return { success: true, data: result };
+        const result = await agentResult.data.importFile(filePath);
+        return ServiceResultBuilder.success(result);
       } catch (error) {
-        return { success: false, message: (error as Error).message };
+        return ServiceResultBuilder.fromError(error, 'Failed to import contacts from file');
       }
     });
 
     // LinkedIn Enrichment Agent
-    ipcMain.handle('enrich-contact', async (event, contactId: string, forceRefresh?: boolean): Promise<ServiceResult> => {
+    ipcMain.handle('enrich-contact', async (event, contactId: string, forceRefresh?: boolean): Promise<ServiceResult<any>> => {
       try {
         if (!this.initialized) {
-          await this.initialize();
+          const initResult = await this.initialize();
+          if (!initResult.success) {
+            return initResult;
+          }
         }
 
-        const agent = this.getAgent('linkedInEnrichment');
-        if (!agent) {
-          return {
-            success: false,
-            message: 'LinkedIn Enrichment Agent not available',
-          };
+        const agentResult = this.getAgent('linkedInEnrichment');
+        if (!agentResult.success || !agentResult.data) {
+          return ServiceResultBuilder.error('LinkedIn Enrichment Agent not available');
         }
 
-        const result = await agent.enrichContact(contactId, forceRefresh);
-        return { success: true, data: result };
+        const result = await agentResult.data.enrichContact(contactId, forceRefresh);
+        return ServiceResultBuilder.success(result);
       } catch (error) {
-        return { success: false, message: (error as Error).message };
+        return ServiceResultBuilder.fromError(error, 'Failed to enrich contact');
       }
     });
 
     ipcMain.handle(
       'batch-enrich-contacts',
-      async (event, contactIds: string[], forceRefresh?: boolean): Promise<ServiceResult> => {
+      async (event, contactIds: string[], forceRefresh?: boolean): Promise<ServiceResult<any>> => {
         try {
           if (!this.initialized) {
-            await this.initialize();
+            const initResult = await this.initialize();
+            if (!initResult.success) {
+              return initResult;
+            }
           }
 
-          const agent = this.getAgent('linkedInEnrichment');
-          if (!agent) {
-            return {
-              success: false,
-              message: 'LinkedIn Enrichment Agent not available',
-            };
+          const agentResult = this.getAgent('linkedInEnrichment');
+          if (!agentResult.success || !agentResult.data) {
+            return ServiceResultBuilder.error('LinkedIn Enrichment Agent not available');
           }
 
-          const result = await agent.batchEnrichContacts(
+          const result = await agentResult.data.batchEnrichContacts(
             contactIds,
             forceRefresh
           );
-          return { success: true, data: result };
+          return ServiceResultBuilder.success(result);
         } catch (error) {
-          return { success: false, message: (error as Error).message };
+          return ServiceResultBuilder.fromError(error, 'Failed to batch enrich contacts');
         }
       }
     );
@@ -211,18 +211,18 @@ class AgentManager {
     // Organization Agent
     ipcMain.handle(
       'create-organization-from-domain',
-      async (event, domain: string, contactIds?: string[]): Promise<ServiceResult> => {
+      async (event, domain: string, contactIds?: string[]): Promise<ServiceResult<any>> => {
         try {
           if (!this.initialized) {
-            await this.initialize();
+            const initResult = await this.initialize();
+            if (!initResult.success) {
+              return initResult;
+            }
           }
 
-          const agent = this.getAgent('organization');
-          if (!agent) {
-            return {
-              success: false,
-              message: 'Organization Agent not available',
-            };
+          const agentResult = this.getAgent('organization');
+          if (!agentResult.success || !agentResult.data) {
+            return ServiceResultBuilder.error('Organization Agent not available');
           }
 
           // Get related contacts if contactIds provided
@@ -237,39 +237,39 @@ class AgentManager {
             relatedContacts = relatedContacts.filter((contact) => !!contact);
           }
 
-          const result = await agent.createOrganizationFromDomain(
+          const result = await agentResult.data.createOrganizationFromDomain(
             domain,
             relatedContacts
           );
-          return { success: true, data: result };
+          return ServiceResultBuilder.success(result);
         } catch (error) {
-          return { success: false, message: (error as Error).message };
+          return ServiceResultBuilder.fromError(error, 'Failed to create organization from domain');
         }
       }
     );
 
     ipcMain.handle(
       'create-organizations-for-all-contacts',
-      async (event, updateExisting?: boolean): Promise<ServiceResult> => {
+      async (event, updateExisting?: boolean): Promise<ServiceResult<any>> => {
         try {
           if (!this.initialized) {
-            await this.initialize();
+            const initResult = await this.initialize();
+            if (!initResult.success) {
+              return initResult;
+            }
           }
 
-          const agent = this.getAgent('organization');
-          if (!agent) {
-            return {
-              success: false,
-              message: 'Organization Agent not available',
-            };
+          const agentResult = this.getAgent('organization');
+          if (!agentResult.success || !agentResult.data) {
+            return ServiceResultBuilder.error('Organization Agent not available');
           }
 
-          const result = await agent.createOrganizationsForAllContacts(
+          const result = await agentResult.data.createOrganizationsForAllContacts(
             updateExisting
           );
-          return { success: true, data: result };
+          return ServiceResultBuilder.success(result);
         } catch (error) {
-          return { success: false, message: (error as Error).message };
+          return ServiceResultBuilder.fromError(error, 'Failed to create organizations for all contacts');
         }
       }
     );

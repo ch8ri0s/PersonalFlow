@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Knowledge Graph Service
  * 
@@ -78,6 +77,7 @@ export interface KnowledgeGraphServiceInterface {
   // Integration with existing data
   linkContactToEntity(contactId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<ContactEntity>>;
   getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>>;
+  getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity | null>>;
   linkCompanyToEntity(companyId: string, entityId: string, isPrimary?: boolean): Promise<ServiceResult<CompanyEntity>>;
   
   // Entity creation from existing data
@@ -155,14 +155,14 @@ export default class KnowledgeGraphService extends DatabaseTransactionMixin impl
         throw new Error(`Schema validation failed: ${schemaResult.error}`);
       }
 
-      if (!schemaResult.data.isValid) {
+      if (schemaResult.data && !schemaResult.data.isValid) {
         logger.warn('Schema validation issues found', {
           errors: schemaResult.data.errors,
           warnings: schemaResult.data.warnings
         });
         
         // Don't fail initialization for warnings, only errors
-        if (schemaResult.data.errors.length > 0) {
+        if (schemaResult.data.errors && schemaResult.data.errors.length > 0) {
           throw new Error(`Schema errors: ${schemaResult.data.errors.join(', ')}`);
         }
       }
@@ -302,6 +302,11 @@ export default class KnowledgeGraphService extends DatabaseTransactionMixin impl
   async getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>> {
     this.ensureInitialized();
     return this.contactIntegrationService.getEntityByContactId(contactId);
+  }
+
+  async getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity | null>> {
+    this.ensureInitialized();
+    return this.entityService.getEntityByCompanyId(companyId);
   }
 
   async linkCompanyToEntity(companyId: string, entityId: string, isPrimary: boolean = true): Promise<ServiceResult<CompanyEntity>> {
@@ -551,5 +556,3 @@ export default class KnowledgeGraphService extends DatabaseTransactionMixin impl
   // with any existing code that depends on the original mega-service
 }
 
-// Export the interface explicitly for better compatibility
-export { KnowledgeGraphServiceInterface };

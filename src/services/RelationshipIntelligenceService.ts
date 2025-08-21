@@ -104,10 +104,11 @@ class RelationshipIntelligenceService {
       }
 
       // Get contact data
-      const contact = await this.contactService.getById(contactId);
-      if (!contact) {
+      const contactResult = await this.contactService.getById(contactId);
+      if (!contactResult.success || !contactResult.data) {
         return { success: false, error: 'Contact not found' };
       }
+      const contact = contactResult.data;
 
       // Get communication stats
       const communicationStats = await this.extractCommunicationStats(contactId);
@@ -165,11 +166,13 @@ class RelationshipIntelligenceService {
         // Analyze specific contacts
         const contactPromises = contactIds.map(id => this.contactService!.getById(id));
         const contactResults = await Promise.all(contactPromises);
-        contacts = contactResults.filter(contact => contact !== null) as Contact[];
+        contacts = contactResults
+          .filter(result => result.success && result.data)
+          .map(result => result.data!) as Contact[];
       } else {
         // Analyze all contacts
-        const allContacts = await this.contactService.getAll();
-        contacts = allContacts;
+        const allContactsResult = await this.contactService.getAll();
+        contacts = allContactsResult.success && allContactsResult.data ? allContactsResult.data : [];
       }
 
       const results: RelationshipAnalysis[] = [];

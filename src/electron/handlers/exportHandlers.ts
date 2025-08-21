@@ -5,7 +5,7 @@
 import { IpcMain, BrowserWindow, dialog, app } from 'electron';
 import { join } from 'path';
 import { logger } from '../../utils/logger';
-import { ContactService } from '../../types/services';
+import { ContactService, ServiceResult } from '../../types/services';
 import { Services } from '../../types/serviceManager';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { z } from 'zod';
@@ -29,12 +29,12 @@ interface ExportResult {
 
 // Extend the ContactService interface to include export methods
 interface ContactServiceWithExport extends ContactService {
-  exportContacts(filePath: string, format: string): Promise<void>;
+  exportContacts(filePath: string, format: string): Promise<ServiceResult<void>>;
   exportContactDetails(
     contactId: string,
     filePath: string,
     format: string
-  ): Promise<void>;
+  ): Promise<ServiceResult<void>>;
 }
 
 /**

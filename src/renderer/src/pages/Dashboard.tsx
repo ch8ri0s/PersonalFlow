@@ -81,9 +81,9 @@ export const Dashboard: React.FC = () => {
         
         // API is ready - use the source API structure
         unsubscribe = window.api.on('services-ready', handleServicesReady);
-        logger.debug('services-ready listener setup successfully after', retryCount, 'retries');
+        logger.debug('services-ready listener setup successfully', { retryCount });
       } catch (error) {
-        logger.error('Failed to setup services-ready listener:', error);
+        logger.error('Failed to setup services-ready listener', { error });
         if (retryCount < maxRetries) {
           retryCount++;
           setTimeout(setupListener, 100);

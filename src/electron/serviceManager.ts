@@ -33,6 +33,8 @@ import { CompanyService } from '../services/company/CompanyService';
 import { ContactCreationMonitoringService } from '../services/monitoring/ContactCreationMonitoringService';
 import { ContactWorkflowOrchestrator } from '../services/contact/ContactWorkflowOrchestrator';
 import { ContactVectorDeduplicationService } from '../services/contact/ContactVectorDeduplicationService';
+import { SecureStorageService } from '../services/SecureStorageService';
+import { ReminderService } from '../services/ReminderService';
 
 // Global references to service instances
 const services: Services = {
@@ -58,6 +60,7 @@ const services: Services = {
   opikService: null,
   postHogAnalyticsService: null,
   relationshipIntelligenceService: null,
+  secureStorageService: null,
   promptManager: null,
   performanceMonitoringService: null,
   companyService: null,
@@ -67,6 +70,7 @@ const services: Services = {
   contactVectorDeduplicationService: null,
   contactDeduplicationService: null,
   contactWorkflowOrchestrator: null,
+  reminderService: null,
 };
 
 // Initialization state management
@@ -107,7 +111,11 @@ export async function initializeServices(): Promise<boolean> {
       throw new Error('Database consistency check failed');
     }
 
-    // 1) Database
+    // 1) Secure Storage (for database encryption keys)
+    progress(8, 'Initializing secure storage');
+    services.secureStorageService = SecureStorageService.getInstance();
+
+    // 2) Database
     progress(10, 'Initializing database');
     services.db = await DatabaseService.getInstance();
     await services.db!.initialize();
@@ -115,26 +123,37 @@ export async function initializeServices(): Promise<boolean> {
       throw new Error('Database failed to connect');
     }
 
-    // 2) Settings
+    // 3) Settings
     progress(20, 'Initializing settings service');
     services.settingsService = new SettingsService(services.db!) as any;
     await services.settingsService!.initialize();
 
-    // 3) User
+    // 4) User
     progress(30, 'Initializing user service');
     services.userService = new UserService(
       services.db!,
       services.settingsService!
     );
-    await services.userService.initialize();
+    const userInitResult = await services.userService.initialize();
+    if (!userInitResult.success) {
+      throw new Error(`User service initialization failed: ${userInitResult.error}`);
+    }
 
-    // 4) Contact Service (base + optionally enhanced)
-    progress(40, 'Initializing contact service');
+    // 4.1) Reminder Service
+    progress(35, 'Initializing reminder service');
+    services.reminderService = new ReminderService(services.db!);
+    const reminderInitResult = await services.reminderService.initialize();
+    if (reminderInitResult && typeof reminderInitResult === 'object' && 'success' in reminderInitResult && !reminderInitResult.success) {
+      throw new Error(`Reminder service initialization failed: ${reminderInitResult.error}`);
+    }
+
+    // 5) Contact Service (base + optionally enhanced)
+    progress(42, 'Initializing contact service');
     const baseContactService = new ContactService(services.db!);
     await baseContactService.initialize();
 
-    // 4.1) Company Service
-    progress(42, 'Initializing company service');
+    // 4.2) Company Service
+    progress(45, 'Initializing company service');
     services.companyService = new CompanyService(services.db! as any);
     await services.companyService.initialize();
 
@@ -595,6 +614,7 @@ export async function shutdownServices(): Promise<boolean> {
     'transformersService',
     'knowledgeGraphService',
     'contactService',
+    'reminderService',
     'userService',
     'settingsService',
     'db',
@@ -676,6 +696,8 @@ export class ServiceManager {
         return services.companyService;
       case 'ContactWorkflowOrchestrator':
         return services.contactWorkflowOrchestrator;
+      case 'ReminderService':
+        return services.reminderService;
       default:
         throw new Error(`Unknown service: ${serviceName}`);
     }

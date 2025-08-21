@@ -84,7 +84,11 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
 
     const unsubscribe = window.api.on('company:bulkEnrichmentProgress', handleProgress);
 
-    return unsubscribe;
+    return () => {
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
   }, [isOpen, onEnrichmentComplete]);
 
   const startBulkEnrichment = async () => {

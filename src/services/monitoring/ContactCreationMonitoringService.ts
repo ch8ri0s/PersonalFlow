@@ -289,7 +289,7 @@ export class ContactCreationMonitoringService extends BaseService {
     // Create Opik trace if allowed and available
     if (this.isOpikTracingAllowed()) {
       try {
-        const traceId = await this.opikService!.createTrace(
+        const traceResult = await this.opikService!.createTrace(
           `contact-creation-${operation}`,
           {
             operation,
@@ -304,8 +304,8 @@ export class ContactCreationMonitoringService extends BaseService {
           ['contact-creation', operation, metadata.feature || 'unknown']
         );
 
-        if (traceId) {
-          metric.metadata.opikTraceId = traceId;
+        if (traceResult.success && traceResult.data) {
+          metric.metadata.opikTraceId = traceResult.data;
         }
       } catch (error) {
         logger.warn('[ContactCreationMonitoring] Failed to create Opik trace', {

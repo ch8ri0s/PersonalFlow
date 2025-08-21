@@ -1,21 +1,14 @@
 /**
  * ReminderService - Handles reminder CRUD operations
  */
-import { DatabaseService as DatabaseServiceType } from '../types/services';
+import { DatabaseService as DatabaseServiceType, ServiceResult, Reminder } from '../types/services';
+
+// Re-export for backwards compatibility
+export type { Reminder };
 import { DatabaseTransactionMixin } from './DatabaseTransactionMixin';
 import { v4 as uuidv4 } from 'uuid';
-import { ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import { logger } from '../utils/logger';
-
-export interface Reminder {
-  id: string;
-  contact_id: string;
-  remind_at: number; // Unix timestamp
-  note?: string;
-  completed: boolean;
-  created_at: number;
-  updated_at: number;
-}
 
 export interface ReminderCreateData {
   contact_id: string;
@@ -33,6 +26,29 @@ export class ReminderService extends DatabaseTransactionMixin {
 
   constructor(db: DatabaseServiceType) {
     super(db);
+  }
+
+  async initialize(): Promise<ServiceResult<void>> {
+    try {
+      // ReminderService doesn't need special initialization beyond database connection
+      // The database tables should already be created via migrations
+      logger.info('ReminderService initialized successfully');
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Failed to initialize ReminderService', { error });
+      return ServiceResultBuilder.fromError(error);
+    }
+  }
+
+  async shutdown(): Promise<ServiceResult<void>> {
+    try {
+      // ReminderService doesn't maintain any persistent connections to shut down
+      logger.info('ReminderService shutdown successfully');
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Failed to shutdown ReminderService', { error });
+      return ServiceResultBuilder.fromError(error);
+    }
   }
 
   async create(data: ReminderCreateData): Promise<ServiceResult<Reminder>> {
@@ -66,23 +82,21 @@ export class ReminderService extends DatabaseTransactionMixin {
       ]);
 
       logger.info('Reminder created successfully', { reminderId: id });
-      return { success: true, data: reminder };
+      return ServiceResultBuilder.success(reminder);
     } catch (error) {
       logger.error('Failed to create reminder', { error });
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
-      };
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
   async update(id: string, data: ReminderUpdateData): Promise<ServiceResult<Reminder>> {
     try {
-      const existing = await this.getById(id);
-      if (!existing) {
-        return { success: false, error: 'Reminder not found' };
+      const existingResult = await this.getById(id);
+      if (!existingResult.success || !existingResult.data) {
+        return ServiceResultBuilder.error('Reminder not found');
       }
 
+      const existing = existingResult.data;
       const updateFields: string[] = [];
       const updateValues: any[] = [];
 
@@ -100,7 +114,7 @@ export class ReminderService extends DatabaseTransactionMixin {
       }
 
       if (updateFields.length === 0) {
-        return { success: true, data: existing };
+        return ServiceResultBuilder.success(existing);
       }
 
       updateFields.push('updated_at = ?');
@@ -110,19 +124,16 @@ export class ReminderService extends DatabaseTransactionMixin {
       const query = `UPDATE reminders SET ${updateFields.join(', ')} WHERE id = ?`;
       await this.db.dbRun(query, updateValues);
 
-      const updated = await this.getById(id);
-      if (!updated) {
-        return { success: false, error: 'Failed to retrieve updated reminder' };
+      const updatedResult = await this.getById(id);
+      if (!updatedResult.success || !updatedResult.data) {
+        return ServiceResultBuilder.error('Failed to retrieve updated reminder');
       }
 
       logger.info('Reminder updated successfully', { reminderId: id });
-      return { success: true, data: updated };
+      return ServiceResultBuilder.success(updatedResult.data);
     } catch (error) {
       logger.error('Failed to update reminder', { error, reminderId: id });
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
-      };
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
@@ -138,31 +149,31 @@ export class ReminderService extends DatabaseTransactionMixin {
         logger.warn('No reminder found to delete', { reminderId: id });
       }
 
-      return { success, data: success };
+      return ServiceResultBuilder.success(success);
     } catch (error) {
       logger.error('Failed to delete reminder', { error, reminderId: id });
-      return { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
-      };
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
-  async getById(id: string): Promise<Reminder | null> {
+  async getById(id: string): Promise<ServiceResult<Reminder | null>> {
     try {
       const query = 'SELECT * FROM reminders WHERE id = ?';
       const row = await this.db.dbGet(query, [id]);
       
-      if (!row) return null;
+      if (!row) {
+        return ServiceResultBuilder.success(null);
+      }
       
-      return this.mapRowToReminder(row);
+      const reminder = this.mapRowToReminder(row);
+      return ServiceResultBuilder.success(reminder);
     } catch (error) {
       logger.error('Failed to get reminder by ID', { error, reminderId: id });
-      return null;
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
-  async getAll(filters?: { completed?: boolean }): Promise<Reminder[]> {
+  async getAll(filters?: { completed?: boolean }): Promise<ServiceResult<Reminder[]>> {
     try {
       let query = 'SELECT * FROM reminders';
       const params: any[] = [];
@@ -175,14 +186,15 @@ export class ReminderService extends DatabaseTransactionMixin {
       query += ' ORDER BY remind_at ASC';
 
       const rows = await this.db.dbAll(query, params);
-      return rows.map(row => this.mapRowToReminder(row));
+      const reminders = rows.map(row => this.mapRowToReminder(row));
+      return ServiceResultBuilder.success(reminders);
     } catch (error) {
       logger.error('Failed to get all reminders', { error });
-      return [];
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
-  async getUpcoming(limit: number = 10): Promise<Reminder[]> {
+  async getUpcoming(limit: number = 10): Promise<ServiceResult<Reminder[]>> {
     try {
       const now = Date.now();
       const query = `
@@ -193,14 +205,15 @@ export class ReminderService extends DatabaseTransactionMixin {
       `;
       
       const rows = await this.db.dbAll(query, [now, limit]);
-      return rows.map(row => this.mapRowToReminder(row));
+      const reminders = rows.map(row => this.mapRowToReminder(row));
+      return ServiceResultBuilder.success(reminders);
     } catch (error) {
       logger.error('Failed to get upcoming reminders', { error });
-      return [];
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
-  async getByContactId(contactId: string): Promise<Reminder[]> {
+  async getByContactId(contactId: string): Promise<ServiceResult<Reminder[]>> {
     try {
       const query = `
         SELECT * FROM reminders 
@@ -209,10 +222,11 @@ export class ReminderService extends DatabaseTransactionMixin {
       `;
       
       const rows = await this.db.dbAll(query, [contactId]);
-      return rows.map(row => this.mapRowToReminder(row));
+      const reminders = rows.map(row => this.mapRowToReminder(row));
+      return ServiceResultBuilder.success(reminders);
     } catch (error) {
       logger.error('Failed to get reminders by contact ID', { error, contactId });
-      return [];
+      return ServiceResultBuilder.fromError(error);
     }
   }
 
@@ -224,10 +238,7 @@ export class ReminderService extends DatabaseTransactionMixin {
     } else {
       // Create new reminder
       if (!reminderData.contact_id || !reminderData.remind_at) {
-        return { 
-          success: false, 
-          error: 'Missing required fields: contact_id and remind_at' 
-        };
+        return ServiceResultBuilder.error('Missing required fields: contact_id and remind_at');
       }
       
       return this.create({

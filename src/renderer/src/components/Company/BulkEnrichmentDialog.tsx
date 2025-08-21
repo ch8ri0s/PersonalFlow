@@ -82,14 +82,9 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
       }
     };
 
-    window.api.ipcRenderer.on('company:bulkEnrichmentProgress', handleProgress);
+    const unsubscribe = window.api.on('company:bulkEnrichmentProgress', handleProgress);
 
-    return () => {
-      window.api.ipcRenderer.removeListener(
-        'company:bulkEnrichmentProgress',
-        handleProgress
-      );
-    };
+    return unsubscribe;
   }, [isOpen, onEnrichmentComplete]);
 
   const startBulkEnrichment = async () => {
@@ -105,7 +100,7 @@ const BulkEnrichmentDialog: React.FC<BulkEnrichmentDialogProps> = ({
       });
 
       const result =
-        await window.api['company:bulkEnrichment'](selectedCompanyIds);
+        await window.api.invoke('company:bulkEnrichment', selectedCompanyIds);
 
       if (!result.success) {
         throw new Error(result.error || 'Failed to start bulk enrichment');

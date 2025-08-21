@@ -23,10 +23,7 @@ export default defineConfig({
       minify: process.env.NODE_ENV !== 'development',
       rollupOptions: {
         input: {
-          preload: resolve(__dirname, process.env.NODE_ENV === 'development' 
-            ? 'src/preload-optimized.ts'  // Use optimized version in dev for faster builds
-            : 'src/preload.ts'            // Use full version in production
-          )
+          preload: resolve(__dirname, 'src/main/preload.ts')
         },
         output: {
           format: 'cjs',

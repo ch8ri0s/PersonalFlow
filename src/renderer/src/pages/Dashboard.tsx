@@ -46,24 +46,59 @@ export const Dashboard: React.FC = () => {
     
     // Setup services-ready listener with defensive checks
     let unsubscribe: (() => void) | null = null;
+    let retryCount = 0;
+    const maxRetries = 10; // Reduced for faster debugging - Max 1 second of retries
     
     // Give the preload script time to fully expose the API
     const setupListener = () => {
       try {
-        if (window.api && typeof window.api.on === 'function') {
-          unsubscribe = window.api.on('services-ready', handleServicesReady);
-          logger.debug('services-ready listener setup successfully');
-        } else {
-          logger.warn('window.api.on not yet available, retrying in 100ms');
-          setTimeout(setupListener, 100);
+        // Debug what's actually available
+        if (!window.api) {
+          if (retryCount < maxRetries) {
+            logger.warn(`window.api not available yet, retrying in 100ms (attempt ${retryCount + 1}/${maxRetries})`);
+            retryCount++;
+            setTimeout(setupListener, 100);
+          } else {
+            logger.error('window.api never became available after maximum retries');
+          }
+          return;
         }
+        
+        if (typeof window.api.on !== 'function') {
+          if (retryCount < maxRetries) {
+            logger.warn(`window.api.on not available yet, retrying in 100ms (attempt ${retryCount + 1}/${maxRetries})`);
+            retryCount++;
+            setTimeout(setupListener, 100);
+          } else {
+            logger.error('window.api.on never became available after maximum retries. Final API state:', {
+              apiExists: !!window.api,
+              onType: typeof window.api?.on,
+              apiKeys: window.api ? Object.keys(window.api) : 'N/A'
+            });
+          }
+          return;
+        }
+        
+        // API is ready - use the source API structure
+        unsubscribe = window.api.on('services-ready', handleServicesReady);
+        logger.debug('services-ready listener setup successfully after', retryCount, 'retries');
       } catch (error) {
         logger.error('Failed to setup services-ready listener:', error);
+        if (retryCount < maxRetries) {
+          retryCount++;
+          setTimeout(setupListener, 100);
+        }
       }
     };
     
-    // Setup listener after a brief delay to ensure API is ready
-    setTimeout(setupListener, 10);
+    // Setup listener - wait for DOM to be ready first
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(setupListener, 10);
+      });
+    } else {
+      setTimeout(setupListener, 10);
+    }
     
     return () => {
       clearTimeout(timer);

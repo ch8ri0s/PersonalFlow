@@ -299,6 +299,10 @@ declare global {
   }
 }
 
+// Debug logging for preload script execution
+console.log('[PRELOAD-DEBUG] Preload script starting, about to expose API to main world');
+logger.info('Preload script starting, about to expose API to main world');
+
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
   // Convenience helpers expected by tests
@@ -315,6 +319,13 @@ contextBridge.exposeInMainWorld('api', {
       'contact:import',
       'contact:addTag',
       'contact:removeTag',
+      'contact:getRecent',
+      'contact:getByUser',
+      'contact:updateLastContacted',
+      'contact:addContactMethod',
+      'contact:getContactMethods',
+      'contact:updateContactMethod',
+      'contact:removeContactMethod',
       // Contact intelligence
       'contact:mergeDuplicate',
       'contact:getMergePreview',
@@ -339,6 +350,7 @@ contextBridge.exposeInMainWorld('api', {
       'company:delete',
       'company:search',
       'company:getStats',
+      'company:bulkEnrichment',
       'note:getByContactId',
       'note:save',
       'note:delete',
@@ -430,3 +442,13 @@ contextBridge.exposeInMainWorld('api', {
     return () => {}; // Return a no-op function for disallowed channels
   },
 });
+
+// Confirm API was exposed
+logger.info('API exposed to main world, confirming methods:', {
+  // Use setTimeout to let contextBridge finish
+  confirming: 'window.api should now be available'
+});
+
+// Note: We cannot verify window.api availability from the preload context
+// The API will be available in the renderer process after contextBridge exposes it
+logger.info('Preload script completed successfully');

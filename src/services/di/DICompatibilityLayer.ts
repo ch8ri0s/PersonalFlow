@@ -73,6 +73,7 @@ export function getServices(): Services {
       contactVectorDeduplicationService: null,
       contactDeduplicationService: null,
       contactWorkflowOrchestrator: null,
+      reminderService: null,
     };
   }
   

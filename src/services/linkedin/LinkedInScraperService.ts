@@ -6,9 +6,11 @@ import { logger } from '../../utils/logger';
 import {
   LinkedInScraperService as LinkedInScraperServiceType,
   DatabaseService,
+  ServiceResult,
 } from '../../types/services';
 // LinkedInCredentialsService removed - using public scraping only
 import SettingsService from '../SettingsService';
+import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 
 interface LinkedInCredentials {
   email: string;
@@ -60,9 +62,9 @@ export default class LinkedInScraperService
   /**
    * Initialize the LinkedIn scraper service with startup validation
    */
-  async initialize(): Promise<boolean> {
+  async initialize(): Promise<ServiceResult<boolean>> {
     if (this._initialized) {
-      return this.isLoggedIn;
+      return ServiceResultBuilder.success(this.isLoggedIn);
     }
 
     try {
@@ -99,20 +101,20 @@ export default class LinkedInScraperService
       }
 
       this._initialized = true;
-      return this.isLoggedIn;
+      return ServiceResultBuilder.success(this.isLoggedIn);
     } catch (error) {
       this.logError('Failed to initialize LinkedIn scraper service:', error);
       this.isInitialized = true; // Mark as initialized even on error
-      return false;
+      return ServiceResultBuilder.fromError(error, 'Failed to initialize LinkedIn scraper service');
     }
   }
 
   /**
    * Set LinkedIn credentials with enhanced validation
    */
-  async setCredentials(email: string, password: string): Promise<boolean> {
+  async setCredentials(email: string, password: string): Promise<ServiceResult<boolean>> {
     if (!email || !password) {
-      throw new Error('Email and password are required');
+      return ServiceResultBuilder.error('Email and password are required');
     }
 
     try {
@@ -126,19 +128,20 @@ export default class LinkedInScraperService
       );
 
       // Attempt to login with these credentials (includes 2FA support)
-      const loginSuccess = await this.login();
+      const loginResult = await this.login();
 
-      if (loginSuccess) {
+      if (loginResult.success) {
         logger.info('LinkedIn credentials set and validated successfully');
-        return true;
+        return ServiceResultBuilder.success(true);
       } else {
         logger.warn('LinkedIn credentials saved but login validation failed');
-        return false;
+        return ServiceResultBuilder.success(false);
       }
     } catch (error) {
       this.logError('Error setting LinkedIn credentials:', error);
-      throw new Error(
-        `Failed to set LinkedIn credentials: ${error instanceof Error ? error.message : String(error)}`
+      return ServiceResultBuilder.fromError(
+        error,
+        'Failed to set LinkedIn credentials'
       );
     }
   }
@@ -146,13 +149,13 @@ export default class LinkedInScraperService
   /**
    * Log in to LinkedIn using stored credentials with enhanced 2FA support
    */
-  async login(): Promise<boolean> {
+  async login(): Promise<ServiceResult<boolean>> {
     try {
       // Public scraping mode - no stored credentials
       const credentials = null;
       if (!credentials) {
         logger.warn('No LinkedIn credentials available');
-        return false;
+        return ServiceResultBuilder.error('No LinkedIn credentials available');
       }
 
       logger.info('Starting LinkedIn login process with enhanced 2FA support');
@@ -285,7 +288,7 @@ export default class LinkedInScraperService
           }
         }, 3000);
 
-        return true;
+        return ServiceResultBuilder.success(true);
       }
 
       // Enhanced form filling with better error handling
@@ -376,7 +379,7 @@ export default class LinkedInScraperService
               }
             }, 3000);
 
-            return true;
+            return ServiceResultBuilder.success(true);
           }
 
           // Update status message with time remaining
@@ -421,7 +424,7 @@ export default class LinkedInScraperService
         }
       `);
 
-      return false;
+      return ServiceResultBuilder.error('Manual login timeout reached');
     } catch (error) {
       this.logError('Error during LinkedIn login:', error);
 
@@ -442,7 +445,7 @@ export default class LinkedInScraperService
           .catch(() => {}); // Ignore errors when browser is not available
       }
 
-      return false;
+      return ServiceResultBuilder.fromError(error, 'Error during LinkedIn login');
     } finally {
       // Enhanced cleanup logic - keep browser open if there was an error for debugging
       if (this.browser && !this.isLoggedIn) {
@@ -623,9 +626,12 @@ export default class LinkedInScraperService
     query: string,
     showBrowser: boolean = false, // Controls browser visibility
     debugCallback?: (debugInfo: any) => void
-  ): Promise<Record<string, any>> {
+  ): Promise<ServiceResult<Record<string, any>>> {
     if (!this._initialized) {
-      await this.initialize();
+      const initResult = await this.initialize();
+      if (!initResult.success) {
+        return ServiceResultBuilder.error('Failed to initialize LinkedIn scraper service');
+      }
     }
 
     // Initialize debug state
@@ -704,13 +710,18 @@ export default class LinkedInScraperService
               ? searchError.message
               : String(searchError),
         });
-        throw new Error(
+        reportDebug({
+          currentStep: 'search_error',
+          message: `Profile search failed: ${searchError instanceof Error ? searchError.message : String(searchError)}`,
+          error: String(searchError),
+        });
+        return ServiceResultBuilder.error(
           `Profile search failed: ${searchError instanceof Error ? searchError.message : String(searchError)}`
         );
       }
 
       if (!profileUrl) {
-        throw new Error(`No LinkedIn profile found for: ${query}`);
+        return ServiceResultBuilder.error(`No LinkedIn profile found for: ${query}`);
       }
 
       reportDebug({
@@ -736,13 +747,18 @@ export default class LinkedInScraperService
               ? scrapeError.message
               : String(scrapeError),
         });
-        throw new Error(
+        reportDebug({
+          currentStep: 'scrape_error',
+          message: `Profile scraping failed: ${scrapeError instanceof Error ? scrapeError.message : String(scrapeError)}`,
+          error: String(scrapeError),
+        });
+        return ServiceResultBuilder.error(
           `Profile scraping failed: ${scrapeError instanceof Error ? scrapeError.message : String(scrapeError)}`
         );
       }
 
       if (!profile) {
-        throw new Error('Failed to scrape profile data');
+        return ServiceResultBuilder.error('Failed to scrape profile data');
       }
 
       reportDebug({
@@ -751,7 +767,7 @@ export default class LinkedInScraperService
         timing: { total: Date.now() - debugInfo.timing.start },
       });
 
-      return profile;
+      return ServiceResultBuilder.success(profile);
     } catch (error) {
       logger.error('Debug: Error in scrapeProfile main try block:', {
         error: error instanceof Error ? error.message : String(error),
@@ -762,7 +778,7 @@ export default class LinkedInScraperService
         message: `Error: ${error}`,
         error: String(error),
       });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Error scraping LinkedIn profile');
     }
   }
 
@@ -1441,7 +1457,7 @@ export default class LinkedInScraperService
   /**
    * Log out from LinkedIn
    */
-  async logout(): Promise<void> {
+  async logout(): Promise<ServiceResult<void>> {
     try {
       // Clear cookies
       if (fs.existsSync(this.cookiesPath)) {
@@ -1461,9 +1477,10 @@ export default class LinkedInScraperService
 
       this.isLoggedIn = false;
       logger.info('Successfully logged out of LinkedIn');
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       this.logError('Error during LinkedIn logout:', error);
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Error during LinkedIn logout');
     }
   }
 
@@ -1478,45 +1495,42 @@ export default class LinkedInScraperService
     logger.info('LinkedIn scraper service shut down');
   }
 
-  async scrapeCompany(companyUrl: string): Promise<any> {
+  async scrapeCompany(companyUrl: string): Promise<ServiceResult<any>> {
     if (!this._initialized) {
-      throw new Error('LinkedIn scraper service not initialized');
+      return ServiceResultBuilder.error('LinkedIn scraper service not initialized');
     }
 
     try {
       // Get API key from settings
       const apiKey = await this.settingsService.get('linkedin.scraperApiKey');
       if (!apiKey) {
-        throw new Error('LinkedIn scraper API key not configured');
+        return ServiceResultBuilder.error('LinkedIn scraper API key not configured');
       }
 
       // TODO: Implement actual LinkedIn company scraping logic
       // For now, return mock data
-      return {
-        success: true,
-        data: {
-          name: null,
-          industry: null,
-          size: null,
-          location: null,
-          description: null,
-          website: null,
-          founded: null,
-          specialties: [],
-        },
-      };
+      return ServiceResultBuilder.success({
+        name: null,
+        industry: null,
+        size: null,
+        location: null,
+        description: null,
+        website: null,
+        founded: null,
+        specialties: [],
+      });
     } catch (error) {
       this.logError('Failed to scrape LinkedIn company:', error);
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to scrape LinkedIn company');
     }
   }
 
   /**
    * Get current credentials
    */
-  async getCredentials(): Promise<LinkedInCredentials | null> {
+  async getCredentials(): Promise<ServiceResult<LinkedInCredentials | null>> {
     // Public scraping mode - no stored credentials
-    return null;
+    return ServiceResultBuilder.success(null);
   }
 
   private logError(message: string, error: unknown): void {
@@ -1527,7 +1541,7 @@ export default class LinkedInScraperService
   /**
    * Simple test method to verify browser window visibility
    */
-  async testBrowserVisibility(): Promise<boolean> {
+  async testBrowserVisibility(): Promise<ServiceResult<boolean>> {
     try {
       logger.info('Testing browser window visibility');
 
@@ -1591,10 +1605,10 @@ export default class LinkedInScraperService
         }
       }, 10000);
 
-      return true;
+      return ServiceResultBuilder.success(true);
     } catch (error) {
       this.logError('Error testing browser visibility:', error);
-      return false;
+      return ServiceResultBuilder.fromError(error, 'Error testing browser visibility');
     }
   }
 }

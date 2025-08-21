@@ -39,9 +39,11 @@ export function registerIntelligenceHandlers(
         await extendedContactService.mergeDuplicateContacts(duplicateId);
       // Trigger post-merge orchestration (profile + company enhancement)
       try {
-        if (result?.mergedContact) {
+        // The result is a custom object with mergedContact property, not a ServiceResult
+        const mergeResult = result as { success: boolean; mergedContact?: any; deletedContactId?: string };
+        if (mergeResult?.mergedContact) {
           void ContactCreateOrchestrator.runPostMerge(
-            result.mergedContact as any,
+            mergeResult.mergedContact,
             services
           );
         }

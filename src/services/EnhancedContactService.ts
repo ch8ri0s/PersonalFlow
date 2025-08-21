@@ -6,6 +6,7 @@
  */
 
 import { logger } from '../utils/logger';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import type {
   ServiceResult,
   ContactFilter,
@@ -39,18 +40,32 @@ export class EnhancedContactService implements ContactServiceType {
    * Initialize service
    */
   async initialize(): Promise<void> {
-    await this.coreContactService.initialize();
-    logger.info(
-      'EnhancedContactService initialized with knowledge graph integration'
-    );
+    try {
+      await this.coreContactService.initialize();
+      logger.info(
+        'EnhancedContactService initialized with knowledge graph integration'
+      );
+    } catch (error) {
+      logger.error('Failed to initialize EnhancedContactService:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   }
 
   /**
    * Shutdown service
    */
   async shutdown(): Promise<void> {
-    await this.coreContactService.shutdown();
-    logger.info('EnhancedContactService shutdown');
+    try {
+      await this.coreContactService.shutdown();
+      logger.info('EnhancedContactService shutdown');
+    } catch (error) {
+      logger.error('Failed to shutdown EnhancedContactService:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
   }
 
   /**
@@ -97,10 +112,7 @@ export class EnhancedContactService implements ContactServiceType {
       logger.error('Enhanced contact creation failed:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+      return ServiceResultBuilder.fromError(error, 'Enhanced contact creation failed');
     }
   }
 
@@ -195,10 +207,7 @@ export class EnhancedContactService implements ContactServiceType {
       logger.error('Enhanced contact update failed:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+      return ServiceResultBuilder.fromError(error, 'Enhanced contact update failed');
     }
   }
 
@@ -234,32 +243,64 @@ export class EnhancedContactService implements ContactServiceType {
       logger.error('Enhanced contact deletion failed:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+      return ServiceResultBuilder.fromError(error, 'Enhanced contact deletion failed');
     }
   }
 
   // Delegate all other ContactService interface methods to the underlying service
-  async getById(id: string): Promise<Contact | null> {
-    return this.coreContactService.getById(id);
+  async getById(id: string): Promise<ServiceResult<Contact | null>> {
+    try {
+      return await this.coreContactService.getById(id);
+    } catch (error) {
+      logger.error('Enhanced getById failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact by ID');
+    }
   }
 
-  async getAll(filters?: ContactFilter): Promise<Contact[]> {
-    return this.coreContactService.getAll(filters);
+  async getAll(filters?: ContactFilter): Promise<ServiceResult<Contact[]>> {
+    try {
+      return await this.coreContactService.getAll(filters);
+    } catch (error) {
+      logger.error('Enhanced getAll failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to get all contacts');
+    }
   }
 
-  async getByUser(userId: string): Promise<Contact[]> {
-    return this.coreContactService.getByUser(userId);
+  async getByUser(userId: string): Promise<ServiceResult<Contact[]>> {
+    try {
+      return await this.coreContactService.getByUser(userId);
+    } catch (error) {
+      logger.error('Enhanced getByUser failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts by user');
+    }
   }
 
-  async getByOrg(orgId: string): Promise<Contact[]> {
-    return this.coreContactService.getByOrg(orgId);
+  async getByOrg(orgId: string): Promise<ServiceResult<Contact[]>> {
+    try {
+      return await this.coreContactService.getByOrg(orgId);
+    } catch (error) {
+      logger.error('Enhanced getByOrg failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts by organization');
+    }
   }
 
-  async search(query: string): Promise<Contact[]> {
-    return this.coreContactService.search(query);
+  async search(query: string): Promise<ServiceResult<Contact[]>> {
+    try {
+      return await this.coreContactService.search(query);
+    } catch (error) {
+      logger.error('Enhanced search failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to search contacts');
+    }
   }
 
   async addTag(
@@ -276,8 +317,15 @@ export class EnhancedContactService implements ContactServiceType {
     return this.coreContactService.removeTag(contactId, tagName);
   }
 
-  async getTags(contactId: string): Promise<string[]> {
-    return this.coreContactService.getTags(contactId);
+  async getTags(contactId: string): Promise<ServiceResult<string[]>> {
+    try {
+      return await this.coreContactService.getTags(contactId);
+    } catch (error) {
+      logger.error('Enhanced getTags failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact tags');
+    }
   }
 
   async updateTags(
@@ -287,8 +335,15 @@ export class EnhancedContactService implements ContactServiceType {
     return this.coreContactService.updateTags(contactId, tags);
   }
 
-  async getContactTags(contactId: string): Promise<string[]> {
-    return this.coreContactService.getContactTags(contactId);
+  async getContactTags(contactId: string): Promise<ServiceResult<string[]>> {
+    try {
+      return await this.coreContactService.getContactTags(contactId);
+    } catch (error) {
+      logger.error('Enhanced getContactTags failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact tags');
+    }
   }
 
   async updateLastContacted(
@@ -305,30 +360,33 @@ export class EnhancedContactService implements ContactServiceType {
   }
 
   async getContactById(id: string): Promise<Contact | null> {
-    return this.getById(id);
+    const result = await this.getById(id);
+    return result.success ? result.data || null : null;
   }
 
   async getContacts(
     filters: ContactFilter = {}
-  ): Promise<{ success: boolean; contacts: Contact[] }> {
+  ): Promise<ServiceResult<{ success: boolean; contacts: Contact[] }>> {
     try {
-      const contacts = await this.getAll(filters);
-      return { success: true, contacts };
+      const result = await this.getAll(filters);
+      if (result.success) {
+        return ServiceResultBuilder.success({ success: true, contacts: result.data || [] });
+      } else {
+        return ServiceResultBuilder.success({ success: false, contacts: [] });
+      }
     } catch (error) {
-      const err = error as Error;
       logger.error('Error in getContacts:', {
-        message: err.message,
-        stack: err.stack,
+        error: error instanceof Error ? error.message : String(error),
       });
-      return { success: false, contacts: [] };
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts');
     }
   }
 
-  async getContactsByUser(userId: string): Promise<Contact[]> {
+  async getContactsByUser(userId: string): Promise<ServiceResult<Contact[]>> {
     return this.getByUser(userId);
   }
 
-  async getContactsByOrg(orgId: string): Promise<Contact[]> {
+  async getContactsByOrg(orgId: string): Promise<ServiceResult<Contact[]>> {
     return this.getByOrg(orgId);
   }
 
@@ -345,25 +403,41 @@ export class EnhancedContactService implements ContactServiceType {
     return result.success && result.data === true;
   }
 
-  async searchContacts(query: string): Promise<Contact[]> {
+  async searchContacts(query: string): Promise<ServiceResult<Contact[]>> {
     return this.search(query);
   }
 
   // Export methods
-  async exportContacts(filePath: string, format: string): Promise<void> {
-    return this.coreContactService.exportContacts(filePath, format);
+  async exportContacts(filePath: string, format: string): Promise<ServiceResult<void>> {
+    try {
+      await this.coreContactService.exportContacts(filePath, format);
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Enhanced exportContacts failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to export contacts');
+    }
   }
 
   async exportContactDetails(
     contactId: string,
     filePath: string,
     format: string
-  ): Promise<void> {
-    return this.coreContactService.exportContactDetails(
-      contactId,
-      filePath,
-      format
-    );
+  ): Promise<ServiceResult<void>> {
+    try {
+      await this.coreContactService.exportContactDetails(
+        contactId,
+        filePath,
+        format
+      );
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Enhanced exportContactDetails failed:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to export contact details');
+    }
   }
 
   // Contact method operations
@@ -407,24 +481,20 @@ export class EnhancedContactService implements ContactServiceType {
   > {
     try {
       // 1. Get basic contact
-      const contact = await this.getById(contactId);
+      const contactResult = await this.getById(contactId);
 
-      if (!contact) {
-        return {
-          success: false,
-          error: 'Contact not found',
-        };
+      if (!contactResult.success || !contactResult.data) {
+        return ServiceResultBuilder.error('Contact not found');
       }
+
+      const contact = contactResult.data;
 
       let entity, observationSummary;
       const relationshipInsights: string[] = [];
 
       // If no KG service, return base contact without enrichment
       if (!this.knowledgeGraphService) {
-        return {
-          success: true,
-          data: { contact, entity, observationSummary, relationshipInsights },
-        };
+        return ServiceResultBuilder.success({ contact, entity, observationSummary, relationshipInsights });
       }
 
       // 2. Get knowledge graph enhancements
@@ -488,23 +558,17 @@ export class EnhancedContactService implements ContactServiceType {
         });
       }
 
-      return {
-        success: true,
-        data: {
-          contact,
-          entity,
-          observationSummary,
-          relationshipInsights,
-        },
-      };
+      return ServiceResultBuilder.success({
+        contact,
+        entity,
+        observationSummary,
+        relationshipInsights,
+      });
     } catch (error) {
       logger.error('Enhanced contact retrieval failed:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+      return ServiceResultBuilder.fromError(error, 'Enhanced contact retrieval failed');
     }
   }
 
@@ -519,16 +583,13 @@ export class EnhancedContactService implements ContactServiceType {
   ): Promise<ServiceResult<any>> {
     try {
       if (!this.knowledgeGraphService) {
-        return { success: false, error: 'Knowledge Graph not available' };
+        return ServiceResultBuilder.error('Knowledge Graph not available');
       }
       const entityResult =
         await this.knowledgeGraphService.getEntityByContactId(contactId);
 
       if (!entityResult.success || !entityResult.data) {
-        return {
-          success: false,
-          error: 'No knowledge graph entity found for this contact',
-        };
+        return ServiceResultBuilder.error('No knowledge graph entity found for this contact');
       }
 
       const observationResult = await this.knowledgeGraphService.addObservation(
@@ -547,10 +608,7 @@ export class EnhancedContactService implements ContactServiceType {
       logger.error('Failed to add contact insight:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to add contact insight');
     }
   }
 
@@ -574,17 +632,19 @@ export class EnhancedContactService implements ContactServiceType {
   > {
     try {
       if (!this.knowledgeGraphService) {
-        return {
-          success: false,
-          error: 'Knowledge Graph not available',
-        } as any;
+        return ServiceResultBuilder.error('Knowledge Graph not available');
       }
       logger.info(
         'Starting batch migration of existing contacts to knowledge graph'
       );
 
       // Get all contacts without entities
-      const contacts = await this.getAll();
+      const contactsResult = await this.getAll();
+      if (!contactsResult.success || !contactsResult.data) {
+        return ServiceResultBuilder.error('Failed to get contacts for migration');
+      }
+
+      const contacts = contactsResult.data;
       let contactsToProcess = contacts;
 
       if (limit) {
@@ -638,22 +698,16 @@ export class EnhancedContactService implements ContactServiceType {
         `Migration complete: ${processed} processed, ${successful} successful, ${failed} failed`
       );
 
-      return {
-        success: true,
-        data: {
-          processed,
-          successful,
-          failed,
-        },
-      };
+      return ServiceResultBuilder.success({
+        processed,
+        successful,
+        failed,
+      });
     } catch (error) {
       logger.error('Batch migration failed:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+      return ServiceResultBuilder.fromError(error, 'Batch migration failed');
     }
   }
 

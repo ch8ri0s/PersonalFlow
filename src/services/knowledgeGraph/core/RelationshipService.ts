@@ -9,6 +9,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../../utils/logger';
+import { ServiceResultBuilder } from '../../../utils/ServiceResultBuilder';
 import type { DatabaseService as DatabaseServiceType, ServiceResult } from '../../../types/services';
 import type {
   EntityRelation,
@@ -39,10 +40,7 @@ export class RelationshipService {
       // Validate relation data
       const validation = this.validateRelationData(relationData);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: `Invalid relation data: ${validation.errors.join(', ')}`
-        };
+        return ServiceResultBuilder.error(`Invalid relation data: ${validation.errors.join(', ')}`);
       }
 
       // Check for circular relationships
@@ -95,10 +93,7 @@ export class RelationshipService {
       );
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Failed to create relation'
-        };
+        return ServiceResultBuilder.error('Failed to create relation');
       }
 
       // Create bidirectional relation if configured
@@ -113,14 +108,11 @@ export class RelationshipService {
         type: relation.type
       });
 
-      return { success: true, data: relation };
+      return ServiceResultBuilder.success(relation);
 
     } catch (error) {
       logger.error('Failed to create relation', { error, relationData });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to create relation');
     }
   }
 
@@ -141,14 +133,11 @@ export class RelationshipService {
         resultCount: relations.length
       });
 
-      return { success: true, data: relations };
+      return ServiceResultBuilder.success(relations);
 
     } catch (error) {
       logger.error('Failed to get relations', { error, query });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get relations');
     }
   }
 
@@ -180,10 +169,7 @@ export class RelationshipService {
       // Validate updated relation
       const validation = this.validateRelation(updatedRelation);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: `Invalid relation update: ${validation.errors.join(', ')}`
-        };
+        return ServiceResultBuilder.error(`Invalid relation update: ${validation.errors.join(', ')}`);
       }
 
       const query = `

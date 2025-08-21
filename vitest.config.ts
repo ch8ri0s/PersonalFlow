@@ -51,7 +51,6 @@ export default defineConfig({
       exclude: [
         'src/**/*.d.ts',
         'src/main/index.ts',
-        'src/preload.ts',
         'src/main/preload.ts',
         'src/**/types/**',
         'src/**/__tests__/**',

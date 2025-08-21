@@ -33,18 +33,16 @@ export function useColumnPersistence({
     return {};
   }, [storageKey, key]);
 
-  // Save settings
-  const saveSettings = useCallback(
-    (settings: Partial<PersistedTableSettings>) => {
+  // Save complete settings
+  const saveCompleteSettings = useCallback(
+    (settings: PersistedTableSettings) => {
       try {
-        const current = loadSettings();
-        const updated = { ...current, ...settings };
-        localStorage.setItem(storageKey, JSON.stringify(updated));
+        localStorage.setItem(storageKey, JSON.stringify(settings));
       } catch (error) {
         console.warn(`Failed to save table settings for ${key}:`, error);
       }
     },
-    [storageKey, loadSettings, key]
+    [storageKey, key]
   );
 
   const savedSettings = loadSettings();
@@ -64,20 +62,14 @@ export function useColumnPersistence({
     savedSettings.columnOrder || []
   );
 
-  // Save column visibility changes
+  // Save all settings whenever any state changes
   useEffect(() => {
-    saveSettings({ columnVisibility });
-  }, [columnVisibility, saveSettings]);
-
-  // Save column sizing changes
-  useEffect(() => {
-    saveSettings({ columnSizing });
-  }, [columnSizing, saveSettings]);
-
-  // Save column order changes
-  useEffect(() => {
-    saveSettings({ columnOrder });
-  }, [columnOrder, saveSettings]);
+    saveCompleteSettings({
+      columnVisibility,
+      columnSizing,
+      columnOrder,
+    });
+  }, [columnVisibility, columnSizing, columnOrder, saveCompleteSettings]);
 
   // Reset to defaults
   const resetSettings = useCallback(() => {

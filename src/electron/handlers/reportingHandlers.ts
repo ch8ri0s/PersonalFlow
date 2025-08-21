@@ -4,18 +4,18 @@
  */
 import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
-import { ReportingService } from '../../types/services';
+import { ReportingService, ServiceResult } from '../../types/services';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import {
+  createSuccessResult,
+  createErrorResult,
+  withServiceCall,
+  IpcErrorCode,
+} from '../../utils/ipcErrorHandler';
 
 interface ReportingDateRange {
   startDate?: string;
   endDate?: string;
-}
-
-interface ServiceResponse<T> {
-  success: boolean;
-  data?: T;
-  message?: string;
 }
 
 /**
@@ -24,33 +24,105 @@ interface ServiceResponse<T> {
 class ReportingServiceWrapper {
   constructor(private reportingService: ReportingService) {}
 
-  async getContactActivity(options: ReportingDateRange = {}) {
-    const activity = await this.reportingService.getContactActivity(
-      options.startDate,
-      options.endDate
+  async getContactActivity(options: ReportingDateRange = {}): Promise<ServiceResult<unknown>> {
+    return withServiceCall(
+      'ReportingService',
+      this.reportingService,
+      async () => {
+        // Validate date range if provided
+        if (options.startDate && typeof options.startDate !== 'string') {
+          return createErrorResult(
+            'Start date must be a string',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Contact Activity Report'
+          );
+        }
+        if (options.endDate && typeof options.endDate !== 'string') {
+          return createErrorResult(
+            'End date must be a string',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Contact Activity Report'
+          );
+        }
+
+        const activity = await this.reportingService.getContactActivity(
+          options.startDate,
+          options.endDate
+        );
+        return createSuccessResult(activity, 'Contact activity retrieved successfully');
+      }
     );
-    return { success: true, data: activity } as ServiceResponse<unknown>;
   }
 
-  async getNotesActivity(options: ReportingDateRange = {}) {
-    const activity = await this.reportingService.getNotesActivity(
-      options.startDate,
-      options.endDate
+  async getNotesActivity(options: ReportingDateRange = {}): Promise<ServiceResult<unknown>> {
+    return withServiceCall(
+      'ReportingService',
+      this.reportingService,
+      async () => {
+        // Validate date range if provided
+        if (options.startDate && typeof options.startDate !== 'string') {
+          return createErrorResult(
+            'Start date must be a string',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Notes Activity Report'
+          );
+        }
+        if (options.endDate && typeof options.endDate !== 'string') {
+          return createErrorResult(
+            'End date must be a string',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Notes Activity Report'
+          );
+        }
+
+        const activity = await this.reportingService.getNotesActivity(
+          options.startDate,
+          options.endDate
+        );
+        return createSuccessResult(activity, 'Notes activity retrieved successfully');
+      }
     );
-    return { success: true, data: activity } as ServiceResponse<unknown>;
   }
 
-  async getRemindersActivity(options: ReportingDateRange = {}) {
-    const activity = await this.reportingService.getRemindersActivity(
-      options.startDate,
-      options.endDate
+  async getRemindersActivity(options: ReportingDateRange = {}): Promise<ServiceResult<unknown>> {
+    return withServiceCall(
+      'ReportingService',
+      this.reportingService,
+      async () => {
+        // Validate date range if provided
+        if (options.startDate && typeof options.startDate !== 'string') {
+          return createErrorResult(
+            'Start date must be a string',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Reminders Activity Report'
+          );
+        }
+        if (options.endDate && typeof options.endDate !== 'string') {
+          return createErrorResult(
+            'End date must be a string',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Reminders Activity Report'
+          );
+        }
+
+        const activity = await this.reportingService.getRemindersActivity(
+          options.startDate,
+          options.endDate
+        );
+        return createSuccessResult(activity, 'Reminders activity retrieved successfully');
+      }
     );
-    return { success: true, data: activity } as ServiceResponse<unknown>;
   }
 
-  async getDashboardMetrics() {
-    const metrics = await this.reportingService.getDashboardMetrics();
-    return { success: true, data: metrics } as ServiceResponse<unknown>;
+  async getDashboardMetrics(): Promise<ServiceResult<unknown>> {
+    return withServiceCall(
+      'ReportingService',
+      this.reportingService,
+      async () => {
+        const metrics = await this.reportingService.getDashboardMetrics();
+        return createSuccessResult(metrics, 'Dashboard metrics retrieved successfully');
+      }
+    );
   }
 }
 

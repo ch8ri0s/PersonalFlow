@@ -37,6 +37,15 @@ export interface Services {
   promptManager: any | null;
   postHogAnalyticsService: any | null;
   companyService: any | null;
+  performanceMonitoringService: any | null;
+  contactCreationMonitoringService: any | null;
+  embeddingsService: any | null;
+  vectorStoreService: any | null;
+  contactVectorDeduplicationService: any | null;
+  contactDeduplicationService: any | null;
+  contactWorkflowOrchestrator: any | null;
+  secureStorageService: any | null;
+  reminderService: any | null;
 }
 
 /**

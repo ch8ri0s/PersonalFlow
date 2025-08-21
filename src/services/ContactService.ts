@@ -15,6 +15,7 @@ import { ContactEnhancementService } from './contact/ContactEnhancementService';
 import { withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
 import { rateLimiterManager } from '../utils/rateLimiter';
 import { sanitizeInput, formatToPascalCase } from '../utils/validation';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import { 
   safeExecute, 
   createFailureResult, 
@@ -371,12 +372,12 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   /**
    * Get contact by ID with contact methods
    */
-  async getById(id: string): Promise<Contact | null> {
+  async getById(id: string): Promise<ServiceResult<Contact | null>> {
     try {
       await this.ensureInitialized();
 
       if (!id) {
-        return null;
+        return ServiceResultBuilder.success(null);
       }
 
       // Get core contact data
@@ -385,7 +386,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       `, [id]);
 
       if (!contact) {
-        return null;
+        return ServiceResultBuilder.success(null);
       }
 
       // Get contact methods
@@ -409,7 +410,7 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       }));
 
       // Attach methods to contact in both new and legacy formats
-      return {
+      const contactData = {
         ...contact,
         // Modern unified methods array for UI
         methods,
@@ -421,16 +422,18 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         emails: emails.length > 0 ? emails : undefined,
         phones: phones.length > 0 ? phones : undefined
       };
+
+      return ServiceResultBuilder.success(contactData);
     } catch (error) {
       logger.error('Error getting contact by ID', { id, error });
-      return null;
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact by ID');
     }
   }
 
   /**
    * Get all contacts with basic info
    */
-  async getAll(filters?: any): Promise<Contact[]> {
+  async getAll(filters?: any): Promise<ServiceResult<Contact[]>> {
     try {
       await this.ensureInitialized();
 
@@ -499,10 +502,10 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         })
       );
 
-      return populatedContacts;
+      return ServiceResultBuilder.success(populatedContacts);
     } catch (error) {
       logger.error('Error getting all contacts', { error });
-      return [];
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts');
     }
   }
 
@@ -510,12 +513,12 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
    * Get contacts by organization/company
    * This is a legacy method for backward compatibility
    */
-  async getByOrganization(company: string): Promise<Contact[]> {
+  async getByOrganization(company: string): Promise<ServiceResult<Contact[]>> {
     try {
       await this.ensureInitialized();
       
       if (!company) {
-        return [];
+        return ServiceResultBuilder.success([]);
       }
 
       // In the modern schema, company relationships are stored in the employments table
@@ -546,10 +549,10 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
         })
       );
 
-      return populatedContacts;
+      return ServiceResultBuilder.success(populatedContacts);
     } catch (error) {
       logger.error('Error getting contacts by organization', { error, company });
-      return [];
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts by organization');
     }
   }
 
@@ -570,9 +573,9 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       }
 
       // Get existing contact
-      const existingContact = await this.getById(id);
+      const existingContactResult = await this.getById(id);
       const contactValidation = ErrorMigrationHelpers.validateCondition(
-        !!existingContact,
+        existingContactResult.success && !!existingContactResult.data,
         'Contact not found',
         { service: 'ContactService', operation: 'update' }
       );
@@ -620,7 +623,8 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
           `, updateValues);
         }
 
-        return await this.getById(id);
+        const updatedContactResult = await this.getById(id);
+        return updatedContactResult.success ? updatedContactResult.data : null;
       });
 
       const updateCheck = ErrorMigrationHelpers.validateCondition(
@@ -685,7 +689,8 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   async findDuplicates(contactId?: string): Promise<any[]> {
     try {
       await this.ensureInitialized();
-      const contacts = await this.getAll();
+      const contactsResult = await this.getAll();
+      const contacts = contactsResult.success ? contactsResult.data || [] : [];
       return await this.intelligenceService.findDuplicates(contactId, contacts);
     } catch (error) {
       logger.error('❌ Error in duplicate detection', { error });
@@ -699,9 +704,10 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       const result = await this.intelligenceService.mergeDuplicate(duplicateId);
       
       if (result.success) {
+        const mergedContactResult = await this.getById(result.data.primaryId);
         return {
           success: true,
-          mergedContact: await this.getById(result.data.primaryId),
+          mergedContact: mergedContactResult.success ? mergedContactResult.data : null,
           deletedContactId: result.data.duplicateContactId
         };
       } else {
@@ -724,8 +730,8 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
     try {
       await this.ensureInitialized();
       
-      const contact = await this.getById(contactId);
-      if (!contact) {
+      const contactResult = await this.getById(contactId);
+      if (!contactResult.success || !contactResult.data) {
         return {
           success: false,
           error: 'Contact not found',
@@ -734,17 +740,17 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
       }
 
       // Delegate to enhancement service with update callback
-      const result = await this.enhancementService.enhanceContact(contact, {
+      const result = await this.enhancementService.enhanceContact(contactResult.data, {
         ...options,
         updateContact: (id: string, data: Partial<Contact>) => this.update(id, data)
       });
 
       if (result.success) {
-        const enhancedContact = await this.getById(contactId);
+        const enhancedContactResult = await this.getById(contactId);
         return {
           success: true,
           data: {
-            contact: enhancedContact,
+            contact: enhancedContactResult.success ? enhancedContactResult.data : null,
             changes: result.data.changes,
             relationships: result.data.relationships,
             rawOutput: result.data.rawOutput
@@ -767,13 +773,14 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   }
 
   // Search delegation
-  async search(query: string, filters?: ContactFilter): Promise<Contact[]> {
+  async search(query: string, filters?: ContactFilter): Promise<ServiceResult<Contact[]>> {
     try {
       await this.ensureInitialized();
-      return await this.searchService.search(query);
+      const results = await this.searchService.search(query);
+      return ServiceResultBuilder.success(results);
     } catch (error) {
       logger.error('❌ Error searching contacts', { error, query });
-      return [];
+      return ServiceResultBuilder.fromError(error, 'Failed to search contacts');
     }
   }
 
@@ -794,46 +801,137 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   }
 
   // Interface compliance methods - delegated to enhanced service when available
-  async getByUser(userId: string): Promise<Contact[]> {
-    const allContacts = await this.getAll();
-    return allContacts || [];
+  async getByUser(userId: string): Promise<ServiceResult<Contact[]>> {
+    try {
+      await this.ensureInitialized();
+      const allContactsResult = await this.getAll();
+      if (!allContactsResult.success) {
+        return ServiceResultBuilder.error(allContactsResult.error || 'Failed to get contacts');
+      }
+      // In a real implementation, filter by userId
+      return ServiceResultBuilder.success(allContactsResult.data || []);
+    } catch (error) {
+      logger.error('Error getting contacts by user', { userId, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts by user');
+    }
   }
 
-  async getByOrg(orgId: string): Promise<Contact[]> {
-    const allContacts = await this.getAll();
-    return allContacts || [];
+  async getByOrg(orgId: string): Promise<ServiceResult<Contact[]>> {
+    try {
+      await this.ensureInitialized();
+      const allContactsResult = await this.getAll();
+      if (!allContactsResult.success) {
+        return ServiceResultBuilder.error(allContactsResult.error || 'Failed to get contacts');
+      }
+      // In a real implementation, filter by orgId
+      return ServiceResultBuilder.success(allContactsResult.data || []);
+    } catch (error) {
+      logger.error('Error getting contacts by organization', { orgId, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contacts by organization');
+    }
   }
 
   async addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      return await this.tagService.addTag(contactId, tagName);
+    } catch (error) {
+      logger.error('Error adding tag', { contactId, tagName, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to add tag');
+    }
   }
 
   async removeTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      return await this.tagService.removeTag(contactId, tagName);
+    } catch (error) {
+      logger.error('Error removing tag', { contactId, tagName, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to remove tag');
+    }
   }
 
-  async getTags(contactId: string): Promise<string[]> {
-    return []; // Placeholder
+  async getTags(contactId: string): Promise<ServiceResult<string[]>> {
+    try {
+      await this.ensureInitialized();
+      const tags = await this.tagService.getContactTags(contactId);
+      return ServiceResultBuilder.success(tags);
+    } catch (error) {
+      logger.error('Error getting tags', { contactId, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to get tags');
+    }
   }
 
   async updateTags(contactId: string, tags: string[]): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      return await this.tagService.updateTags(contactId, tags);
+    } catch (error) {
+      logger.error('Error updating tags', { contactId, tags, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to update tags');
+    }
   }
 
-  async getContactTags(contactId: string): Promise<string[]> {
-    return []; // Placeholder
+  async getContactTags(contactId: string): Promise<ServiceResult<string[]>> {
+    try {
+      await this.ensureInitialized();
+      const tags = await this.tagService.getContactTags(contactId);
+      return ServiceResultBuilder.success(tags);
+    } catch (error) {
+      logger.error('Error getting contact tags', { contactId, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to get contact tags');
+    }
   }
 
   async updateLastContacted(contactId: string, date?: string): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      
+      const contactExists = await this.getById(contactId);
+      if (!contactExists.success || !contactExists.data) {
+        return ServiceResultBuilder.error('Contact not found');
+      }
+
+      const updateDate = date || new Date().toISOString();
+      const result = await this.withTransaction(async (db) => {
+        await db.dbRun(`
+          UPDATE contacts SET last_contacted_at = ?, updated_at = ? WHERE id = ?
+        `, [updateDate, new Date().toISOString(), contactId]);
+        return true;
+      });
+
+      if (result.success) {
+        logger.info('Updated last contacted date', { contactId, date: updateDate });
+        return ServiceResultBuilder.success(result.data || true);
+      }
+      
+      return ServiceResultBuilder.error(result.error || 'Failed to update last contacted date');
+    } catch (error) {
+      logger.error('Error updating last contacted', { contactId, date, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to update last contacted date');
+    }
   }
 
-  async exportContacts(filePath: string, format: string): Promise<void> {
-    // Placeholder
+  async exportContacts(filePath: string, format: string): Promise<ServiceResult<void>> {
+    try {
+      await this.ensureInitialized();
+      await this.exportService.exportContacts(filePath, format);
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Error exporting contacts', { filePath, format, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to export contacts');
+    }
   }
 
-  async exportContactDetails(contactId: string, filePath: string, format: string): Promise<void> {
-    // Placeholder
+  async exportContactDetails(contactId: string, filePath: string, format: string): Promise<ServiceResult<void>> {
+    try {
+      await this.ensureInitialized();
+      await this.exportService.exportContactDetails(contactId, filePath, format);
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Error exporting contact details', { contactId, filePath, format, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to export contact details');
+    }
   }
 
   async addContactMethod(contactId: string, method: any): Promise<ServiceResult<string>> {
@@ -845,45 +943,98 @@ export class ContactService extends DatabaseTransactionMixin implements ContactS
   }
 
   async updateContactMethod(methodId: string, updates: any): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      return await this.methodService.updateContactMethod(methodId, updates);
+    } catch (error) {
+      logger.error('Error updating contact method', { methodId, updates, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to update contact method');
+    }
   }
 
   async removeContactMethod(methodId: string): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      return await this.methodService.removeContactMethod(methodId);
+    } catch (error) {
+      logger.error('Error removing contact method', { methodId, error });
+      return ServiceResultBuilder.fromError(error, 'Failed to remove contact method');
+    }
   }
 
-  async searchContacts(query: string): Promise<Contact[]> {
+  async searchContacts(query: string): Promise<ServiceResult<Contact[]>> {
     return await this.search(query);
   }
 
   async bulkUpdate(updates: any[]): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      await this.ensureInitialized();
+      
+      if (!updates || !Array.isArray(updates) || updates.length === 0) {
+        return ServiceResultBuilder.error('No updates provided');
+      }
+
+      const results = await Promise.all(
+        updates.map(async (update) => {
+          if (!update.id) {
+            return { success: false, error: 'Contact ID required for update' };
+          }
+          return await this.update(update.id, update);
+        })
+      );
+
+      const failed = results.filter(r => !r.success);
+      if (failed.length > 0) {
+        logger.warn(`Bulk update partially failed: ${failed.length}/${updates.length} failed`);
+        return ServiceResultBuilder.error(`${failed.length} updates failed`);
+      }
+
+      logger.info(`Bulk update completed successfully: ${results.length} contacts updated`);
+      return ServiceResultBuilder.success(true);
+    } catch (error) {
+      logger.error('Error in bulk update', { error });
+      return ServiceResultBuilder.fromError(error, 'Bulk update failed');
+    }
   }
 
   async validateContact(data: any): Promise<ServiceResult<boolean>> {
-    return { success: true, data: true }; // Placeholder
+    try {
+      const validation = await this.validationService.validateCoreContactData(data);
+      if (validation.isValid) {
+        return ServiceResultBuilder.success(true);
+      } else {
+        return ServiceResultBuilder.error(validation.error || 'Validation failed');
+      }
+    } catch (error) {
+      logger.error('Error validating contact', { error });
+      return ServiceResultBuilder.fromError(error, 'Contact validation failed');
+    }
   }
 
   // Missing compatibility methods from interface
   async getContactById(id: string): Promise<Contact | null> {
-    return await this.getById(id);
+    const result = await this.getById(id);
+    return result.success ? result.data || null : null;
   }
 
-  async getContacts(filters?: ContactFilter): Promise<{ success: boolean; contacts: Contact[] }> {
+  async getContacts(filters?: ContactFilter): Promise<ServiceResult<{ success: boolean; contacts: Contact[] }>> {
     try {
-      const contacts = await this.getAll(filters);
-      return { success: true, contacts };
+      const contactsResult = await this.getAll(filters);
+      if (!contactsResult.success) {
+        return ServiceResultBuilder.success({ success: false, contacts: [] });
+      }
+      return ServiceResultBuilder.success({ success: true, contacts: contactsResult.data || [] });
     } catch (error) {
       logger.error('Error getting contacts', { error });
-      return { success: false, contacts: [] };
+      return ServiceResultBuilder.success({ success: false, contacts: [] });
     }
   }
 
-  async getContactsByUser(userId: string): Promise<Contact[]> {
+  async getContactsByUser(userId: string): Promise<ServiceResult<Contact[]>> {
     return await this.getByUser(userId);
   }
 
-  async getContactsByOrg(orgId: string): Promise<Contact[]> {
+  async getContactsByOrg(orgId: string): Promise<ServiceResult<Contact[]>> {
     return await this.getByOrg(orgId);
   }
 

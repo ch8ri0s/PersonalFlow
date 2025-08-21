@@ -4,15 +4,17 @@
  */
 import { safeStorage, app } from 'electron';
 import { logger } from '../utils/logger';
+import { ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 
 export interface SecureStorageInterface {
-  getEncryptionKey(keyId: string): Promise<Buffer | null>;
-  setEncryptionKey(keyId: string, key: Buffer): Promise<void>;
-  deleteEncryptionKey(keyId: string): Promise<boolean>;
-  generateEncryptionKey(keyId: string): Promise<Buffer>;
+  getEncryptionKey(keyId: string): Promise<ServiceResult<Buffer | null>>;
+  setEncryptionKey(keyId: string, key: Buffer): Promise<ServiceResult<void>>;
+  deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
+  generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
   isAvailable(): boolean;
 }
 
@@ -49,22 +51,27 @@ export class SecureStorageService implements SecureStorageInterface {
   /**
    * Generate a new encryption key and store it securely
    */
-  async generateEncryptionKey(keyId: string): Promise<Buffer> {
+  async generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>> {
     try {
       const key = crypto.randomBytes(32); // 256-bit key
-      await this.setEncryptionKey(keyId, key);
+      const setResult = await this.setEncryptionKey(keyId, key);
+      if (!setResult.success) {
+        return ServiceResultBuilder.error(setResult.error || 'Failed to store generated key');
+      }
+      
       logger.info('New encryption key generated and stored securely', { keyId });
-      return key;
+      return ServiceResultBuilder.success(key);
     } catch (error: any) {
-      logger.error('Failed to generate encryption key:', { error: error.message, keyId });
-      throw new Error(`Failed to generate encryption key: ${error.message}`);
+      const errorMessage = error.message || String(error);
+      logger.error('Failed to generate encryption key:', { error: errorMessage, keyId });
+      return ServiceResultBuilder.error(`Failed to generate encryption key: ${errorMessage}`);
     }
   }
 
   /**
    * Store an encryption key securely
    */
-  async setEncryptionKey(keyId: string, key: Buffer): Promise<void> {
+  async setEncryptionKey(keyId: string, key: Buffer): Promise<ServiceResult<void>> {
     try {
       const filePath = this.getStorageFilePath(keyId);
       
@@ -85,22 +92,25 @@ export class SecureStorageService implements SecureStorageInterface {
         };
         fs.writeFileSync(filePath, JSON.stringify(keyData), { mode: 0o600 });
       }
+      
+      return ServiceResultBuilder.success(undefined);
     } catch (error: any) {
-      logger.error('Failed to store encryption key:', { error: error.message, keyId });
-      throw new Error(`Failed to store encryption key: ${error.message}`);
+      const errorMessage = error.message || String(error);
+      logger.error('Failed to store encryption key:', { error: errorMessage, keyId });
+      return ServiceResultBuilder.error(`Failed to store encryption key: ${errorMessage}`);
     }
   }
 
   /**
    * Retrieve an encryption key from secure storage
    */
-  async getEncryptionKey(keyId: string): Promise<Buffer | null> {
+  async getEncryptionKey(keyId: string): Promise<ServiceResult<Buffer | null>> {
     try {
       const filePath = this.getStorageFilePath(keyId);
       
       if (!fs.existsSync(filePath)) {
         logger.debug('Encryption key file not found', { keyId, filePath });
-        return null;
+        return ServiceResultBuilder.success(null);
       }
 
       if (this.isAvailable()) {
@@ -111,9 +121,9 @@ export class SecureStorageService implements SecureStorageInterface {
             const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
             const key = Buffer.from(decryptedBuffer, 'base64');
             logger.info('Encryption key retrieved from secure storage', { keyId });
-            return key;
+            return ServiceResultBuilder.success(key);
           }
-          return null;
+          return ServiceResultBuilder.success(null);
         } catch (decryptError: any) {
           logger.warn('Failed to decrypt key, trying fallback format', { 
             error: decryptError.message, 
@@ -127,7 +137,7 @@ export class SecureStorageService implements SecureStorageInterface {
             if (keyData.key && keyData.fallback) {
               const key = Buffer.from(keyData.key, 'base64');
               logger.info('Encryption key retrieved from fallback storage', { keyId });
-              return key;
+              return ServiceResultBuilder.success(key);
             }
           } catch (fallbackError: any) {
             logger.error('Failed to read fallback key format:', { 
@@ -135,7 +145,7 @@ export class SecureStorageService implements SecureStorageInterface {
               keyId 
             });
           }
-          return null;
+          return ServiceResultBuilder.success(null);
         }
       } else {
         // Fallback mode - read JSON format
@@ -145,7 +155,7 @@ export class SecureStorageService implements SecureStorageInterface {
           const keyData = JSON.parse(data);
           if (keyData.key) {
             const key = Buffer.from(keyData.key, 'base64');
-            return key;
+            return ServiceResultBuilder.success(key);
           }
         } catch (error: any) {
           logger.error('Failed to read fallback encryption key:', { 
@@ -153,18 +163,19 @@ export class SecureStorageService implements SecureStorageInterface {
             keyId 
           });
         }
-        return null;
+        return ServiceResultBuilder.success(null);
       }
     } catch (error: any) {
-      logger.error('Error retrieving encryption key:', { error: error.message, keyId });
-      return null;
+      const errorMessage = error.message || String(error);
+      logger.error('Error retrieving encryption key:', { error: errorMessage, keyId });
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
   /**
    * Delete an encryption key from secure storage
    */
-  async deleteEncryptionKey(keyId: string): Promise<boolean> {
+  async deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>> {
     try {
       const filePath = this.getStorageFilePath(keyId);
       const existed = fs.existsSync(filePath);
@@ -174,28 +185,32 @@ export class SecureStorageService implements SecureStorageInterface {
         logger.info('Encryption key deleted from secure storage', { keyId });
       }
       
-      return existed;
+      return ServiceResultBuilder.success(existed);
     } catch (error: any) {
-      logger.error('Error deleting encryption key:', { error: error.message, keyId });
-      return false;
+      const errorMessage = error.message || String(error);
+      logger.error('Error deleting encryption key:', { error: errorMessage, keyId });
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
   /**
    * Migrate an existing key file to secure storage
    */
-  async migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<Buffer | null> {
+  async migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<ServiceResult<Buffer | null>> {
     try {
       if (!fs.existsSync(oldKeyPath)) {
         logger.debug('Old key file not found, nothing to migrate', { keyId, oldKeyPath });
-        return null;
+        return ServiceResultBuilder.success(null);
       }
 
       // Read the old key
       const oldKey = fs.readFileSync(oldKeyPath);
       
       // Store it in secure storage
-      await this.setEncryptionKey(keyId, oldKey);
+      const setResult = await this.setEncryptionKey(keyId, oldKey);
+      if (!setResult.success) {
+        return ServiceResultBuilder.error(setResult.error || 'Failed to store migrated key');
+      }
       
       // Backup the old key file before deletion
       const backupPath = oldKeyPath + '.backup.' + Date.now();
@@ -210,28 +225,29 @@ export class SecureStorageService implements SecureStorageInterface {
         backupPath 
       });
       
-      return oldKey;
+      return ServiceResultBuilder.success(oldKey);
     } catch (error: any) {
+      const errorMessage = error.message || String(error);
       logger.error('Failed to migrate encryption key:', { 
-        error: error.message, 
+        error: errorMessage, 
         keyId, 
         oldKeyPath 
       });
-      throw new Error(`Failed to migrate encryption key: ${error.message}`);
+      return ServiceResultBuilder.error(`Failed to migrate encryption key: ${errorMessage}`);
     }
   }
 
   /**
    * List all stored encryption keys
    */
-  async listStoredKeys(): Promise<string[]> {
+  async listStoredKeys(): Promise<ServiceResult<string[]>> {
     try {
       if (!fs.existsSync(this.storageDir)) {
-        return [];
+        return ServiceResultBuilder.success([]);
       }
 
       const files = fs.readdirSync(this.storageDir);
-      return files
+      const keys = files
         .filter(file => file.endsWith('.dat'))
         .map(file => {
           const base64Name = file.replace('.dat', '');
@@ -241,29 +257,37 @@ export class SecureStorageService implements SecureStorageInterface {
             return base64Name; // Return as-is if decode fails
           }
         });
+      
+      return ServiceResultBuilder.success(keys);
     } catch (error: any) {
-      logger.error('Error listing stored keys:', { error: error.message });
-      return [];
+      const errorMessage = error.message || String(error);
+      logger.error('Error listing stored keys:', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
   /**
    * Get storage status and diagnostics
    */
-  async getStorageStatus(): Promise<{
+  async getStorageStatus(): Promise<ServiceResult<{
     available: boolean;
     method: 'safeStorage' | 'fallback';
     storageDir: string;
     keysCount: number;
-  }> {
-    const keysCount = (await this.listStoredKeys()).length;
+  }>> {
+    const keysResult = await this.listStoredKeys();
+    if (!keysResult.success) {
+      return ServiceResultBuilder.error(keysResult.error || 'Failed to list stored keys');
+    }
     
-    return {
+    const status = {
       available: this.isAvailable(),
-      method: this.isAvailable() ? 'safeStorage' : 'fallback',
+      method: this.isAvailable() ? 'safeStorage' as const : 'fallback' as const,
       storageDir: this.storageDir,
-      keysCount
+      keysCount: keysResult.data!.length
     };
+    
+    return ServiceResultBuilder.success(status);
   }
 
   // Private helper methods

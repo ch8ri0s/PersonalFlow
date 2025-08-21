@@ -8,7 +8,6 @@
 
 // import { app } from 'electron'; // Commented out - not used in DI version
 import { logger, logError } from '../utils/logger';
-import { sendProgressUpdate } from './appSetup';
 import { showErrorDialog } from './windowManager';
 import { Services } from '../types/services';
 
@@ -40,7 +39,7 @@ export async function initializeServices(): Promise<boolean> {
     logger.warn('Service initialization already in progress, waiting...');
     // Wait for current initialization to complete
     while (isInitializing) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => global.setTimeout(resolve, 100));
     }
     return initializationComplete;
   }
@@ -168,7 +167,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (Object.getOwnPropertyDescriptor(module, 'exports')?.writable !== false) {
       module.exports = cjs;
     }
-  } catch (error) {
+  } catch {
     // Ignore CommonJS compatibility errors in ESM environments
   }
 }

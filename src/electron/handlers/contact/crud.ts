@@ -153,7 +153,13 @@ export function registerCrudHandlers(
         order: 'DESC' as const,
         limit: Math.max(1, Math.min(limit, 50)),
       };
-      const contacts = await extendedContactService.getAll(recentFilters);
+      const contactsResult = await extendedContactService.getAll(recentFilters);
+      if (!contactsResult.success || !contactsResult.data) {
+        logger.error('Failed to get recent contacts:', { error: contactsResult.error });
+        return [];
+      }
+
+      const contacts = contactsResult.data;
       logger.info('Recent contacts retrieved:', {
         requestedLimit: limit,
         actualReturned: contacts.length,

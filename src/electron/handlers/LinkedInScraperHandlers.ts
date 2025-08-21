@@ -36,8 +36,9 @@ class LinkedInScraperServiceWrapper {
         let isInitialized = false;
         if (this.services.linkedInScraperService) {
           try {
-            isInitialized =
+            const initResult =
               await this.services.linkedInScraperService!.initialize();
+            isInitialized = initResult.success && initResult.data;
           } catch (error) {
             logger.warn('Failed to initialize scraper service:', {
               error: error instanceof Error ? error.message : String(error),
@@ -104,8 +105,8 @@ class LinkedInScraperServiceWrapper {
           await services.linkedInScraperService!.scrapeProfile(query);
 
         return {
-          success: !!result,
-          profile: result || null,
+          success: result.success,
+          profile: result.success ? result.data : null,
           timing: {
             total: 0,
           },
@@ -157,14 +158,18 @@ class LinkedInScraperServiceWrapper {
         }
 
         // Use regular scraping method
-        const profile = await services.linkedInScraperService!.scrapeProfile(
+        const profileResult = await services.linkedInScraperService!.scrapeProfile(
           searchQuery,
           false
         );
 
+        if (!profileResult.success) {
+          throw new Error(profileResult.error || 'Failed to scrape LinkedIn profile');
+        }
+
         const result = {
-          success: !!profile,
-          profile: profile,
+          success: true,
+          profile: profileResult.data!,
           timing: null,
         };
 
@@ -216,7 +221,10 @@ class LinkedInScraperServiceWrapper {
         logger.info('Opening LinkedIn for manual login');
 
         // Initialize the scraper service
-        await services.linkedInScraperService!.initialize();
+        const initResult = await services.linkedInScraperService!.initialize();
+        if (!initResult.success) {
+          throw new Error(initResult.error || 'Failed to initialize LinkedIn scraper service');
+        }
 
         // Create a dedicated manual login browser window
         const manualLoginWindow = new BrowserWindow({
@@ -277,10 +285,10 @@ class LinkedInScraperServiceWrapper {
           await services.linkedInScraperService!.testBrowserVisibility();
 
         return {
-          success: result,
-          message: result
+          success: result.success,
+          message: result.success
             ? 'Browser visibility test started - check if you can see the test window!'
-            : 'Browser visibility test failed - check logs for details',
+            : `Browser visibility test failed - ${result.error || 'check logs for details'}`,
         };
       },
       {

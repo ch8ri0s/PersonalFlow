@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ValidationError } from '../utils/errors';
+import { ServiceResult, ServiceResultBuilder } from '../types/services';
 import {
   PersonData,
   CompanyData,
@@ -11,19 +12,19 @@ import {
 
 // Define the service interface locally
 interface EntityServiceInterface {
-  createPerson(data: PersonData): Promise<PersonData>;
-  updatePerson(id: string, data: Partial<PersonData>): Promise<PersonData>;
-  getPerson(id: string): Promise<PersonData>;
-  deletePerson(id: string): Promise<boolean>;
-  createCompany(data: CompanyData): Promise<CompanyData>;
-  updateCompany(id: string, data: Partial<CompanyData>): Promise<CompanyData>;
-  getCompany(id: string): Promise<CompanyData>;
-  deleteCompany(id: string): Promise<boolean>;
-  createDeal(data: DealData): Promise<DealData>;
-  updateDeal(id: string, data: Partial<DealData>): Promise<DealData>;
-  getDeal(id: string): Promise<DealData>;
-  deleteDeal(id: string): Promise<boolean>;
-  createActivity(data: ActivityData): Promise<ActivityData>;
+  createPerson(data: PersonData): Promise<ServiceResult<PersonData>>;
+  updatePerson(id: string, data: Partial<PersonData>): Promise<ServiceResult<PersonData>>;
+  getPerson(id: string): Promise<ServiceResult<PersonData>>;
+  deletePerson(id: string): Promise<ServiceResult<boolean>>;
+  createCompany(data: CompanyData): Promise<ServiceResult<CompanyData>>;
+  updateCompany(id: string, data: Partial<CompanyData>): Promise<ServiceResult<CompanyData>>;
+  getCompany(id: string): Promise<ServiceResult<CompanyData>>;
+  deleteCompany(id: string): Promise<ServiceResult<boolean>>;
+  createDeal(data: DealData): Promise<ServiceResult<DealData>>;
+  updateDeal(id: string, data: Partial<DealData>): Promise<ServiceResult<DealData>>;
+  getDeal(id: string): Promise<ServiceResult<DealData>>;
+  deleteDeal(id: string): Promise<ServiceResult<boolean>>;
+  createActivity(data: ActivityData): Promise<ServiceResult<ActivityData>>;
 }
 
 // Define an extended DatabaseService interface with the required methods
@@ -51,169 +52,223 @@ class EntityService implements EntityServiceInterface {
 
   // Person Methods
 
-  async createPerson(data: PersonData): Promise<PersonData> {
-    this.validatePersonData(data);
-    const id = uuidv4();
-    const person = { id, ...data } as PersonData;
+  async createPerson(data: PersonData): Promise<ServiceResult<PersonData>> {
+    try {
+      this.validatePersonData(data);
+      const id = uuidv4();
+      const person = { id, ...data } as PersonData;
 
-    await this.db.createEntity('people', person);
+      await this.db.createEntity('people', person);
 
-    if (data.companies) {
-      for (const company of data.companies) {
-        await this.db.createRelationship('relations', {
-          id: uuidv4(),
-          from_entity_id: id,
-          to_entity_id: company.id,
-          type: 'employment',
-          properties: JSON.stringify({
-            role: company.role,
-            is_primary: company.is_primary || false,
-            start_date: company.start_date || null,
-            end_date: company.end_date || null,
-          }),
-          confidence: company.confidence_score || 1.0,
-        });
+      if (data.companies) {
+        for (const company of data.companies) {
+          await this.db.createRelationship('relations', {
+            id: uuidv4(),
+            from_entity_id: id,
+            to_entity_id: company.id,
+            type: 'employment',
+            properties: JSON.stringify({
+              role: company.role,
+              is_primary: company.is_primary || false,
+              start_date: company.start_date || null,
+              end_date: company.end_date || null,
+            }),
+            confidence: company.confidence_score || 1.0,
+          });
+        }
       }
-    }
 
-    if (data.tags) {
-      await this.addTags('person', id, data.tags);
-    }
+      if (data.tags) {
+        await this.addTags('person', id, data.tags);
+      }
 
-    return this.getPerson(id);
+      return await this.getPerson(id);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to create person');
+    }
   }
 
   async updatePerson(
     id: string,
     data: Partial<PersonData>
-  ): Promise<PersonData> {
-    this.validatePersonData(data, true);
+  ): Promise<ServiceResult<PersonData>> {
+    try {
+      this.validatePersonData(data, true);
 
-    // Update basic person data
-    await this.db.updateEntity('people', id, data);
+      // Update basic person data
+      await this.db.updateEntity('people', id, data);
 
-    // Update company relationships if provided
-    if (data.companies) {
-      await this.cleanupEmploymentRelationships(id);
-      for (const company of data.companies) {
-        await this.db.createRelationship('relations', {
-          id: uuidv4(),
-          from_entity_id: id,
-          to_entity_id: company.id,
-          type: 'employment',
-          properties: JSON.stringify({
-            role: company.role,
-            is_primary: company.is_primary || false,
-            start_date: company.start_date || null,
-            end_date: company.end_date || null,
-          }),
-          confidence: company.confidence_score || 1.0,
-        });
+      // Update company relationships if provided
+      if (data.companies) {
+        await this.cleanupEmploymentRelationships(id);
+        for (const company of data.companies) {
+          await this.db.createRelationship('relations', {
+            id: uuidv4(),
+            from_entity_id: id,
+            to_entity_id: company.id,
+            type: 'employment',
+            properties: JSON.stringify({
+              role: company.role,
+              is_primary: company.is_primary || false,
+              start_date: company.start_date || null,
+              end_date: company.end_date || null,
+            }),
+            confidence: company.confidence_score || 1.0,
+          });
+        }
       }
-    }
 
-    // Update tags if provided
-    if (data.tags) {
-      await this.updateTags('person', id, data.tags);
-    }
+      // Update tags if provided
+      if (data.tags) {
+        await this.updateTags('person', id, data.tags);
+      }
 
-    return this.getPerson(id);
+      return await this.getPerson(id);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to update person');
+    }
   }
 
-  async getPerson(id: string): Promise<PersonData> {
-    return this.db.getPersonWithRelations(id);
+  async getPerson(id: string): Promise<ServiceResult<PersonData>> {
+    try {
+      const person = await this.db.getPersonWithRelations(id);
+      return ServiceResultBuilder.success(person);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get person');
+    }
   }
 
-  async deletePerson(id: string): Promise<boolean> {
-    return this.db.deleteEntity('people', id);
+  async deletePerson(id: string): Promise<ServiceResult<boolean>> {
+    try {
+      const result = await this.db.deleteEntity('people', id);
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to delete person');
+    }
   }
 
   // Company Methods
 
-  async createCompany(data: CompanyData): Promise<CompanyData> {
-    this.validateCompanyData(data);
-    const id = uuidv4();
-    const company = { id, ...data } as CompanyData;
+  async createCompany(data: CompanyData): Promise<ServiceResult<CompanyData>> {
+    try {
+      this.validateCompanyData(data);
+      const id = uuidv4();
+      const company = { id, ...data } as CompanyData;
 
-    await this.db.createEntity('companies', company);
+      await this.db.createEntity('companies', company);
 
-    if (data.tags) {
-      await this.addTags('company', id, data.tags);
+      if (data.tags) {
+        await this.addTags('company', id, data.tags);
+      }
+
+      return await this.getCompany(id);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to create company');
     }
-
-    return this.getCompany(id);
   }
 
   async updateCompany(
     id: string,
     data: Partial<CompanyData>
-  ): Promise<CompanyData> {
-    this.validateCompanyData(data, true);
-    await this.db.updateEntity('companies', id, data);
+  ): Promise<ServiceResult<CompanyData>> {
+    try {
+      this.validateCompanyData(data, true);
+      await this.db.updateEntity('companies', id, data);
 
-    if (data.tags) {
-      await this.updateTags('company', id, data.tags);
+      if (data.tags) {
+        await this.updateTags('company', id, data.tags);
+      }
+
+      return await this.getCompany(id);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to update company');
     }
-
-    return this.getCompany(id);
   }
 
-  async getCompany(id: string): Promise<CompanyData> {
-    return this.db.getCompanyWithRelations(id);
+  async getCompany(id: string): Promise<ServiceResult<CompanyData>> {
+    try {
+      const company = await this.db.getCompanyWithRelations(id);
+      return ServiceResultBuilder.success(company);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get company');
+    }
   }
 
-  async deleteCompany(id: string): Promise<boolean> {
-    return this.db.deleteEntity('companies', id);
+  async deleteCompany(id: string): Promise<ServiceResult<boolean>> {
+    try {
+      const result = await this.db.deleteEntity('companies', id);
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to delete company');
+    }
   }
 
   // Deal Methods
 
-  async createDeal(data: DealData): Promise<DealData> {
-    this.validateDealData(data);
-    const id = uuidv4();
-    const deal = { id, ...data } as DealData;
+  async createDeal(data: DealData): Promise<ServiceResult<DealData>> {
+    try {
+      this.validateDealData(data);
+      const id = uuidv4();
+      const deal = { id, ...data } as DealData;
 
-    await this.db.createEntity('deals', deal);
+      await this.db.createEntity('deals', deal);
 
-    if (data.participants) {
-      for (const participant of data.participants) {
-        await this.db.createRelationship('deal_participants', {
-          deal_id: id,
-          entity_type: participant.type,
-          entity_id: participant.id,
-          role: participant.role,
-        });
+      if (data.participants) {
+        for (const participant of data.participants) {
+          await this.db.createRelationship('deal_participants', {
+            deal_id: id,
+            entity_type: participant.type,
+            entity_id: participant.id,
+            role: participant.role,
+          });
+        }
       }
-    }
 
-    return this.getDeal(id);
+      return await this.getDeal(id);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to create deal');
+    }
   }
 
-  async updateDeal(id: string, data: Partial<DealData>): Promise<DealData> {
-    this.validateDealData(data, true);
-    await this.db.updateEntity('deals', id, data);
+  async updateDeal(id: string, data: Partial<DealData>): Promise<ServiceResult<DealData>> {
+    try {
+      this.validateDealData(data, true);
+      await this.db.updateEntity('deals', id, data);
 
-    if (data.participants) {
-      await this.cleanupRelationships('deal_participants', 'deal_id', id);
-      for (const participant of data.participants) {
-        await this.db.createRelationship('deal_participants', {
-          deal_id: id,
-          entity_type: participant.type,
-          entity_id: participant.id,
-          role: participant.role,
-        });
+      if (data.participants) {
+        await this.cleanupRelationships('deal_participants', 'deal_id', id);
+        for (const participant of data.participants) {
+          await this.db.createRelationship('deal_participants', {
+            deal_id: id,
+            entity_type: participant.type,
+            entity_id: participant.id,
+            role: participant.role,
+          });
+        }
       }
+
+      return await this.getDeal(id);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to update deal');
     }
-
-    return this.getDeal(id);
   }
 
-  async getDeal(id: string): Promise<DealData> {
-    return this.db.getDealWithParticipants(id);
+  async getDeal(id: string): Promise<ServiceResult<DealData>> {
+    try {
+      const deal = await this.db.getDealWithParticipants(id);
+      return ServiceResultBuilder.success(deal);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get deal');
+    }
   }
 
-  async deleteDeal(id: string): Promise<boolean> {
-    return this.db.deleteEntity('deals', id);
+  async deleteDeal(id: string): Promise<ServiceResult<boolean>> {
+    try {
+      const result = await this.db.deleteEntity('deals', id);
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to delete deal');
+    }
   }
 
   // Activity Methods
@@ -223,41 +278,50 @@ class EntityService implements EntityServiceInterface {
    * @param data - Activity data
    * @returns Created activity
    */
-  async createActivity(data: ActivityData): Promise<ActivityData> {
-    this.validateActivityData(data);
+  async createActivity(data: ActivityData): Promise<ServiceResult<ActivityData>> {
+    try {
+      this.validateActivityData(data);
 
-    const id = uuidv4();
-    const now = new Date().toISOString();
+      const id = uuidv4();
+      const now = new Date().toISOString();
 
-    // Construct enhanced metadata
-    const metadata: Record<string, any> = {
-      ...data.metadata,
-      actor: data.actor && {
-        id: data.actor.id,
-        type: data.actor.type || 'user',
-        name: data.actor.name,
-      },
-      channel: data.channel && {
-        type: data.channel.type,
-        metadata: data.channel.metadata || {},
-      },
-      ai_summary: data.ai_summary,
-    };
+      // Construct enhanced metadata
+      const metadata: Record<string, any> = {
+        ...data.metadata,
+        actor: data.actor && {
+          id: data.actor.id,
+          type: data.actor.type || 'user',
+          name: data.actor.name,
+        },
+        channel: data.channel && {
+          type: data.channel.type,
+          metadata: data.channel.metadata || {},
+        },
+        ai_summary: data.ai_summary,
+      };
 
-    // Remove extra fields from base activity data
-    const activity = {
-      id,
-      type: data.type,
-      entity_type: data.entity_type,
-      entity_id: data.entity_id,
-      title: data.title,
-      description: data.description,
-      metadata: JSON.stringify(metadata), // SQLite requires JSON to be stringified
-      created_at: now,
-    };
+      // Remove extra fields from base activity data
+      const activity = {
+        id,
+        type: data.type,
+        entity_type: data.entity_type,
+        entity_id: data.entity_id,
+        title: data.title,
+        description: data.description,
+        metadata: JSON.stringify(metadata), // SQLite requires JSON to be stringified
+        created_at: now,
+      };
 
-    await this.db.createEntity('activities', activity);
-    return this.getActivity(id) as Promise<ActivityData>;
+      await this.db.createEntity('activities', activity);
+      const activityResult = await this.getActivity(id);
+      if (activityResult) {
+        return ServiceResultBuilder.success(activityResult);
+      } else {
+        return ServiceResultBuilder.error('Failed to retrieve created activity');
+      }
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to create activity');
+    }
   }
 
   /**
@@ -281,16 +345,20 @@ class EntityService implements EntityServiceInterface {
    * @returns Activity with parsed metadata
    */
   async getActivity(id: string): Promise<ActivityData | null> {
-    const activity = await this.db.dbGet(
-      'SELECT * FROM activities WHERE id = ?',
-      [id]
-    );
-    if (!activity) return null;
+    try {
+      const activity = await this.db.dbGet(
+        'SELECT * FROM activities WHERE id = ?',
+        [id]
+      );
+      if (!activity) return null;
 
-    return {
-      ...activity,
-      metadata: this.safeParseJson(activity.metadata),
-    };
+      return {
+        ...activity,
+        metadata: this.safeParseJson(activity.metadata),
+      };
+    } catch (error) {
+      return null;
+    }
   }
 
   /**
@@ -304,7 +372,8 @@ class EntityService implements EntityServiceInterface {
     entityType: string,
     entityId: string,
     options: ActivityTimelineOptions = {}
-  ): Promise<ActivityData[]> {
+  ): Promise<ServiceResult<ActivityData[]>> {
+    try {
     const defaultOptions = {
       limit: 50,
       offset: 0,
@@ -344,11 +413,16 @@ class EntityService implements EntityServiceInterface {
     // Execute query
     const activities = await this.db.dbAll(query, params);
 
-    // Parse metadata for each activity
-    return activities.map((activity: any) => ({
-      ...activity,
-      metadata: this.safeParseJson(activity.metadata),
-    }));
+      // Parse metadata for each activity
+      const result = activities.map((activity: any) => ({
+        ...activity,
+        metadata: this.safeParseJson(activity.metadata),
+      }));
+      
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get activity timeline');
+    }
   }
 
   /**
@@ -360,7 +434,8 @@ class EntityService implements EntityServiceInterface {
   async getActivityStats(
     entityType: string,
     entityId: string
-  ): Promise<ActivityStats> {
+  ): Promise<ServiceResult<ActivityStats>> {
+    try {
     // Get total count
     const countQuery = `
       SELECT COUNT(*) as total FROM activities
@@ -405,11 +480,16 @@ class EntityService implements EntityServiceInterface {
         }
       : undefined;
 
-    return {
-      total: countResult.total,
-      by_type: byType,
-      recent_activity: formattedActivity,
-    };
+      const stats = {
+        total: countResult.total,
+        by_type: byType,
+        recent_activity: formattedActivity,
+      };
+      
+      return ServiceResultBuilder.success(stats);
+    } catch (error) {
+      return ServiceResultBuilder.fromError(error, 'Failed to get activity stats');
+    }
   }
 
   // Tag methods

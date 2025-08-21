@@ -153,6 +153,10 @@ export default class KnowledgeGraphService {
     return this.modularService.getEntityByContactId(contactId);
   }
 
+  async getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity | null>> {
+    return this.modularService.getEntityByCompanyId(companyId);
+  }
+
   // Entity creation from existing data - delegate to integration services
 
   async createPersonFromContact(contact: Contact): Promise<ServiceResult<{entity: Entity, observations: Observation[]}>> {

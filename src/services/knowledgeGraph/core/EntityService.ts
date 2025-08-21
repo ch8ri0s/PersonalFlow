@@ -8,6 +8,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../../utils/logger';
+import { ServiceResultBuilder } from '../../../utils/ServiceResultBuilder';
 import type { DatabaseService as DatabaseServiceType, ServiceResult } from '../../../types/services';
 import type {
   Entity,
@@ -41,10 +42,7 @@ export class EntityService {
       // Validate entity data
       const validation = this.validateEntityData(entityData);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: `Invalid entity data: ${validation.errors.join(', ')}`
-        };
+        return ServiceResultBuilder.error(`Invalid entity data: ${validation.errors.join(', ')}`);
       }
 
       const entity: Entity = {
@@ -74,10 +72,7 @@ export class EntityService {
       );
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Failed to create entity'
-        };
+        return ServiceResultBuilder.error('Failed to create entity');
       }
 
       // Cache the entity
@@ -89,14 +84,11 @@ export class EntityService {
         name: entity.name
       });
 
-      return { success: true, data: entity };
+      return ServiceResultBuilder.success(entity);
 
     } catch (error) {
       logger.error('Failed to create entity', { error, entityData });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to create entity');
     }
   }
 
@@ -108,7 +100,7 @@ export class EntityService {
       // Check cache first
       const cached = this.getCachedEntity(id);
       if (cached) {
-        return { success: true, data: cached };
+        return ServiceResultBuilder.success(cached);
       }
 
       const query = `
@@ -120,10 +112,7 @@ export class EntityService {
       const row = await this.db.prepare(query).get(id);
 
       if (!row) {
-        return {
-          success: false,
-          error: `Entity not found: ${id}`
-        };
+        return ServiceResultBuilder.error(`Entity not found: ${id}`);
       }
 
       const entity = this.mapRowToEntity(row);
@@ -131,14 +120,11 @@ export class EntityService {
       // Cache the entity
       this.cacheEntity(entity);
 
-      return { success: true, data: entity };
+      return ServiceResultBuilder.success(entity);
 
     } catch (error) {
       logger.error('Failed to get entity', { error, entityId: id });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get entity');
     }
   }
 
@@ -170,10 +156,7 @@ export class EntityService {
       // Validate updated entity
       const validation = this.validateEntity(updatedEntity);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: `Invalid entity update: ${validation.errors.join(', ')}`
-        };
+        return ServiceResultBuilder.error(`Invalid entity update: ${validation.errors.join(', ')}`);
       }
 
       const query = `
@@ -191,10 +174,7 @@ export class EntityService {
       );
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Entity not found or no changes made'
-        };
+        return ServiceResultBuilder.error('Entity not found or no changes made');
       }
 
       // Update cache
@@ -205,14 +185,11 @@ export class EntityService {
         changes: Object.keys(updates)
       });
 
-      return { success: true, data: updatedEntity };
+      return ServiceResultBuilder.success(updatedEntity);
 
     } catch (error) {
       logger.error('Failed to update entity', { error, entityId: id, updates });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to update entity');
     }
   }
 
@@ -235,10 +212,7 @@ export class EntityService {
       const result = await this.db.prepare(query).run(id);
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Entity not found'
-        };
+        return ServiceResultBuilder.error('Entity not found');
       }
 
       // Remove from cache
@@ -247,14 +221,11 @@ export class EntityService {
 
       logger.info('Entity deleted successfully', { entityId: id });
 
-      return { success: true, data: true };
+      return ServiceResultBuilder.success(true);
 
     } catch (error) {
       logger.error('Failed to delete entity', { error, entityId: id });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to delete entity');
     }
   }
 
@@ -277,14 +248,11 @@ export class EntityService {
         searchTerm: query.name
       });
 
-      return { success: true, data: entities };
+      return ServiceResultBuilder.success(entities);
 
     } catch (error) {
       logger.error('Failed to search entities', { error, query });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to search entities');
     }
   }
 
@@ -304,20 +272,17 @@ export class EntityService {
       const row = await this.db.prepare(query).get(contactId);
 
       if (!row) {
-        return { success: true, data: null };
+        return ServiceResultBuilder.success(null);
       }
 
       const entity = this.mapRowToEntity(row);
       this.cacheEntity(entity);
 
-      return { success: true, data: entity };
+      return ServiceResultBuilder.success(entity);
 
     } catch (error) {
       logger.error('Failed to get entity by contact ID', { error, contactId });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get entity by contact ID');
     }
   }
 
@@ -337,20 +302,17 @@ export class EntityService {
       const row = await this.db.prepare(query).get(companyId);
 
       if (!row) {
-        return { success: true, data: null };
+        return ServiceResultBuilder.success(null);
       }
 
       const entity = this.mapRowToEntity(row);
       this.cacheEntity(entity);
 
-      return { success: true, data: entity };
+      return ServiceResultBuilder.success(entity);
 
     } catch (error) {
       logger.error('Failed to get entity by company ID', { error, companyId });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get entity by company ID');
     }
   }
 
@@ -371,14 +333,11 @@ export class EntityService {
         return acc;
       }, {} as Record<string, number>);
 
-      return { success: true, data: counts };
+      return ServiceResultBuilder.success(counts);
 
     } catch (error) {
       logger.error('Failed to get entity count by type', { error });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get entity count by type');
     }
   }
 

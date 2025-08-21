@@ -29,20 +29,20 @@ import standardMiddlewares, {
 } from './middlewares/standardMiddlewares';
 
 // Minimal schema interface compatible with Zod's `.parse()` without importing zod types
-type ZodSchemaLike = { parse: (_input: any) => any };
+type ZodSchemaLike = { parse: (input: any) => any };
 
 // Legacy mapping for validation errors expected by older tests
-function mapSchemaErrorToLegacyMessage(_e: unknown): string {
+function mapSchemaErrorToLegacyMessage(): string {
   // Older tests assert the substring 'required parameters'
   return 'required parameters';
 }
 
-type _EntitySchemaRegistry = {
-  create?: ZodSchemaLike;
-  update?: ZodSchemaLike;
-  delete?: ZodSchemaLike;
-  getById?: ZodSchemaLike;
-};
+// type _EntitySchemaRegistry = {
+//   create?: ZodSchemaLike;
+//   update?: ZodSchemaLike;
+//   delete?: ZodSchemaLike;
+//   getById?: ZodSchemaLike;
+// };
 
 type CustomSchemaRegistry = Record<string, ZodSchemaLike | ZodSchemaLike[]>;
 
@@ -50,11 +50,11 @@ type CustomSchemaRegistry = Record<string, ZodSchemaLike | ZodSchemaLike[]>;
  * Standard CRUD operations interface
  */
 export interface CrudService<T> {
-  create(_data: Partial<T>): Promise<ServiceResult<T>>;
-  update(_id: string, _data: Partial<T>): Promise<ServiceResult<T>>;
-  delete(_id: string): Promise<ServiceResult<boolean>>;
-  getById(_id: string): Promise<T | null>;
-  getAll(_filters?: any): Promise<T[]>;
+  create(data: Partial<T>): Promise<ServiceResult<T>>;
+  update(id: string, data: Partial<T>): Promise<ServiceResult<T>>;
+  delete(id: string): Promise<ServiceResult<boolean>>;
+  getById(id: string): Promise<ServiceResult<T | null>>;
+  getAll(filters?: any): Promise<ServiceResult<T[]>>;
 }
 
 /**
@@ -74,7 +74,7 @@ export interface CustomHandlerConfig {
   eventName: string;
   handler: (...args: any[]) => Promise<any>;
   requiredParams?: string[];
-  validateParams?: (args: any[]) => boolean;
+  validateParams?: (_args: any[]) => boolean;
   description?: string;
 }
 
@@ -155,7 +155,7 @@ export class UnifiedHandlerFactory {
               (config.schemas.create as ZodSchemaLike).parse(data);
             } catch (e) {
               return createErrorResult(
-                mapSchemaErrorToLegacyMessage(e),
+                mapSchemaErrorToLegacyMessage(),
                 IpcErrorCode.VALIDATION_ERROR,
                 `${config.entityName} Creation`
               );
@@ -221,7 +221,7 @@ export class UnifiedHandlerFactory {
               (config.schemas.update as ZodSchemaLike).parse({ id, data });
             } catch (e) {
               return createErrorResult(
-                mapSchemaErrorToLegacyMessage(e),
+                mapSchemaErrorToLegacyMessage(),
                 IpcErrorCode.VALIDATION_ERROR,
                 `${config.entityName} Update`
               );
@@ -293,7 +293,7 @@ export class UnifiedHandlerFactory {
               (config.schemas.delete as ZodSchemaLike).parse({ id });
             } catch (e) {
               return createErrorResult(
-                mapSchemaErrorToLegacyMessage(e),
+                mapSchemaErrorToLegacyMessage(),
                 IpcErrorCode.VALIDATION_ERROR,
                 `${config.entityName} Deletion`
               );
@@ -346,7 +346,7 @@ export class UnifiedHandlerFactory {
               (config.schemas.getById as ZodSchemaLike).parse({ id });
             } catch (e) {
               return createErrorResult(
-                mapSchemaErrorToLegacyMessage(e),
+                mapSchemaErrorToLegacyMessage(),
                 IpcErrorCode.VALIDATION_ERROR,
                 `Get ${config.entityName} by ID`
               );
@@ -541,7 +541,7 @@ export class UnifiedHandlerFactory {
                 }
               } catch (e: any) {
                 return createErrorResult(
-                  mapSchemaErrorToLegacyMessage(e),
+                  mapSchemaErrorToLegacyMessage(),
                   IpcErrorCode.VALIDATION_ERROR,
                   options.context
                 );

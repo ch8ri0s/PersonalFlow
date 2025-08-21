@@ -13,6 +13,7 @@ import {
   withServiceErrorHandling,
   createErrorContext,
 } from '../utils/errorHandling';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 
 export class PostHogAnalyticsService
   extends BaseService
@@ -29,45 +30,53 @@ export class PostHogAnalyticsService
   }
 
   protected async initializeService(): Promise<void> {
-    logger.info('Initializing PostHog Analytics Service');
+    try {
+      logger.info('Initializing PostHog Analytics Service');
 
-    // Get the analyticsSettings object first, then access its properties
-    const analyticsSettings = await this.settingsService.get(
-      'analyticsSettings',
-      {}
-    );
-    this.isEnabled = analyticsSettings?.enabled === true;
+      // Get the analyticsSettings object first, then access its properties
+      const analyticsSettings = await this.settingsService.get(
+        'analyticsSettings',
+        {}
+      );
+      this.isEnabled = analyticsSettings?.enabled === true;
 
-    logger.info('Analytics settings loaded', {
-      enabled: this.isEnabled,
-    });
+      logger.info('Analytics settings loaded', {
+        enabled: this.isEnabled,
+      });
 
-    if (!this.isEnabled) {
-      logger.info('Analytics disabled - skipping client initialization');
-      return;
+      if (!this.isEnabled) {
+        logger.info('Analytics disabled - skipping client initialization');
+        return;
+      }
+
+      // Get PostHog configuration from environment variables (not user settings)
+      const apiKey = process.env.POSTHOG_API_KEY || null;
+      const host = process.env.POSTHOG_HOST || 'https://app.posthog.com';
+
+      logger.debug('PostHog configuration loaded', {
+        hasApiKey: !!apiKey,
+        host,
+      });
+
+      if (!apiKey) {
+        logger.error('PostHog API key not configured');
+        throw new Error('PostHog API key not configured');
+      }
+
+      this.client = new PostHog(apiKey, {
+        host,
+        flushAt: 1,
+        flushInterval: 1000,
+        requestTimeout: 10000,
+      });
+      logger.info('PostHog client initialized successfully');
+    } catch (error) {
+      logger.error('Failed to initialize PostHog Analytics Service', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      // Re-throw to maintain BaseService contract behavior
+      throw error;
     }
-
-    // Get PostHog configuration from environment variables (not user settings)
-    const apiKey = process.env.POSTHOG_API_KEY || null;
-    const host = process.env.POSTHOG_HOST || 'https://app.posthog.com';
-
-    logger.debug('PostHog configuration loaded', {
-      hasApiKey: !!apiKey,
-      host,
-    });
-
-    if (!apiKey) {
-      logger.error('PostHog API key not configured');
-      throw new Error('PostHog API key not configured');
-    }
-
-    this.client = new PostHog(apiKey, {
-      host,
-      flushAt: 1,
-      flushInterval: 1000,
-      requestTimeout: 10000,
-    });
-    logger.info('PostHog client initialized successfully');
   }
 
   async shutdown(): Promise<void> {
@@ -81,12 +90,9 @@ export class PostHogAnalyticsService
   async initializeWithResult(): Promise<ServiceResult<void>> {
     try {
       await this.initialize();
-      return { success: true, message: 'PostHog analytics initialized' };
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
-      return {
-        success: false,
-        error: `Failed to initialize PostHog: ${error instanceof Error ? error.message : String(error)}`,
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to initialize PostHog');
     }
   }
 
@@ -94,12 +100,9 @@ export class PostHogAnalyticsService
   async shutdownWithResult(): Promise<ServiceResult<void>> {
     try {
       await this.shutdown();
-      return { success: true };
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
-      return {
-        success: false,
-        error: `Failed to shutdown PostHog: ${error instanceof Error ? error.message : String(error)}`,
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to shutdown PostHog');
     }
   }
 
@@ -211,41 +214,155 @@ export class PostHogAnalyticsService
   }
 
   // Additional interface methods that may be missing
-  async trackBatch(): Promise<ServiceResult<void>> {
-    // PostHog Node.js client handles batching automatically
-    return {
-      success: true,
-      message: 'Batching handled automatically by PostHog client',
-    };
+  async trackBatch(events: AnalyticsEvent[]): Promise<ServiceResult<void>> {
+    return withApiErrorHandling(
+      async () => {
+        // Always check current settings to ensure we have the latest state
+        const analyticsSettings = await this.settingsService.get(
+          'analyticsSettings',
+          {}
+        );
+        const currentEnabled = analyticsSettings?.enabled === true;
+
+        logger.debug('Tracking batch of events', { eventCount: events.length });
+
+        if (this.isEnabled !== currentEnabled) {
+          logger.debug('Analytics state changed, reloading settings');
+          await this.reloadSettings();
+        }
+
+        if (!currentEnabled || !this.client) {
+          logger.debug('Batch events not tracked - analytics disabled');
+          return;
+        }
+
+        // Track each event in the batch
+        for (const event of events) {
+          const eventData = {
+            distinctId: this.distinctId,
+            event: event.event,
+            properties: event.properties,
+          };
+          this.client.capture(eventData);
+        }
+
+        await this.client.flush();
+        logger.debug('Batch events tracked successfully', { eventCount: events.length });
+      },
+      createErrorContext('track batch analytics events', 'PostHogAnalyticsService', {
+        eventCount: events.length,
+      }),
+      'PostHog Analytics'
+    );
   }
 
-  async identifyUser(): Promise<ServiceResult<void>> {
-    // For now, we use anonymous distinct IDs
-    return { success: true, message: 'Using anonymous distinct IDs' };
+  async identifyUser(
+    userId: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>> {
+    return withApiErrorHandling(
+      async () => {
+        // Always check current settings to ensure we have the latest state
+        const analyticsSettings = await this.settingsService.get(
+          'analyticsSettings',
+          {}
+        );
+        const currentEnabled = analyticsSettings?.enabled === true;
+
+        logger.debug('Identifying user', { userId });
+
+        if (this.isEnabled !== currentEnabled) {
+          logger.debug('Analytics state changed, reloading settings');
+          await this.reloadSettings();
+        }
+
+        if (!currentEnabled || !this.client) {
+          logger.debug('User not identified - analytics disabled');
+          return;
+        }
+
+        this.client.identify({
+          distinctId: this.distinctId,
+          properties: {
+            userId,
+            ...properties,
+          },
+        });
+
+        await this.client.flush();
+        logger.debug('User identified successfully', { userId });
+      },
+      createErrorContext('identify user', 'PostHogAnalyticsService', {
+        userId,
+        propertiesCount: properties ? Object.keys(properties).length : 0,
+      }),
+      'PostHog Analytics'
+    );
   }
 
-  async setOrganizationContext(): Promise<ServiceResult<void>> {
-    // Organization context can be added to event properties when needed
-    return {
-      success: true,
-      message: 'Organization context handled via event properties',
-    };
+  async setOrganizationContext(
+    organizationId: string,
+    properties?: Record<string, any>
+  ): Promise<ServiceResult<void>> {
+    return withApiErrorHandling(
+      async () => {
+        // Always check current settings to ensure we have the latest state
+        const analyticsSettings = await this.settingsService.get(
+          'analyticsSettings',
+          {}
+        );
+        const currentEnabled = analyticsSettings?.enabled === true;
+
+        logger.debug('Setting organization context', { organizationId });
+
+        if (this.isEnabled !== currentEnabled) {
+          logger.debug('Analytics state changed, reloading settings');
+          await this.reloadSettings();
+        }
+
+        if (!currentEnabled || !this.client) {
+          logger.debug('Organization context not set - analytics disabled');
+          return;
+        }
+
+        this.client.groupIdentify({
+          groupType: 'organization',
+          groupKey: organizationId,
+          properties
+        });
+
+        await this.client.flush();
+        logger.debug('Organization context set successfully', { organizationId });
+      },
+      createErrorContext('set organization context', 'PostHogAnalyticsService', {
+        organizationId,
+        propertiesCount: properties ? Object.keys(properties).length : 0,
+      }),
+      'PostHog Analytics'
+    );
   }
 
   async isFeatureEnabled(): Promise<ServiceResult<boolean>> {
-    // Always check current settings to ensure we have the latest state
-    const analyticsSettings = await this.settingsService.get(
-      'analyticsSettings',
-      {}
-    );
-    const currentEnabled = analyticsSettings?.enabled === true;
+    try {
+      // Always check current settings to ensure we have the latest state
+      const analyticsSettings = await this.settingsService.get(
+        'analyticsSettings',
+        {}
+      );
+      const currentEnabled = analyticsSettings?.enabled === true;
 
-    if (this.isEnabled !== currentEnabled) {
-      logger.debug('Analytics state changed in isFeatureEnabled');
-      this.isEnabled = currentEnabled;
+      if (this.isEnabled !== currentEnabled) {
+        logger.debug('Analytics state changed in isFeatureEnabled');
+        this.isEnabled = currentEnabled;
+      }
+
+      return ServiceResultBuilder.success(currentEnabled);
+    } catch (error) {
+      logger.error('Failed to check if feature is enabled', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to check feature status');
     }
-
-    return { success: true, data: currentEnabled };
   }
 
   /**
@@ -289,15 +406,12 @@ export class PostHogAnalyticsService
         logger.debug('Analytics disabled - client retained but disabled');
       }
 
-      return { success: true };
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.error('Failed to reload PostHog settings', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error: `Failed to reload settings: ${error instanceof Error ? error.message : String(error)}`,
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to reload settings');
     }
   }
 }

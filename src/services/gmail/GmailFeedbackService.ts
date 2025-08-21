@@ -1,5 +1,6 @@
 import { logger } from '../../utils/logger';
 import { GmailUtilityService } from './GmailUtilityService';
+import { ServiceResult, ServiceResultBuilder } from '../../types/services';
 import type { FeedbackData, FeedbackAnalytics } from './types';
 
 /**
@@ -19,7 +20,7 @@ export class GmailFeedbackService {
   /**
    * Initialize feedback service and load stored data
    */
-  async initialize(): Promise<void> {
+  async initialize(): Promise<ServiceResult<void>> {
     try {
       // In a real implementation, this would load from database
       await this.loadStoredFeedback();
@@ -30,21 +31,21 @@ export class GmailFeedbackService {
         rejectedCount: this.rejectedSuggestions.size,
         feedbackHistoryCount: this.feedbackHistory.length
       });
+      
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.error('Failed to initialize feedback service', { error });
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to initialize feedback service');
     }
   }
 
   /**
    * Submit feedback for a contact suggestion
    */
-  async submitFeedback(feedbackData: FeedbackData): Promise<{
-    success: boolean;
+  async submitFeedback(feedbackData: FeedbackData): Promise<ServiceResult<{
     canUndo?: boolean;
     undoDeadline?: Date;
-    error?: string;
-  }> {
+  }>> {
     try {
       const normalizedSuggestionId = feedbackData.suggestion_id.toLowerCase();
       
@@ -57,10 +58,7 @@ export class GmailFeedbackService {
       // Validate feedback data
       const validation = this.validateFeedbackData(feedbackData);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: validation.error
-        };
+        return ServiceResultBuilder.error(validation.error || 'Invalid feedback data');
       }
 
       // Process different actions
@@ -75,10 +73,7 @@ export class GmailFeedbackService {
           return await this.handleDeferFeedback(feedbackData);
         
         default:
-          return {
-            success: false,
-            error: 'Invalid feedback action'
-          };
+          return ServiceResultBuilder.error('Invalid feedback action');
       }
 
     } catch (error) {
@@ -86,10 +81,7 @@ export class GmailFeedbackService {
         feedbackData: this.sanitizeFeedbackForLog(feedbackData), 
         error 
       });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to submit feedback'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to submit feedback');
     }
   }
 
@@ -100,12 +92,10 @@ export class GmailFeedbackService {
     suggestionId: string, 
     reason?: string, 
     permanent: boolean = false
-  ): Promise<{
-    success: boolean;
+  ): Promise<ServiceResult<{
     canUndo: boolean;
     undoDeadline?: Date;
-    error?: string;
-  }> {
+  }>> {
     try {
       const normalizedId = suggestionId.toLowerCase();
       const timestamp = new Date();
@@ -143,19 +133,14 @@ export class GmailFeedbackService {
       // Calculate undo deadline
       const undoDeadline = permanent ? undefined : new Date(timestamp.getTime() + this.undoTimeWindow);
 
-      return {
-        success: true,
+      return ServiceResultBuilder.success({
         canUndo: !permanent,
         undoDeadline
-      };
+      });
 
     } catch (error) {
       logger.error('Failed to reject suggestion', { suggestionId, reason, error });
-      return {
-        success: false,
-        canUndo: false,
-        error: error instanceof Error ? error.message : 'Failed to reject suggestion'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to reject suggestion');
     }
   }
 
@@ -436,11 +421,25 @@ export class GmailFeedbackService {
   }> {
     const permanent = feedbackData.metadata?.permanent === true;
     
-    return await this.rejectSuggestion(
+    const result = await this.rejectSuggestion(
       feedbackData.suggestion_id,
       feedbackData.feedback_text,
       permanent
     );
+
+    if (!result.success) {
+      return {
+        success: false,
+        canUndo: false,
+        error: result.error
+      };
+    }
+
+    return {
+      success: true,
+      canUndo: result.data!.canUndo,
+      undoDeadline: result.data!.undoDeadline
+    };
   }
 
   /**

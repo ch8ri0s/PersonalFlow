@@ -32,10 +32,10 @@ export function refreshNonce(): string {
 }
 
 // Known script hashes for development (Vite injects these)
-const _VITE_SCRIPT_HASHES = [
-  "'sha256-MS6/3FCg4WjP9gwgaBGwLpRCY6fZBgwmhVCdrPrNf3E='", // Vite client
-  "'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo='", // Vite HMR
-];
+// const _VITE_SCRIPT_HASHES = [
+//   "'sha256-MS6/3FCg4WjP9gwgaBGwLpRCY6fZBgwmhVCdrPrNf3E='", // Vite client
+//   "'sha256-tQjf8gvb2ROOMapIxFvFAYBeUJ0v1HCbOcSmDNXGtDo='", // Vite HMR
+// ];
 
 // Development CSP directives (Relaxed for development but still provides a policy)
 const developmentDirectives = {
@@ -77,15 +77,27 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'unsafe-inline'",
+    "'unsafe-inline'", // Allow inline styles in development
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
-    'http://localhost:*',
+    'sha256-JQfnSq/hqRiN7Px4/oay4SDdUcUgGo5awF4cslrZDRs=', // Generated hash
   ],
-  'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://rsms.me', 'https://cdnjs.cloudflare.com'],
+  'font-src': [
+    "'self'",
+    'data:',
+    'https://fonts.gstatic.com',
+    'https://rsms.me',
+    'https://cdnjs.cloudflare.com',
+  ],
   'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],
-  'connect-src': ["'self'", 'http://localhost:*', 'ws://localhost:*', 'https://api.github.com', 'https://*.googleapis.com'],
+  'connect-src': [
+    "'self'",
+    'http://localhost:*',
+    'ws://localhost:*',
+    'https://api.github.com',
+    'https://*.googleapis.com',
+  ],
   'worker-src': ["'self'", 'blob:'],
   'frame-src': ["'self'", 'https://accounts.google.com'],
   'media-src': ["'self'", 'data:', 'blob:'],

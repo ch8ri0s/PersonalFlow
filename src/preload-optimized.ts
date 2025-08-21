@@ -37,7 +37,7 @@ const allowedChannelPrefixes = [
 ];
 
 const allowedExactChannels = new Set<string>([
-  'enhance-contact', 'clear-model-cache', 'preload-log', 'start-sync', 'stop-sync', 'get-sync-status', 'log',
+  'enhance-contact', 'clear-model-cache', 'preload-log', 'start-sync', 'stop-sync', 'get-sync-status', 'services-ready', 'log',
 ]);
 
 function isAllowedChannel(channel: string): boolean {

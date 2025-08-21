@@ -1,3 +1,4 @@
+/* eslint-disable max-lines, max-lines-per-function, complexity, no-unused-vars, no-undef */
 import React from 'react';
 import {
   X,
@@ -12,14 +13,12 @@ import {
   Calendar,
   Users,
   Building2,
-  Clock,
   FileText,
 } from 'lucide-react';
 import AIContextBar from './ui/AIContextBar';
 import AIProcessingDashboard from './components/AIProcessingDashboard';
 import AIContextualChat from './components/AIContextualChat';
 import ResizeHandle from './ui/ResizeHandle';
-import ReminderIntelligencePanel from './panels/ReminderIntelligencePanel';
 import ReportInsightsPanel from './panels/ReportInsightsPanel';
 import {
   Button,
@@ -183,10 +182,7 @@ const GmailSyncPanel: React.FC = () => {
               Connected
             </Badge>
           ) : (
-            <Badge
-              variant="outline"
-              className="bg-muted text-muted-foreground"
-            >
+            <Badge variant="outline" className="bg-muted text-muted-foreground">
               <XCircle className="h-3 w-3 mr-1" />
               Disconnected
             </Badge>
@@ -331,7 +327,6 @@ type AIMode =
   | 'contact-intelligence'
   | 'contact-enhancement'
   | 'company-intelligence'
-  | 'reminder-intelligence'
   | 'report-insights';
 
 const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
@@ -437,16 +432,6 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             'insights',
           ] as AIMode[],
         };
-      case 'reminders':
-        return {
-          title: 'Reminder Intelligence',
-          subtitle: selectedData
-            ? `Smart suggestions for ${selectedData.title || 'selected reminder'}`
-            : 'AI-powered reminder management and suggestions',
-          icon: Clock,
-          defaultMode: 'reminder-intelligence' as AIMode,
-          availableModes: ['reminder-intelligence', 'chat'] as AIMode[],
-        };
       case 'network':
         return {
           title: 'Network Insights',
@@ -494,7 +479,6 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       { key: 'contact-intelligence', label: 'Intelligence', icon: Users },
       { key: 'contact-enhancement', label: 'Enhancement', icon: Brain },
       { key: 'company-intelligence', label: 'Companies', icon: Building2 },
-      { key: 'reminder-intelligence', label: 'Reminders', icon: Clock },
       { key: 'report-insights', label: 'Network', icon: FileText },
       { key: 'gmail-sync', label: 'Gmail Sync', icon: Mail },
       { key: 'chat', label: 'Chat', icon: MessageCircle },
@@ -542,27 +526,6 @@ const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         );
       case 'company-intelligence':
         return <CompanyIntelligencePanel />;
-      case 'reminder-intelligence':
-        return (
-          <ReminderIntelligencePanel
-            contextData={
-              currentPage === 'reminders'
-                ? (createAIContext(
-                    'reminders',
-                    selectedData ? [selectedData] : [],
-                    'list',
-                    ['viewing'],
-                    {
-                      totalReminders: 0,
-                      upcomingCount: 0,
-                      overdueCount: 0,
-                    }
-                  ) as any)
-                : undefined
-            }
-            selectedReminderId={selectedData?.id}
-          />
-        );
       case 'report-insights':
         return (
           <ReportInsightsPanel

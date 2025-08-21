@@ -2,7 +2,6 @@
 export { default as AIAssistantPanel } from './AIAssistantPanel';
 
 // Export panels
-export { default as ReminderIntelligencePanel } from './panels/ReminderIntelligencePanel';
 export { default as ReportInsightsPanel } from './panels/ReportInsightsPanel';
 export { default as CompanyIntelligencePanel } from './panels/CompanyIntelligencePanel';
 

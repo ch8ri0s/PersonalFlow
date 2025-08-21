@@ -17,13 +17,6 @@ interface NotesAPI {
   saveNote: (note: any) => Promise<any>;
 }
 
-interface RemindersAPI {
-  getUpcomingReminders: () => Promise<any[]>;
-  getReminderById: (id: string) => Promise<any>;
-  getRemindersByContactId: (contactId: string) => Promise<any[]>;
-  saveReminder: (reminder: any) => Promise<any>;
-}
-
 interface OrganizationAPI {
   getOrganizations: () => Promise<any[]>;
   getOrganizationById: (id: string) => Promise<any>;
@@ -317,11 +310,6 @@ contextBridge.exposeInMainWorld('api', {
       'note:getByContactId',
       'note:save',
       'note:delete',
-      'reminder:getUpcoming',
-      'reminder:getById',
-      'reminder:getByContactId',
-      'reminder:save',
-      'reminder:delete',
       'organization:getAll',
       'organization:getById',
       'organization:create',
@@ -383,7 +371,6 @@ contextBridge.exposeInMainWorld('api', {
   on: (channel: keyof IpcEvents, listener: (...args: any[]) => void) => {
     const validChannels: (keyof IpcEvents)[] = [
       'sync-status-change',
-      'reminder-notification',
       'export-complete',
       'import-progress',
       'enrich-progress',

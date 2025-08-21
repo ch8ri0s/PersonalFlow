@@ -13,6 +13,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter } from 'react-router-dom';
+import { vi, describe, it, expect, type MockedFunction } from 'vitest';
 
 // Mock providers for testing
 const TestProviders = ({ children }: { children: React.ReactNode }) => {
@@ -48,7 +49,7 @@ export const runAccessibilityTests = (getComponent: () => HTMLElement) => {
 
     it('should support Enter key activation', () => {
       const component = getComponent();
-      const mockFn = jest.fn();
+      const mockFn = vi.fn();
 
       if (component.tagName === 'BUTTON') {
         component.onclick = mockFn;
@@ -105,7 +106,7 @@ export const testErrorStates = (
  */
 export const testFormInteractions = async (
   getForm: () => HTMLFormElement,
-  submitHandler: jest.Mock
+  submitHandler: MockedFunction<any>
 ) => {
   describe('Form Interactions', () => {
     it('should handle form submission', async () => {

@@ -4,13 +4,14 @@
  */
 
 import React from 'react';
+import { vi, beforeEach, type MockedFunction } from 'vitest';
 import type { Contact, Note } from '../types/contacts';
 import type { User, Organization } from '../types/auth';
 
 // ===== API MOCKS =====
 
 export const mockApi = {
-  invoke: jest.fn(),
+  invoke: vi.fn(),
 };
 
 export const setupApiMocks = () => {
@@ -20,7 +21,7 @@ export const setupApiMocks = () => {
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 };
 
@@ -150,10 +151,10 @@ export const mockNotes: Note[] = [
 export const createMockService = <T extends Record<string, any>>(
   methods: T
 ) => {
-  const mock = {} as { [K in keyof T]: jest.Mock };
+  const mock = {} as { [K in keyof T]: MockedFunction<any> };
 
   Object.keys(methods).forEach((key) => {
-    mock[key as keyof T] = jest.fn().mockResolvedValue(methods[key]);
+    mock[key as keyof T] = vi.fn().mockResolvedValue(methods[key]);
   });
 
   return mock;
@@ -226,12 +227,12 @@ export const setupStandardApiMocks = () => {
 
 // ===== MOCK REACT ROUTER =====
 
-export const mockNavigate = jest.fn();
-export const mockUseParams = jest.fn();
+export const mockNavigate = vi.fn();
+export const mockUseParams = vi.fn();
 
 export const setupRouterMocks = (params: Record<string, string> = {}) => {
-  jest.mock('react-router-dom', () => ({
-    ...jest.requireActual('react-router-dom'),
+  vi.mock('react-router-dom', () => ({
+    ...vi.importActual('react-router-dom'),
     useNavigate: () => mockNavigate,
     useParams: () => mockUseParams(),
   }));
@@ -245,14 +246,14 @@ export const setupRouterMocks = (params: Record<string, string> = {}) => {
 // ===== MOCK TOAST NOTIFICATIONS =====
 
 export const mockToast = {
-  success: jest.fn(),
-  error: jest.fn(),
-  warning: jest.fn(),
-  info: jest.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
 };
 
 export const setupToastMocks = () => {
-  jest.mock('react-hot-toast', () => ({
+  vi.mock('react-hot-toast', () => ({
     toast: mockToast,
     Toaster: () => null,
   }));
@@ -265,14 +266,14 @@ export const setupToastMocks = () => {
 // ===== MOCK LOGGER =====
 
 export const mockLogger = {
-  info: jest.fn(),
-  error: jest.fn(),
-  warn: jest.fn(),
-  debug: jest.fn(),
+  info: vi.fn(),
+  error: vi.fn(),
+  warn: vi.fn(),
+  debug: vi.fn(),
 };
 
 export const setupLoggerMocks = () => {
-  jest.mock('../../utils/logger', () => ({
+  vi.mock('../../utils/logger', () => ({
     logger: mockLogger,
   }));
 
@@ -284,7 +285,7 @@ export const setupLoggerMocks = () => {
 // ===== COMPONENT MOCKS =====
 
 export const createMockComponent = (name: string, props?: string[]) => {
-  return jest.fn(({ children, ...componentProps }: any) => {
+  return vi.fn(({ children, ...componentProps }: any) => {
     const testId = `mock-${name.toLowerCase()}`;
     const forwarded: Record<string, any> = {};
     if (props && Array.isArray(props)) {
@@ -345,14 +346,14 @@ export const waitForNextTick = () =>
 // ===== PERFORMANCE MOCKS =====
 
 export const mockPerformanceObserver = {
-  observe: jest.fn(),
-  disconnect: jest.fn(),
-  takeRecords: jest.fn().mockReturnValue([]),
+  observe: vi.fn(),
+  disconnect: vi.fn(),
+  takeRecords: vi.fn().mockReturnValue([]),
 };
 
 export const setupPerformanceMocks = () => {
   Object.defineProperty(window, 'PerformanceObserver', {
-    value: jest.fn().mockImplementation(() => mockPerformanceObserver),
+    value: vi.fn().mockImplementation(() => mockPerformanceObserver),
     writable: true,
   });
 };
@@ -360,14 +361,14 @@ export const setupPerformanceMocks = () => {
 // ===== INTERSECTION OBSERVER MOCK =====
 
 export const mockIntersectionObserver = {
-  observe: jest.fn(),
-  unobserve: jest.fn(),
-  disconnect: jest.fn(),
+  observe: vi.fn(),
+  unobserve: vi.fn(),
+  disconnect: vi.fn(),
 };
 
 export const setupIntersectionObserverMock = () => {
   Object.defineProperty(window, 'IntersectionObserver', {
-    value: jest.fn().mockImplementation(() => mockIntersectionObserver),
+    value: vi.fn().mockImplementation(() => mockIntersectionObserver),
     writable: true,
   });
 };

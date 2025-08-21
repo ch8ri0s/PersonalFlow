@@ -90,7 +90,6 @@ interface SettingsData {
   syncLastRun?: string | null;
   aiEnabled?: boolean;
   notificationsEnabled?: boolean;
-  reminderNotifications?: boolean;
   defaultView?: string;
   startMinimized?: boolean;
   minimizeToTray?: boolean;
@@ -531,6 +530,23 @@ export interface BiometricAuthenticationService extends BaseService {
   >;
 }
 
+// Secure Storage Service interface  
+export interface SecureStorageService {
+  getEncryptionKey(keyId: string): Promise<ServiceResult<Buffer | null>>;
+  setEncryptionKey(keyId: string, key: Buffer): Promise<ServiceResult<void>>;
+  deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
+  generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
+  isAvailable(): boolean;
+  migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<ServiceResult<Buffer | null>>;
+  listStoredKeys(): Promise<ServiceResult<string[]>>;
+  getStorageStatus(): Promise<ServiceResult<{
+    available: boolean;
+    method: 'safeStorage' | 'fallback';
+    storageDir: string;
+    keysCount: number;
+  }>>;
+}
+
 // Add OpikService type definition before Services interface
 export interface OpikService extends BaseService {
   isEnabled(): boolean;
@@ -608,7 +624,9 @@ export interface EmbeddingsServiceInterface {
 export interface Services {
   db: DatabaseService | null;
   settingsService: SettingsService | null;
+  userService: UserService | null;
   contactService: ContactService | null;
+  knowledgeGraphService: KnowledgeGraphService | null;
   aiService: AIService | null;
   syncService: SyncService | null;
   linkedInService: LinkedInService | null;
@@ -616,12 +634,10 @@ export interface Services {
   publicLinkedInScraperService: any | null;
   paymentService: PaymentService | null;
   reportingService: ReportingService | null;
-  userService: UserService | null;
   transformersService: TransformersService | null;
   agentManager: AgentManager | null;
   contactEnhancementService: ContactEnhancementService | null;
   contactIntelligenceService: any | null;
-  knowledgeGraphService: KnowledgeGraphService | null;
   analyticsService: AnalyticsService | null;
   postHogAnalyticsService: PostHogAnalyticsService | null;
   gmailService: any | null;
@@ -789,3 +805,4 @@ export interface ReminderService extends BaseService {
   getByContactId(contactId: string): Promise<ServiceResult<Reminder[]>>;
   save(reminderData: Partial<Reminder>): Promise<ServiceResult<Reminder>>;
 }
+

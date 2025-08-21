@@ -281,7 +281,7 @@ test('should enhance contact successfully', async () => {
 Test hook interactions:
 ```typescript
 test('should track analytics when enhancement completes', async () => {
-  const mockTrack = jest.fn();
+  const mockTrack = vi.fn();
   // Mock window.api.analytics.track
   
   const { result: enhancementResult } = renderHook(() => useContactEnhancement());

@@ -2,14 +2,8 @@
  * TypeScript definitions for IPC-related types
  * This file defines the contract between the main and renderer processes.
  */
-import {
-  Contact,
-  Note,
-  Organization,
-  Reminder,
-  Settings,
-  User
-} from './database';
+/* eslint-disable no-unused-vars */
+import { Contact, Note, Organization, Settings, User } from './database';
 import { ServiceResult } from './services';
 
 /**
@@ -49,15 +43,6 @@ export interface IpcCommands {
   'note:save': (note: Partial<Note>) => Promise<ServiceResult<Note>>;
   'note:delete': (noteId: string) => Promise<ServiceResult<boolean>>;
 
-  // Reminder
-  'reminder:getUpcoming': () => Promise<Reminder[]>;
-  'reminder:getById': (id: string) => Promise<Reminder | null>;
-  'reminder:getByContactId': (contactId: string) => Promise<Reminder[]>;
-  'reminder:save': (
-    reminder: Partial<Reminder>
-  ) => Promise<ServiceResult<Reminder>>;
-  'reminder:delete': (reminderId: string) => Promise<ServiceResult<boolean>>;
-
   // Organization
   'organization:getAll': () => Promise<Organization[]>;
   'organization:getById': (id: string) => Promise<Organization | null>;
@@ -71,7 +56,10 @@ export interface IpcCommands {
   'organization:delete': (id: string) => Promise<ServiceResult<boolean>>;
 
   // AI
-  'ai:generateOutreach': (contactId: string, purpose: string) => Promise<string>;
+  'ai:generateOutreach': (
+    contactId: string,
+    purpose: string
+  ) => Promise<string>;
   'ai:summarizeNotes': (contactId: string) => Promise<string>;
   'ai:getModels': () => Promise<any[]>;
   'ai:changeModel': (modelId: string) => Promise<boolean>;
@@ -148,7 +136,6 @@ export type IpcChannel = keyof IpcCommands;
 export interface IpcEvents {
   'init-progress': (data: { percent: number; message: string }) => void;
   'sync-status-change': (status: any) => void;
-  'reminder-notification': (reminder: Reminder) => void;
   'services-ready': () => void;
   'export-complete': (result: {
     success: boolean;

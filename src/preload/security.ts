@@ -24,6 +24,7 @@ const allowedChannelPrefixes = [
   'database:',
   'app:',
   'keychain:',
+  'macContacts:',
 ];
 
 const allowedExactChannels = new Set<string>([
@@ -33,7 +34,9 @@ const allowedExactChannels = new Set<string>([
   'start-sync',
   'stop-sync',
   'get-sync-status',
+  'services-ready',
   'log',
+  'getAvailablePrompts',
 ]);
 
 export function isAllowedChannel(channel: string): boolean {

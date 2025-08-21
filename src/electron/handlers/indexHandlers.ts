@@ -11,7 +11,6 @@ import { registerSystemHandlers } from './systemHandlers';
 import { registerExportHandlers } from './exportHandlers';
 import { registerSyncHandlers } from './syncHandlers';
 import { registerReportingHandlers } from './reportingHandlers';
-import { registerReminderHandlers } from './reminderHandlers';
 import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
 import { registerAIHandlers } from './aiHandlers';
@@ -112,7 +111,6 @@ export async function registerAllHandlers(
             {
               contact: true,
               // Disable other services to avoid conflicts during contact registration
-              reminder: false,
               user: false,
               ai: false,
               linkedInScraper: false,
@@ -152,13 +150,6 @@ export async function registerAllHandlers(
           logger.info('Contact intelligence handlers registered', { events });
           return events;
         },
-        requires: ['contactService'],
-      },
-      {
-        name: 'reminder',
-        register: () =>
-          services.contactService &&
-          registerReminderHandlers(ipcMain, services),
         requires: ['contactService'],
       },
       {
@@ -220,17 +211,21 @@ export async function registerAllHandlers(
       {
         name: 'companyService',
         register: () => {
-          if (!services.db) {
-            logger.warn('Database not available for company service handlers');
+          if (!services.companyService || !services.db) {
+            logger.warn('Company service or database not available for company service handlers', {
+              hasCompanyService: !!services.companyService,
+              hasDb: !!services.db
+            });
             return [];
           }
           logger.info(
-            'Registering company service handlers with unified HandlerFactory'
+            'Registering company service handlers with DI-managed service'
           );
           try {
             const companyEvents = registerCompanyServiceHandlers(
               ipcMain,
-              services.db
+              services.db,
+              services.companyService
             );
             logger.info('Company service handlers registered successfully', {
               events: companyEvents,
@@ -244,7 +239,7 @@ export async function registerAllHandlers(
             return [];
           }
         },
-        requires: ['db'],
+        requires: ['companyService', 'db'],
       },
       {
         name: 'knowledgeGraph',

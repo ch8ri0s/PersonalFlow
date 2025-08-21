@@ -6,7 +6,7 @@
  * for complete backward compatibility.
  */
 
-import { app } from 'electron';
+// import { app } from 'electron'; // Commented out - not used in DI version
 import { logger, logError } from '../utils/logger';
 import { sendProgressUpdate } from './appSetup';
 import { showErrorDialog } from './windowManager';
@@ -27,8 +27,8 @@ let isInitializing = false;
 let initializationComplete = false;
 
 // Progress helper for initialization (for backward compatibility)
-const progress = (percent: number, message: string) =>
-  sendProgressUpdate('init-progress', percent, message);
+// const progress = (percent: number, message: string) =>
+//   sendProgressUpdate('init-progress', percent, message);
 
 /**
  * Initialize all services using the DI container
@@ -61,10 +61,10 @@ export async function initializeServices(): Promise<boolean> {
       initializationComplete = true;
       logger.info('Services initialization completed via DI container');
       
-      // Start background initialization after a short delay
-      setTimeout(() => {
-        initializeBackgroundServices().catch(error => {
-          logger.error('Background service initialization failed:', error);
+      // Start background initialization after a short delay  
+      global.setTimeout(() => {
+        initializeBackgroundServices().catch(() => {
+          logger.error('Background service initialization failed');
         });
       }, 3000); // Allow UI to fully load first
     } else {

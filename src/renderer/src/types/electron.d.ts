@@ -14,12 +14,6 @@ interface NotesAPI {
   saveNote: (note: any) => Promise<any>;
 }
 
-interface RemindersAPI {
-  getUpcomingReminders: () => Promise<any[]>;
-  getReminderById: (id: string) => Promise<any>;
-  getRemindersByContactId: (contactId: string) => Promise<any[]>;
-  saveReminder: (reminder: any) => Promise<any>;
-}
 
 interface OrganizationAPI {
   getOrganizations: () => Promise<any[]>;
@@ -309,7 +303,6 @@ interface AnalyticsAPI {
 interface ElectronAPI extends 
   ContactAPI,
   NotesAPI,
-  RemindersAPI,
   OrganizationAPI,
   AIAPI,
   SettingsAPI,
@@ -335,4 +328,4 @@ declare global {
   }
 }
 
-export type { ElectronAPI, ContactAPI, NotesAPI, RemindersAPI, OrganizationAPI, AIAPI, SettingsAPI, SyncAPI, UserAPI, UtilityAPI, EventAPI, AppInfoAPI, MigrationAPI, LogAPI, LinkedInAPI }; 
+export type { ElectronAPI, ContactAPI, NotesAPI, OrganizationAPI, AIAPI, SettingsAPI, SyncAPI, UserAPI, UtilityAPI, EventAPI, AppInfoAPI, MigrationAPI, LogAPI, LinkedInAPI }; 

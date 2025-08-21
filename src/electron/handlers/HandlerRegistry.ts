@@ -13,14 +13,12 @@ import {
   EntityConfig as EnhancedEntityConfig,
   HandlerRegistrationResult,
 } from './UnifiedHandlerFactory';
-import { ReminderService } from '../../services/ReminderService';
 
 /**
  * Handler configuration for all entities
  */
 export interface HandlerRegistryConfig {
   contact?: boolean | EnhancedEntityConfig;
-  reminder?: boolean | EnhancedEntityConfig;
   user?: boolean | EnhancedEntityConfig;
   note?: boolean | EnhancedEntityConfig;
   ai?: boolean | EnhancedEntityConfig;
@@ -51,13 +49,6 @@ export class HandlerRegistry {
         entityName: 'Contact',
         eventPrefix: 'contact',
         requiredCreateFields: ['first_name'],
-        enableMetrics: true,
-        middleware: [UnifiedHandlerFactory.middleware.logging],
-      },
-      reminder: {
-        entityName: 'Reminder',
-        eventPrefix: 'reminder',
-        requiredCreateFields: ['contact_id', 'remind_at'],
         enableMetrics: true,
         middleware: [UnifiedHandlerFactory.middleware.logging],
       },
@@ -102,7 +93,6 @@ export class HandlerRegistry {
     // Default to all handlers enabled if no config provided
     const effectiveConfig = config || {
       contact: true,
-      reminder: true,
       user: true,
       ai: true,
       linkedInScraper: true,
@@ -126,19 +116,6 @@ export class HandlerRegistry {
       }
     }
 
-    if (effectiveConfig.reminder && services.db) {
-      try {
-        const result = await this.registerReminderHandlers(
-          ipcMain,
-          services,
-          effectiveConfig.reminder
-        );
-        results.push(result);
-        totalHandlers += result.registeredEvents.length;
-      } catch (error) {
-        errors.push({ entity: 'reminder', error: String(error) });
-      }
-    }
 
     if (effectiveConfig.user && services.userService) {
       try {
@@ -298,45 +275,6 @@ export class HandlerRegistry {
     return UnifiedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
   }
 
-  /**
-   * Register reminder handlers
-   */
-  private static async registerReminderHandlers(
-    ipcMain: IpcMain,
-    services: Services,
-    config: boolean | EnhancedEntityConfig
-  ): Promise<HandlerRegistrationResult> {
-    const reminderService = new ReminderService(services.db!);
-    const baseConfig = this.defaultConfigs.reminder;
-    const finalConfig: EnhancedEntityConfig =
-      typeof config === 'boolean'
-        ? ({
-            ...baseConfig,
-            service: reminderService as any,
-          } as EnhancedEntityConfig)
-        : ({
-            ...baseConfig,
-            ...config,
-            service: config.service || (reminderService as any),
-          } as EnhancedEntityConfig);
-
-    finalConfig.customHandlers = [
-      {
-        eventName: 'reminder:getUpcoming',
-        handler: (limit?: number) => reminderService.getUpcoming(limit),
-        description: 'Get upcoming reminders',
-      },
-      {
-        eventName: 'reminder:getByContactId',
-        handler: (contactId: string) =>
-          reminderService.getByContactId(contactId),
-        requiredParams: ['contactId'],
-        description: 'Get reminders by contact ID',
-      },
-    ];
-
-    return UnifiedHandlerFactory.registerEntityHandlers(ipcMain, finalConfig);
-  }
 
   /**
    * Register user handlers

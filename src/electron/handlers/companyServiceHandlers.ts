@@ -13,18 +13,34 @@ import { EmbeddingCoordinator } from '../services/EmbeddingCoordinator';
 let companyService: CompanyService | null = null;
 let _dbService: DatabaseService | null = null;
 
+// Overloaded function signatures for backward compatibility
 export function registerCompanyServiceHandlers(
   ipcMain: IpcMain,
   db: DatabaseService
+): string[];
+export function registerCompanyServiceHandlers(
+  ipcMain: IpcMain,
+  db: DatabaseService,
+  preInitializedCompanyService?: CompanyService
+): string[];
+export function registerCompanyServiceHandlers(
+  ipcMain: IpcMain,
+  db: DatabaseService,
+  preInitializedCompanyService?: CompanyService
 ): string[] {
   logger.info('🏭 Registering company service handlers');
 
   try {
-    // Initialize company service and store database reference
+    // Use pre-initialized service if provided (DI container), otherwise create new instance
     _dbService = db;
-    companyService = new CompanyService(db);
-    companyService.initialize();
-    logger.info('✅ Company service initialized successfully');
+    if (preInitializedCompanyService) {
+      companyService = preInitializedCompanyService;
+      logger.info('✅ Using DI-managed company service');
+    } else {
+      companyService = new CompanyService(db);
+      companyService.initialize();
+      logger.info('✅ Company service initialized successfully');
+    }
   } catch (error) {
     logger.error('❌ Failed to initialize company service', { error });
     throw error;

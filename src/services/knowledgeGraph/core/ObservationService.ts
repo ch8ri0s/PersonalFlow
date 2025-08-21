@@ -8,6 +8,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../../../utils/logger';
+import { ServiceResultBuilder } from '../../../utils/ServiceResultBuilder';
 import type { DatabaseService as DatabaseServiceType, ServiceResult } from '../../../types/services';
 import type {
   Observation,
@@ -39,19 +40,13 @@ export class ObservationService {
       // Validate observation data
       const validation = this.validateObservationData(observationData);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: `Invalid observation data: ${validation.errors.join(', ')}`
-        };
+        return ServiceResultBuilder.error(`Invalid observation data: ${validation.errors.join(', ')}`);
       }
 
       // Check if entity exists
       const entityExists = await this.entityExists(observationData.entityId);
       if (!entityExists) {
-        return {
-          success: false,
-          error: `Entity not found: ${observationData.entityId}`
-        };
+        return ServiceResultBuilder.error(`Entity not found: ${observationData.entityId}`);
       }
 
       const observation: Observation = {
@@ -89,10 +84,7 @@ export class ObservationService {
       );
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Failed to create observation'
-        };
+        return ServiceResultBuilder.error('Failed to create observation');
       }
 
       logger.info('Observation created successfully', {
@@ -102,14 +94,11 @@ export class ObservationService {
         type: observation.type
       });
 
-      return { success: true, data: observation };
+      return ServiceResultBuilder.success(observation);
 
     } catch (error) {
       logger.error('Failed to create observation', { error, observationData });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to create observation');
     }
   }
 
@@ -129,14 +118,11 @@ export class ObservationService {
         resultCount: observations.length
       });
 
-      return { success: true, data: observations };
+      return ServiceResultBuilder.success(observations);
 
     } catch (error) {
       logger.error('Failed to get observations', { error, query });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get observations');
     }
   }
 
@@ -168,10 +154,7 @@ export class ObservationService {
       // Validate updated observation
       const validation = this.validateObservation(updatedObservation);
       if (!validation.isValid) {
-        return {
-          success: false,
-          error: `Invalid observation update: ${validation.errors.join(', ')}`
-        };
+        return ServiceResultBuilder.error(`Invalid observation update: ${validation.errors.join(', ')}`);
       }
 
       const query = `
@@ -192,10 +175,7 @@ export class ObservationService {
       );
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Observation not found or no changes made'
-        };
+        return ServiceResultBuilder.error('Observation not found or no changes made');
       }
 
       logger.info('Observation updated successfully', {
@@ -203,14 +183,11 @@ export class ObservationService {
         changes: Object.keys(updates)
       });
 
-      return { success: true, data: updatedObservation };
+      return ServiceResultBuilder.success(updatedObservation);
 
     } catch (error) {
       logger.error('Failed to update observation', { error, observationId: id, updates });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to update observation');
     }
   }
 
@@ -223,22 +200,16 @@ export class ObservationService {
       const result = await this.db.prepare(query).run(id);
 
       if (result.changes === 0) {
-        return {
-          success: false,
-          error: 'Observation not found'
-        };
+        return ServiceResultBuilder.error('Observation not found');
       }
 
       logger.info('Observation deleted successfully', { observationId: id });
 
-      return { success: true, data: true };
+      return ServiceResultBuilder.success(true);
 
     } catch (error) {
       logger.error('Failed to delete observation', { error, observationId: id });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to delete observation');
     }
   }
 
@@ -292,14 +263,11 @@ export class ObservationService {
       const avgRow = await this.db.prepare(avgConfidenceQuery).get(entityId);
       summary.averageConfidence = avgRow.avg_confidence || 0;
 
-      return { success: true, data: summary };
+      return ServiceResultBuilder.success(summary);
 
     } catch (error) {
       logger.error('Failed to get observation summary', { error, entityId });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get observation summary');
     }
   }
 
@@ -346,14 +314,11 @@ export class ObservationService {
         duration: result.duration
       });
 
-      return { success: true, data: result };
+      return ServiceResultBuilder.success(result);
 
     } catch (error) {
       logger.error('Failed to batch create observations', { error, count: observations.length });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to batch create observations');
     }
   }
 
@@ -370,14 +335,11 @@ export class ObservationService {
         deletedCount: result.changes
       });
 
-      return { success: true, data: result.changes };
+      return ServiceResultBuilder.success(result.changes);
 
     } catch (error) {
       logger.error('Failed to delete observations by entity', { error, entityId });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to delete observations by entity');
     }
   }
 
@@ -396,14 +358,11 @@ export class ObservationService {
       const rows = await this.db.prepare(query).all(entityId, category, type);
       const observations = rows.map(row => this.mapRowToObservation(row));
 
-      return { success: true, data: observations };
+      return ServiceResultBuilder.success(observations);
 
     } catch (error) {
       logger.error('Failed to get observations by type', { error, entityId, category, type });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get observations by type');
     }
   }
 
@@ -422,21 +381,15 @@ export class ObservationService {
       const row = await this.db.prepare(query).get(id);
 
       if (!row) {
-        return {
-          success: false,
-          error: `Observation not found: ${id}`
-        };
+        return ServiceResultBuilder.error(`Observation not found: ${id}`);
       }
 
       const observation = this.mapRowToObservation(row);
-      return { success: true, data: observation };
+      return ServiceResultBuilder.success(observation);
 
     } catch (error) {
       logger.error('Failed to get observation by ID', { error, observationId: id });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get observation by ID');
     }
   }
 

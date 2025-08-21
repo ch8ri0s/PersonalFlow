@@ -93,3 +93,11 @@ release/1.0.5/builder-effective-config.yaml
 
 *storybook.log
 storybook-static
+.claude/settings.local.json
+.claude/agents/ai-engineer.md
+.claude/agents/architect-review.md
+.claude/agents/database-optimizer.md
+.claude/agents/security-auditor.md
+.claude/agents/task-decomposition-expert.md
+.claude/agents/ui-ux-designer.md
+.claude/settings.local.json

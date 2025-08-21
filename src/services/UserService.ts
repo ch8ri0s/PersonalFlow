@@ -9,6 +9,7 @@ import {
 import { logger } from '../utils/logger';
 import { User } from '../types/database';
 import { ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 
 // Define the interfaces here instead of importing them to avoid conflicts
 interface SettingsService {
@@ -63,26 +64,33 @@ export default class UserService {
   /**
    * Initialize the user service
    */
-  async initialize(): Promise<void> {
-    if (this.initialized) return;
+  async initialize(): Promise<ServiceResult<void>> {
+    if (this.initialized) {
+      return ServiceResultBuilder.success(undefined);
+    }
 
     try {
-      await this.ensureUserTable();
+      const tableResult = await this.ensureUserTable();
+      if (!tableResult.success) {
+        return tableResult;
+      }
+      
       this.initialized = true;
       logger.info('User service initialized successfully');
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       const err = error as Error;
       logger.error('Failed to initialize user service:', {
         message: err.message,
       });
-      throw error;
+      return ServiceResultBuilder.error(err.message);
     }
   }
 
   /**
    * Initialize the user profile table
    */
-  async initializeTable(): Promise<void> {
+  async initializeTable(): Promise<ServiceResult<void>> {
     try {
       const query = `
         CREATE TABLE IF NOT EXISTS user_profiles (
@@ -99,18 +107,20 @@ export default class UserService {
       `;
 
       await this.db.dbRun(query);
+      return ServiceResultBuilder.success(undefined);
     } catch (error: any) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error creating user_profiles table:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
-      throw error;
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
   /**
    * Load the current user profile
    */
-  async loadUserProfile(): Promise<User> {
+  async loadUserProfile(): Promise<ServiceResult<User>> {
     try {
       // First try to load from database
       const query = `SELECT * FROM user_profiles LIMIT 1`;
@@ -128,7 +138,7 @@ export default class UserService {
         }
 
         this.currentUser = profile;
-        return profile;
+        return ServiceResultBuilder.success(profile);
       }
 
       // If not in database, try to load from file (for backward compatibility)
@@ -138,18 +148,23 @@ export default class UserService {
         );
 
         // Save to database for future use
-        await this.saveUserProfile(userData);
+        const saveResult = await this.saveUserProfile(userData);
+        if (!saveResult.success) {
+          return ServiceResultBuilder.error(saveResult.error || 'Failed to save user profile to database');
+        }
 
-        this.currentUser = userData;
-        return userData;
+        this.currentUser = saveResult.data!;
+        return ServiceResultBuilder.success(saveResult.data!);
       }
 
       // If no user profile exists, create a default one
       return await this.createDefaultUserProfile();
     } catch (error: any) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error loading user profile:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
+      // Fall back to creating default user profile
       return await this.createDefaultUserProfile();
     }
   }
@@ -157,7 +172,7 @@ export default class UserService {
   /**
    * Create a default user profile
    */
-  async createDefaultUserProfile(): Promise<User> {
+  async createDefaultUserProfile(): Promise<ServiceResult<User>> {
     try {
       const defaultProfile: User = {
         id: crypto.randomUUID(),
@@ -173,12 +188,13 @@ export default class UserService {
 
       return await this.saveUserProfile(defaultProfile);
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error creating default user profile:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
 
       // Return a basic profile as fallback
-      return {
+      const fallbackProfile: User = {
         id: crypto.randomUUID(),
         username: '',
         name: '',
@@ -189,6 +205,7 @@ export default class UserService {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
+      return ServiceResultBuilder.success(fallbackProfile);
     }
   }
 
@@ -196,10 +213,10 @@ export default class UserService {
    * Save the user profile
    * @param profile - The user profile to save
    */
-  async saveUserProfile(profile: User): Promise<User> {
+  async saveUserProfile(profile: User): Promise<ServiceResult<User>> {
     try {
       if (!profile) {
-        throw new Error('Profile cannot be null');
+        return ServiceResultBuilder.error('Profile cannot be null');
       }
 
       const profileToSave = { ...profile };
@@ -281,12 +298,13 @@ export default class UserService {
 
       this.updateUserCache(profileToSave);
 
-      return profileToSave;
+      return ServiceResultBuilder.success(profileToSave);
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error saving user profile:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
-      throw error;
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
@@ -303,18 +321,27 @@ export default class UserService {
    * Get the current user profile
    * @returns The current user profile
    */
-  async getCurrentUser(): Promise<User> {
-    this.ensureInitialized();
+  async getCurrentUser(): Promise<ServiceResult<User>> {
+    const initCheck = this.ensureInitialized();
+    if (!initCheck.success) {
+      return ServiceResultBuilder.error(initCheck.error || 'User service not initialized');
+    }
+    
     if (
       this.userProfileCache &&
       this.userProfileCacheExpiry &&
       this.userProfileCacheExpiry > Date.now()
     ) {
-      return this.userProfileCache;
+      return ServiceResultBuilder.success(this.userProfileCache);
     }
-    const profile = await this.loadUserProfile();
-    this.updateUserCache(profile);
-    return profile;
+    
+    const profileResult = await this.loadUserProfile();
+    if (!profileResult.success) {
+      return profileResult;
+    }
+    
+    this.updateUserCache(profileResult.data!);
+    return ServiceResultBuilder.success(profileResult.data!);
   }
 
   /**
@@ -322,10 +349,18 @@ export default class UserService {
    * @param data - The user profile data to update
    * @returns The updated user profile
    */
-  async updateProfile(data: Partial<User>): Promise<User> {
-    this.ensureInitialized();
-    const currentUser = await this.loadUserProfile();
-    const updatedProfile = { ...currentUser, ...data };
+  async updateProfile(data: Partial<User>): Promise<ServiceResult<User>> {
+    const initCheck = this.ensureInitialized();
+    if (!initCheck.success) {
+      return ServiceResultBuilder.error(initCheck.error || 'User service not initialized');
+    }
+    
+    const currentUserResult = await this.loadUserProfile();
+    if (!currentUserResult.success) {
+      return currentUserResult;
+    }
+    
+    const updatedProfile = { ...currentUserResult.data!, ...data };
     return this.saveUserProfile(updatedProfile);
   }
 
@@ -334,23 +369,28 @@ export default class UserService {
    * @param preferences - The preferences to update
    * @returns The updated user profile
    */
-  async updatePreferences(preferences: Record<string, any>): Promise<User> {
+  async updatePreferences(preferences: Record<string, any>): Promise<ServiceResult<User>> {
     try {
-      const currentProfile = await this.getCurrentUser();
+      const currentProfileResult = await this.getCurrentUser();
+      if (!currentProfileResult.success) {
+        return currentProfileResult;
+      }
+      
       const currentPrefs =
-        typeof currentProfile.preferences === 'object' &&
-        currentProfile.preferences !== null
-          ? currentProfile.preferences
+        typeof currentProfileResult.data!.preferences === 'object' &&
+        currentProfileResult.data!.preferences !== null
+          ? currentProfileResult.data!.preferences
           : {};
 
       const updatedPreferences = { ...currentPrefs, ...preferences };
 
       return await this.updateProfile({ preferences: updatedPreferences });
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error updating user preferences:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
-      throw error;
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
@@ -358,11 +398,14 @@ export default class UserService {
    * Get user preferences
    * @returns The user preferences
    */
-  async getPreferences(): Promise<Record<string, any>> {
-    const profile = await this.getCurrentUser();
-    return (
-      (typeof profile.preferences === 'object' && profile.preferences) || {}
-    );
+  async getPreferences(): Promise<ServiceResult<Record<string, any>>> {
+    const profileResult = await this.getCurrentUser();
+    if (!profileResult.success) {
+      return ServiceResultBuilder.error(profileResult.error || 'Failed to get user profile');
+    }
+    
+    const preferences = (typeof profileResult.data!.preferences === 'object' && profileResult.data!.preferences) || {};
+    return ServiceResultBuilder.success(preferences);
   }
 
   /**
@@ -371,9 +414,14 @@ export default class UserService {
    * @param defaultValue - The default value if the preference doesn't exist
    * @returns The preference value
    */
-  async getPreference(key: string, defaultValue: any = null): Promise<any> {
-    const preferences = await this.getPreferences();
-    return preferences[key] !== undefined ? preferences[key] : defaultValue;
+  async getPreference(key: string, defaultValue: any = null): Promise<ServiceResult<any>> {
+    const preferencesResult = await this.getPreferences();
+    if (!preferencesResult.success) {
+      return preferencesResult;
+    }
+    
+    const value = preferencesResult.data![key] !== undefined ? preferencesResult.data![key] : defaultValue;
+    return ServiceResultBuilder.success(value);
   }
 
   /**
@@ -382,10 +430,14 @@ export default class UserService {
    * @param value - The preference value
    * @returns The updated user profile
    */
-  async setPreference(key: string, value: any): Promise<User> {
-    const preferences = await this.getPreferences();
-    preferences[key] = value;
-    return await this.updatePreferences(preferences);
+  async setPreference(key: string, value: any): Promise<ServiceResult<User>> {
+    const preferencesResult = await this.getPreferences();
+    if (!preferencesResult.success) {
+      return ServiceResultBuilder.error(preferencesResult.error || 'Failed to get preferences');
+    }
+    
+    preferencesResult.data![key] = value;
+    return await this.updatePreferences(preferencesResult.data!);
   }
 
   /**
@@ -397,17 +449,18 @@ export default class UserService {
   async updateOnboardingStatus(
     step: number,
     completed: boolean = false
-  ): Promise<User> {
+  ): Promise<ServiceResult<User>> {
     try {
       return await this.updateProfile({
         onboarding_step: step,
         onboarding_completed: completed ? 1 : 0,
       });
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error updating onboarding status:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
-      throw error;
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
@@ -415,32 +468,42 @@ export default class UserService {
    * Get onboarding status
    * @returns The onboarding status
    */
-  async getOnboardingStatus(): Promise<{ completed: boolean; step: number }> {
-    const profile = await this.getCurrentUser();
-    return {
-      completed: !!profile.onboarding_completed,
-      step: profile.onboarding_step || 0,
+  async getOnboardingStatus(): Promise<ServiceResult<{ completed: boolean; step: number }>> {
+    const profileResult = await this.getCurrentUser();
+    if (!profileResult.success) {
+      return ServiceResultBuilder.error(profileResult.error || 'Failed to get user profile');
+    }
+    
+    const status = {
+      completed: !!profileResult.data!.onboarding_completed,
+      step: profileResult.data!.onboarding_step || 0,
     };
+    return ServiceResultBuilder.success(status);
   }
 
   /**
    * Complete onboarding
    * @returns The updated user profile
    */
-  async completeOnboarding(): Promise<User> {
+  async completeOnboarding(): Promise<ServiceResult<User>> {
     try {
-      const profile = await this.getCurrentUser();
+      const profileResult = await this.getCurrentUser();
+      if (!profileResult.success) {
+        return profileResult;
+      }
+      
       await this.settingsService.set('onboarding_completed', true);
 
       return await this.updateProfile({
         onboarding_completed: 1,
-        onboarding_step: profile.onboarding_step || 0,
+        onboarding_step: profileResult.data!.onboarding_step || 0,
       });
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error completing onboarding:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
-      throw error;
+      return ServiceResultBuilder.error(errorMessage);
     }
   }
 
@@ -449,26 +512,31 @@ export default class UserService {
    * @param _filePath - Path to the profile picture file
    * @returns The updated user profile
    */
-  async setProfilePicture(_filePath: string): Promise<{ path: string }> {
+  async setProfilePicture(_filePath: string): Promise<ServiceResult<{ path: string }>> {
     // In a real implementation, you would copy the file to a secure location
     // and save the path in the user's profile.
     logger.warn('setProfilePicture not yet implemented');
-    return Promise.reject(new Error('setProfilePicture not yet implemented'));
+    return ServiceResultBuilder.error('setProfilePicture not yet implemented');
   }
 
   /**
    * Shutdown the user service
    * @returns Shutdown success status
    */
-  async shutdown(): Promise<void> {
+  async shutdown(): Promise<ServiceResult<void>> {
     this.initialized = false;
     this.currentUser = null;
     this.userProfileCache = null;
+    return ServiceResultBuilder.success(undefined);
   }
 
-  private async ensureUserTable(): Promise<void> {
+  private async ensureUserTable(): Promise<ServiceResult<void>> {
     try {
-      await this.initializeTable();
+      const tableResult = await this.initializeTable();
+      if (!tableResult.success) {
+        return ServiceResultBuilder.error(tableResult.error || 'Failed to initialize table');
+      }
+      
       // Perform a check to ensure the table has the required columns
       const result = await this.db.dbGet(
         `SELECT COUNT(*) as count FROM pragma_table_info('user_profiles')`
@@ -477,11 +545,13 @@ export default class UserService {
         // Table is empty, which is fine, but if it has 0 columns, it's an issue.
         // Let's assume it's okay for now if the CREATE TABLE IF NOT EXISTS worked.
       }
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Failed to ensure user table exists:', {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       });
-      throw new Error('Could not create or verify the user_profiles table.');
+      return ServiceResultBuilder.error('Could not create or verify the user_profiles table.');
     }
   }
 
@@ -491,9 +561,14 @@ export default class UserService {
    * @param id The user ID (should be '1' or the current user's ID)
    * @returns The user profile or null if not found
    */
-  async getById(id: string): Promise<User | null> {
-    const currentUser = await this.getCurrentUser();
-    return currentUser.id === id ? currentUser : null;
+  async getById(id: string): Promise<ServiceResult<User | null>> {
+    const currentUserResult = await this.getCurrentUser();
+    if (!currentUserResult.success) {
+      return ServiceResultBuilder.error(currentUserResult.error || 'Failed to get current user');
+    }
+    
+    const user = currentUserResult.data!.id === id ? currentUserResult.data! : null;
+    return ServiceResultBuilder.success(user);
   }
 
   /**
@@ -504,15 +579,29 @@ export default class UserService {
    */
   async create(userData: Partial<User>): Promise<ServiceResult<User>> {
     try {
-      const defaultProfile = await this.createDefaultUserProfile();
-      const newProfile = await this.saveUserProfile({
+      const defaultProfileResult = await this.createDefaultUserProfile();
+      if (!defaultProfileResult.success) {
+        return defaultProfileResult;
+      }
+      const defaultProfile = defaultProfileResult.data!;
+      
+      const userProfile: User = {
         ...defaultProfile,
         ...userData,
-      });
-      return { success: true, data: newProfile };
+        id: userData.id || defaultProfile.id,
+        username: userData.username || defaultProfile.username,
+        preferences: userData.preferences || defaultProfile.preferences,
+        onboarding_completed: userData.onboarding_completed ?? defaultProfile.onboarding_completed,
+        onboarding_step: userData.onboarding_step ?? defaultProfile.onboarding_step
+      };
+      const saveResult = await this.saveUserProfile(userProfile);
+      if (!saveResult.success) {
+        return saveResult;
+      }
+      return ServiceResultBuilder.success(saveResult.data!);
     } catch (error) {
       const err = error as Error;
-      return { success: false, error: err.message };
+      return ServiceResultBuilder.fromError(err, 'Failed to create user');
     }
   }
 
@@ -526,19 +615,24 @@ export default class UserService {
     id: string,
     userData: Partial<User>
   ): Promise<ServiceResult<User>> {
-    const currentUser = await this.getCurrentUser();
-    if (currentUser.id !== id) {
-      return { success: false, error: 'User not found' };
+    const currentUserResult = await this.getCurrentUser();
+    if (!currentUserResult.success) {
+      return ServiceResultBuilder.error(currentUserResult.error || 'Failed to get current user');
     }
+    
+    if (currentUserResult.data!.id !== id) {
+      return ServiceResultBuilder.error('User not found');
+    }
+    
     try {
-      const updatedProfile = await this.saveUserProfile({
-        ...currentUser,
+      const saveResult = await this.saveUserProfile({
+        ...currentUserResult.data!,
         ...userData,
       });
-      return { success: true, data: updatedProfile };
+      return saveResult;
     } catch (error) {
       const err = error as Error;
-      return { success: false, error: err.message };
+      return ServiceResultBuilder.error(err.message);
     }
   }
 
@@ -548,15 +642,29 @@ export default class UserService {
    * @returns A boolean indicating success
    */
   async delete(id: string): Promise<ServiceResult<boolean>> {
-    const currentUser = await this.getCurrentUser();
-    if (currentUser.id !== id) {
-      return { success: false, error: 'User not found' };
+    const currentUserResult = await this.getCurrentUser();
+    if (!currentUserResult.success) {
+      return ServiceResultBuilder.error(currentUserResult.error || 'Failed to get current user');
     }
+    
+    if (currentUserResult.data!.id !== id) {
+      return ServiceResultBuilder.error('User not found');
+    }
+    
     try {
-      await this.saveUserProfile(await this.createDefaultUserProfile());
-      return { success: true, data: true };
+      const defaultProfileResult = await this.createDefaultUserProfile();
+      if (!defaultProfileResult.success) {
+        return ServiceResultBuilder.error(defaultProfileResult.error || 'Failed to create default profile');
+      }
+      
+      const saveResult = await this.saveUserProfile(defaultProfileResult.data!);
+      if (!saveResult.success) {
+        return ServiceResultBuilder.error(saveResult.error || 'Failed to save default profile');
+      }
+      
+      return ServiceResultBuilder.success(true);
     } catch (error) {
-      return { success: false, error: (error as Error).message, data: false };
+      return ServiceResultBuilder.error((error as Error).message);
     }
   }
 
@@ -564,16 +672,22 @@ export default class UserService {
    * Get all users (simplified implementation)
    * @returns Array of users
    */
-  async getAll(): Promise<User[]> {
-    const currentUser = await this.getCurrentUser();
-    return [currentUser];
+  async getAll(): Promise<ServiceResult<User[]>> {
+    const currentUserResult = await this.getCurrentUser();
+    if (!currentUserResult.success) {
+      return ServiceResultBuilder.error(currentUserResult.error || 'Failed to get current user');
+    }
+    
+    return ServiceResultBuilder.success([currentUserResult.data!]);
   }
 
-  private ensureInitialized(): void {
+  private ensureInitialized(): ServiceResult<void> {
     if (!this.initialized) {
-      const error = new Error('User service not initialized');
-      logger.error('UserService not initialized', { error: error.message });
-      throw error;
+      const errorMessage = 'User service not initialized';
+      logger.error('UserService not initialized', { error: errorMessage });
+      return ServiceResultBuilder.error(errorMessage);
     }
+    return ServiceResultBuilder.success(undefined);
   }
+
 }

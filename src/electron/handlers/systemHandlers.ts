@@ -16,13 +16,12 @@ import { spawn } from 'child_process';
 import path from 'path';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { z } from 'zod';
-
-// Define our own SystemResponse type to avoid conflicts
-interface SystemResponse<T = any> {
-  success: boolean;
-  message?: string;
-  data?: T;
-}
+import {
+  createSuccessResult,
+  createErrorResult,
+  withServiceCall,
+  IpcErrorCode,
+} from '../../utils/ipcErrorHandler';
 
 /**
  * Safely execute a git command with spawn
@@ -160,70 +159,79 @@ class SystemServiceWrapper {
     private databaseService?: ExtendedDatabaseService
   ) {}
 
-  async saveSettings(settingsData: unknown): Promise<SystemResponse> {
-    if (!this.settingsService) {
-      throw new Error('Settings service not available');
-    }
-
-    const typedSettings = settingsData as Partial<SettingsData>;
-    const result = await this.settingsService.saveSettings(typedSettings);
-    if (!result.success) {
-      throw new Error(result.error || 'Failed to save settings');
-    }
-    return { success: true } as SystemResponse;
+  async saveSettings(settingsData: unknown): Promise<ServiceResult<boolean>> {
+    return withServiceCall(
+      'SettingsService',
+      this.settingsService,
+      async () => {
+        const typedSettings = settingsData as Partial<SettingsData>;
+        const result = await this.settingsService!.saveSettings(typedSettings);
+        
+        // If service returns ServiceResult, use it directly
+        if (result && typeof result === 'object' && 'success' in result) {
+          return result;
+        }
+        
+        // Otherwise wrap in success result
+        return createSuccessResult(result, 'Settings saved successfully');
+      }
+    );
   }
 
-  async getSettings(): Promise<SystemResponse> {
-    if (!this.services.settingsService) {
-      throw new Error('Settings service not available');
-    }
-    const settings = await this.services.settingsService.getAll();
-    return { success: true, data: settings };
+  async getSettings(): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'SettingsService',
+      this.services.settingsService,
+      async () => {
+        const settings = await this.services.settingsService!.getAll();
+        return createSuccessResult(settings, 'Settings retrieved successfully');
+      }
+    );
   }
 
   async resetDatabase(
     options: DatabaseResetOptions = { backup: true, confirmationCode: '' }
-  ): Promise<SystemResponse> {
-    if (!this.databaseService) {
-      throw new Error('Database service not available');
-    }
+  ): Promise<ServiceResult<boolean>> {
+    return withServiceCall(
+      'DatabaseService',
+      this.databaseService,
+      async () => {
+        const { backup = true, confirmationCode } = options;
 
-    const { backup = true, confirmationCode } = options;
+        // This is a destructive operation, require confirmation code
+        if (confirmationCode !== 'RESET_DB_CONFIRM') {
+          return createErrorResult(
+            'Invalid confirmation code',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Database Reset'
+          );
+        }
 
-    // This is a destructive operation, require confirmation code
-    if (confirmationCode !== 'RESET_DB_CONFIRM') {
-      return {
-        success: false,
-        message: 'Invalid confirmation code',
-      } as SystemResponse;
-    }
+        logger.warn('Database reset requested by user');
 
-    logger.warn('Database reset requested by user');
+        await this.databaseService!.resetDatabase(backup);
 
-    await this.databaseService.resetDatabase(backup);
+        // Create the basic tables again and reinitialize services
+        const servicesInitialized = await initializeServices();
 
-    // Create the basic tables again and reinitialize services
-    const servicesInitialized = await initializeServices();
+        if (!servicesInitialized) {
+          return createErrorResult(
+            'Database reset was successful but services failed to initialize',
+            IpcErrorCode.INTERNAL_ERROR,
+            'Database Reset'
+          );
+        }
 
-    if (!servicesInitialized) {
-      return {
-        success: false,
-        message:
-          'Database reset was successful but services failed to initialize',
-      } as SystemResponse;
-    }
-
-    return {
-      success: true,
-      message: 'Database reset successful',
-    } as SystemResponse;
+        return createSuccessResult(true, 'Database reset successful');
+      }
+    );
   }
 
-  async getAppVersion(): Promise<SystemResponse<string>> {
-    return { success: true, data: app.getVersion() } as SystemResponse<string>;
+  async getAppVersion(): Promise<ServiceResult<string>> {
+    return createSuccessResult(app.getVersion(), 'App version retrieved successfully');
   }
 
-  async getGitVersion(): Promise<SystemResponse<string>> {
+  async getGitVersion(): Promise<ServiceResult<string>> {
     try {
       // Try to get the exact tag for current commit
       let gitVersion = '';
@@ -250,21 +258,15 @@ class SystemServiceWrapper {
               latestError,
             }
           );
-          return {
-            success: true,
-            data: app.getVersion(),
-          } as SystemResponse<string>;
+          return createSuccessResult(app.getVersion(), 'Using package.json version (no git tags found)');
         }
       }
 
       if (gitVersion && gitVersion !== 'no-tags') {
-        return { success: true, data: gitVersion } as SystemResponse<string>;
+        return createSuccessResult(gitVersion, 'Git version retrieved successfully');
       } else {
         // Fallback to package.json version if no git tags
-        return {
-          success: true,
-          data: app.getVersion(),
-        } as SystemResponse<string>;
+        return createSuccessResult(app.getVersion(), 'Using package.json version (no git tags found)');
       }
     } catch (error: any) {
       logger.warn(
@@ -274,10 +276,7 @@ class SystemServiceWrapper {
         }
       );
       // Fallback to package.json version
-      return {
-        success: true,
-        data: app.getVersion(),
-      } as SystemResponse<string>;
+      return createSuccessResult(app.getVersion(), 'Using package.json version (git command failed)');
     }
   }
 
@@ -285,7 +284,7 @@ class SystemServiceWrapper {
     level: LogLevel,
     message: string,
     data: Record<string, any> = {}
-  ) {
+  ): Promise<ServiceResult<boolean>> {
     try {
       // Add source information
       const logData = {
@@ -311,7 +310,7 @@ class SystemServiceWrapper {
           logger.info(message, logData);
       }
 
-      return { success: true };
+      return createSuccessResult(true, 'Log message recorded successfully');
     } catch (error) {
       // Use an alternative approach to avoid console.error while still capturing the error
       process.stderr.write(
@@ -319,39 +318,55 @@ class SystemServiceWrapper {
           error instanceof Error ? error.message : String(error)
         }\n`
       );
-      return {
-        success: false,
-        message: error instanceof Error ? error.message : String(error),
-      };
+      return createErrorResult(
+        error instanceof Error ? error.message : String(error),
+        IpcErrorCode.INTERNAL_ERROR,
+        'Renderer Logging'
+      );
     }
   }
 
-  async initializeLinkedInCredentials(): Promise<SystemResponse> {
+  async initializeLinkedInCredentials(): Promise<ServiceResult<boolean>> {
     // LinkedIn credentials service has been removed - public scraping only
     logger.info(
       'LinkedIn credentials service no longer supported - using public scraping only'
     );
-    return {
-      success: true,
-      message:
-        'LinkedIn credentials service no longer supported - using public scraping only',
-    };
+    return createSuccessResult(
+      true,
+      'LinkedIn credentials service no longer supported - using public scraping only'
+    );
   }
 
-  async openExternalURL(url: string): Promise<SystemResponse> {
-    // Validate URL to prevent security issues
-    if (typeof url !== 'string' || !url.trim()) {
-      throw new Error('Invalid URL provided');
-    }
+  async openExternalURL(url: string): Promise<ServiceResult<boolean>> {
+    try {
+      // Validate URL to prevent security issues
+      if (typeof url !== 'string' || !url.trim()) {
+        return createErrorResult(
+          'Invalid URL provided',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Open External URL'
+        );
+      }
 
-    // Only allow http/https URLs for security
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      throw new Error('Only HTTP and HTTPS URLs are allowed');
-    }
+      // Only allow http/https URLs for security
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        return createErrorResult(
+          'Only HTTP and HTTPS URLs are allowed',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Open External URL'
+        );
+      }
 
-    logger.info('Opening external URL:', { url });
-    await shell.openExternal(url);
-    return { success: true } as SystemResponse;
+      logger.info('Opening external URL:', { url });
+      await shell.openExternal(url);
+      return createSuccessResult(true, 'External URL opened successfully');
+    } catch (error) {
+      return createErrorResult(
+        error instanceof Error ? error.message : 'Failed to open URL',
+        IpcErrorCode.INTERNAL_ERROR,
+        'Open External URL'
+      );
+    }
   }
 }
 

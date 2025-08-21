@@ -114,7 +114,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       }
 
       // Use preload API to get all companies
-      const response = await (window as any).api['company:getAll']();
+      const response = await (window as any).api.invoke('company:getAll');
       logger.info('Companies response:', response);
       if (response && response.success) {
         // Handle different possible data structures

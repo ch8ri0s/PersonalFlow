@@ -2,6 +2,7 @@ import { PostHog } from 'posthog-node';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { BaseService, ServiceResult } from '../types/services';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import SettingsService from './SettingsService';
 
 export interface AnalyticsEvent {
@@ -85,12 +86,15 @@ export class AnalyticsService implements BaseService {
 
       // Track app startup
       if (this.isEnabled) {
-        await this.track('app_started', {
+        const trackResult = await this.track('app_started', {
           session_id: this.sessionId,
           version: process.env.npm_package_version || '1.0.5',
           platform: process.platform,
           node_version: process.version,
         });
+        if (!trackResult.success) {
+          logger.warn('Failed to track app startup:', { error: trackResult.error });
+        }
       }
 
       return true;
@@ -218,9 +222,12 @@ export class AnalyticsService implements BaseService {
       }
 
       // Track consent given
-      await this.track('analytics_consent_granted', {
+      const consentResult = await this.track('analytics_consent_granted', {
         timestamp: new Date().toISOString(),
       });
+      if (!consentResult.success) {
+        logger.warn('Failed to track consent:', { error: consentResult.error });
+      }
 
       logger.info('Analytics enabled by user');
       return { success: true, data: true };
@@ -242,12 +249,18 @@ export class AnalyticsService implements BaseService {
     try {
       // Track opt-out before disabling
       if (this.isEnabled) {
-        await this.track('analytics_disabled', {
+        const disableResult = await this.track('analytics_disabled', {
           timestamp: new Date().toISOString(),
         });
+        if (!disableResult.success) {
+          logger.warn('Failed to track analytics disable:', { error: disableResult.error });
+        }
 
         // Flush pending events
-        await this.flush();
+        const flushResult = await this.flush();
+        if (!flushResult.success) {
+          logger.warn('Failed to flush events during disable:', { error: flushResult.error });
+        }
       }
 
       // Update settings
@@ -285,9 +298,9 @@ export class AnalyticsService implements BaseService {
   /**
    * Track an analytics event
    */
-  async track(event: string, properties?: Record<string, any>): Promise<void> {
+  async track(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>> {
     if (!this.isEnabled || !this.userId) {
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     try {
@@ -318,11 +331,14 @@ export class AnalyticsService implements BaseService {
         this.pendingEvents.push(eventData);
         logger.debug('Analytics event queued:', { event });
       }
+      
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.warn('Failed to track analytics event:', {
         event,
         error: error instanceof Error ? error.message : String(error),
       });
+      return ServiceResultBuilder.fromError(error, 'Failed to track analytics event');
     }
   }
 
@@ -332,15 +348,15 @@ export class AnalyticsService implements BaseService {
   async identify(
     userId?: string,
     properties?: Record<string, any>
-  ): Promise<void> {
+  ): Promise<ServiceResult<void>> {
     if (!this.isEnabled) {
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     try {
       const distinctId = userId || this.userId;
       if (!distinctId) {
-        return;
+        return ServiceResultBuilder.success(undefined);
       }
 
       if (this.posthog) {
@@ -353,11 +369,14 @@ export class AnalyticsService implements BaseService {
         });
         logger.debug('User identified:', { userId: distinctId });
       }
+      
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.warn('Failed to identify user:', {
         userId,
         error: error instanceof Error ? error.message : String(error),
       });
+      return ServiceResultBuilder.fromError(error, 'Failed to identify user');
     }
   }
 
@@ -367,8 +386,8 @@ export class AnalyticsService implements BaseService {
   async page(
     pageName: string,
     properties?: Record<string, any>
-  ): Promise<void> {
-    await this.track('page_view', {
+  ): Promise<ServiceResult<void>> {
+    return await this.track('page_view', {
       page_name: pageName,
       ...properties,
     });
@@ -377,15 +396,15 @@ export class AnalyticsService implements BaseService {
   /**
    * Track errors for debugging and monitoring
    */
-  async trackError(errorData: ErrorTrackingData): Promise<void> {
+  async trackError(errorData: ErrorTrackingData): Promise<ServiceResult<void>> {
     if (!this.isEnabled) {
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     try {
       const { error, context, userId, service, action } = errorData;
 
-      await this.track('error_occurred', {
+      const trackResult = await this.track('error_occurred', {
         error_name: error.name,
         error_message: error.message,
         error_stack: error.stack?.substring(0, 1000), // Limit stack trace length
@@ -396,11 +415,17 @@ export class AnalyticsService implements BaseService {
         severity: this.categorizeError(error),
       });
 
+      if (!trackResult.success) {
+        return trackResult;
+      }
+
       logger.debug('Error tracked:', {
         errorName: error.name,
         service,
         action,
       });
+      
+      return ServiceResultBuilder.success(undefined);
     } catch (trackingError) {
       logger.warn('Failed to track error:', {
         originalError: errorData.error.message,
@@ -409,6 +434,7 @@ export class AnalyticsService implements BaseService {
             ? trackingError.message
             : String(trackingError),
       });
+      return ServiceResultBuilder.fromError(trackingError, 'Failed to track error');
     }
   }
 
@@ -468,9 +494,9 @@ export class AnalyticsService implements BaseService {
   /**
    * Flush pending events
    */
-  async flush(): Promise<void> {
+  async flush(): Promise<ServiceResult<void>> {
     if (!this.posthog || this.pendingEvents.length === 0) {
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     try {
@@ -486,10 +512,12 @@ export class AnalyticsService implements BaseService {
       this.pendingEvents = [];
 
       logger.debug('Analytics events flushed');
+      return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.warn('Failed to flush analytics events:', {
         error: error instanceof Error ? error.message : String(error),
       });
+      return ServiceResultBuilder.fromError(error, 'Failed to flush analytics events');
     }
   }
 
@@ -502,13 +530,19 @@ export class AnalyticsService implements BaseService {
 
       // Track app shutdown
       if (this.isEnabled) {
-        await this.track('app_shutdown', {
+        const shutdownResult = await this.track('app_shutdown', {
           session_duration: Date.now() - new Date(this.sessionId).getTime(),
         });
+        if (!shutdownResult.success) {
+          logger.warn('Failed to track app shutdown:', { error: shutdownResult.error });
+        }
       }
 
       // Flush pending events
-      await this.flush();
+      const flushResult = await this.flush();
+      if (!flushResult.success) {
+        logger.warn('Failed to flush events during shutdown:', { error: flushResult.error });
+      }
 
       // Shutdown PostHog client
       if (this.posthog) {

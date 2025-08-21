@@ -806,7 +806,7 @@ Please suggest:
     try {
       // Create Opik trace if available
       if (this.opikService?.isEnabled()) {
-        traceId = await this.opikService.createTrace(
+        const traceResult = await this.opikService.createTrace(
           'ai-generate-response',
           { prompt, options },
           {
@@ -817,6 +817,9 @@ Please suggest:
           },
           ['ai-service', 'generate-response']
         );
+        if (traceResult.success) {
+          traceId = traceResult.data;
+        }
       }
 
       // Get AI model from settings or options (if available)

@@ -254,8 +254,13 @@ export class ContactWorkflowOrchestrator {
           duplicates = await (this.contactService as any).findDuplicatesForData(contactData);
         } else {
           // Get all contacts and do manual matching as fallback
-          const allContacts = await this.contactService.getAll();
-          duplicates = allContacts.filter((contact: any) => {
+          const allContactsResult = await this.contactService.getAll();
+          if (!allContactsResult.success || !allContactsResult.data) {
+            logger.warn('Failed to get all contacts for duplicate checking', { error: allContactsResult.error });
+            duplicates = [];
+          } else {
+            const allContacts = allContactsResult.data;
+            duplicates = allContacts.filter((contact: any) => {
             // Name similarity matching (exact or similar)
             const firstName1 = contact.first_name?.toLowerCase() || '';
             const lastName1 = contact.last_name?.toLowerCase() || '';
@@ -282,6 +287,7 @@ export class ContactWorkflowOrchestrator {
             ...contact,
             confidence: 85 // Default confidence for name/email matches
           }));
+          }
         }
         
         if (!Array.isArray(duplicates)) {

@@ -82,7 +82,14 @@ export class ContactVectorDeduplicationService extends BaseService {
     
     try {
       // Get all contacts
-      const allContacts = await this.contactService.getAll();
+      const contactsResult = await this.contactService.getAll();
+      
+      if (!contactsResult.success || !contactsResult.data) {
+        logger.warn('Failed to get all contacts for indexing:', { error: contactsResult.error });
+        return;
+      }
+
+      const allContacts = contactsResult.data;
       logger.info(`Indexing ${allContacts.length} existing contacts`);
       
       let indexed = 0;
@@ -107,8 +114,13 @@ export class ContactVectorDeduplicationService extends BaseService {
               });
               
               // Store in vector index
-              await this.vectorStore.upsert(contact.id, embedding.values);
-              indexed++;
+              if (embedding.success && embedding.data) {
+                await this.vectorStore.upsert(contact.id, embedding.data.values);
+                indexed++;
+              } else {
+                logger.warn(`Failed to generate embedding for contact ${contact.id}`, { error: embedding.error });
+                return;
+              }
             } catch (error) {
               logger.warn(`Failed to index contact ${contact.id}`, { error });
             }
@@ -208,7 +220,7 @@ export class ContactVectorDeduplicationService extends BaseService {
           }
         });
         
-        inputEmbedding = await this.embeddingsService.embedContact({
+        const embeddingResult = await this.embeddingsService.embedContact({
           first_name: contactData.firstName,
           last_name: contactData.lastName,
           emails: contactData.emails,
@@ -217,6 +229,12 @@ export class ContactVectorDeduplicationService extends BaseService {
           job_title: contactData.jobTitle,
           notes: contactData.notes,
         });
+        
+        if (!embeddingResult.success || !embeddingResult.data) {
+          throw new Error(`Failed to generate embedding: ${embeddingResult.error || 'Unknown error'}`);
+        }
+        
+        inputEmbedding = embeddingResult.data;
         
         logger.debug('🔍 VECTOR DEDUPLICATION: Embedding generated successfully', {
           hasDim: !!inputEmbedding?.dim,
@@ -281,8 +299,10 @@ export class ContactVectorDeduplicationService extends BaseService {
       const borderlineCases: DuplicateContact[] = [];
 
       for (const match of potentialDuplicates) {
-        const contact = await this.contactService.getById(match.id);
-        if (!contact) continue;
+        const contactResult = await this.contactService.getById(match.id);
+        if (!contactResult.success || !contactResult.data) continue;
+
+        const contact = contactResult.data;
 
         const duplicate: DuplicateContact = {
           id: contact.id,
@@ -453,7 +473,12 @@ export class ContactVectorDeduplicationService extends BaseService {
         notes: contact.notes || undefined,
       });
       
-      await this.vectorStore.upsert(contact.id, embedding.values);
+      if (embedding.success && embedding.data) {
+        await this.vectorStore.upsert(contact.id, embedding.data.values);
+      } else {
+        logger.warn(`Failed to generate embedding for contact ${contact.id}`, { error: embedding.error });
+        return;
+      }
       
       logger.debug(`Updated vector index for contact ${contact.id}`);
     } catch (error) {

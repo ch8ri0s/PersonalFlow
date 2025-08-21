@@ -186,9 +186,11 @@ app.whenReady().then(async () => {
           const contactService = servicesAny.contactService;
           if (contactService && typeof contactService.getAll === 'function') {
             const { EmbeddingCoordinator } = await import('../electron/services/EmbeddingCoordinator');
-            const contacts = await contactService.getAll();
-            // Smart backfill that skips contacts that already have embeddings
-            void EmbeddingCoordinator.backfillThrottled(contacts);
+            const contactsResult = await contactService.getAll();
+            if (contactsResult.success && contactsResult.data) {
+              // Smart backfill that skips contacts that already have embeddings
+              void EmbeddingCoordinator.backfillThrottled(contactsResult.data);
+            }
           }
         } catch (_e) {
           // ignore; embeddings optional

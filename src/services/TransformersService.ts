@@ -4,9 +4,10 @@
  * This service uses async model loading with caching and progress tracking
  */
 
-import { TransformersService as TransformersServiceInterface } from '../types/services';
+import { TransformersService as TransformersServiceInterface, ServiceResult } from '../types/services';
 import { TransformersOptions } from '../types/serviceManager';
 import { logger } from '../utils/logger';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import {
   AsyncModelLoader,
   ModelLoadingProgress,
@@ -264,19 +265,22 @@ export class TransformersService implements TransformersServiceInterface {
       const result = await this.model(prompt, mergedOptions);
 
       // Handle different model output formats
+      let generatedText: string;
       if (Array.isArray(result)) {
         // Text-generation models return array with generated_text property
-        return result[0].generated_text || result[0].text || String(result[0]);
+        generatedText = result[0].generated_text || result[0].text || String(result[0]);
       } else if (result?.generated_text) {
         // Some models return single object
-        return result.generated_text;
+        generatedText = result.generated_text;
       } else if (result?.text) {
         // Text2text models might return text property
-        return result.text;
+        generatedText = result.text;
       } else {
         // Fallback
-        return String(result);
+        generatedText = String(result);
       }
+
+      return generatedText;
     } catch (error) {
       logger.error('Error generating text:', { error });
       throw error;
@@ -317,11 +321,13 @@ export class TransformersService implements TransformersServiceInterface {
         await this.loadModel(this.modelId);
 
         logger.info('AI model loaded successfully');
+        return;
       } catch (error) {
         logger.error('Error loading AI model:', { error });
-        throw new Error('Failed to load AI model');
+        throw error;
       }
     }
+    return;
   }
   /**
    * Determine the appropriate pipeline type for a model
@@ -374,13 +380,18 @@ export class TransformersService implements TransformersServiceInterface {
    * Preload additional models in background
    */
   public async preloadModels(modelIds: string[]): Promise<void> {
-    const models = modelIds.map((modelId) => ({
-      modelId,
-      pipelineType: this.determinePipelineType(modelId),
-      options: { priority: 0.3, useBackground: true },
-    }));
+    try {
+      const models = modelIds.map((modelId) => ({
+        modelId,
+        pipelineType: this.determinePipelineType(modelId),
+        options: { priority: 0.3, useBackground: true },
+      }));
 
-    await this.asyncModelLoader.preloadModels(models);
+      await this.asyncModelLoader.preloadModels(models);
+    } catch (error) {
+      logger.error('Error preloading models:', { error });
+      throw error;
+    }
   }
 }
 

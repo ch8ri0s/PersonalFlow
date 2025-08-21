@@ -52,6 +52,9 @@ export interface ServiceResult<T> {
   code?: number;
 }
 
+// Export ServiceResultBuilder utility
+export { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+
 // Settings data type matching BDD specification
 interface SettingsData {
   // General Settings
@@ -122,8 +125,8 @@ interface SettingsData {
 
 // Base service interface
 export interface BaseService {
-  initialize(): Promise<boolean | void>;
-  shutdown(): Promise<void>;
+  initialize(): Promise<ServiceResult<void> | boolean | void>;
+  shutdown(): Promise<ServiceResult<void> | void>;
 }
 
 // Database service constructor interface
@@ -195,16 +198,23 @@ export interface DatabaseService extends BaseService {
 
 // User service types
 export interface UserService extends BaseService {
-  getCurrentUser(): Promise<User | null>;
-  getById(id: string): Promise<User | null>;
+  initialize(): Promise<ServiceResult<void>>;
+  getCurrentUser(): Promise<ServiceResult<User>>;
+  getById(id: string): Promise<ServiceResult<User | null>>;
   create(userData: Partial<User>): Promise<ServiceResult<User>>;
   update(id: string, userData: Partial<User>): Promise<ServiceResult<User>>;
   delete(id: string): Promise<ServiceResult<boolean>>;
-  getOnboardingStatus(): Promise<{ completed: boolean; step: number }>;
-  updateOnboardingStatus(step: number, completed: boolean): Promise<User>;
-  updateProfile(profileData: Partial<User>): Promise<User>;
-  setProfilePicture(imagePath: string): Promise<{ path: string }>;
-  getAll(): Promise<User[]>;
+  getOnboardingStatus(): Promise<ServiceResult<{ completed: boolean; step: number }>>;
+  updateOnboardingStatus(step: number, completed: boolean): Promise<ServiceResult<User>>;
+  updateProfile(profileData: Partial<User>): Promise<ServiceResult<User>>;
+  setProfilePicture(imagePath: string): Promise<ServiceResult<{ path: string }>>;
+  getAll(): Promise<ServiceResult<User[]>>;
+  updatePreferences(preferences: Record<string, any>): Promise<ServiceResult<User>>;
+  getPreferences(): Promise<ServiceResult<Record<string, any>>>;
+  getPreference(key: string, defaultValue?: any): Promise<ServiceResult<any>>;
+  setPreference(key: string, value: any): Promise<ServiceResult<User>>;
+  completeOnboarding(): Promise<ServiceResult<User>>;
+  shutdown(): Promise<ServiceResult<void>>;
 }
 
 export interface ContactFilter {
@@ -230,11 +240,11 @@ export interface ContactService extends BaseService {
   initialize(): Promise<void>;
   shutdown(): Promise<void>;
   create(data?: Partial<Contact>): Promise<ServiceResult<Contact>>;
-  getById(id: string): Promise<Contact | null>;
-  getAll(filters?: ContactFilter): Promise<Contact[]>;
-  getByUser(userId: string): Promise<Contact[]>;
-  getByOrg(orgId: string): Promise<Contact[]>;
-  search(query: string): Promise<Contact[]>;
+  getById(id: string): Promise<ServiceResult<Contact | null>>;
+  getAll(filters?: ContactFilter): Promise<ServiceResult<Contact[]>>;
+  getByUser(userId: string): Promise<ServiceResult<Contact[]>>;
+  getByOrg(orgId: string): Promise<ServiceResult<Contact[]>>;
+  search(query: string): Promise<ServiceResult<Contact[]>>;
   update(
     id: string,
     updates: Partial<Contact>
@@ -245,12 +255,12 @@ export interface ContactService extends BaseService {
     contactId: string,
     tagName: string
   ): Promise<ServiceResult<boolean>>;
-  getTags(contactId: string): Promise<string[]>;
+  getTags(contactId: string): Promise<ServiceResult<string[]>>;
   updateTags(
     contactId: string,
     tags: string[]
   ): Promise<ServiceResult<boolean>>;
-  getContactTags(contactId: string): Promise<string[]>;
+  getContactTags(contactId: string): Promise<ServiceResult<string[]>>;
   updateLastContacted(
     contactId: string,
     date?: string
@@ -260,12 +270,12 @@ export interface ContactService extends BaseService {
   getContactById(id: string): Promise<Contact | null>;
   getContacts(
     filters?: ContactFilter
-  ): Promise<{ success: boolean; contacts: Contact[] }>;
-  getContactsByUser(userId: string): Promise<Contact[]>;
-  getContactsByOrg(orgId: string): Promise<Contact[]>;
+  ): Promise<ServiceResult<{ success: boolean; contacts: Contact[] }>>;
+  getContactsByUser(userId: string): Promise<ServiceResult<Contact[]>>;
+  getContactsByOrg(orgId: string): Promise<ServiceResult<Contact[]>>;
   updateContact(id: string, data: Partial<Contact>): Promise<Contact | null>;
   deleteContact(id: string): Promise<boolean>;
-  searchContacts(query: string): Promise<Contact[]>;
+  searchContacts(query: string): Promise<ServiceResult<Contact[]>>;
   // Contact method operations
   addContactMethod(
     contactId: string,
@@ -281,12 +291,12 @@ export interface ContactService extends BaseService {
   ): Promise<ServiceResult<boolean>>;
   removeContactMethod(methodId: string): Promise<ServiceResult<boolean>>;
   // Export methods
-  exportContacts(filePath: string, format: string): Promise<void>;
+  exportContacts(filePath: string, format: string): Promise<ServiceResult<void>>;
   exportContactDetails(
     contactId: string,
     filePath: string,
     format: string
-  ): Promise<void>;
+  ): Promise<ServiceResult<void>>;
 }
 
 // Settings service types
@@ -378,21 +388,21 @@ export interface LinkedInService extends BaseService {
 }
 
 // LinkedIn scraper service types
-export interface LinkedInScraperService extends BaseService {
-  initialize(): Promise<boolean>;
-  setCredentials(email: string, password: string): Promise<boolean>;
-  login(): Promise<boolean>;
+export interface LinkedInScraperService extends Omit<BaseService, 'initialize'> {
+  initialize(): Promise<ServiceResult<boolean>>;
+  setCredentials(email: string, password: string): Promise<ServiceResult<boolean>>;
+  login(): Promise<ServiceResult<boolean>>;
   scrapeProfile(
     query: string,
     showBrowser?: boolean,
     debugCallback?: (debugInfo: any) => void
-  ): Promise<Record<string, any>>;
-  scrapeCompany(companyUrl: string): Promise<any>;
-  logout(): Promise<void>;
+  ): Promise<ServiceResult<Record<string, any>>>;
+  scrapeCompany(companyUrl: string): Promise<ServiceResult<any>>;
+  logout(): Promise<ServiceResult<void>>;
   shutdown(): Promise<void>;
   isInitialized: boolean;
-  getCredentials(): Promise<any>;
-  testBrowserVisibility(): Promise<boolean>;
+  getCredentials(): Promise<ServiceResult<any>>;
+  testBrowserVisibility(): Promise<ServiceResult<boolean>>;
 }
 
 // Payment service types
@@ -438,18 +448,18 @@ export interface AnalyticsService extends BaseService {
     host?: string
   ): Promise<ServiceResult<boolean>>;
   disableAnalytics(): Promise<ServiceResult<boolean>>;
-  track(event: string, properties?: Record<string, any>): Promise<void>;
-  identify(userId?: string, properties?: Record<string, any>): Promise<void>;
-  page(pageName: string, properties?: Record<string, any>): Promise<void>;
+  track(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  identify(userId?: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
+  page(pageName: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
   trackError(errorData: {
     error: Error;
     context?: Record<string, any>;
     userId?: string;
     service?: string;
     action?: string;
-  }): Promise<void>;
+  }): Promise<ServiceResult<void>>;
   getStatus(): { enabled: boolean; userId: string | null; sessionId: string };
-  flush(): Promise<void>;
+  flush(): Promise<ServiceResult<void>>;
 }
 
 // Gmail service types
@@ -530,30 +540,69 @@ export interface OpikService extends BaseService {
     input: any,
     metadata?: Record<string, any>,
     tags?: string[]
-  ): Promise<string | null>;
+  ): Promise<ServiceResult<string | null>>;
   completeTrace(
     traceId: string,
     output: any,
     metadata?: Record<string, any>,
     feedbackScores?: Array<{ name: string; value: number; reason?: string }>
-  ): Promise<void>;
+  ): Promise<ServiceResult<void>>;
   logLLMCall(
     model: string,
     provider: string,
     prompt: string,
     response: string,
     metadata: any
-  ): Promise<void>;
-  createDataset(name: string, description?: string): Promise<string | null>;
+  ): Promise<ServiceResult<void>>;
+  createDataset(name: string, description?: string): Promise<ServiceResult<string | null>>;
   addFeedbackScore(
     traceId: string,
     name: string,
     value: number,
     reason?: string
-  ): Promise<void>;
+  ): Promise<ServiceResult<void>>;
   setEnabled(enabled: boolean): Promise<ServiceResult<boolean>>;
   updateConfiguration(config: any): Promise<ServiceResult<any>>;
   getTrackingDecorator(): any;
+}
+
+// Secure Storage Service interface
+export interface SecureStorageService {
+  getEncryptionKey(keyId: string): Promise<ServiceResult<Buffer | null>>;
+  setEncryptionKey(keyId: string, key: Buffer): Promise<ServiceResult<void>>;
+  deleteEncryptionKey(keyId: string): Promise<ServiceResult<boolean>>;
+  generateEncryptionKey(keyId: string): Promise<ServiceResult<Buffer>>;
+  isAvailable(): boolean;
+  migrateKeyToSecureStorage(keyId: string, oldKeyPath: string): Promise<ServiceResult<Buffer | null>>;
+  listStoredKeys(): Promise<ServiceResult<string[]>>;
+  getStorageStatus(): Promise<ServiceResult<{
+    available: boolean;
+    method: 'safeStorage' | 'fallback';
+    storageDir: string;
+    keysCount: number;
+  }>>;
+}
+
+// Forward declaration for EmbeddingsService to avoid circular dependencies
+export interface EmbeddingsServiceInterface {
+  embedText(text: string): Promise<ServiceResult<{
+    values: Float32Array;
+    dim: number;
+    modelId: string;
+  }>>;
+  embedContact(contact: {
+    first_name?: string;
+    last_name?: string;
+    emails?: Array<{ value?: string } | string>;
+    phones?: Array<{ value?: string } | string>;
+    company?: string;
+    job_title?: string;
+    notes?: string;
+  }): Promise<ServiceResult<{
+    values: Float32Array;
+    dim: number;
+    modelId: string;
+  }>>;
 }
 
 export interface Services {
@@ -588,6 +637,8 @@ export interface Services {
   contactVectorDeduplicationService: any | null;
   contactDeduplicationService: any | null;
   contactWorkflowOrchestrator: any | null;
+  secureStorageService: SecureStorageService | null;
+  reminderService: ReminderService | null;
 }
 
 // Knowledge Graph Service types
@@ -656,9 +707,9 @@ export interface KnowledgeGraphService extends BaseService {
   ): Promise<ServiceResult<ObservationSummary>>;
 
   // Convenience methods
-  createPersonFromContact(contact: Contact): Promise<ServiceResult<Entity>>;
-  getEntityByContactId(contactId: string): Promise<ServiceResult<Entity>>;
-  getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity>>;
+  createPersonFromContact(contact: Contact): Promise<ServiceResult<{entity: Entity, observations: Observation[]}>>;
+  getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>>;
+  getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity | null>>;
 }
 
 // PostHog Analytics Service interface
@@ -696,12 +747,45 @@ export interface PostHogAnalyticsService extends BaseService {
 
 // Performance Monitoring Service interface
 export interface PerformanceMonitoringService extends BaseService {
-  startMonitoring(): void;
-  stopMonitoring(): void;
-  getRecentMetrics(count?: number): any[];
-  getServiceHealth(): any[];
-  getRecentAlerts(count?: number): any[];
-  getCurrentMetrics(): any | null;
-  updateThresholds(newThresholds: any): void;
-  getThresholds(): any;
+  initialize(): Promise<ServiceResult<void>>;
+  startMonitoring(): ServiceResult<void>;
+  stopMonitoring(): ServiceResult<void>;
+  getRecentMetrics(count?: number): ServiceResult<any[]>;
+  getServiceHealth(): ServiceResult<any[]>;
+  getRecentAlerts(count?: number): ServiceResult<any[]>;
+  getCurrentMetrics(): ServiceResult<any | null>;
+  updateThresholds(newThresholds: any): ServiceResult<void>;
+  getThresholds(): ServiceResult<any>;
+  shutdown(): Promise<ServiceResult<void>>;
+}
+
+// Reminder interface - represents a reminder entity
+export interface Reminder {
+  id: string;
+  contact_id: string;
+  remind_at: number; // Unix timestamp
+  note?: string;
+  completed: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+// Reminder service types
+export interface ReminderService extends BaseService {
+  create(data: {
+    contact_id: string;
+    remind_at: number;
+    note?: string;
+  }): Promise<ServiceResult<Reminder>>;
+  update(id: string, data: {
+    remind_at?: number;
+    note?: string;
+    completed?: boolean;
+  }): Promise<ServiceResult<Reminder>>;
+  delete(id: string): Promise<ServiceResult<boolean>>;
+  getById(id: string): Promise<ServiceResult<Reminder | null>>;
+  getAll(filters?: { completed?: boolean }): Promise<ServiceResult<Reminder[]>>;
+  getUpcoming(limit?: number): Promise<ServiceResult<Reminder[]>>;
+  getByContactId(contactId: string): Promise<ServiceResult<Reminder[]>>;
+  save(reminderData: Partial<Reminder>): Promise<ServiceResult<Reminder>>;
 }

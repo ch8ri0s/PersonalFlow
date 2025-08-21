@@ -23,10 +23,7 @@ export default defineConfig({
       minify: process.env.NODE_ENV !== 'development',
       rollupOptions: {
         input: {
-          preload: resolve(__dirname, process.env.NODE_ENV === 'development' 
-            ? 'src/preload-optimized.ts'  // Use optimized version in dev for faster builds
-            : 'src/preload.ts'            // Use full version in production
-          )
+          preload: resolve(__dirname, 'src/main/preload.ts')
         },
         output: {
           format: 'cjs',
@@ -190,20 +187,8 @@ export default defineConfig({
         css: {
           charset: false
         }
-      },
-      // Enable CSS caching in development
-      postcss: {
-        plugins: [
-          require('@tailwindcss/postcss')({
-            dev: true,
-            cache: {
-              dir: 'node_modules/.cache/tailwindcss-v4',
-              expireAfter: 24 * 60 * 60 * 1000
-            }
-          }),
-          require('autoprefixer')
-        ]
       }
+      // PostCSS configuration moved to postcss.config.cjs to avoid duplication
     },
     esbuild: {
       // Optimize for faster HMR

@@ -3,8 +3,9 @@ import { logger, logError } from '../utils/logger';
 import path from 'path';
 import fs from 'fs';
 import { app, shell } from 'electron';
-import { PaymentService as PaymentServiceType } from '../types/services';
+import { PaymentService as PaymentServiceType, ServiceResult } from '../types/services';
 import { ErrorMigrationHelpers } from '../utils/modernErrorHandling';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 
 interface SubscriptionData {
   active: boolean;
@@ -83,9 +84,9 @@ export default class PaymentService implements PaymentServiceType {
 
   /**
    * Get the current subscription status
-   * @returns Subscription status and details
+   * @returns ServiceResult with subscription status and details
    */
-  async getSubscriptionStatus(): Promise<{
+  async getSubscriptionStatus(): Promise<ServiceResult<{
     active: boolean;
     plan: string;
     subscriptionId?: string;
@@ -94,8 +95,7 @@ export default class PaymentService implements PaymentServiceType {
     customerId?: string;
     priceId?: string;
     message?: string;
-    error?: string;
-  }> {
+  }>> {
     try {
       // Load subscription data from file
       const subscriptionData = await this.loadSubscriptionData();
@@ -111,11 +111,11 @@ export default class PaymentService implements PaymentServiceType {
           );
 
           if ('deleted' in customer && customer.deleted) {
-            return {
+            return ServiceResultBuilder.success({
               active: false,
               plan: 'free',
               message: 'Customer account deleted',
-            };
+            });
           }
 
           // Check if customer has an active subscription
@@ -127,7 +127,7 @@ export default class PaymentService implements PaymentServiceType {
           ) {
             const latestSubscription = customer.subscriptions.data[0];
 
-            return {
+            return ServiceResultBuilder.success({
               active: latestSubscription.status === 'active',
               plan: 'premium',
               subscriptionId: latestSubscription.id,
@@ -137,7 +137,7 @@ export default class PaymentService implements PaymentServiceType {
               cancelAtPeriodEnd: latestSubscription.cancel_at_period_end,
               customerId: customer.id,
               priceId: latestSubscription.items.data[0].price.id,
-            };
+            });
           }
         } catch (stripeError) {
           logError('Error fetching subscription from Stripe:', stripeError);
@@ -145,29 +145,25 @@ export default class PaymentService implements PaymentServiceType {
       }
 
       // Return local subscription data if can't check with Stripe
-      return {
+      return ServiceResultBuilder.success({
         active: subscriptionData.active || false,
         plan: subscriptionData.active ? 'premium' : 'free',
         currentPeriodEnd: subscriptionData.currentPeriodEnd || undefined,
         message: this.stripe
           ? 'No active subscription found'
           : 'Running in offline mode',
-      };
+      });
     } catch (error) {
       logError('Error getting subscription status:', error);
-      return {
-        active: false,
-        plan: 'free',
-        error: error instanceof Error ? error.message : String(error),
-      };
+      return ServiceResultBuilder.fromError(error, 'Failed to get subscription status');
     }
   }
 
   /**
    * Create a checkout session and redirect to Stripe checkout
-   * @returns The URL to redirect to for checkout
+   * @returns ServiceResult with the URL to redirect to for checkout
    */
-  async createCheckoutSession(): Promise<string> {
+  async createCheckoutSession(): Promise<ServiceResult<string>> {
     const stripeCheck = ErrorMigrationHelpers.requireService(
       this.stripe,
       'Stripe',
@@ -200,10 +196,10 @@ export default class PaymentService implements PaymentServiceType {
         cancel_url: cancelUrl,
       });
 
-      return session.url || '';
+      return ServiceResultBuilder.success(session.url || '');
     } catch (error) {
       logError('Error creating checkout session:', error);
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to create checkout session');
     }
   }
 
@@ -324,7 +320,13 @@ export default class PaymentService implements PaymentServiceType {
    */
   async isFeatureAvailable(featureName: string): Promise<boolean> {
     try {
-      const subscriptionStatus = await this.getSubscriptionStatus();
+      const subscriptionResult = await this.getSubscriptionStatus();
+      if (!subscriptionResult.success) {
+        logger.warn('Failed to get subscription status, defaulting to free features');
+        return ['basic_contacts', 'local_storage', 'basic_reminders'].includes(featureName);
+      }
+      
+      const subscriptionStatus = subscriptionResult.data;
 
       // Define feature availability for different plans
       const freeFeatures = [
@@ -344,7 +346,7 @@ export default class PaymentService implements PaymentServiceType {
       ];
 
       // Check if the feature is available for the current plan
-      if (subscriptionStatus.plan === 'premium' && subscriptionStatus.active) {
+      if (subscriptionStatus!.plan === 'premium' && subscriptionStatus!.active) {
         return premiumFeatures.includes(featureName);
       } else {
         return freeFeatures.includes(featureName);
@@ -512,9 +514,9 @@ export default class PaymentService implements PaymentServiceType {
    * Create a subscription directly
    * @param customerId - The Stripe customer ID
    * @param priceId - The Stripe price ID
-   * @returns The subscription
+   * @returns ServiceResult with the subscription
    */
-  async createSubscription(customerId: string, priceId: string): Promise<any> {
+  async createSubscription(customerId: string, priceId: string): Promise<ServiceResult<any>> {
     const stripeSubscriptionCheck = ErrorMigrationHelpers.requireService(
       this.stripe,
       'Stripe',
@@ -535,19 +537,19 @@ export default class PaymentService implements PaymentServiceType {
         expand: ['latest_invoice.payment_intent'],
       });
 
-      return subscription;
+      return ServiceResultBuilder.success(subscription);
     } catch (error) {
       logError('Error creating subscription:', error);
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to create subscription');
     }
   }
 
   /**
    * Cancel a subscription
    * @param subscriptionId - The Stripe subscription ID
-   * @returns The canceled subscription
+   * @returns ServiceResult with the canceled subscription
    */
-  async cancelSubscription(subscriptionId: string): Promise<any> {
+  async cancelSubscription(subscriptionId: string): Promise<ServiceResult<any>> {
     const stripeCancelCheck = ErrorMigrationHelpers.requireService(
       this.stripe,
       'Stripe',
@@ -567,10 +569,10 @@ export default class PaymentService implements PaymentServiceType {
       subscriptionData.lastUpdated = new Date();
       await this.saveSubscriptionData(subscriptionData);
 
-      return subscription;
+      return ServiceResultBuilder.success(subscription);
     } catch (error) {
       logError('Error canceling subscription:', error);
-      throw error;
+      return ServiceResultBuilder.fromError(error, 'Failed to cancel subscription');
     }
   }
 

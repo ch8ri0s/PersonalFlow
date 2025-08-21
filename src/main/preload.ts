@@ -1,7 +1,19 @@
 /* eslint-disable no-unused-vars */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
-import { logger } from '../utils/logger';
+// Import logger with proper error handling for preload context
+let logger: any;
+try {
+  logger = require('../utils/logger').logger;
+} catch (error) {
+  // Fallback logger for preload context
+  logger = {
+    error: (message: string, ...args: any[]) => console.error(`[PRELOAD-ERROR] ${message}`, ...args),
+    warn: (message: string, ...args: any[]) => console.warn(`[PRELOAD-WARN] ${message}`, ...args),
+    info: (message: string, ...args: any[]) => console.info(`[PRELOAD-INFO] ${message}`, ...args),
+    debug: (message: string, ...args: any[]) => console.debug(`[PRELOAD-DEBUG] ${message}`, ...args),
+  };
+}
 
 // Define types for our API methods
 interface ContactAPI {
@@ -287,6 +299,10 @@ declare global {
   }
 }
 
+// Debug logging for preload script execution
+console.log('[PRELOAD-DEBUG] Preload script starting, about to expose API to main world');
+logger.info('Preload script starting, about to expose API to main world');
+
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
   // Convenience helpers expected by tests
@@ -303,6 +319,13 @@ contextBridge.exposeInMainWorld('api', {
       'contact:import',
       'contact:addTag',
       'contact:removeTag',
+      'contact:getRecent',
+      'contact:getByUser',
+      'contact:updateLastContacted',
+      'contact:addContactMethod',
+      'contact:getContactMethods',
+      'contact:updateContactMethod',
+      'contact:removeContactMethod',
       // Contact intelligence
       'contact:mergeDuplicate',
       'contact:getMergePreview',
@@ -314,6 +337,20 @@ contextBridge.exposeInMainWorld('api', {
       'contact:testDeduplication',
       'contact:clearDeduplicationCache',
       'contact:getDeduplicationCacheStats',
+      // Prompts
+      'getAvailablePrompts',
+      // Mac Contacts
+      'macContacts:getStatus',
+      // Company
+      'company:create',
+      'company:getById',
+      'company:getAll',
+      'company:getAllCompanies',
+      'company:update',
+      'company:delete',
+      'company:search',
+      'company:getStats',
+      'company:bulkEnrichment',
       'note:getByContactId',
       'note:save',
       'note:delete',
@@ -388,6 +425,8 @@ contextBridge.exposeInMainWorld('api', {
       'import-progress',
       'enrich-progress',
       'init-progress',
+      'services-ready',
+      'linkedin-2fa-required',
     ];
     if (validChannels.includes(channel)) {
       const subscription = (_event: IpcRendererEvent, ...args: any[]) =>
@@ -403,3 +442,13 @@ contextBridge.exposeInMainWorld('api', {
     return () => {}; // Return a no-op function for disallowed channels
   },
 });
+
+// Confirm API was exposed
+logger.info('API exposed to main world, confirming methods:', {
+  // Use setTimeout to let contextBridge finish
+  confirming: 'window.api should now be available'
+});
+
+// Note: We cannot verify window.api availability from the preload context
+// The API will be available in the renderer process after contextBridge exposes it
+logger.info('Preload script completed successfully');

@@ -6,12 +6,11 @@ module.exports = {
     './src/renderer/index.html'
   ],
   darkMode: 'class',
-  // Disable JIT in development for faster builds
-  mode: 'jit',
+  // JIT mode is always enabled in Tailwind v4
   // Cache compiled CSS
   corePlugins: {
-    // Disable unused plugins for faster development builds
-    preflight: false,
+    // Enable preflight for consistent styling
+    preflight: true,
   },
   theme: {
     extend: {

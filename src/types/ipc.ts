@@ -149,6 +149,7 @@ export interface IpcEvents {
   'init-progress': (data: { percent: number; message: string }) => void;
   'sync-status-change': (status: any) => void;
   'reminder-notification': (reminder: Reminder) => void;
+  'services-ready': () => void;
   'export-complete': (result: {
     success: boolean;
     path?: string;

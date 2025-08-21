@@ -1,6 +1,192 @@
 import { IpcMain } from 'electron';
 import { Services } from '../../types/services';
 import { logger } from '../../utils/logger';
+import { ServiceResult } from '../../types/services';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import {
+  createSuccessResult,
+  createErrorResult,
+  withServiceCall,
+  IpcErrorCode,
+} from '../../utils/ipcErrorHandler';
+
+/**
+ * Relationship Intelligence service wrapper for HandlerFactory
+ */
+class RelationshipServiceWrapper {
+  constructor(private relationshipService: any) {}
+
+  async analyzeContact(contactId: string): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'RelationshipIntelligenceService',
+      this.relationshipService,
+      async () => {
+        if (!contactId || typeof contactId !== 'string' || contactId.trim() === '') {
+          return createErrorResult(
+            'Contact ID is required',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Relationship Analysis'
+          );
+        }
+
+        const result = await this.relationshipService.analyzeContact(contactId);
+        
+        // If service returns ServiceResult, use it directly
+        if (result && typeof result === 'object' && 'success' in result) {
+          return result;
+        }
+        
+        // Otherwise wrap in success result
+        return createSuccessResult(result, 'Contact relationship analyzed successfully');
+      }
+    );
+  }
+
+  async analyzeBulk(contactIds?: string[], batchSize?: number): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'RelationshipIntelligenceService',
+      this.relationshipService,
+      async () => {
+        const result = await this.relationshipService.analyzeBulk(contactIds, batchSize);
+        
+        // If service returns ServiceResult, use it directly
+        if (result && typeof result === 'object' && 'success' in result) {
+          return result;
+        }
+        
+        // Otherwise wrap in success result
+        return createSuccessResult(result, 'Bulk analysis completed successfully');
+      }
+    );
+  }
+
+  async getAnalysis(contactId: string): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'RelationshipIntelligenceService',
+      this.relationshipService,
+      async () => {
+        if (!contactId || typeof contactId !== 'string' || contactId.trim() === '') {
+          return createErrorResult(
+            'Contact ID is required',
+            IpcErrorCode.VALIDATION_ERROR,
+            'Get Analysis'
+          );
+        }
+
+        const result = await this.relationshipService.getAnalysis(contactId);
+        
+        // If service returns ServiceResult, use it directly
+        if (result && typeof result === 'object' && 'success' in result) {
+          return result;
+        }
+        
+        // Otherwise wrap in success result
+        return createSuccessResult(result, 'Analysis retrieved successfully');
+      }
+    );
+  }
+
+  async getDashboard(): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'RelationshipIntelligenceService',
+      this.relationshipService,
+      async () => {
+        const result = await this.relationshipService.getDashboard();
+        
+        // If service returns ServiceResult, use it directly
+        if (result && typeof result === 'object' && 'success' in result) {
+          return result;
+        }
+        
+        // Otherwise wrap in success result
+        return createSuccessResult(result, 'Dashboard data retrieved successfully');
+      }
+    );
+  }
+
+  async getRecommendations(limit: number = 10): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'RelationshipIntelligenceService',
+      this.relationshipService,
+      async () => {
+        const dashboardResult = await this.relationshipService.getDashboard();
+        
+        if (!dashboardResult.success) {
+          return createErrorResult(
+            'Failed to get recommendations',
+            IpcErrorCode.INTERNAL_ERROR,
+            'Get Recommendations'
+          );
+        }
+
+        // Validate and sanitize limit
+        const sanitizedLimit = (typeof limit === 'number' && limit > 0) ? limit : 10;
+        
+        const recommendations = dashboardResult.data?.topActionItems?.slice(0, sanitizedLimit) || [];
+
+        return createSuccessResult(recommendations, 'Recommendations retrieved successfully');
+      }
+    );
+  }
+
+  async getTrends(contactId: string = 'all', periodDays: number = 90): Promise<ServiceResult<any>> {
+    // Mock trend data for now - this would be implemented with actual historical analysis
+    const trendData = {
+      contactId,
+      periodDays,
+      dataPoints: [
+        { date: '2024-12-01', score: 0.75 },
+        { date: '2024-12-08', score: 0.78 },
+        { date: '2024-12-15', score: 0.82 },
+        { date: '2024-12-22', score: 0.85 }
+      ],
+      insights: [
+        'Overall relationship scores trending upward',
+        'Increased contact engagement in recent months',
+        'Strong response rates indicate healthy relationships'
+      ]
+    };
+
+    return createSuccessResult(trendData, 'Trend data retrieved successfully');
+  }
+
+  async getStats(): Promise<ServiceResult<any>> {
+    return withServiceCall(
+      'RelationshipIntelligenceService',
+      this.relationshipService,
+      async () => {
+        const dashboardResult = await this.relationshipService.getDashboard();
+        
+        if (!dashboardResult.success) {
+          return createErrorResult(
+            'Failed to get statistics',
+            IpcErrorCode.INTERNAL_ERROR,
+            'Get Statistics'
+          );
+        }
+
+        const dashboardData = dashboardResult.data!;
+        const lastAnalysisDate = dashboardData.recentAnalyses.length > 0 
+          ? dashboardData.recentAnalyses[0].analysis_date 
+          : null;
+
+        const stats = {
+          totalAnalyzed: dashboardData.totalAnalyzed,
+          distributionByLabel: {
+            strong: dashboardData.strongRelationships,
+            moderate: dashboardData.moderateRelationships,
+            weak: dashboardData.weakRelationships,
+            inactive: dashboardData.inactiveRelationships
+          },
+          pendingActions: dashboardData.topActionItems.length,
+          lastAnalysisDate
+        };
+
+        return createSuccessResult(stats, 'Statistics retrieved successfully');
+      }
+    );
+  }
+}
 
 export function registerRelationshipHandlers(ipcMain: IpcMain, services: Services): string[] {
   const handlers: string[] = [];
@@ -11,201 +197,117 @@ export function registerRelationshipHandlers(ipcMain: IpcMain, services: Service
     return [];
   }
 
-  const relationshipService = services.relationshipIntelligenceService;
+  const wrapper = new RelationshipServiceWrapper(services.relationshipIntelligenceService);
 
-  // Helper function to handle common error responses
-  const handleError = (error: any, operation: string) => {
-    logger.error(`Error in ${operation}:`, { error: String(error) });
-    
-    if (error.message?.includes('timeout') || error.message?.includes('network')) {
-      return { success: false, error: error.message, code: 503 }; // SERVICE_UNAVAILABLE
+  // Analyze contact handler
+  const analyzeContactEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:analyzeContact',
+    (contactId: string) => wrapper.analyzeContact(contactId),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Analyze Contact',
+      requiredParams: ['contactId'],
+      validateParams: (args) => {
+        const [contactId] = args;
+        return typeof contactId === 'string' && contactId.trim().length > 0;
+      },
     }
-    
-    return { success: false, error: error.message || 'Unknown error', code: 503 }; // SERVICE_UNAVAILABLE
-  };
+  );
+  handlers.push(analyzeContactEvent);
 
-  // relationship:analyzeContact - Analyze a single contact
-  ipcMain.handle('relationship:analyzeContact', async (event, contactId: string) => {
-    try {
-      if (!contactId || typeof contactId !== 'string' || contactId.trim() === '') {
-        return { success: false, error: 'Contact ID is required', code: 400 }; // VALIDATION_ERROR
-      }
-
-      const result = await relationshipService.analyzeContact(contactId);
-      
-      if (!result.success) {
-        return { success: false, error: result.error, code: 500 }; // INTERNAL_ERROR
-      }
-
-      return {
-        success: true,
-        data: result.data,
-        message: 'Contact relationship analyzed successfully'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:analyzeContact');
+  // Analyze bulk handler
+  const analyzeBulkEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:analyzeBulk',
+    (contactIds?: string[], batchSize?: number) => wrapper.analyzeBulk(contactIds, batchSize),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Analyze Bulk',
+      validateParams: (args) => {
+        const [contactIds, batchSize] = args;
+        return (!contactIds || Array.isArray(contactIds)) && 
+               (!batchSize || (typeof batchSize === 'number' && batchSize > 0));
+      },
     }
-  });
-  handlers.push('relationship:analyzeContact');
+  );
+  handlers.push(analyzeBulkEvent);
 
-  // relationship:analyzeBulk - Analyze multiple contacts
-  ipcMain.handle('relationship:analyzeBulk', async (event, contactIds?: string[], batchSize?: number) => {
-    try {
-      const result = await relationshipService.analyzeBulk(contactIds, batchSize);
-      
-      if (!result.success) {
-        return { success: false, error: result.error, code: 500 }; // INTERNAL_ERROR
-      }
-
-      return {
-        success: true,
-        data: result.data,
-        message: result.message || 'Bulk analysis completed'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:analyzeBulk');
+  // Get analysis handler
+  const getAnalysisEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:getAnalysis',
+    (contactId: string) => wrapper.getAnalysis(contactId),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Get Analysis',
+      requiredParams: ['contactId'],
+      validateParams: (args) => {
+        const [contactId] = args;
+        return typeof contactId === 'string' && contactId.trim().length > 0;
+      },
     }
-  });
-  handlers.push('relationship:analyzeBulk');
+  );
+  handlers.push(getAnalysisEvent);
 
-  // relationship:getAnalysis - Get existing analysis for a contact
-  ipcMain.handle('relationship:getAnalysis', async (event, contactId: string) => {
-    try {
-      if (!contactId || typeof contactId !== 'string' || contactId.trim() === '') {
-        return { success: false, error: 'Contact ID is required', code: 400 }; // VALIDATION_ERROR
-      }
-
-      const result = await relationshipService.getAnalysis(contactId);
-      
-      if (!result.success) {
-        return { success: false, error: result.error, code: 500 }; // INTERNAL_ERROR
-      }
-
-      return {
-        success: true,
-        data: result.data,
-        message: 'Analysis retrieved successfully'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:getAnalysis');
+  // Get dashboard handler
+  const getDashboardEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:getDashboard',
+    () => wrapper.getDashboard(),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Get Dashboard',
     }
-  });
-  handlers.push('relationship:getAnalysis');
+  );
+  handlers.push(getDashboardEvent);
 
-  // relationship:getDashboard - Get dashboard overview data
-  ipcMain.handle('relationship:getDashboard', async (event) => {
-    try {
-      const result = await relationshipService.getDashboard();
-      
-      if (!result.success) {
-        return { success: false, error: result.error, code: 500 }; // INTERNAL_ERROR
-      }
-
-      return {
-        success: true,
-        data: result.data,
-        message: 'Dashboard data retrieved successfully'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:getDashboard');
+  // Get recommendations handler
+  const getRecommendationsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:getRecommendations',
+    (limit: number = 10) => wrapper.getRecommendations(limit),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Get Recommendations',
+      validateParams: (args) => {
+        const [limit] = args;
+        return !limit || (typeof limit === 'number' && limit > 0);
+      },
     }
-  });
-  handlers.push('relationship:getDashboard');
+  );
+  handlers.push(getRecommendationsEvent);
 
-  // relationship:getRecommendations - Get action recommendations
-  ipcMain.handle('relationship:getRecommendations', async (event, limit: number = 10) => {
-    try {
-      const dashboardResult = await relationshipService.getDashboard();
-      
-      if (!dashboardResult.success) {
-        return { success: false, error: 'Failed to get recommendations', code: 500 }; // INTERNAL_ERROR
-      }
-
-      // Validate and sanitize limit
-      const sanitizedLimit = (typeof limit === 'number' && limit > 0) ? limit : 10;
-      
-      const recommendations = dashboardResult.data?.topActionItems?.slice(0, sanitizedLimit) || [];
-
-      return {
-        success: true,
-        data: recommendations,
-        message: 'Recommendations retrieved successfully'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:getRecommendations');
+  // Get trends handler
+  const getTrendsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:getTrends',
+    (contactId: string = 'all', periodDays: number = 90) => wrapper.getTrends(contactId, periodDays),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Get Trends',
+      validateParams: (args) => {
+        const [contactId, periodDays] = args;
+        return (!contactId || typeof contactId === 'string') && 
+               (!periodDays || (typeof periodDays === 'number' && periodDays > 0));
+      },
     }
-  });
-  handlers.push('relationship:getRecommendations');
+  );
+  handlers.push(getTrendsEvent);
 
-  // relationship:getTrends - Get relationship trends data
-  ipcMain.handle('relationship:getTrends', async (event, contactId: string = 'all', periodDays: number = 90) => {
-    try {
-      // Mock trend data for now - this would be implemented with actual historical analysis
-      const trendData = {
-        contactId,
-        periodDays,
-        dataPoints: [
-          { date: '2024-12-01', score: 0.75 },
-          { date: '2024-12-08', score: 0.78 },
-          { date: '2024-12-15', score: 0.82 },
-          { date: '2024-12-22', score: 0.85 }
-        ],
-        insights: [
-          'Overall relationship scores trending upward',
-          'Increased contact engagement in recent months',
-          'Strong response rates indicate healthy relationships'
-        ]
-      };
-
-      return {
-        success: true,
-        data: trendData,
-        message: 'Trend data retrieved successfully'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:getTrends');
+  // Get statistics handler
+  const getStatsEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'relationship:getStats',
+    () => wrapper.getStats(),
+    {
+      context: 'Relationship Intelligence Handler',
+      operation: 'Get Statistics',
     }
-  });
-  handlers.push('relationship:getTrends');
+  );
+  handlers.push(getStatsEvent);
 
-  // relationship:getStats - Get relationship statistics
-  ipcMain.handle('relationship:getStats', async (event) => {
-    try {
-      const dashboardResult = await relationshipService.getDashboard();
-      
-      if (!dashboardResult.success) {
-        return { success: false, error: 'Failed to get statistics', code: 500 }; // INTERNAL_ERROR
-      }
-
-      const dashboardData = dashboardResult.data!;
-      const lastAnalysisDate = dashboardData.recentAnalyses.length > 0 
-        ? dashboardData.recentAnalyses[0].analysis_date 
-        : null;
-
-      const stats = {
-        totalAnalyzed: dashboardData.totalAnalyzed,
-        distributionByLabel: {
-          strong: dashboardData.strongRelationships,
-          moderate: dashboardData.moderateRelationships,
-          weak: dashboardData.weakRelationships,
-          inactive: dashboardData.inactiveRelationships
-        },
-        pendingActions: dashboardData.topActionItems.length,
-        lastAnalysisDate
-      };
-
-      return {
-        success: true,
-        data: stats,
-        message: 'Statistics retrieved successfully'
-      };
-    } catch (error) {
-      return handleError(error, 'relationship:getStats');
-    }
-  });
-  handlers.push('relationship:getStats');
-
-  logger.info('Registered relationship intelligence handlers', { 
+  logger.info('Registered relationship intelligence handlers using HandlerFactory:', { 
     handlerCount: handlers.length,
     handlers 
   });

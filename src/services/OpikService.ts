@@ -3,6 +3,7 @@ import { BaseService } from './BaseService';
 import { ServiceResult } from '../types/services';
 import { SettingsService } from '../types/services';
 import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
+import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 
 // Type definitions for when Opik is installed
 interface OpikConfig {
@@ -157,7 +158,7 @@ export class OpikService extends BaseService {
     input: any,
     metadata?: Record<string, any>,
     tags?: string[]
-  ): Promise<string | null> {
+  ): Promise<ServiceResult<string | null>> {
     logger.debug('[Opik] createTrace called', {
       name,
       input: typeof input === 'object' ? JSON.stringify(input).substring(0, 100) : String(input).substring(0, 100),
@@ -169,12 +170,12 @@ export class OpikService extends BaseService {
 
     if (!this.isEnabled()) {
       logger.warn('[Opik] Trace not created - service disabled', { name });
-      return null;
+      return ServiceResultBuilder.success(null);
     }
 
     if (!this.client) {
       logger.warn('[Opik] Trace not created - client not initialized', { name });
-      return null;
+      return ServiceResultBuilder.success(null);
     }
 
     const result = await withApiErrorHandling(
@@ -211,7 +212,9 @@ export class OpikService extends BaseService {
       'Opik API'
     );
 
-    return result.success ? result.data || null : null;
+    return result.success 
+      ? ServiceResultBuilder.success(result.data || null)
+      : ServiceResultBuilder.fromError(result.error, 'Failed to create Opik trace');
   }
 
   /**
@@ -222,9 +225,9 @@ export class OpikService extends BaseService {
     output: any,
     metadata?: Record<string, any>,
     feedbackScores?: Array<{ name: string; value: number; reason?: string }>
-  ): Promise<void> {
+  ): Promise<ServiceResult<void>> {
     if (!this.isEnabled() || !traceId) {
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     const result = await withApiErrorHandling(
@@ -248,7 +251,10 @@ export class OpikService extends BaseService {
 
     if (!result.success) {
       logger.error('Failed to complete Opik trace', { error: result.error, traceId });
+      return ServiceResultBuilder.fromError(result.error, 'Failed to complete Opik trace');
     }
+
+    return ServiceResultBuilder.success(undefined);
   }
 
   /**
@@ -270,7 +276,7 @@ export class OpikService extends BaseService {
       contactId?: string;
       feature?: string;
     }
-  ): Promise<void> {
+  ): Promise<ServiceResult<void>> {
     logger.debug('[Opik] logLLMCall called', {
       model,
       provider,
@@ -283,12 +289,12 @@ export class OpikService extends BaseService {
 
     if (!this.isEnabled()) {
       logger.warn('[Opik] LLM call not logged - service disabled', { model, provider });
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     if (!this.client) {
       logger.warn('[Opik] LLM call not logged - client not initialized', { model, provider });
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     const result = await withApiErrorHandling(
@@ -350,7 +356,10 @@ export class OpikService extends BaseService {
         model, 
         provider 
       });
+      return ServiceResultBuilder.fromError(result.error, 'Failed to log LLM call');
     }
+
+    return ServiceResultBuilder.success(undefined);
   }
 
   /**
@@ -359,9 +368,9 @@ export class OpikService extends BaseService {
   async createDataset(
     name: string,
     description?: string
-  ): Promise<string | null> {
+  ): Promise<ServiceResult<string | null>> {
     if (!this.isEnabled()) {
-      return null;
+      return ServiceResultBuilder.success(null);
     }
 
     const result = await withApiErrorHandling(
@@ -381,7 +390,9 @@ export class OpikService extends BaseService {
       'Opik API'
     );
 
-    return result.success ? result.data || null : null;
+    return result.success 
+      ? ServiceResultBuilder.success(result.data || null)
+      : ServiceResultBuilder.fromError(result.error, 'Failed to create Opik dataset');
   }
 
   /**
@@ -392,9 +403,9 @@ export class OpikService extends BaseService {
     name: string,
     value: number,
     reason?: string
-  ): Promise<void> {
+  ): Promise<ServiceResult<void>> {
     if (!this.isEnabled() || !traceId) {
-      return;
+      return ServiceResultBuilder.success(undefined);
     }
 
     const result = await withApiErrorHandling(
@@ -417,7 +428,10 @@ export class OpikService extends BaseService {
 
     if (!result.success) {
       logger.error('Failed to add feedback score to Opik trace', { error: result.error, traceId });
+      return ServiceResultBuilder.fromError(result.error, 'Failed to add feedback score');
     }
+
+    return ServiceResultBuilder.success(undefined);
   }
 
   /**
@@ -427,7 +441,7 @@ export class OpikService extends BaseService {
     try {
       const result = await this.settingsService.saveSettings({ opikEnabled: enabled });
       if (!result.success) {
-        return { success: false, error: result.error || 'Failed to save settings' };
+        return ServiceResultBuilder.error(result.error || 'Failed to save settings');
       }
       
       this.config.enabled = enabled;
@@ -437,13 +451,13 @@ export class OpikService extends BaseService {
       }
 
       logger.info(`Opik service ${enabled ? 'enabled' : 'disabled'}`);
-      return { success: true, data: enabled };
+      return ServiceResultBuilder.success(enabled);
     } catch (error) {
       logger.error('Failed to update Opik enabled state', { error });
-      return { 
-        success: false, 
-        error: `Failed to ${enabled ? 'enable' : 'disable'} Opik service` 
-      };
+      return ServiceResultBuilder.fromError(
+        error,
+        `Failed to ${enabled ? 'enable' : 'disable'} Opik service`
+      );
     }
   }
 
@@ -460,7 +474,7 @@ export class OpikService extends BaseService {
 
       const result = await this.settingsService.saveSettings(settings);
       if (!result.success) {
-        return { success: false, error: result.error || 'Failed to save settings' };
+        return ServiceResultBuilder.error(result.error || 'Failed to save settings');
       }
       
       // Reload configuration
@@ -472,10 +486,10 @@ export class OpikService extends BaseService {
       }
 
       logger.info('Opik configuration updated', this.config);
-      return { success: true, data: this.config };
+      return ServiceResultBuilder.success(this.config);
     } catch (error) {
       logger.error('Failed to update Opik configuration', { error });
-      return { success: false, error: 'Failed to update Opik configuration' };
+      return ServiceResultBuilder.fromError(error, 'Failed to update Opik configuration');
     }
   }
 

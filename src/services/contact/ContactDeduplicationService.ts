@@ -267,7 +267,18 @@ export class ContactDeduplicationService {
         return [];
       }
 
-      const contacts = await this.contactService.getAll();
+      const contactsResult = await this.contactService.getAll();
+      
+      if (!contactsResult.success || !contactsResult.data) {
+        if (logger && logger.warn) {
+          logger.warn('ContactDeduplicationService: Failed to retrieve contacts', {
+            error: contactsResult.error
+          });
+        }
+        return [];
+      }
+
+      const contacts = contactsResult.data;
       
       // Limit contacts to prevent performance issues
       const limitedContacts = contacts.slice(0, this.config.maxExistingContacts);

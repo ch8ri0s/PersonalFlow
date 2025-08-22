@@ -13,6 +13,7 @@ import {
   EntityConfig as EnhancedEntityConfig,
   HandlerRegistrationResult,
 } from './UnifiedHandlerFactory';
+import { ContactCreateInputSchema } from '../../contracts/contacts';
 
 /**
  * Handler configuration for all entities
@@ -48,7 +49,7 @@ export class HandlerRegistry {
       contact: {
         entityName: 'Contact',
         eventPrefix: 'contact',
-        requiredCreateFields: ['first_name'],
+        requiredCreateFields: ['firstName', 'lastName'],
         enableMetrics: true,
         middleware: [UnifiedHandlerFactory.middleware.logging],
       },
@@ -201,11 +202,19 @@ export class HandlerRegistry {
         ? ({
             ...baseConfig,
             service: services.contactService as any,
+            schemas: {
+              ...(baseConfig?.schemas || {}),
+              create: ContactCreateInputSchema,
+            },
           } as EnhancedEntityConfig)
         : ({
             ...baseConfig,
             ...config,
             service: config.service || (services.contactService as any),
+            schemas: {
+              ...(config.schemas || baseConfig?.schemas || {}),
+              create: ContactCreateInputSchema,
+            },
           } as EnhancedEntityConfig);
 
     // Add contact-specific custom handlers

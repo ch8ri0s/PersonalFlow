@@ -14,6 +14,7 @@ import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import { UnifiedKGValidator } from './validation/UnifiedKGValidator';
 import { KGRateLimiter } from './validation/RateLimiter';
+import { UnifiedKGErrorHandler, KGErrorCode } from './validation/UnifiedKGErrorHandler';
 
 export type EntityType = 'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
 export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search';
@@ -137,23 +138,25 @@ class UnifiedKGHandler {
       const rateLimitCheck = this.queryRateLimiter.checkLimit('global');
       if (!rateLimitCheck.allowed) {
         logger.warn('Query rate limit exceeded:', { remaining: rateLimitCheck.remaining, resetTime: rateLimitCheck.resetTime });
-        return {
-          success: false,
-          data: null,
-          error: rateLimitCheck.error || 'Rate limit exceeded'
-        };
+        return UnifiedKGErrorHandler.createRateLimitError(
+          rateLimitCheck.remaining || 0,
+          rateLimitCheck.resetTime || Date.now(),
+          { operation: 'query' }
+        );
       }
 
       // Comprehensive input validation
       const validation = UnifiedKGValidator.validateQuery(query);
       if (!validation.isValid) {
-        const errorMessage = UnifiedKGValidator.formatErrors(validation.errors);
+        const fieldErrors = validation.errors.map(error => ({
+          field: error.field || 'unknown',
+          message: error.message
+        }));
         logger.warn('Query validation failed:', { query, errors: validation.errors });
-        return {
-          success: false,
-          data: null,
-          error: errorMessage
-        };
+        return UnifiedKGErrorHandler.createValidationError(
+          fieldErrors,
+          { operation: 'validateQuery', queryId: query.id }
+        );
       }
 
       // Sanitize data if present
@@ -179,11 +182,11 @@ class UnifiedKGHandler {
           result = await this.handleKnowledgeGraphQuery(query);
           break;
         default:
-          result = {
-            success: false,
-            data: null,
-            error: `Unknown entity type: ${query.entityType}`
-          };
+          result = UnifiedKGErrorHandler.createUnsupportedOperationError(
+            query.entityType,
+            'query',
+            { operation: 'handleQuery', queryId: query.id }
+          );
       }
 
       // Notify subscribers of successful mutations
@@ -204,11 +207,11 @@ class UnifiedKGHandler {
       return result;
     } catch (error) {
       logger.error('Error in unified KG query:', { query, error });
-      return {
-        success: false,
-        data: null,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      };
+      return UnifiedKGErrorHandler.createError(
+        error as Error,
+        KGErrorCode.INTERNAL_ERROR,
+        { operation: 'handleQuery', queryId: query.id }
+      );
     }
   }
 
@@ -218,7 +221,10 @@ class UnifiedKGHandler {
   private async handleContactQuery(query: UnifiedQuery): Promise<QueryResult<any>> {
     const contactService = this.services.contactService;
     if (!contactService) {
-      return { success: false, data: null, error: 'Contact service not available' };
+      return UnifiedKGErrorHandler.createServiceUnavailableError(
+        'ContactService',
+        { entityType: 'contact', operation: query.operation }
+      );
     }
 
     switch (query.operation) {
@@ -239,14 +245,20 @@ class UnifiedKGHandler {
 
       case 'update':
         if (!query.id) {
-          return { success: false, data: null, error: 'ID required for update' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'id', message: 'ID is required for update operation' }],
+            { entityType: 'contact', operation: 'update' }
+          );
         }
         const updateResult = await contactService.update(query.id, query.data);
         return this.toQueryResult(updateResult);
 
       case 'delete':
         if (!query.id) {
-          return { success: false, data: null, error: 'ID required for delete' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'id', message: 'ID is required for delete operation' }],
+            { entityType: 'contact', operation: 'delete' }
+          );
         }
         const deleteResult = await contactService.delete(query.id);
         return this.toQueryResult(deleteResult);

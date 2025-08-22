@@ -75,6 +75,33 @@ export async function setupDevelopmentEnvironment(): Promise<void> {
 }
 
 /**
+ * Fix file permissions for a sensitive file
+ * @param filePath - Path to the file
+ * @returns {boolean} True if permissions are correct or were fixed, false on failure
+ */
+function fixFilePermissions(filePath: string): boolean {
+  try {
+    // Check permissions
+    fs.accessSync(filePath, fs.constants.R_OK | fs.constants.W_OK);
+    return true;
+  } catch {
+    logger.warn(
+      `File ${filePath} has incorrect permissions, attempting to fix`
+    );
+    try {
+      fs.chmodSync(filePath, 0o600); // Secure permissions - user read/write only
+      logger.info(`Successfully fixed permissions for ${filePath}`);
+      return true;
+    } catch (chmodError: any) {
+      logger.error(
+        `Failed to fix permissions for ${filePath}: ${chmodError.message}`
+      );
+      return false;
+    }
+  }
+}
+
+/**
  * Ensure all required directories exist and have proper permissions
  * @returns {boolean} True if all directories are ready, false otherwise
  */
@@ -107,24 +134,8 @@ export function ensureDirectories(): boolean {
     ];
 
     for (const file of sensitiveFiles) {
-      if (file.exists) {
-        try {
-          // Check permissions
-          fs.accessSync(file.path, fs.constants.R_OK | fs.constants.W_OK);
-        } catch (_error) {
-          logger.warn(
-            `File ${file.path} has incorrect permissions, attempting to fix`
-          );
-          try {
-            fs.chmodSync(file.path, 0o600); // Secure permissions - user read/write only
-            logger.info(`Successfully fixed permissions for ${file.path}`);
-          } catch (chmodError: any) {
-            logger.error(
-              `Failed to fix permissions for ${file.path}: ${chmodError.message}`
-            );
-            return false;
-          }
-        }
+      if (file.exists && !fixFilePermissions(file.path)) {
+        return false;
       }
     }
 

@@ -47,7 +47,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const [confirmationData, setConfirmationData] = useState<ConfirmationData | null>(null);
   const [selectedDuplicate, setSelectedDuplicate] = useState<DuplicateContact | null>(null);
   const [confirmationTimer, setConfirmationTimer] = useState<number | null>(null);
-  const [timerRef, setTimerRef] = useState<NodeJS.Timeout | null>(null);
+  const [timerRef, setTimerRef] = useState<number | null>(null);
 
   const { mutate: createContactMutation } = useUnifiedMutation();
 
@@ -114,6 +114,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     } finally {
       setIsSubmitting(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createContactMutation]);
 
   // Handle confirmation proceed (create anyway, ignoring duplicates)
@@ -154,6 +155,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     } finally {
       setIsSubmitting(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createContactMutation]);
 
   // Handle merge completion (create with merged data)
@@ -196,6 +198,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     } finally {
       setIsSubmitting(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createContactMutation]);
 
   // Handle merge skip (create new anyway)
@@ -234,6 +237,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     } finally {
       setIsSubmitting(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createContactMutation]);
 
   // Timer management
@@ -241,10 +245,10 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     stopConfirmationTimer(); // Clear any existing timer
     setConfirmationTimer(5);
     
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setConfirmationTimer(prev => {
         if (prev === null || prev <= 1) {
-          clearInterval(interval);
+          window.clearInterval(interval);
           setTimerRef(null);
           return 0;
         }
@@ -257,7 +261,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
 
   const stopConfirmationTimer = useCallback(() => {
     if (timerRef) {
-      clearInterval(timerRef);
+      window.clearInterval(timerRef);
       setTimerRef(null);
     }
     setConfirmationTimer(null);
@@ -270,6 +274,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     setConfirmationData(null);
     setSelectedDuplicate(null);
     stopConfirmationTimer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopConfirmationTimer]);
 
   return {

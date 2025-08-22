@@ -91,7 +91,8 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
       <div>
         <div className="flex items-center justify-between mb-2">
           <Label>Email Addresses</Label>
-          <Button type="button" variant="outline" size="sm" onClick={addEmail}>
+          <Button type="button" variant="outline" size="sm"
+onClick={addEmail}>
             <Plus className="h-4 w-4 mr-1" />
             Add Email
           </Button>
@@ -134,7 +135,8 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
       <div>
         <div className="flex items-center justify-between mb-2">
           <Label>Phone Numbers</Label>
-          <Button type="button" variant="outline" size="sm" onClick={addPhone}>
+          <Button type="button" variant="outline" size="sm"
+onClick={addPhone}>
             <Plus className="h-4 w-4 mr-1" />
             Add Phone
           </Button>

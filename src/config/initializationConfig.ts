@@ -137,8 +137,8 @@ export function getInitializationConfig(): InitializationConfig {
     try {
       const parsed = JSON.parse(customConfig);
       return { ...defaultInitializationConfig, ...parsed };
-    } catch (error) {
-      console.warn('Invalid PERSONALFLOW_INIT_CONFIG, using default');
+    } catch {
+      // Invalid PERSONALFLOW_INIT_CONFIG, using default
     }
   }
   

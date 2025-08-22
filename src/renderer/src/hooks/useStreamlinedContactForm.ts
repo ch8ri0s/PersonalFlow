@@ -41,6 +41,47 @@ export interface UseStreamlinedContactFormReturn {
   updatePhone: (index: number, field: 'value' | 'isPrimary' | 'type', value: string | boolean) => void;
 }
 
+// Validation helper function
+const validateFormData = (formData: StreamlinedContactData): ValidationErrors => {
+  const errors: ValidationErrors = {};
+
+  // Required fields
+  if (!formData.firstName.trim()) {
+    errors.firstName = 'First name is required';
+  }
+  if (!formData.lastName.trim()) {
+    errors.lastName = 'Last name is required';
+  }
+
+  // Email validation
+  if (formData.emails?.length) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    formData.emails.forEach((email, index) => {
+      if (email.value && !emailRegex.test(email.value)) {
+        errors[`email-${index}`] = 'Invalid email format';
+      }
+    });
+  }
+
+  // Phone validation
+  if (formData.phones?.length) {
+    const phoneRegex = /^[+]?[\d\s\-().]+$/;
+    formData.phones.forEach((phone, index) => {
+      if (phone.value) {
+        if (!phoneRegex.test(phone.value)) {
+          errors[`phone-${index}`] = 'Invalid phone format';
+        }
+        const digitsOnly = phone.value.replace(/\D/g, '');
+        if (digitsOnly.length < 7) {
+          errors[`phone-${index}`] = 'Phone number too short';
+        }
+      }
+    });
+  }
+
+  return errors;
+};
+
 export const useStreamlinedContactForm = ({
   initialData = {},
   mode = 'simple'
@@ -78,45 +119,11 @@ export const useStreamlinedContactForm = ({
   useEffect(() => {
     setFormData(getInitialFormData());
     setValidationErrors({});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData]);
 
   const validateForm = useCallback((): boolean => {
-    const errors: ValidationErrors = {};
-
-    // Required fields
-    if (!formData.firstName.trim()) {
-      errors.firstName = 'First name is required';
-    }
-    if (!formData.lastName.trim()) {
-      errors.lastName = 'Last name is required';
-    }
-
-    // Email validation
-    if (formData.emails?.length) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      formData.emails.forEach((email, index) => {
-        if (email.value && !emailRegex.test(email.value)) {
-          errors[`email-${index}`] = 'Invalid email format';
-        }
-      });
-    }
-
-    // Phone validation
-    if (formData.phones?.length) {
-      const phoneRegex = /^[\+]?[\d\s\-\(\)\.]+$/;
-      formData.phones.forEach((phone, index) => {
-        if (phone.value) {
-          if (!phoneRegex.test(phone.value)) {
-            errors[`phone-${index}`] = 'Invalid phone format';
-          }
-          const digitsOnly = phone.value.replace(/\D/g, '');
-          if (digitsOnly.length < 7) {
-            errors[`phone-${index}`] = 'Phone number too short';
-          }
-        }
-      });
-    }
-
+    const errors = validateFormData(formData);
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   }, [formData]);

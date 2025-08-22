@@ -57,72 +57,24 @@ async function main() {
     process.exit(1);
   }
 
-  const { command, args, db, migrator } = result.data!;
+  const { command, args, migrator } = result.data!;
 
   const commandResult = await safeExecute(
     async () => {
       switch (command) {
-        case 'create': {
-          if (args.length === 0) {
-            throw new Error('Migration name is required');
-          }
-          const name = args[0];
-          const migrationPath = createMigrationFile(name);
-          logger.info(`Created migration: ${migrationPath}`);
-          break;
-        }
-
-        case 'up': {
-          logger.info('Running pending migrations...');
-          const results = await migrator.up();
-          if (results.length === 0) {
-            logger.info('No migrations to run');
-          } else {
-            logger.info(`Ran ${results.length} migrations:`);
-            results.forEach((migration) => logger.info(`- ${migration.name}`));
-          }
-          break;
-        }
-
-        case 'down': {
-          logger.info('Reverting last migration...');
-          const downResult = await migrator.down();
-          if (downResult.length === 0) {
-            logger.info('No migrations to revert');
-          } else {
-            logger.info(`Reverted: ${downResult[0].name}`);
-          }
-          break;
-        }
-
-        case 'pending': {
-          logger.info('Pending migrations:');
-          const pending = await migrator.pending();
-          if (pending.length === 0) {
-            logger.info('No pending migrations');
-          } else {
-            pending.forEach((migration) => logger.info(`- ${migration.name}`));
-          }
-          break;
-        }
-
-        case 'executed': {
-          logger.info('Executed migrations:');
-          const executed = await migrator.executed();
-          if (executed.length === 0) {
-            logger.info('No executed migrations');
-          } else {
-            executed.forEach((name) => logger.info(`- ${name}`));
-          }
-          break;
-        }
-
+        case 'create':
+          return handleCreateCommand(args);
+        case 'up':
+          return handleUpCommand(migrator);
+        case 'down':
+          return handleDownCommand(migrator);
+        case 'pending':
+          return handlePendingCommand(migrator);
+        case 'executed':
+          return handleExecutedCommand(migrator);
         default:
           throw new Error(`Unknown command: ${command}`);
       }
-
-      // Close the database connection
-      db.close();
     },
     {
       service: 'MigrationCLI',
@@ -139,6 +91,71 @@ async function main() {
       printUsage();
     }
     process.exit(1);
+  }
+}
+
+/**
+ * Handle create migration command
+ */
+function handleCreateCommand(args: string[]): void {
+  if (args.length === 0) {
+    throw new Error('Migration name is required');
+  }
+  const name = args[0];
+  const migrationPath = createMigrationFile(name);
+  logger.info(`Created migration: ${migrationPath}`);
+}
+
+/**
+ * Handle up migration command
+ */
+async function handleUpCommand(migrator: any): Promise<void> {
+  logger.info('Running pending migrations...');
+  const results = await migrator.up();
+  if (results.length === 0) {
+    logger.info('No migrations to run');
+  } else {
+    logger.info(`Ran ${results.length} migrations:`);
+    results.forEach((migration: any) => logger.info(`- ${migration.name}`));
+  }
+}
+
+/**
+ * Handle down migration command
+ */
+async function handleDownCommand(migrator: any): Promise<void> {
+  logger.info('Reverting last migration...');
+  const downResult = await migrator.down();
+  if (downResult.length === 0) {
+    logger.info('No migrations to revert');
+  } else {
+    logger.info(`Reverted: ${downResult[0].name}`);
+  }
+}
+
+/**
+ * Handle pending migrations command
+ */
+async function handlePendingCommand(migrator: any): Promise<void> {
+  logger.info('Pending migrations:');
+  const pending = await migrator.pending();
+  if (pending.length === 0) {
+    logger.info('No pending migrations');
+  } else {
+    pending.forEach((migration: any) => logger.info(`- ${migration.name}`));
+  }
+}
+
+/**
+ * Handle executed migrations command
+ */
+async function handleExecutedCommand(migrator: any): Promise<void> {
+  logger.info('Executed migrations:');
+  const executed = await migrator.executed();
+  if (executed.length === 0) {
+    logger.info('No executed migrations');
+  } else {
+    executed.forEach((name: string) => logger.info(`- ${name}`));
   }
 }
 

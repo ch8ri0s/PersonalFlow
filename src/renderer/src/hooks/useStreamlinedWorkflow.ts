@@ -274,7 +274,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     setConfirmationData(null);
     setSelectedDuplicate(null);
     stopConfirmationTimer();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [stopConfirmationTimer]);
 
   return {

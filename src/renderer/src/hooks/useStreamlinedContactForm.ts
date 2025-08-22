@@ -151,7 +151,7 @@ export const useStreamlinedContactForm = ({
 
   const clearValidationError = useCallback((field: string) => {
     setValidationErrors(prev => {
-      const { [field]: removed, ...rest } = prev;
+      const { [field]: _removed, ...rest } = prev;
       return rest;
     });
   }, []);
@@ -160,6 +160,7 @@ export const useStreamlinedContactForm = ({
     setFormData(getInitialFormData());
     setValidationErrors({});
     setWorkflowOptions(getInitialWorkflowOptions());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, mode]);
 
   // Email management
@@ -173,7 +174,7 @@ export const useStreamlinedContactForm = ({
   const removeEmail = useCallback((index: number) => {
     setFormData(prev => ({
       ...prev,
-      emails: prev.emails?.filter((_, i) => i !== index) || []
+      emails: prev.emails?.filter((_email, i) => i !== index) || []
     }));
     // Clear validation error for this email
     clearValidationError(`email-${index}`);
@@ -207,7 +208,7 @@ export const useStreamlinedContactForm = ({
   const removePhone = useCallback((index: number) => {
     setFormData(prev => ({
       ...prev,
-      phones: prev.phones?.filter((_, i) => i !== index) || []
+      phones: prev.phones?.filter((_phone, i) => i !== index) || []
     }));
     // Clear validation error for this phone
     clearValidationError(`phone-${index}`);

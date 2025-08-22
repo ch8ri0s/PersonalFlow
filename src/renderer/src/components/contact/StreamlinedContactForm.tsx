@@ -11,14 +11,125 @@ import {
   SelectValue,
 } from '../../ui';
 import type { UseStreamlinedContactFormReturn } from '../../hooks/useStreamlinedContactForm';
+import type { StreamlinedContactData } from './StreamlinedContactModal';
 
 interface StreamlinedContactFormProps {
   formHook: UseStreamlinedContactFormReturn;
 }
 
-export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
-  formHook
-}) => {
+// Helper components to reduce complexity
+const BasicInfoSection: React.FC<{
+  formData: any;
+  validationErrors: any;
+  updateFormField: (field: keyof StreamlinedContactData, value: any) => void;
+}> = ({ formData, validationErrors, updateFormField }) => (
+  <>
+    <div className="grid grid-cols-2 gap-4">
+      <div>
+        <Label htmlFor="firstName">First Name *</Label>
+        <Input
+          id="firstName"
+          value={formData.firstName}
+          onChange={(e) => updateFormField('firstName', e.target.value)}
+          className={validationErrors.firstName ? 'border-red-500' : ''}
+          placeholder="John"
+        />
+        {validationErrors.firstName && (
+          <p className="text-red-500 text-xs mt-1">{validationErrors.firstName}</p>
+        )}
+      </div>
+      
+      <div>
+        <Label htmlFor="lastName">Last Name *</Label>
+        <Input
+          id="lastName"
+          value={formData.lastName}
+          onChange={(e) => updateFormField('lastName', e.target.value)}
+          className={validationErrors.lastName ? 'border-red-500' : ''}
+          placeholder="Doe"
+        />
+        {validationErrors.lastName && (
+          <p className="text-red-500 text-xs mt-1">{validationErrors.lastName}</p>
+        )}
+      </div>
+    </div>
+
+    <div className="grid grid-cols-2 gap-4">
+      <div>
+        <Label htmlFor="jobTitle">Job Title</Label>
+        <Input
+          id="jobTitle"
+          value={formData.jobTitle}
+          onChange={(e) => updateFormField('jobTitle', e.target.value)}
+          placeholder="Software Engineer"
+        />
+      </div>
+      
+      <div>
+        <Label htmlFor="company">Company</Label>
+        <Input
+          id="company"
+          value={formData.company}
+          onChange={(e) => updateFormField('company', e.target.value)}
+          placeholder="Acme Corp"
+        />
+      </div>
+    </div>
+  </>
+);
+
+const EmailSection: React.FC<{
+  formData: any;
+  validationErrors: any;
+  addEmail: () => void;
+  removeEmail: (index: number) => void;
+  updateEmail: (index: number, field: 'value' | 'isPrimary', value: string | boolean) => void;
+}> = ({ formData, validationErrors, addEmail, removeEmail, updateEmail }) => (
+  <div>
+    <div className="flex items-center justify-between mb-2">
+      <Label>Email Addresses</Label>
+      <Button type="button" variant="outline" size="sm"
+onClick={addEmail}>
+        <Plus className="h-4 w-4 mr-1" />
+        Add Email
+      </Button>
+    </div>
+    
+    {formData.emails?.map((email: any, index: number) => (
+      <div key={index} className="flex gap-2 mb-2">
+        <Input
+          value={email.value}
+          onChange={(e) => updateEmail(index, 'value', e.target.value)}
+          placeholder="john@example.com"
+          className={validationErrors[`email-${index}`] ? 'border-red-500' : ''}
+        />
+        <Button 
+          type="button" 
+          variant="outline" 
+          size="sm" 
+          onClick={() => removeEmail(index)}
+          disabled={formData.emails?.length === 1}
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+    ))}
+    
+    {formData.emails?.some((_: any, index: number) => validationErrors[`email-${index}`]) && (
+      <div className="space-y-1">
+        {formData.emails.map((_: any, index: number) => 
+          validationErrors[`email-${index}`] && (
+            <p key={index} className="text-red-500 text-xs">
+              Email {index + 1}: {validationErrors[`email-${index}`]}
+            </p>
+          )
+        )}
+      </div>
+    )}
+  </div>
+);
+
+export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({ formHook }) => {
   const {
     formData,
     validationErrors,
@@ -33,105 +144,20 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Basic Information */}
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label htmlFor="firstName">First Name *</Label>
-          <Input
-            id="firstName"
-            value={formData.firstName}
-            onChange={(e) => updateFormField('firstName', e.target.value)}
-            className={validationErrors.firstName ? 'border-red-500' : ''}
-            placeholder="John"
-          />
-          {validationErrors.firstName && (
-            <p className="text-red-500 text-xs mt-1">{validationErrors.firstName}</p>
-          )}
-        </div>
-        
-        <div>
-          <Label htmlFor="lastName">Last Name *</Label>
-          <Input
-            id="lastName"
-            value={formData.lastName}
-            onChange={(e) => updateFormField('lastName', e.target.value)}
-            className={validationErrors.lastName ? 'border-red-500' : ''}
-            placeholder="Doe"
-          />
-          {validationErrors.lastName && (
-            <p className="text-red-500 text-xs mt-1">{validationErrors.lastName}</p>
-          )}
-        </div>
-      </div>
+      <BasicInfoSection 
+        formData={formData}
+        validationErrors={validationErrors}
+        updateFormField={updateFormField}
+      />
+      
+      <EmailSection
+        formData={formData}
+        validationErrors={validationErrors}
+        addEmail={addEmail}
+        removeEmail={removeEmail}
+        updateEmail={updateEmail}
+      />
 
-      {/* Job & Company */}
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <Label htmlFor="jobTitle">Job Title</Label>
-          <Input
-            id="jobTitle"
-            value={formData.jobTitle}
-            onChange={(e) => updateFormField('jobTitle', e.target.value)}
-            placeholder="Software Engineer"
-          />
-        </div>
-        
-        <div>
-          <Label htmlFor="company">Company</Label>
-          <Input
-            id="company"
-            value={formData.company}
-            onChange={(e) => updateFormField('company', e.target.value)}
-            placeholder="Acme Corp"
-          />
-        </div>
-      </div>
-
-      {/* Email Addresses */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <Label>Email Addresses</Label>
-          <Button type="button" variant="outline" size="sm"
-onClick={addEmail}>
-            <Plus className="h-4 w-4 mr-1" />
-            Add Email
-          </Button>
-        </div>
-        
-        {formData.emails?.map((email, index) => (
-          <div key={index} className="flex gap-2 mb-2">
-            <Input
-              value={email.value}
-              onChange={(e) => updateEmail(index, 'value', e.target.value)}
-              placeholder="john@example.com"
-              className={validationErrors[`email-${index}`] ? 'border-red-500' : ''}
-            />
-            <Button 
-              type="button" 
-              variant="outline" 
-              size="sm" 
-              onClick={() => removeEmail(index)}
-              disabled={formData.emails?.length === 1}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        ))}
-        
-        {formData.emails?.some((_, index) => validationErrors[`email-${index}`]) && (
-          <div className="space-y-1">
-            {formData.emails.map((_, index) => 
-              validationErrors[`email-${index}`] && (
-                <p key={index} className="text-red-500 text-xs">
-                  Email {index + 1}: {validationErrors[`email-${index}`]}
-                </p>
-              )
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Phone Numbers */}
       <div>
         <div className="flex items-center justify-between mb-2">
           <Label>Phone Numbers</Label>
@@ -142,7 +168,7 @@ onClick={addPhone}>
           </Button>
         </div>
         
-        {formData.phones?.map((phone, index) => (
+        {formData.phones?.map((phone: any, index: number) => (
           <div key={index} className="flex gap-2 mb-2">
             <Input
               value={phone.value}
@@ -174,18 +200,6 @@ onClick={addPhone}>
             </Button>
           </div>
         ))}
-        
-        {formData.phones?.some((_, index) => validationErrors[`phone-${index}`]) && (
-          <div className="space-y-1">
-            {formData.phones.map((_, index) => 
-              validationErrors[`phone-${index}`] && (
-                <p key={index} className="text-red-500 text-xs">
-                  Phone {index + 1}: {validationErrors[`phone-${index}`]}
-                </p>
-              )
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

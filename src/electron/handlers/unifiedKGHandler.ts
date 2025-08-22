@@ -265,13 +265,20 @@ class UnifiedKGHandler {
 
       case 'search':
         if (!query.searchTerm) {
-          return { success: false, data: null, error: 'Search term required' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'searchTerm', message: 'Search term is required for search operation' }],
+            { entityType: 'contact', operation: 'search' }
+          );
         }
         const searchResult = await contactService.search(query.searchTerm);
         return this.toQueryResult(searchResult);
 
       default:
-        return { success: false, data: null, error: `Unsupported operation: ${query.operation}` };
+        return UnifiedKGErrorHandler.createUnsupportedOperationError(
+          'contact',
+          query.operation,
+          { operation: 'handleContactQuery' }
+        );
     }
   }
 
@@ -281,7 +288,10 @@ class UnifiedKGHandler {
   private async handleCompanyQuery(query: UnifiedQuery): Promise<QueryResult<any>> {
     const companyService = this.services.companyService;
     if (!companyService) {
-      return { success: false, data: null, error: 'Company service not available' };
+      return UnifiedKGErrorHandler.createServiceUnavailableError(
+        'CompanyService',
+        { entityType: 'company', operation: query.operation }
+      );
     }
 
     switch (query.operation) {
@@ -300,27 +310,40 @@ class UnifiedKGHandler {
 
       case 'update':
         if (!query.id) {
-          return { success: false, data: null, error: 'ID required for update' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'id', message: 'ID is required for update operation' }],
+            { entityType: 'company', operation: 'update' }
+          );
         }
         const updateResult = await companyService.update(query.id, query.data);
         return this.toQueryResult(updateResult);
 
       case 'delete':
         if (!query.id) {
-          return { success: false, data: null, error: 'ID required for delete' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'id', message: 'ID is required for delete operation' }],
+            { entityType: 'company', operation: 'delete' }
+          );
         }
         const deleteResult = await companyService.delete(query.id);
         return this.toQueryResult(deleteResult);
 
       case 'search':
         if (!query.searchTerm) {
-          return { success: false, data: null, error: 'Search term required' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'searchTerm', message: 'Search term is required for search operation' }],
+            { entityType: 'company', operation: 'search' }
+          );
         }
         const searchResult = await companyService.search(query.searchTerm, query.filters);
         return this.toQueryResult(searchResult);
 
       default:
-        return { success: false, data: null, error: `Unsupported operation: ${query.operation}` };
+        return UnifiedKGErrorHandler.createUnsupportedOperationError(
+          'company',
+          query.operation,
+          { operation: 'handleCompanyQuery' }
+        );
     }
   }
 
@@ -329,11 +352,11 @@ class UnifiedKGHandler {
    */
   private async handleInteractionQuery(query: UnifiedQuery): Promise<QueryResult<any>> {
     // TODO: Implement when interaction service is available
-    return {
-      success: false,
-      data: null,
-      error: 'Interaction queries not yet implemented'
-    };
+    return UnifiedKGErrorHandler.createUnsupportedOperationError(
+      'interaction',
+      query.operation,
+      { operation: 'handleInteractionQuery' }
+    );
   }
 
   /**
@@ -342,7 +365,10 @@ class UnifiedKGHandler {
   private async handleKnowledgeGraphQuery(query: UnifiedQuery): Promise<QueryResult<any>> {
     const kgService = this.services.knowledgeGraphService;
     if (!kgService) {
-      return { success: false, data: null, error: 'Knowledge Graph service not available' };
+      return UnifiedKGErrorHandler.createServiceUnavailableError(
+        'KnowledgeGraphService',
+        { entityType: query.entityType, operation: query.operation }
+      );
     }
 
     switch (query.entityType) {
@@ -353,7 +379,11 @@ class UnifiedKGHandler {
       case 'relation':
         return this.handleRelationQuery(kgService, query);
       default:
-        return { success: false, data: null, error: `Unsupported KG entity type: ${query.entityType}` };
+        return UnifiedKGErrorHandler.createUnsupportedOperationError(
+          query.entityType,
+          'knowledgeGraph',
+          { operation: 'handleKnowledgeGraphQuery' }
+        );
     }
   }
 
@@ -377,20 +407,30 @@ class UnifiedKGHandler {
 
       case 'update':
         if (!query.id) {
-          return { success: false, data: null, error: 'ID required for update' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'id', message: 'ID is required for update operation' }],
+            { entityType: 'entity', operation: 'update' }
+          );
         }
         const updateResult = await kgService.updateEntity(query.id, query.data);
         return this.toQueryResult(updateResult);
 
       case 'delete':
         if (!query.id) {
-          return { success: false, data: null, error: 'ID required for delete' };
+          return UnifiedKGErrorHandler.createValidationError(
+            [{ field: 'id', message: 'ID is required for delete operation' }],
+            { entityType: 'entity', operation: 'delete' }
+          );
         }
         const deleteResult = await kgService.deleteEntity(query.id);
         return this.toQueryResult(deleteResult);
 
       default:
-        return { success: false, data: null, error: `Unsupported operation: ${query.operation}` };
+        return UnifiedKGErrorHandler.createUnsupportedOperationError(
+          'entity',
+          query.operation,
+          { operation: 'handleEntityQuery' }
+        );
     }
   }
 
@@ -408,7 +448,11 @@ class UnifiedKGHandler {
         return this.toQueryResult(createResult);
 
       default:
-        return { success: false, data: null, error: `Unsupported observation operation: ${query.operation}` };
+        return UnifiedKGErrorHandler.createUnsupportedOperationError(
+          'observation',
+          query.operation,
+          { operation: 'handleObservationQuery' }
+        );
     }
   }
 
@@ -426,7 +470,11 @@ class UnifiedKGHandler {
         return this.toQueryResult(createResult);
 
       default:
-        return { success: false, data: null, error: `Unsupported relation operation: ${query.operation}` };
+        return UnifiedKGErrorHandler.createUnsupportedOperationError(
+          'relation',
+          query.operation,
+          { operation: 'handleRelationQuery' }
+        );
     }
   }
 
@@ -434,11 +482,23 @@ class UnifiedKGHandler {
    * Convert ServiceResult to QueryResult format
    */
   private toQueryResult<T>(serviceResult: ServiceResult<T>): QueryResult<T> {
-    return {
-      success: serviceResult.success,
-      data: serviceResult.data as T,
-      error: serviceResult.error
-    };
+    // Use the standardized conversion from UnifiedKGErrorHandler
+    const result = UnifiedKGErrorHandler.fromServiceResult(
+      serviceResult,
+      { operation: 'toQueryResult' }
+    );
+    
+    // Ensure data is properly typed for QueryResult interface
+    if (result.success) {
+      return result as QueryResult<T>;
+    } else {
+      // For error cases, cast data to T (will be null/undefined)
+      return {
+        success: false,
+        data: result.data as T,
+        error: result.error
+      };
+    }
   }
 }
 
@@ -484,21 +544,25 @@ export function registerUnifiedKGHandler(
       const rateLimitCheck = (handler as any).subscriptionRateLimiter.checkLimit(params.subscriberId || 'anonymous');
       if (!rateLimitCheck.allowed) {
         logger.warn('Subscription rate limit exceeded:', { subscriberId: params.subscriberId, remaining: rateLimitCheck.remaining });
-        return { 
-          success: false, 
-          error: rateLimitCheck.error || 'Subscription rate limit exceeded' 
-        };
+        return UnifiedKGErrorHandler.createRateLimitError(
+          rateLimitCheck.remaining || 0,
+          rateLimitCheck.resetTime || Date.now(),
+          { operation: 'subscribe', subscriberId: params.subscriberId }
+        );
       }
 
       // Comprehensive validation
       const validation = UnifiedKGValidator.validateSubscription(params);
       if (!validation.isValid) {
-        const errorMessage = UnifiedKGValidator.formatErrors(validation.errors);
+        const fieldErrors = validation.errors.map(error => ({
+          field: error.field || 'unknown',
+          message: error.message
+        }));
         logger.warn('Subscription validation failed:', { params, errors: validation.errors });
-        return { 
-          success: false, 
-          error: errorMessage 
-        };
+        return UnifiedKGErrorHandler.createValidationError(
+          fieldErrors,
+          { operation: 'subscribe', subscriberId: params.subscriberId }
+        );
       }
 
       (handler as any).subscriptionManager.subscribe(params.entityType, params.subscriberId);
@@ -530,21 +594,25 @@ export function registerUnifiedKGHandler(
       const rateLimitCheck = (handler as any).subscriptionRateLimiter.checkLimit(params.subscriberId || 'anonymous');
       if (!rateLimitCheck.allowed) {
         logger.warn('Unsubscription rate limit exceeded:', { subscriberId: params.subscriberId, remaining: rateLimitCheck.remaining });
-        return { 
-          success: false, 
-          error: rateLimitCheck.error || 'Subscription rate limit exceeded' 
-        };
+        return UnifiedKGErrorHandler.createRateLimitError(
+          rateLimitCheck.remaining || 0,
+          rateLimitCheck.resetTime || Date.now(),
+          { operation: 'unsubscribe', subscriberId: params.subscriberId }
+        );
       }
 
       // Comprehensive validation
       const validation = UnifiedKGValidator.validateSubscription(params);
       if (!validation.isValid) {
-        const errorMessage = UnifiedKGValidator.formatErrors(validation.errors);
+        const fieldErrors = validation.errors.map(error => ({
+          field: error.field || 'unknown',
+          message: error.message
+        }));
         logger.warn('Unsubscription validation failed:', { params, errors: validation.errors });
-        return { 
-          success: false, 
-          error: errorMessage 
-        };
+        return UnifiedKGErrorHandler.createValidationError(
+          fieldErrors,
+          { operation: 'unsubscribe', subscriberId: params.subscriberId }
+        );
       }
 
       (handler as any).subscriptionManager.unsubscribe(params.entityType, params.subscriberId);

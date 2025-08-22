@@ -52,6 +52,7 @@ export interface KGErrorContext {
   queryId?: string;
   userId?: string;
   sessionId?: string;
+  subscriberId?: string;
   additionalData?: Record<string, any>;
 }
 

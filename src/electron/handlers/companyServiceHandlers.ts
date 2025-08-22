@@ -59,7 +59,6 @@ export function registerCompanyServiceHandlers(
     {
       context: 'Company Service',
       operation: 'Create Company',
-      requiredParams: ['companyData'],
       schema: z
         .object({
           name: z.string().min(1),

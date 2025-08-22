@@ -44,8 +44,9 @@ export class OAuthSecurityValidator {
 
     if (!isValid) {
       logger.error('OAuth state parameter mismatch', {
-        expected: this.pendingOAuthState.substring(0, 8) + '...',
-        received: receivedState.substring(0, 8) + '...',
+        stateValidation: 'failed',
+        hasExpectedState: !!this.pendingOAuthState,
+        hasReceivedState: !!receivedState,
       });
     }
 
@@ -71,6 +72,7 @@ export class OAuthSecurityValidator {
   /**
    * Comprehensive OAuth callback request validation
    */
+  // eslint-disable-next-line complexity
   validateCallbackRequest(
     requestUrl: string,
     parsedUrl: url.UrlWithParsedQuery
@@ -133,7 +135,7 @@ export class OAuthSecurityValidator {
     }
 
     // 7. Validate expected parameters are present
-    const { code, error, state } = query;
+    const { code, error } = query;
 
     if (!code && !error) {
       return 'Missing required OAuth parameters (code or error)';

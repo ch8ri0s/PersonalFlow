@@ -2,7 +2,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import { google } from 'googleapis';
 import { logger } from '../../utils/logger';
-import type { GmailAuthConfig, GmailTokens } from './types';
+import type { GmailAuthConfig } from './types';
 import { OAuthSecurityValidator } from './security/OAuthSecurityValidator';
 import { OAuthCallbackServer } from './server/OAuthCallbackServer';
 import { GmailCredentialManager } from './credentials/GmailCredentialManager';
@@ -65,9 +65,6 @@ export class GmailAuthenticationService {
       hasClientId: !!clientId,
       hasClientSecret: !!clientSecret,
       redirectUri,
-      clientIdPreview: clientId
-        ? clientId.substring(0, 10) + '...'
-        : 'undefined',
     });
 
     if (!clientId || !clientSecret) {
@@ -110,7 +107,7 @@ export class GmailAuthenticationService {
     });
 
     logger.info('OAuth2 client initialized successfully', {
-      clientId: clientId.substring(0, 10) + '...',
+      hasClientId: !!clientId,
       redirectUri,
     });
   }
@@ -204,7 +201,7 @@ export class GmailAuthenticationService {
       logger.error('Failed to handle OAuth callback', {
         error: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined,
-        code: code?.substring(0, 20) + '...', // Log first 20 chars of code for debugging
+        codeReceived: !!code,
       });
       throw new Error(
         `Failed to complete OAuth authorization: ${error instanceof Error ? error.message : String(error)}`

@@ -1,0 +1,127 @@
+import React from 'react';
+import { AlertTriangle, Clock } from 'lucide-react';
+import { Button } from '../ui';
+
+export interface ConfirmationData {
+  duplicates?: Array<{
+    id: string;
+    name: string;
+    confidence: number;
+  }>;
+  companyCreated?: {
+    id: string;
+    name: string;
+  };
+  message?: string;
+}
+
+interface StreamlinedConfirmationDialogProps {
+  open: boolean;
+  confirmationData: ConfirmationData | null;
+  confirmationTimer: number | null;
+  isExecuting: boolean;
+  onProceed: () => void;
+  onCancel: () => void;
+}
+
+export const StreamlinedConfirmationDialog: React.FC<StreamlinedConfirmationDialogProps> = ({
+  open,
+  confirmationData,
+  confirmationTimer,
+  isExecuting,
+  onProceed,
+  onCancel,
+}) => {
+  if (!open || !confirmationData) {
+    return null;
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+      <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
+        <div className="flex items-center gap-3 mb-4">
+          <AlertTriangle className="h-6 w-6 text-yellow-500" />
+          <h3 className="text-lg font-semibold">
+            {confirmationData.duplicates ? 'Potential Duplicates Found' : 'Confirm Action'}
+          </h3>
+        </div>
+        
+        {/* Duplicates Section */}
+        {confirmationData.duplicates && confirmationData.duplicates.length > 0 && (
+          <div className="mb-4">
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+              Similar contacts were found:
+            </p>
+            <div className="space-y-2">
+              {confirmationData.duplicates.map((duplicate, index) => (
+                <div key={index} className="flex justify-between items-center p-2 bg-gray-50 dark:bg-gray-700 rounded">
+                  <span className="text-sm">{duplicate.name}</span>
+                  <span className="text-xs text-gray-500">{duplicate.confidence}% match</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-gray-500 mt-2">
+              Do you want to create the contact anyway?
+            </p>
+          </div>
+        )}
+        
+        {/* Company Created Section */}
+        {confirmationData.companyCreated && (
+          <div className="mb-4 p-3 bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded">
+            <p className="text-sm text-green-700 dark:text-green-300">
+              ✓ Created new company: <strong>{confirmationData.companyCreated.name}</strong>
+            </p>
+          </div>
+        )}
+        
+        {/* Custom Message */}
+        {confirmationData.message && (
+          <div className="mb-4">
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              {confirmationData.message}
+            </p>
+          </div>
+        )}
+        
+        {/* Auto-timer Section */}
+        {confirmationTimer !== null && confirmationTimer > 0 && (
+          <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/30 rounded flex items-center gap-2">
+            <Clock className="h-4 w-4 text-blue-600" />
+            <span className="text-sm text-blue-700 dark:text-blue-300">
+              Auto-proceeding in {confirmationTimer} seconds...
+            </span>
+          </div>
+        )}
+        
+        {/* Actions */}
+        <div className="flex gap-2">
+          <Button 
+            variant="outline" 
+            onClick={onCancel}
+            className="flex-1"
+            disabled={isExecuting}
+          >
+            Cancel
+          </Button>
+          <Button 
+            onClick={onProceed}
+            disabled={isExecuting}
+            className="flex-1"
+          >
+            {isExecuting ? (
+              <>
+                <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2" />
+                Creating...
+              </>
+            ) : (
+              'Create Anyway'
+            )}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default StreamlinedConfirmationDialog;

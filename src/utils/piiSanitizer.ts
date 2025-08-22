@@ -154,6 +154,87 @@ export function sanitizePhone(phone?: string): string {
 }
 
 /**
+ * Helper: Check if a field key contains PII
+ */
+function isPIIField(key: string): boolean {
+  const lowerKey = key.toLowerCase();
+  return lowerKey.includes('email') || 
+         lowerKey.includes('phone') || 
+         lowerKey.includes('name') || 
+         lowerKey === 'first_name' || 
+         lowerKey === 'last_name' ||
+         lowerKey.includes('note') || 
+         lowerKey.includes('description') ||
+         lowerKey.includes('address');
+}
+
+/**
+ * Helper: Sanitize PII value based on field type
+ */
+function sanitizePIIValue(key: string, value: any): any {
+  const lowerKey = key.toLowerCase();
+  
+  if (lowerKey.includes('email')) {
+    return sanitizeEmail(value as string);
+  } else if (lowerKey.includes('phone')) {
+    return sanitizePhone(value as string);
+  } else if (lowerKey.includes('name') || lowerKey === 'first_name' || lowerKey === 'last_name') {
+    return typeof value === 'string' && value.trim() 
+      ? `${(value as string)[0]}***` 
+      : value;
+  } else if (lowerKey.includes('note') || lowerKey.includes('description')) {
+    return typeof value === 'string' 
+      ? `${value.length} chars` 
+      : value;
+  } else if (lowerKey.includes('address')) {
+    return typeof value === 'string' 
+      ? 'address-provided' 
+      : value;
+  }
+  
+  return value;
+}
+
+/**
+ * Helper: Sanitize array objects
+ */
+function sanitizeArray(obj: any[], depth: number, maxDepth: number, preserveArrayLength: boolean, sanitizeRecursive: Function): any {
+  if (preserveArrayLength) {
+    return obj.map((item, index) => {
+      if (index < 3) {
+        return sanitizeRecursive(item, depth + 1);
+      }
+      return `... ${obj.length - 3} more items`;
+    });
+  }
+  return `Array[${obj.length}]`;
+}
+
+/**
+ * Helper: Sanitize object properties
+ */
+function sanitizeObject(obj: any, depth: number, sanitizeRecursive: Function): any {
+  const sanitized: any = {};
+  
+  for (const [key, value] of Object.entries(obj)) {
+    if (isPIIField(key)) {
+      sanitized[key] = sanitizePIIValue(key, value);
+    } else {
+      sanitized[key] = sanitizeRecursive(value, depth + 1);
+    }
+  }
+  
+  return sanitized;
+}
+
+/**
+ * Helper: Check if sanitization should stop
+ */
+function shouldStopSanitization(depth: number, maxDepth: number, obj: any): boolean {
+  return depth >= maxDepth || obj === null || obj === undefined;
+}
+
+/**
  * General purpose sanitizer for any object that might contain PII
  */
 export function sanitizeForLog(data: any, options: { 
@@ -163,51 +244,16 @@ export function sanitizeForLog(data: any, options: {
   const { preserveArrayLength = true, maxDepth = 3 } = options;
 
   function sanitizeRecursive(obj: any, depth: number): any {
-    if (depth >= maxDepth || obj === null || obj === undefined) {
+    if (shouldStopSanitization(depth, maxDepth, obj)) {
       return obj;
     }
 
     if (Array.isArray(obj)) {
-      if (preserveArrayLength) {
-        return obj.map((item, index) => {
-          if (index < 3) { // Only sanitize first 3 items for performance
-            return sanitizeRecursive(item, depth + 1);
-          }
-          return `... ${obj.length - 3} more items`;
-        });
-      }
-      return `Array[${obj.length}]`;
+      return sanitizeArray(obj, depth, maxDepth, preserveArrayLength, sanitizeRecursive);
     }
 
     if (typeof obj === 'object') {
-      const sanitized: any = {};
-      
-      for (const [key, value] of Object.entries(obj)) {
-        const lowerKey = key.toLowerCase();
-        
-        // Sanitize known PII fields
-        if (lowerKey.includes('email')) {
-          sanitized[key] = sanitizeEmail(value as string);
-        } else if (lowerKey.includes('phone')) {
-          sanitized[key] = sanitizePhone(value as string);
-        } else if (lowerKey.includes('name') || lowerKey === 'first_name' || lowerKey === 'last_name') {
-          sanitized[key] = typeof value === 'string' && value.trim() 
-            ? `${(value as string)[0]}***` 
-            : value;
-        } else if (lowerKey.includes('note') || lowerKey.includes('description')) {
-          sanitized[key] = typeof value === 'string' 
-            ? `${value.length} chars` 
-            : value;
-        } else if (lowerKey.includes('address')) {
-          sanitized[key] = typeof value === 'string' 
-            ? 'address-provided' 
-            : value;
-        } else {
-          sanitized[key] = sanitizeRecursive(value, depth + 1);
-        }
-      }
-      
-      return sanitized;
+      return sanitizeObject(obj, depth, sanitizeRecursive);
     }
 
     return obj;

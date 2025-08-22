@@ -629,8 +629,6 @@ export interface Services {
   knowledgeGraphService: KnowledgeGraphService | null;
   aiService: AIService | null;
   syncService: SyncService | null;
-  linkedInService: LinkedInService | null;
-  linkedInScraperService: LinkedInScraperService | null;
   publicLinkedInScraperService: any | null;
   paymentService: PaymentService | null;
   reportingService: ReportingService | null;

@@ -14,7 +14,7 @@ import { registerReportingHandlers } from './reportingHandlers';
 import { registerNoteHandlers } from './noteHandlers';
 import { registerMigrationHandlers } from './migrationHandlers';
 import { registerAIHandlers } from './aiHandlers';
-import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers';
+// import { registerLinkedInScraperHandlers } from './LinkedInScraperHandlers'; // Removed - service no longer available
 import { registerPublicLinkedInHandlers } from './publicLinkedInHandlers';
 import { registerKeychainHandlers } from './keychainHandlers';
 import { registerCompanyServiceHandlers } from './companyServiceHandlers';
@@ -38,6 +38,7 @@ import { registerContactWorkflowHandlers } from './contactWorkflowHandlers';
 import { Services } from '../../types/services';
 import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
 import { registerContactsNativeHandlers } from './contactsNativeHandlers';
+import { registerUnifiedKGHandler } from './unifiedKGHandler';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -84,6 +85,18 @@ export async function registerAllHandlers(
         name: 'system',
         register: () => registerSystemHandlers(ipcMain, services),
         requires: ['settingsService', 'db'],
+      },
+      {
+        name: 'unifiedKG',
+        register: () => {
+          logger.info('Registering unified Knowledge Graph handler');
+          const kgEvents = registerUnifiedKGHandler(ipcMain, services);
+          logger.info('Unified KG handler registered successfully', {
+            events: kgEvents,
+          });
+          return kgEvents;
+        },
+        requires: ['contactService', 'knowledgeGraphService'],
       },
       {
         name: 'user',
@@ -191,11 +204,11 @@ export async function registerAllHandlers(
           registerAIHandlers(ipcMain),
         requires: ['aiService', 'transformersService'],
       },
-      {
-        name: 'linkedin',
-        register: () => registerLinkedInScraperHandlers(ipcMain, services),
-        requires: [],
-      },
+      // {
+      //   name: 'linkedin',
+      //   register: () => registerLinkedInScraperHandlers(ipcMain, services),
+      //   requires: [],
+      // }, // Removed - linkedInScraperService no longer available
       {
         name: 'publicLinkedIn',
         register: () =>

@@ -189,33 +189,49 @@ export function formatValidationErrors(errors: FieldErrors): string[] {
 }
 
 /**
- * Check if form has any changes
+ * Helper: Check if basic form fields have changed
  */
-export function hasFormChanges(original: ContactFormData, current: ContactFormData): boolean {
-  // Compare basic fields
+function hasBasicFieldChanges(original: ContactFormData, current: ContactFormData): boolean {
   if (original.firstName !== current.firstName) return true;
   if (original.lastName !== current.lastName) return true;
   if (original.company !== current.company) return true;
   if (original.linkedinUrl !== current.linkedinUrl) return true;
   if (original.notes !== current.notes) return true;
+  return false;
+}
+
+/**
+ * Helper: Check if arrays have different lengths
+ */
+function arraysHaveDifferentLength<T>(arr1?: T[], arr2?: T[]): boolean {
+  return arr1?.length !== arr2?.length;
+}
+
+/**
+ * Helper: Check if contact method arrays (emails/phones) have changed
+ */
+function hasContactMethodChanges<T extends { value: string; isPrimary?: boolean }>(
+  original?: T[],
+  current?: T[]
+): boolean {
+  if (arraysHaveDifferentLength(original, current)) return true;
   
-  // Compare email arrays
-  if (original.emails?.length !== current.emails?.length) return true;
-  if (original.emails) {
-    for (let i = 0; i < original.emails.length; i++) {
-      if (original.emails[i].value !== current.emails?.[i]?.value) return true;
-      if (original.emails[i].isPrimary !== current.emails?.[i]?.isPrimary) return true;
+  if (original) {
+    for (let i = 0; i < original.length; i++) {
+      if (original[i].value !== current?.[i]?.value) return true;
+      if (original[i].isPrimary !== current?.[i]?.isPrimary) return true;
     }
   }
   
-  // Compare phone arrays
-  if (original.phones?.length !== current.phones?.length) return true;
-  if (original.phones) {
-    for (let i = 0; i < original.phones.length; i++) {
-      if (original.phones[i].value !== current.phones?.[i]?.value) return true;
-      if (original.phones[i].isPrimary !== current.phones?.[i]?.isPrimary) return true;
-    }
-  }
-  
+  return false;
+}
+
+/**
+ * Check if form has any changes
+ */
+export function hasFormChanges(original: ContactFormData, current: ContactFormData): boolean {
+  if (hasBasicFieldChanges(original, current)) return true;
+  if (hasContactMethodChanges(original.emails, current.emails)) return true;
+  if (hasContactMethodChanges(original.phones, current.phones)) return true;
   return false;
 }

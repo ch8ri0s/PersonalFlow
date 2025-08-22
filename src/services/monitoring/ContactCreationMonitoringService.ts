@@ -5,6 +5,9 @@ import { PerformanceMonitoringService } from '../PerformanceMonitoringService';
 import { AnalyticsService } from '../AnalyticsService';
 import { SettingsService } from '../../types/services';
 
+// Import setInterval and clearInterval for proper global scope usage
+const { setInterval, clearInterval } = global;
+
 export interface ContactCreationMetrics {
   operationId: string;
   operation:
@@ -106,9 +109,9 @@ export class ContactCreationMonitoringService extends BaseService {
   private dailyCosts = new Map<string, number>(); // date -> cost
 
   // Timer management for proper cleanup
-  private cleanupInterval?: NodeJS.Timeout;
-  private reportingInterval?: NodeJS.Timeout;
-  private retentionInterval?: NodeJS.Timeout;
+  private cleanupInterval?: ReturnType<typeof setInterval>;
+  private reportingInterval?: ReturnType<typeof setInterval>;
+  private retentionInterval?: ReturnType<typeof setInterval>;
 
   constructor(
     opikService?: OpikService,

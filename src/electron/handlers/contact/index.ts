@@ -69,31 +69,19 @@ export async function registerContactHandlers(
   ipcMain: any,
   services: Services
 ) {
-  const { contactService } = services as any;
-  const config: EntityConfig = {
-    entityName: 'Contact',
-    eventPrefix: 'contact',
-    service: contactService,
-    schemas: {
-      create: contactCreateSchema,
-      update: contactUpdateSchema,
-      delete: idOnlySchema,
-      getById: idOnlySchema,
-      custom: {},
-    },
-    middleware: [],
-  };
-
   const registered: string[] = [];
-  registered.push(
-    ...HandlerFactory.createCrudHandlers(ipcMain, contactService, config)
-  );
-  registered.push(
-    ...HandlerFactory.createSearchHandler(ipcMain, contactService, config)
-  );
-  registered.push(
-    ...HandlerFactory.createTagHandlers(ipcMain, contactService, config)
-  );
+  
+  // Use the comprehensive CRUD handlers that properly handle ServiceResult format
+  const crudResult = registerCrudHandlers(ipcMain, services);
+  registered.push(...crudResult.events);
+  
+  // Register other handler modules - pass the config from CRUD handlers
+  registered.push(...registerSearchHandlers(ipcMain, services, crudResult.config));
+  registered.push(...registerTagHandlers(ipcMain, services, crudResult.config));
+  registered.push(...registerContactSpecificHandlers(ipcMain, services));
+  registered.push(...registerImportExportHandlers(ipcMain, services));
+  registered.push(...registerIntelligenceHandlers(ipcMain, services));
+  
   return registered;
 }
 

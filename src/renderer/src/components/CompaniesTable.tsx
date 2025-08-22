@@ -100,7 +100,12 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
       setError(null);
       
       if (window.api && typeof (window.api as any).invoke === 'function') {
-        const response = await (window.api as any).invoke('company:getAll');
+        const response = await (window.api as any).invoke('kg:query', { 
+          query: { 
+            entityType: 'company', 
+            operation: 'get' 
+          } 
+        });
         
         if (response && response.success) {
           const companiesData = Array.isArray(response.data) ? response.data : [];
@@ -340,11 +345,21 @@ const CompaniesTable = forwardRef<CompaniesTableRef, CompaniesTableProps>(({
 
     try {
       if (window.api && typeof (window.api as any).invoke === 'function') {
-        const contacts = await (window.api as any).invoke('company:getContactsByCompanyId', companyId);
-        const contactNames = contacts.map((contact: any) => 
-          `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'
-        );
-        setContactTooltips(prev => ({ ...prev, [companyId]: contactNames }));
+        const response = await (window.api as any).invoke('kg:query', { 
+          query: { 
+            entityType: 'contact', 
+            operation: 'get',
+            filters: { company_id: companyId }
+          } 
+        });
+        
+        if (response && response.success) {
+          const contacts = Array.isArray(response.data) ? response.data : [];
+          const contactNames = contacts.map((contact: any) => 
+            `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || 'Unknown Contact'
+          );
+          setContactTooltips(prev => ({ ...prev, [companyId]: contactNames }));
+        }
       }
     } catch (error) {
       logger.error('Failed to load contact names:', error as Error);

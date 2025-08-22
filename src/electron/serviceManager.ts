@@ -138,6 +138,51 @@ export function getServices(): Services {
 }
 
 /**
+ * Checks if all services are ready and initialized
+ */
+export function isServicesReady(): boolean {
+  return initializationComplete && !isInitializing;
+}
+
+/**
+ * Gets detailed service status for debugging
+ */
+export function getServiceStatus(): {
+  ready: boolean;
+  initializing: boolean;
+  initializationComplete: boolean;
+  availableServices: string[];
+  unavailableServices: string[];
+  totalServices: number;
+  coreServicesReady: boolean;
+} {
+  const services = diGetServices();
+  const allServiceKeys = Object.keys(services);
+  const availableServices = allServiceKeys.filter(
+    (key) => services[key as keyof Services] !== null
+  );
+  const unavailableServices = allServiceKeys.filter(
+    (key) => services[key as keyof Services] === null
+  );
+  
+  // Define core services that are essential for basic functionality
+  const coreServices = ['db', 'settingsService', 'userService', 'secureStorageService'];
+  const coreServicesReady = coreServices.every(service => 
+    availableServices.includes(service)
+  );
+  
+  return {
+    ready: isServicesReady(),
+    initializing: isInitializing,
+    initializationComplete,
+    availableServices,
+    unavailableServices,
+    totalServices: allServiceKeys.length,
+    coreServicesReady
+  };
+}
+
+/**
  * Service manager object for backward compatibility
  */
 export const serviceManager = diServiceManager;

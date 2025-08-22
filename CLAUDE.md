@@ -8,6 +8,23 @@ NEVER create files unless they're absolutely necessary for achieving your goal.
 ALWAYS prefer editing an existing file to creating a new one.
 NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.
 
+## Code Quality Rules
+
+### **MANDATORY: TypeScript and Lint Validation**
+**All new file modifications MUST pass TypeScript checking and linting before being committed.**
+
+The pre-commit hook automatically enforces:
+- `npm run typecheck:main` - TypeScript checking for main process
+- `npm run typecheck:renderer` - TypeScript checking for renderer  
+- ESLint with auto-fix and validation
+
+**Before creating or modifying any TypeScript files:**
+1. Run `npm run typecheck` to verify TypeScript compliance
+2. Run `npm run lint` to check and fix linting issues
+3. Fix all errors before proceeding with the commit
+
+The existing pre-commit hook at `.git/hooks/pre-commit` will automatically enforce these rules.
+
 ## Development Commands
 
 ### Core Development

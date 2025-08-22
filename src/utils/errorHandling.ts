@@ -5,6 +5,9 @@
 
 import { logger } from './logger';
 
+// Import setTimeout for proper global scope usage
+const { setTimeout } = global;
+
 export interface ServiceResult<T = any> {
   success: boolean;
   data?: T;

@@ -116,7 +116,9 @@ export const VirtualizedCompaniesTable = forwardRef<
         setLoading(true);
         setError(null);
 
-        const response = await window.api.invoke('company:getAll');
+        const response = await window.api.invoke('kg:query', { 
+          query: { entityType: 'company', operation: 'get' } 
+        });
         logger.info('Companies response:', response);
         
         if (response.success) {

@@ -5,7 +5,7 @@
 import { IpcMain, app, shell } from 'electron';
 import { logger } from '../../utils/logger';
 import { LogLevel } from '../../types/logger';
-import { initializeServices } from '../serviceManager';
+import { initializeServices, getServiceStatus } from '../serviceManager';
 import { Services } from '../../types/serviceManager';
 import {
   ServiceResult,
@@ -444,6 +444,19 @@ export function registerSystemHandlers(
     );
     registeredEvents.push(saveSettingsEvent);
 
+    // Add settings:save as an alias for settings:update for backward compatibility
+    const saveSettingsAliasEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      'settings:save',
+      (settingsData: unknown) => wrapper.saveSettings(settingsData),
+      {
+        context: 'System Handler',
+        operation: 'Save Settings (Alias)',
+        schema: SettingsUpdateSchema,
+      }
+    );
+    registeredEvents.push(saveSettingsAliasEvent);
+
 
     const getSettingsEvent = HandlerFactory.createCustomHandler(
       ipcMain,
@@ -514,6 +527,20 @@ export function registerSystemHandlers(
     }
   );
   registeredEvents.push(getGitVersionEvent);
+
+  // Service readiness check handler
+  const isServicesReadyEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'system:isServicesReady',
+    async () => {
+      return getServiceStatus();
+    },
+    {
+      context: 'System Handler',
+      operation: 'Check Services Ready',
+    }
+  );
+  registeredEvents.push(isServicesReadyEvent);
 
   // Logging handler for renderer process
   const logEvent = HandlerFactory.createCustomHandler(

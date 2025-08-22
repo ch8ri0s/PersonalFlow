@@ -8,6 +8,11 @@ import type {
   Relationship,
 } from '../types/contacts';
 import { mapDBContactToUIContact } from '../types/contacts';
+
+// Import unified data hooks
+import { useContact, useContacts, useUnifiedMutation } from '../hooks/useUnifiedData';
+import { LoadingSpinner } from '../components/LoadingSpinner';
+import { ErrorMessage } from '../components/ErrorMessage';
 import { EditContactModal } from '../components/EditContactModal';
 import { Toaster, toast } from 'react-hot-toast';
 // import { enhanceContact } from '../utils/contactEnhancement';
@@ -45,13 +50,17 @@ interface ContactDetailProps {
 const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [contact, setContact] = useState<Contact | null>(null);
+  
+  // Use unified data for single contact
+  const { data: contact, loading: isLoading, error: contactError, refetch: refetchContact } = useContact(id || '', ['phones', 'emails']);
+  const { data: allContacts } = useContacts();
+  const { mutate: updateContactMutation } = useUnifiedMutation();
+  const { mutate: deleteContactMutation } = useUnifiedMutation();
+  
   const [notes, setNotes] = useState<Note[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [isLinkedInModalOpen, setIsLinkedInModalOpen] =
     useState<boolean>(false);
-  const [contacts, setContacts] = useState<Contact[]>([]);
   const [currentContactIndex, setCurrentContactIndex] = useState<number>(-1);
   const [loadingEnhancement, setLoadingEnhancement] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>('details');
@@ -90,112 +99,13 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     setEnhancementSidebarOpen: () => {},
   };
 
-  // Get all contacts for navigation
+  // Contacts are now loaded via useContacts hook
+  // No need for manual fetching
+
+  // Find current contact index - Update when id or allContacts change
   useEffect(() => {
-    const fetchContacts = async () => {
-      try {
-        logger.debug('Fetching contacts for navigation...');
-        const result = await window.api.invoke('contact:getAll');
-        logger.debug('Raw API result:', {
-          success: result ? 'response received' : 'no response',
-          type: typeof result,
-          isArray: Array.isArray(result),
-          hasData: result && 'data' in result,
-          hasSuccess: result && 'success' in result,
-        });
-
-        let contactsArray: any[] = [];
-
-        // Handle different response formats
-        if (Array.isArray(result)) {
-          // Direct array response
-          contactsArray = result;
-          logger.debug('Using direct array format');
-        } else if (
-          result &&
-          typeof result === 'object' &&
-          'success' in result
-        ) {
-          // SystemResponse format
-          const systemResponse = result as {
-            success: boolean;
-            data?: any;
-            message?: string;
-          };
-          if (systemResponse.success && Array.isArray(systemResponse.data)) {
-            contactsArray = systemResponse.data;
-            logger.debug('Using SystemResponse format');
-          } else {
-            logger.error('API returned error:', {
-              message: systemResponse.message,
-            });
-            return;
-          }
-        } else if (
-          result &&
-          typeof result === 'object' &&
-          'contacts' in result
-        ) {
-          // Legacy format with contacts property
-          contactsArray = (result as any).contacts || [];
-          logger.debug('Using legacy format');
-        } else {
-          logger.error('Unexpected API response format:', {
-            hasResult: !!result,
-            resultType: typeof result,
-          });
-          return;
-        }
-
-        logger.debug('Extracted contacts array:', {
-          contactCount: contactsArray.length,
-          sanitizedContacts: sanitizeContactsForLog(contactsArray.slice(0, 3)), // Only log first 3 for brevity
-        });
-
-        if (contactsArray.length === 0) {
-          logger.warn('No contacts found in API response');
-          setContacts([]);
-          return;
-        }
-
-        const mappedContacts = contactsArray.map(mapDBContactToUIContact);
-        logger.debug('Mapped contacts:', {
-          mappedCount: mappedContacts.length,
-          sampleMappedContacts: sanitizeContactsForLog(
-            mappedContacts.slice(0, 2)
-          ),
-        });
-        setContacts(mappedContacts);
-
-        logger.debug('Contacts loaded:', {
-          count: mappedContacts.length,
-          currentId: id,
-        });
-
-        // Set current contact index after contacts are loaded
-        if (id && mappedContacts.length > 0) {
-          const index = mappedContacts.findIndex((c: Contact) => c.id === id);
-          logger.debug('Setting current contact index:', {
-            id,
-            index,
-            found: index !== -1,
-          });
-          setCurrentContactIndex(index);
-        }
-      } catch (error) {
-        logger.error('Error loading contacts:', {
-          error: error instanceof Error ? error.message : String(error),
-          stack: error instanceof Error ? error.stack : undefined,
-        });
-      }
-    };
-    fetchContacts();
-  }, [id]); // Add id as dependency to re-fetch when contact changes
-
-  // Find current contact index - Update when id or contacts change
-  useEffect(() => {
-    if (contacts.length > 0 && id) {
-      const index = contacts.findIndex((c) => c.id === id);
+    if (allContacts && allContacts.length > 0 && id) {
+      const index = allContacts.findIndex((c: Contact) => c.id === id);
       if (index !== currentContactIndex) {
         logger.debug('Updating contact index:', {
           id,
@@ -205,26 +115,15 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         setCurrentContactIndex(index);
       }
     }
-  }, [contacts, id, currentContactIndex]);
+  }, [allContacts, id, currentContactIndex]);
 
-  // Load contact data
-  const loadContact = useCallback(async () => {
-    if (!id) return;
-
-    try {
-      setIsLoading(true);
-      const result = await window.api.invoke('contact:getById', id);
-      if (result?.success && result.data) {
-        const mappedContact = mapDBContactToUIContact(result.data);
-        setContact(mappedContact);
-        setSelectedData?.(mappedContact);
-      }
-    } catch (error) {
-      logger.error('Error reloading contact:', { error });
-    } finally {
-      setIsLoading(false);
+  // Contact data is now loaded via useContact hook
+  // Update setSelectedData when contact changes
+  useEffect(() => {
+    if (contact) {
+      setSelectedData?.(contact);
     }
-  }, [id, setSelectedData]);
+  }, [contact, setSelectedData]);
 
   // Load notes for the current contact
   const loadNotes = useCallback(async () => {
@@ -243,19 +142,21 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     }
   }, [contact?.id]);
 
-  // Handle contact updates
+  // Handle contact updates using unified data
   const handleUpdateContact = useCallback(
     async (updatedData: Partial<Contact>) => {
       if (!contact?.id) return;
 
       try {
-        const result = await window.api.invoke(
-          'contact:update',
-          contact.id,
-          updatedData
-        );
-        if (result?.success) {
-          await loadContact();
+        const result = await updateContactMutation({
+          entityType: 'contact',
+          operation: 'update',
+          id: contact.id,
+          data: updatedData
+        });
+        
+        if (result) {
+          await refetchContact();
           toast.success('Contact updated successfully');
         } else {
           toast.error('Failed to update contact');
@@ -265,19 +166,15 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         toast.error('Error updating contact');
       }
     },
-    [contact?.id, loadContact]
+    [contact?.id, updateContactMutation, refetchContact]
   );
 
-  // Load contact data on mount and when ID changes
+  // Load notes when contact changes
   useEffect(() => {
-    if (id) {
-      // call inside effect without referencing functions in dependency to avoid pre-declaration warnings
-      (async () => {
-        await Promise.all([loadContact(), loadNotes()]);
-      })();
+    if (contact?.id) {
+      loadNotes();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [contact?.id, loadNotes]);
 
   // Clear selected data when component unmounts
   useEffect(() => {
@@ -289,9 +186,9 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   // Navigate between contacts
   const navigateToContact = useCallback(
     (direction: 'prev' | 'next') => {
-      if (contacts.length <= 1 || currentContactIndex === -1) {
+      if (!allContacts || allContacts.length <= 1 || currentContactIndex === -1) {
         logger.debug('Navigation disabled:', {
-          contactsLength: contacts.length,
+          contactsLength: allContacts?.length || 0,
           currentIndex: currentContactIndex,
         });
         return;
@@ -301,16 +198,16 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       if (direction === 'prev') {
         newIndex =
           currentContactIndex <= 0
-            ? contacts.length - 1
+            ? allContacts.length - 1
             : currentContactIndex - 1;
       } else {
         newIndex =
-          currentContactIndex >= contacts.length - 1
+          currentContactIndex >= allContacts.length - 1
             ? 0
             : currentContactIndex + 1;
       }
 
-      const nextContact = contacts[newIndex];
+      const nextContact = allContacts[newIndex];
       if (nextContact && nextContact.id) {
         logger.debug('Navigating contact', {
           direction,
@@ -323,7 +220,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         logger.error('Invalid contact at index:', { index: newIndex });
       }
     },
-    [contacts, currentContactIndex, navigate]
+    [allContacts, currentContactIndex, navigate]
   );
 
   // Add keyboard navigation
@@ -465,8 +362,8 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
   const handleAcceptEnhancement = (enhancedContact: Contact) => {
     if (!contact) return;
 
-    // Update the contact with enhanced information
-    setContact(enhancedContact);
+    // Enhanced contact information is automatically updated via unified data subscriptions
+    logger.info('Contact enhancement accepted', { contactId: enhancedContact.id });
 
     // Save to backend (this would be an API call in a real app)
     toast.success('Contact enhanced successfully');
@@ -507,11 +404,14 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     setDeleteModal((prev) => ({ ...prev, isDeleting: true }));
 
     try {
-      const response = await window.api.invoke('contact:delete', contact.id);
-      if (!response.success) {
-        const errorMsg = response.error || 'Unknown error';
-        toast.error(`Failed to delete contact: ${errorMsg}`);
-        throw new Error(errorMsg);
+      const result = await deleteContactMutation({
+        entityType: 'contact',
+        operation: 'delete',
+        id: contact.id
+      });
+      
+      if (!result) {
+        throw new Error('Delete failed');
       }
 
       toast.success(
@@ -536,18 +436,9 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
     }
   };
 
-  // Loading state
-  if (isLoading) {
-    return (
-      <div className="container mx-auto p-8">
-        <div className="text-center">
-          <p>Loading contact details...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Not found state
+  // Loading and error states handled by unified data hooks
+  if (isLoading) return <LoadingSpinner />;
+  if (contactError) return <ErrorMessage message={contactError} />;
   if (!contact) {
     return (
       <div className="container mx-auto p-8">
@@ -586,10 +477,10 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
       <ContactDetailHeader
         contact={contact}
         currentContactIndex={currentContactIndex}
-        totalContacts={contacts.length}
+        totalContacts={allContacts?.length || 0}
         onNavigateContact={navigateToContact}
         isNavigationDisabled={
-          contacts.length <= 1 || currentContactIndex === -1
+          !allContacts || allContacts.length <= 1 || currentContactIndex === -1
         }
       />
 
@@ -620,7 +511,7 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         {activeTab === 'enrichment' && (
           <ContactEnhancementTab
             contact={contact}
-            onContactUpdate={loadContact}
+            onContactUpdate={refetchContact}
           />
         )}
       </div>

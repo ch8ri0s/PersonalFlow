@@ -18,6 +18,30 @@ import KnowledgeGraphService from '../KnowledgeGraphService';
 import { EnhancedContactService } from '../EnhancedContactService';
 import ReportingService from '../ReportingService';
 
+// Import all services that were being dynamically loaded
+import { GmailService } from '../GmailService';
+import { PublicLinkedInScraperService } from '../linkedin/PublicLinkedInScraperService';
+import BiometricAuthenticationService from '../BiometricAuthenticationService';
+import { AnalyticsService } from '../AnalyticsService';
+import { PostHogAnalyticsService } from '../PostHogAnalyticsService';
+import { PerformanceMonitoringService } from '../PerformanceMonitoringService';
+import { OpikService } from '../OpikService';
+import { TransformersService } from '../TransformersService';
+import SyncService from '../SyncService';
+import PaymentService from '../PaymentService';
+import { EmbeddingsService } from '../EmbeddingsService';
+import VectorStoreService from '../vector/VectorStoreService';
+import { ContactVectorDeduplicationService } from '../contact/ContactVectorDeduplicationService';
+import { ContactDeduplicationService } from '../contact/ContactDeduplicationService';
+import { ContactWorkflowOrchestrator } from '../contact/ContactWorkflowOrchestrator';
+import AgentManager from '../agents/AgentManager';
+import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
+import { ContactIntelligenceService } from '../contact/ContactIntelligenceService';
+import RelationshipIntelligenceService from '../RelationshipIntelligenceService';
+import AIService from '../AIService';
+import { ReminderService } from '../ReminderService';
+import PromptManager from '../PromptManager';
+
 // Service configuration interface
 export interface ServiceConfig {
   id: string;
@@ -177,7 +201,7 @@ export class ServiceRegistry {
    * Register business logic services
    */
   private registerBusinessServices(): void {
-    // Contact Service - Core business entity
+    // Contact Service - Core business entity - exists solely as dependency for contactService
     this.register({
       id: 'baseContactService',
       factory: (db) => {
@@ -243,7 +267,6 @@ export class ServiceRegistry {
     this.register({
       id: 'gmailService',
       factory: () => {
-        const { GmailService } = require('../GmailService');
         return new GmailService();
       },
       optional: true,
@@ -252,25 +275,11 @@ export class ServiceRegistry {
       tags: ['integration', 'email']
     }, ServiceCategory.INTEGRATION);
 
-    // LinkedIn Service
-    this.register({
-      id: 'linkedInService',
-      factory: (settingsService, contactService) => {
-        const LinkedInService = require('../linkedin/LinkedInService').default;
-        return new LinkedInService(settingsService, contactService);
-      },
-      dependencies: ['settingsService', 'contactService'],
-      optional: true,
-      backgroundInit: true,
-      description: 'LinkedIn integration service',
-      tags: ['integration', 'social']
-    }, ServiceCategory.INTEGRATION);
 
     // Public LinkedIn Scraper Service
     this.register({
       id: 'publicLinkedInScraperService',
       factory: (settingsService) => {
-        const { PublicLinkedInScraperService } = require('../linkedin/PublicLinkedInScraperService');
         return new PublicLinkedInScraperService(settingsService);
       },
       dependencies: ['settingsService'],
@@ -280,18 +289,6 @@ export class ServiceRegistry {
       tags: ['integration', 'scraping']
     }, ServiceCategory.INTEGRATION);
 
-    // Enhanced LinkedIn Scraper Service
-    this.register({
-      id: 'linkedInScraperService',
-      factory: () => {
-        const { EnhancedLinkedInScraperService } = require('../linkedin/EnhancedLinkedInScraperService');
-        return new EnhancedLinkedInScraperService();
-      },
-      optional: true,
-      backgroundInit: true,
-      description: 'Enhanced LinkedIn scraping with automation',
-      tags: ['integration', 'scraping', 'automation']
-    }, ServiceCategory.INTEGRATION);
   }
 
   /**
@@ -302,7 +299,6 @@ export class ServiceRegistry {
     this.register({
       id: 'biometricAuthenticationService',
       factory: (db) => {
-        const BiometricAuthenticationService = require('../BiometricAuthenticationService').default;
         return new BiometricAuthenticationService(db);
       },
       dependencies: ['db'],
@@ -316,7 +312,6 @@ export class ServiceRegistry {
     this.register({
       id: 'analyticsService',
       factory: (settingsService) => {
-        const { AnalyticsService } = require('../AnalyticsService');
         return new AnalyticsService(settingsService);
       },
       dependencies: ['settingsService'],
@@ -330,7 +325,6 @@ export class ServiceRegistry {
     this.register({
       id: 'postHogAnalyticsService',
       factory: (settingsService) => {
-        const { PostHogAnalyticsService } = require('../PostHogAnalyticsService');
         return new PostHogAnalyticsService(settingsService);
       },
       dependencies: ['settingsService'],
@@ -344,7 +338,6 @@ export class ServiceRegistry {
     this.register({
       id: 'performanceMonitoringService',
       factory: (settingsService) => {
-        const { PerformanceMonitoringService } = require('../PerformanceMonitoringService');
         return new PerformanceMonitoringService(settingsService);
       },
       dependencies: ['settingsService'],
@@ -358,7 +351,6 @@ export class ServiceRegistry {
     this.register({
       id: 'contactCreationMonitoringService',
       factory: () => {
-        const { ContactCreationMonitoringService } = require('../monitoring/ContactCreationMonitoringService');
         return new ContactCreationMonitoringService();
       },
       optional: true,
@@ -370,7 +362,6 @@ export class ServiceRegistry {
     this.register({
       id: 'opikService',
       factory: (settingsService) => {
-        const { OpikService } = require('../OpikService');
         return new OpikService(settingsService);
       },
       dependencies: ['settingsService'],
@@ -389,7 +380,6 @@ export class ServiceRegistry {
     this.register({
       id: 'transformersService',
       factory: () => {
-        const TransformersService = require('../TransformersService').default;
         return new TransformersService({
           useLocalModels: true,
           modelName: 'Xenova/all-MiniLM-L6-v2',
@@ -406,7 +396,6 @@ export class ServiceRegistry {
     this.register({
       id: 'embeddingsService',
       factory: (transformersService) => {
-        const { EmbeddingsService } = require('../EmbeddingsService');
         return new EmbeddingsService(transformersService, 'Xenova/all-MiniLM-L6-v2');
       },
       dependencies: ['transformersService'],
@@ -420,7 +409,6 @@ export class ServiceRegistry {
     this.register({
       id: 'vectorStoreService',
       factory: async () => {
-        const VectorStoreService = require('../vector/VectorStoreService').default;
         const instance = new VectorStoreService();
         await instance.initialize('Xenova/all-MiniLM-L6-v2', 384);
         return instance;
@@ -435,11 +423,11 @@ export class ServiceRegistry {
     this.register({
       id: 'aiService',
       factory: (settingsService, transformersService) => {
-        const AIService = require('../AIService').default;
         return new AIService(settingsService, transformersService);
       },
       dependencies: ['settingsService', 'transformersService'],
       optional: true,
+      backgroundInit: true, // Initialize in background since it depends on heavy transformers
       description: 'AI service for contact enhancement and analysis',
       tags: ['optional', 'ai', 'llm']
     }, ServiceCategory.OPTIONAL);
@@ -448,7 +436,6 @@ export class ServiceRegistry {
     this.register({
       id: 'promptManager',
       factory: async () => {
-        const PromptManager = require('../PromptManager').default;
         const instance = new PromptManager();
         await instance.initialize();
         return instance;
@@ -462,7 +449,6 @@ export class ServiceRegistry {
     this.register({
       id: 'contactVectorDeduplicationService',
       factory: (embeddingsService, vectorStoreService, contactService, contactCreationMonitoringService) => {
-        const { ContactVectorDeduplicationService } = require('../contact/ContactVectorDeduplicationService');
         return new ContactVectorDeduplicationService(
           embeddingsService,
           vectorStoreService,
@@ -481,7 +467,6 @@ export class ServiceRegistry {
     this.register({
       id: 'contactDeduplicationService',
       factory: (promptManager, aiService, contactService, contactCreationMonitoringService, vectorStoreService, embeddingsService, contactVectorDeduplicationService) => {
-        const { ContactDeduplicationService } = require('../contact/ContactDeduplicationService');
         return new ContactDeduplicationService(
           promptManager,
           aiService,
@@ -494,6 +479,7 @@ export class ServiceRegistry {
       },
       dependencies: ['promptManager', 'aiService', 'contactService', 'contactCreationMonitoringService', 'vectorStoreService', 'embeddingsService', 'contactVectorDeduplicationService'],
       optional: true,
+      backgroundInit: true, // Background init for heavy AI-dependent service
       description: 'LLM-powered contact deduplication',
       tags: ['optional', 'ai', 'deduplication']
     }, ServiceCategory.OPTIONAL);
@@ -502,7 +488,6 @@ export class ServiceRegistry {
     this.register({
       id: 'contactWorkflowOrchestrator',
       factory: (contactService, companyService, knowledgeGraphService, contactDeduplicationService) => {
-        const { ContactWorkflowOrchestrator } = require('../contact/ContactWorkflowOrchestrator');
         return new ContactWorkflowOrchestrator(
           contactService,
           companyService,
@@ -512,6 +497,7 @@ export class ServiceRegistry {
       },
       dependencies: ['contactService', 'companyService', 'knowledgeGraphService', 'contactDeduplicationService'],
       optional: true,
+      backgroundInit: true, // Background init since it depends on AI deduplication service
       description: 'Contact creation and management workflows',
       tags: ['optional', 'workflow', 'orchestration']
     }, ServiceCategory.OPTIONAL);
@@ -519,10 +505,10 @@ export class ServiceRegistry {
     // Sync Service
     this.register({
       id: 'syncService',
-      factory: () => {
-        const SyncService = require('../SyncService').default;
-        return new SyncService();
+      factory: (db, settingsService) => {
+        return new SyncService(db, settingsService);
       },
+      dependencies: ['db', 'settingsService'],
       optional: true,
       backgroundInit: true,
       description: 'Data synchronization service',
@@ -532,23 +518,55 @@ export class ServiceRegistry {
     // Payment Service
     this.register({
       id: 'paymentService',
-      factory: () => {
-        const PaymentService = require('../PaymentService').default;
-        return new PaymentService();
+      factory: (settingsService) => {
+        return new PaymentService(settingsService);
       },
+      dependencies: ['settingsService'],
       optional: true,
       backgroundInit: true,
       description: 'Subscription and payment processing',
       tags: ['optional', 'payments']
     }, ServiceCategory.OPTIONAL);
 
+    // Contact Intelligence Service
+    this.register({
+      id: 'contactIntelligenceService',
+      factory: (db) => {
+        return new ContactIntelligenceService(db);
+      },
+      dependencies: ['db'],
+      optional: true,
+      backgroundInit: true,
+      description: 'AI-powered contact insights and analysis',
+      tags: ['optional', 'ai', 'intelligence']
+    }, ServiceCategory.OPTIONAL);
+
+    // Relationship Intelligence Service
+    this.register({
+      id: 'relationshipIntelligenceService',
+      factory: (db) => {
+        return new RelationshipIntelligenceService(db);
+      },
+      dependencies: ['db'],
+      optional: true,
+      backgroundInit: true,
+      description: 'AI-powered relationship analysis and insights',
+      tags: ['optional', 'ai', 'relationships']
+    }, ServiceCategory.OPTIONAL);
+
     // Agent Manager
     this.register({
       id: 'agentManager',
-      factory: () => {
-        const AgentManager = require('../agents/AgentManager').default;
-        return new AgentManager();
+      factory: (db, contactService, transformersService, publicLinkedInScraperService) => {
+        const servicesForAgent = {
+          db,
+          contactService,
+          transformersService,
+          linkedInScraperService: publicLinkedInScraperService,
+        };
+        return new AgentManager(servicesForAgent);
       },
+      dependencies: ['db', 'contactService', 'transformersService', 'publicLinkedInScraperService'],
       optional: true,
       backgroundInit: true,
       description: 'AI agent management and orchestration',
@@ -646,6 +664,13 @@ export class ServiceRegistry {
       optionalServices: this.getOptionalServices().length,
       backgroundServices: this.getBackgroundServices().length
     };
+  }
+
+  /**
+   * Get the underlying DI container
+   */
+  getContainer(): DIContainer {
+    return this.container;
   }
 }
 

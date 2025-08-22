@@ -7,6 +7,9 @@ import { DatabaseService } from '../../types/services';
 import { LinkedInScrapingDebugService, ProfileCandidate, DebugControls } from './LinkedInScrapingDebugService';
 import SettingsService from '../SettingsService';
 
+// Import setTimeout for proper global scope usage
+const { setTimeout } = global;
+
 export interface ScrapingProgress {
   step: string;
   message: string;

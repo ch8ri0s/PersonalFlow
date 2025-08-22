@@ -1,0 +1,252 @@
+import { useState, useCallback, useEffect } from 'react';
+import type { StreamlinedContactData, WorkflowOptions } from '../components/contact/StreamlinedContactModal';
+
+export interface ValidationErrors {
+  [key: string]: string;
+}
+
+export interface UseStreamlinedContactFormProps {
+  initialData?: Partial<StreamlinedContactData>;
+  mode?: 'simple' | 'background' | 'full';
+}
+
+export interface UseStreamlinedContactFormReturn {
+  // Form data
+  formData: StreamlinedContactData;
+  workflowOptions: WorkflowOptions;
+  
+  // Validation
+  validationErrors: ValidationErrors;
+  isValid: boolean;
+  
+  // UI state
+  showAdvanced: boolean;
+  
+  // Actions
+  updateFormField: (field: keyof StreamlinedContactData, value: any) => void;
+  updateWorkflowOption: <K extends keyof WorkflowOptions>(key: K, value: WorkflowOptions[K]) => void;
+  setShowAdvanced: (show: boolean) => void;
+  validateForm: () => boolean;
+  resetForm: () => void;
+  clearValidationError: (field: string) => void;
+  
+  // Email management
+  addEmail: () => void;
+  removeEmail: (index: number) => void;
+  updateEmail: (index: number, field: 'value' | 'isPrimary', value: string | boolean) => void;
+  
+  // Phone management
+  addPhone: () => void;
+  removePhone: (index: number) => void;
+  updatePhone: (index: number, field: 'value' | 'isPrimary' | 'type', value: string | boolean) => void;
+}
+
+export const useStreamlinedContactForm = ({
+  initialData = {},
+  mode = 'simple'
+}: UseStreamlinedContactFormProps = {}): UseStreamlinedContactFormReturn => {
+  
+  const getInitialFormData = (): StreamlinedContactData => ({
+    firstName: '',
+    lastName: '',
+    jobTitle: '',
+    company: '',
+    notes: '',
+    emails: [],
+    phones: [],
+    linkedinUrl: '',
+    ...initialData
+  });
+
+  const getInitialWorkflowOptions = (): WorkflowOptions => ({
+    backgroundMode: mode === 'background',
+    skipDuplicateCheck: false,
+    skipCompanyExtraction: false,
+    showConfirmation: true,
+    duplicateThreshold: 85,
+    autoMergeThreshold: 95,
+    createMissingCompanies: true
+  });
+
+  // Form state
+  const [formData, setFormData] = useState<StreamlinedContactData>(getInitialFormData);
+  const [workflowOptions, setWorkflowOptions] = useState<WorkflowOptions>(getInitialWorkflowOptions);
+  const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
+  const [showAdvanced, setShowAdvanced] = useState(mode === 'full');
+
+  // Reset form when initialData changes
+  useEffect(() => {
+    setFormData(getInitialFormData());
+    setValidationErrors({});
+  }, [initialData]);
+
+  const validateForm = useCallback((): boolean => {
+    const errors: ValidationErrors = {};
+
+    // Required fields
+    if (!formData.firstName.trim()) {
+      errors.firstName = 'First name is required';
+    }
+    if (!formData.lastName.trim()) {
+      errors.lastName = 'Last name is required';
+    }
+
+    // Email validation
+    if (formData.emails?.length) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      formData.emails.forEach((email, index) => {
+        if (email.value && !emailRegex.test(email.value)) {
+          errors[`email-${index}`] = 'Invalid email format';
+        }
+      });
+    }
+
+    // Phone validation
+    if (formData.phones?.length) {
+      const phoneRegex = /^[\+]?[\d\s\-\(\)\.]+$/;
+      formData.phones.forEach((phone, index) => {
+        if (phone.value) {
+          if (!phoneRegex.test(phone.value)) {
+            errors[`phone-${index}`] = 'Invalid phone format';
+          }
+          const digitsOnly = phone.value.replace(/\D/g, '');
+          if (digitsOnly.length < 7) {
+            errors[`phone-${index}`] = 'Phone number too short';
+          }
+        }
+      });
+    }
+
+    setValidationErrors(errors);
+    return Object.keys(errors).length === 0;
+  }, [formData]);
+
+  const isValid = Object.keys(validationErrors).length === 0;
+
+  const updateFormField = useCallback((field: keyof StreamlinedContactData, value: any) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    
+    // Clear validation error for this field
+    if (validationErrors[field]) {
+      setValidationErrors(prev => {
+        const { [field]: removed, ...rest } = prev;
+        return rest;
+      });
+    }
+  }, [validationErrors]);
+
+  const updateWorkflowOption = useCallback(<K extends keyof WorkflowOptions>(
+    key: K, 
+    value: WorkflowOptions[K]
+  ) => {
+    setWorkflowOptions(prev => ({ ...prev, [key]: value }));
+  }, []);
+
+  const clearValidationError = useCallback((field: string) => {
+    setValidationErrors(prev => {
+      const { [field]: removed, ...rest } = prev;
+      return rest;
+    });
+  }, []);
+
+  const resetForm = useCallback(() => {
+    setFormData(getInitialFormData());
+    setValidationErrors({});
+    setWorkflowOptions(getInitialWorkflowOptions());
+  }, [initialData, mode]);
+
+  // Email management
+  const addEmail = useCallback(() => {
+    setFormData(prev => ({
+      ...prev,
+      emails: [...(prev.emails || []), { value: '', isPrimary: prev.emails?.length === 0 }]
+    }));
+  }, []);
+
+  const removeEmail = useCallback((index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      emails: prev.emails?.filter((_, i) => i !== index) || []
+    }));
+    // Clear validation error for this email
+    clearValidationError(`email-${index}`);
+  }, [clearValidationError]);
+
+  const updateEmail = useCallback((index: number, field: 'value' | 'isPrimary', value: string | boolean) => {
+    setFormData(prev => ({
+      ...prev,
+      emails: prev.emails?.map((email, i) => 
+        i === index ? { ...email, [field]: value } : email
+      ) || []
+    }));
+    
+    if (field === 'value') {
+      clearValidationError(`email-${index}`);
+    }
+  }, [clearValidationError]);
+
+  // Phone management
+  const addPhone = useCallback(() => {
+    setFormData(prev => ({
+      ...prev,
+      phones: [...(prev.phones || []), { 
+        value: '', 
+        isPrimary: prev.phones?.length === 0, 
+        type: 'work' 
+      }]
+    }));
+  }, []);
+
+  const removePhone = useCallback((index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      phones: prev.phones?.filter((_, i) => i !== index) || []
+    }));
+    // Clear validation error for this phone
+    clearValidationError(`phone-${index}`);
+  }, [clearValidationError]);
+
+  const updatePhone = useCallback((index: number, field: 'value' | 'isPrimary' | 'type', value: string | boolean) => {
+    setFormData(prev => ({
+      ...prev,
+      phones: prev.phones?.map((phone, i) => 
+        i === index ? { ...phone, [field]: value } : phone
+      ) || []
+    }));
+    
+    if (field === 'value') {
+      clearValidationError(`phone-${index}`);
+    }
+  }, [clearValidationError]);
+
+  return {
+    // Form data
+    formData,
+    workflowOptions,
+    
+    // Validation
+    validationErrors,
+    isValid,
+    
+    // UI state
+    showAdvanced,
+    
+    // Actions
+    updateFormField,
+    updateWorkflowOption,
+    setShowAdvanced,
+    validateForm,
+    resetForm,
+    clearValidationError,
+    
+    // Email management
+    addEmail,
+    removeEmail,
+    updateEmail,
+    
+    // Phone management
+    addPhone,
+    removePhone,
+    updatePhone,
+  };
+};

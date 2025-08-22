@@ -7,18 +7,39 @@
  */
 
 import { DIContainer } from './DIContainer';
-import { ServiceRegistry, ServiceCategory } from './ServiceRegistry';
+import { ServiceRegistry } from './ServiceRegistry';
 import { Services } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { sendProgressUpdate } from '../../electron/appSetup';
 import { showErrorDialog } from '../../electron/windowManager';
 import { ensureDatabaseConsistency } from '../../utils/ensureDatabaseConsistency';
+import { initPerformanceMonitor } from '../../utils/initializationPerformance';
+import { getInitializationConfig, InitializationConfig } from '../../config/initializationConfig';
+import { ServiceInitializationStrategies, InitializationContext } from './ServiceInitializationStrategies';
+import { DependencyResolver } from './DependencyResolver';
+import { ServiceCompatibilityLayer } from './ServiceCompatibilityLayer';
+import { ServicePerformanceMonitor } from './ServicePerformanceMonitor';
+
+// Import setTimeout for proper global scope usage
+const { setTimeout } = global;
 
 export interface DIServiceManagerConfig {
   enableBackgroundInitialization: boolean;
   initializationTimeout: number;
   maxParallelInitialization: number;
   enableServiceMetrics: boolean;
+  enableParallelInitialization: boolean;
+  coreServicesParallelLimit: number;
+  essentialServicesParallelLimit: number;
+  backgroundServicesParallelLimit: number;
+}
+
+// Legacy config interface for backward compatibility
+export interface LegacyDIServiceManagerConfig {
+  enableBackgroundInitialization?: boolean;
+  initializationTimeout?: number;
+  maxParallelInitialization?: number;
+  enableServiceMetrics?: boolean;
 }
 
 export class DIServiceManager {
@@ -29,29 +50,60 @@ export class DIServiceManager {
   private initializationComplete = false;
   private backgroundInitPromise: Promise<void> | null = null;
 
-  private config: DIServiceManagerConfig = {
-    enableBackgroundInitialization: true,
-    initializationTimeout: 30000,
-    maxParallelInitialization: 5,
-    enableServiceMetrics: true
-  };
+  private config: InitializationConfig;
+  private initStrategies: ServiceInitializationStrategies;
+  private dependencyResolver: DependencyResolver;
+  private compatibilityLayer: ServiceCompatibilityLayer;
+  private performanceMonitor: ServicePerformanceMonitor;
 
-  constructor(config?: Partial<DIServiceManagerConfig>) {
+    constructor(config?: Partial<LegacyDIServiceManagerConfig>) {
+    // Get the base configuration
+    this.config = getInitializationConfig();
+    
+    // Apply legacy config overrides if provided
     if (config) {
-      this.config = { ...this.config, ...config };
+      this.config = {
+        ...this.config,
+        enableBackgroundInitialization: config.enableBackgroundInitialization ?? this.config.enableBackgroundInitialization,
+        initializationTimeout: config.initializationTimeout ?? this.config.initializationTimeout,
+        maxConcurrentServices: config.maxParallelInitialization ?? this.config.maxConcurrentServices,
+        enablePerformanceMonitoring: config.enableServiceMetrics ?? this.config.enablePerformanceMonitoring,
+      };
     }
 
     // Create DI container and registry
     this.container = new DIContainer({
       enableCircularDependencyDetection: true,
-      enableServiceMetrics: this.config.enableServiceMetrics,
+      enableServiceMetrics: this.config.enablePerformanceMonitoring,
       initializationTimeout: this.config.initializationTimeout,
       gracefulShutdown: true
     });
     
     this.registry = new ServiceRegistry(this.container);
     
-    logger.info('DI Service Manager initialized', { config: this.config });
+    // Initialize helper components
+    this.dependencyResolver = new DependencyResolver(this.registry);
+    this.compatibilityLayer = new ServiceCompatibilityLayer(this.services);
+    this.performanceMonitor = new ServicePerformanceMonitor();
+    
+    // Create initialization context
+    const initContext: InitializationContext = {
+      container: this.container,
+      registry: this.registry,
+      services: this.services,
+      config: this.config,
+      dependencyResolver: this.dependencyResolver
+    };
+    
+    this.initStrategies = new ServiceInitializationStrategies(initContext);
+    
+    logger.info('DI Service Manager initialized with parallel optimization', { 
+      config: this.config,
+      parallelEnabled: this.config.enableParallelInitialization,
+      coreLimit: this.config.coreServicesParallelLimit,
+      essentialLimit: this.config.essentialServicesParallelLimit,
+      backgroundLimit: this.config.backgroundServicesParallelLimit
+    });
   }
 
   /**
@@ -76,6 +128,10 @@ export class DIServiceManager {
     this.isInitializing = true;
     const startTime = Date.now();
 
+    // Start performance monitoring
+    initPerformanceMonitor.startMonitoring();
+    this.performanceMonitor.startInitializationMonitoring();
+
     try {
       // Pre-initialization checks
       this.progress(5, 'Checking database consistency');
@@ -87,29 +143,38 @@ export class DIServiceManager {
       this.progress(10, 'Registering services');
       await this.registry.registerAllServices();
 
-      // Initialize core services synchronously
+      // Initialize core services with parallel optimization
       this.progress(20, 'Initializing core services');
-      await this.initializeCoreServices();
+      await this.initStrategies.initializeCoreServices();
 
-      // Initialize essential business services
+      // Initialize essential business services with parallel optimization
       this.progress(50, 'Initializing business services');
-      await this.initializeEssentialServices();
+      await this.initStrategies.initializeEssentialServices();
 
       // Create services object for backward compatibility
       this.progress(70, 'Finalizing service setup');
-      await this.createServicesObject();
+      await this.compatibilityLayer.createServicesObject();
 
       this.progress(90, 'Services ready');
       this.initializationComplete = true;
 
+      // End performance monitoring and log summary
+      const performanceSummary = initPerformanceMonitor.endMonitoring();
       const initTime = Date.now() - startTime;
-      logger.info(`Core services initialized in ${initTime}ms - UI can start!`);
+      
+      logger.info(`🚀 Core services initialized in ${initTime}ms - UI can start!`, {
+        parallelEfficiency: `${performanceSummary.parallelEfficiency.toFixed(1)}%`,
+        totalDuration: `${performanceSummary.totalDuration}ms`
+      });
 
       // Start background initialization if enabled
       if (this.config.enableBackgroundInitialization) {
         this.progress(95, 'Starting background services');
-        this.backgroundInitPromise = this.initializeBackgroundServices();
+        this.backgroundInitPromise = this.initStrategies.initializeBackgroundServices();
       }
+      
+      // Log performance summary
+      this.performanceMonitor.logPerformanceSummary();
 
       return true;
     } catch (error) {
@@ -128,189 +193,16 @@ export class DIServiceManager {
     }
   }
 
-  /**
-   * Initialize core services that must be available immediately
-   */
-  private async initializeCoreServices(): Promise<void> {
-    const coreServices = this.registry.getCoreServices();
-    logger.info('Initializing core services', { services: coreServices });
 
-    // Initialize core services in dependency order
-    for (const serviceId of coreServices) {
-      try {
-        this.progress(
-          20 + (coreServices.indexOf(serviceId) / coreServices.length) * 20,
-          `Initializing ${serviceId}...`
-        );
-        
-        const service = await this.container.resolve(serviceId);
-        this.services[serviceId as keyof Services] = service;
-        
-        logger.debug(`Core service ${serviceId} initialized`);
-      } catch (error) {
-        logger.error(`Failed to initialize core service ${serviceId}`, { error });
-        throw error; // Core services are required
-      }
-    }
-  }
 
-  /**
-   * Initialize essential business services
-   */
-  private async initializeEssentialServices(): Promise<void> {
-    const essentialServices = [
-      ...this.registry.getServicesByCategory(ServiceCategory.BUSINESS),
-      ...this.registry.getServicesByCategory(ServiceCategory.UTILITY).filter(
-        id => !this.registry.getBackgroundServices().includes(id)
-      )
-    ];
 
-    logger.info('Initializing essential services', { services: essentialServices });
 
-    // Initialize in parallel where possible, respecting dependencies
-    for (const serviceId of essentialServices) {
-      try {
-        this.progress(
-          50 + (essentialServices.indexOf(serviceId) / essentialServices.length) * 15,
-          `Initializing ${serviceId}...`
-        );
-
-        const service = await this.container.resolve(serviceId);
-        this.services[serviceId as keyof Services] = service;
-        
-        logger.debug(`Essential service ${serviceId} initialized`);
-      } catch (error) {
-        const config = this.registry.getServiceInfo(serviceId);
-        if (config?.optional) {
-          logger.warn(`Optional essential service ${serviceId} failed to initialize`, { error });
-          this.services[serviceId as keyof Services] = null;
-        } else {
-          logger.error(`Failed to initialize essential service ${serviceId}`, { error });
-          throw error;
-        }
-      }
-    }
-  }
-
-  /**
-   * Initialize background services (non-blocking)
-   */
-  private async initializeBackgroundServices(): Promise<void> {
-    const backgroundServices = this.registry.getBackgroundServices();
-    logger.info('🔄 Starting background initialization of services', { services: backgroundServices });
-
-    // Add delay to let UI fully load first
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    // Initialize services in batches to avoid overwhelming the system
-    const batchSize = this.config.maxParallelInitialization;
-    
-    for (let i = 0; i < backgroundServices.length; i += batchSize) {
-      const batch = backgroundServices.slice(i, i + batchSize);
-      
-      await Promise.allSettled(
-        batch.map(async (serviceId) => {
-          try {
-            logger.info(`🔄 Initializing ${serviceId} in background...`);
-            const service = await this.container.resolve(serviceId);
-            this.services[serviceId as keyof Services] = service;
-            logger.info(`✅ ${serviceId} initialized in background`);
-          } catch (error) {
-            logger.warn(`⚠️ Background service ${serviceId} failed to initialize`, { error });
-            this.services[serviceId as keyof Services] = null;
-          }
-        })
-      );
-
-      // Small delay between batches to keep UI responsive
-      if (i + batchSize < backgroundServices.length) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
-    }
-
-    // Update dependent services that might need these background services
-    await this.updateDependentServices();
-
-    logger.info('🎉 Background service initialization completed!');
-  }
-
-  /**
-   * Update services that might benefit from newly initialized background services
-   */
-  private async updateDependentServices(): Promise<void> {
-    // Update deduplication service with vector capabilities if available
-    if (this.services.contactDeduplicationService && 
-        this.services.vectorStoreService && 
-        this.services.embeddingsService &&
-        this.services.contactVectorDeduplicationService) {
-      
-      try {
-        const dedupService = this.services.contactDeduplicationService as any;
-        if (typeof dedupService.updateVectorServices === 'function') {
-          dedupService.updateVectorServices(
-            this.services.vectorStoreService,
-            this.services.embeddingsService,
-            this.services.contactVectorDeduplicationService
-          );
-          logger.info('✅ Enhanced deduplication service with vector capabilities');
-        }
-      } catch (error) {
-        logger.warn('Failed to enhance deduplication service', { error });
-      }
-    }
-
-    // Update AI service with transformers if available
-    if (this.services.aiService && this.services.transformersService) {
-      try {
-        const aiService = this.services.aiService as any;
-        if (typeof aiService.updateTransformersService === 'function') {
-          aiService.updateTransformersService(this.services.transformersService);
-          logger.info('✅ AI Service enhanced with local transformers capability');
-        }
-      } catch (error) {
-        logger.warn('Failed to enhance AI service', { error });
-      }
-    }
-  }
-
-  /**
-   * Create services object for backward compatibility
-   */
-  private async createServicesObject(): Promise<void> {
-    // Ensure all service properties exist, even if null
-    const serviceKeys: Array<keyof Services> = [
-      'db', 'settingsService', 'userService', 'contactService', 'knowledgeGraphService',
-      'aiService', 'syncService', 'linkedInService', 'linkedInScraperService',
-      'publicLinkedInScraperService', 'paymentService', 'reportingService',
-      'transformersService', 'agentManager', 'contactEnhancementService',
-      'contactIntelligenceService', 'gmailService', 'analyticsService',
-      'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService',
-      'relationshipIntelligenceService', 'secureStorageService', 'promptManager',
-      'performanceMonitoringService', 'companyService', 'contactCreationMonitoringService',
-      'embeddingsService', 'vectorStoreService', 'contactVectorDeduplicationService',
-      'contactDeduplicationService', 'contactWorkflowOrchestrator'
-    ];
-
-    for (const key of serviceKeys) {
-      if (!(key in this.services)) {
-        this.services[key] = null;
-      }
-    }
-
-    // Set up special aliases/mappings
-    if (!this.services.contactEnhancementService && this.services.contactService) {
-      // The enhanced contact service acts as the contact enhancement service
-      this.services.contactEnhancementService = this.services.contactService as any;
-    }
-
-    logger.debug('Services object created for backward compatibility');
-  }
 
   /**
    * Get all initialized services (backward compatibility)
    */
   getServices(): Services {
-    return this.services as Services;
+    return this.compatibilityLayer.getServices();
   }
 
   /**
@@ -379,12 +271,9 @@ export class DIServiceManager {
       registry: this.registry.getStats(),
       initialized: this.initializationComplete,
       backgroundComplete: !this.backgroundInitPromise,
-      services: Object.fromEntries(
-        Object.entries(this.services).map(([key, value]) => [
-          key,
-          value ? 'initialized' : 'null'
-        ])
-      )
+      services: this.compatibilityLayer.getServiceStats(),
+      performance: this.performanceMonitor.generateInitializationSummary(),
+      health: this.performanceMonitor.getHealthReport()
     };
   }
 
@@ -392,37 +281,14 @@ export class DIServiceManager {
    * Get specific service for compatibility (used by legacy ServiceManager)
    */
   getServiceByName(serviceName: string): any {
-    switch (serviceName) {
-      case 'ContactService':
-        return this.services.contactService;
-      case 'DatabaseService':
-        return this.services.db;
-      case 'SettingsService':
-        return this.services.settingsService;
-      case 'AIService':
-        return this.services.aiService;
-      case 'GmailService':
-        return this.services.gmailService;
-      case 'KnowledgeGraphService':
-        return this.services.knowledgeGraphService;
-      case 'AnalyticsService':
-        return this.services.analyticsService;
-      case 'BiometricAuthenticationService':
-        return this.services.biometricAuthenticationService;
-      case 'CompanyService':
-        return this.services.companyService;
-      case 'ContactWorkflowOrchestrator':
-        return this.services.contactWorkflowOrchestrator;
-      default:
-        throw new Error(`Unknown service: ${serviceName}`);
-    }
+    return this.compatibilityLayer.getServiceByName(serviceName);
   }
 
   /**
    * Get contact workflow orchestrator (compatibility method)
    */
   getContactWorkflowOrchestrator() {
-    return this.services.contactWorkflowOrchestrator;
+    return this.compatibilityLayer.getContactWorkflowOrchestrator();
   }
 
   /**
@@ -445,6 +311,9 @@ export class DIServiceManager {
   getRegistry(): ServiceRegistry {
     return this.registry;
   }
+
+
+
 }
 
 // Create and export default instance

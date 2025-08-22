@@ -467,7 +467,7 @@ export function registerUnifiedKGHandler(
   const subscribeEvent = HandlerFactory.createCustomHandler(
     ipcMain,
     'kg:subscribe',
-    (params: { entityType: EntityType; subscriberId: string }) => {
+    async (params: { entityType: EntityType; subscriberId: string }) => {
       // Rate limiting check
       const rateLimitCheck = (handler as any).subscriptionRateLimiter.checkLimit(params.subscriberId || 'anonymous');
       if (!rateLimitCheck.allowed) {
@@ -513,7 +513,7 @@ export function registerUnifiedKGHandler(
   const unsubscribeEvent = HandlerFactory.createCustomHandler(
     ipcMain,
     'kg:unsubscribe',
-    (params: { entityType: EntityType; subscriberId: string }) => {
+    async (params: { entityType: EntityType; subscriberId: string }) => {
       // Rate limiting check (unsubscribe also counts toward subscription rate limit)
       const rateLimitCheck = (handler as any).subscriptionRateLimiter.checkLimit(params.subscriberId || 'anonymous');
       if (!rateLimitCheck.allowed) {

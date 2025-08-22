@@ -26,10 +26,9 @@ export class KGRateLimiter {
 
   constructor(config: RateLimitConfig) {
     this.config = {
-      windowMs: 60000, // 1 minute default
-      maxRequests: 100, // 100 requests per window default
-      skipSuccessfulHits: false,
-      ...config
+      skipSuccessfulHits: config.skipSuccessfulHits ?? false,
+      windowMs: config.windowMs ?? 60000, // 1 minute default
+      maxRequests: config.maxRequests ?? 100, // 100 requests per window default
     };
 
     // Clean up old entries periodically

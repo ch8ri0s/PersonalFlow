@@ -53,7 +53,8 @@ export function registerContactWorkflowHandlers() {
     },
     {
       context: 'Contact Workflow Handler',
-      operation: 'Search Companies'
+      operation: 'Search Companies',
+      requiredParams: ['query']
     }
   );
   registeredEvents.push(searchCompaniesEvent);

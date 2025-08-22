@@ -48,8 +48,6 @@ export function getServices(): Services {
       knowledgeGraphService: null,
       aiService: null,
       syncService: null,
-      linkedInService: null,
-      linkedInScraperService: null,
       publicLinkedInScraperService: null,
       paymentService: null,
       reportingService: null,

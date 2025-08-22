@@ -45,6 +45,7 @@ const developmentDirectives = {
     'blob:',
     'http://localhost:*',
     'ws://localhost:*',
+    'wss://localhost:*',
     "'unsafe-eval'",
     "'unsafe-inline'",
   ],
@@ -73,16 +74,24 @@ const developmentDirectives = {
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
+    'https://fonts.gstatic.com',
     'http://localhost:*',
+    'https:',
+    'data:',
+    'blob:',
   ],
   'style-src-elem': [
     "'self'",
-    "'unsafe-inline'", // Required for Vite dev mode inline styles
+    "'unsafe-inline'", // Allow inline styles for development
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
+    'https://fonts.gstatic.com',
+    'sha256-cXUCm89T5tV9zMwu3RZpwNsXIy4/7+UepDKG/Hk6yc8=', // Generated hash
+    'sha256-N8f/UACWsXnozfCsa1UEV48/2BDa0CDe4tlOShvoMSw=', // New inline style hash
     'http://localhost:*',
-    'sha256-dL/5PD5PJA7KaEY9nVsGnfH3PlrDDOKJKQeAdWwwqWo=' // Generated hash
+    'https:',
+    'data:',
   ],
   'font-src': [
     "'self'",
@@ -96,8 +105,11 @@ const developmentDirectives = {
     "'self'",
     'http://localhost:*',
     'ws://localhost:*',
+    'wss://localhost:*',
     'https://api.github.com',
     'https://*.googleapis.com',
+    'data:',
+    'blob:',
   ],
   'worker-src': ["'self'", 'blob:'],
   'frame-src': ["'self'", 'https://accounts.google.com'],

@@ -9,6 +9,9 @@ import { logger } from '../utils/logger';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
 
+// Import unified data hooks
+import { useCompanies, useUnifiedMutation } from '../hooks/useUnifiedData';
+
 const Companies: React.FC = () => {
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const companiesTableRef = useRef<{ refreshData: () => void }>(null);
@@ -37,34 +40,38 @@ const Companies: React.FC = () => {
 
       logger.debug('Starting AI company processing from contacts');
 
-      // Process all contacts to extract companies based on employment history
-      const result = await (window.api as any).invoke(
+      // Use unified data service for company processing
+      const result = await window.api.invoke(
         'company:processAllContacts'
       );
 
-      logger.debug('AI Processing completed', {
-        processed: result.processed,
-        companiesCreated: result.companiesCreated,
-        employmentsCreated: result.employmentsCreated,
-      });
-
-      // Track completion analytics
-      trackEvent('company_ai_processing_completed', {
-        source: 'companies_overview',
-        processed: result.processed,
-        companiesCreated: result.companiesCreated,
-        employmentsCreated: result.employmentsCreated,
-        success: true,
-      });
-
-      // Trigger refresh in CompaniesTable component
-      companiesTableRef.current?.refreshData();
-
-      // Show success message if needed
-      if (result.companiesCreated > 0 || result.employmentsCreated > 0) {
-        logger.debug('AI processing results', {
-          message: `AI processed ${result.processed} contacts, created ${result.companiesCreated} companies and ${result.employmentsCreated} employment records`,
+      if (result.success) {
+        logger.debug('AI Processing completed', {
+          processed: result.data.processed,
+          companiesCreated: result.data.companiesCreated,
+          employmentsCreated: result.data.employmentsCreated,
         });
+
+        // Track completion analytics
+        trackEvent('company_ai_processing_completed', {
+          source: 'companies_overview',
+          processed: result.data.processed,
+          companiesCreated: result.data.companiesCreated,
+          employmentsCreated: result.data.employmentsCreated,
+          success: true,
+        });
+
+        // Trigger refresh in CompaniesTable component
+        companiesTableRef.current?.refreshData();
+
+        // Show success message if needed
+        if (result.data.companiesCreated > 0 || result.data.employmentsCreated > 0) {
+          logger.debug('AI processing results', {
+            message: `AI processed ${result.data.processed} contacts, created ${result.data.companiesCreated} companies and ${result.data.employmentsCreated} employment records`,
+          });
+        }
+      } else {
+        throw new Error(result.error || 'AI processing failed');
       }
     } catch (error) {
       const errorMessage =

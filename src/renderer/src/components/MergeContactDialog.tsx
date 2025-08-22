@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -6,234 +6,82 @@ import {
   DialogTitle,
   DialogDescription,
 } from '../ui';
-import { Button, Badge, Separator } from '../ui';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui';
-import {
-  CheckCircle2,
-  Circle,
-  User,
-  Building,
-  Mail,
-  Phone,
-  Calendar,
-  MapPin,
-} from 'lucide-react';
+import { Button, Checkbox, RadioGroup, RadioGroupItem } from '../ui';
 import { cn } from '../lib/utils';
 import { logger } from '../utils/logger';
+import { sanitizeFormDataForLog } from '../../../utils/piiSanitizer';
 import {
   DuplicateContact,
   UnifiedContactFormData,
-  ContactMethodEntry,
 } from '../types/UnifiedContactModal';
 import {
-  MergeSelections,
-  initializeMergeSelections,
-  mergeSelectionsToFormData,
   executeContactMerge,
 } from '../utils/contactMerge';
+import { validateContactForm } from '../utils/contactValidation';
 
 interface MergeContactDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   duplicate: DuplicateContact;
   currentForm: UnifiedContactFormData;
-  onMergeComplete: (mergedData: UnifiedContactFormData) => void;
+  onMergeComplete: (data: UnifiedContactFormData) => void;
 }
 
-interface FieldComparisonProps {
+interface FieldSelections {
+  [key: string]: 'existing' | 'new';
+}
+
+interface MergeField {
+  fieldName: string;
   label: string;
-  icon: React.ReactNode;
-  currentValue: string;
-  duplicateValue: string;
-  selectedValue: string;
-  onSelect: (value: string) => void;
-  type?: 'text' | 'badge';
+  existingValue: any;
+  newValue: any;
+  type: 'text' | 'array' | 'date';
 }
 
-const FieldComparison: React.FC<FieldComparisonProps> = ({
-  label,
-  icon,
-  currentValue,
-  duplicateValue,
-  selectedValue,
-  onSelect,
-  type = 'text',
-}) => {
-  if (!currentValue && !duplicateValue) return null;
-
-  const renderValue = (value: string) => {
-    if (!value)
-      return (
-        <span className="text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
-          Not provided
-        </span>
-      );
-    if (type === 'badge') return <Badge variant="outline">{value}</Badge>;
-    return (
-      <span className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-        {value}
-      </span>
-    );
-  };
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
-        {icon}
-        <h4 className="text-sm font-medium">{label}</h4>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Card
-          className={cn(
-            'cursor-pointer transition-colors border-2',
-            selectedValue === currentValue
-              ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
-              : 'border-[var(--border-default)] hover:border-[var(--color-brand-300)]'
-          )}
-          onClick={() => onSelect(currentValue)}
-        >
-          <CardContent className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mb-1">
-                  New Contact
-                </div>
-                {renderValue(currentValue)}
-              </div>
-              {selectedValue === currentValue ? (
-                <CheckCircle2 className="h-4 w-4 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
-              ) : (
-                <Circle className="h-4 w-4 text-[var(--color-gray-400)]" />
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card
-          className={cn(
-            'cursor-pointer transition-colors border-2',
-            selectedValue === duplicateValue
-              ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
-              : 'border-[var(--border-default)] hover:border-[var(--color-brand-300)]'
-          )}
-          onClick={() => onSelect(duplicateValue)}
-        >
-          <CardContent className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mb-1">
-                  Existing Contact
-                </div>
-                {renderValue(duplicateValue)}
-              </div>
-              {selectedValue === duplicateValue ? (
-                <CheckCircle2 className="h-4 w-4 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
-              ) : (
-                <Circle className="h-4 w-4 text-[var(--color-gray-400)]" />
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
+// Sanitize HTML to prevent XSS attacks
+const escapeHtml = (unsafe: string): string => {
+  return unsafe
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 };
 
-interface ContactMethodComparisonProps {
-  label: string;
-  icon: React.ReactNode;
-  currentItems: ContactMethodEntry[];
-  duplicateItems: ContactMethodEntry[];
-  selectedItems: ContactMethodEntry[];
-  onSelect: (items: ContactMethodEntry[]) => void;
-}
+const formatFieldValue = (value: any, type: string): string => {
+  if (!value || (Array.isArray(value) && value.length === 0)) {
+    return '';
+  }
 
-const ContactMethodComparison: React.FC<ContactMethodComparisonProps> = ({
-  label,
-  icon,
-  currentItems,
-  duplicateItems,
-  selectedItems,
-  onSelect,
-}) => {
-  const allItems = [...currentItems, ...duplicateItems];
-  const uniqueItems = allItems.filter(
-    (item, index, arr) => arr.findIndex((i) => i.value === item.value) === index
-  );
+  if (type === 'array') {
+    if (Array.isArray(value)) {
+      return value
+        .map((item) => {
+          if (typeof item === 'object' && item.value) {
+            const sanitizedValue = escapeHtml(item.value);
+            return item.isPrimary ? `${sanitizedValue} (Primary)` : sanitizedValue;
+          }
+          return escapeHtml(String(item));
+        })
+        .join(', ');
+    }
+  }
 
-  const toggleItem = React.useCallback(
-    (item: ContactMethodEntry) => {
-      const isSelected = selectedItems.some(
-        (selected) => selected.value === item.value
-      );
-      onSelect(
-        isSelected
-          ? selectedItems.filter((selected) => selected.value !== item.value)
-          : [...selectedItems, item]
-      );
-    },
-    [selectedItems, onSelect]
-  );
+  if (type === 'date' && value) {
+    return new Date(value).toLocaleDateString();
+  }
 
-  if (uniqueItems.length === 0) return null;
+  return escapeHtml(String(value || ''));
+};
 
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2 text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
-        {icon}
-        <h4 className="text-sm font-medium">{label}</h4>
-      </div>
-
-      <div className="space-y-2">
-        {uniqueItems.map((item) => {
-          const isSelected = selectedItems.some(
-            (selected) => selected.value === item.value
-          );
-          const isFromCurrent = currentItems.some(
-            (current) => current.value === item.value
-          );
-
-          return (
-            <Card
-              key={item.id}
-              className={cn(
-                'cursor-pointer transition-colors border-2',
-                isSelected
-                  ? 'border-[var(--color-brand-600)] bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20'
-                  : 'border-[var(--border-default)] hover:border-[var(--color-brand-300)]'
-              )}
-              onClick={() => toggleItem(item)}
-            >
-              <CardContent className="p-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-                        {item.value}
-                      </span>
-                      {item.isPrimary && (
-                        <Badge variant="outline" className="text-xs">
-                          Primary
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)] mt-1">
-                      From {isFromCurrent ? 'new contact' : 'existing contact'}
-                    </div>
-                  </div>
-                  {isSelected ? (
-                    <CheckCircle2 className="h-4 w-4 text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-[var(--color-gray-400)]" />
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-    </div>
-  );
+const areFieldsIdentical = (existingValue: any, newValue: any, type: string): boolean => {
+  if (type === 'array') {
+    const existingStr = formatFieldValue(existingValue, type);
+    const newStr = formatFieldValue(newValue, type);
+    return existingStr === newStr;
+  }
+  return existingValue === newValue;
 };
 
 export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
@@ -243,19 +91,213 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
   currentForm,
   onMergeComplete,
 }) => {
-  const [mergeSelections, setMergeSelections] = useState<MergeSelections>(() =>
-    initializeMergeSelections(currentForm, duplicate)
-  );
+  const [showDifferentOnly, setShowDifferentOnly] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
+
+  // Define all fields with their mappings
+  const allFields: MergeField[] = useMemo(() => {
+    const duplicateParts = duplicate.name?.split(' ') || [];
+    const duplicateFirstName = duplicateParts[0] || '';
+    const duplicateLastName = duplicateParts.slice(1).join(' ') || '';
+
+    return [
+      {
+        fieldName: 'firstName',
+        label: 'First Name',
+        existingValue: duplicateFirstName,
+        newValue: currentForm.firstName,
+        type: 'text',
+      },
+      {
+        fieldName: 'lastName',
+        label: 'Last Name',
+        existingValue: duplicateLastName,
+        newValue: currentForm.lastName,
+        type: 'text',
+      },
+      {
+        fieldName: 'emails',
+        label: 'Email',
+        existingValue: duplicate.email
+          ? [{ id: `dup-email`, value: duplicate.email, isPrimary: true }]
+          : [],
+        newValue: currentForm.emails,
+        type: 'array',
+      },
+      {
+        fieldName: 'phones',
+        label: 'Phone',
+        existingValue: duplicate.phone
+          ? [{ id: `dup-phone`, value: duplicate.phone, isPrimary: true }]
+          : [],
+        newValue: currentForm.phones,
+        type: 'array',
+      },
+      {
+        fieldName: 'addresses',
+        label: 'Location',
+        existingValue: [],
+        newValue: currentForm.addresses,
+        type: 'array',
+      },
+      {
+        fieldName: 'company',
+        label: 'Company',
+        existingValue: duplicate.company || '',
+        newValue: currentForm.company,
+        type: 'text',
+      },
+      {
+        fieldName: 'jobTitle',
+        label: 'Job Title',
+        existingValue: '',
+        newValue: currentForm.jobTitle,
+        type: 'text',
+      },
+      {
+        fieldName: 'linkedinUrl',
+        label: 'LinkedIn',
+        existingValue: '',
+        newValue: currentForm.linkedinUrl,
+        type: 'text',
+      },
+      {
+        fieldName: 'notes',
+        label: 'Notes',
+        existingValue: '',
+        newValue: currentForm.notes,
+        type: 'text',
+      },
+    ];
+  }, [duplicate, currentForm]);
+
+  // Initialize field selections
+  const [fieldSelections, setFieldSelections] = useState<FieldSelections>(() => {
+    const selections: FieldSelections = {};
+    
+    allFields.forEach((field) => {
+      const isIdentical = areFieldsIdentical(field.existingValue, field.newValue, field.type);
+      const hasExistingValue = field.type === 'array' 
+        ? field.existingValue.length > 0 
+        : !!field.existingValue;
+      const hasNewValue = field.type === 'array'
+        ? field.newValue.length > 0
+        : !!field.newValue;
+
+      if (isIdentical && hasExistingValue) {
+        // If identical and has value, prefer existing
+        selections[field.fieldName] = 'existing';
+      } else if (!hasExistingValue && hasNewValue) {
+        // If only new has value, use new
+        selections[field.fieldName] = 'new';
+      } else if (hasExistingValue && !hasNewValue) {
+        // If only existing has value, use existing
+        selections[field.fieldName] = 'existing';
+      } else {
+        // If different and both have values, prefer new (latest)
+        selections[field.fieldName] = 'new';
+      }
+    });
+
+    return selections;
+  });
+
+  // Filter fields based on showDifferentOnly
+  const displayFields = useMemo(() => {
+    if (!showDifferentOnly) return allFields;
+    
+    return allFields.filter((field) => {
+      const isIdentical = areFieldsIdentical(field.existingValue, field.newValue, field.type);
+      return !isIdentical;
+    });
+  }, [allFields, showDifferentOnly]);
+
+  const handleFieldSelection = useCallback((fieldName: string, value: 'existing' | 'new') => {
+    setFieldSelections((prev) => ({
+      ...prev,
+      [fieldName]: value,
+    }));
+  }, []);
 
   const handleMerge = useCallback(async () => {
     setIsExecuting(true);
     try {
-      const mergedData = mergeSelectionsToFormData(mergeSelections);
-      await executeContactMerge(duplicate.id, mergedData);
+      // Build merged data based on selections with type safety
+      const mergedData: UnifiedContactFormData = {
+        firstName: '',
+        lastName: '',
+        displayName: currentForm.displayName || '',
+        emails: [],
+        phones: [],
+        addresses: [],
+        meetingIds: currentForm.meetingIds || [],
+        company: '',
+        jobTitle: '',
+        linkedinUrl: '',
+        notes: '',
+      };
+      
+      // Type-safe field assignment
+      allFields.forEach((field) => {
+        const selection = fieldSelections[field.fieldName];
+        const value = selection === 'existing' ? field.existingValue : field.newValue;
+        
+        switch (field.fieldName) {
+          case 'firstName':
+            mergedData.firstName = value as string;
+            break;
+          case 'lastName':
+            mergedData.lastName = value as string;
+            break;
+          case 'emails':
+            mergedData.emails = value as typeof mergedData.emails;
+            break;
+          case 'phones':
+            mergedData.phones = value as typeof mergedData.phones;
+            break;
+          case 'addresses':
+            mergedData.addresses = value as typeof mergedData.addresses;
+            break;
+          case 'company':
+            mergedData.company = value as string;
+            break;
+          case 'jobTitle':
+            mergedData.jobTitle = value as string;
+            break;
+          case 'linkedinUrl':
+            mergedData.linkedinUrl = value as string;
+            break;
+          case 'notes':
+            mergedData.notes = value as string;
+            break;
+        }
+      });
+
+      // Validate merged data before submission
+      const validation = validateContactForm(mergedData);
+      if (!validation.isValid) {
+        logger.error('Merged data validation failed', { 
+          errors: validation.errors,
+          duplicateId: duplicate.id,
+        });
+        // TODO: Show validation errors to user
+        return;
+      }
+
+      const result = await executeContactMerge(duplicate.id, mergedData);
+      
+      if (!result.success) {
+        logger.error('Contact merge failed', {
+          duplicateId: duplicate.id,
+          error: result.error,
+        });
+        // TODO: Show error toast/notification to user
+        return;
+      }
+      
       logger.info('Contact merge completed successfully', {
         duplicateId: duplicate.id,
-        mergedData,
+        mergedData: sanitizeFormDataForLog(mergedData),
       });
       onMergeComplete(mergedData);
       onOpenChange(false);
@@ -267,228 +309,193 @@ export const MergeContactDialog: React.FC<MergeContactDialogProps> = ({
     } finally {
       setIsExecuting(false);
     }
-  }, [mergeSelections, duplicate.id, onMergeComplete, onOpenChange]);
+  }, [fieldSelections, allFields, duplicate.id, currentForm, onMergeComplete, onOpenChange]);
 
-  const updateSelection = useCallback(
-    (field: keyof MergeSelections, value: any) => {
-      setMergeSelections((prev) => ({
-        ...prev,
-        [field]: value,
-      }));
-    },
-    []
-  );
+  const confidenceLevel = Math.round(duplicate.confidence);
+  const confidenceColor = confidenceLevel >= 80 
+    ? 'text-[var(--color-error-600)]' 
+    : confidenceLevel >= 60 
+    ? 'text-[var(--color-warning-600)]' 
+    : 'text-[var(--color-brand-600)]';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <User className="h-5 w-5" />
-            Merge Contacts
+          <DialogTitle className="text-lg font-semibold">
+            Merge Contact
           </DialogTitle>
-          <DialogDescription>
-            We found a potential duplicate contact. Choose which information to
-            keep for the merged contact.
+          <DialogDescription className={cn('text-sm font-medium', confidenceColor)}>
+            {confidenceLevel}% confidence match detected
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6">
-          {/* Duplicate Detection Info */}
-          <Card className="bg-[var(--surface-default)]">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2 text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-                <Badge variant="default" className="text-xs">
-                  {Math.round(duplicate.confidence)}% Match
-                </Badge>
-                Potential Duplicate Detected
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <div className="text-sm text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)]">
-                <strong>Existing contact:</strong> {duplicate.name}
-                {duplicate.email && (
-                  <>
-                    {' • '}
-                    <span>{duplicate.email}</span>
-                  </>
-                )}
-                {duplicate.company && (
-                  <>
-                    {' • '}
-                    <span>{duplicate.company}</span>
-                  </>
-                )}
-              </div>
-              {duplicate.matchingFields.length > 0 && (
-                <div className="mt-2">
-                  <span className="text-xs text-[var(--color-gray-500)] dark:text-[var(--color-gray-400)]">
-                    Matching fields:{' '}
-                  </span>
-                  {duplicate.matchingFields.map((field) => (
-                    <Badge
-                      key={field}
-                      variant="outline"
-                      className="text-xs mr-1"
-                    >
-                      {field}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Basic Information */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-              Basic Information
-            </h3>
-            {/* FieldComparison sections remain, using updated palette */}
-            <FieldComparison
-              label="First Name"
-              icon={<User className="h-4 w-4" />}
-              currentValue={currentForm.firstName}
-              duplicateValue={duplicate.name?.split(' ')[0] || ''}
-              selectedValue={mergeSelections.firstName}
-              onSelect={(value) => updateSelection('firstName', value)}
-            />
-            <FieldComparison
-              label="Last Name"
-              icon={<User className="h-4 w-4" />}
-              currentValue={currentForm.lastName}
-              duplicateValue={
-                duplicate.name?.split(' ').slice(1).join(' ') || ''
-              }
-              selectedValue={mergeSelections.lastName}
-              onSelect={(value) => updateSelection('lastName', value)}
-            />
-            <FieldComparison
-              label="Company"
-              icon={<Building className="h-4 w-4" />}
-              currentValue={currentForm.company}
-              duplicateValue={duplicate.company || ''}
-              selectedValue={mergeSelections.company}
-              onSelect={(value) => updateSelection('company', value)}
-            />
-            <FieldComparison
-              label="Job Title"
-              icon={<Badge className="h-4 w-4" />}
-              currentValue={currentForm.jobTitle}
-              duplicateValue=""
-              selectedValue={mergeSelections.jobTitle}
-              onSelect={(value) => updateSelection('jobTitle', value)}
-            />
-          </div>
-
-          <Separator />
-
-          {/* Contact Methods */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-              Contact Methods
-            </h3>
-            <ContactMethodComparison
-              label="Email Addresses"
-              icon={<Mail className="h-4 w-4" />}
-              currentItems={currentForm.emails}
-              duplicateItems={
-                duplicate.email
-                  ? [
-                      {
-                        id: `duplicate-email-${duplicate.id}`,
-                        value: duplicate.email,
-                        isPrimary: false,
-                      },
-                    ]
-                  : []
-              }
-              selectedItems={mergeSelections.emails}
-              onSelect={(items) => updateSelection('emails', items)}
-            />
-            <ContactMethodComparison
-              label="Phone Numbers"
-              icon={<Phone className="h-4 w-4" />}
-              currentItems={currentForm.phones}
-              duplicateItems={
-                duplicate.phone
-                  ? [
-                      {
-                        id: `duplicate-phone-${duplicate.id}`,
-                        value: duplicate.phone,
-                        isPrimary: false,
-                      },
-                    ]
-                  : []
-              }
-              selectedItems={mergeSelections.phones}
-              onSelect={(items) => updateSelection('phones', items)}
-            />
-            <ContactMethodComparison
-              label="Addresses"
-              icon={<MapPin className="h-4 w-4" />}
-              currentItems={currentForm.addresses}
-              duplicateItems={[]}
-              selectedItems={mergeSelections.addresses}
-              onSelect={(items) => updateSelection('addresses', items)}
-            />
-          </div>
-
-          <Separator />
-
-          {/* Additional Information */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
-              Additional Information
-            </h3>
-            <FieldComparison
-              label="LinkedIn URL"
-              icon={<Building className="h-4 w-4" />}
-              currentValue={currentForm.linkedinUrl}
-              duplicateValue=""
-              selectedValue={mergeSelections.linkedinUrl}
-              onSelect={(value) => updateSelection('linkedinUrl', value)}
-            />
-            <FieldComparison
-              label="Notes"
-              icon={<Calendar className="h-4 w-4" />}
-              currentValue={currentForm.notes}
-              duplicateValue=""
-              selectedValue={mergeSelections.notes}
-              onSelect={(value) => updateSelection('notes', value)}
-            />
-          </div>
+        <div className="flex items-center gap-2 py-3 border-b border-[var(--border-default)]">
+          <Checkbox
+            id="show-different"
+            checked={showDifferentOnly}
+            onCheckedChange={(checked) => setShowDifferentOnly(checked as boolean)}
+          />
+          <label
+            htmlFor="show-different"
+            className="text-sm font-medium cursor-pointer select-none"
+          >
+            See fields with different data (Hide Similar Fields)
+          </label>
         </div>
 
-        <div className="flex justify-end gap-2 pt-6">
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isExecuting}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-            disabled={isExecuting}
-          >
-            Create Separate
-          </Button>
-          <Button
-            onClick={handleMerge}
-            disabled={isExecuting}
-            className="min-w-[120px]"
-          >
-            {isExecuting ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-2 border-current border-t-transparent mr-2" />
-                Merging...
-              </>
-            ) : (
-              'Merge Contacts'
-            )}
-          </Button>
+        <div className="flex-1 overflow-y-auto">
+          <table className="w-full">
+            <thead className="sticky top-0 bg-[var(--surface-default)] z-10">
+              <tr className="border-b border-[var(--border-default)]">
+                <th className="text-left py-3 px-4 text-sm font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+                  Field Names
+                </th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+                  <div className="flex items-center gap-2">
+                    <RadioGroup
+                      value={fieldSelections[displayFields[0]?.fieldName] || 'existing'}
+                      onValueChange={(value) => handleFieldSelection(displayFields[0]?.fieldName, value as 'existing' | 'new')}
+                      className="flex items-center"
+                    >
+                      <RadioGroupItem 
+                        value="existing" 
+                        className="sr-only"
+                        id="header-existing"
+                      />
+                    </RadioGroup>
+                    <span>Existing Contact</span>
+                  </div>
+                </th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-[var(--color-gray-700)] dark:text-[var(--color-gray-300)]">
+                  <div className="flex items-center gap-2">
+                    <RadioGroup
+                      value={fieldSelections[displayFields[0]?.fieldName] || 'new'}
+                      onValueChange={(value) => handleFieldSelection(displayFields[0]?.fieldName, value as 'existing' | 'new')}
+                      className="flex items-center"
+                    >
+                      <RadioGroupItem 
+                        value="new" 
+                        className="sr-only"
+                        id="header-new"
+                      />
+                    </RadioGroup>
+                    <span>New Contact</span>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {displayFields.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="text-center py-8 text-[var(--color-gray-500)]">
+                    No fields with different values
+                  </td>
+                </tr>
+              ) : (
+                displayFields.map((field, index) => {
+                  const existingDisplay = formatFieldValue(field.existingValue, field.type);
+                  const newDisplay = formatFieldValue(field.newValue, field.type);
+                  const hasValue = existingDisplay || newDisplay;
+
+                  if (!hasValue) return null;
+
+                  return (
+                    <tr
+                      key={field.fieldName}
+                      className={cn(
+                        'border-b border-[var(--border-default)]',
+                        index % 2 === 0 ? 'bg-[var(--surface-default)]' : 'bg-[var(--surface-subtle)]'
+                      )}
+                    >
+                      <td className="py-3 px-4 text-sm font-medium text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]">
+                        {field.label}
+                      </td>
+                      <td className="py-3 px-4">
+                        <label className="flex items-center gap-3 cursor-pointer">
+                          <RadioGroup
+                            value={fieldSelections[field.fieldName]}
+                            onValueChange={(value) => handleFieldSelection(field.fieldName, value as 'existing' | 'new')}
+                          >
+                            <RadioGroupItem 
+                              value="existing" 
+                              disabled={!existingDisplay}
+                              className={cn(
+                                !existingDisplay && 'opacity-30'
+                              )}
+                            />
+                          </RadioGroup>
+                          <span className={cn(
+                            'text-sm',
+                            !existingDisplay 
+                              ? 'text-[var(--color-gray-400)] italic' 
+                              : 'text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]',
+                            fieldSelections[field.fieldName] === 'existing' && existingDisplay && 'font-medium'
+                          )}>
+                            {existingDisplay || 'Not provided'}
+                          </span>
+                        </label>
+                      </td>
+                      <td className="py-3 px-4">
+                        <label className="flex items-center gap-3 cursor-pointer">
+                          <RadioGroup
+                            value={fieldSelections[field.fieldName]}
+                            onValueChange={(value) => handleFieldSelection(field.fieldName, value as 'existing' | 'new')}
+                          >
+                            <RadioGroupItem 
+                              value="new"
+                              disabled={!newDisplay}
+                              className={cn(
+                                !newDisplay && 'opacity-30'
+                              )}
+                            />
+                          </RadioGroup>
+                          <span className={cn(
+                            'text-sm',
+                            !newDisplay 
+                              ? 'text-[var(--color-gray-400)] italic' 
+                              : 'text-[var(--color-gray-900)] dark:text-[var(--color-gray-100)]',
+                            fieldSelections[field.fieldName] === 'new' && newDisplay && 'font-medium'
+                          )}>
+                            {newDisplay || 'Not provided'}
+                          </span>
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex items-center justify-between pt-4 border-t border-[var(--border-default)]">
+          <div className="text-xs text-[var(--color-gray-500)] italic">
+            * This action can't be reverted.
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isExecuting}
+            >
+              BACK
+            </Button>
+            <Button
+              onClick={handleMerge}
+              disabled={isExecuting}
+              className="min-w-[100px]"
+            >
+              {isExecuting ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-2 border-current border-t-transparent mr-2" />
+                  Merging...
+                </>
+              ) : (
+                'MERGE'
+              )}
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

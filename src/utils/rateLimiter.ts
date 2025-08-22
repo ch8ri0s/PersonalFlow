@@ -14,6 +14,9 @@
 
 import { logger } from './logger';
 
+// Import setInterval and clearInterval for proper global scope usage
+const { setInterval, clearInterval } = global;
+
 export interface RateLimitConfig {
   windowMs: number;           // Time window in milliseconds
   maxRequests: number;        // Maximum requests per window
@@ -48,7 +51,7 @@ interface RateLimitEntry {
  */
 export class RateLimiter {
   private entries: Map<string, RateLimitEntry> = new Map();
-  private cleanupInterval?: NodeJS.Timeout;
+  private cleanupInterval?: ReturnType<typeof setInterval>;
   private config: Required<RateLimitConfig>;
 
   constructor(config: RateLimitConfig) {

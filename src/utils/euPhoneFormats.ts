@@ -256,6 +256,110 @@ export function detectCountryFromLocal(localPhone: string): string | null {
 /**
  * Format phone number for specific EU country with enhanced local detection
  */
+/**
+ * Helper: Clean phone number by removing non-numeric characters except +
+ */
+function cleanPhoneNumber(phone: string): string {
+  return phone.replace(/[^\d+]/g, '');
+}
+
+/**
+ * Helper: Normalize double-zero prefix for international or Swiss local numbers
+ */
+function normalizeDoubleZeroPrefix(cleaned: string): string {
+  if (cleaned.startsWith('00')) {
+    const afterOneZero = cleaned.substring(1);
+    const chPrefixes = EU_PHONE_CONFIGS.CH.localPrefixes;
+    const matchesChLocal = chPrefixes.some((p) => afterOneZero.startsWith(p));
+    
+    cleaned = matchesChLocal 
+      ? afterOneZero // treat as local Swiss number
+      : `+${cleaned.substring(2)}`; // treat as international
+  }
+  
+  // Normalize accidental double-zero local prefix
+  if (!cleaned.startsWith('+') && cleaned.startsWith('00')) {
+    cleaned = cleaned.substring(1);
+  }
+  
+  return cleaned;
+}
+
+/**
+ * Helper: Try to format with default country
+ */
+function tryDefaultCountryFormat(cleaned: string, defaultCountry: string): { phone: string, country: string } | null {
+  const config = EU_PHONE_CONFIGS[defaultCountry];
+  if (!config) return null;
+  
+  const matchesPrefix = config.localPrefixes.some(prefix => 
+    cleaned.startsWith(prefix) && cleaned.length >= prefix.length + 6
+  );
+  
+  if (matchesPrefix) {
+    return {
+      phone: `+${config.countryCode}${cleaned.substring(1)}`,
+      country: defaultCountry
+    };
+  }
+  
+  return null;
+}
+
+/**
+ * Helper: Resolve country from phone number
+ */
+function resolvePhoneCountry(cleaned: string, defaultCountry: string): { country: string | null, normalizedPhone: string } {
+  let country = detectPhoneCountry(cleaned);
+  let normalizedPhone = cleaned;
+  
+  // Handle international format with 00 prefix
+  if (!country && cleaned.startsWith('00')) {
+    normalizedPhone = `+${cleaned.substring(2)}`;
+    country = detectPhoneCountry(normalizedPhone);
+  }
+  
+  // Handle local formats
+  if (!country && cleaned.startsWith('0')) {
+    const detectedCountry = detectCountryFromLocal(cleaned);
+    if (detectedCountry) {
+      const config = EU_PHONE_CONFIGS[detectedCountry];
+      normalizedPhone = `+${config.countryCode}${cleaned.substring(1)}`;
+      country = detectedCountry;
+    } else {
+      const result = tryDefaultCountryFormat(cleaned, defaultCountry);
+      if (result) {
+        normalizedPhone = result.phone;
+        country = result.country;
+      }
+    }
+  }
+  
+  return { country, normalizedPhone };
+}
+
+/**
+ * Helper: Detect phone type (mobile/landline/unknown)
+ */
+function detectPhoneType(phone: string, config: any): 'mobile' | 'landline' | 'unknown' {
+  const numericPart = phone.startsWith('+') ? phone.substring(1) : phone;
+  
+  if (config.mobilePatterns?.some((pattern: RegExp) => pattern.test(numericPart))) {
+    return 'mobile';
+  } else if (config.landlinePatterns?.some((pattern: RegExp) => pattern.test(numericPart))) {
+    return 'landline';
+  }
+  
+  return 'unknown';
+}
+
+/**
+ * Helper: Validate phone number length
+ */
+function isValidPhoneLength(phone: string): boolean {
+  return phone.length >= 10 && phone.length <= 15;
+}
+
 export function formatEUPhone(phone: string, defaultCountry = 'CH'): {
   isValid: boolean;
   formatted?: string;
@@ -265,82 +369,26 @@ export function formatEUPhone(phone: string, defaultCountry = 'CH'): {
 } {
   if (!phone) return { isValid: false };
   
-  let cleaned = phone.replace(/[^\d+]/g, '');
-  // Normalize international 00 prefix to + or fix duplicated local leading zero for CH
-  if (cleaned.startsWith('00')) {
-    const afterOneZero = cleaned.substring(1); // e.g., '0xxxx'
-    const chPrefixes = EU_PHONE_CONFIGS.CH.localPrefixes;
-    const matchesChLocal = chPrefixes.some((p) => afterOneZero.startsWith(p));
-    if (matchesChLocal) {
-      cleaned = afterOneZero; // treat as local Swiss number (e.g., '044...')
-    } else {
-      cleaned = `+${cleaned.substring(2)}`; // treat as international
-    }
-  }
-  // Normalize accidental double-zero local prefix (rare): if now starts with '00', reduce
-  if (!cleaned.startsWith('+') && cleaned.startsWith('00')) {
-    cleaned = cleaned.substring(1);
-  }
-  let country = detectPhoneCountry(cleaned);
+  // Step 1: Clean and normalize the phone number
+  const cleaned = normalizeDoubleZeroPrefix(cleanPhoneNumber(phone));
   
-  // Handle international format with 00 prefix
-  if (!country && cleaned.startsWith('00')) {
-    cleaned = `+${cleaned.substring(2)}`;
-    country = detectPhoneCountry(cleaned);
-  }
+  // Step 2: Resolve country and normalize phone
+  const { country, normalizedPhone } = resolvePhoneCountry(cleaned, defaultCountry);
   
-  // Handle local formats with smart detection
-  if (!country && cleaned.startsWith('0')) {
-    // First try to detect country from local format
-    const detectedCountry = detectCountryFromLocal(cleaned);
-    if (detectedCountry) {
-      const config = EU_PHONE_CONFIGS[detectedCountry];
-      cleaned = `+${config.countryCode}${cleaned.substring(1)}`;
-      country = detectedCountry;
-    } else {
-      // Fallback to default country
-      const config = EU_PHONE_CONFIGS[defaultCountry];
-      if (config) {
-        const matchesPrefix = config.localPrefixes.some(prefix => 
-          cleaned.startsWith(prefix) && cleaned.length >= prefix.length + 6
-        );
-        
-        if (matchesPrefix) {
-          cleaned = `+${config.countryCode}${cleaned.substring(1)}`;
-          country = defaultCountry;
-        }
-      }
-    }
-  }
+  if (!country) return { isValid: false };
   
-  if (!country) {
-    return { isValid: false };
-  }
-  
+  // Step 3: Get country config and validate
   const config = EU_PHONE_CONFIGS[country];
-  if (!config) {
+  if (!config || !isValidPhoneLength(normalizedPhone)) {
     return { isValid: false };
   }
   
-  // Validate length (basic E.164 check)
-  if (cleaned.length < 10 || cleaned.length > 15) {
-    return { isValid: false };
-  }
-  
-  // Determine if mobile or landline
-  let type: 'mobile' | 'landline' | 'unknown' = 'unknown';
-  const numericPart = cleaned.startsWith('+') ? cleaned.substring(1) : cleaned;
-  if (config.mobilePatterns?.some(pattern => pattern.test(numericPart))) {
-    type = 'mobile';
-  } else if (config.landlinePatterns?.some(pattern => pattern.test(numericPart))) {
-    type = 'landline';
-  }
-  
+  // Step 4: Build result with all details
   return {
     isValid: true,
-    formatted: cleaned,
-    displayFormat: config.displayFormat(cleaned),
+    formatted: normalizedPhone,
+    displayFormat: config.displayFormat(normalizedPhone),
     country,
-    type
+    type: detectPhoneType(normalizedPhone, config)
   };
 }

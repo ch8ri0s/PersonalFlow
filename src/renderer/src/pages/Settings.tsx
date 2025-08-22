@@ -54,6 +54,7 @@ import {
 import { useSettings } from '../hooks/app/useSettings';
 import { useSettingsSearch } from '../hooks/useSettingsSearch';
 import { logger } from '../utils/logger';
+import { ServiceStatusDebug } from '../components/ServiceStatusDebug';
 
 interface SettingsProps {
   themeMode: 'light' | 'dark' | 'system';
@@ -471,6 +472,9 @@ const SettingsPage: FC<SettingsProps> = ({
           onShowMessage={showMessage}
         />
       )}
+
+      {/* Service Status Debug - for debugging service readiness issues */}
+      <ServiceStatusDebug />
     </div>
   );
 };

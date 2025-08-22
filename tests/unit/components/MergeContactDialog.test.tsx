@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { MergeContactDialogV2 } from '../../../src/renderer/src/components/MergeContactDialogV2';
+import { MergeContactDialog } from '../../../src/renderer/src/components/MergeContactDialog';
 import { DuplicateContact, UnifiedContactFormData } from '../../../src/renderer/src/types/UnifiedContactModal';
 import * as contactMergeUtils from '../../../src/renderer/src/utils/contactMerge';
 
@@ -32,7 +32,7 @@ vi.mock('../../../src/utils/piiSanitizer', () => ({
   sanitizeFormDataForLog: vi.fn((data) => ({ ...data, sanitized: true })),
 }));
 
-describe('MergeContactDialogV2', () => {
+describe('MergeContactDialog', () => {
   const mockOnOpenChange = vi.fn();
   const mockOnMergeComplete = vi.fn();
 
@@ -74,7 +74,7 @@ describe('MergeContactDialogV2', () => {
   describe('Component Rendering', () => {
     it('should render with correct title and confidence level', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -89,7 +89,7 @@ describe('MergeContactDialogV2', () => {
 
     it('should render the 3-column table with correct headers', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -105,7 +105,7 @@ describe('MergeContactDialogV2', () => {
 
     it('should display all relevant fields from the screenshot', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -125,7 +125,7 @@ describe('MergeContactDialogV2', () => {
     it('should apply different confidence level colors', () => {
       const highConfidence = { ...mockDuplicate, confidence: 90 };
       const { rerender } = render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={highConfidence}
@@ -139,7 +139,7 @@ describe('MergeContactDialogV2', () => {
 
       const mediumConfidence = { ...mockDuplicate, confidence: 70 };
       rerender(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mediumConfidence}
@@ -161,7 +161,7 @@ describe('MergeContactDialogV2', () => {
       };
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -181,7 +181,7 @@ describe('MergeContactDialogV2', () => {
 
     it('should pre-select new values when fields are different', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -200,7 +200,7 @@ describe('MergeContactDialogV2', () => {
 
     it('should allow toggling between existing and new values', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -229,7 +229,7 @@ describe('MergeContactDialogV2', () => {
       };
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={duplicateWithoutPhone}
@@ -251,7 +251,7 @@ describe('MergeContactDialogV2', () => {
   describe('Show Different Fields Only', () => {
     it('should filter to show only different fields when checkbox is checked', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -298,7 +298,7 @@ describe('MergeContactDialogV2', () => {
       };
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -320,7 +320,7 @@ describe('MergeContactDialogV2', () => {
       executeMergeSpy.mockResolvedValue({ success: true, data: undefined });
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -349,7 +349,7 @@ describe('MergeContactDialogV2', () => {
       vi.spyOn(contactMergeUtils, 'executeContactMerge').mockResolvedValue({ success: true, data: undefined });
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -380,7 +380,7 @@ describe('MergeContactDialogV2', () => {
       );
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -406,7 +406,7 @@ describe('MergeContactDialogV2', () => {
       });
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -455,7 +455,7 @@ describe('MergeContactDialogV2', () => {
         onMergeComplete: mockOnMergeComplete,
       };
 
-      const { container } = render(<MergeContactDialogV2 {...workflowProps} />);
+      const { container } = render(<MergeContactDialog {...workflowProps} />);
       expect(container).toBeTruthy();
     });
 
@@ -463,7 +463,7 @@ describe('MergeContactDialogV2', () => {
       vi.spyOn(contactMergeUtils, 'executeContactMerge').mockResolvedValue({ success: true, data: undefined });
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -504,7 +504,7 @@ describe('MergeContactDialogV2', () => {
   describe('UI Interactions', () => {
     it('should close dialog when BACK button is clicked', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -525,7 +525,7 @@ describe('MergeContactDialogV2', () => {
       );
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -549,7 +549,7 @@ describe('MergeContactDialogV2', () => {
 
     it('should handle array fields properly (emails, phones, addresses)', () => {
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}
@@ -595,7 +595,7 @@ describe('MergeContactDialogV2', () => {
       };
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={{ ...mockDuplicate, company: '' }}
@@ -618,7 +618,7 @@ describe('MergeContactDialogV2', () => {
       };
 
       render(
-        <MergeContactDialogV2
+        <MergeContactDialog
           open={true}
           onOpenChange={mockOnOpenChange}
           duplicate={mockDuplicate}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+// Removed: import { useSafeApiCall } from './useServiceReadiness';
 
 export interface Settings {
   // General Settings
@@ -57,6 +58,8 @@ export const useSettings = (
   );
   const [macContactsStatus, setMacContactsStatus] =
     useState<IntegrationStatus | null>(null);
+  // Don't use safeCall for settings - settings should always be available
+  // const { safeCall } = useSafeApiCall();
 
   // Load settings on mount
   useEffect(() => {
@@ -93,9 +96,7 @@ export const useSettings = (
 
       // Load Mac Contacts status
       try {
-        const macContactsResult = await window.api.invoke(
-          'macContacts:getStatus'
-        );
+        const macContactsResult = await window.api.invoke('macContacts:getStatus');
         if (macContactsResult.success) {
           setMacContactsStatus({
             connected: macContactsResult.data.connected,
@@ -124,7 +125,7 @@ export const useSettings = (
       const result = await window.api.saveSettings(settingsToSave);
 
       // Handle both ServiceResult format and simple boolean
-      const isSuccess = result === true || (result && result.success === true);
+      const isSuccess = result === true || (result && typeof result === 'object' && 'success' in result && result.success === true);
       
       if (isSuccess) {
         // Update local state with merged settings
@@ -132,7 +133,7 @@ export const useSettings = (
         setSettings(updatedSettings);
         showMessage('success', 'Settings saved');
       } else {
-        const errorMessage = result && result.error ? result.error : 'Failed to save settings';
+        const errorMessage = result && typeof result === 'object' && 'error' in result && result.error ? String(result.error) : 'Failed to save settings';
         throw new Error(errorMessage);
       }
     } catch (error) {
@@ -156,7 +157,7 @@ export const useSettings = (
       const result = await window.api.saveSettings(newSettings);
 
       // Handle both ServiceResult format and simple boolean
-      const isSuccess = result === true || (result && result.success === true);
+      const isSuccess = result === true || (result && typeof result === 'object' && 'success' in result && result.success === true);
       
       if (isSuccess) {
         // Update local state with merged settings
@@ -164,7 +165,7 @@ export const useSettings = (
         setSettings(updatedSettings);
         showMessage('success', 'Settings saved successfully');
       } else {
-        const errorMessage = result && result.error ? result.error : 'Failed to save settings';
+        const errorMessage = result && typeof result === 'object' && 'error' in result && result.error ? String(result.error) : 'Failed to save settings';
         throw new Error(errorMessage);
       }
     } catch (error) {

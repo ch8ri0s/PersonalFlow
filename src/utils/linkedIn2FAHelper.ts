@@ -1,6 +1,9 @@
 // src/utils/linkedIn2FAHelper.ts
 import { logger } from './logger';
 
+// Import setTimeout for proper global scope usage
+const { setTimeout } = global;
+
 export interface TwoFactorChallenge {
   type: '2fa' | 'captcha' | 'security_check' | 'unknown';
   method: 'sms' | 'authenticator' | 'email' | 'pin' | 'unknown';
@@ -27,7 +30,7 @@ export class LinkedIn2FAHelper {
   /**
    * Comprehensive 2FA challenge detection
    */
-  static async detect2FAChallenge(browser: Electron.BrowserWindow): Promise<TwoFactorChallenge> {
+  static async detect2FAChallenge(browser: any): Promise<TwoFactorChallenge> {
     try {
       const challengeInfo = await browser.webContents.executeJavaScript(`
         (() => {
@@ -213,7 +216,7 @@ export class LinkedIn2FAHelper {
    * Wait for 2FA completion with progress callbacks
    */
   static async waitForCompletion(
-    browser: Electron.BrowserWindow,
+    browser: any,
     options: TwoFactorOptions = {},
     progressCallback?: (progress: { message: string; timeRemaining: number }) => void
   ): Promise<boolean> {
@@ -291,7 +294,7 @@ export class LinkedIn2FAHelper {
   /**
    * Prepare browser for 2FA interaction
    */
-  static prepareBrowserFor2FA(browser: Electron.BrowserWindow): void {
+  static prepareBrowserFor2FA(browser: any): void {
     try {
       browser.show();
       browser.focus();

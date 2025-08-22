@@ -18,6 +18,11 @@ import { useAnalytics } from '../hooks/useAnalytics';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
 
+// Import unified data hooks
+import { useContacts, useUnifiedMutation } from '../hooks/useUnifiedData';
+import { LoadingSpinner } from '../components/LoadingSpinner';
+import { ErrorMessage } from '../components/ErrorMessage';
+
 interface ContactsApiResponse {
   success: boolean;
   data?: Contact[];
@@ -26,50 +31,23 @@ interface ContactsApiResponse {
 }
 
 const Contacts: React.FC = () => {
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  // const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // const [searchTerm, setSearchTerm] = useState('');
+  // Use unified data for contacts
+  const { data: contacts, loading, error, refetch } = useContacts();
+  const { mutate: createContact } = useUnifiedMutation();
+  const { mutate: updateContact } = useUnifiedMutation();
+  const { mutate: deleteContact } = useUnifiedMutation();
+  
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
   const { tContacts, tCommon } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
   // const navigate = useNavigate();
 
-  useEffect(() => {
-    const fetchContacts = async () => {
-      try {
-        setLoading(true);
-        const result = await window.api.invoke('contact:getAll');
-
-        // Handle ServiceResult format: { success: true, data: [...] }
-        if (result && typeof result === 'object' && 'success' in result) {
-          if (result.success && result.data) {
-            const contactsData = Array.isArray(result.data) ? result.data : [];
-            setContacts(contactsData);
-            // Enable virtualization for testing (lowered threshold)
-          } else {
-            throw new Error(result.message || 'Failed to load contacts');
-          }
-        } else {
-          // Fallback for raw array format
-          const contactsData = Array.isArray(result) ? result : [];
-          setContacts(contactsData);
-        }
-      } catch (err) {
-        const errorMessage =
-          err instanceof Error ? err.message : 'An unknown error occurred';
-        setError(errorMessage);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchContacts();
-  }, []);
+  // Data fetching is now handled by useContacts hook
+  // No need for manual useEffect
 
   // Local filtering moved to table-level search; keep data source minimal
 
@@ -78,50 +56,47 @@ const Contacts: React.FC = () => {
     data: Partial<Contact>
   ): Promise<ContactUpdateResponse> => {
     try {
-      const response = await window.api.invoke(
-        'contact:update',
-        contactId,
+      const result = await updateContact({
+        entityType: 'contact',
+        operation: 'update',
+        id: contactId,
         data
-      );
-      if (!response.success) {
-        const errorMsg = response.error || 'Unknown error';
-        setError(`Failed to update contact ${contactId} - ${errorMsg}`);
-        return { success: false, data: {} as Contact, error: errorMsg };
+      });
+      
+      if (result) {
+        await refetch(); // Refresh the data
+        return { success: true, data: result };
       }
-      // Refresh contacts list
-      const updatedResult = await window.api.invoke('contact:getAll');
-      if (updatedResult && updatedResult.success && updatedResult.data) {
-        setContacts(
-          Array.isArray(updatedResult.data) ? updatedResult.data : []
-        );
-      }
-      return { success: true, data: response.data || ({} as Contact) };
+      
+      return { success: false, data: {} as Contact, error: 'Update failed' };
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'An unknown error occurred';
-      setError(`Error updating contact ${contactId}: ${errorMessage}`);
+      logger.error('Error updating contact:', { contactId, error: errorMessage });
       return { success: false, data: {} as Contact, error: errorMessage };
     }
   };
 
   const handleDelete = async (contactId: string): Promise<void> => {
     try {
-      const response = await window.api.invoke('contact:delete', contactId);
-      if (!response.success) {
-        const errorMsg = response.error || 'Unknown error';
-        setError(`Failed to delete contact: ${errorMsg}`);
-        throw new Error(errorMsg);
+      const result = await deleteContact({
+        entityType: 'contact',
+        operation: 'delete',
+        id: contactId
+      });
+      
+      if (!result) {
+        throw new Error('Delete failed');
       }
 
-      // Remove contact from local state immediately for better UX
-      setContacts((prev) => prev.filter((contact) => contact.id !== contactId));
-
+      await refetch(); // Refresh the data
+      
       // Track analytics
       trackFeatureUsage('contact_delete', { contactId });
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'An unknown error occurred';
-      setError(`Error deleting contact: ${errorMessage}`);
+      logger.error('Error deleting contact:', { contactId, error: errorMessage });
       throw err; // Re-throw to allow ContactTable to handle UI state
     }
   };
@@ -186,22 +161,19 @@ const Contacts: React.FC = () => {
       
       logger.debug('Submitting to workflow orchestrator', { finalSubmissionData });
       
-      // Call the workflow orchestrator endpoint
-      const result = await window.api.invoke('contact:workflow:create', finalSubmissionData);
+      // Use unified data service for contact creation
+      const result = await createContact({
+        entityType: 'contact',
+        operation: 'create',
+        data: finalSubmissionData
+      });
       
-      if (result?.success) {
-        logger.info('Contact created successfully via workflow', { 
-          contactId: result.data?.contactId 
+      if (result) {
+        logger.info('Contact created successfully via unified data service', { 
+          contactId: result.id 
         });
         
-        // Refresh the contacts list
-        const updatedResult = await window.api.invoke('contact:getAll');
-        if (updatedResult && updatedResult.success && updatedResult.data) {
-          setContacts(
-            Array.isArray(updatedResult.data) ? updatedResult.data : []
-          );
-        }
-        
+        await refetch(); // Refresh the data
         setShowAddModal(false);
         
         // Track analytics
@@ -214,7 +186,7 @@ const Contacts: React.FC = () => {
     } catch (error) {
       const err = error as Error;
       logger.error('Error in workflow contact creation:', { error: err.message });
-      setError('Error creating contact: ' + (err.message || String(err)));
+      setLocalError('Error creating contact: ' + (err.message || String(err)));
       throw error;
     } finally {
       setSubmitting(false);
@@ -263,22 +235,20 @@ const Contacts: React.FC = () => {
       
       logger.debug('Submitting to workflow orchestrator for update', { finalSubmissionData });
       
-      // Call the workflow orchestrator update endpoint
-      const result = await window.api.invoke('contact:workflow:update', editingContact.id, finalSubmissionData);
+      // Use unified data service for contact update
+      const result = await updateContact({
+        entityType: 'contact',
+        operation: 'update',
+        id: editingContact.id,
+        data: finalSubmissionData
+      });
       
-      if (result?.success) {
-        logger.info('Contact updated successfully via workflow', { 
+      if (result) {
+        logger.info('Contact updated successfully via unified data service', { 
           contactId: editingContact.id 
         });
         
-        // Refresh the contacts list
-        const updatedResult = await window.api.invoke('contact:getAll');
-        if (updatedResult && updatedResult.success && updatedResult.data) {
-          setContacts(
-            Array.isArray(updatedResult.data) ? updatedResult.data : []
-          );
-        }
-        
+        await refetch(); // Refresh the data
         setShowEditModal(false);
         setEditingContact(null);
         
@@ -292,7 +262,7 @@ const Contacts: React.FC = () => {
     } catch (error) {
       const err = error as Error;
       logger.error('Error in workflow contact update:', { error: err.message });
-      setError('Error updating contact: ' + (err.message || String(err)));
+      setLocalError('Error updating contact: ' + (err.message || String(err)));
       throw error;
     } finally {
       setSubmitting(false);
@@ -346,30 +316,18 @@ const Contacts: React.FC = () => {
         },
       });
 
-      const result = await window.api.invoke('contact:create', newContact);
-
-      logger.info('Contact creation result:', {
-        success: result?.success,
-        hasData: !!result?.data,
-        error: result?.error,
-        code: result?.code,
-        fullResult: result,
+      const result = await createContact({
+        entityType: 'contact',
+        operation: 'create',
+        data: newContact
       });
 
-      // Log full error details if available
-      if (!result?.success) {
-        logger.error('Full error details:', {
-          error: result?.error,
-          message: result?.message,
-          code: result?.code,
-          data: result?.data,
-          stack: result?.stack,
-          details: result?.details,
-          allKeys: result ? Object.keys(result) : 'no result',
-        });
-      }
+      logger.info('Contact creation result via unified data service:', {
+        success: !!result,
+        hasData: !!result,
+      });
 
-      if (result.success && result.data) {
+      if (result) {
         const contactId = result.data.id;
 
         // Add contact methods (temporarily disabled until handlers are implemented)
@@ -474,25 +432,24 @@ const Contacts: React.FC = () => {
           // Don't fail the whole operation
         }
 
-        // Refresh list
-        const updatedResult = await window.api.invoke('contact:getAll');
-        if (updatedResult && updatedResult.success && updatedResult.data) {
-          setContacts(
-            Array.isArray(updatedResult.data) ? updatedResult.data : []
-          );
-        }
+        await refetch(); // Refresh the data
         setShowAddModal(false); // Close modal on success
       } else {
-        throw new Error(result.error || 'Failed to create contact');
+        throw new Error('Failed to create contact');
       }
     } catch (error) {
       const err = error as Error;
-      setError('Error creating contact: ' + (err.message || String(err)));
+      setLocalError('Error creating contact: ' + (err.message || String(err)));
       throw error; // Re-throw to let modal handle error
     } finally {
       setSubmitting(false);
     }
   };
+
+  // Loading and error states handled by unified data hooks
+  if (loading) return <LoadingSpinner />;
+  if (error) return <ErrorMessage message={error} />;
+  if (localError) return <ErrorMessage message={localError} />;
 
   return (
     <div className="px-6 py-5 max-w-7xl mx-auto">
@@ -536,9 +493,9 @@ const Contacts: React.FC = () => {
         contentId="contacts-table"
       >
         <VirtualizedContactTable
-          contacts={contacts}
-          isLoading={loading}
-          error={error}
+          contacts={contacts || []}
+          isLoading={false}
+          error={null}
           onUpdateContact={handleUpdate}
           onDeleteContact={handleDelete}
           onEditContact={handleEditContact}

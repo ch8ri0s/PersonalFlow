@@ -1,1 +1,0 @@
-export { MergeContactDialogV2 } from '../MergeContactDialogV2';

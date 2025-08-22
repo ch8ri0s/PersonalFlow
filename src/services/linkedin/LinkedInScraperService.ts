@@ -12,6 +12,9 @@ import {
 import SettingsService from '../SettingsService';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 
+// Import setTimeout for proper global scope usage
+const { setTimeout } = global;
+
 interface LinkedInCredentials {
   email: string;
   password: string;

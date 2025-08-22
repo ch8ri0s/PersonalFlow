@@ -5,31 +5,58 @@
 
 import { formatEUPhone } from './euPhoneFormats';
 
-function getDefaultCountryFromLocale(): string {
+/**
+ * Helper: Extract country code from browser locale
+ */
+function getBrowserCountryCode(): string | null {
   try {
-    // Prefer renderer/browser locale when present
-    // e.g., 'fr-CH', 'de-CH', 'fr-FR', 'en-US'
     const locale = (Intl?.DateTimeFormat?.().resolvedOptions?.().locale || '').toUpperCase();
     const region = locale.split(/[-_]/)[1];
-    if (region && /^[A-Z]{2}$/.test(region)) {
-      return region;
-    }
-  } catch (_) {
-    // Ignore in Node contexts without Intl
+    return region && /^[A-Z]{2}$/.test(region) ? region : null;
+  } catch {
+    return null;
   }
+}
+
+/**
+ * Helper: Extract country code from environment variables
+ */
+function getEnvironmentCountryCode(): string | null {
   try {
-    // Fallback to environment (Node)
-    // e.g., 'fr_CH.UTF-8', 'de_CH', 'en_US'
     const lang = (process?.env?.LANG || process?.env?.LC_ALL || '').toUpperCase();
+    
+    // Try regex match first
     const match = lang.match(/_(?<region>[A-Z]{2})/);
     if (match?.groups?.region) return match.groups.region;
+    
+    // Try splitting approach
     const parts = lang.split(/[_.]/);
-    if (parts.length > 1 && /^[A-Z]{2}$/.test(parts[1])) return parts[1];
-  } catch (_) {
-    // ignore
+    return parts.length > 1 && /^[A-Z]{2}$/.test(parts[1]) ? parts[1] : null;
+  } catch {
+    return null;
   }
-  // EU-first fallback: CH (Swiss) as sensible default for EU formatting
-  return 'CH';
+}
+
+/**
+ * Helper: Try all country detection strategies
+ */
+function tryCountryDetectionStrategies(): string | null {
+  const strategies = [
+    getBrowserCountryCode,
+    getEnvironmentCountryCode
+  ];
+  
+  for (const strategy of strategies) {
+    const countryCode = strategy();
+    if (countryCode) return countryCode;
+  }
+  
+  return null;
+}
+
+function getDefaultCountryFromLocale(): string {
+  const detectedCountry = tryCountryDetectionStrategies();
+  return detectedCountry || 'CH'; // EU-first fallback: Swiss as sensible default
 }
 
 /**

@@ -113,8 +113,10 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         );
       }
 
-      // Use preload API to get all companies
-      const response = await (window as any).api.invoke('company:getAll');
+      // Use preload API to get all companies via unified KG interface
+      const response = await (window as any).api.invoke('kg:query', { 
+        query: { entityType: 'company', operation: 'get' } 
+      });
       logger.info('Companies response:', response);
       if (response && response.success) {
         // Handle different possible data structures
@@ -162,24 +164,11 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         );
       }
 
-      // Check if the specific method exists
-      if (typeof (window as any).api['company:findDuplicates'] !== 'function') {
-        logger.warn('company:findDuplicates method not available in API');
-        setDuplicates([]);
-        return;
-      }
-
-      const response = await (window as any).api['company:findDuplicates']();
-      logger.info('Duplicates response:', response);
-      if (response && response.success) {
-        const duplicatesData = Array.isArray(response.data)
-          ? response.data
-          : [];
-        setDuplicates(duplicatesData);
-      } else {
-        logger.error('Failed to load duplicates:', { response });
-        setDuplicates([]);
-      }
+      // TODO: Implement company duplicate detection via unified KG interface
+      // The unified KG interface doesn't yet support 'findDuplicates' operation
+      // For now, set to empty array until the feature is implemented
+      logger.info('Company duplicate detection not yet available via unified KG interface');
+      setDuplicates([]);
     } catch (error) {
       logger.error('Error loading duplicates:', { error });
       // If duplicates can't be loaded, set to empty array so the rest of the component works

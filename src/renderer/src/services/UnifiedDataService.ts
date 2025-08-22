@@ -1,0 +1,356 @@
+/**
+ * Unified Data Service - Knowledge Graph First
+ * 
+ * Single interface for all domain data access through the Knowledge Graph.
+ * App settings remain separate and simple.
+ */
+
+export type EntityType = 'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
+
+export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search';
+
+export interface UnifiedQuery {
+  entityType: EntityType;
+  operation: QueryOperation;
+  id?: string;
+  filters?: Record<string, any>;
+  relations?: string[];
+  data?: any;
+  searchTerm?: string;
+  sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  limit?: number;
+  offset?: number;
+}
+
+export interface QueryResult<T = any> {
+  success: boolean;
+  data: T;
+  error?: string;
+  meta?: {
+    total?: number;
+    count?: number;
+    page?: number;
+  };
+}
+
+export interface Change {
+  entityType: EntityType;
+  operation: 'created' | 'updated' | 'deleted';
+  entityId: string;
+  data?: any;
+}
+
+class UnifiedDataService {
+  private entityCache = new Map<string, any>();
+  private subscribers = new Map<string, ((changes: Change[]) => void)[]>();
+  private backendSubscriptions = new Set<string>();
+  private subscriberId: string;
+  private initialized = false;
+
+  constructor() {
+    this.subscriberId = `frontend-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    this.initializeRealTimeListener();
+  }
+
+  /**
+   * Initialize real-time change notifications from backend
+   */
+  private initializeRealTimeListener(): void {
+    if (typeof window !== 'undefined' && window.api && 'on' in window.api) {
+      // Listen for change notifications from backend
+      (window.api as any).on('kg:change', (change: Change) => {
+        this.handleBackendChange(change);
+      });
+      this.initialized = true;
+    }
+  }
+
+  /**
+   * Handle change notifications from backend
+   */
+  private handleBackendChange(change: Change): void {
+    // Clear cache for affected entity type
+    this.clearCache(change.entityType);
+    
+    // Notify local subscribers
+    this.notifySubscribers(change);
+  }
+
+  /**
+   * Execute a unified query against the Knowledge Graph
+   */
+  async query<T = any>(query: UnifiedQuery): Promise<QueryResult<T>> {
+    try {
+      // Basic client-side validation
+      if (!query || typeof query !== 'object') {
+        return {
+          success: false,
+          data: null as T,
+          error: 'Query must be a valid object'
+        };
+      }
+
+      if (!query.entityType || !query.operation) {
+        return {
+          success: false,
+          data: null as T,
+          error: 'EntityType and operation are required'
+        };
+      }
+      // Check if this is a streamlined contact creation
+      if (query.operation === 'create' && query.entityType === 'contact' && 
+          query.data?.streamlinedData && query.data?.workflowOptions) {
+        
+        // Route to streamlined workflow
+        const result = await window.api.invoke('contact:streamlined:create', {
+          streamlinedData: query.data.streamlinedData,
+          workflowOptions: query.data.workflowOptions
+        });
+        
+        // Convert to unified format
+        if (result.success) {
+          this.notifySubscribers({
+            entityType: 'contact',
+            operation: 'created',
+            entityId: result.data.contactId,
+            data: result.data
+          });
+          
+          return {
+            success: true,
+            data: result.data as T
+          };
+        } else {
+          return {
+            success: false,
+            data: null as T,
+            error: result.error || 'Streamlined contact creation failed'
+          };
+        }
+      }
+      
+      // Standard KG query
+      const result = await window.api.invoke('kg:query', { query });
+      
+      // Cache successful get operations
+      if (query.operation === 'get' && result.success && result.data) {
+        const cacheKey = this.getCacheKey(query);
+        this.entityCache.set(cacheKey, result.data);
+      }
+      
+      // Notify subscribers of changes
+      if (['create', 'update', 'delete'].includes(query.operation) && result.success) {
+        this.notifySubscribers({
+          entityType: query.entityType,
+          operation: query.operation === 'create' ? 'created' : 
+                    query.operation === 'update' ? 'updated' : 'deleted',
+          entityId: query.id || result.data?.id,
+          data: result.data
+        });
+      }
+      
+      return result;
+    } catch (error) {
+      return {
+        success: false,
+        data: null as T,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      };
+    }
+  }
+
+  /**
+   * Get entity by type and ID
+   */
+  async getEntity<T = any>(entityType: EntityType, id: string, relations?: string[]): Promise<T | null> {
+    const result = await this.query<T>({
+      entityType,
+      operation: 'get',
+      id,
+      relations
+    });
+    
+    return result.success ? result.data : null;
+  }
+
+  /**
+   * Search entities with filters
+   */
+  async searchEntities<T = any>(
+    entityType: EntityType, 
+    filters?: Record<string, any>,
+    relations?: string[]
+  ): Promise<T[]> {
+    const result = await this.query<T[]>({
+      entityType,
+      operation: 'get',
+      filters,
+      relations
+    });
+    
+    return result.success ? result.data || [] : [];
+  }
+
+  /**
+   * Create new entity
+   */
+  async createEntity<T = any>(entityType: EntityType, data: any): Promise<T | null> {
+    const result = await this.query<T>({
+      entityType,
+      operation: 'create',
+      data
+    });
+    
+    return result.success ? result.data : null;
+  }
+
+  /**
+   * Update existing entity
+   */
+  async updateEntity<T = any>(entityType: EntityType, id: string, data: any): Promise<T | null> {
+    const result = await this.query<T>({
+      entityType,
+      operation: 'update',
+      id,
+      data
+    });
+    
+    return result.success ? result.data : null;
+  }
+
+  /**
+   * Delete entity
+   */
+  async deleteEntity(entityType: EntityType, id: string): Promise<boolean> {
+    const result = await this.query<boolean>({
+      entityType,
+      operation: 'delete',
+      id
+    });
+    
+    return result.success;
+  }
+
+  /**
+   * Subscribe to entity changes
+   */
+  subscribe(entityType: EntityType, callback: (changes: Change[]) => void): () => void {
+    const key = `${entityType}:*`;
+    
+    if (!this.subscribers.has(key)) {
+      this.subscribers.set(key, []);
+      // Register with backend for this entity type
+      this.subscribeToBackend(entityType);
+    }
+    
+    this.subscribers.get(key)!.push(callback);
+    
+    // Return unsubscribe function
+    return () => {
+      const callbacks = this.subscribers.get(key);
+      if (callbacks) {
+        const index = callbacks.indexOf(callback);
+        if (index > -1) {
+          callbacks.splice(index, 1);
+        }
+        
+        // If no more local subscribers, unsubscribe from backend
+        if (callbacks.length === 0) {
+          this.unsubscribeFromBackend(entityType);
+        }
+      }
+    };
+  }
+
+  /**
+   * Subscribe to backend notifications for entity type
+   */
+  private async subscribeToBackend(entityType: EntityType): Promise<void> {
+    if (!this.initialized || this.backendSubscriptions.has(entityType)) {
+      return;
+    }
+
+    try {
+      await window.api.invoke('kg:subscribe', {
+        entityType,
+        subscriberId: this.subscriberId
+      });
+      this.backendSubscriptions.add(entityType);
+    } catch (error) {
+      console.error('Failed to subscribe to backend notifications:', error);
+    }
+  }
+
+  /**
+   * Unsubscribe from backend notifications for entity type
+   */
+  private async unsubscribeFromBackend(entityType: EntityType): Promise<void> {
+    if (!this.initialized || !this.backendSubscriptions.has(entityType)) {
+      return;
+    }
+
+    try {
+      await window.api.invoke('kg:unsubscribe', {
+        entityType,
+        subscriberId: this.subscriberId
+      });
+      this.backendSubscriptions.delete(entityType);
+    } catch (error) {
+      console.error('Failed to unsubscribe from backend notifications:', error);
+    }
+  }
+
+  /**
+   * Get cached data if available
+   */
+  getCached<T = any>(query: UnifiedQuery): T | null {
+    const cacheKey = this.getCacheKey(query);
+    return this.entityCache.get(cacheKey) || null;
+  }
+
+  /**
+   * Clear cache for entity type
+   */
+  clearCache(entityType?: EntityType): void {
+    if (entityType) {
+      // Clear specific entity type
+      for (const [key] of this.entityCache) {
+        if (key.startsWith(`${entityType}:`)) {
+          this.entityCache.delete(key);
+        }
+      }
+    } else {
+      // Clear all cache
+      this.entityCache.clear();
+    }
+  }
+
+  private getCacheKey(query: UnifiedQuery): string {
+    const parts = [query.entityType as string, query.operation as string];
+    
+    if (query.id) parts.push(query.id as string);
+    if (query.filters) parts.push(JSON.stringify(query.filters));
+    if (query.relations) parts.push(query.relations.join(','));
+    
+    return parts.join(':');
+  }
+
+  private notifySubscribers(change: Change): void {
+    const key = `${change.entityType}:*`;
+    const callbacks = this.subscribers.get(key);
+    
+    if (callbacks) {
+      callbacks.forEach(callback => {
+        try {
+          callback([change]);
+        } catch (error) {
+          console.error('Error in subscriber callback:', error);
+        }
+      });
+    }
+  }
+}
+
+// Export singleton instance
+export const dataService = new UnifiedDataService();
+export default dataService;

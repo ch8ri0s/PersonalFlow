@@ -6,6 +6,34 @@
 import { Contact, Note, Organization, Settings, User } from './database';
 import { ServiceResult } from './services';
 
+// Unified Knowledge Graph Types
+export type EntityType = 'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
+export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search';
+
+export interface UnifiedQuery {
+  entityType: EntityType;
+  operation: QueryOperation;
+  id?: string;
+  filters?: Record<string, any>;
+  relations?: string[];
+  data?: any;
+  searchTerm?: string;
+  sort?: Array<{ field: string; direction: 'asc' | 'desc' }>;
+  limit?: number;
+  offset?: number;
+}
+
+export interface QueryResult<T = any> {
+  success: boolean;
+  data: T;
+  error?: string;
+  meta?: {
+    total?: number;
+    count?: number;
+    page?: number;
+  };
+}
+
 /**
  * Defines the mapping between IPC channel names and their expected command
  * signatures. This is used for invoke/handle style communication where the
@@ -13,7 +41,12 @@ import { ServiceResult } from './services';
  * This provides strong typing for all IPC calls.
  */
 export interface IpcCommands {
-  // Contact
+  // Unified Knowledge Graph - Primary Interface
+  'kg:query': (query: UnifiedQuery) => Promise<QueryResult<any>>;
+  'kg:subscribe': (params: { entityType: EntityType; subscriberId: string }) => Promise<{ success: boolean; error?: string }>;
+  'kg:unsubscribe': (params: { entityType: EntityType; subscriberId: string }) => Promise<{ success: boolean; error?: string }>;
+  
+  // Contact (Legacy - being phased out)
   'contact:getAll': () => Promise<Contact[]>;
   'contact:getById': (id: string) => Promise<Contact | null>;
   'contact:create': (
@@ -65,8 +98,9 @@ export interface IpcCommands {
   'ai:changeModel': (modelId: string) => Promise<boolean>;
   'ai:clearCache': () => Promise<boolean>;
 
-  // Settings
+  // Settings - Simple App Configuration (Separate from KG)
   'settings:get': () => Promise<Settings>;
+  'settings:save': (settings: Settings) => Promise<boolean>;
   'settings:update': (settings: Partial<Settings>) => Promise<boolean>;
 
   // Sync
@@ -118,9 +152,15 @@ export interface IpcCommands {
   'gmail:sync': () => Promise<ServiceResult<boolean>>;
 
   // System
+  'system:isServicesReady': () => Promise<boolean>;
   'system:resetDatabase': () => Promise<void>;
   'system:getAppVersion': () => Promise<string>;
+  'system:getAppInfo': () => Promise<{ version: string; isDev: boolean }>;
+  'system:openExternal': (url: string) => Promise<void>;
   'system:isDev': () => Promise<boolean>;
+  
+  // Logging
+  'log': (level: string, message: string, data?: Record<string, any>) => Promise<void>;
 }
 
 /**
@@ -149,4 +189,11 @@ export interface IpcEvents {
   }) => void;
   'enrich-progress': (progress: any) => void;
   'linkedin-2fa-required': () => void;
+  'kg:change': (change: {
+    entityType: EntityType;
+    operation: 'created' | 'updated' | 'deleted';
+    entityId: string;
+    data?: any;
+    timestamp: string;
+  }) => void;
 }

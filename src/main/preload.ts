@@ -298,106 +298,78 @@ logger.info('Preload script starting, about to expose API to main world');
 
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
-  // Convenience helpers expected by tests
-  getContacts: () => ipcRenderer.invoke('contact:getAll'),
-  invoke: (channel: IpcChannel, ...args: any[]) => {
+  // Convenience helpers expected by tests - now using unified KG interface
+  getContacts: () => ipcRenderer.invoke('kg:query', { entityType: 'contact', operation: 'get' }),
+  // Settings convenience methods
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (settings: any) => ipcRenderer.invoke('settings:save', settings),
+  updateSettings: (settings: any) => ipcRenderer.invoke('settings:update', settings),
+  // Service readiness check
+  isServicesReady: () => ipcRenderer.invoke('system:isServicesReady'),
+  invoke: (channel: string, ...args: any[]) => {
     // Register all valid channels for security
     const validChannels = [
-      'contact:getAll',
-      'contact:getById',
-      'contact:create',
-      'contact:update',
-      'contact:delete',
-      'contact:search',
-      'contact:import',
-      'contact:addTag',
-      'contact:removeTag',
-      'contact:getRecent',
-      'contact:getByUser',
-      'contact:updateLastContacted',
-      'contact:addContactMethod',
-      'contact:getContactMethods',
-      'contact:updateContactMethod',
-      'contact:removeContactMethod',
-      // Contact intelligence
-      'contact:mergeDuplicate',
-      'contact:getMergePreview',
-      // Contact deduplication
-      'contact:checkDuplicates',
-      'contact:updateDeduplicationConfig',
-      'contact:getDeduplicationConfig',
-      'contact:updateDeduplicationPrompt',
-      'contact:testDeduplication',
-      'contact:clearDeduplicationCache',
-      'contact:getDeduplicationCacheStats',
-      // Prompts
-      'getAvailablePrompts',
-      // Mac Contacts
-      'macContacts:getStatus',
-      // Company
-      'company:create',
-      'company:getById',
-      'company:getAll',
-      'company:getAllCompanies',
-      'company:update',
-      'company:delete',
-      'company:search',
-      'company:getStats',
-      'company:bulkEnrichment',
-      'note:getByContactId',
-      'note:save',
-      'note:delete',
-      'organization:getAll',
-      'organization:getById',
-      'organization:create',
-      'organization:update',
-      'organization:delete',
+      // Unified Knowledge Graph - primary interface for all domain data
+      'kg:query',
+      
+      // Settings - keep simple, outside KG
+      'settings:get',
+      'settings:save', 
+      'settings:update',
+      
+      // System utilities
+      'system:isServicesReady',
+      'system:getAppInfo',
+      'system:openExternal',
+      'log',
+      
+      // AI Services (non-domain data)
       'ai:generateOutreach',
-      'ai:summarizeNotes',
+      'ai:summarizeNotes', 
       'ai:getModels',
       'ai:changeModel',
-      'ai:clearCache',
-      'settings:get',
-      'settings:update',
-      'sync:start',
-      'sync:getStatus',
+      'getAvailablePrompts',
+      'saveCustomPrompt',
+      
+      // User Management  
       'user:getCurrent',
       'user:updateProfile',
       'user:getOnboarding',
       'user:updateOnboarding',
-      'user:setProfilePicture',
+      
+      // Integration Services
+      'gmail:startOAuth',
+      'gmail:disconnect', 
+      'gmail:getStatus',
+      'gmail:sync',
+      'macContacts:getStatus',
+      'macContacts:connect',
+      'macContacts:disconnect',
+      'macContacts:sync',
       'linkedin:getCredentialStatus',
-      'linkedin:saveCredentials',
-      'linkedin:clearCredentials',
       'linkedin:testLogin',
       'linkedin:scrapeProfile',
-      'linkedin:enhanceContact',
+      
+      // System Operations
+      'migration:run',
+      'migration:getPending',
+      'system:resetDatabase',
+      'system:getAppVersion',
+      
+      // Analytics
       'analytics:enable',
       'analytics:disable',
       'analytics:track',
-      'gmail:startOAuth',
-      'gmail:disconnect',
-      'gmail:getStatus',
-      'gmail:sync',
-      'migration:run',
-      'migration:revert',
-      'migration:create',
-      'migration:getPending',
-      'migration:getExecuted',
-      'system:resetDatabase',
-      'system:getAppVersion',
-      'system:isDev',
-      // Biometric Authentication APIs
+      
+      // Biometric Authentication
       'biometric:getCapabilities',
-      'biometric:getStatus',
       'biometric:authenticate',
       'biometric:enable',
-      'biometric:disable',
-      'biometric:isAuthenticated',
-      'biometric:getSettings',
-      'biometric:testAvailability',
-      'biometric:prompt',
-    ] as const;
+      
+      // Knowledge Graph subscriptions
+      'kg:subscribe',
+      'kg:unsubscribe',
+    ];
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args);
     }
@@ -414,6 +386,7 @@ contextBridge.exposeInMainWorld('api', {
       'init-progress',
       'services-ready',
       'linkedin-2fa-required',
+      'kg:change',
     ];
     if (validChannels.includes(channel)) {
       const subscription = (_event: IpcRendererEvent, ...args: any[]) =>

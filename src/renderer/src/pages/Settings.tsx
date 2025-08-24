@@ -108,7 +108,7 @@ const SettingsPage: FC<SettingsProps> = ({
     { id: 'pagination', title: 'Table Pagination', description: 'Number of items per page in tables', keywords: ['items', 'rows', 'display'], tabId: 'general' },
     { id: 'aiModel', title: 'AI Model', description: 'Choose which AI model to use', keywords: ['openai', 'embedded', 'gpt'], tabId: 'ai' },
     { id: 'gmail', title: 'Gmail', description: 'Connect Gmail for email sync', keywords: ['email', 'sync', 'google'], tabId: 'integrations' },
-    { id: 'security', title: 'Security', description: 'Control how your data is used', keywords: ['analytics', 'tracking'], tabId: 'security' },
+    { id: 'privacy', title: 'Privacy', description: 'Control how your data is used', keywords: ['analytics', 'tracking', 'security'], tabId: 'privacy' },
     { id: 'sync', title: 'Cloud Sync', description: 'Keep data synchronized across devices', keywords: ['backup', 'cloud'], tabId: 'sync' },
   ];
 
@@ -341,9 +341,9 @@ const SettingsPage: FC<SettingsProps> = ({
             <Link className="h-4 w-4" />
             {tSettings('integrations')}
           </TabsTrigger>
-          <TabsTrigger value="security" className="flex items-center gap-2">
+          <TabsTrigger value="privacy" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
-            {tSettings('security')}
+            {tSettings('privacy')}
           </TabsTrigger>
         </TabsList>
 
@@ -439,7 +439,7 @@ const SettingsPage: FC<SettingsProps> = ({
           />
         </TabsContent>
 
-        <TabsContent value="security" className="space-y-6">
+        <TabsContent value="privacy" className="space-y-6">
           <PrivacySettingsPanel
             settings={{ debugTraces: settings.debugTraces }}
             onSettingsChange={(newSettings) => {

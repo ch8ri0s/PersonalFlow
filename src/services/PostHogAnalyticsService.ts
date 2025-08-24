@@ -414,4 +414,34 @@ export class PostHogAnalyticsService
       return ServiceResultBuilder.fromError(error, 'Failed to reload settings');
     }
   }
+
+  /**
+   * Disable analytics completely
+   */
+  async disableAnalytics(): Promise<ServiceResult<void>> {
+    try {
+      logger.info('Disabling PostHog analytics');
+      this.isEnabled = false;
+      
+      if (this.client) {
+        await this.client.flush();
+        this.client.shutdown();
+        this.client = null;
+      }
+
+      return ServiceResultBuilder.success(undefined);
+    } catch (error) {
+      logger.error('Failed to disable analytics', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ServiceResultBuilder.fromError(error, 'Failed to disable analytics');
+    }
+  }
+
+  /**
+   * Track an event (alias for trackEvent)
+   */
+  async track(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>> {
+    return this.trackEvent(event, properties);
+  }
 }

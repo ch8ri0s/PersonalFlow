@@ -31,7 +31,7 @@ export class ServiceCompatibilityLayer {
       'contactIntelligenceService', 'gmailService', 'analyticsService',
       'biometricAuthenticationService', 'opikService', 'postHogAnalyticsService',
       'relationshipIntelligenceService', 'secureStorageService', 'promptManager',
-      'performanceMonitoringService', 'companyService', 'contactCreationMonitoringService',
+      'companyService', 'contactCreationMonitoringService',
       'embeddingsService', 'vectorStoreService', 'contactVectorDeduplicationService',
       'contactDeduplicationService', 'contactWorkflowOrchestrator'
     ];
@@ -98,7 +98,6 @@ export class ServiceCompatibilityLayer {
       'RelationshipIntelligenceService': 'relationshipIntelligenceService',
       'SecureStorageService': 'secureStorageService',
       'PromptManager': 'promptManager',
-      'PerformanceMonitoringService': 'performanceMonitoringService',
       'ContactCreationMonitoringService': 'contactCreationMonitoringService',
       'EmbeddingsService': 'embeddingsService',
       'VectorStoreService': 'vectorStoreService',

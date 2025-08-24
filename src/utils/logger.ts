@@ -232,11 +232,10 @@ class AppLogger implements Logger {
 
       const error = message instanceof Error ? message : new Error(message);
       
-      await services.analyticsService.trackError({
-        error,
-        context: data,
+      await services.analyticsService.trackError(error, {
         service: data.service || 'unknown',
-        action: data.action || 'unknown'
+        action: data.action || 'unknown',
+        ...data
       });
     } catch (trackingError) {
       // Silently ignore - analytics should never break logging

@@ -63,7 +63,6 @@ export function getServices(): Services {
       relationshipIntelligenceService: null,
       secureStorageService: null,
       promptManager: null,
-      performanceMonitoringService: null,
       companyService: null,
       contactCreationMonitoringService: null,
       embeddingsService: null,

@@ -4,6 +4,7 @@ import { ServiceResult } from '../types/services';
 import { SettingsService } from '../types/services';
 import { withApiErrorHandling, withServiceErrorHandling, createErrorContext } from '../utils/errorHandling';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
+import { PrivacyCompliantAnalyticsService } from './PrivacyCompliantAnalyticsService';
 
 // Type definitions for when Opik is installed
 interface OpikConfig {
@@ -51,15 +52,63 @@ export class OpikService extends BaseService {
   private client: OpikClient | null = null;
   private config: OpikConfiguration;
   private settingsService: SettingsService;
+  private analyticsService: PrivacyCompliantAnalyticsService | null = null;
 
-  constructor(settingsService: SettingsService) {
+  constructor(settingsService: SettingsService, analyticsService?: PrivacyCompliantAnalyticsService) {
     super('OpikService');
     this.settingsService = settingsService;
+    this.analyticsService = analyticsService || null;
     this.config = {
       enabled: false,
       projectName: 'PersonalFlow-CRM',
       workspace: 'default'
     };
+  }
+
+  /**
+   * Sanitize strings to remove potential PII
+   */
+  private sanitizeString(text: string): string {
+    if (!text || typeof text !== 'string') return text;
+
+    return text
+      // Remove email addresses
+      .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, '[EMAIL_REDACTED]')
+      // Remove phone numbers (basic patterns)
+      .replace(/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/g, '[PHONE_REDACTED]')
+      .replace(/\b\(\d{3}\)\s?\d{3}[-.]?\d{4}\b/g, '[PHONE_REDACTED]')
+      // Remove URLs
+      .replace(/https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)/g, '[URL_REDACTED]')
+      // Remove potential names (simple heuristic - capitalized words)
+      .replace(/\b[A-Z][a-z]{2,}\s+[A-Z][a-z]{2,}\b/g, '[NAME_REDACTED]');
+  }
+
+  /**
+   * Sanitize objects recursively to remove PII
+   */
+  private sanitizeObject(obj: any): any {
+    if (!obj || typeof obj !== 'object') {
+      return typeof obj === 'string' ? this.sanitizeString(obj) : obj;
+    }
+
+    if (Array.isArray(obj)) {
+      return obj.map(item => this.sanitizeObject(item));
+    }
+
+    const sanitized: any = {};
+    for (const [key, value] of Object.entries(obj)) {
+      // Skip potentially sensitive keys entirely
+      if (['contactId', 'email', 'phone', 'firstName', 'lastName', 'fullName'].includes(key)) {
+        sanitized[key] = '[REDACTED]';
+      } else if (typeof value === 'string') {
+        sanitized[key] = this.sanitizeString(value);
+      } else if (typeof value === 'object') {
+        sanitized[key] = this.sanitizeObject(value);
+      } else {
+        sanitized[key] = value;
+      }
+    }
+    return sanitized;
   }
 
   protected async initializeService(): Promise<void> {
@@ -165,7 +214,8 @@ export class OpikService extends BaseService {
       metadata,
       tags,
       isEnabled: this.isEnabled(),
-      hasClient: !!this.client
+      hasClient: !!this.client,
+      hasAnalyticsConsent: this.analyticsService ? this.analyticsService.hasConsent() : false
     });
 
     if (!this.isEnabled()) {
@@ -178,17 +228,27 @@ export class OpikService extends BaseService {
       return ServiceResultBuilder.success(null);
     }
 
+    // Check privacy consent before creating traces
+    if (this.analyticsService && !this.analyticsService.hasConsent()) {
+      logger.info('[Opik] Trace not created - analytics consent not given', { name });
+      return ServiceResultBuilder.success(null);
+    }
+
     const result = await withApiErrorHandling(
       async () => {
+        // Sanitize input and metadata to remove PII
+        const sanitizedInput = this.sanitizeObject(input);
+        const sanitizedMetadata = this.sanitizeObject({
+          ...metadata,
+          service: 'PersonalFlow-CRM',
+          version: process.env.npm_package_version || '1.0.5'
+        });
+
         const trace = {
           name,
-          input,
+          input: sanitizedInput,
           startTime: new Date(),
-          metadata: {
-            ...metadata,
-            service: 'PersonalFlow-CRM',
-            version: process.env.npm_package_version || '1.0.5'
-          },
+          metadata: sanitizedMetadata,
           tags: ['personalflow-crm', ...(tags || [])]
         };
 
@@ -282,9 +342,10 @@ export class OpikService extends BaseService {
       provider,
       promptLength: prompt.length,
       responseLength: response.length,
-      metadata,
+      metadata: { ...metadata, contactId: metadata.contactId ? '[REDACTED]' : undefined },
       isEnabled: this.isEnabled(),
-      hasClient: !!this.client
+      hasClient: !!this.client,
+      hasAnalyticsConsent: this.analyticsService ? this.analyticsService.hasConsent() : false
     });
 
     if (!this.isEnabled()) {
@@ -297,28 +358,41 @@ export class OpikService extends BaseService {
       return ServiceResultBuilder.success(undefined);
     }
 
+    // Check privacy consent before logging LLM calls
+    if (this.analyticsService && !this.analyticsService.hasConsent()) {
+      logger.info('[Opik] LLM call not logged - analytics consent not given', { model, provider });
+      return ServiceResultBuilder.success(undefined);
+    }
+
     const result = await withApiErrorHandling(
       async () => {
+        // Sanitize prompt and response to remove PII
+        const sanitizedInput = { prompt: this.sanitizeString(prompt) };
+        const sanitizedOutput = { response: this.sanitizeString(response) };
+        
+        // Sanitize metadata, excluding contactId entirely for privacy
+        const sanitizedMetadata = {
+          model,
+          provider,
+          temperature: metadata.temperature,
+          maxTokens: metadata.maxTokens,
+          inputTokens: metadata.inputTokens,
+          outputTokens: metadata.outputTokens,
+          totalTokens: metadata.totalTokens,
+          cost: metadata.cost,
+          latencyMs: metadata.latencyMs,
+          // Never send contactId to external services
+          feature: metadata.feature,
+          service: 'PersonalFlow-CRM'
+        };
+
         const trace = {
           name: `${provider}:${model}`,
-          input: { prompt },
-          output: { response },
+          input: sanitizedInput,
+          output: sanitizedOutput,
           startTime: new Date(Date.now() - (metadata.latencyMs || 0)),
           endTime: new Date(),
-          metadata: {
-            model,
-            provider,
-            temperature: metadata.temperature,
-            maxTokens: metadata.maxTokens,
-            inputTokens: metadata.inputTokens,
-            outputTokens: metadata.outputTokens,
-            totalTokens: metadata.totalTokens,
-            cost: metadata.cost,
-            latencyMs: metadata.latencyMs,
-            contactId: metadata.contactId,
-            feature: metadata.feature,
-            service: 'PersonalFlow-CRM'
-          },
+          metadata: sanitizedMetadata,
           tags: ['llm-call', provider, model, metadata.feature || 'unknown'].filter(Boolean)
         };
 

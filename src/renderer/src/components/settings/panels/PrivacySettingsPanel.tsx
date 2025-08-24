@@ -4,13 +4,11 @@ import {
   Info,
   Trash2,
   Activity,
-  Brain,
   AlertTriangle,
 } from 'lucide-react';
 import {
   Button,
   Switch,
-  Badge,
   Card,
   CardContent,
   CardDescription,
@@ -31,29 +29,18 @@ export interface PrivacySettings {
   debugTraces: boolean;
 }
 
-export interface MonitoringPrivacyStatus {
-  config: {
-    allowAnalyticsTracking: boolean;
-    allowOpikTracing: boolean;
-    allowLocalMetrics: boolean;
-    dataRetentionDays: number;
-  };
-  dataStored: {
-    localMetrics: number;
-    localAlerts: number;
-    dailyCostEntries: number;
-    oldestMetricDate: string | null;
-    newestMetricDate: string | null;
-  };
-  externalServices: {
-    opikEnabled: boolean;
-    analyticsEnabled: boolean;
-  };
+export interface AnalyticsPrivacyStatus {
+  consentGiven: boolean;
+  analyticsEnabled: boolean;
+  consentDate: string | null;
+  dataRetentionDays: number;
+  localEventsCount: number;
+  canDeleteData: boolean;
 }
 
 export interface PrivacySettingsPanelProps {
   settings: PrivacySettings;
-  onSettingsChange: (newSettings: Partial<PrivacySettings>) => void;
+  onSettingsChange: (settings: Partial<PrivacySettings>) => void;
   onDeleteAllData: () => Promise<void>;
 }
 
@@ -62,37 +49,32 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
   onSettingsChange,
   onDeleteAllData,
 }) => {
-  const [monitoringStatus, setMonitoringStatus] =
-    useState<MonitoringPrivacyStatus | null>(null);
+  const [analyticsStatus, setAnalyticsStatus] =
+    useState<AnalyticsPrivacyStatus | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showMonitoringDeleteDialog, setShowMonitoringDeleteDialog] =
-    useState(false);
-  const [deleteType, setDeleteType] = useState<'all' | 'local' | 'external'>(
-    'all'
-  );
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteResult, setDeleteResult] = useState<any>(null);
 
   useEffect(() => {
-    loadMonitoringStatus();
+    loadAnalyticsStatus();
   }, []);
 
-  // Reload monitoring status when debugTraces changes
+  // Reload analytics status when debugTraces changes
   useEffect(() => {
-    loadMonitoringStatus();
+    loadAnalyticsStatus();
   }, [settings.debugTraces]);
 
-  const loadMonitoringStatus = async () => {
+  const loadAnalyticsStatus = async () => {
     try {
       const api = (window as any).api;
       if (!api) return;
 
-      const response = await api.invoke('contact-monitoring:getPrivacyStatus');
+      const response = await api.invoke('analytics:getStatus');
       if (response?.success) {
-        setMonitoringStatus(response.data);
+        setAnalyticsStatus(response.data);
       }
-    } catch (error) {
-      // Silently handle error - monitoring service might not be available
+    } catch {
+      // Silently handle error - analytics service might not be available
     }
   };
 
@@ -100,30 +82,32 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
     // Update the UI immediately
     onSettingsChange({ debugTraces: checked });
 
-    // Save settings directly and wait for completion
+    // Save settings and update consent
     try {
       const api = (window as any).api;
       if (api) {
-        // Save the setting directly to ensure it's persisted
+        // Update consent first
+        const analyticsConsent = {
+          analyticsEnabled: checked, // When debug traces are enabled, we might enable basic analytics
+          allowErrorReporting: checked,
+          allowUsageMetrics: false // Keep usage metrics separate from debug traces
+        };
+        await api.invoke('analytics:requestConsent', analyticsConsent);
+        
+        // Save the debugTraces setting separately 
         await api.saveSettings({ debugTraces: checked });
         
-        // Now reload monitoring service settings
-        await api.invoke('contact-monitoring:reloadPrivacySettings');
-        await loadMonitoringStatus();
+        // Wait a moment for the service to process the consent change
+        await new Promise(resolve => window.setTimeout(resolve, 200));
+        await loadAnalyticsStatus();
       }
-    } catch (error) {
+    } catch {
       // Silently handle error - monitoring service might not be available
     }
   };
 
   const handleDeleteAllData = async () => {
-    setDeleteType('all');
     setShowDeleteDialog(true);
-  };
-
-  const handleDeleteMonitoringData = (type: 'local' | 'external') => {
-    setDeleteType(type);
-    setShowMonitoringDeleteDialog(true);
   };
 
   const confirmDelete = async () => {
@@ -131,31 +115,11 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
     setDeleteResult(null);
 
     try {
-      if (deleteType === 'all') {
-        await onDeleteAllData();
-        setDeleteResult({
-          success: true,
-          message: 'All application data deleted successfully.',
-        });
-      } else if (deleteType === 'local') {
-        const api = (window as any).api;
-        if (api) {
-          const response = await api.invoke(
-            'contact-monitoring:deleteLocalData'
-          );
-          setDeleteResult(response);
-          await loadMonitoringStatus();
-        }
-      } else if (deleteType === 'external') {
-        const api = (window as any).api;
-        if (api) {
-          const response = await api.invoke(
-            'contact-monitoring:deleteExternalData'
-          );
-          setDeleteResult(response);
-          await loadMonitoringStatus();
-        }
-      }
+      await onDeleteAllData();
+      setDeleteResult({
+        success: true,
+        message: 'All application data deleted successfully.',
+      });
     } catch (error) {
       setDeleteResult({
         success: false,
@@ -168,14 +132,13 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 
   const closeDeleteDialog = () => {
     setShowDeleteDialog(false);
-    setShowMonitoringDeleteDialog(false);
     setDeleteResult(null);
     setIsDeleting(false);
   };
 
   const formatDate = (dateString: string | null) => {
     if (!dateString) return 'None';
-    return new Date(dateString).toLocaleDateString();
+    return new Date(dateString).toLocaleString();
   };
 
   return (
@@ -184,7 +147,7 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5" />
-            Data Privacy & Security
+            Data Privacy
           </CardTitle>
           <CardDescription>
             Manage your data privacy settings and security preferences
@@ -222,103 +185,41 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
                 <p className="mt-2 font-medium">
                   No personal contact data is ever sent externally.
                 </p>
+
+                {/* Analytics Privacy Status - Only show when consent is given */}
+                {analyticsStatus && analyticsStatus.consentGiven && (
+                  <div className="mt-4 pt-3 border-t border-muted">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Activity className="h-4 w-4" />
+                      <span className="text-sm font-medium">
+                        Privacy-Compliant Analytics Status
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span>Events (24h):</span>
+                        <span>
+                          {analyticsStatus.localEventsCount} pending
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Data Retention:</span>
+                        <span>
+                          {analyticsStatus.dataRetentionDays} days
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Consent Given:</span>
+                        <span className="text-muted-foreground">
+                          {formatDate(analyticsStatus.consentDate)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </AlertDescription>
             </Alert>
-          )}
-
-          {/* Monitoring Privacy Status */}
-          {monitoringStatus && (
-            <div className="space-y-4 pt-4 border-t">
-              <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4" />
-                <Label className="text-sm font-medium">
-                  AI Monitoring & Analytics Status
-                </Label>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span>PostHog Analytics:</span>
-                    <Badge
-                      data-testid="posthog-status"
-                      variant={
-                        monitoringStatus.externalServices.analyticsEnabled
-                          ? 'default'
-                          : 'secondary'
-                      }
-                    >
-                      {monitoringStatus.externalServices.analyticsEnabled
-                        ? 'Enabled'
-                        : 'Disabled'}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>Opik AI Tracing:</span>
-                    <Badge
-                      data-testid="opik-status"
-                      variant={
-                        monitoringStatus.externalServices.opikEnabled
-                          ? 'default'
-                          : 'secondary'
-                      }
-                    >
-                      {monitoringStatus.externalServices.opikEnabled
-                        ? 'Enabled'
-                        : 'Disabled'}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span>Local Metrics:</span>
-                    <span>
-                      {monitoringStatus.dataStored.localMetrics} operations
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>Data Retention:</span>
-                    <span>
-                      {monitoringStatus.config.dataRetentionDays} days
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {(monitoringStatus.dataStored.localMetrics > 0 ||
-                monitoringStatus.dataStored.localAlerts > 0) && (
-                <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">
-                    Stored locally: {monitoringStatus.dataStored.localMetrics}{' '}
-                    metrics, {monitoringStatus.dataStored.localAlerts} alerts
-                    {monitoringStatus.dataStored.oldestMetricDate &&
-                      ` (${formatDate(monitoringStatus.dataStored.oldestMetricDate)} - ${formatDate(monitoringStatus.dataStored.newestMetricDate)})`}
-                  </p>
-
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleDeleteMonitoringData('local')}
-                    >
-                      Delete Local Data
-                    </Button>
-
-                    {(monitoringStatus.externalServices.opikEnabled ||
-                      monitoringStatus.externalServices.analyticsEnabled) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDeleteMonitoringData('external')}
-                      >
-                        Delete External Data
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
           )}
 
           {/* Clear All Data */}
@@ -417,118 +318,6 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
         </DialogContent>
       </Dialog>
 
-      {/* Monitoring Data Delete Dialog */}
-      <Dialog
-        open={showMonitoringDeleteDialog}
-        onOpenChange={closeDeleteDialog}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5 text-destructive" />
-              Delete {deleteType === 'local' ? 'Local' : 'External'} Monitoring
-              Data
-            </DialogTitle>
-            <DialogDescription>
-              {deleteType === 'local' ? (
-                <>
-                  This will delete all locally stored AI monitoring data
-                  including:
-                  <ul className="mt-2 ml-4 list-disc text-sm">
-                    <li>Operation metrics and performance data</li>
-                    <li>Alert history and thresholds</li>
-                    <li>Cost tracking information</li>
-                  </ul>
-                </>
-              ) : (
-                <>
-                  This will attempt to delete external monitoring data:
-                  <ul className="mt-2 ml-4 list-disc text-sm">
-                    <li>
-                      Disable Opik AI tracing (historical traces may remain)
-                    </li>
-                    <li>
-                      Disable PostHog analytics (use PostHog dashboard for
-                      complete deletion)
-                    </li>
-                  </ul>
-                  <strong className="block mt-2 text-destructive">
-                    External data deletion may be limited by third-party service
-                    policies.
-                  </strong>
-                </>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={closeDeleteDialog}
-              disabled={isDeleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmDelete}
-              disabled={isDeleting}
-            >
-              {isDeleting
-                ? 'Deleting...'
-                : `Delete ${deleteType === 'local' ? 'Local' : 'External'} Data`}
-            </Button>
-          </DialogFooter>
-          {deleteResult && (
-            <div className="mt-4">
-              {deleteResult.success ? (
-                <Alert>
-                  <Info className="h-4 w-4" />
-                  <AlertDescription>
-                    <div>
-                      <p>
-                        {deleteType === 'local'
-                          ? 'Local monitoring data deleted:'
-                          : 'External services updated:'}
-                      </p>
-                      {deleteType === 'local' && deleteResult.data && (
-                        <ul className="mt-1 ml-4 list-disc text-sm">
-                          <li>
-                            {deleteResult.data.metricsDeleted} metrics deleted
-                          </li>
-                          <li>
-                            {deleteResult.data.alertsDeleted} alerts deleted
-                          </li>
-                          <li>
-                            {deleteResult.data.costsDeleted} cost entries
-                            deleted
-                          </li>
-                        </ul>
-                      )}
-                      {deleteType === 'external' &&
-                        deleteResult.data?.warnings && (
-                          <ul className="mt-1 ml-4 list-disc text-sm">
-                            {deleteResult.data.warnings.map(
-                              (warning: string, index: number) => (
-                                <li key={index}>{warning}</li>
-                              )
-                            )}
-                          </ul>
-                        )}
-                    </div>
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <Alert>
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>
-                    Error: {deleteResult.error}
-                  </AlertDescription>
-                </Alert>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </>
   );
 };

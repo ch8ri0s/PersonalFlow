@@ -77,6 +77,7 @@ interface SettingsData {
     enabled: boolean;
     shareErrorData: boolean;
     shareUsageData: boolean;
+    consentDate?: string | null; // Added consent date tracking for GDPR compliance
   };
 
   // Additional dynamic settings
@@ -453,6 +454,7 @@ class SettingsService implements ISettingsService {
         enabled: false,
         shareErrorData: false,
         shareUsageData: false,
+        consentDate: null, // No consent given by default
       },
     };
   }

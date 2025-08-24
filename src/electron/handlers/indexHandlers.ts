@@ -32,7 +32,7 @@ import { registerPerformanceHandlers } from './performanceHandlers';
 import { registerContactDeduplicationHandlers } from './contactDeduplicationHandlers';
 import { registerCompanyAutocompleteHandlers } from './companyAutocompleteHandlers';
 import { registerOpikHandlers } from './opikHandlers';
-import registerContactCreationMonitoringHandlers from './contactCreationMonitoringHandlers';
+// import registerContactCreationMonitoringHandlers from './contactCreationMonitoringHandlers'; // Removed - replaced with privacy-compliant analytics
 import HandlerRegistry from './HandlerRegistry';
 import { registerContactWorkflowHandlers } from './contactWorkflowHandlers';
 import { Services } from '../../types/services';
@@ -526,34 +526,13 @@ export async function registerAllHandlers(
       {
         name: 'contactMonitoring',
         register: () => {
-          logger.info('Registering contact monitoring handlers');
-          try {
-            registerContactCreationMonitoringHandlers(ipcMain, services);
-            const monitoringEvents = [
-              'contact-monitoring:getStats',
-              'contact-monitoring:getAlerts',
-              'contact-monitoring:getOperationMetrics',
-              'contact-monitoring:updateConfig',
-              'contact-monitoring:getConfig',
-              'contact-monitoring:setEnabled',
-              'contact-monitoring:getDailyCosts',
-              'contact-monitoring:updatePrivacySettings',
-              'contact-monitoring:getPrivacyStatus',
-              'contact-monitoring:deleteLocalData',
-              'contact-monitoring:deleteExternalData',
-              'contact-monitoring:reloadPrivacySettings',
-              'contact-monitoring:exportData',
-            ];
-            logger.info('Contact monitoring handlers registered successfully', {
-              events: monitoringEvents,
-            });
-            return monitoringEvents;
-          } catch (error) {
-            logger.error('Failed to register contact monitoring handlers', {
-              error,
-            });
-            return [];
-          }
+          logger.info('Contact monitoring handlers disabled - replaced with privacy-compliant analytics');
+          // Contact monitoring events disabled - replaced with privacy-compliant analytics
+          const monitoringEvents = [];
+          logger.info('Contact monitoring handlers disabled', {
+            reason: 'Replaced with privacy-compliant analytics'
+          });
+          return monitoringEvents;
         },
         requires: [], // Contact monitoring doesn't require specific services as it handles the checks internally
       },

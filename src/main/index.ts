@@ -9,6 +9,9 @@ import dotenv from 'dotenv';
 // Load environment variables from .env files
 dotenv.config({ path: '.env' });
 dotenv.config({ path: '.env.local', override: true });
+
+// Suppress verbose ONNX runtime warnings
+process.env.ORT_LOGGING_LEVEL = '3'; // Only show errors (0=verbose, 1=info, 2=warning, 3=error, 4=fatal)
 import {
   createWindow,
   showErrorDialog,

@@ -328,6 +328,7 @@ contextBridge.exposeInMainWorld('api', {
       'ai:summarizeNotes', 
       'ai:getModels',
       'ai:changeModel',
+      'ai:getLocalModelInfo',
       'getAvailablePrompts',
       'saveCustomPrompt',
       
@@ -369,6 +370,16 @@ contextBridge.exposeInMainWorld('api', {
       // Knowledge Graph subscriptions
       'kg:subscribe',
       'kg:unsubscribe',
+      
+      // Privacy-Compliant Analytics
+      'analytics:requestConsent',
+      'analytics:revokeConsent',
+      'analytics:trackUsage',
+      'analytics:trackError',
+      'analytics:getPrivacySettings',
+      'analytics:getStatus',
+      'analytics:deleteAllData',
+      'analytics:hasConsent',
     ];
     if (validChannels.includes(channel)) {
       return ipcRenderer.invoke(channel, ...args);

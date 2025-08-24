@@ -166,6 +166,12 @@ export class TransformersService implements TransformersServiceInterface {
       // Configure cache directory from options
       if (transformers) {
         transformers.env.cacheDir = this.cacheDir;
+        
+        // Suppress verbose ONNX runtime warnings about unused model parameters
+        transformers.env.onnx = {
+          logSeverityLevel: 3, // Only show errors (0=verbose, 1=info, 2=warning, 3=error, 4=fatal)
+        };
+        
         logger.info('Transformers module initialized with cache directory:', {
           cacheDir: this.cacheDir,
         });

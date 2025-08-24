@@ -440,25 +440,37 @@ export interface ContactEnhancementService extends BaseService {
   getEnhancementHistory(contactId: string): Promise<EnhancementResult[]>;
 }
 
-// Analytics service types
+// Privacy-compliant analytics service types
 export interface AnalyticsService extends BaseService {
-  enableAnalytics(
-    apiKey?: string,
-    host?: string
-  ): Promise<ServiceResult<boolean>>;
-  disableAnalytics(): Promise<ServiceResult<boolean>>;
-  track(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
-  identify(userId?: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
-  page(pageName: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
-  trackError(errorData: {
-    error: Error;
-    context?: Record<string, any>;
-    userId?: string;
-    service?: string;
-    action?: string;
-  }): Promise<ServiceResult<void>>;
-  getStatus(): { enabled: boolean; userId: string | null; sessionId: string };
-  flush(): Promise<ServiceResult<void>>;
+  hasConsent(): boolean;
+  requestConsent(consent: {
+    analyticsEnabled: boolean;
+    allowErrorReporting: boolean;
+    allowUsageMetrics: boolean;
+  }): Promise<boolean>;
+  revokeConsent(): Promise<boolean>;
+  trackUsage(event: string, properties?: Record<string, any>): Promise<void>;
+  trackError(error: Error, context?: Record<string, any>): Promise<void>;
+  getPrivacySettings(): {
+    analyticsEnabled: boolean;
+    consentGiven: boolean;
+    consentDate: string | null;
+    dataRetentionDays: number;
+    allowErrorReporting: boolean;
+    allowUsageMetrics: boolean;
+  };
+  getAnalyticsStatus(): {
+    consentGiven: boolean;
+    analyticsEnabled: boolean;
+    consentDate: string | null;
+    dataRetentionDays: number;
+    localEventsCount: number;
+    canDeleteData: boolean;
+  };
+  deleteAllData(): Promise<{
+    localEventsDeleted: number;
+    settingsCleared: boolean;
+  }>;
 }
 
 // Gmail service types
@@ -643,7 +655,6 @@ export interface Services {
   relationshipIntelligenceService: any | null;
   opikService: OpikService | null;
   promptManager: any | null;
-  performanceMonitoringService: PerformanceMonitoringService | null;
   companyService: any | null;
   contactCreationMonitoringService: any | null;
   embeddingsService: any | null;
@@ -757,6 +768,8 @@ export interface PostHogAnalyticsService extends BaseService {
   // Utility methods
   flush(): Promise<ServiceResult<void>>;
   reloadSettings(): Promise<ServiceResult<void>>;
+  disableAnalytics(): Promise<ServiceResult<void>>;
+  track(event: string, properties?: Record<string, any>): Promise<ServiceResult<void>>;
 }
 
 // Performance Monitoring Service interface

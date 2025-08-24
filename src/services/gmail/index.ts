@@ -34,7 +34,7 @@ import { ContactEmailMatcher } from '../ContactEmailMatcher';
 import LLMContactAnalyzer from '../LLMContactAnalyzer';
 import PromptManager from '../PromptManager';
 import { logger } from '../../utils/logger';
-import { ServiceResult } from '../../types/services';
+// import { ServiceResult } from '../../types/services';
 
 import { GmailAuthenticationService } from './GmailAuthenticationService';
 import { GmailApiService } from './GmailApiService';
@@ -89,6 +89,8 @@ export class GmailService extends BaseService {
 
   constructor() {
     super('GmailService');
+
+    logger.info('Modular GmailService constructor called');
 
     // Initialize core services
     this.authService = new GmailAuthenticationService();
@@ -424,14 +426,14 @@ export class GmailService extends BaseService {
   }
 
   // Legacy method compatibility (maintaining backward compatibility)
-  async createContact(data: any): Promise<any> {
+  async createContact(): Promise<any> {
     logger.warn(
       'createContact called on GmailService - this should use ContactService'
     );
     return null;
   }
 
-  async getContactById(id: string): Promise<any> {
+  async getContactById(): Promise<any> {
     logger.warn(
       'getContactById called on GmailService - this should use ContactService'
     );

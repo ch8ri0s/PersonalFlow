@@ -70,7 +70,7 @@ const developmentDirectives = {
   ],
   'style-src': [
     "'self'",
-    "'unsafe-inline'", // Still needed for React inline styles in dev
+    "'unsafe-inline'", // Allow React inline styles in development
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
@@ -82,16 +82,10 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'unsafe-inline'", // Allow inline styles for development
-    'https://fonts.googleapis.com',
-    'https://cdnjs.cloudflare.com',
-    'https://rsms.me',
-    'https://fonts.gstatic.com',
-    'sha256-cXUCm89T5tV9zMwu3RZpwNsXIy4/7+UepDKG/Hk6yc8=', // Generated hash
-    'sha256-N8f/UACWsXnozfCsa1UEV48/2BDa0CDe4tlOShvoMSw=', // New inline style hash
-    'http://localhost:*',
-    'https:',
-    'data:',
+    "'https://fonts.googleapis.com'",
+    "'https://cdnjs.cloudflare.com'",
+    "'https://rsms.me'",
+    'sha256-EPLyp8KtnaQkMcHOosIA9JrDp48jaaDBwOqhEW6bbxc=', // Generated hash
   ],
   'font-src': [
     "'self'",
@@ -207,8 +201,8 @@ export function generateCSP(): string {
     .filter(Boolean)
     .join('; ');
 
-  // Log the CSP being applied for debugging
-  logger.info('[CSP] Configuration', {
+  // Log the CSP being applied for debugging (DEBUG level to reduce spam)
+  logger.debug('[CSP] Configuration', {
     environment: isDevelopment ? 'development' : 'production',
     policy: csp,
     currentNonce,

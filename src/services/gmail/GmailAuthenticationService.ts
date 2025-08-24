@@ -23,6 +23,7 @@ export class GmailAuthenticationService {
   ];
 
   constructor() {
+    logger.info('GmailAuthenticationService constructor called');
     this.securityValidator = new OAuthSecurityValidator();
     this.callbackServer = new OAuthCallbackServer(this.securityValidator);
     this.credentialManager = new GmailCredentialManager();
@@ -33,28 +34,40 @@ export class GmailAuthenticationService {
    */
   async initialize(): Promise<void> {
     try {
-      this.initializeOAuth();
-      await this.credentialManager.loadStoredCredentials();
+      const isConfigured = this.initializeOAuth();
 
-      // Set up OAuth client with stored credentials if available
-      const credentials = this.credentialManager.getCredentials();
-      if (credentials && this.oauth2Client) {
-        this.oauth2Client.setCredentials(credentials);
+      // Only proceed with credential operations if OAuth is configured
+      if (isConfigured) {
+        await this.credentialManager.loadStoredCredentials();
+
+        // Set up OAuth client with stored credentials if available
+        const credentials = this.credentialManager.getCredentials();
+        if (credentials && this.oauth2Client) {
+          this.oauth2Client.setCredentials(credentials);
+        }
+
+        logger.info('Gmail authentication service initialized successfully');
+      } else {
+        logger.info(
+          'Gmail authentication service initialized in unconfigured state (missing OAuth credentials)'
+        );
       }
-
-      logger.info('Gmail authentication service initialized successfully');
     } catch (error) {
       logger.error('Failed to initialize Gmail authentication service', {
         error,
       });
-      throw error;
+      // Don't throw error for missing configuration - allow service to run in degraded mode
+      logger.warn(
+        'Gmail service will operate in degraded mode without authentication capabilities'
+      );
     }
   }
 
   /**
    * Set up OAuth2 client configuration
+   * @returns true if OAuth was successfully configured, false otherwise
    */
-  private initializeOAuth(): void {
+  private initializeOAuth(): boolean {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const redirectUri =
@@ -65,17 +78,24 @@ export class GmailAuthenticationService {
       hasClientId: !!clientId,
       hasClientSecret: !!clientSecret,
       redirectUri,
+      clientIdPrefix: clientId ? clientId.substring(0, 10) + '...' : 'none',
+      clientSecretPrefix: clientSecret
+        ? clientSecret.substring(0, 10) + '...'
+        : 'none',
     });
 
     if (!clientId || !clientSecret) {
-      logger.error('Gmail OAuth credentials not configured', {
-        GOOGLE_CLIENT_ID: !!clientId,
-        GOOGLE_CLIENT_SECRET: !!clientSecret,
-        availableEnvVars: Object.keys(process.env).filter((key) =>
-          key.startsWith('GOOGLE_')
-        ),
-      });
-      return;
+      logger.warn(
+        'Gmail OAuth credentials not configured - service will operate in limited mode',
+        {
+          GOOGLE_CLIENT_ID: !!clientId,
+          GOOGLE_CLIENT_SECRET: !!clientSecret,
+          availableEnvVars: Object.keys(process.env).filter((key) =>
+            key.startsWith('GOOGLE_')
+          ),
+        }
+      );
+      return false;
     }
 
     // Validate redirect URI against whitelist for security
@@ -110,6 +130,8 @@ export class GmailAuthenticationService {
       hasClientId: !!clientId,
       redirectUri,
     });
+
+    return true;
   }
 
   /**

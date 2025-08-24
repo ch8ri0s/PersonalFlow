@@ -1,11 +1,11 @@
 // @ts-nocheck
 /**
  * GmailService - Backward Compatible Wrapper
- * 
+ *
  * This file maintains the original GmailService API while delegating
  * all operations to the new modular implementation. This ensures backward
  * compatibility during the migration period.
- * 
+ *
  * Original file (1,781 lines) has been refactored into focused modules:
  * - GmailAuthenticationService: OAuth2 and credential management
  * - GmailApiService: Gmail API operations
@@ -19,9 +19,10 @@
  */
 
 import { BaseService } from './BaseService';
-import type LLMContactAnalyzer from './LLMContactAnalyzer';
+// import type LLMContactAnalyzer from './LLMContactAnalyzer';
 import type PromptManager from './PromptManager';
 import type { ContactSuggestion } from './gmail/types';
+import { logger } from '../utils/logger';
 
 // Import the new modular service
 import { GmailService as ModularGmailService } from './gmail';
@@ -39,7 +40,7 @@ export type {
   GmailTokens,
   SuggestionFilter,
   ContactEnrichmentOptions,
-  EmailFilterConfig
+  EmailFilterConfig,
 } from './gmail/types';
 
 // Legacy types that might be used by existing code
@@ -112,7 +113,7 @@ export interface ContactDetail {
 
 /**
  * Gmail Service - Backward Compatible Wrapper
- * 
+ *
  * This class maintains the original GmailService API while delegating
  * all operations to the new modular implementation.
  */
@@ -121,8 +122,9 @@ export class GmailService extends BaseService {
 
   constructor() {
     super('GmailService');
-    
+
     // Initialize the modular service
+    logger.info('GmailService (wrapper) constructor called');
     this.modularService = new ModularGmailService();
   }
 
@@ -130,6 +132,7 @@ export class GmailService extends BaseService {
    * Initialize the Gmail service
    */
   protected async initializeService(): Promise<void> {
+    logger.info('GmailService.initializeService() called');
     return this.modularService.initialize();
   }
 
@@ -155,7 +158,7 @@ export class GmailService extends BaseService {
     // Convert modular service response to legacy format
     return {
       connected: status.isConnected || false,
-      email: status.userEmail
+      email: status.userEmail,
     };
   }
 
@@ -172,41 +175,47 @@ export class GmailService extends BaseService {
   async getRecentMessages(maxResults: number = 10): Promise<GmailMessage[]> {
     // Map modular service result to legacy format
     const messages = await this.modularService.getRecentMessages(maxResults);
-    return messages.map(msg => ({
+    return messages.map((msg) => ({
       id: msg.id,
       threadId: msg.threadId,
       from: msg.from,
       to: msg.to,
       subject: msg.subject,
       date: msg.date,
-      snippet: msg.snippet
+      snippet: msg.snippet,
     }));
   }
 
   /**
    * Get recent calendar events
    */
-  async getRecentCalendarEvents(maxResults: number = 10): Promise<CalendarEvent[]> {
+  async getRecentCalendarEvents(
+    maxResults: number = 10
+  ): Promise<CalendarEvent[]> {
     // Map modular service result to legacy format
-    const events = await this.modularService.getRecentCalendarEvents(maxResults);
-    return events.map(event => ({
+    const events =
+      await this.modularService.getRecentCalendarEvents(maxResults);
+    return events.map((event) => ({
       id: event.id,
       summary: event.summary,
       start: event.start,
       end: event.end,
-      attendees: event.attendees
+      attendees: event.attendees,
     }));
   }
 
   /**
    * Get contact suggestions from Gmail and Calendar
    */
-  async getContactSuggestions(limit: number = 10, offset: number = 0): Promise<ContactSuggestion[]> {
+  async getContactSuggestions(
+    limit: number = 10,
+    offset: number = 0
+  ): Promise<ContactSuggestion[]> {
     const filter = { limit, offset };
     const suggestions = await this.modularService.getContactSuggestions(filter);
-    
+
     // Map modular service result to legacy format
-    return suggestions.map(suggestion => ({
+    return suggestions.map((suggestion) => ({
       id: suggestion.id,
       name: suggestion.name,
       email: suggestion.email,
@@ -217,7 +226,7 @@ export class GmailService extends BaseService {
       relevanceScore: suggestion.relevanceScore,
       relationshipType: suggestion.relationshipType,
       suggestedAction: suggestion.suggestedAction,
-      analysisMetadata: suggestion.analysisMetadata
+      analysisMetadata: suggestion.analysisMetadata,
     }));
   }
 
@@ -226,7 +235,7 @@ export class GmailService extends BaseService {
    */
   async getContactDetail(suggestionId: string): Promise<ContactDetail> {
     const detail = await this.modularService.getContactDetail(suggestionId);
-    
+
     // Map modular service result to legacy format
     return {
       id: detail.id,
@@ -236,7 +245,7 @@ export class GmailService extends BaseService {
       lastContact: detail.lastContact,
       source: detail.source,
       interactions: detail.interactions,
-      suggestedFields: detail.suggestedFields
+      suggestedFields: detail.suggestedFields,
     };
   }
 
@@ -245,14 +254,14 @@ export class GmailService extends BaseService {
    */
   async syncContactInteractions(): Promise<SyncResult> {
     const result = await this.modularService.syncContactInteractions();
-    
+
     // Map modular service result to legacy format
     return {
       success: result.success,
       contactsUpdated: result.contactsMatched || 0,
       interactionsCreated: result.interactionsRecorded || 0,
       errors: result.errors || [],
-      message: result.summary || 'Sync completed'
+      message: result.summary || 'Sync completed',
     };
   }
 
@@ -267,7 +276,7 @@ export class GmailService extends BaseService {
   /**
    * Set biometric service for enhanced security
    */
-  setBiometricService(biometricService: any, userId: string): void {
+  setBiometricService(biometricService: any): void {
     this.modularService.setBiometricService(biometricService);
   }
 
@@ -290,7 +299,11 @@ export class GmailService extends BaseService {
   /**
    * Reject a contact suggestion
    */
-  async rejectSuggestion(suggestionId: string, email: string, reason?: string): Promise<void> {
+  async rejectSuggestion(
+    suggestionId: string,
+    email: string,
+    reason?: string
+  ): Promise<void> {
     return this.modularService.rejectSuggestion(suggestionId, reason);
   }
 
@@ -320,7 +333,9 @@ export class GmailService extends BaseService {
   /**
    * Get pending undo operations
    */
-  async getPendingUndos(): Promise<Array<{ suggestionId: string; email: string; expiresAt: Date }>> {
+  async getPendingUndos(): Promise<
+    Array<{ suggestionId: string; email: string; expiresAt: Date }>
+  > {
     const result = await this.modularService.getPendingUndos();
     return result.pendingUndos || [];
   }
@@ -365,7 +380,11 @@ export class GmailService extends BaseService {
   /**
    * Health check
    */
-  async healthCheck(): Promise<{ healthy: boolean; services: Record<string, boolean>; errors: string[] }> {
+  async healthCheck(): Promise<{
+    healthy: boolean;
+    services: Record<string, boolean>;
+    errors: string[];
+  }> {
     return this.modularService.healthCheck();
   }
 
@@ -390,9 +409,11 @@ export class GmailService extends BaseService {
    */
   extractName(emailString: string): string {
     // This would delegate to the utility service through the modular service
-    return this.modularService.getModularService ? 
-           this.modularService.getModularService().utilityService?.extractName(emailString) || '' :
-           '';
+    return this.modularService.getModularService
+      ? this.modularService
+          .getModularService()
+          .utilityService?.extractName(emailString) || ''
+      : '';
   }
 
   // Legacy methods that might be called but should be no-ops or minimal implementations

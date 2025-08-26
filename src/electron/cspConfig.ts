@@ -63,10 +63,12 @@ const developmentDirectives = {
   'script-src-elem': [
     "'self'",
     "'unsafe-inline'",
-    () => `'nonce-${currentNonce}'`,
-    "'sha256-RddFu243priM48NHyYaG5po+aLjmDWLJ5p3NHTrSCgM='",
-    "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
+    "'unsafe-eval'",
+    'https:',
+    'http:',
     'http://localhost:*',
+    'data:',
+    'blob:',
   ],
   'style-src': [
     "'self'",
@@ -82,17 +84,18 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'https://fonts.googleapis.com'",
-    "'https://cdnjs.cloudflare.com'",
-    "'https://rsms.me'",
-    'sha256-EPLyp8KtnaQkMcHOosIA9JrDp48jaaDBwOqhEW6bbxc=', // Generated hash
+    "'unsafe-inline'", // Allow inline styles for development
+    'https:',
+    'http:',
+    'http://localhost:*',
+    'data:',
+    'blob:',
   ],
   'font-src': [
     "'self'",
     'data:',
-    'https://fonts.gstatic.com',
-    'https://rsms.me',
-    'https://cdnjs.cloudflare.com',
+    'https:',
+    'http://localhost:*',
   ],
   'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],
   'connect-src': [

@@ -15,8 +15,8 @@ const FeedbackWidget = lazy(() =>
   import('../components/FeedbackWidget')
 );
 
-const ContactModal = lazy(() => 
-  import('../components/ContactModal').then(m => ({ default: m.ContactModal }))
+const StreamlinedContactModal = lazy(() => 
+  import('../components/contact/StreamlinedContactModal').then(m => ({ default: m.StreamlinedContactModal }))
 );
 
 const AIAssistantPanel = lazy(() => 
@@ -37,10 +37,6 @@ import { SidebarContext } from '../App';
 
 // Utils
 import { logger } from '../utils/logger';
-import {
-  sanitizeContactForLog,
-  sanitizeFormDataForLog,
-} from '../../../utils/piiSanitizer';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -70,7 +66,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setAiAssistantOpen,
     setAiAssistantWidth,
     setShowGlobalAddModal,
-    setSubmittingContact,
   } = useAppState();
 
   // Check if current page is contact details page
@@ -132,109 +127,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     };
   }, [isContactDetailPage, appState.enhancementSidebarOpen]);
 
-  // Handle global add contact modal
-  const handleAddContact = async (formData: any) => {
-    setSubmittingContact(true);
-    try {
-      const api = window.api as any;
-
-      logger.debug('Available window.api methods:', {
-        methods: api ? Object.keys(api) : 'window.api is null/undefined',
-        createContactAvailable: !!(
-          api && typeof api.createContact === 'function'
-        ),
-      });
-
-      if (!api) {
-        throw new Error(
-          'Window API not available - electron context not ready'
-        );
-      }
-
-      if (typeof api.createContact !== 'function') {
-        logger.error('createContact method not found on API', {
-          availableMethods: Object.keys(api),
-        });
-        throw new Error('createContact API method not available');
-      }
-
-      // Extract form data from workflowData structure if present
-      const contactInfo = formData.workflowData?.information || formData;
-      
-      // Create basic contact first
-      const firstName = contactInfo.firstName?.trim() || '';
-      const lastName = contactInfo.lastName?.trim() || '';
-
-      if (!firstName || !lastName) {
-        logger.error('Missing required fields', { firstName, lastName, formData, contactInfo });
-        throw new Error('First name and last name are required');
-      }
-
-      const newContact = {
-        first_name: firstName,
-        last_name: lastName,
-        display_name: formData.displayName?.trim() || undefined,
-        email:
-          formData.emails?.find((e: any) => e.isPrimary)?.value ||
-          formData.emails?.[0]?.value ||
-          null,
-        notes: formData.notes || null,
-        company: formData.company || null,
-        job_title: formData.jobTitle || null,
-        phone:
-          formData.phones?.find((p: any) => p.isPrimary)?.value ||
-          formData.phones?.[0]?.value ||
-          null,
-        linkedin_url: formData.linkedinUrl || null,
-        emails: formData.emails || [],
-        phones: formData.phones || [],
-        website: formData.website || null,
-      };
-
-      const sanitizedContact = sanitizeContactForLog(newContact);
-      const sanitizedForm = sanitizeFormDataForLog(formData);
-
-      logger.debug('Creating contact with data:', {
-        contact: sanitizedContact,
-        formData: sanitizedForm,
-      });
-
-      const result = await api.createContact(newContact);
-
-      if (!result || result.error || !result.success) {
-        logger.error('Contact creation failed with result:', {
-          result,
-          hasResult: !!result,
-          hasError: !!result?.error,
-          hasSuccess: !!result?.success,
-          errorMessage:
-            result?.error?.message || result?.message || 'No error message',
-          errorDetails: result?.error,
-        });
-        throw new Error(
-          result?.error?.message ||
-            result?.message ||
-            'Failed to create contact'
-        );
-      }
-
-      const contactId = result.data?.id;
-      if (!contactId) {
-        throw new Error('No contact ID returned from creation');
-      }
-
-      logger.debug('Contact created successfully with all contact methods:', {
-        contactId,
-      });
-
-      setShowGlobalAddModal(false);
-    } catch (error: any) {
-      logger.error('Error creating contact:', { error });
-      throw error;
-    } finally {
-      setSubmittingContact(false);
-    }
-  };
 
   // Determine page title and infoTooltip based on route
   let title = '';
@@ -356,12 +248,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* Global Add Contact Modal */}
         <Suspense fallback={<div />}>
-          <ContactModal
+          <StreamlinedContactModal
             open={appState.showGlobalAddModal}
             onOpenChange={setShowGlobalAddModal}
-            onSubmit={handleAddContact}
-            mode="create"
-            initialStep={1}
+            onSuccess={(result) => {
+              logger.info('Global contact created successfully', { result });
+              setShowGlobalAddModal(false);
+            }}
+            mode="simple"
           />
         </Suspense>
       </div>

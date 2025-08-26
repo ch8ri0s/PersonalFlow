@@ -32,10 +32,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Dashboard />
             </Suspense>
@@ -45,10 +42,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/dashboard"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Dashboard />
             </Suspense>
@@ -58,10 +52,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/contacts"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Contacts />
             </Suspense>
@@ -71,10 +62,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/contacts/:id"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <ContactDetail setSelectedData={setSelectedData} />
             </Suspense>
@@ -84,10 +72,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/companies"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Companies />
             </Suspense>
@@ -102,10 +87,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/network"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Network />
             </Suspense>
@@ -115,10 +97,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/settings"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
             </Suspense>
@@ -128,10 +107,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="*"
         element={
-          <AppLayout
-            selectedData={selectedData}
-            setSelectedData={setSelectedData}
-          >
+          <AppLayout>
             <Suspense fallback={<PageLoading />}>
               <NotFound />
             </Suspense>

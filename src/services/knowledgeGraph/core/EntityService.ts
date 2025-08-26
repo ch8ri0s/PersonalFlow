@@ -58,17 +58,22 @@ export class EntityService {
         }
       };
 
+      // Merge metadata into properties for storage
+      const mergedProperties = {
+        ...entity.properties,
+        _metadata: entity.metadata
+      };
+
       const query = `
-        INSERT INTO entities (id, type, name, properties, metadata)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO entities (id, type, name, properties)
+        VALUES (?, ?, ?, ?)
       `;
 
       const result = await this.db.prepare(query).run(
         entity.id,
         entity.type,
         entity.name,
-        JSON.stringify(entity.properties),
-        JSON.stringify(entity.metadata)
+        JSON.stringify(mergedProperties)
       );
 
       if (result.changes === 0) {
@@ -104,7 +109,7 @@ export class EntityService {
       }
 
       const query = `
-        SELECT id, type, name, properties, metadata
+        SELECT id, type, name, properties
         FROM entities
         WHERE id = ?
       `;
@@ -159,17 +164,22 @@ export class EntityService {
         return ServiceResultBuilder.error(`Invalid entity update: ${validation.errors.join(', ')}`);
       }
 
+      // Merge metadata into properties for storage
+      const mergedProperties = {
+        ...updatedEntity.properties,
+        _metadata: updatedEntity.metadata
+      };
+
       const query = `
         UPDATE entities
-        SET type = ?, name = ?, properties = ?, metadata = ?
+        SET type = ?, name = ?, properties = ?
         WHERE id = ?
       `;
 
       const result = await this.db.prepare(query).run(
         updatedEntity.type,
         updatedEntity.name,
-        JSON.stringify(updatedEntity.properties),
-        JSON.stringify(updatedEntity.metadata),
+        JSON.stringify(mergedProperties),
         id
       );
 
@@ -262,7 +272,7 @@ export class EntityService {
   async getEntityByContactId(contactId: string): Promise<ServiceResult<Entity | null>> {
     try {
       const query = `
-        SELECT e.id, e.type, e.name, e.properties, e.metadata
+        SELECT e.id, e.type, e.name, e.properties
         FROM entities e
         JOIN contact_entities ce ON e.id = ce.entity_id
         WHERE ce.contact_id = ? AND ce.is_primary = 1
@@ -292,7 +302,7 @@ export class EntityService {
   async getEntityByCompanyId(companyId: string): Promise<ServiceResult<Entity | null>> {
     try {
       const query = `
-        SELECT e.id, e.type, e.name, e.properties, e.metadata
+        SELECT e.id, e.type, e.name, e.properties
         FROM entities e
         JOIN company_entities ce ON e.id = ce.entity_id
         WHERE ce.company_id = ? AND ce.is_primary = 1
@@ -402,7 +412,7 @@ export class EntityService {
 
   private buildSearchQuery(query: EntityQuery): { sql: string; params: any[] } {
     let sql = `
-      SELECT id, type, name, properties, metadata
+      SELECT id, type, name, properties
       FROM entities
       WHERE 1=1
     `;
@@ -429,7 +439,7 @@ export class EntityService {
       }
     }
 
-    sql += ` ORDER BY metadata ->> '$.updated_at' DESC`;
+    sql += ` ORDER BY properties ->> '$._metadata.updated_at' DESC`;
 
     if (query.limit) {
       sql += ` LIMIT ?`;
@@ -448,12 +458,18 @@ export class EntityService {
   }
 
   private mapRowToEntity(row: any): Entity {
+    const properties = JSON.parse(row.properties || '{}');
+    const metadata = properties._metadata || {};
+    
+    // Remove metadata from properties to maintain separation
+    const { _metadata, ...cleanProperties } = properties;
+    
     return {
       id: row.id,
       type: row.type,
       name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      metadata: JSON.parse(row.metadata || '{}')
+      properties: cleanProperties,
+      metadata: metadata
     };
   }
 

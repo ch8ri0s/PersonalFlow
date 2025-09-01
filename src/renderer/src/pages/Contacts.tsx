@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 // import { useNavigate } from 'react-router';
 import { Contact, ContactUpdateResponse } from '../types';
 import { VirtualizedContactTable } from '../components/ContactTable/VirtualizedContactTable';
 import UnifiedAddContactModal from '../components/UnifiedAddContactModal';
-import { ContactModal } from '../components/ContactModal';
+import { StreamlinedContactModal } from '../components/contact/StreamlinedContactModal';
 import { Button } from '../ui';
 import { logger } from '../utils/logger';
 import { Plus, Download, Upload, ChevronDown } from 'lucide-react';
@@ -192,6 +192,40 @@ const Contacts: React.FC = () => {
       setSubmitting(false);
     }
   };
+
+  // Memoize success handlers to prevent infinite re-renders
+  const handleAddSuccess = useCallback((result: any) => {
+    logger.info('Contact created successfully', { result });
+    refetch();
+  }, [refetch]);
+
+  const handleEditSuccess = useCallback((result: any) => {
+    logger.info('Contact updated successfully', { result });
+    refetch();
+    setEditingContact(null);
+  }, [refetch]);
+
+  const handleEditModalChange = useCallback((open: boolean) => {
+    if (!open) {
+      setShowEditModal(false);
+      setEditingContact(null);
+    }
+  }, []);
+
+  const editModalInitialData = useCallback(() => {
+    if (!editingContact) return undefined;
+    
+    return {
+      firstName: editingContact.first_name,
+      lastName: editingContact.last_name,
+      jobTitle: editingContact.job_title || undefined,
+      company: editingContact.company || undefined,
+      notes: editingContact.notes || undefined,
+      emails: editingContact.emails?.map(e => ({ value: e.email, isPrimary: e.is_primary })) || [],
+      phones: editingContact.phones?.map(p => ({ value: p.phone, isPrimary: p.is_primary })) || [],
+      linkedinUrl: editingContact.linkedin || undefined
+    };
+  }, [editingContact]);
 
   // Handler for editing contacts with workflow
   const handleEditWithWorkflow = async (workflowData: any) => {
@@ -502,36 +536,22 @@ const Contacts: React.FC = () => {
         />
       </TableCard>
 
-      <ContactModal
+      <StreamlinedContactModal
         open={showAddModal}
         onOpenChange={setShowAddModal}
-        onSubmit={handleCreateWithWorkflow}
-        mode="create"
-        initialStep={1}
+        onSuccess={handleAddSuccess}
+        mode="simple"
       />
 
       {/* Edit Contact Modal */}
-      <ContactModal
+      <StreamlinedContactModal
         open={showEditModal}
-        onOpenChange={(open) => {
-          if (!open) {
-            setShowEditModal(false);
-            setEditingContact(null);
-          }
-        }}
-        onSubmit={handleEditWithWorkflow}
-        mode="update"
-        initialStep={1}
-        initialData={editingContact ? {
-          firstName: editingContact.first_name,
-          lastName: editingContact.last_name,
-          jobTitle: editingContact.job_title,
-          company: editingContact.company,
-          notes: editingContact.notes,
-          emails: editingContact.emails?.map(e => ({ value: e.email, isPrimary: e.is_primary })) || [],
-          phones: editingContact.phones?.map(p => ({ value: p.phone, isPrimary: p.is_primary })) || [],
-          meetingIds: []
-        } : undefined}
+        onOpenChange={handleEditModalChange}
+        onSuccess={handleEditSuccess}
+        mode="simple"
+        isEditMode={true}
+        contactId={editingContact?.id}
+        initialData={editModalInitialData()}
       />
 
     </div>

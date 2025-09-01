@@ -128,6 +128,13 @@ class UnifiedKGHandler {
   }
 
   /**
+   * Get subscription manager (for external access)
+   */
+  getSubscriptionManager(): KGSubscriptionManager {
+    return this.subscriptionManager;
+  }
+
+  /**
    * Main query router - dispatches to appropriate service based on entity type
    */
   async handleQuery(query: UnifiedQuery): Promise<QueryResult<any>> {
@@ -502,6 +509,25 @@ class UnifiedKGHandler {
   }
 }
 
+// Global handler instance for external access
+let globalHandler: UnifiedKGHandler | null = null;
+
+/**
+ * Get the global KG handler instance
+ */
+export function getKGHandler(): UnifiedKGHandler | null {
+  return globalHandler;
+}
+
+/**
+ * Notify subscribers of entity changes (for use by other handlers)
+ */
+export function notifyKGChange(change: ChangeNotification): void {
+  if (globalHandler) {
+    globalHandler.getSubscriptionManager().notifySubscribers(change);
+  }
+}
+
 /**
  * Register the unified KG handler
  */
@@ -510,6 +536,7 @@ export function registerUnifiedKGHandler(
   services: Services
 ): string[] {
   const handler = new UnifiedKGHandler(services);
+  globalHandler = handler; // Store global reference
   const registeredEvents: string[] = [];
 
   // Main query handler

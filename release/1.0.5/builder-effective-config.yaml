@@ -3,6 +3,7 @@ directories:
   buildResources: assets
 appId: com.personalflow.crm
 productName: PersonalFlow CRM
+icon: assets/icon-dev.icns
 publish:
   provider: github
   owner: ch8ri0s
@@ -15,6 +16,7 @@ mac:
   identity: Developer ID Application
   hardenedRuntime: true
   gatekeeperAssess: false
+  timestamp: http://timestamp.apple.com/ts01
   entitlements: assets/entitlements.plist
   entitlementsInherit: assets/entitlements.plist
   notarize: true
@@ -26,8 +28,14 @@ mac:
     - '**/database/migrations/**/*'
   signIgnore:
     - node_modules/better-sqlite3/build/Release/better_sqlite3.node
-    - node_modules/onnxruntime-node/*
-    - node_modules/*.node
+    - node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.dylib
+    - node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.14.0.dylib
+    - node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node
+    - node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.14.0.dylib
+    - node_modules/@xenova/transformers/node_modules/onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node
+    - node_modules/keytar/build/Release/keytar.node
+    - node_modules/@lancedb/lancedb/lib/native/index.node
+    - node_modules/sharp/build/Release/sharp-darwin-arm64v8.node
   extendInfo:
     LSMinimumSystemVersion: 10.15.0
     NSCameraUsageDescription: This app does not use the camera.

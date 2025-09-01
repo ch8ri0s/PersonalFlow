@@ -35,10 +35,12 @@ import { registerOpikHandlers } from './opikHandlers';
 // import registerContactCreationMonitoringHandlers from './contactCreationMonitoringHandlers'; // Removed - replaced with privacy-compliant analytics
 import HandlerRegistry from './HandlerRegistry';
 import { registerContactWorkflowHandlers } from './contactWorkflowHandlers';
+import { registerStreamlinedContactHandlers } from './streamlinedContactHandlers';
 import { Services } from '../../types/services';
 import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } from './contact/intelligence';
 import { registerContactsNativeHandlers } from './contactsNativeHandlers';
 import { registerUnifiedKGHandler } from './unifiedKGHandler';
+import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -116,6 +118,48 @@ export async function registerAllHandlers(
           logger.info('Registering contact handlers through HandlerRegistry', {
             contactServiceAvailable: !!services.contactService,
           });
+          
+          // Add fallback deduplication handler if the full deduplication service isn't available
+          const fallbackEvents: string[] = [];
+          try {
+            const fallbackCheckDuplicates = HandlerFactory.createCustomHandler(
+              ipcMain,
+              'contact:checkDuplicates',
+              async (formData: any) => {
+                logger.info('Using fallback duplicate check (no AI service available)');
+                // Simple fallback: check for exact email matches
+                if (!formData.emails || formData.emails.length === 0) {
+                  return { success: true, data: { hasDuplicates: false, potentialDuplicates: [] } };
+                }
+                
+                const email = formData.emails[0]?.value;
+                if (!email) {
+                  return { success: true, data: { hasDuplicates: false, potentialDuplicates: [] } };
+                }
+                
+                // Simple email-based duplicate check
+                const existingContacts = await services.contactService!.search(email);
+                const hasDuplicates = existingContacts.success && existingContacts.data && existingContacts.data.length > 0;
+                
+                return {
+                  success: true,
+                  data: {
+                    hasDuplicates,
+                    potentialDuplicates: hasDuplicates ? existingContacts.data : []
+                  }
+                };
+              },
+              {
+                context: 'Contact Deduplication',
+                operation: 'Check Duplicates (Fallback)',
+                requiredParams: ['formData'],
+              }
+            );
+            fallbackEvents.push(fallbackCheckDuplicates);
+            logger.info('Fallback contact:checkDuplicates handler registered');
+          } catch (error) {
+            logger.error('Failed to register fallback duplicate check handler', { error });
+          }
 
           // Use the unified HandlerRegistry system
           const registryResult = await HandlerRegistry.registerAll(
@@ -139,12 +183,38 @@ export async function registerAllHandlers(
 
           logger.info('Contact handlers registered through HandlerRegistry', {
             handlers: contactHandlers,
+            fallbackHandlers: fallbackEvents,
             totalHandlers: registryResult.totalHandlers,
           });
 
-          return contactHandlers;
+          return [...contactHandlers, ...fallbackEvents];
         },
         requires: ['contactService'],
+      },
+      {
+        name: 'streamlinedContact',
+        register: () => {
+          if (!services.contactService || !services.companyService || !services.knowledgeGraphService) {
+            logger.warn(
+              'Required services not available for streamlined contact handlers',
+              {
+                hasContactService: !!services.contactService,
+                hasCompanyService: !!services.companyService,
+                hasKnowledgeGraphService: !!services.knowledgeGraphService,
+                hasDeduplicationService: !!services.contactDeduplicationService
+              }
+            );
+            // Still register handlers even if deduplication is missing - we have fallbacks
+            if (!services.contactService || !services.companyService || !services.knowledgeGraphService) {
+              return [];
+            }
+          }
+          logger.info('Registering streamlined contact handlers');
+          const events = registerStreamlinedContactHandlers();
+          logger.info('Streamlined contact handlers registered', { events });
+          return events;
+        },
+        requires: ['contactService', 'companyService', 'knowledgeGraphService'],
       },
       {
         name: 'contactIntelligence',

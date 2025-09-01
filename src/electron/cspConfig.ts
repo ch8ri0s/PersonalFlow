@@ -84,12 +84,10 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'unsafe-inline'", // Allow inline styles for development
-    'https:',
-    'http:',
-    'http://localhost:*',
-    'data:',
-    'blob:',
+    "'https://fonts.googleapis.com'",
+    "'https://cdnjs.cloudflare.com'",
+    "'https://rsms.me'",
+    'sha256-TP7R4D7UFrYnTlidKjop/k6B5UZJw8MbGo+wQ5pT6Ao=' // Generated hash
   ],
   'font-src': [
     "'self'",
@@ -117,7 +115,7 @@ const developmentDirectives = {
   'frame-ancestors': ["'none'"],
 };
 
-// Production CSP directives (STRICT - no unsafe directives allowed)
+// Production CSP directives (Balanced - secure but functional)
 const productionDirectives = {
   'default-src': ["'self'"],
   'script-src': [
@@ -129,6 +127,7 @@ const productionDirectives = {
   'script-src-elem': ["'self'", () => `'nonce-${currentNonce}'`],
   'style-src': [
     "'self'",
+    "'unsafe-inline'", // Allow inline styles for React components
     () => `'nonce-${currentNonce}'`,
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
@@ -136,9 +135,11 @@ const productionDirectives = {
   ],
   'style-src-elem': [
     "'self'",
+    "'unsafe-inline'", // Allow inline styles
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
+    'data:', // Allow data URIs for generated styles
   ],
   'font-src': [
     "'self'",

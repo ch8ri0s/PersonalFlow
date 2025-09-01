@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { StreamlinedContactData, WorkflowOptions } from '../components/contact/StreamlinedContactModal';
 
 export interface ValidationErrors {
@@ -87,7 +87,7 @@ export const useStreamlinedContactForm = ({
   mode = 'simple'
 }: UseStreamlinedContactFormProps = {}): UseStreamlinedContactFormReturn => {
   
-  const getInitialFormData = (): StreamlinedContactData => ({
+  const getInitialFormData = useCallback((): StreamlinedContactData => ({
     firstName: '',
     lastName: '',
     jobTitle: '',
@@ -97,9 +97,9 @@ export const useStreamlinedContactForm = ({
     phones: [],
     linkedinUrl: '',
     ...initialData
-  });
+  }), [initialData]);
 
-  const getInitialWorkflowOptions = (): WorkflowOptions => ({
+  const getInitialWorkflowOptions = useCallback((): WorkflowOptions => ({
     backgroundMode: mode === 'background',
     skipDuplicateCheck: false,
     skipCompanyExtraction: false,
@@ -107,20 +107,26 @@ export const useStreamlinedContactForm = ({
     duplicateThreshold: 85,
     autoMergeThreshold: 95,
     createMissingCompanies: true
-  });
+  }), [mode]);
 
   // Form state
-  const [formData, setFormData] = useState<StreamlinedContactData>(getInitialFormData);
-  const [workflowOptions, setWorkflowOptions] = useState<WorkflowOptions>(getInitialWorkflowOptions);
+  const [formData, setFormData] = useState<StreamlinedContactData>(() => getInitialFormData());
+  const [workflowOptions, setWorkflowOptions] = useState<WorkflowOptions>(() => getInitialWorkflowOptions());
   const [validationErrors, setValidationErrors] = useState<ValidationErrors>({});
   const [showAdvanced, setShowAdvanced] = useState(mode === 'full');
 
-  // Reset form when initialData changes
+  // Use ref to track if initialData has meaningfully changed
+  const initialDataRef = useRef(initialData);
+  const hasInitialDataChanged = JSON.stringify(initialData) !== JSON.stringify(initialDataRef.current);
+  
+  // Reset form when initialData meaningfully changes
   useEffect(() => {
-    setFormData(getInitialFormData());
-    setValidationErrors({});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialData]);
+    if (hasInitialDataChanged) {
+      initialDataRef.current = initialData;
+      setFormData(getInitialFormData());
+      setValidationErrors({});
+    }
+  }, [hasInitialDataChanged, getInitialFormData]);
 
   const validateForm = useCallback((): boolean => {
     const errors = validateFormData(formData);

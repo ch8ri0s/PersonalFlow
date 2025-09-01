@@ -308,14 +308,39 @@ export class ServiceRegistry {
           logger.info(
             'Gmail service factory called - instantiating GmailService'
           );
-          const service = new GmailService();
-          logger.info('Gmail service created successfully', {
-            serviceType: service.constructor.name,
-            hasService: !!service,
-          });
-          return service;
+          try {
+            const service = new GmailService();
+            logger.info('Gmail service created successfully', {
+              serviceType: service.constructor.name,
+              hasService: !!service,
+            });
+            return service;
+          } catch (error) {
+            logger.error('Failed to create Gmail service, using fallback', { error });
+            // Return a minimal stub service that won't break IPC handlers
+            return {
+              initialized: false,
+              isReady: () => false,
+              initialize: () => Promise.resolve(),
+              startOAuthFlow: () => Promise.reject(new Error('Gmail service not available')),
+              getConnectionStatus: () => Promise.resolve({ connected: false }),
+              getContactSuggestions: () => Promise.resolve([]),
+              syncContactInteractions: () => Promise.resolve({ 
+                emailInteractions: 0,
+                calendarInteractions: 0,
+                matchedContacts: 0,
+                errors: ['Gmail service not available'] 
+              }),
+              disconnect: () => Promise.resolve(),
+              healthCheck: () => Promise.resolve({ 
+                healthy: false, 
+                services: {}, 
+                errors: ['Gmail service not initialized'] 
+              }),
+            };
+          }
         },
-        optional: false, // Make it required so failures are visible
+        optional: true, // Make it optional for production resilience
         backgroundInit: false, // Already set correctly - needed for IPC handlers
         description: 'Gmail integration service',
         tags: ['integration', 'email'],

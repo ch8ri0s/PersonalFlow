@@ -40,6 +40,8 @@ export interface StreamlinedContactModalProps {
   onSuccess?: (result: any) => void;
   initialData?: Partial<StreamlinedContactData>;
   mode?: 'simple' | 'background' | 'full';
+  contactId?: string; // For edit mode
+  isEditMode?: boolean; // Explicitly set edit mode
 }
 
 export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = ({
@@ -47,8 +49,12 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
   onOpenChange,
   onSuccess,
   initialData = {},
-  mode = 'simple'
+  mode = 'simple',
+  contactId,
+  isEditMode = false
 }) => {
+  // Determine if we're in edit mode
+  const editMode = isEditMode || !!contactId;
   // Form management
   const formHook = useStreamlinedContactForm({
     initialData,
@@ -78,10 +84,16 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
       return;
     }
 
-    const result = await workflowHook.createContact(
-      formHook.formData,
-      formHook.workflowOptions
-    );
+    const result = editMode && contactId
+      ? await workflowHook.updateContact(
+          contactId,
+          formHook.formData,
+          formHook.workflowOptions
+        )
+      : await workflowHook.createContact(
+          formHook.formData,
+          formHook.workflowOptions
+        );
 
     if (result.success && !result.requiresConfirmation) {
       // Success - close modal and notify
@@ -95,7 +107,7 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
       }
     }
     // If requiresConfirmation, the workflow hook handles showing dialogs
-  }, [formHook, workflowHook, onSuccess, onOpenChange]);
+  }, [formHook, workflowHook, onSuccess, onOpenChange, editMode, contactId]);
 
   const handleConfirmationProceed = useCallback(async () => {
     try {
@@ -148,6 +160,9 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
   }, [workflowHook, onOpenChange]);
 
   const getModalTitle = () => {
+    if (editMode) {
+      return 'Edit Contact';
+    }
     switch (mode) {
       case 'background': return 'Quick Add Contact';
       case 'simple': return 'Add Contact';
@@ -161,9 +176,12 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
       return (
         <>
           <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-2" />
-          Creating...
+          {editMode ? 'Updating...' : 'Creating...'}
         </>
       );
+    }
+    if (editMode) {
+      return 'Update Contact';
     }
     return mode === 'background' ? 'Quick Add' : 'Create Contact';
   };

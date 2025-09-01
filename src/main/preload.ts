@@ -299,7 +299,11 @@ logger.info('Preload script starting, about to expose API to main world');
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
   // Convenience helpers expected by tests - now using unified KG interface
-  getContacts: () => ipcRenderer.invoke('kg:query', { entityType: 'contact', operation: 'get' }),
+  getContacts: () => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'get' } }),
+  getContactById: (id: string) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'get', id } }),
+  createContact: (contactData: any) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'create', data: contactData } }),
+  updateContact: (id: string, contactData: any) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'update', id, data: contactData } }),
+  deleteContact: (id: string) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'delete', id } }),
   // Settings convenience methods
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (settings: any) => ipcRenderer.invoke('settings:save', settings),
@@ -311,6 +315,17 @@ contextBridge.exposeInMainWorld('api', {
     const validChannels = [
       // Unified Knowledge Graph - primary interface for all domain data
       'kg:query',
+      
+      // Contact Management
+      'contact:getDeduplicationConfig',
+      'contact:checkDuplicates',
+      'contact:streamlined:create',
+      'contact:quick:create',
+      'contact:batch:create',
+      'contact:validate',
+      
+      // Company Management - specialized operations only (main CRUD via kg:query)
+      'company:search', // Keep for specialized search functionality
       
       // Settings - keep simple, outside KG
       'settings:get',

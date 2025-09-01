@@ -13,7 +13,7 @@ import { mapDBContactToUIContact } from '../types/contacts';
 import { useContact, useContacts, useUnifiedMutation } from '../hooks/useUnifiedData';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
-import { EditContactModal } from '../components/EditContactModal';
+import { StreamlinedContactModal } from '../components/contact/StreamlinedContactModal';
 import { Toaster, toast } from 'react-hot-toast';
 // import { enhanceContact } from '../utils/contactEnhancement';
 import { ContactDetailsSidebar } from '../components/SidePanel';
@@ -548,12 +548,31 @@ const ContactDetail: React.FC<ContactDetailProps> = ({ setSelectedData }) => {
         autoEnhance={true} // Enable auto-enhancement when sidebar opens
       />
       {/* Edit modal */}
-      {isEditModalOpen && (
-        <EditContactModal
-          contact={contact as any}
+      {isEditModalOpen && contact && (
+        <StreamlinedContactModal
           open={isEditModalOpen}
           onOpenChange={(open) => setIsEditModalOpen(open)}
-          onSubmit={handleUpdateContact as any}
+          onSuccess={(result) => {
+            logger.info('Contact updated successfully', { result });
+            setIsEditModalOpen(false);
+            // Refresh contact data
+            if (id) {
+              refetchContact();
+            }
+          }}
+          mode="simple"
+          isEditMode={true}
+          contactId={contact.id}
+          initialData={{
+            firstName: contact.first_name,
+            lastName: contact.last_name,
+            jobTitle: contact.job_title || undefined,
+            company: contact.company || undefined,
+            notes: contact.notes || undefined,
+            emails: contact.emails?.map((e: any) => ({ value: e.email, isPrimary: e.is_primary })) || [],
+            phones: contact.phones?.map((p: any) => ({ value: p.phone, isPrimary: p.is_primary })) || [],
+            linkedinUrl: contact.linkedin || undefined
+          }}
         />
       )}
 

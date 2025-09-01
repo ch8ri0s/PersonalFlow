@@ -22,20 +22,24 @@ describe('IPC | company:create/getById', () => {
 
     const services = {
       companyService,
+      contactService: {} as any, // Required for KG handler registration
+      knowledgeGraphService: {} as any,
       db: {} as any,
       settingsService: {} as any,
     } as unknown as Services;
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-    const res = await invoke('company:create', { name: 'Analytical Engines' });
+    const res = await invoke('kg:query', { query: { entityType: 'company', operation: 'create', data: { name: 'Analytical Engines' } } });
     expect(companyService.create).toHaveBeenCalled();
     expect(res?.success).toBe(true);
 
-    const read = await invoke('company:getById', 'co_1');
+    const read = await invoke('kg:query', { query: { entityType: 'company', operation: 'get', id: 'co_1' } });
     expect(companyService.getById).toHaveBeenCalledWith('co_1');
     expect(read?.success).toBe(true);
   });
 });
+
+
 
 

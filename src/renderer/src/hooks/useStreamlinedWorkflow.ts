@@ -24,6 +24,7 @@ export interface UseStreamlinedWorkflowReturn {
   
   // Actions
   createContact: (formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<WorkflowResult>;
+  updateContact: (contactId: string, formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<WorkflowResult>;
   handleConfirmationProceed: (formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<void>;
   handleMergeComplete: (mergedData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<void>;
   handleMergeSkip: (formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<void>;
@@ -50,6 +51,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const [timerRef, setTimerRef] = useState<number | null>(null);
 
   const { mutate: createContactMutation } = useUnifiedMutation();
+  const { mutate: updateContactMutation } = useUnifiedMutation();
 
   // Create contact through streamlined workflow
   const createContact = useCallback(async (
@@ -116,6 +118,52 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createContactMutation]);
+
+  // Update contact through streamlined workflow
+  const updateContact = useCallback(async (
+    contactId: string,
+    formData: StreamlinedContactData, 
+    workflowOptions: WorkflowOptions
+  ): Promise<WorkflowResult> => {
+    setIsSubmitting(true);
+    
+    try {
+      logger.info('useStreamlinedWorkflow: Updating contact', { 
+        contactId,
+        name: `${formData.firstName} ${formData.lastName}`,
+        options: workflowOptions 
+      });
+
+      const result = await updateContactMutation({
+        entityType: 'contact',
+        operation: 'update',
+        id: contactId,
+        data: {
+          streamlinedData: formData,
+          workflowOptions: workflowOptions
+        }
+      });
+
+      if (result) {
+        return {
+          success: true,
+          contactId: contactId
+        };
+      } else {
+        throw new Error('Failed to update contact');
+      }
+
+    } catch (error: any) {
+      logger.error('useStreamlinedWorkflow: Contact update failed', { error });
+      return {
+        success: false,
+        error: error.message || 'Failed to update contact'
+      };
+    } finally {
+      setIsSubmitting(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updateContactMutation]);
 
   // Handle confirmation proceed (create anyway, ignoring duplicates)
   const handleConfirmationProceed = useCallback(async (
@@ -288,6 +336,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     
     // Actions
     createContact,
+    updateContact,
     handleConfirmationProceed,
     handleMergeComplete,
     handleMergeSkip,

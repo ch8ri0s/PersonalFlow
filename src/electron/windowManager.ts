@@ -140,7 +140,37 @@ export function createWindow(): BrowserWindow {
       mainWindow.loadURL(VITE_DEV_SERVER_URL);
       mainWindow.webContents.openDevTools();
     } else {
-      mainWindow.loadFile(join(process.resourcesPath, 'dist/index.html'));
+      // Try different paths for production HTML file
+      const possiblePaths = [
+        // Packaged app path
+        join(process.resourcesPath, 'dist/index.html'),
+        // Local production testing path
+        join(process.cwd(), 'dist/index.html'),
+        // Fallback paths
+        join(__dirname, '..', '..', 'dist', 'index.html'),
+        join(__dirname, 'dist', 'index.html')
+      ];
+      
+      let htmlPath: string | null = null;
+      for (const path of possiblePaths) {
+        if (fs.existsSync(path)) {
+          htmlPath = path;
+          break;
+        }
+      }
+      
+      if (htmlPath) {
+        logger.info(`Loading production HTML from: ${htmlPath}`);
+        mainWindow.loadFile(htmlPath);
+      } else {
+        logger.error('Could not find production HTML file', { 
+          possiblePaths,
+          resourcesPath: process.resourcesPath,
+          cwd: process.cwd(),
+          __dirname 
+        });
+        throw new Error('Could not find production HTML file');
+      }
     }
 
     mainWindow.on('closed', () => {

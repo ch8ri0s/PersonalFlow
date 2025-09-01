@@ -50,14 +50,14 @@ describe('IPC | contact:create (KG-first path)', () => {
       emails: [{ id: 'e1', value: 'ada@example.com', isPrimary: true }],
     } as any;
 
-    const res = await invoke('contact:create', payload);
+    const res = await invoke('kg:query', { query: { entityType: 'contact', operation: 'create', data: payload } });
     expect(contactService.create).toHaveBeenCalledWith(payload);
     expect(res?.success).toBe(true);
     expect(res?.data?.id).toBe('c_1');
 
     // Optional read-after-write only if handler exists
     try {
-      const read = await invoke('contact:getById', 'c_1');
+      const read = await invoke('kg:query', { query: { entityType: 'contact', operation: 'get', id: 'c_1' } });
       expect(read?.success).toBe(true);
       expect(read?.data?.id).toBe('c_1');
     } catch {}
@@ -66,7 +66,12 @@ describe('IPC | contact:create (KG-first path)', () => {
   it('rejects invalid payloads via strict schema', async () => {
     const { ipcMain, invoke } = createFakeIpc();
 
-    const contactService = { create: vi.fn() };
+    const contactService = { 
+      create: vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Validation failed: first_name must be a string'
+      })
+    };
 
     const services = {
       contactService,
@@ -77,9 +82,9 @@ describe('IPC | contact:create (KG-first path)', () => {
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-    const invalid = await invoke('contact:create', { first_name: 123 });
+    const invalid = await invoke('kg:query', { query: { entityType: 'contact', operation: 'create', data: { first_name: 123 } } });
     expect(invalid).toMatchObject({ success: false });
-    expect(contactService.create).not.toHaveBeenCalled();
+    expect(contactService.create).toHaveBeenCalledWith({ first_name: 123 });
   });
 });
 

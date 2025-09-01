@@ -40,14 +40,11 @@ import { logger } from '../utils/logger';
 
 interface AppLayoutProps {
   children: React.ReactNode;
-  selectedData?: any;
-  setSelectedData?: (data: any) => void;
 }
 
+// eslint-disable-next-line complexity, max-lines-per-function
 export const AppLayout: React.FC<AppLayoutProps> = ({
   children,
-  selectedData,
-  setSelectedData,
 }) => {
   const location = useLocation();
   const { tNavigation, tTooltips } = useTranslation();
@@ -57,7 +54,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
   const {
     appState,
-    toggleDrawer,
     closeDrawer,
     setDetailsSidebarOpen,
     setEnhancementSidebarOpen,
@@ -235,7 +231,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               isOpen={appState.aiAssistantOpen}
               onClose={() => setAiAssistantOpen(false)}
               currentPage={getCurrentPage()}
-              selectedData={selectedData}
+              selectedData={null}
               onWidthChange={setAiAssistantWidth}
             />
           </Suspense>

@@ -89,7 +89,13 @@ PersonalFlow is an Electron-based privacy-focused CRM with the following key arc
 - **Database Layer** (`src/database/`): SQLite with migrations, schema management
 
 ### Service Architecture
-The application follows a modular service-oriented architecture:
+The application follows a hierarchical service-oriented architecture with dependency injection:
+
+**Architecture Patterns:**
+- **Hierarchical Services**: All services extend `BaseService` or `DatabaseService`
+- **Dependency Injection**: DIContainer with automatic dependency resolution
+- **Service Lifecycle**: Proper initialization, shutdown, and error handling
+- **Graceful Degradation**: Optional services fail without breaking core functionality
 
 **Core Services:**
 - `DatabaseService`: SQLite connection and query management
@@ -99,19 +105,26 @@ The application follows a modular service-oriented architecture:
 
 **Intelligence Services:**
 - `AIService`: LLM integration (local + external APIs)
+- `TransformersService`: Local ML model management (Transformers.js/ONNX)
 - `KnowledgeGraphService`: Entity relationships and graph analysis
 - `ContactIntelligenceService`: AI-powered contact insights
 - `RelationshipIntelligenceService`: Network analysis
 
 **Integration Services:**
 - `GmailService`: Gmail API integration with modular architecture
+  - `GmailAuthenticationService`: OAuth2 and credential management
+  - `GmailApiService`: Gmail API operations
+  - `GmailCalendarService`: Calendar integration
+  - `GmailContactSuggestionService`: Contact suggestion generation
+  - `GmailSyncService`: Contact synchronization
+  - `GmailFeedbackService`: User feedback and blacklist management
 - `SyncService`: Data synchronization
 - `BiometricAuthenticationService`: Secure credential storage
 
 **Utility Services:**
-- `TransformersService`: Local ML model management
 - `PerformanceMonitoringService`: Application performance tracking
 - `AnalyticsService`/`PostHogAnalyticsService`: Usage analytics
+- `OpikService`: LLM observability and monitoring
 
 ### Gmail Service Architecture
 The Gmail integration uses a modular design with separate services:
@@ -123,11 +136,19 @@ The Gmail integration uses a modular design with separate services:
 - `GmailFeedbackService`: User feedback and blacklist management
 
 ### Service Manager Pattern
-Services are initialized through `serviceManager.ts` with dependency injection:
-1. Core services (Database, Settings, User)
-2. Business logic services (Contact, AI, Knowledge Graph)
-3. Integration services (Gmail, LinkedIn)
-4. Cross-cutting services (Analytics, Performance)
+Services are initialized through `serviceManager.ts` with dependency injection using DIContainer:
+
+**Initialization Phases:**
+1. **Core Services** (Database, Settings, User) - Synchronous initialization
+2. **Essential Business Services** (Contact, AI, Knowledge Graph) - Required for UI
+3. **Background Services** (Heavy integrations, ML models) - Async, non-blocking
+4. **Service Enhancement** - Update services as dependencies become available
+
+**DI Container Features:**
+- Automatic dependency resolution and circular dependency detection
+- Service lifecycle management (initialize/shutdown)
+- Fallback mechanisms for optional services
+- Health monitoring and graceful degradation
 
 Biometric authentication is configured for credential services after initialization.
 
@@ -176,6 +197,7 @@ Multi-layered handler registration with automatic discovery:
 - Built-in middleware support (logging, validation, rate limiting)
 - Schema validation with Zod integration
 - Automatic error handling and response formatting
+- ServiceResult pattern for consistent responses
 
 **Dynamic Handler Registry:**
 ```typescript
@@ -190,6 +212,22 @@ await HandlerRegistry.registerAll(ipcMain, services, {
     middleware: [logging, validation]
   }
 });
+```
+
+**Handler Registration Pattern:**
+```typescript
+// Handler registration with dependency validation
+{
+  name: 'gmail',
+  register: () => {
+    if (!services.gmailService) {
+      logger.warn('Gmail service not available, skipping handlers');
+      return [];
+    }
+    return registerGmailHandlers(ipcMain, services);
+  },
+  requires: ['gmailService'], // Explicit service dependencies
+}
 ```
 
 **PreloadScript Security:**
@@ -247,20 +285,23 @@ class ContactDeduplicationService {
 
 #### Advanced Architectural Patterns
 
-**Command Pattern for Workflows:**
+**Streamlined Contact Workflow:**
 ```typescript
-// Contact workflow orchestrator
-class ContactWorkflowOrchestrator {
-  async createContact(workflowData) {
-    // Step-by-step workflow execution
-    const informationResult = await this.processInformation(workflowData.information);
-    const deduplicationResult = await this.processDuplication(workflowData.deduplication);
-    const companyResult = await this.processCompany(workflowData.company);
-    
-    return this.finalizeContact(informationResult, deduplicationResult, companyResult);
-  }
+// Streamlined workflow with background processing
+export class StreamlinedContactWorkflow {
+  async processContact(data: StreamlinedContactData, options: WorkflowOptions): Promise<WorkflowResult>
+  async processContactBackground(data: StreamlinedContactData, options: WorkflowOptions): Promise<WorkflowResult>
 }
+
+// Processing phases:
+// 1. Validation → 2. Vectorization for dedup → 3. Merge if required → 4. Company extraction → 5. KG storage
 ```
+
+**Component Composition Patterns:**
+- **Container-Presentation Pattern**: Separate data logic from UI rendering
+- **Custom Hook Pattern**: Extract complex logic into reusable hooks
+- **Compound Component Pattern**: Tightly related sub-components with flexible composition
+- **Component Size Guidelines**: Max 500 lines per component, 100 lines per function, 10 props max
 
 **Observer Pattern for Cross-Service Communication:**
 - Event-driven architecture for service interactions
@@ -279,10 +320,11 @@ class ContactWorkflowOrchestrator {
 - **Credential Management**: Secure storage with biometric verification
 
 #### Testing Patterns
-- **Dependency Injection**: Easy mocking and testing isolation
-- **Service Factories**: Consistent test service creation
-- **Integration Testing**: End-to-end workflow validation
-- **Component Testing**: React components with jsdom environment
+- **Dependency Injection**: Easy mocking and testing isolation with DIContainer
+- **Service Factories**: Consistent test service creation with proper lifecycle management
+- **Integration Testing**: End-to-end workflow validation with IPC handler testing
+- **Component Testing**: React components with jsdom environment using Vitest
+- **Hook Testing**: Custom React hooks testing with `renderHook` from React Testing Library
 
 #### Performance Patterns
 - **Lazy Loading**: Deferred service initialization for faster startup
@@ -361,10 +403,29 @@ static async backfillThrottled(items: any[]): Promise<void> {
 ```
 
 ### Testing Architecture
-- **Unit Tests**: Service and utility layer testing
-- **Integration Tests**: IPC handler and service integration
-- **Component Tests**: React components with jsdom
-- **E2E Tests**: Playwright for full application flows
+PersonalFlow uses **Vitest** as the primary testing framework, providing fast, modern testing with native ESM support.
+
+**Testing Framework Stack:**
+- **Unit & Integration Tests**: Vitest with React Testing Library
+- **Component Tests**: React components with jsdom environment 
+- **E2E Tests**: Playwright for full application workflows
+- **Mocking**: Vitest's built-in mocking (`vi.mock`, `vi.fn`)
+- **Coverage**: Native Vitest coverage with c8
+- **UI**: Vitest UI for interactive test debugging
+
+**Test Types & Structure:**
+- **Unit Tests**: Service and utility layer testing (`*.test.ts`)
+- **Integration Tests**: IPC handler and service integration (`*.integration.test.ts`)
+- **Component Tests**: React components (`*.test.tsx`)
+- **E2E Tests**: End-to-end workflows (`*.e2e.test.ts`)
+
+**Key Vitest Features Used:**
+- Fast test execution with native ESM
+- Built-in TypeScript support
+- Hot module reloading for test files
+- Snapshot testing capabilities
+- Concurrent test execution
+- Watch mode with intelligent re-running
 
 The application emphasizes privacy with local-first data storage, optional cloud sync, and comprehensive encryption of sensitive data.
 
@@ -449,10 +510,12 @@ class MyService {
 
 ### Testing Pattern Guidelines
 ```typescript
-// ✅ Good - Use service factories for consistent testing
+// ✅ Good - Use service factories for consistent testing with Vitest
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+
 describe('ContactService', () => {
   let contactService: ContactService;
-  let mockDatabase: jest.Mocked<DatabaseService>;
+  let mockDatabase: ReturnType<typeof vi.mocked<DatabaseService>>;
   
   beforeEach(() => {
     mockDatabase = createMockDatabase();
@@ -466,6 +529,14 @@ it('should handle validation errors correctly', async () => {
   expect(result.success).toBe(false);
   expect(result.error).toContain('required');
 });
+
+// ✅ Good - Use Vitest mocking
+const mockFunction = vi.fn().mockResolvedValue({ success: true });
+vi.mock('../services/MyService', () => ({
+  MyService: vi.fn().mockImplementation(() => ({
+    method: mockFunction
+  }))
+}));
 ```
 
 ### Performance Guidelines
@@ -487,3 +558,5 @@ help you do the task better and faster next time.
 For example where is what in the project and save
 them to ai-learnings.md file in the project. Use that
 file to do things better and faster
+- runtime logs are accessible in /.logs
+- database is stored in Application Support folder

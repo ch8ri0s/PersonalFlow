@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { HashRouter } from 'react-router';
 import App from './App';
 import './styles/tailwind.css';
 import { logger } from './utils/logger';
@@ -63,16 +63,16 @@ const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
 // Keep it in production for better debugging
 const AppWrapper = process.env.NODE_ENV === 'development' ? (
   <ErrorBoundary>
-    <BrowserRouter>
+    <HashRouter>
       <App />
-    </BrowserRouter>
+    </HashRouter>
   </ErrorBoundary>
 ) : (
   <React.StrictMode>
     <ErrorBoundary>
-      <BrowserRouter>
+      <HashRouter>
         <App />
-      </BrowserRouter>
+      </HashRouter>
     </ErrorBoundary>
   </React.StrictMode>
 );

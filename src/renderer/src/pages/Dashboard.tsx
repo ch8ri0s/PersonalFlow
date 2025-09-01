@@ -7,7 +7,7 @@ import { useAnalytics } from '../hooks/useAnalytics';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import ContactList from '../components/ContactList';
-import EditContactModal from '../components/EditContactModal';
+import { StreamlinedContactModal } from '../components/contact/StreamlinedContactModal';
 import { logger } from '../utils/logger';
 import { PageHeader } from '../components/molecules/PageHeader';
 import StatCard from '../components/molecules/StatCard';
@@ -166,7 +166,7 @@ export const Dashboard: React.FC = () => {
 
       {/* Edit Contact Modal */}
       {isEditModalOpen && selectedContact && (
-        <EditContactModal
+        <StreamlinedContactModal
           open={isEditModalOpen}
           onOpenChange={(open) => {
             if (!open) {
@@ -174,8 +174,25 @@ export const Dashboard: React.FC = () => {
               setSelectedContact(null);
             }
           }}
-          onSubmit={handleUpdateContact}
-          contact={selectedContact}
+          onSuccess={(result) => {
+            logger.info('Contact updated successfully', { result });
+            setIsEditModalOpen(false);
+            setSelectedContact(null);
+            // Trigger data refresh if needed
+          }}
+          mode="simple"
+          isEditMode={true}
+          contactId={selectedContact.id}
+          initialData={{
+            firstName: selectedContact.first_name,
+            lastName: selectedContact.last_name,
+            jobTitle: selectedContact.job_title || undefined,
+            company: selectedContact.company || undefined,
+            notes: selectedContact.notes || undefined,
+            emails: selectedContact.emails?.map(e => ({ value: e.email, isPrimary: e.is_primary })) || [],
+            phones: selectedContact.phones?.map(p => ({ value: p.phone, isPrimary: p.is_primary })) || [],
+            linkedinUrl: selectedContact.linkedin || undefined
+          }}
         />
       )}
     </div>

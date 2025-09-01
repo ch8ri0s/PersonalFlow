@@ -17,10 +17,7 @@ import type {
 } from '../../../types/knowledgeGraph';
 import type {
   EntityServiceConfig,
-  EntityQueryResult,
-  ValidationResult,
-  EntityNotFoundError,
-  InvalidEntityError
+  ValidationResult
 } from '../types';
 
 export class EntityService {
@@ -355,6 +352,7 @@ export class EntityService {
    * Private helper methods
    */
 
+  // eslint-disable-next-line complexity
   private validateEntityData(data: CreateEntityRequest): ValidationResult {
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -462,7 +460,8 @@ export class EntityService {
     const metadata = properties._metadata || {};
     
     // Remove metadata from properties to maintain separation
-    const { _metadata, ...cleanProperties } = properties;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { _metadata: _, ...cleanProperties } = properties;
     
     return {
       id: row.id,

@@ -73,6 +73,12 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
       this._initAppInstance();
       this._resolvePaths();
       this._ensureDatabaseDirectory();
+      
+      logger.info('Database initialization paths resolved', {
+        dbPath: this.dbPath,
+        hasAppInstance: !!appInstance,
+        platform: process.platform
+      });
 
       // Connect to database with retries
       let retries = 3;
@@ -220,9 +226,20 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
   private _initAppInstance(): void {
     if (!appInstance) {
       try {
-        appInstance = app;
+        // Ensure we can access the app instance
+        if (typeof app !== 'undefined' && app && app.isReady && app.isReady()) {
+          appInstance = app;
+          logger.debug('Electron app instance acquired successfully');
+        } else if (typeof app !== 'undefined' && app) {
+          // App exists but might not be ready yet
+          appInstance = app;
+          logger.debug('Electron app instance acquired (not ready yet)');
+        } else {
+          throw new Error('Electron app not available');
+        }
       } catch (error) {
-        logger.warn('Electron app instance not available, using fallback paths');
+        logger.warn('Electron app instance not available, using fallback paths:', error);
+        appInstance = null;
       }
     }
   }
@@ -232,12 +249,26 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
       let userData: string;
       
       if (appInstance) {
-        // Production: Use Electron's userData path
-        userData = appInstance.getPath('userData');
+        try {
+          // Production: Use Electron's userData path (which uses the app name)
+          userData = appInstance.getPath('userData');
+          logger.debug('Using Electron userData path:', userData);
+          
+          // Log the app name for debugging
+          try {
+            const appName = appInstance.getName();
+            logger.debug('Electron app name:', appName);
+          } catch (e) {
+            logger.debug('Could not get app name:', e);
+          }
+        } catch (error) {
+          logger.warn('Failed to get userData path from app instance, using fallback:', error);
+          userData = this._getFallbackUserDataPath();
+        }
       } else {
-        // Development fallback: Use proper Application Support directory
-        const appName = 'personalflow'; // Match the package.json name
-        userData = join(os.homedir(), 'Library', 'Application Support', appName);
+        // Fallback: Use Application Support directory
+        userData = this._getFallbackUserDataPath();
+        logger.debug('Using fallback userData path:', userData);
       }
       
       this.dbPath = join(userData, 'database.db');
@@ -248,8 +279,34 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
         dbPath: this.dbPath, 
         keyPath: this.keyPath,
         userData,
-        hasAppInstance: !!appInstance
+        hasAppInstance: !!appInstance,
+        platform: process.platform
       });
+    }
+  }
+
+  private _getFallbackUserDataPath(): string {
+    // Determine app name based on environment
+    let appName: string;
+    
+    if (process.env.NODE_ENV === 'production') {
+      // Production: Use the productName from package.json
+      appName = 'PersonalFlow CRM';
+    } else {
+      // Development: Use a separate directory to avoid conflicts
+      appName = 'PersonalFlow CRM Dev';
+    }
+    
+    switch (process.platform) {
+      case 'darwin': // macOS
+        return join(os.homedir(), 'Library', 'Application Support', appName);
+      case 'win32': // Windows
+        return join(os.homedir(), 'AppData', 'Roaming', appName);
+      case 'linux': // Linux
+        return join(os.homedir(), '.config', appName);
+      default:
+        // Fallback for unknown platforms
+        return join(os.homedir(), appName.toLowerCase().replace(/\s+/g, '-'));
     }
   }
 
@@ -259,9 +316,32 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
     }
     
     const dbDir = dirname(this.dbPath);
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-      logger.info('Created database directory:', dbDir);
+    logger.debug('Ensuring database directory exists:', { dbDir, dbPath: this.dbPath });
+    
+    try {
+      if (!fs.existsSync(dbDir)) {
+        fs.mkdirSync(dbDir, { recursive: true });
+        logger.info('Created database directory:', dbDir);
+      } else {
+        logger.debug('Database directory already exists:', dbDir);
+      }
+      
+      // Check permissions
+      try {
+        fs.accessSync(dbDir, fs.constants.W_OK);
+        logger.debug('Database directory is writable:', dbDir);
+      } catch (error: any) {
+        logger.error('Database directory is not writable:', { dbDir, error: error.message });
+        throw new Error(`Database directory is not writable: ${dbDir}`);
+      }
+    } catch (error: any) {
+      logger.error('Failed to ensure database directory:', { 
+        dbDir, 
+        dbPath: this.dbPath, 
+        error: error.message,
+        code: error.code
+      });
+      throw error;
     }
   }
 
@@ -272,16 +352,28 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
 
     logger.info('Connecting to database:', this.dbPath);
 
-    // Create database instance
-    this.db = new Database(this.dbPath, {
-      verbose: (message?: any) => {
-        logger.debug('SQLite:', message);
-      }
-    });
+    try {
+      // Create database instance
+      this.db = new Database(this.dbPath, {
+        verbose: (message?: any) => {
+          logger.debug('SQLite:', message);
+        }
+      });
+      logger.debug('Database connection established successfully');
+    } catch (error: any) {
+      logger.error('Failed to create database connection:', { 
+        path: this.dbPath, 
+        error: error.message,
+        code: error.code 
+      });
+      throw new Error(`Database connection failed: ${error.message}`);
+    }
 
     // Enable database encryption in production if SQLCipher is available
     if (process.env.NODE_ENV === 'production' && this.isSQLCipherAvailable()) {
       try {
+        logger.debug('Attempting to initialize database encryption...');
+        
         // Get encryption key from secure storage
         const { DatabaseEncryptionService } = await import('../security/DatabaseEncryptionService');
         const encryptionService = new DatabaseEncryptionService();
@@ -290,51 +382,111 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
         // Use the raw key for SQLCipher PRAGMA
         const encryptionKey = (encryptionService as any).encryptionKey;
         if (encryptionKey) {
-          this.db.pragma(`key = '${encryptionKey.toString('hex')}'`);
+          this.db!.pragma(`key = '${encryptionKey.toString('hex')}'`);
           
           // Verify the database can be opened with this key by running a simple query
           try {
-            this.db.prepare('SELECT 1').get();
+            this.db!.prepare('SELECT 1').get();
             logger.info('Database encryption enabled with SQLCipher');
           } catch (error) {
             logger.warn('Database may be unencrypted, attempting without key');
             // If it fails, the database might not be encrypted yet
             // Continue without key and let application-level encryption handle it
           }
+        } else {
+          logger.warn('No encryption key available, continuing without database encryption');
         }
       } catch (error: any) {
         logger.warn('SQLCipher encryption setup failed, continuing without DB-level encryption:', { 
           error: error.message,
+          stack: error.stack,
           fallback: 'Application-level encryption will be used'
         });
+        // Don't fail initialization - continue without encryption
       }
     } else if (process.env.NODE_ENV === 'production') {
       logger.info('Production mode detected but SQLCipher not available - using application-level encryption only');
+    } else {
+      logger.debug('Development mode - skipping database encryption');
     }
 
     // Enable WAL mode for better concurrency
-    this.db.pragma('journal_mode = WAL');
+    if (this.db) {
+      try {
+        this.db.pragma('journal_mode = WAL');
+        logger.debug('WAL mode enabled for database');
+      } catch (error: any) {
+        logger.warn('Failed to enable WAL mode:', error.message);
+        // Continue anyway - this is not critical
+      }
+    } else {
+      throw new Error('Database connection is null after initialization');
+    }
 
     // Set busy timeout
-    this.db.pragma('busy_timeout = 30000');
+    try {
+      this.db.pragma('busy_timeout = 30000');
+      logger.debug('Database busy timeout set to 30 seconds');
+    } catch (error: any) {
+      logger.warn('Failed to set busy timeout:', error.message);
+      // Continue anyway - this is not critical
+    }
 
     // Enable foreign keys
-    this.db.pragma('foreign_keys = ON');
+    try {
+      this.db.pragma('foreign_keys = ON');
+      logger.debug('Foreign key constraints enabled');
+    } catch (error: any) {
+      logger.warn('Failed to enable foreign key constraints:', error.message);
+      // Continue anyway - this could affect data integrity but won't prevent startup
+    }
 
     // Set page size
-    this.db.pragma('page_size = 4096');
+    try {
+      this.db.pragma('page_size = 4096');
+      logger.debug('Database page size set to 4096');
+    } catch (error: any) {
+      logger.warn('Failed to set page size:', error.message);
+      // Continue anyway - this is optimization, not critical
+    }
 
     // Set cache size
-    this.db.pragma('cache_size = -64000');
+    try {
+      this.db.pragma('cache_size = -64000');
+      logger.debug('Database cache size set to 64MB');
+    } catch (error: any) {
+      logger.warn('Failed to set cache size:', error.message);
+      // Continue anyway - this is optimization, not critical
+    }
+
+    logger.info('Database connection initialized successfully with all settings applied');
 
     // Set synchronous mode
-    this.db.pragma('synchronous = NORMAL');
+    try {
+      this.db.pragma('synchronous = NORMAL');
+      logger.debug('Database synchronous mode set to NORMAL');
+    } catch (error: any) {
+      logger.warn('Failed to set synchronous mode:', error.message);
+      // Continue anyway - this affects performance but not functionality
+    }
 
     // Set temp store to memory
-    this.db.pragma('temp_store = MEMORY');
+    try {
+      this.db.pragma('temp_store = MEMORY');
+      logger.debug('Database temp store set to MEMORY');
+    } catch (error: any) {
+      logger.warn('Failed to set temp store:', error.message);
+      // Continue anyway - this is optimization
+    }
 
     // Set mmap size
-    this.db.pragma('mmap_size = 268435456');
+    try {
+      this.db.pragma('mmap_size = 268435456');
+      logger.debug('Database mmap size set to 256MB');
+    } catch (error: any) {
+      logger.warn('Failed to set mmap size:', error.message);
+      // Continue anyway - this is optimization
+    }
 
     logger.info('Database connection established');
   }

@@ -101,3 +101,6 @@ storybook-static
 .claude/agents/task-decomposition-expert.md
 .claude/agents/ui-ux-designer.md
 .claude/settings.local.json
+
+# Release files
+release/

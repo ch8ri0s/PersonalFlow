@@ -3,9 +3,8 @@
  * Handles window creation, management, and UI-related functionality
  */
 import { BrowserWindow, dialog, app, session } from 'electron';
-import { join, dirname } from 'path';
+import { join } from 'path';
 import { logger } from '../utils/logger';
-import { fileURLToPath } from 'url';
 import fs from 'fs';
 import path from 'path';
 import { getCSPWithFreshNonce, getCurrentNonce } from './cspConfig';
@@ -124,9 +123,15 @@ export function createWindow(): BrowserWindow {
   try {
     setupCSP();
 
+    // Determine the icon path based on environment
+    const iconPath = isDev 
+      ? join(process.cwd(), 'assets', 'icon-dev.png')
+      : join(process.cwd(), 'assets', 'icon.png');
+
     mainWindow = new BrowserWindow({
       width: 1200,
       height: 800,
+      icon: fs.existsSync(iconPath) ? iconPath : undefined,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,

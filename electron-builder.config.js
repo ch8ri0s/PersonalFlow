@@ -48,6 +48,7 @@ const config = {
 
   // macOS specific configuration
   mac: {
+    icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
     category: 'public.app-category.productivity',
     target: [
       'dmg',
@@ -115,6 +116,7 @@ const config = {
 
   // Windows specific configuration
   win: {
+    icon: isDevelopment ? 'assets/icon-dev.png' : 'assets/icon.png',
     target: 'nsis',
     asarUnpack: [
       '**/*.node',
@@ -140,6 +142,7 @@ const config = {
 
   // Linux specific configuration
   linux: {
+    icon: isDevelopment ? 'assets/icon-dev.png' : 'assets/icon.png',
     target: [
       'AppImage',
       'deb',
@@ -163,7 +166,7 @@ const config = {
   // DMG configuration for macOS
   dmg: {
     title: 'PersonalFlow CRM ${version}',
-    icon: 'assets/icon.icns',
+    icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
     background: 'assets/dmg-background.png',
     window: {
       width: 540,

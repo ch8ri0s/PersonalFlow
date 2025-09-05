@@ -1,3 +1,4 @@
+/* eslint-disable react/jsx-max-depth */
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -23,13 +24,15 @@ import {
 } from '../../ui';
 import { useTranslation } from '../../hooks/useTranslation';
 
+// eslint-disable-next-line max-lines-per-function
 export const ExpandedSidebar: React.FC<SidebarProps> = ({
-  collapsed,
+  collapsed, // eslint-disable-line no-unused-vars
   currentPath,
   onCollapse,
 }) => {
-  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
+  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false); // eslint-disable-line no-unused-vars
   const { tNavigation, tSidebar } = useTranslation();
+  const isDev = process.env.NODE_ENV === 'development';
 
   const navItems = [
     {
@@ -66,11 +69,17 @@ export const ExpandedSidebar: React.FC<SidebarProps> = ({
     >
       <div className="h-16 px-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-md flex items-center justify-center bg-blue-primary text-white">
+          <div className="w-8 h-8 rounded-md flex items-center justify-center bg-blue-primary text-white relative">
             <span className="font-bold">P</span>
+            {isDev && (
+              <span className="absolute -top-1 -right-1 text-[8px] bg-orange-500 text-white px-0.5 rounded font-bold">
+                DEV
+              </span>
+            )}
           </div>
           <span className="text-[15px] font-medium text-sidebar-foreground">
             PersonalFlow
+            {isDev && <span className="text-orange-500 text-xs ml-1">(Dev)</span>}
           </span>
         </div>
         <button

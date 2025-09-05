@@ -44,6 +44,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
   const [latestRelease, setLatestRelease] = useState<ReleaseInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<'checking' | 'available' | 'latest' | 'error' | null>(null);
+  const [lastUpdateCheck, setLastUpdateCheck] = useState<number>(0);
 
   const loadAppInfo = async () => {
     try {
@@ -86,6 +87,10 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
         // Repository not found or private - this is expected for development
         logger.info('GitHub repository not found or private - skipping release check');
         setUpdateStatus('latest');
+      } else if (response.status === 429) {
+        // Rate limit exceeded - common during development
+        logger.warn('GitHub API rate limit exceeded - skipping release check');
+        setUpdateStatus('latest'); // Assume up-to-date when rate limited
       } else {
         logger.warn('GitHub API returned error:', { status: response.status, statusText: response.statusText });
         setUpdateStatus('error');
@@ -102,8 +107,18 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
   }, [systemInfo]);
 
   const checkForUpdates = useCallback(async () => {
+    // Rate limiting: Don't check more than once per minute
+    const now = Date.now();
+    const RATE_LIMIT_MS = 60 * 1000; // 1 minute
+    
+    if (now - lastUpdateCheck < RATE_LIMIT_MS) {
+      logger.debug('Skipping update check due to rate limiting');
+      return;
+    }
+    
     setIsCheckingUpdate(true);
     setUpdateStatus('checking');
+    setLastUpdateCheck(now);
     
     try {
       // Check for updates via electron-updater
@@ -129,7 +144,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
     } finally {
       setIsCheckingUpdate(false);
     }
-  }, [checkGitHubReleases]);
+  }, [checkGitHubReleases, lastUpdateCheck]);
 
   useEffect(() => {
     if (open) {

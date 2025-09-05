@@ -48,14 +48,14 @@ interface StreamlinedMergeDialogProps {
 }
 
 interface FieldSelections {
-  [key: string]: 'existing' | 'new';
+  [key: string]: 'primary' | 'secondary';
 }
 
 interface MergeField {
   fieldName: string;
   label: string;
-  existingValue: any;
-  newValue: any;
+  primaryValue: any;
+  secondaryValue: any;
   type: 'text' | 'array';
 }
 
@@ -95,13 +95,17 @@ const formatFieldValue = (value: any, type: string): string => {
   return escapeHtml(String(value || ''));
 };
 
-const areFieldsIdentical = (existingValue: any, newValue: any, type: string): boolean => {
+const areFieldsIdentical = (primaryValue: any, secondaryValue: any, type: string): boolean => {
   if (type === 'array') {
-    const existingStr = formatFieldValue(existingValue, type);
-    const newStr = formatFieldValue(newValue, type);
-    return existingStr === newStr;
+    const primaryStr = formatFieldValue(primaryValue, type);
+    const secondaryStr = formatFieldValue(secondaryValue, type);
+    return primaryStr === secondaryStr;
   }
-  return existingValue === newValue;
+  return primaryValue === secondaryValue;
+};
+
+const formatDisplayName = (firstName: string, lastName: string): string => {
+  return `${firstName} ${lastName}`.trim();
 };
 
 export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
@@ -112,7 +116,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
   onMergeComplete,
   onSkip,
 }) => {
-  const [showDifferentOnly, setShowDifferentOnly] = useState(true);
+  const [showDifferentOnly, setShowDifferentOnly] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [fieldSelections, setFieldSelections] = useState<FieldSelections>({});
 
@@ -171,90 +175,92 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
     };
   }, [duplicate]);
 
+  // Primary contact (existing) and Secondary contact (new)
+  const primaryContactName = formatDisplayName(existingContactData.firstName, existingContactData.lastName);
+  const secondaryContactName = formatDisplayName(newContactData.firstName, newContactData.lastName);
+
   // Define all fields for comparison
   const allFields: MergeField[] = useMemo(() => [
     {
-      fieldName: 'firstName',
-      label: 'First Name',
-      existingValue: existingContactData.firstName,
-      newValue: newContactData.firstName,
-      type: 'text',
-    },
-    {
-      fieldName: 'lastName',
-      label: 'Last Name', 
-      existingValue: existingContactData.lastName,
-      newValue: newContactData.lastName,
-      type: 'text',
-    },
-    {
-      fieldName: 'jobTitle',
-      label: 'Job Title',
-      existingValue: existingContactData.jobTitle,
-      newValue: newContactData.jobTitle,
-      type: 'text',
-    },
-    {
-      fieldName: 'company',
-      label: 'Company',
-      existingValue: existingContactData.company,
-      newValue: newContactData.company,
+      fieldName: 'name',
+      label: 'Name',
+      primaryValue: primaryContactName,
+      secondaryValue: secondaryContactName,
       type: 'text',
     },
     {
       fieldName: 'emails',
-      label: 'Email Addresses',
-      existingValue: existingContactData.emails,
-      newValue: newContactData.emails,
+      label: 'Email ID',
+      primaryValue: existingContactData.emails,
+      secondaryValue: newContactData.emails,
       type: 'array',
     },
     {
       fieldName: 'phones',
-      label: 'Phone Numbers',
-      existingValue: existingContactData.phones,
-      newValue: newContactData.phones,
+      label: 'Phone',
+      primaryValue: existingContactData.phones,
+      secondaryValue: newContactData.phones,
       type: 'array',
     },
     {
-      fieldName: 'linkedinUrl',
-      label: 'LinkedIn URL',
-      existingValue: existingContactData.linkedinUrl,
-      newValue: newContactData.linkedinUrl,
+      fieldName: 'location',
+      label: 'Location',
+      primaryValue: '', // Not available in current schema
+      secondaryValue: '', // Not available in current schema
       type: 'text',
     },
     {
-      fieldName: 'notes',
-      label: 'Notes',
-      existingValue: existingContactData.notes,
-      newValue: newContactData.notes,
+      fieldName: 'experience',
+      label: 'Experience',
+      primaryValue: existingContactData.jobTitle && existingContactData.company 
+        ? `${existingContactData.jobTitle}\n${existingContactData.company}`
+        : existingContactData.jobTitle || existingContactData.company || '',
+      secondaryValue: newContactData.jobTitle && newContactData.company
+        ? `${newContactData.jobTitle}\n${newContactData.company}`
+        : newContactData.jobTitle || newContactData.company || '',
       type: 'text',
     },
-  ], [existingContactData, newContactData]);
+    {
+      fieldName: 'education',
+      label: 'Education',
+      primaryValue: '', // Not available in current schema
+      secondaryValue: '', // Not available in current schema
+      type: 'text',
+    },
+  ], [existingContactData, newContactData, primaryContactName, secondaryContactName]);
 
   // Filter fields to show based on toggle
   const fieldsToShow = useMemo(() => {
     if (showDifferentOnly) {
       return allFields.filter(field => 
-        !areFieldsIdentical(field.existingValue, field.newValue, field.type)
+        !areFieldsIdentical(field.primaryValue, field.secondaryValue, field.type)
       );
     }
-    return allFields;
+    return allFields.filter(field => {
+      // Always show fields that have at least one non-empty value
+      const primaryHasValue = field.primaryValue && 
+        (typeof field.primaryValue === 'string' ? field.primaryValue.trim() : 
+         Array.isArray(field.primaryValue) ? field.primaryValue.length > 0 : true);
+      const secondaryHasValue = field.secondaryValue && 
+        (typeof field.secondaryValue === 'string' ? field.secondaryValue.trim() : 
+         Array.isArray(field.secondaryValue) ? field.secondaryValue.length > 0 : true);
+      return primaryHasValue || secondaryHasValue;
+    });
   }, [allFields, showDifferentOnly]);
 
-  // Initialize field selections (default to 'new' for different fields, 'existing' for same)
+  // Initialize field selections (default to 'primary' for existing data)
   React.useEffect(() => {
     const initialSelections: FieldSelections = {};
     
-    allFields.forEach(field => {
-      const areIdentical = areFieldsIdentical(field.existingValue, field.newValue, field.type);
-      // Default to 'new' if values are different, 'existing' if they're the same
-      initialSelections[field.fieldName] = areIdentical ? 'existing' : 'new';
+    fieldsToShow.forEach(field => {
+      // Default to 'primary' (existing contact data)
+      initialSelections[field.fieldName] = 'primary';
     });
     
     setFieldSelections(initialSelections);
-  }, [allFields]);
+  }, [fieldsToShow]);
 
-  const handleFieldSelection = useCallback((fieldName: string, selection: 'existing' | 'new') => {
+  const handleFieldSelection = useCallback((fieldName: string, selection: 'primary' | 'secondary') => {
     setFieldSelections(prev => ({
       ...prev,
       [fieldName]: selection,
@@ -270,17 +276,27 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
       
       Object.entries(fieldSelections).forEach(([fieldName, selection]) => {
         const field = allFields.find(f => f.fieldName === fieldName);
-        if (field && selection === 'existing') {
-          // Use existing value
-          (mergedData as any)[fieldName] = field.existingValue;
+        if (field && selection === 'primary') {
+          // Use primary (existing) value
+          if (fieldName === 'name') {
+            // Special handling for name field
+            mergedData.firstName = existingContactData.firstName;
+            mergedData.lastName = existingContactData.lastName;
+          } else if (fieldName === 'experience') {
+            // Special handling for experience field
+            mergedData.jobTitle = existingContactData.jobTitle;
+            mergedData.company = existingContactData.company;
+          } else {
+            (mergedData as any)[fieldName] = field.primaryValue;
+          }
         }
-        // If selection is 'new', we already have the new value in mergedData
+        // If selection is 'secondary', we already have the new value in mergedData
       });
 
       logger.info('StreamlinedMergeDialog: Merging contact data', { 
         duplicateId: duplicate.id,
-        mergedFields: Object.keys(fieldSelections).filter(key => fieldSelections[key] === 'existing'),
-        newFields: Object.keys(fieldSelections).filter(key => fieldSelections[key] === 'new')
+        mergedFields: Object.keys(fieldSelections).filter(key => fieldSelections[key] === 'primary'),
+        newFields: Object.keys(fieldSelections).filter(key => fieldSelections[key] === 'secondary')
       });
 
       onMergeComplete(mergedData);
@@ -290,44 +306,32 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
     } finally {
       setIsExecuting(false);
     }
-  }, [fieldSelections, allFields, newContactData, duplicate.id, onMergeComplete]);
+  }, [fieldSelections, allFields, newContactData, existingContactData, duplicate.id, onMergeComplete]);
 
   const handleCancel = useCallback(() => {
     onOpenChange(false);
   }, [onOpenChange]);
 
-  const handleSkipDuplicate = useCallback(() => {
-    logger.info('StreamlinedMergeDialog: Skipping duplicate, creating new contact', { 
+  const handleCreateAnyway = useCallback(() => {
+    logger.info('StreamlinedMergeDialog: Creating new contact anyway', { 
       duplicateId: duplicate.id 
     });
     onSkip();
   }, [duplicate.id, onSkip]);
 
-  if (fieldsToShow.length === 0 && showDifferentOnly) {
-    // No differences found, auto-merge with existing data
-    React.useEffect(() => {
-      if (open) {
-        logger.info('StreamlinedMergeDialog: No differences found, suggesting merge with existing', { 
-          duplicateId: duplicate.id 
-        });
-      }
-    }, [open, duplicate.id]);
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-w-6xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Potential Duplicate Contact Found</DialogTitle>
-          <DialogDescription>
-            We found a similar contact: <strong>{duplicate.name}</strong> ({duplicate.confidence}% match).
-            Choose how to handle the duplicate information.
+          <DialogTitle className="text-xl font-semibold">Merge Contacts</DialogTitle>
+          <DialogDescription className="text-base">
+            Step 2 of 2- Choose data from the listed fields to combine the records into a single master record.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
           {/* Toggle for showing different fields only */}
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center space-x-3">
             <Checkbox
               id="showDifferentOnly"
               checked={showDifferentOnly}
@@ -337,7 +341,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
               htmlFor="showDifferentOnly"
               className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
             >
-              Show only different fields
+              See fields with different data (Hide Similar Fields)
             </label>
           </div>
 
@@ -348,91 +352,137 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Select which information to keep for each field:
-              </p>
-              
-              {fieldsToShow.map((field) => {
-                const existingDisplay = formatFieldValue(field.existingValue, field.type);
-                const newDisplay = formatFieldValue(field.newValue, field.type);
+            <div className="bg-gray-50 dark:bg-gray-900/50 rounded-lg overflow-hidden">
+              {/* Table Header */}
+              <div className="grid grid-cols-12 gap-4 px-6 py-4 bg-gray-100 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+                <div className="col-span-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                  Field Names
+                </div>
+                <div className="col-span-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                  Primary
+                </div>
+                <div className="col-span-4 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                  Secondary
+                </div>
+              </div>
+
+              {/* Table Rows */}
+              {fieldsToShow.map((field, index) => {
+                const primaryDisplay = field.type === 'array' 
+                  ? formatFieldValue(field.primaryValue, field.type)
+                  : String(field.primaryValue || '');
+                const secondaryDisplay = field.type === 'array'
+                  ? formatFieldValue(field.secondaryValue, field.type)  
+                  : String(field.secondaryValue || '');
+                
                 const isEmpty = (value: string) => !value || value.trim() === '';
                 
                 return (
-                  <div key={field.fieldName} className="border rounded-lg p-4">
-                    <h4 className="font-medium mb-3">{field.label}</h4>
-                    
-                    <RadioGroup
-                      value={fieldSelections[field.fieldName] || 'new'}
-                      onValueChange={(value) => 
-                        handleFieldSelection(field.fieldName, value as 'existing' | 'new')
-                      }
-                      className="space-y-2"
-                    >
-                      {/* Existing contact option */}
-                      <div className="flex items-start space-x-3">
-                        <RadioGroupItem value="existing" id={`${field.fieldName}-existing`} />
-                        <div className="flex-1">
-                          <label
-                            htmlFor={`${field.fieldName}-existing`}
-                            className="text-sm font-medium cursor-pointer"
-                          >
-                            Keep existing ({duplicate.name})
-                          </label>
-                          <div className={cn(
-                            "mt-1 p-2 bg-blue-50 dark:bg-blue-900/20 rounded text-sm",
-                            isEmpty(existingDisplay) && "text-muted-foreground italic"
-                          )}>
-                            {existingDisplay || 'No value'}
+                  <div 
+                    key={field.fieldName} 
+                    className={cn(
+                      "grid grid-cols-12 gap-4 px-6 py-4 border-b border-gray-200 dark:border-gray-700",
+                      index % 2 === 0 ? "bg-white dark:bg-gray-900" : "bg-gray-50 dark:bg-gray-800/50"
+                    )}
+                  >
+                    {/* Field Name */}
+                    <div className="col-span-4 flex items-start">
+                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                        {field.label}
+                      </span>
+                    </div>
+
+                    {/* Primary Value */}
+                    <div className="col-span-4 flex items-start space-x-3">
+                      <RadioGroupItem 
+                        value="primary" 
+                        checked={fieldSelections[field.fieldName] === 'primary'}
+                        onClick={() => handleFieldSelection(field.fieldName, 'primary')}
+                        className="mt-1"
+                      />
+                      <div className="flex-1 min-h-[2.5rem] flex items-start">
+                        {field.type === 'text' && field.fieldName === 'experience' ? (
+                          <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line">
+                            {primaryDisplay || (
+                              <span className="text-gray-400 italic">No value</span>
+                            )}
                           </div>
-                        </div>
-                      </div>
-                      
-                      {/* New contact option */}
-                      <div className="flex items-start space-x-3">
-                        <RadioGroupItem value="new" id={`${field.fieldName}-new`} />
-                        <div className="flex-1">
-                          <label
-                            htmlFor={`${field.fieldName}-new`}
-                            className="text-sm font-medium cursor-pointer"
-                          >
-                            Use new value
-                          </label>
+                        ) : (
                           <div className={cn(
-                            "mt-1 p-2 bg-green-50 dark:bg-green-900/20 rounded text-sm",
-                            isEmpty(newDisplay) && "text-muted-foreground italic"
+                            "text-sm text-gray-700 dark:text-gray-300",
+                            isEmpty(primaryDisplay) && "text-gray-400 italic"
                           )}>
-                            {newDisplay || 'No value'}
+                            {primaryDisplay || 'No value'}
                           </div>
-                        </div>
+                        )}
                       </div>
-                    </RadioGroup>
+                    </div>
+
+                    {/* Secondary Value */}
+                    <div className="col-span-4 flex items-start space-x-3">
+                      <RadioGroupItem 
+                        value="secondary" 
+                        checked={fieldSelections[field.fieldName] === 'secondary'}
+                        onClick={() => handleFieldSelection(field.fieldName, 'secondary')}
+                        className="mt-1"
+                      />
+                      <div className="flex-1 min-h-[2.5rem] flex items-start">
+                        {field.type === 'text' && field.fieldName === 'experience' ? (
+                          <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line">
+                            {secondaryDisplay || (
+                              <span className="text-gray-400 italic">No value</span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className={cn(
+                            "text-sm text-gray-700 dark:text-gray-300",
+                            isEmpty(secondaryDisplay) && "text-gray-400 italic"
+                          )}>
+                            {secondaryDisplay || 'No value'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
 
-          {/* Actions */}
-          <div className="flex justify-between pt-4 border-t">
-            <Button variant="outline" onClick={handleCancel}>
-              Cancel
-            </Button>
-            
-            <div className="flex gap-2">
+          {/* Footer with warning and actions */}
+          <div className="space-y-4">
+            <p className="text-sm text-gray-500 dark:text-gray-400 italic">
+              * This action can't be reverted.
+            </p>
+
+            {/* Actions */}
+            <div className="flex justify-between items-center">
               <Button 
                 variant="outline" 
-                onClick={handleSkipDuplicate}
+                onClick={handleCancel}
                 disabled={isExecuting}
+                className="px-8"
               >
-                Create New Anyway
+                BACK
               </Button>
-              <Button 
-                onClick={handleMerge}
-                disabled={isExecuting}
-              >
-                {isExecuting ? 'Merging...' : 'Merge Contacts'}
-              </Button>
+              
+              <div className="flex gap-3">
+                <Button 
+                  variant="outline" 
+                  onClick={handleCreateAnyway}
+                  disabled={isExecuting}
+                  className="px-8"
+                >
+                  CREATE ANYWAY
+                </Button>
+                <Button 
+                  onClick={handleMerge}
+                  disabled={isExecuting}
+                  className="px-8 bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {isExecuting ? 'MERGING...' : 'MERGE'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>

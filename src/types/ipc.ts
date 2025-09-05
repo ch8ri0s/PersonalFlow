@@ -155,7 +155,13 @@ export interface IpcCommands {
   'system:isServicesReady': () => Promise<boolean>;
   'system:resetDatabase': () => Promise<void>;
   'system:getAppVersion': () => Promise<string>;
-  'system:getAppInfo': () => Promise<{ version: string; isDev: boolean }>;
+  'system:getAppInfo': () => Promise<{ 
+    version: string; 
+    isDev: boolean; 
+    platform: string; 
+    electronVersion: string; 
+    nodeVersion: string; 
+  }>;
   'system:openExternal': (url: string) => Promise<void>;
   'system:isDev': () => Promise<boolean>;
   

@@ -223,6 +223,17 @@ app.whenReady().then(async () => {
       }
     });
 
+    // System info handler
+    ipcMain.handle('system:getAppInfo', () => {
+      return {
+        version: app.getVersion(),
+        isDev: isDev,
+        platform: process.platform,
+        electronVersion: process.versions.electron,
+        nodeVersion: process.versions.node
+      };
+    });
+
     logger.info('Auto-updater handlers registered');
   } catch (error: any) {
     logger.error('Error during app initialization:', { error: error.message });

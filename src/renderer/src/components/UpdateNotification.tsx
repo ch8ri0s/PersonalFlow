@@ -41,19 +41,20 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
     };
 
     // Register event listeners
-    if (window.electronAPI) {
-      window.electronAPI.onUpdateAvailable(handleUpdateAvailable);
-      window.electronAPI.onUpdateDownloaded(handleUpdateDownloaded);
-      window.electronAPI.onDownloadProgress(handleDownloadProgress);
+    if (window.api) {
+      const removeUpdateAvailable = window.api.on('update-available', handleUpdateAvailable);
+      const removeUpdateDownloaded = window.api.on('update-downloaded', handleUpdateDownloaded);
+      const removeDownloadProgress = window.api.on('download-progress', handleDownloadProgress);
+      
+      return () => {
+        removeUpdateAvailable();
+        removeUpdateDownloaded();
+        removeDownloadProgress();
+      };
     }
 
     return () => {
-      // Cleanup event listeners
-      if (window.electronAPI) {
-        window.electronAPI.removeAllListeners?.('update-available');
-        window.electronAPI.removeAllListeners?.('update-downloaded');
-        window.electronAPI.removeAllListeners?.('download-progress');
-      }
+      // Cleanup is handled by the returned functions from window.api.on
     };
   }, []);
 

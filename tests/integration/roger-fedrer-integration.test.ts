@@ -113,6 +113,110 @@ describe('Roger Fedrer Integration Test', () => {
     expect(backgroundResult.data.isNewContact).toBe(true);
   });
 
+  it('should provide correct merge screen data structure for new UI', async () => {
+    // Test that the merge screen receives the correct data structure for the new table layout
+    const { StreamlinedContactWorkflow } = await import('../../src/services/contact/StreamlinedContactWorkflow');
+    
+    // Mock services
+    const mockContactService = {
+      createContact: vi.fn().mockResolvedValue({
+        id: 'new-contact-123',
+        first_name: 'Alice',
+        last_name: 'Johnson'
+      }),
+      getAll: vi.fn().mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'existing-alice-456',
+            first_name: 'Alice',
+            last_name: 'Johnson',
+            email: 'alice.johnson@company.com',
+            phone: '+1-555-1234',
+            company: 'Tech Corp',
+            job_title: 'Software Engineer'
+          }
+        ]
+      }),
+      updateContact: vi.fn()
+    };
+
+    const mockDeduplicationService = {
+      async checkForDuplicates(formData: any) {
+        // Return duplicate data structured for new merge dialog
+        return {
+          hasDuplicates: true,
+          confidence: 95,
+          possibleDuplicates: [
+            {
+              id: 'existing-alice-456',
+              name: 'Alice Johnson',
+              email: 'alice.johnson@company.com',
+              phone: '+1-555-1234',
+              company: 'Tech Corp',
+              confidence: 95,
+              matchingFields: ['name', 'phone'],
+              // Additional data for merge dialog
+              first_name: 'Alice',
+              last_name: 'Johnson',
+              job_title: 'Software Engineer',
+              emails: [{ email: 'alice.johnson@company.com', is_primary: true }],
+              phones: [{ phone: '+1-555-1234', is_primary: true }]
+            }
+          ],
+          reasoning: 'High similarity match found (95% confidence)'
+        };
+      }
+    };
+
+    const workflow = new StreamlinedContactWorkflow(
+      mockContactService as any,
+      {} as any, // company service
+      {} as any, // knowledge graph service
+      mockDeduplicationService as any
+    );
+
+    const newContactData = {
+      firstName: 'Alice',
+      lastName: 'Johnson',
+      emails: [{ value: 'alice.j@newcompany.com', isPrimary: true }],
+      phones: [{ value: '+1-555-5678', isPrimary: true }],
+      company: 'New Tech Corp',
+      jobTitle: 'Senior Software Engineer'
+    };
+
+    const result = await workflow.processContact(newContactData, {
+      backgroundMode: false, // Interactive mode
+      skipDuplicateCheck: false
+    });
+
+    // Should require confirmation with properly structured data
+    expect(result.success).toBe(true);
+    expect(result.data.requiresConfirmation).toBe(true);
+    expect(result.data.confirmationData).toBeDefined();
+    
+    const confirmationData = result.data.confirmationData;
+    expect(confirmationData.duplicates).toHaveLength(1);
+    
+    const duplicate = confirmationData.duplicates[0];
+    
+    // Verify the duplicate has all fields needed for new merge dialog
+    expect(duplicate).toHaveProperty('id', 'existing-alice-456');
+    expect(duplicate).toHaveProperty('name', 'Alice Johnson');
+    expect(duplicate).toHaveProperty('confidence', 95);
+    expect(duplicate).toHaveProperty('first_name', 'Alice');
+    expect(duplicate).toHaveProperty('last_name', 'Johnson');
+    expect(duplicate).toHaveProperty('job_title', 'Software Engineer');
+    expect(duplicate).toHaveProperty('email', 'alice.johnson@company.com');
+    expect(duplicate).toHaveProperty('phone', '+1-555-1234');
+    expect(duplicate).toHaveProperty('company', 'Tech Corp');
+    
+    // Verify new contact data is preserved for merge dialog
+    expect(confirmationData.newContactData).toEqual(newContactData);
+    
+    console.log('✅ Merge dialog data structure validated for new table UI');
+  });
+
   it('should show default workflow options used by frontend', () => {
     // Test what happens with typical frontend options
     const typicalFrontendOptions = {

@@ -372,6 +372,10 @@ contextBridge.exposeInMainWorld('api', {
       'system:resetDatabase',
       'system:getAppVersion',
       
+      // Updates
+      'check-for-updates',
+      'install-update',
+      
       // Analytics
       'analytics:enable',
       'analytics:disable',
@@ -413,6 +417,10 @@ contextBridge.exposeInMainWorld('api', {
       'services-ready',
       'linkedin-2fa-required',
       'kg:change',
+      'update-available',
+      'update-not-available',
+      'update-downloaded',
+      'download-progress',
     ];
     if (validChannels.includes(channel)) {
       const subscription = (_event: IpcRendererEvent, ...args: any[]) =>

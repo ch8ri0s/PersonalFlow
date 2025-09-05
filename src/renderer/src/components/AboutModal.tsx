@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ExternalLink, Download, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
 import {
   Dialog,
@@ -9,6 +9,9 @@ import {
 } from './ui';
 import { Button } from './ui';
 import { logger } from '../utils/logger';
+
+// Declare fetch for TypeScript
+declare const fetch: typeof globalThis.fetch;
 
 interface ReleaseInfo {
   tag_name: string;
@@ -28,8 +31,16 @@ interface AboutModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+interface SystemInfo {
+  version: string;
+  isDev: boolean;
+  platform: string;
+  electronVersion: string;
+  nodeVersion: string;
+}
+
 export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) => {
-  const [appInfo, setAppInfo] = useState<{ version: string; isDev: boolean } | null>(null);
+  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [latestRelease, setLatestRelease] = useState<ReleaseInfo | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<'checking' | 'available' | 'latest' | 'error' | null>(null);
@@ -39,18 +50,33 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
       loadAppInfo();
       checkForUpdates();
     }
-  }, [open]);
+  }, [open, checkForUpdates]);
 
   const loadAppInfo = async () => {
     try {
       const info = await window.api.invoke('system:getAppInfo');
-      setAppInfo(info);
+      const systemInfo: SystemInfo = {
+        version: info.version,
+        isDev: info.isDev,
+        platform: info.platform || 'Unknown',
+        electronVersion: info.electronVersion || 'Unknown',
+        nodeVersion: info.nodeVersion || 'Unknown'
+      };
+      setSystemInfo(systemInfo);
     } catch (error) {
-      logger.error('Failed to load app info:', error);
+      logger.error('Failed to load app info:', { error: error instanceof Error ? error.message : String(error) });
+      // Fallback system info
+      setSystemInfo({
+        version: 'Unknown',
+        isDev: true,
+        platform: 'Unknown',
+        electronVersion: 'Unknown',
+        nodeVersion: 'Unknown'
+      });
     }
   };
 
-  const checkForUpdates = async () => {
+  const checkForUpdates = useCallback(async () => {
     setIsCheckingUpdate(true);
     setUpdateStatus('checking');
     
@@ -73,14 +99,14 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
         await checkGitHubReleases();
       }
     } catch (error) {
-      logger.error('Failed to check for updates:', error);
+      logger.error('Failed to check for updates:', { error: error instanceof Error ? error.message : String(error) });
       setUpdateStatus('error');
     } finally {
       setIsCheckingUpdate(false);
     }
-  };
+  }, [checkGitHubReleases]);
 
-  const checkGitHubReleases = async () => {
+  const checkGitHubReleases = useCallback(async () => {
     try {
       const response = await fetch('https://api.github.com/repos/ch8ri0s/PersonalFlow/releases/latest');
       if (response.ok) {
@@ -88,19 +114,29 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
         setLatestRelease(release);
         
         // Compare versions
-        if (appInfo && isNewerVersion(release.tag_name, appInfo.version)) {
+        if (systemInfo && isNewerVersion(release.tag_name, systemInfo.version)) {
           setUpdateStatus('available');
         } else {
           setUpdateStatus('latest');
         }
+      } else if (response.status === 404) {
+        // Repository not found or private - this is expected for development
+        logger.info('GitHub repository not found or private - skipping release check');
+        setUpdateStatus('latest');
       } else {
+        logger.warn('GitHub API returned error:', { status: response.status, statusText: response.statusText });
         setUpdateStatus('error');
       }
     } catch (error) {
-      logger.error('Failed to check GitHub releases:', error);
-      setUpdateStatus('error');
+      logger.error('Failed to check GitHub releases:', { error: error instanceof Error ? error.message : String(error) });
+      // Don't show error for network issues in development
+      if (systemInfo?.isDev) {
+        setUpdateStatus('latest');
+      } else {
+        setUpdateStatus('error');
+      }
     }
-  };
+  }, [systemInfo]);
 
   const isNewerVersion = (latest: string, current: string): boolean => {
     // Remove 'v' prefix if present
@@ -125,6 +161,9 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
   const handleDownloadUpdate = () => {
     if (latestRelease?.html_url) {
       window.api.invoke('system:openExternal', latestRelease.html_url);
+    } else {
+      // Fallback to GitHub releases page
+      window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases');
     }
   };
 
@@ -132,17 +171,10 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
     try {
       await window.api.invoke('install-update');
     } catch (error) {
-      logger.error('Failed to install update:', error);
+      logger.error('Failed to install update:', { error: error instanceof Error ? error.message : String(error) });
     }
   };
 
-  const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  };
 
   const getUpdateStatusIcon = () => {
     switch (updateStatus) {
@@ -166,7 +198,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
       case 'available':
         return `Update available: ${latestRelease?.tag_name}`;
       case 'latest':
-        return 'You have the latest version';
+        return systemInfo?.isDev ? 'Development build - updates checked via GitHub' : 'You have the latest version';
       case 'error':
         return 'Failed to check for updates';
       default:
@@ -196,8 +228,8 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="font-medium text-muted-foreground">Version:</span>
-                <span className="ml-2">{appInfo?.version || 'Loading...'}</span>
-                {appInfo?.isDev && (
+                <span className="ml-2">{systemInfo?.version || 'Loading...'}</span>
+                {systemInfo?.isDev && (
                   <span className="ml-2 px-2 py-1 bg-orange-100 text-orange-800 text-xs rounded">
                     Development
                   </span>
@@ -205,15 +237,15 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
               </div>
               <div>
                 <span className="font-medium text-muted-foreground">Platform:</span>
-                <span className="ml-2">{process.platform}</span>
+                <span className="ml-2">{systemInfo?.platform || 'Loading...'}</span>
               </div>
               <div>
                 <span className="font-medium text-muted-foreground">Electron:</span>
-                <span className="ml-2">{process.versions.electron}</span>
+                <span className="ml-2">{systemInfo?.electronVersion || 'Loading...'}</span>
               </div>
               <div>
                 <span className="font-medium text-muted-foreground">Node.js:</span>
-                <span className="ml-2">{process.versions.node}</span>
+                <span className="ml-2">{systemInfo?.nodeVersion || 'Loading...'}</span>
               </div>
             </div>
           </div>
@@ -282,30 +314,40 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
           <div className="space-y-3">
             <h3 className="text-lg font-semibold">Resources</h3>
             <div className="grid grid-cols-1 gap-2">
-              <Button
-                variant="ghost"
-                className="justify-start"
-                onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow')}
-              >
-                <ExternalLink className="h-4 w-4 mr-2" />
-                GitHub Repository
-              </Button>
-              <Button
-                variant="ghost"
-                className="justify-start"
-                onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases')}
-              >
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Release Notes
-              </Button>
-              <Button
-                variant="ghost"
-                className="justify-start"
-                onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/issues')}
-              >
-                <ExternalLink className="h-4 w-4 mr-2" />
-                Report Issues
-              </Button>
+              {!systemInfo?.isDev && (
+                <>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow')}
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    GitHub Repository
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/releases')}
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Release Notes
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() => window.api.invoke('system:openExternal', 'https://github.com/ch8ri0s/PersonalFlow/issues')}
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Report Issues
+                  </Button>
+                </>
+              )}
+              {systemInfo?.isDev && (
+                <div className="text-sm text-muted-foreground p-3 bg-muted rounded-lg">
+                  <p className="font-medium mb-1">Development Build</p>
+                  <p>GitHub links are available in production builds. For development, check the local repository.</p>
+                </div>
+              )}
             </div>
           </div>
 

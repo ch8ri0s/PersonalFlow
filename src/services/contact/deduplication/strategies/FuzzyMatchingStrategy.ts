@@ -90,8 +90,12 @@ export class FuzzyMatchingStrategy implements IFuzzyMatchingStrategy {
           matches.push({
             id: contact.id.toString(),
             name: `${contact.first_name} ${contact.last_name}`.trim(),
-            email: contact.email || (contact.emails?.[0]?.email) || '',
-            phone: contact.phone || (contact.phones?.[0]?.phone) || '',
+            email: contact.email || 
+              (Array.isArray(contact.emails) && contact.emails[0] ? 
+                (typeof contact.emails[0] === 'string' ? contact.emails[0] : contact.emails[0].email) : '') || '',
+            phone: contact.phone || 
+              (Array.isArray(contact.phones) && contact.phones[0] ? 
+                (typeof contact.phones[0] === 'string' ? contact.phones[0] : contact.phones[0].phone) : '') || '',
             company: contact.company || '',
             confidence: matchResult.confidence,
             matchingFields: matchResult.matchingFields
@@ -277,10 +281,30 @@ export class FuzzyMatchingStrategy implements IFuzzyMatchingStrategy {
     existingContact: Contact
   ): number {
     const newEmails = newContact.emails?.map(e => e.value.toLowerCase()) || [];
-    const existingEmails = [
-      existingContact.email?.toLowerCase(),
-      ...(existingContact.emails?.map(e => e.email?.toLowerCase()) || [])
-    ].filter(Boolean) as string[];
+    const existingEmails: string[] = [];
+    
+    // Add primary email if exists
+    if (existingContact.email) {
+      existingEmails.push(existingContact.email.toLowerCase());
+    }
+    
+    // Add emails from array if exists
+    if (existingContact.emails && Array.isArray(existingContact.emails)) {
+      existingContact.emails.forEach((emailItem: any) => {
+        if (typeof emailItem === 'string') {
+          existingEmails.push(emailItem.toLowerCase());
+        } else if (emailItem && typeof emailItem === 'object') {
+          // Handle ContactEmail interface
+          if ('email' in emailItem && typeof emailItem.email === 'string') {
+            existingEmails.push(emailItem.email.toLowerCase());
+          }
+          // Handle ContactMethod interface  
+          if ('value' in emailItem && typeof emailItem.value === 'string') {
+            existingEmails.push(emailItem.value.toLowerCase());
+          }
+        }
+      });
+    }
 
     if (newEmails.length === 0 || existingEmails.length === 0) return 0;
 
@@ -316,7 +340,9 @@ export class FuzzyMatchingStrategy implements IFuzzyMatchingStrategy {
     const newPhones = newContact.phones?.map(p => normalizePhone(p.value)) || [];
     const existingPhones = [
       existingContact.phone ? normalizePhone(existingContact.phone) : '',
-      ...(existingContact.phones?.map(p => normalizePhone(p.phone || '')) || [])
+      ...(existingContact.phones?.map(p => 
+        normalizePhone(typeof p === 'string' ? p : p?.phone || '')
+      ) || [])
     ].filter(Boolean);
 
     if (newPhones.length === 0 || existingPhones.length === 0) return 0;

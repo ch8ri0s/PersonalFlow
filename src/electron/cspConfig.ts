@@ -84,16 +84,20 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'https://fonts.googleapis.com'",
-    "'https://cdnjs.cloudflare.com'",
-    "'https://rsms.me'",
-    'sha256-TP7R4D7UFrYnTlidKjop/k6B5UZJw8MbGo+wQ5pT6Ao=' // Generated hash
+    "'unsafe-inline'", // Allow inline styles in development
+    "https://fonts.googleapis.com",
+    "https://cdnjs.cloudflare.com", 
+    "https://rsms.me",
+    'sha256-DZTHZEJ26lgHAkcEhjA83K1VVOcusXYj/16Tg+7jBHY=' // Generated hash
   ],
   'font-src': [
     "'self'",
     'data:',
     'https:',
     'http://localhost:*',
+    'https://fonts.gstatic.com',
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me',
   ],
   'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http://localhost:*'],
   'connect-src': [

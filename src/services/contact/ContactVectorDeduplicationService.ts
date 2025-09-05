@@ -4,6 +4,7 @@ import { EmbeddingsService } from '../EmbeddingsService';
 import VectorStoreService from '../vector/VectorStoreService';
 import { ContactService } from '../ContactService';
 import { ContactCreationMonitoringService } from '../monitoring/ContactCreationMonitoringService';
+import { getDeduplicationConfig, type DeduplicationConfig } from '../../config/deduplication.config';
 import {
   UnifiedContactFormData,
   DuplicateCheckResult,
@@ -11,22 +12,13 @@ import {
 } from '../../renderer/src/types/UnifiedContactModal';
 import { Contact } from '../../types';
 
-export interface VectorDeduplicationConfig {
-  enabled: boolean;
-  similarityThreshold: number; // 0-1, where 1 is identical
-  topK: number; // Number of candidates to consider
-  useLLMVerification: boolean; // Use LLM for borderline cases
-  llmVerificationThreshold: number; // Similarity range for LLM check
-  indexAllContacts: boolean; // Index existing contacts on startup
-}
-
 export class ContactVectorDeduplicationService extends BaseService {
   private embeddingsService: EmbeddingsService;
   private vectorStore: VectorStoreService;
   private contactService: ContactService;
-  private config: VectorDeduplicationConfig;
   private isIndexReady = false;
   private indexingInProgress = false;
+  private config: DeduplicationConfig;
 
   constructor(
     embeddingsService: EmbeddingsService,
@@ -39,16 +31,7 @@ export class ContactVectorDeduplicationService extends BaseService {
     this.embeddingsService = embeddingsService;
     this.vectorStore = vectorStore;
     this.contactService = contactService;
-
-    // Default configuration
-    this.config = {
-      enabled: true,
-      similarityThreshold: 0.85, // 85% similarity triggers duplicate
-      topK: 10, // Check top 10 most similar contacts
-      useLLMVerification: true, // Use LLM for scores between 0.75-0.85
-      llmVerificationThreshold: 0.75,
-      indexAllContacts: true, // Index on first run
-    };
+    this.config = getDeduplicationConfig();
   }
 
   async initializeService(): Promise<void> {
@@ -60,7 +43,7 @@ export class ContactVectorDeduplicationService extends BaseService {
     }
     
     // Index existing contacts if configured
-    if (this.config.indexAllContacts && !this.isIndexReady) {
+    if (this.config.vector.indexAllContacts && !this.isIndexReady) {
       // Don't block initialization, index in background
       this.indexExistingContacts().catch(error => {
         logger.error('Failed to index existing contacts', { error });
@@ -155,7 +138,7 @@ export class ContactVectorDeduplicationService extends BaseService {
       : null;
 
     try {
-      if (!this.config.enabled) {
+      if (!this.config.vector.enabled) {
         const result = {
           hasDuplicates: false,
           confidence: 0,
@@ -254,9 +237,10 @@ export class ContactVectorDeduplicationService extends BaseService {
       logger.info('🔍 VECTOR DEDUPLICATION: Searching for similar contacts');
       
       // Search for similar contacts
+      const config = getDeduplicationConfig();
       const similarContacts = await this.vectorStore.search(
         inputEmbedding.values,
-        this.config.topK
+        config.vector.topK
       );
 
       logger.info(`🔍 VECTOR DEDUPLICATION: Found ${similarContacts.length} similar contacts`, {
@@ -265,7 +249,7 @@ export class ContactVectorDeduplicationService extends BaseService {
 
       // Filter by similarity threshold
       const potentialDuplicates = similarContacts.filter(
-        (match) => match.score >= this.config.llmVerificationThreshold
+        (match) => match.score >= config.vector.llmVerificationThreshold
       );
 
       if (potentialDuplicates.length === 0) {
@@ -314,12 +298,12 @@ export class ContactVectorDeduplicationService extends BaseService {
           matchingFields: ['name', 'email'], // Vector similarity matching
         };
 
-        if (match.score >= this.config.similarityThreshold) {
+        if (match.score >= config.vector.similarityThreshold) {
           // High confidence duplicate
           definiteMatches.push(duplicate);
         } else if (
-          this.config.useLLMVerification &&
-          match.score >= this.config.llmVerificationThreshold
+          config.vector.useLLMVerification &&
+          match.score >= config.vector.llmVerificationThreshold
         ) {
           // Borderline case for LLM verification
           borderlineCases.push(duplicate);
@@ -501,12 +485,12 @@ export class ContactVectorDeduplicationService extends BaseService {
   /**
    * Update configuration
    */
-  async updateConfig(newConfig: Partial<VectorDeduplicationConfig>): Promise<void> {
+  async updateConfig(newConfig: Partial<DeduplicationConfig>): Promise<void> {
     this.config = { ...this.config, ...newConfig };
     logger.info('Vector deduplication config updated', { config: this.config });
     
     // Re-index if needed
-    if (newConfig.indexAllContacts && !this.isIndexReady) {
+    if (newConfig.vector?.indexAllContacts && !this.isIndexReady) {
       await this.indexExistingContacts();
     }
   }
@@ -514,7 +498,7 @@ export class ContactVectorDeduplicationService extends BaseService {
   /**
    * Get current configuration
    */
-  getConfig(): VectorDeduplicationConfig {
+  getConfig(): DeduplicationConfig {
     return { ...this.config };
   }
 

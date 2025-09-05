@@ -97,41 +97,6 @@ const ThresholdsSection: React.FC<{
     <Label className="text-sm font-medium">Duplicate Detection</Label>
     
     <div className="space-y-2">
-      <div>
-        <Label className="text-xs text-gray-600">
-          Duplicate threshold: {workflowOptions.duplicateThreshold}%
-        </Label>
-        <input
-          type="range"
-          min="50"
-          max="100"
-          value={workflowOptions.duplicateThreshold}
-          onChange={(e) => updateWorkflowOption('duplicateThreshold', parseInt(e.target.value, 10))}
-          className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
-        />
-        <div className="flex justify-between text-xs text-gray-500">
-          <span>Less strict</span>
-          <span>More strict</span>
-        </div>
-      </div>
-      
-      <div>
-        <Label className="text-xs text-gray-600">
-          Auto-merge threshold: {workflowOptions.autoMergeThreshold}%
-        </Label>
-        <input
-          type="range"
-          min="80"
-          max="100"
-          value={workflowOptions.autoMergeThreshold}
-          onChange={(e) => updateWorkflowOption('autoMergeThreshold', parseInt(e.target.value, 10))}
-          className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
-        />
-        <div className="flex justify-between text-xs text-gray-500">
-          <span>Manual review</span>
-          <span>Auto-merge</span>
-        </div>
-      </div>
     </div>
   </div>
 );

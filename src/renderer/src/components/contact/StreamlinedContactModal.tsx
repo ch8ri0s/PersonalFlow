@@ -28,9 +28,6 @@ export interface WorkflowOptions {
   backgroundMode?: boolean;
   skipDuplicateCheck?: boolean;
   skipCompanyExtraction?: boolean;
-  showConfirmation?: boolean;
-  duplicateThreshold?: number;
-  autoMergeThreshold?: number;
   createMissingCompanies?: boolean;
 }
 

@@ -104,3 +104,5 @@ storybook-static
 
 # Release files
 release/
+release/1.0.5/builder-effective-config.yaml
+release/1.0.5/latest-mac.yml

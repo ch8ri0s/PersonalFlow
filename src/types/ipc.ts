@@ -159,6 +159,10 @@ export interface IpcCommands {
   'system:openExternal': (url: string) => Promise<void>;
   'system:isDev': () => Promise<boolean>;
   
+  // Updates
+  'check-for-updates': () => Promise<any>;
+  'install-update': () => Promise<void>;
+  
   // Logging
   'log': (level: string, message: string, data?: Record<string, any>) => Promise<void>;
 }
@@ -196,4 +200,8 @@ export interface IpcEvents {
     data?: any;
     timestamp: string;
   }) => void;
+  'update-available': (info: any) => void;
+  'update-not-available': (info: any) => void;
+  'update-downloaded': (info: any) => void;
+  'download-progress': (progress: any) => void;
 }

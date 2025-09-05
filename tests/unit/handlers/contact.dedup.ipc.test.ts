@@ -44,6 +44,11 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
       'Grace',
       'Hopper',
     ]);
+    await db.dbRun('INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)', [
+      'c_seed_3',
+      'Roger',
+      'Federer',
+    ]);
   }, 20000);
 
   afterAll(async () => {
@@ -95,7 +100,64 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
     expect(res?.success).toBe(true);
     expect(res?.data).toMatchObject({ hasDuplicates: expect.any(Boolean) });
   }, 30000);
+
+  it('detects Roger Fedrer misspelling as duplicate of Roger Federer using direct strategy test', async () => {
+    // Create a simple in-memory test using the working fuzzy matching strategy
+    const { FuzzyMatchingStrategy } = await import('../../../src/services/contact/deduplication/strategies/FuzzyMatchingStrategy');
+    
+    // Mock existing contacts including Roger Federer
+    const existingContacts = [
+      { id: 'test_1', first_name: 'Ada', last_name: 'Lovelace' },
+      { id: 'test_2', first_name: 'Grace', last_name: 'Hopper' },
+      { id: 'test_3', first_name: 'Roger', last_name: 'Federer' }
+    ];
+
+    const mockContactService = {
+      getAll: vi.fn().mockResolvedValue({
+        success: true,
+        data: existingContacts
+      })
+    } as any;
+
+    // Create and configure strategy
+    const strategy = new FuzzyMatchingStrategy(mockContactService);
+    await strategy.initialize();
+
+    const config = {
+      enabled: true,
+      confidenceThreshold: 80
+    };
+
+    // Test contact with misspelling
+    const testContact = {
+      firstName: 'Roger',
+      lastName: 'Fedrer', // Misspelling: missing 'e'
+      displayName: 'Roger Fedrer',
+      emails: [{ value: 'roger.fedrer@tennis.com' }],
+      phones: [],
+      addresses: [],
+      company: '',
+      jobTitle: '',
+      linkedinUrl: ''
+    };
+
+    // Check for duplicates directly using the strategy
+    const result = await strategy.checkForDuplicates(testContact, existingContacts, config);
+
+    console.log('Roger Fedrer strategy test result:', JSON.stringify(result, null, 2));
+
+    // Verify the duplicate detection
+    expect(result.hasDuplicates).toBe(true);
+    expect(result.possibleDuplicates.length).toBeGreaterThan(0);
+    
+    // Should detect Roger Federer as a high-confidence match
+    const rogerMatch = result.possibleDuplicates.find(d => d.id === 'test_3');
+    expect(rogerMatch).toBeDefined();
+    expect(rogerMatch.confidence).toBeGreaterThan(90);
+  }, 30000);
 });
+
+
 
 
 

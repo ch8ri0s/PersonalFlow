@@ -1,11 +1,11 @@
 version: 1.0.5
 files:
   - url: PersonalFlow-CRM-1.0.5-arm64-mac.zip
-    sha512: iInqyt7E5gRrFlP7+55g2NEWVEFtSWfT+6ewhPxc7Qv0CBHjdbDSr6eb9xrU4x2A8GWaREU2zm1uhtlIF73OHw==
-    size: 293418925
+    sha512: 9exHZDTz7p0ILQQvIzzTePpa8qYSGUiNQO7973jtk2U0BUzVgXQA1NU7AfvM3OhM7pfp/YwjJ7Lbr3YniTBUXg==
+    size: 290988264
   - url: PersonalFlow-CRM-1.0.5-arm64.dmg
-    sha512: x4J4gqYUDY/wXGpTzyiIJOhh7gSTKRbAAWojN3GhgaOlOPMNLC1TzbPGP9D6x+z1pE6kU/PAl/pvuI63KTVIQg==
-    size: 305815752
+    sha512: R0MIjP6LtKTxic6a8XqbZlkBGblGyxjCwjWcceH9xZSDfajr0OENaVMgAdbuWDyOYumvsYasZ5V3NTX/oMmO+Q==
+    size: 301378186
 path: PersonalFlow-CRM-1.0.5-arm64-mac.zip
-sha512: iInqyt7E5gRrFlP7+55g2NEWVEFtSWfT+6ewhPxc7Qv0CBHjdbDSr6eb9xrU4x2A8GWaREU2zm1uhtlIF73OHw==
-releaseDate: '2025-08-25T13:01:31.201Z'
+sha512: 9exHZDTz7p0ILQQvIzzTePpa8qYSGUiNQO7973jtk2U0BUzVgXQA1NU7AfvM3OhM7pfp/YwjJ7Lbr3YniTBUXg==
+releaseDate: '2025-09-05T12:54:15.427Z'

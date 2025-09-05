@@ -103,9 +103,6 @@ export const useStreamlinedContactForm = ({
     backgroundMode: mode === 'background',
     skipDuplicateCheck: false,
     skipCompanyExtraction: false,
-    showConfirmation: true,
-    duplicateThreshold: 85,
-    autoMergeThreshold: 95,
     createMissingCompanies: true
   }), [mode]);
 

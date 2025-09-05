@@ -27,6 +27,10 @@ const CompanyIntelligencePanel = lazy(() =>
   import('../components/AIAssistant').then(m => ({ default: m.CompanyIntelligencePanel }))
 );
 
+const UpdateNotification = lazy(() => 
+  import('../components/UpdateNotification').then(m => ({ default: m.UpdateNotification }))
+);
+
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
@@ -250,9 +254,19 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onSuccess={(result) => {
               logger.info('Global contact created successfully', { result });
               setShowGlobalAddModal(false);
+              // Trigger data refresh for all pages by clearing cache
+              import('../services/UnifiedDataService').then(({ dataService }) => {
+                dataService.clearCache('contact');
+                logger.debug('Cleared contact cache after global contact creation');
+              });
             }}
             mode="simple"
           />
+        </Suspense>
+
+        {/* Update Notification */}
+        <Suspense fallback={<div />}>
+          <UpdateNotification />
         </Suspense>
       </div>
     </SidebarContext.Provider>

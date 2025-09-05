@@ -71,7 +71,7 @@ export default class PaymentService implements PaymentServiceType {
       }
 
       this.stripe = new Stripe(settings.stripeSecretKey, {
-        apiVersion: '2025-07-30.basil',
+        apiVersion: '2025-08-27.basil',
       });
 
       this._initialized = true;

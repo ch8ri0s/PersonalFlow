@@ -109,6 +109,8 @@ class UnifiedDataService {
         
         // Convert to unified format
         if (result.success) {
+          // Clear cache and notify subscribers of the contact creation
+          this.clearCache('contact');
           this.notifySubscribers({
             entityType: 'contact',
             operation: 'created',
@@ -138,8 +140,11 @@ class UnifiedDataService {
         this.entityCache.set(cacheKey, result.data);
       }
       
-      // Notify subscribers of changes
+      // Clear cache and notify subscribers of changes
       if (['create', 'update', 'delete'].includes(query.operation) && result.success) {
+        // Clear cache for this entity type to force fresh data on next query
+        this.clearCache(query.entityType);
+        
         this.notifySubscribers({
           entityType: query.entityType,
           operation: query.operation === 'create' ? 'created' : 

@@ -64,7 +64,7 @@ const Contacts: React.FC = () => {
       });
       
       if (result) {
-        await refetch(); // Refresh the data
+        // Cache is automatically cleared and subscribers notified by UnifiedDataService
         return { success: true, data: result };
       }
       
@@ -85,11 +85,14 @@ const Contacts: React.FC = () => {
         id: contactId
       });
       
-      if (!result) {
+      // Delete operation returns true on success, null on failure
+      // We need to check explicitly for null since false could be a valid response
+      if (result === null) {
         throw new Error('Delete failed');
       }
 
-      await refetch(); // Refresh the data
+      // Cache is automatically cleared and subscribers notified by UnifiedDataService
+      // Manual refetch not needed due to realtime subscription
       
       // Track analytics
       trackFeatureUsage('contact_delete', { contactId });

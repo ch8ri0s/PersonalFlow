@@ -91,7 +91,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
             setShowConfirmation(true);
             
             // Start confirmation timer if in background mode
-            if (workflowOptions.backgroundMode && workflowOptions.showConfirmation) {
+            if (workflowOptions.backgroundMode) {
               startConfirmationTimer();
             }
           }

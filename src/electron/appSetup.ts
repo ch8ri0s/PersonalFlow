@@ -24,7 +24,10 @@ interface ApplicationPaths {
 export const paths: ApplicationPaths = {
   userDataPath: app.getPath('userData'),
   get dbPath() {
-    return join(this.userDataPath, 'database.db');
+    // Use separate database for development vs production
+    const isDev = process.env.NODE_ENV === 'development';
+    const dbName = isDev ? 'database-dev.db' : 'database.db';
+    return join(this.userDataPath, dbName);
   },
   get encryptionKeyPath() {
     return join(this.userDataPath, 'encryption.key');

@@ -13,3 +13,7 @@ export { EditContactModal } from './EditContactModal';
 
 // Export company-related components
 export { default as CompaniesTable } from './CompaniesTable';
+
+// Export system components
+export { AboutModal } from './AboutModal';
+export { UpdateNotification } from './UpdateNotification';

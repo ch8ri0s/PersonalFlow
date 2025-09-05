@@ -3,7 +3,7 @@ directories:
   buildResources: assets
 appId: com.personalflow.crm
 productName: PersonalFlow CRM
-icon: assets/icon-dev.icns
+icon: assets/icon.icns
 publish:
   provider: github
   owner: ch8ri0s
@@ -66,4 +66,4 @@ asarUnpack:
   - '**/node_modules/@xenova/transformers/**/*'
   - '**/node_modules/lancedb/**/*'
   - '**/database/migrations/**/*'
-electronVersion: 37.2.6
+electronVersion: 37.4.0

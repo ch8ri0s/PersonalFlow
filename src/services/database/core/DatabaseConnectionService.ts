@@ -271,7 +271,10 @@ export class DatabaseConnectionService implements DatabaseConnection, DatabaseSe
         logger.debug('Using fallback userData path:', userData);
       }
       
-      this.dbPath = join(userData, 'database.db');
+      // Use separate database for development vs production
+      const isDev = process.env.NODE_ENV === 'development';
+      const dbName = isDev ? 'database-dev.db' : 'database.db';
+      this.dbPath = join(userData, dbName);
       this.keyPath = this.keyPath || join(userData, 'encryption.key'); // Legacy path for migration
       
       // Debug: Log the actual paths being used

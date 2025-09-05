@@ -241,8 +241,28 @@ class UnifiedKGHandler {
           const result = await contactService.getById(query.id);
           return this.toQueryResult(result);
         } else {
-          // Get multiple contacts with filters
-          const result = await contactService.getAll(query.filters);
+          // Get multiple contacts with filters, sort, and limit
+          const filters = { ...query.filters };
+          
+          // Map sort parameters to ContactService format
+          if (query.sort && query.sort.length > 0) {
+            const sortField = query.sort[0].field;
+            const sortDirection = query.sort[0].direction.toUpperCase();
+            filters.sort = sortField;
+            filters.order = sortDirection;
+          }
+          
+          // Map limit parameter
+          if (query.limit) {
+            filters.limit = query.limit;
+          }
+          
+          // Map offset parameter
+          if (query.offset) {
+            filters.offset = query.offset;
+          }
+          
+          const result = await contactService.getAll(filters);
           return this.toQueryResult(result);
         }
 
@@ -307,7 +327,28 @@ class UnifiedKGHandler {
           const result = await companyService.getById(query.id);
           return this.toQueryResult(result);
         } else {
-          const result = await companyService.getAll(query.filters);
+          // Get multiple companies with filters, sort, and limit
+          const filters = { ...query.filters };
+          
+          // Map sort parameters to CompanyService format
+          if (query.sort && query.sort.length > 0) {
+            const sortField = query.sort[0].field;
+            const sortDirection = query.sort[0].direction.toUpperCase();
+            filters.sort = sortField;
+            filters.order = sortDirection;
+          }
+          
+          // Map limit parameter
+          if (query.limit) {
+            filters.limit = query.limit;
+          }
+          
+          // Map offset parameter
+          if (query.offset) {
+            filters.offset = query.offset;
+          }
+          
+          const result = await companyService.getAll(filters);
           return this.toQueryResult(result);
         }
 

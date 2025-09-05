@@ -23,14 +23,15 @@ import {
   DropdownMenuTrigger,
 } from '../../ui';
 import { useTranslation } from '../../hooks/useTranslation';
+import { AboutModal } from '../AboutModal';
 
 // eslint-disable-next-line max-lines-per-function
 export const ExpandedSidebar: React.FC<SidebarProps> = ({
-  collapsed, // eslint-disable-line no-unused-vars
+  collapsed: _collapsed,
   currentPath,
   onCollapse,
 }) => {
-  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false); // eslint-disable-line no-unused-vars
+  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
   const { tNavigation, tSidebar } = useTranslation();
   const isDev = process.env.NODE_ENV === 'development';
 
@@ -163,6 +164,12 @@ export const ExpandedSidebar: React.FC<SidebarProps> = ({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {/* About Modal */}
+      <AboutModal 
+        open={isAboutModalOpen} 
+        onOpenChange={setIsAboutModalOpen} 
+      />
     </div>
   );
 };

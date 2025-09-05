@@ -25,12 +25,12 @@ export const Dashboard: React.FC = () => {
   // This will automatically track the dashboard page view
   useAnalytics();
   
-  // Use unified data interface for recent contacts
+  // Use unified data interface for recent contacts (top 5 most recently updated)
   const { data: recentContacts, loading, error } = useUnifiedData<Contact[]>({
     entityType: 'contact',
     operation: 'get',
     sort: [{ field: 'updated_at', direction: 'desc' }],
-    limit: 10
+    limit: 5
   });
   
   // Use unified data interface for all contacts count
@@ -178,7 +178,11 @@ export const Dashboard: React.FC = () => {
             logger.info('Contact updated successfully', { result });
             setIsEditModalOpen(false);
             setSelectedContact(null);
-            // Trigger data refresh if needed
+            // Trigger data refresh by clearing cache
+            import('../services/UnifiedDataService').then(({ dataService }) => {
+              dataService.clearCache('contact');
+              logger.debug('Cleared contact cache after contact update in dashboard');
+            });
           }}
           mode="simple"
           isEditMode={true}

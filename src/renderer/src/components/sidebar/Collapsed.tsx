@@ -7,6 +7,9 @@ import {
   Building2,
   BarChart4,
   Settings,
+  Info,
+  User,
+  LogOut,
 } from 'lucide-react';
 import { SidebarProps } from '../../types';
 import {
@@ -15,13 +18,16 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../ui';
 import { useTranslation } from '../../hooks/useTranslation';
+import { AboutModal } from '../AboutModal';
 
 // eslint-disable-next-line max-lines-per-function
 export const CollapsedSidebar: React.FC<SidebarProps> = ({ currentPath }) => {
-  const { tNavigation } = useTranslation();
+  const [isAboutModalOpen, setIsAboutModalOpen] = React.useState(false);
+  const { tNavigation, tSidebar } = useTranslation();
   const isDev = process.env.NODE_ENV === 'development';
   const navItems = [
     {
@@ -94,12 +100,47 @@ export const CollapsedSidebar: React.FC<SidebarProps> = ({ currentPath }) => {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem>Profile</DropdownMenuItem>
-            <DropdownMenuItem>Settings</DropdownMenuItem>
-            <DropdownMenuItem>Logout</DropdownMenuItem>
+            <div className="flex items-center justify-start p-2">
+              <Avatar className="h-8 w-8 mr-3">
+                <AvatarFallback className="bg-blue-accent text-blue-primary">
+                  US
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col space-y-1">
+                <p className="text-sm font-medium text-foreground">
+                  User
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  olivier@example.com
+                </p>
+              </div>
+            </div>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setIsAboutModalOpen(true)}>
+              <Info size={16} className="mr-2" />
+              <span>{tSidebar('aboutPersonalCRM')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => (window.location.href = '/settings')}
+            >
+              <User size={16} className="mr-2" />
+              <span>{tSidebar('profileSettings')}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => (window.location.href = '/dashboard')}
+            >
+              <LogOut size={16} className="mr-2" />
+              <span>{tSidebar('logout')}</span>
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {/* About Modal */}
+      <AboutModal 
+        open={isAboutModalOpen} 
+        onOpenChange={setIsAboutModalOpen} 
+      />
     </div>
   );
 };

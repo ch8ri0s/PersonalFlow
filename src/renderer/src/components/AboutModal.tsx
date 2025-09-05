@@ -45,13 +45,6 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<'checking' | 'available' | 'latest' | 'error' | null>(null);
 
-  useEffect(() => {
-    if (open) {
-      loadAppInfo();
-      checkForUpdates();
-    }
-  }, [open, checkForUpdates]);
-
   const loadAppInfo = async () => {
     try {
       const info = await window.api.invoke('system:getAppInfo');
@@ -75,36 +68,6 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
       });
     }
   };
-
-  const checkForUpdates = useCallback(async () => {
-    setIsCheckingUpdate(true);
-    setUpdateStatus('checking');
-    
-    try {
-      // Check for updates via electron-updater
-      const updateResult = await window.api.invoke('check-for-updates');
-      
-      if (updateResult && updateResult.updateInfo) {
-        setLatestRelease({
-          tag_name: updateResult.updateInfo.version,
-          name: `Version ${updateResult.updateInfo.version}`,
-          body: updateResult.updateInfo.releaseNotes || 'No release notes available',
-          published_at: updateResult.updateInfo.releaseDate || new Date().toISOString(),
-          html_url: `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateResult.updateInfo.version}`,
-          assets: []
-        });
-        setUpdateStatus('available');
-      } else {
-        // Fallback: check GitHub API directly
-        await checkGitHubReleases();
-      }
-    } catch (error) {
-      logger.error('Failed to check for updates:', { error: error instanceof Error ? error.message : String(error) });
-      setUpdateStatus('error');
-    } finally {
-      setIsCheckingUpdate(false);
-    }
-  }, [checkGitHubReleases]);
 
   const checkGitHubReleases = useCallback(async () => {
     try {
@@ -137,6 +100,43 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onOpenChange }) =>
       }
     }
   }, [systemInfo]);
+
+  const checkForUpdates = useCallback(async () => {
+    setIsCheckingUpdate(true);
+    setUpdateStatus('checking');
+    
+    try {
+      // Check for updates via electron-updater
+      const updateResult = await window.api.invoke('check-for-updates');
+      
+      if (updateResult && updateResult.updateInfo) {
+        setLatestRelease({
+          tag_name: updateResult.updateInfo.version,
+          name: `Version ${updateResult.updateInfo.version}`,
+          body: updateResult.updateInfo.releaseNotes || 'No release notes available',
+          published_at: updateResult.updateInfo.releaseDate || new Date().toISOString(),
+          html_url: `https://github.com/ch8ri0s/PersonalFlow/releases/tag/v${updateResult.updateInfo.version}`,
+          assets: []
+        });
+        setUpdateStatus('available');
+      } else {
+        // Fallback: check GitHub API directly
+        await checkGitHubReleases();
+      }
+    } catch (error) {
+      logger.error('Failed to check for updates:', { error: error instanceof Error ? error.message : String(error) });
+      setUpdateStatus('error');
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  }, [checkGitHubReleases]);
+
+  useEffect(() => {
+    if (open) {
+      loadAppInfo();
+      checkForUpdates();
+    }
+  }, [open, checkForUpdates]);
 
   const isNewerVersion = (latest: string, current: string): boolean => {
     // Remove 'v' prefix if present

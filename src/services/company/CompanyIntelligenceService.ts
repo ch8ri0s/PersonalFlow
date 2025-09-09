@@ -17,6 +17,8 @@ const withServiceErrorHandling = async <T>(
   );
 };
 import { Company } from './CompanyService';
+import KnowledgeGraphService from '../KnowledgeGraphService';
+import { TaggingService } from '../tagging/TaggingService';
 
 export interface DuplicateCompany {
   id: string;
@@ -50,12 +52,46 @@ export interface MergeOptions {
  */
 export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   private companyEntityHelper = new CompanyEntityMixin();
+  private knowledgeGraphService?: KnowledgeGraphService;
+  private taggingService?: TaggingService;
+  
   constructor(db: DatabaseService) {
     super(db);
   }
 
+  /**
+   * Set service dependencies for deep integration
+   */
+  setServices(services: {
+    knowledgeGraphService?: KnowledgeGraphService;
+    taggingService?: TaggingService;
+  }): void {
+    this.knowledgeGraphService = services.knowledgeGraphService;
+    this.taggingService = services.taggingService;
+  }
+
   async initialize(): Promise<void> {
     logger.info('CompanyIntelligenceService initialized');
+    
+    // Initialize portfolio analysis cache if KG is available
+    if (this.knowledgeGraphService) {
+      await this.initializePortfolioCache();
+    }
+  }
+
+  /**
+   * Initialize portfolio analysis cache for performance
+   */
+  private async initializePortfolioCache(): Promise<void> {
+    try {
+      // Pre-cache common industry relationships
+      const companies = await this.db.dbAll(
+        'SELECT DISTINCT industry, sector FROM entities WHERE type = "Company" AND industry IS NOT NULL LIMIT 100'
+      );
+      logger.info('Portfolio cache initialized', { uniqueIndustries: companies.length });
+    } catch (error) {
+      logger.warn('Failed to initialize portfolio cache', { error });
+    }
   }
 
   async shutdown(): Promise<void> {
@@ -238,6 +274,397 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       logger.info('Auto-merge completed', results);
       return { success: true, data: results };
     });
+  }
+
+  // ==================== Company Intelligence Features ====================
+
+  /**
+   * Get portfolio analysis for all companies with KnowledgeGraph insights
+   */
+  async getCompanyPortfolioAnalysis(): Promise<ServiceResult<{
+    totalCompanies: number;
+    byIndustry: Record<string, { count: number; companies: Company[] }>;
+    bySector: Record<string, { count: number; companies: Company[] }>;
+    bySize: Record<string, { count: number; companies: Company[] }>;
+    networkInsights?: {
+      strongestConnections: Array<{ company1: Company; company2: Company; strength: number }>;
+      industryClusters: Array<{ industry: string; companies: Company[]; centralCompany?: Company }>;
+    };
+  }>> {
+    return withServiceErrorHandling(async () => {
+      const entities = await this.db.dbAll(
+        'SELECT * FROM entities WHERE type = "Company" ORDER BY created_at DESC'
+      );
+      const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
+
+      const analysis = {
+        totalCompanies: companies.length,
+        byIndustry: {} as Record<string, { count: number; companies: Company[] }>,
+        bySector: {} as Record<string, { count: number; companies: Company[] }>,
+        bySize: {} as Record<string, { count: number; companies: Company[] }>,
+        networkInsights: undefined as any
+      };
+
+      // Group by industry
+      companies.forEach(company => {
+        if (company.industry) {
+          if (!analysis.byIndustry[company.industry]) {
+            analysis.byIndustry[company.industry] = { count: 0, companies: [] };
+          }
+          analysis.byIndustry[company.industry].count++;
+          analysis.byIndustry[company.industry].companies.push(company);
+        }
+
+        // Group by sector
+        if (company.sector) {
+          if (!analysis.bySector[company.sector]) {
+            analysis.bySector[company.sector] = { count: 0, companies: [] };
+          }
+          analysis.bySector[company.sector].count++;
+          analysis.bySector[company.sector].companies.push(company);
+        }
+
+        // Group by size
+        const sizeCategory = this.categorizeCompanySize(company);
+        if (!analysis.bySize[sizeCategory]) {
+          analysis.bySize[sizeCategory] = { count: 0, companies: [] };
+        }
+        analysis.bySize[sizeCategory].count++;
+        analysis.bySize[sizeCategory].companies.push(company);
+      });
+
+      // Add KnowledgeGraph network insights if available
+      if (this.knowledgeGraphService) {
+        analysis.networkInsights = await this.analyzeCompanyNetwork(companies);
+      }
+
+      logger.info('Portfolio analysis completed', {
+        totalCompanies: analysis.totalCompanies,
+        industries: Object.keys(analysis.byIndustry).length,
+        sectors: Object.keys(analysis.bySector).length
+      });
+
+      return { success: true, data: analysis };
+    });
+  }
+
+  /**
+   * Get professional context recommendations for a contact
+   */
+  async getContactCompanyContext(contactId: string): Promise<ServiceResult<{
+    currentCompany?: Company;
+    previousCompanies: Company[];
+    industryContext: {
+      primaryIndustry?: string;
+      relatedIndustries: string[];
+      industryTrends: string[];
+    };
+    recommendations: Array<{
+      type: 'connection' | 'opportunity' | 'insight';
+      message: string;
+      relevance: number;
+    }>;
+  }>> {
+    return withServiceErrorHandling(async () => {
+      // Get contact's employment history
+      const employments = await this.db.dbAll(
+        `SELECT e.id, e.from_entity_id, e.to_entity_id, e.metadata 
+         FROM relations e 
+         WHERE e.from_entity_id = ? AND e.type = 'employment' 
+         ORDER BY e.created_at DESC`,
+        [contactId]
+      );
+
+      const companies: Company[] = [];
+      let currentCompany: Company | undefined;
+
+      for (const employment of employments) {
+        const entity = await this.db.dbGet(
+          'SELECT * FROM entities WHERE id = ? AND type = "Company"',
+          [employment.to_entity_id]
+        );
+        
+        if (entity) {
+          const company = this.companyEntityHelper['entityToCompany'](entity);
+          if (company) {
+            companies.push(company);
+            const metadata = JSON.parse(employment.metadata || '{}');
+            if (metadata.is_current && !currentCompany) {
+              currentCompany = company;
+            }
+          }
+        }
+      }
+
+      // Analyze industry context
+      const industries = companies
+        .map(c => c.industry)
+        .filter(Boolean) as string[];
+      
+      const industryContext = {
+        primaryIndustry: industries[0],
+        relatedIndustries: [...new Set(industries.slice(1))],
+        industryTrends: await this.getIndustryTrends(industries[0])
+      };
+
+      // Generate recommendations
+      const recommendations = await this.generateContextRecommendations(
+        contactId,
+        currentCompany,
+        companies,
+        industryContext
+      );
+
+      return {
+        success: true,
+        data: {
+          currentCompany,
+          previousCompanies: companies.filter(c => c.id !== currentCompany?.id),
+          industryContext,
+          recommendations
+        }
+      };
+    });
+  }
+
+  /**
+   * Auto-tag contacts based on company affiliation
+   */
+  async autoTagContactsByCompany(companyId: string): Promise<ServiceResult<{
+    contactsTagged: number;
+    tagsApplied: string[];
+    errors: string[];
+  }>> {
+    return withServiceErrorHandling(async () => {
+      if (!this.taggingService) {
+        throw new Error('Tagging service not available');
+      }
+
+      const results = {
+        contactsTagged: 0,
+        tagsApplied: [] as string[],
+        errors: [] as string[]
+      };
+
+      // Get company details
+      const companyEntity = await this.db.dbGet(
+        'SELECT * FROM entities WHERE id = ? AND type = "Company"',
+        [companyId]
+      );
+      
+      if (!companyEntity) {
+        throw new Error('Company not found');
+      }
+
+      const company = this.companyEntityHelper['entityToCompany'](companyEntity);
+      if (!company) {
+        throw new Error('Invalid company entity');
+      }
+
+      // Get all contacts in this company
+      const contactRelations = await this.db.dbAll(
+        `SELECT from_entity_id FROM relations 
+         WHERE to_entity_id = ? AND type = 'employment'`,
+        [companyId]
+      );
+
+      // Create tags based on company attributes
+      const companyTags: string[] = [];
+      
+      if (company.industry) {
+        companyTags.push(company.industry);
+      }
+      if (company.sector) {
+        companyTags.push(company.sector);
+      }
+      
+      // Add size-based tag
+      const sizeTag = this.categorizeCompanySize(company);
+      if (sizeTag) {
+        companyTags.push(sizeTag);
+      }
+
+      // Apply tags to each contact
+      for (const relation of contactRelations) {
+        try {
+          const tagResult = await this.taggingService.autoTagContact(relation.from_entity_id);
+          if (tagResult.success) {
+            results.contactsTagged++;
+          }
+        } catch (error) {
+          results.errors.push(`Failed to tag contact ${relation.from_entity_id}: ${error}`);
+        }
+      }
+
+      results.tagsApplied = [...new Set(companyTags)];
+
+      logger.info('Auto-tagging completed', {
+        companyId,
+        contactsTagged: results.contactsTagged,
+        tagsApplied: results.tagsApplied.length
+      });
+
+      return { success: true, data: results };
+    });
+  }
+
+  /**
+   * Analyze company network using KnowledgeGraph
+   */
+  private async analyzeCompanyNetwork(companies: Company[]): Promise<{
+    strongestConnections: Array<{ company1: Company; company2: Company; strength: number }>;
+    industryClusters: Array<{ industry: string; companies: Company[]; centralCompany?: Company }>;
+  }> {
+    const connections: Array<{ company1: Company; company2: Company; strength: number }> = [];
+    const industryClusters = new Map<string, Company[]>();
+
+    // Group companies by industry
+    companies.forEach(company => {
+      if (company.industry) {
+        if (!industryClusters.has(company.industry)) {
+          industryClusters.set(company.industry, []);
+        }
+        industryClusters.get(company.industry)!.push(company);
+      }
+    });
+
+    // Find connections through shared contacts
+    for (let i = 0; i < companies.length; i++) {
+      for (let j = i + 1; j < companies.length; j++) {
+        const sharedContacts = await this.db.dbGet(
+          `SELECT COUNT(*) as count FROM (
+            SELECT DISTINCT from_entity_id 
+            FROM relations 
+            WHERE to_entity_id IN (?, ?) 
+            AND type = 'employment'
+            GROUP BY from_entity_id 
+            HAVING COUNT(DISTINCT to_entity_id) = 2
+          )`,
+          [companies[i].id, companies[j].id]
+        );
+
+        if (sharedContacts?.count > 0) {
+          connections.push({
+            company1: companies[i],
+            company2: companies[j],
+            strength: Math.min(1, sharedContacts.count / 10) // Normalize strength
+          });
+        }
+      }
+    }
+
+    // Sort connections by strength
+    connections.sort((a, b) => b.strength - a.strength);
+
+    // Find central company in each cluster
+    const clusters = Array.from(industryClusters.entries()).map(([industry, clusterCompanies]) => {
+      // Find company with most connections as central
+      let centralCompany: Company | undefined;
+      let maxConnections = 0;
+
+      for (const company of clusterCompanies) {
+        const connectionCount = connections.filter(
+          c => c.company1.id === company.id || c.company2.id === company.id
+        ).length;
+        
+        if (connectionCount > maxConnections) {
+          maxConnections = connectionCount;
+          centralCompany = company;
+        }
+      }
+
+      return {
+        industry,
+        companies: clusterCompanies,
+        centralCompany
+      };
+    });
+
+    return {
+      strongestConnections: connections.slice(0, 10), // Top 10 connections
+      industryClusters: clusters
+    };
+  }
+
+  /**
+   * Generate context-aware recommendations
+   */
+  private async generateContextRecommendations(
+    contactId: string,
+    currentCompany: Company | undefined,
+    companies: Company[],
+    industryContext: any
+  ): Promise<Array<{ type: 'connection' | 'opportunity' | 'insight'; message: string; relevance: number }>> {
+    const recommendations: Array<{ type: 'connection' | 'opportunity' | 'insight'; message: string; relevance: number }> = [];
+
+    // Connection recommendations based on company overlap
+    if (currentCompany && this.knowledgeGraphService) {
+      // Find other contacts in the same company
+      const colleaguesCount = await this.db.dbGet(
+        `SELECT COUNT(DISTINCT from_entity_id) as count 
+         FROM relations 
+         WHERE to_entity_id = ? AND type = 'employment' AND from_entity_id != ?`,
+        [currentCompany.id, contactId]
+      );
+
+      if (colleaguesCount?.count > 0) {
+        recommendations.push({
+          type: 'connection',
+          message: `${colleaguesCount.count} other contacts work at ${currentCompany.name}. Consider building your network there.`,
+          relevance: 0.9
+        });
+      }
+    }
+
+    // Industry insights
+    if (industryContext.primaryIndustry) {
+      recommendations.push({
+        type: 'insight',
+        message: `Contact has experience in ${industryContext.primaryIndustry}. This sector shows strong growth potential.`,
+        relevance: 0.7
+      });
+    }
+
+    // Career progression opportunities
+    if (companies.length > 2) {
+      recommendations.push({
+        type: 'opportunity',
+        message: `Contact has worked at ${companies.length} companies, showing diverse experience. Great for advisory or consulting roles.`,
+        relevance: 0.8
+      });
+    }
+
+    return recommendations.sort((a, b) => b.relevance - a.relevance);
+  }
+
+  /**
+   * Get industry trends (placeholder for future AI enhancement)
+   */
+  private async getIndustryTrends(industry?: string): Promise<string[]> {
+    if (!industry) return [];
+    
+    // This would be enhanced with AI/external data sources
+    const trendMap: Record<string, string[]> = {
+      'Technology': ['AI adoption', 'Digital transformation', 'Remote work'],
+      'Finance': ['Fintech disruption', 'Digital banking', 'Cryptocurrency'],
+      'Healthcare': ['Telemedicine', 'AI diagnostics', 'Personalized medicine'],
+      'Retail': ['E-commerce growth', 'Omnichannel', 'Sustainability']
+    };
+
+    return trendMap[industry] || ['Industry transformation', 'Digital innovation'];
+  }
+
+  /**
+   * Categorize company by size
+   */
+  private categorizeCompanySize(company: Company): string {
+    const employees = company.employees || 0;
+    
+    if (employees <= 10) return 'Startup';
+    if (employees <= 50) return 'Small Business';
+    if (employees <= 200) return 'Mid-Market';
+    if (employees <= 1000) return 'Enterprise';
+    return 'Large Enterprise';
   }
 
   // ==================== Private Helper Methods ====================

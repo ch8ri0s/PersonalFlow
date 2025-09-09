@@ -52,6 +52,7 @@ export const useTranslation = () => {
   const tTheme = (key: string) => t(`theme.${key}`);
   const tNetwork = (key: string) => t(`network.${key}`);
   const tSidebar = (key: string) => t(`sidebar.${key}`);
+  const tRelationships = (key: string) => t(`relationships.${key}`);
 
   return {
     t,
@@ -67,6 +68,7 @@ export const useTranslation = () => {
     tTheme,
     tNetwork,
     tSidebar,
+    tRelationships,
     setLanguage,
     currentLanguage,
     supportedLanguages,

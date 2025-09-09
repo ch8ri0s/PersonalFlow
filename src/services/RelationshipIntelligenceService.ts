@@ -1,11 +1,12 @@
 import DatabaseService from './database';
 import AIService from './AIService';
 import ContactService from './ContactService';
-import { GmailService } from './GmailService';
+import { GmailService } from './gmail/index';
 import { ServiceResult } from '../types/services';
 import { Contact } from '../types/database';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import i18n from '../renderer/src/i18n';
 
 export interface RelationshipAnalysis {
   id: string;
@@ -97,6 +98,16 @@ class RelationshipIntelligenceService {
     this.gmailService = services.gmailService;
   }
 
+  /**
+   * Get localized relationship label based on score
+   */
+  private getLocalizedRelationshipLabel(score: number): 'Strong' | 'Moderate' | 'Weak' | 'Inactive' {
+    if (score >= 0.8) return 'Strong';
+    if (score >= 0.5) return 'Moderate';
+    if (score >= 0.2) return 'Weak';
+    return 'Inactive';
+  }
+
   async analyzeContact(contactId: string): Promise<ServiceResult<RelationshipAnalysis>> {
     try {
       if (!this.contactService) {
@@ -128,11 +139,12 @@ class RelationshipIntelligenceService {
       const insights = this.generateInsights(communicationStats, llmData);
 
       // Create analysis object
+      const relationshipScore = Math.max(0, Math.min(1, llmData.relationship_score));
       const analysis: RelationshipAnalysis = {
         id: uuidv4(),
         contact_id: contactId,
-        relationship_score: Math.max(0, Math.min(1, llmData.relationship_score)),
-        relationship_label: llmData.relationship_label,
+        relationship_score: relationshipScore,
+        relationship_label: this.getLocalizedRelationshipLabel(relationshipScore),
         last_contacted: llmData.last_contacted,
         next_action: llmData.next_action,
         analysis_date: new Date().toISOString(),
@@ -150,7 +162,7 @@ class RelationshipIntelligenceService {
       return { success: true, data: analysis };
     } catch (error) {
       logger.error('Error analyzing contact:', { error: String(error) });
-      return { success: false, error: 'Failed to analyze contact' };
+      return { success: false, error: i18n.t('relationships.analysis.failed') };
     }
   }
 
@@ -194,11 +206,11 @@ class RelationshipIntelligenceService {
       return {
         success: true,
         data: results,
-        message: `Analyzed ${results.length} relationships successfully`
+        message: `${i18n.t('relationships.analysis.complete')}: ${results.length} relationships`
       };
     } catch (error) {
       logger.error('Error in bulk analysis:', { error: String(error) });
-      return { success: false, error: 'Bulk analysis failed' };
+      return { success: false, error: i18n.t('relationships.analysis.failed') };
     }
   }
 
@@ -232,7 +244,7 @@ class RelationshipIntelligenceService {
       return { success: true, data: analysis };
     } catch (error) {
       logger.error('Error getting relationship analysis:', { error: String(error) });
-      return { success: false, error: 'Failed to get relationship analysis' };
+      return { success: false, error: i18n.t('relationships.analysis.failed') };
     }
   }
 
@@ -298,7 +310,7 @@ class RelationshipIntelligenceService {
       return { success: true, data: dashboardData };
     } catch (error) {
       logger.error('Error getting dashboard data:', { error: String(error) });
-      return { success: false, error: 'Failed to get dashboard data' };
+      return { success: false, error: i18n.t('relationships.analysis.failed') };
     }
   }
 
@@ -347,7 +359,7 @@ class RelationshipIntelligenceService {
               meetings++;
               break;
           }
-        } catch (e) {
+        } catch {
           // Skip malformed metadata
         }
       });
@@ -497,15 +509,15 @@ Return your analysis as JSON in this exact format:
 }]
 
 Relationship scores should be 0.0-1.0 where:
-- 0.8-1.0 = Strong
-- 0.5-0.7 = Moderate  
-- 0.2-0.4 = Weak
-- 0.0-0.1 = Inactive
+- 0.8-1.0 = ${i18n.t('relationships.labels.strong')}
+- 0.5-0.7 = ${i18n.t('relationships.labels.moderate')}
+- 0.2-0.4 = ${i18n.t('relationships.labels.weak')}
+- 0.0-0.1 = ${i18n.t('relationships.labels.inactive')}
 
 Focus on communication patterns, response rates, and engagement levels to determine relationship strength.`;
   }
 
-  private generateInsights(stats: CommunicationStats, llmData: any): Insights {
+  private generateInsights(stats: CommunicationStats, _llmData: any): Insights {
     const insights: Insights = {
       strongest_indicator: '',
       concerns: [],
@@ -516,32 +528,32 @@ Focus on communication patterns, response rates, and engagement levels to determ
 
     // Determine strongest indicator
     if (stats.meeting_count >= 5) {
-      insights.strongest_indicator = 'High meeting frequency indicates strong working relationship';
+      insights.strongest_indicator = i18n.t('relationships.insights.highMeetingFrequency');
       insights.engagement_level = 'high';
     } else if (stats.response_rate >= 70) {
-      insights.strongest_indicator = 'High response rate shows good engagement';
+      insights.strongest_indicator = i18n.t('relationships.insights.highResponseRate');
       insights.engagement_level = 'high';
     } else if (stats.communication_frequency >= 10) {
-      insights.strongest_indicator = 'Regular communication shows active relationship';
+      insights.strongest_indicator = i18n.t('relationships.insights.regularCommunication');
     } else {
-      insights.strongest_indicator = 'Limited communication data available';
+      insights.strongest_indicator = i18n.t('relationships.insights.limitedData');
       insights.engagement_level = 'low';
     }
 
     // Identify concerns
     if (stats.last_contact_days_ago > 90) {
-      insights.concerns.push('No communication in over 3 months');
+      insights.concerns.push(i18n.t('relationships.insights.noRecentCommunication'));
     }
     if (stats.response_rate < 30) {
-      insights.concerns.push('Low response rate may indicate disengagement');
+      insights.concerns.push(i18n.t('relationships.insights.lowResponseRate'));
     }
 
     // Identify opportunities
     if (stats.response_rate >= 70) {
-      insights.opportunities.push('Strong relationship foundation worth maintaining');
+      insights.opportunities.push(i18n.t('relationships.insights.strongFoundation'));
     }
     if (stats.meeting_count > 0) {
-      insights.opportunities.push('Meeting history indicates potential for deeper collaboration');
+      insights.opportunities.push(i18n.t('relationships.insights.meetingPotential'));
     }
 
     return insights;

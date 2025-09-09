@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { GmailService } from '../../src/services/GmailService';
+import { GmailService } from '../../src/services/gmail/index';
 import { GmailCredentialManager } from '../../src/services/gmail/credentials/GmailCredentialManager';
 import { GmailAuthenticationService } from '../../src/services/gmail/GmailAuthenticationService';
 
@@ -221,29 +221,25 @@ describe('Gmail Integration Flow', () => {
     });
 
     it('should properly delegate status calls through service layers', async () => {
-      // This test validates the full chain: GmailService -> ModularGmailService -> AuthService -> CredentialManager
-      const mockCredentials = {
-        access_token: 'test-token',
-        refresh_token: 'test-refresh',
-        userEmail: 'test@example.com',
-      };
-
-      // Mock the modular service
-      const mockModularService = {
+      // This test validates the full chain: GmailService -> AuthService -> CredentialManager
+      const mockAuthService = {
         getConnectionStatus: vi.fn().mockResolvedValue({
           isConnected: true,
           userEmail: 'test@example.com',
+          lastConnected: new Date(),
+          tokenExpiry: new Date(Date.now() + 3600000),
         }),
       };
 
       const gmailService = new GmailService();
-      gmailService['modularService'] = mockModularService;
+      // Mock the authService property which is what getConnectionStatus actually uses
+      gmailService['authService'] = mockAuthService;
 
       const status = await gmailService.getConnectionStatus();
 
-      expect(status.connected).toBe(true);
-      expect(status.email).toBe('test@example.com');
-      expect(mockModularService.getConnectionStatus).toHaveBeenCalled();
+      expect(status.isConnected).toBe(true);
+      expect(status.userEmail).toBe('test@example.com');
+      expect(mockAuthService.getConnectionStatus).toHaveBeenCalled();
     });
   });
 

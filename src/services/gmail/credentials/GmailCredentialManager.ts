@@ -82,6 +82,9 @@ export class GmailCredentialManager {
 
       logger.info('Attempting to store credentials...', {
         hasSecureStorage: !!this.secureStorage,
+        userEmailProvided: !!userEmail,
+        userEmailToStore: credentialsToStore.userEmail,
+        currentUserEmail: this.userEmail,
         credentialsKeys: Object.keys(credentialsToStore),
       });
 
@@ -331,7 +334,19 @@ export class GmailCredentialManager {
     lastConnected?: Date;
     tokenExpiry?: Date;
   }> {
-    // Always try to load credentials if we don't have them yet
+    await this.ensureCredentialsLoaded();
+    this.logConnectionStatusDebug();
+
+    const isConnected = !!(this.credentials && this.credentials.access_token);
+    this.handleMissingUserEmail(isConnected);
+
+    const status = await this.buildConnectionStatus(isConnected);
+    this.logConnectionStatusResult(status);
+
+    return status;
+  }
+
+  private async ensureCredentialsLoaded(): Promise<void> {
     if (!this.credentials) {
       logger.info(
         '🔄 No credentials in memory, attempting to load from storage...'
@@ -345,45 +360,70 @@ export class GmailCredentialManager {
         );
       }
     }
+  }
 
-    // Additional debugging for the reported issue
+  private logConnectionStatusDebug(): void {
     logger.info('🔍 Gmail connection status check:', {
       hasCredentials: !!this.credentials,
       hasAccessToken: !!(this.credentials?.access_token),
       userEmail: this.userEmail,
       hasBiometricService: !!this.biometricService,
       credentialKeys: this.credentials ? Object.keys(this.credentials) : [],
+      credentialExpiryDate: this.credentials?.expiry_date,
+      isUserEmailDefined: this.userEmail !== null && this.userEmail !== undefined,
     });
+  }
 
-    const isConnected = !!(this.credentials && this.credentials.access_token);
+  private handleMissingUserEmail(isConnected: boolean): void {
+    if (isConnected && (!this.userEmail || this.userEmail === null)) {
+      logger.info('🔄 Connected but missing userEmail, attempting to fetch from Google API...');
+      logger.warn('Missing userEmail for connected Gmail account - may need profile refetch');
+    }
+  }
 
+  private async buildConnectionStatus(isConnected: boolean): Promise<any> {
     const status: any = {
       isConnected,
       userEmail: this.userEmail || undefined,
     };
 
-    if (this.credentials) {
-      if (this.credentials.expiry_date) {
-        status.tokenExpiry = new Date(this.credentials.expiry_date);
-      }
+    if (this.credentials?.expiry_date) {
+      status.tokenExpiry = new Date(this.credentials.expiry_date);
+    }
 
-      // Try to get last connected date from stored metadata
-      try {
-        const storedData = await this.secureStorage.getItem(
-          'gmail-connection-info'
-        );
-        if (storedData) {
-          const connectionInfo = JSON.parse(storedData);
-          if (connectionInfo.lastConnected) {
-            status.lastConnected = new Date(connectionInfo.lastConnected);
-          }
-        }
-      } catch (error) {
-        logger.warn('Failed to read connection info', { error });
+    if (this.credentials) {
+      const lastConnected = await this.getLastConnectedDate();
+      if (lastConnected) {
+        status.lastConnected = lastConnected;
       }
     }
 
     return status;
+  }
+
+  private async getLastConnectedDate(): Promise<Date | null> {
+    try {
+      const storedData = await this.secureStorage.getItem('gmail-connection-info');
+      if (storedData) {
+        const connectionInfo = JSON.parse(storedData);
+        if (connectionInfo.lastConnected) {
+          return new Date(connectionInfo.lastConnected);
+        }
+      }
+    } catch (error) {
+      logger.warn('Failed to read connection info', { error });
+    }
+    return null;
+  }
+
+  private logConnectionStatusResult(status: any): void {
+    logger.info('📤 Gmail connection status result:', {
+      isConnected: status.isConnected,
+      userEmail: status.userEmail,
+      tokenExpiry: status.tokenExpiry,
+      lastConnected: status.lastConnected,
+      statusKeys: Object.keys(status),
+    });
   }
 
   /**

@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ipcMain } from 'electron';
 import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers';
-import { GmailService } from '../../src/services/GmailService';
+import { GmailService } from '../../src/services/gmail/index';
 import {
   createSuccessResult,
   createErrorResult,
@@ -106,7 +106,8 @@ describe('Gmail IPC Handlers Integration', () => {
       const mockStatus = {
         isConnected: true,
         userEmail: 'user@gmail.com',
-        lastSync: '2024-01-01T10:00:00Z',
+        lastConnected: new Date('2024-01-01T10:00:00Z'),
+        tokenExpiry: new Date(Date.now() + 3600000),
       };
 
       mockGmailService.getConnectionStatus.mockResolvedValue(mockStatus);
@@ -124,8 +125,9 @@ describe('Gmail IPC Handlers Integration', () => {
     it('should return disconnected status when not authenticated', async () => {
       const mockStatus = {
         isConnected: false,
-        userEmail: null,
-        error: 'Not authenticated',
+        userEmail: undefined,
+        lastConnected: undefined,
+        tokenExpiry: undefined,
       };
 
       mockGmailService.getConnectionStatus.mockResolvedValue(mockStatus);

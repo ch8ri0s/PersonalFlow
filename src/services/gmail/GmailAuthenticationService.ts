@@ -240,7 +240,28 @@ export class GmailAuthenticationService {
     lastConnected?: Date;
     tokenExpiry?: Date;
   }> {
-    return await this.credentialManager.getConnectionStatus();
+    const status = await this.credentialManager.getConnectionStatus();
+    
+    // If connected but missing userEmail, try to fetch it
+    if (status.isConnected && !status.userEmail) {
+      logger.info('🔄 Connected but missing userEmail, attempting to fetch...');
+      try {
+        const userEmail = await this.fetchUserProfile();
+        if (userEmail) {
+          logger.info('✅ Successfully fetched missing userEmail:', { userEmail });
+          // Update the credential manager with the fetched email
+          const credentials = this.credentialManager.getCredentials();
+          if (credentials) {
+            await this.credentialManager.storeCredentials(credentials, userEmail);
+          }
+          return { ...status, userEmail };
+        }
+      } catch (error) {
+        logger.warn('⚠️ Failed to fetch missing userEmail:', { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    
+    return status;
   }
 
   /**

@@ -168,7 +168,7 @@ export class FrontendLogger {
       // with the existing IPC handler in systemHandlers
       for (const log of logs) {
         if (window.api && 'log' in window.api) {
-          await window.api.log(log.level, log.message, {
+          await (window.api as any).log(log.level, log.message, {
             ...log.data,
             sessionId: log.sessionId,
             userId: log.userId,

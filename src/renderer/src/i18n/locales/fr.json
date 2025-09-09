@@ -212,5 +212,39 @@
     "aboutPersonalCRM": "À propos de PersonalCRM",
     "profileSettings": "Paramètres de Profil",
     "logout": "Se déconnecter"
+  },
+  "relationships": {
+    "labels": {
+      "strong": "Fort",
+      "moderate": "Modéré",
+      "weak": "Faible",
+      "inactive": "Inactif"
+    },
+    "insights": {
+      "highMeetingFrequency": "La fréquence élevée des réunions indique une relation de travail solide",
+      "highResponseRate": "Le taux de réponse élevé montre un bon engagement",
+      "regularCommunication": "La communication régulière montre une relation active",
+      "limitedData": "Données de communication limitées disponibles",
+      "noRecentCommunication": "Aucune communication depuis plus de 3 mois",
+      "lowResponseRate": "Le faible taux de réponse peut indiquer un désengagement",
+      "strongFoundation": "Fondation de relation solide qui vaut la peine d'être maintenue",
+      "meetingPotential": "L'historique des réunions indique un potentiel de collaboration plus profonde"
+    },
+    "engagementLevels": {
+      "high": "Élevé",
+      "medium": "Moyen",
+      "low": "Faible"
+    },
+    "trends": {
+      "improving": "En amélioration",
+      "stable": "Stable",
+      "declining": "En déclin"
+    },
+    "analysis": {
+      "processing": "Analyse des relations en cours...",
+      "complete": "Analyse terminée",
+      "failed": "Échec de l'analyse",
+      "noData": "Aucune donnée de communication disponible"
+    }
   }
 } 

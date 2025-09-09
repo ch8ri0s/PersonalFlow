@@ -71,10 +71,10 @@ export const changeLanguage = async (language: SupportedLanguage) => {
     await i18n.changeLanguage(language);
     
     // Persist to settings if window.api is available (Electron context)
-    if (typeof window !== 'undefined' && window.api?.saveSettings) {
+    if (typeof window !== 'undefined' && window.api && 'saveSettings' in window.api) {
       // Only save primitive values to prevent SQLite binding errors
       const sanitizedSettings = { language };
-      await window.api.saveSettings(sanitizedSettings);
+      await (window.api as any).saveSettings(sanitizedSettings);
     }
     
     return true;
@@ -95,8 +95,8 @@ export const getCurrentLanguage = (): SupportedLanguage => {
 // Function to initialize language from settings
 export const initializeLanguageFromSettings = async () => {
   try {
-    if (typeof window !== 'undefined' && window.api?.getSettings) {
-      const settings = await window.api.getSettings();
+    if (typeof window !== 'undefined' && window.api && 'getSettings' in window.api) {
+      const settings = await (window.api as any).getSettings();
       if (settings?.language && Object.keys(SUPPORTED_LANGUAGES).includes(settings.language)) {
         await i18n.changeLanguage(settings.language);
       }

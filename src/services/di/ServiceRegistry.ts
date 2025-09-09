@@ -20,7 +20,7 @@ import { EnhancedContactService } from '../EnhancedContactService';
 import ReportingService from '../ReportingService';
 
 // Import all services that were being dynamically loaded
-import { GmailService } from '../GmailService';
+import { GmailService } from '../gmail/index';
 import { PublicLinkedInScraperService } from '../linkedin/PublicLinkedInScraperService';
 import BiometricAuthenticationService from '../BiometricAuthenticationService';
 // import { AnalyticsService } from '../AnalyticsService';
@@ -585,7 +585,6 @@ export class ServiceRegistry {
     this.register(
       {
         id: 'contactDeduplicationService',
-        // eslint-disable-next-line max-params
         factory: (
           contactService,
           vectorStoreService,

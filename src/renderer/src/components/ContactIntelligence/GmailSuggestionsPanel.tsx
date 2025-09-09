@@ -104,7 +104,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
         gmailMethods: Object.keys(api).filter((key) => key.includes('gmail')),
       });
 
-      const response = await api['gmail:getConnectionStatus']();
+      const response = await api.invoke('gmail:getStatus');
       logger.debug('Gmail status API response', {
         success: response?.success,
         connected: response?.data?.connected,

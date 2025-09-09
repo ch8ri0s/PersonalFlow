@@ -78,16 +78,23 @@ const developmentDirectives = {
     'https://rsms.me',
     'https://fonts.gstatic.com',
     'http://localhost:*',
+    'http://127.0.0.1:*', // Explicit localhost IP
     'https:',
     'data:',
     'blob:',
   ],
   'style-src-elem': [
     "'self'",
-    "'https://fonts.googleapis.com'",
-    "'https://cdnjs.cloudflare.com'",
-    "'https://rsms.me'",
-    'sha256-32LEXABSl5GMCSDIidYWVCfgvBES1MgnJVrUEpasY3I=' // Generated hash
+    "'unsafe-inline'", // Allow inline styles in development
+    'https://fonts.googleapis.com',
+    'https://cdnjs.cloudflare.com',
+    'https://rsms.me',
+    'http://localhost:*',
+    'http://127.0.0.1:*', // Explicit localhost IP
+    'ws://localhost:*',
+    'data:',
+    'blob:',
+    'https:', // Allow all HTTPS stylesheets in development
   ],
   'font-src': [
     "'self'",
@@ -140,9 +147,10 @@ const productionDirectives = {
     "'self'",
     "'unsafe-inline'", // Allow inline styles
     'https://fonts.googleapis.com',
-    'https://cdnjs.cloudflare.com',
+    'https://cdnjs.cloudflare.com', 
     'https://rsms.me',
     'data:', // Allow data URIs for generated styles
+    'blob:', // Allow blob URLs for dynamically generated styles
   ],
   'font-src': [
     "'self'",

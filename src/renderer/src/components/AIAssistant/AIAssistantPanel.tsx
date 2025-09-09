@@ -71,7 +71,7 @@ const GmailSyncPanel: React.FC = () => {
     try {
       setIsLoading(true);
       const api = window.api as any;
-      const response = await api.invoke('gmail:getConnectionStatus');
+      const response = await api.invoke('gmail:getStatus');
 
       // Handle the wrapped response format
       if (response.success && response.data) {

@@ -219,24 +219,75 @@ export async function registerAllHandlers(
       {
         name: 'contactIntelligence',
         register: () => {
-          if (!services.contactService) {
-            logger.warn(
-              'Contact service not available for intelligence handlers'
-            );
-            return [];
-          }
           logger.info('Registering contact intelligence handlers', {
             hasContactService: !!services.contactService,
             hasContactIntelligenceService: !!services.contactIntelligenceService
           });
+          
+          // Always register the handlers - they will provide fallbacks if the service isn't available
           const events = registerContactIntelligenceHandlers(
             ipcMain,
             services as any
           );
+          
+          // Also register fallback intelligence handlers if ContactIntelligenceService isn't available
+          if (!services.contactIntelligenceService) {
+            logger.warn('ContactIntelligenceService not available, registering fallback handlers');
+            
+            // Fallback findDuplicates handler
+            try {
+              const fallbackFindDuplicates = HandlerFactory.createCustomHandler(
+                ipcMain,
+                'intelligence:findDuplicates',
+                async (contactId?: string) => {
+                  logger.info('Using fallback duplicate detection (ContactIntelligenceService not available)');
+                  
+                  if (!services.contactService) {
+                    throw new Error('Contact service not available');
+                  }
+                  
+                  // Simple fallback: no duplicates found
+                  return {
+                    success: true,
+                    data: [],
+                    message: 'Duplicate detection service not available - enhanced features will be available after initialization'
+                  };
+                },
+                {
+                  context: 'Contact Intelligence (Fallback)',
+                  operation: 'Find Duplicates',
+                }
+              );
+              events.push(fallbackFindDuplicates);
+              
+              // Fallback mergeDuplicates handler  
+              const fallbackMergeDuplicates = HandlerFactory.createCustomHandler(
+                ipcMain,
+                'intelligence:mergeDuplicates',
+                async (duplicateId: string) => {
+                  logger.info('Using fallback merge duplicates (ContactIntelligenceService not available)');
+                  throw new Error('Merge duplicates service not available - enhanced features will be available after initialization');
+                },
+                {
+                  context: 'Contact Intelligence (Fallback)',
+                  operation: 'Merge Duplicates',
+                }
+              );
+              events.push(fallbackMergeDuplicates);
+              
+              logger.info('Fallback intelligence handlers registered', { 
+                events: ['intelligence:findDuplicates', 'intelligence:mergeDuplicates']
+              });
+              
+            } catch (error) {
+              logger.error('Failed to register fallback intelligence handlers', { error });
+            }
+          }
+          
           logger.info('Contact intelligence handlers registered', { events });
           return events;
         },
-        requires: ['contactService'], // Only require contactService, contactIntelligenceService is optional
+        requires: [], // No hard requirements - we provide fallbacks
       },
       {
         name: 'note',

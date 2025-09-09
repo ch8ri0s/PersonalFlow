@@ -218,8 +218,8 @@ const SettingsPage: FC<SettingsProps> = ({
     onRefresh: async (serviceId: string) => {
       if (serviceId === 'gmail') {
         // Reload Gmail status
-        if (window.api?.['gmail:getConnectionStatus']) {
-          const result = await window.api['gmail:getConnectionStatus']();
+        if (window.api?.invoke) {
+          const result = await window.api.invoke('gmail:getStatus');
           if (result.success) {
             setGmailStatus(result.data);
             setSettings((prev) => ({
@@ -339,8 +339,8 @@ const SettingsPage: FC<SettingsProps> = ({
     const loadGmailStatus = async () => {
       try {
         logger.info('🔍 SETTINGS: Checking Gmail connection status...');
-        if (window.api?.['gmail:getConnectionStatus']) {
-          const result = await window.api['gmail:getConnectionStatus']();
+        if (window.api?.invoke) {
+          const result = await window.api.invoke('gmail:getStatus');
           logger.debug('📧 SETTINGS: Gmail status result:', result);
 
           if (result.success) {
@@ -386,8 +386,8 @@ const SettingsPage: FC<SettingsProps> = ({
 
       const checkGmailStatus = async () => {
         try {
-          if (window.api?.['gmail:getConnectionStatus']) {
-            const result = await window.api['gmail:getConnectionStatus']();
+          if (window.api?.invoke) {
+            const result = await window.api.invoke('gmail:getStatus');
 
             if (result.success && result.data.connected) {
               logger.info(

@@ -47,9 +47,9 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
       const removeDownloadProgress = window.api.on('download-progress', handleDownloadProgress);
       
       return () => {
-        removeUpdateAvailable();
-        removeUpdateDownloaded();
-        removeDownloadProgress();
+        removeUpdateAvailable?.();
+        removeUpdateDownloaded?.();
+        removeDownloadProgress?.();
       };
     }
 
@@ -68,7 +68,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
       // Trigger download via electron-updater
       await window.api.invoke('check-for-updates');
     } catch (error) {
-      logger.error('Failed to download update:', error);
+      logger.error('Failed to download update:', error as Record<string, any>);
       setIsDownloading(false);
     }
   };
@@ -78,7 +78,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({ classNam
     try {
       await window.api.invoke('install-update');
     } catch (error) {
-      logger.error('Failed to install update:', error);
+      logger.error('Failed to install update:', error as Record<string, any>);
       setIsInstalling(false);
     }
   };

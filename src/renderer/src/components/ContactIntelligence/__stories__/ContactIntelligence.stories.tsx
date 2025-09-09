@@ -9,8 +9,8 @@ import ProfileDataPanel from '../ProfileDataPanel';
 if (typeof window !== 'undefined') {
   const api = (window as any).api || {};
   // Minimal gmail mocks to avoid runtime errors
-  if (!api['gmail:getConnectionStatus']) {
-    api['gmail:getConnectionStatus'] = async () => ({
+  if (!api['gmail:getStatus']) {
+    api['gmail:getStatus'] = async () => ({
       success: true,
       data: { isConnected: false, userEmail: undefined },
     });
@@ -92,7 +92,7 @@ export const GmailWithSuggestions: StoryObj = {
   render: () => {
     // Override gmail status to connected for this story
     if (typeof window !== 'undefined') {
-      (window as any).api['gmail:getConnectionStatus'] = async () => ({
+      (window as any).api['gmail:getStatus'] = async () => ({
         success: true,
         data: { isConnected: true, userEmail: 'you@example.com' },
       });

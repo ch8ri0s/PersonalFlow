@@ -8,6 +8,84 @@ import type { StreamlinedContactData } from '../../../../src/renderer/src/compon
 vi.mock('../../../../src/renderer/src/hooks/useStreamlinedContactForm');
 vi.mock('../../../../src/renderer/src/hooks/useStreamlinedWorkflow');
 
+// Mock the sub-components
+vi.mock(
+  '../../../../src/renderer/src/components/contact/StreamlinedContactForm',
+  () => ({
+    default: ({ formHook }: any) => (
+      <div data-testid="contact-form">Contact Form</div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../../src/renderer/src/components/contact/StreamlinedContactAdvanced',
+  () => ({
+    default: ({ formHook }: any) => (
+      <div data-testid="advanced-form">Advanced Form</div>
+    ),
+  })
+);
+
+vi.mock(
+  '../../../../src/renderer/src/components/contact/StreamlinedConfirmationDialog',
+  () => ({
+    default: ({ open }: any) =>
+      open ? (
+        <div data-testid="confirmation-dialog">Confirmation Dialog</div>
+      ) : null,
+  })
+);
+
+vi.mock(
+  '../../../../src/renderer/src/components/contact/StreamlinedMergeDialog',
+  () => ({
+    default: ({ open }: any) =>
+      open ? <div data-testid="merge-dialog">Merge Dialog</div> : null,
+  })
+);
+
+// Mock UI components
+vi.mock('../../../../src/renderer/src/ui', () => ({
+  Dialog: ({ children, open, onOpenChange }: any) =>
+    open ? (
+      <div data-testid="dialog" onBlur={() => onOpenChange?.(false)}>
+        {children}
+      </div>
+    ) : null,
+  DialogContent: ({ children, className }: any) => (
+    <div data-testid="dialog-content" className={className}>
+      {children}
+    </div>
+  ),
+  DialogHeader: ({ children }: any) => (
+    <div data-testid="dialog-header">{children}</div>
+  ),
+  DialogTitle: ({ children }: any) => (
+    <h2 data-testid="dialog-title">{children}</h2>
+  ),
+  Button: ({
+    children,
+    onClick,
+    disabled,
+    type,
+    variant,
+    size,
+    className,
+  }: any) => (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      type={type}
+      data-variant={variant}
+      data-size={size}
+      className={className}
+    >
+      {children}
+    </button>
+  ),
+}));
+
 import { useStreamlinedContactForm } from '../../../../src/renderer/src/hooks/useStreamlinedContactForm';
 import { useStreamlinedWorkflow } from '../../../../src/renderer/src/hooks/useStreamlinedWorkflow';
 
@@ -27,12 +105,12 @@ describe('StreamlinedContactModal', () => {
       notes: 'Test notes',
       emails: [{ value: 'john@example.com', isPrimary: true }],
       phones: [{ value: '+1234567890', isPrimary: true }],
-      linkedinUrl: 'https://linkedin.com/in/johndoe'
+      linkedinUrl: 'https://linkedin.com/in/johndoe',
     },
     workflowOptions: {
       backgroundMode: false,
       skipDuplicateCheck: false,
-      showConfirmation: true
+      showConfirmation: true,
     },
     showAdvanced: false,
     validationErrors: {},
@@ -40,7 +118,7 @@ describe('StreamlinedContactModal', () => {
     clearValidationError: vi.fn(),
     updateFormField: vi.fn(),
     resetForm: vi.fn(),
-    setShowAdvanced: vi.fn()
+    setShowAdvanced: vi.fn(),
   };
 
   const mockWorkflowHook = {
@@ -50,11 +128,15 @@ describe('StreamlinedContactModal', () => {
     confirmationData: null,
     selectedDuplicate: null,
     confirmationTimer: null,
-    createContact: vi.fn().mockResolvedValue({ success: true, contactId: '123' }),
-    updateContact: vi.fn().mockResolvedValue({ success: true, contactId: '123' }),
+    createContact: vi
+      .fn()
+      .mockResolvedValue({ success: true, contactId: '123' }),
+    updateContact: vi
+      .fn()
+      .mockResolvedValue({ success: true, contactId: '123' }),
     resetWorkflow: vi.fn(),
     setShowConfirmation: vi.fn(),
-    setShowMergeDialog: vi.fn()
+    setShowMergeDialog: vi.fn(),
   };
 
   beforeEach(() => {
@@ -138,7 +220,10 @@ describe('StreamlinedContactModal', () => {
       fireEvent.click(submitButton);
 
       await waitFor(() => {
-        expect(mockOnSuccess).toHaveBeenCalledWith({ success: true, contactId: '123' });
+        expect(mockOnSuccess).toHaveBeenCalledWith({
+          success: true,
+          contactId: '123',
+        });
         expect(mockOnOpenChange).toHaveBeenCalledWith(false);
       });
     });
@@ -204,7 +289,7 @@ describe('StreamlinedContactModal', () => {
     const initialData: Partial<StreamlinedContactData> = {
       firstName: 'Jane',
       lastName: 'Smith',
-      emails: [{ value: 'jane@example.com', isPrimary: true }]
+      emails: [{ value: 'jane@example.com', isPrimary: true }],
     };
 
     it('initializes form with provided data', () => {
@@ -220,7 +305,7 @@ describe('StreamlinedContactModal', () => {
 
       expect(mockUseStreamlinedContactForm).toHaveBeenCalledWith({
         initialData,
-        mode: 'simple'
+        mode: 'simple',
       });
     });
   });
@@ -228,7 +313,7 @@ describe('StreamlinedContactModal', () => {
   describe('Form Validation', () => {
     it('does not submit when form validation fails', async () => {
       mockFormHook.validateForm.mockReturnValue(false);
-      
+
       render(
         <StreamlinedContactModal
           open={true}
@@ -320,7 +405,9 @@ describe('StreamlinedContactModal', () => {
         />
       );
 
-      expect(screen.queryByText('Show Advanced Options')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Show Advanced Options')
+      ).not.toBeInTheDocument();
     });
 
     it('toggles advanced options when clicked', () => {
@@ -384,10 +471,30 @@ describe('StreamlinedContactModal', () => {
 
   describe('Error Handling', () => {
     it('displays error when contact creation fails', async () => {
-      mockWorkflowHook.createContact.mockResolvedValue({
-        success: false,
-        error: 'Creation failed'
-      });
+      // Create spies for form hook methods
+      const updateFormFieldSpy = vi.fn();
+      const clearValidationErrorSpy = vi.fn();
+
+      // Mock form hook with spies
+      const errorFormHook = {
+        ...mockFormHook,
+        updateFormField: updateFormFieldSpy,
+        clearValidationError: clearValidationErrorSpy,
+        validateForm: vi.fn().mockReturnValue(true), // Ensure form validation passes
+      };
+
+      // Mock workflow hook that starts with not submitting
+      const errorWorkflowHook = {
+        ...mockWorkflowHook,
+        isSubmitting: false,
+        createContact: vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Creation failed',
+        }),
+      };
+
+      mockUseStreamlinedContactForm.mockReturnValue(errorFormHook);
+      mockUseStreamlinedWorkflow.mockReturnValue(errorWorkflowHook);
 
       render(
         <StreamlinedContactModal
@@ -398,11 +505,21 @@ describe('StreamlinedContactModal', () => {
         />
       );
 
+      // Should initially show "Create Contact"
       const submitButton = screen.getByText('Create Contact');
       fireEvent.click(submitButton);
 
+      // After clicking, should call createContact and then handle the error
       await waitFor(() => {
-        expect(mockFormHook.updateFormField).toHaveBeenCalledWith('submit', 'Creation failed');
+        expect(errorWorkflowHook.createContact).toHaveBeenCalled();
+      });
+
+      await waitFor(() => {
+        expect(clearValidationErrorSpy).toHaveBeenCalledWith('submit');
+        expect(updateFormFieldSpy).toHaveBeenCalledWith(
+          'submit',
+          'Creation failed'
+        );
       });
     });
   });

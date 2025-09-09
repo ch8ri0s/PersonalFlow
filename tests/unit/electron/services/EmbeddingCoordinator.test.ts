@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 const mockEmbeddingCoordinator = {
   processContactIfNeeded: vi.fn(),
   backfillThrottled: vi.fn(),
-  initialized: false
+  initialized: false,
 };
 
 // Mock all logger dependencies
@@ -13,8 +13,8 @@ vi.mock('../../../../src/utils/logger', () => ({
     info: vi.fn(),
     debug: vi.fn(),
     warn: vi.fn(),
-    error: vi.fn()
-  }
+    error: vi.fn(),
+  },
 }));
 
 describe('EmbeddingCoordinator Interface Tests', () => {
@@ -23,7 +23,7 @@ describe('EmbeddingCoordinator Interface Tests', () => {
     first_name: 'John',
     last_name: 'Doe',
     job_title: 'Software Engineer',
-    notes: 'Great developer from tech conference'
+    notes: 'Great developer from tech conference',
   };
 
   beforeEach(() => {
@@ -37,13 +37,13 @@ describe('EmbeddingCoordinator Interface Tests', () => {
         id: 'contact-123',
         first_name: 'John',
         last_name: 'Doe',
-        job_title: 'Engineer'
+        job_title: 'Engineer',
       };
 
       expect(validContact).toMatchObject({
         id: expect.any(String),
         first_name: expect.any(String),
-        last_name: expect.any(String)
+        last_name: expect.any(String),
       });
     });
 
@@ -51,7 +51,7 @@ describe('EmbeddingCoordinator Interface Tests', () => {
       const minimalContact = {
         id: 'contact-456',
         first_name: 'Jane',
-        last_name: 'Smith'
+        last_name: 'Smith',
       };
 
       expect(minimalContact.id).toBeDefined();
@@ -67,7 +67,7 @@ describe('EmbeddingCoordinator Interface Tests', () => {
         job_title: 'Manager',
         company: 'Tech Corp',
         notes: 'Met at conference',
-        email: 'bob@techcorp.com'
+        email: 'bob@techcorp.com',
       };
 
       // Ensure all optional fields are properly typed
@@ -82,12 +82,16 @@ describe('EmbeddingCoordinator Interface Tests', () => {
     test('should define expected embedding service methods', () => {
       const embeddingServiceInterface = {
         processContactIfNeeded: async () => {},
-        backfillThrottled: async () => {}
+        backfillThrottled: async () => {},
       };
 
       // Validate interface structure
-      expect(embeddingServiceInterface.processContactIfNeeded).toBeInstanceOf(Function);
-      expect(embeddingServiceInterface.backfillThrottled).toBeInstanceOf(Function);
+      expect(embeddingServiceInterface.processContactIfNeeded).toBeInstanceOf(
+        Function
+      );
+      expect(embeddingServiceInterface.backfillThrottled).toBeInstanceOf(
+        Function
+      );
     });
 
     test('should validate embedding function signatures', () => {
@@ -98,7 +102,7 @@ describe('EmbeddingCoordinator Interface Tests', () => {
         expect(contact.id).toBeDefined();
       };
 
-      // Test function signature for backfillThrottled  
+      // Test function signature for backfillThrottled
       const backfillSignature = async (contacts: any[]): Promise<void> => {
         // Interface contract: accepts contact array, returns Promise<void>
         expect(Array.isArray(contacts)).toBe(true);
@@ -111,13 +115,13 @@ describe('EmbeddingCoordinator Interface Tests', () => {
     test('should handle service availability gracefully', () => {
       // Test that service can be disabled via environment variable
       const originalEnv = process.env.DISABLE_EMBEDDINGS;
-      
+
       process.env.DISABLE_EMBEDDINGS = 'true';
       expect(process.env.DISABLE_EMBEDDINGS).toBe('true');
-      
-      process.env.DISABLE_EMBEDDINGS = 'false';  
+
+      process.env.DISABLE_EMBEDDINGS = 'false';
       expect(process.env.DISABLE_EMBEDDINGS).toBe('false');
-      
+
       // Restore original value
       process.env.DISABLE_EMBEDDINGS = originalEnv;
     });
@@ -127,7 +131,7 @@ describe('EmbeddingCoordinator Interface Tests', () => {
     test('should validate batch processing parameters', () => {
       const batchConfig = {
         BATCH_SIZE: 2,
-        DELAY_BETWEEN_BATCHES: 1000
+        DELAY_BETWEEN_BATCHES: 1000,
       };
 
       expect(typeof batchConfig.BATCH_SIZE).toBe('number');
@@ -139,13 +143,13 @@ describe('EmbeddingCoordinator Interface Tests', () => {
     test('should validate contact processing optimization', () => {
       const contacts = [
         { id: '1', first_name: 'John', last_name: 'Doe' },
-        { id: '2', first_name: 'Jane', last_name: 'Smith' }
+        { id: '2', first_name: 'Jane', last_name: 'Smith' },
       ];
 
       // Mock optimization logic
       const existingEmbeddings = new Set(['1']);
-      const contactsNeedingEmbeddings = contacts.filter(contact => 
-        !existingEmbeddings.has(String(contact.id))
+      const contactsNeedingEmbeddings = contacts.filter(
+        (contact) => !existingEmbeddings.has(String(contact.id))
       );
 
       expect(contactsNeedingEmbeddings).toHaveLength(1);
@@ -160,16 +164,28 @@ describe('EmbeddingCoordinator Interface Tests', () => {
         undefined,
         {},
         { first_name: 'John' }, // Missing required fields
-        { id: null, first_name: 'John', last_name: 'Doe' }
+        { id: null, first_name: 'John', last_name: 'Doe' },
       ];
 
       invalidContacts.forEach((contact, index) => {
         // Interface should handle invalid data gracefully
         if (contact === null || contact === undefined) {
           expect(contact).toBeFalsy();
-        } else if (typeof contact === 'object' && Object.keys(contact).length === 0) {
+        } else if (
+          typeof contact === 'object' &&
+          Object.keys(contact).length === 0
+        ) {
           expect(Object.keys(contact)).toHaveLength(0);
-        } else if (typeof contact === 'object' && !contact.id) {
+        } else if (
+          typeof contact === 'object' &&
+          contact.hasOwnProperty('id') &&
+          contact.id === null
+        ) {
+          expect(contact.id).toBeNull();
+        } else if (
+          typeof contact === 'object' &&
+          !contact.hasOwnProperty('id')
+        ) {
           expect(contact.id).toBeUndefined();
         }
       });
@@ -180,7 +196,7 @@ describe('EmbeddingCoordinator Interface Tests', () => {
       const fallbackBehavior = {
         mlServiceAvailable: false,
         hashBasedFallback: true,
-        errorLogged: true
+        errorLogged: true,
       };
 
       expect(typeof fallbackBehavior.mlServiceAvailable).toBe('boolean');

@@ -6,13 +6,16 @@ import { useGmailSuggestions } from '../../../../src/renderer/src/components/Con
 const mockApi = {
   invoke: vi.fn(),
   analytics: {
-    track: vi.fn()
-  }
+    track: vi.fn(),
+  },
+  gmail: {
+    rejectSuggestion: vi.fn(),
+  },
 };
 
 Object.defineProperty(window, 'api', {
   value: mockApi,
-  writable: true
+  writable: true,
 });
 
 // Mock logger
@@ -22,7 +25,7 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
     error: vi.fn(),
     debug: vi.fn(),
     warn: vi.fn(),
-  }
+  },
 }));
 
 describe('useGmailSuggestions', () => {
@@ -48,13 +51,13 @@ describe('useGmailSuggestions', () => {
           relevanceScore: 0.85,
           relationshipType: 'colleague',
           suggestedAction: 'add_contact',
-          analysisMetadata: { confidence: 0.9 }
-        }
+          analysisMetadata: { confidence: 0.9 },
+        },
       ];
 
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: mockSuggestions
+        data: mockSuggestions,
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -64,24 +67,30 @@ describe('useGmailSuggestions', () => {
       });
 
       // Should call the correct Gmail service endpoint with offset-based pagination
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
-      
+      expect(mockApi.invoke).toHaveBeenCalledWith(
+        'gmail:getContactSuggestions',
+        10,
+        0
+      );
+
       await waitFor(() => {
         expect(result.current.suggestions).toHaveLength(1);
-        expect(result.current.suggestions[0]).toEqual(expect.objectContaining({
-          id: 'gmail-1',
-          name: 'Jane Smith',
-          email: 'jane.smith@company.com',
-          frequency: 5,
-          source: 'gmail'
-        }));
+        expect(result.current.suggestions[0]).toEqual(
+          expect.objectContaining({
+            id: 'gmail-1',
+            name: 'Jane Smith',
+            email: 'jane.smith@company.com',
+            frequency: 5,
+            source: 'gmail',
+          })
+        );
       });
     });
 
     it('should correctly convert page-based to offset-based pagination', async () => {
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: []
+        data: [],
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -91,14 +100,22 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(2);
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 10);
+      expect(mockApi.invoke).toHaveBeenCalledWith(
+        'gmail:getContactSuggestions',
+        10,
+        10
+      );
 
-      // Test page 3 with 10 items per page = offset 20  
+      // Test page 3 with 10 items per page = offset 20
       await act(async () => {
         await result.current.loadSuggestions(3);
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 20);
+      expect(mockApi.invoke).toHaveBeenCalledWith(
+        'gmail:getContactSuggestions',
+        10,
+        20
+      );
     });
 
     it('should handle missing lastContact gracefully', async () => {
@@ -109,13 +126,13 @@ describe('useGmailSuggestions', () => {
           email: 'jane.smith@company.com',
           frequency: 5,
           // lastContact missing
-          source: 'gmail'
-        }
+          source: 'gmail',
+        },
       ];
 
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: mockSuggestions
+        data: mockSuggestions,
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -144,7 +161,7 @@ describe('useGmailSuggestions', () => {
     it('should handle invalid response format', async () => {
       mockApi.invoke.mockResolvedValue({
         success: false,
-        error: 'Gmail not authenticated'
+        error: 'Gmail not authenticated',
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -166,12 +183,12 @@ describe('useGmailSuggestions', () => {
         email: `contact${i}@example.com`,
         frequency: 1,
         lastContact: new Date().toISOString(),
-        source: 'gmail'
+        source: 'gmail',
       }));
 
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: mockSuggestions
+        data: mockSuggestions,
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -183,23 +200,47 @@ describe('useGmailSuggestions', () => {
       expect(result.current.pagination).toEqual({
         currentPage: 1,
         totalPages: 3, // 25 items / 10 per page = 3 pages
-        itemsPerPage: 10
+        itemsPerPage: 10,
       });
     });
 
     it('should handle page changes correctly', async () => {
-      mockApi.invoke.mockResolvedValue({
-        success: true,
-        data: []
-      });
+      // First, load initial data to set up pagination with multiple pages
+      const mockSuggestions = Array(25)
+        .fill(0)
+        .map((_, i) => ({
+          id: `gmail-${i}`,
+          name: `User ${i}`,
+          email: `user${i}@example.com`,
+        }));
+
+      mockApi.invoke
+        .mockResolvedValueOnce({
+          success: true,
+          data: mockSuggestions,
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: [],
+        });
 
       const { result } = renderHook(() => useGmailSuggestions());
 
+      // Load initial page to set up pagination state
+      await act(async () => {
+        await result.current.loadSuggestions(1);
+      });
+
+      // Now change to page 2
       await act(async () => {
         await result.current.changePage(2);
       });
 
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 10);
+      expect(mockApi.invoke).toHaveBeenCalledWith(
+        'gmail:getContactSuggestions',
+        10,
+        10
+      );
       expect(result.current.pagination.currentPage).toBe(2);
     });
   });
@@ -207,13 +248,13 @@ describe('useGmailSuggestions', () => {
   describe('rejectSuggestion', () => {
     it('should call Gmail reject endpoint and handle state updates', async () => {
       const mockSuggestions = [
-        { id: 'gmail-1', name: 'Jane Smith', email: 'jane@example.com' }
+        { id: 'gmail-1', name: 'Jane Smith', email: 'jane@example.com' },
       ];
 
       // Setup initial suggestions
       mockApi.invoke.mockResolvedValueOnce({
         success: true,
-        data: mockSuggestions
+        data: mockSuggestions,
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -222,15 +263,21 @@ describe('useGmailSuggestions', () => {
         await result.current.loadSuggestions(1);
       });
 
-      // Mock successful rejection - Note: actual implementation may vary
-      mockApi.invoke.mockResolvedValueOnce({
+      // Mock successful rejection
+      mockApi.gmail.rejectSuggestion.mockResolvedValueOnce({
         success: true,
-        data: { rejected: true }
+        data: { rejected: true },
       });
 
       await act(async () => {
         await result.current.rejectSuggestion('gmail-1', 'not_relevant');
       });
+
+      // Should call the Gmail reject service
+      expect(mockApi.gmail.rejectSuggestion).toHaveBeenCalledWith(
+        'gmail-1',
+        'not_relevant'
+      );
 
       // Should track analytics for rejection
       expect(mockApi.analytics.track).toHaveBeenCalledWith(
@@ -240,7 +287,7 @@ describe('useGmailSuggestions', () => {
           suggestion_name: 'Jane Smith',
           suggestion_email: 'jane@example.com',
           rejection_reason: 'not_relevant',
-          source: 'contact_intelligence_panel'
+          source: 'contact_intelligence_panel',
         })
       );
     });
@@ -250,7 +297,7 @@ describe('useGmailSuggestions', () => {
     it('should track suggestion loading events', async () => {
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: [{ id: 'gmail-1', name: 'Test Contact' }]
+        data: [{ id: 'gmail-1', name: 'Test Contact' }],
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -264,7 +311,7 @@ describe('useGmailSuggestions', () => {
         expect.objectContaining({
           page: 1,
           items_per_page: 10,
-          source: 'contact_intelligence_panel'
+          source: 'contact_intelligence_panel',
         })
       );
 
@@ -274,7 +321,7 @@ describe('useGmailSuggestions', () => {
           suggestions_count: 1,
           page: 1,
           total_pages: 1,
-          source: 'contact_intelligence_panel'
+          source: 'contact_intelligence_panel',
         })
       );
     });
@@ -293,7 +340,7 @@ describe('useGmailSuggestions', () => {
         expect.objectContaining({
           error: 'Network error',
           page: 1,
-          source: 'contact_intelligence_panel'
+          source: 'contact_intelligence_panel',
         })
       );
     });
@@ -303,7 +350,7 @@ describe('useGmailSuggestions', () => {
     it('should handle empty suggestions gracefully', async () => {
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: []
+        data: [],
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -326,7 +373,7 @@ describe('useGmailSuggestions', () => {
 
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: []
+        data: [],
       });
 
       await act(async () => {
@@ -340,7 +387,7 @@ describe('useGmailSuggestions', () => {
     it('should handle refresh properly', async () => {
       mockApi.invoke.mockResolvedValue({
         success: true,
-        data: [{ id: 'gmail-1', name: 'Test' }]
+        data: [{ id: 'gmail-1', name: 'Test' }],
       });
 
       const { result } = renderHook(() => useGmailSuggestions());
@@ -350,7 +397,11 @@ describe('useGmailSuggestions', () => {
       });
 
       // Should load page 1 by default
-      expect(mockApi.invoke).toHaveBeenCalledWith('gmail:getContactSuggestions', 10, 0);
+      expect(mockApi.invoke).toHaveBeenCalledWith(
+        'gmail:getContactSuggestions',
+        10,
+        0
+      );
     });
   });
 });

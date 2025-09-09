@@ -74,6 +74,25 @@ global.IntersectionObserver = vi.fn().mockImplementation(() => ({
 if (typeof window !== 'undefined') {
   window.getComputedStyle = vi.fn().mockReturnValue({
     getPropertyValue: vi.fn().mockReturnValue(''),
+    width: '0px',
+    height: '0px',
+    paddingLeft: '0px',
+    paddingRight: '0px',
+    paddingTop: '0px',
+    paddingBottom: '0px',
+    marginLeft: '0px',
+    marginRight: '0px',
+    marginTop: '0px',
+    marginBottom: '0px',
+    borderLeftWidth: '0px',
+    borderRightWidth: '0px',
+    borderTopWidth: '0px',
+    borderBottomWidth: '0px',
+    overflow: 'visible',
+    overflowX: 'visible',
+    overflowY: 'visible',
+    position: 'static',
+    display: 'block',
   });
 }
 
@@ -154,7 +173,7 @@ vi.hoisted(() => {
   try {
     const Module = require('module');
     const originalRequire = Module.prototype.require;
-    
+
     Module.prototype.require = function (id: string) {
       if (id === 'electron') {
         return { app: mockApp };
@@ -241,7 +260,9 @@ vi.mock('fs', async (importOriginal) => {
       unlink: vi.fn().mockResolvedValue(undefined),
       mkdir: vi.fn().mockResolvedValue(undefined),
       appendFile: vi.fn().mockResolvedValue(undefined),
-      stat: vi.fn().mockResolvedValue({ isDirectory: () => false, isFile: () => true }),
+      stat: vi
+        .fn()
+        .mockResolvedValue({ isDirectory: () => false, isFile: () => true }),
       readdir: vi.fn().mockResolvedValue([]),
     },
   };
@@ -282,9 +303,7 @@ global.createMockDatabaseService = () => ({
     .mockImplementation((data: any) =>
       typeof data === 'string' ? data.replace('encrypted:', '') : ''
     ),
-  sqlEscape: vi
-    .fn()
-    .mockImplementation((str: any) => str?.replace(/'/g, "''")),
+  sqlEscape: vi.fn().mockImplementation((str: any) => str?.replace(/'/g, "''")),
   prepare: vi.fn().mockReturnValue({
     run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
     get: vi.fn().mockReturnValue(null),

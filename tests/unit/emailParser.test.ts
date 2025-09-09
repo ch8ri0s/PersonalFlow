@@ -1,25 +1,28 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vitest';
 
 describe('Email Parser', () => {
   // Mock email parser utilities
-  function parseNameFromEmail(email: string, displayName?: string): { firstName?: string; lastName?: string; fullName?: string } {
+  function parseNameFromEmail(
+    email: string,
+    displayName?: string
+  ): { firstName?: string; lastName?: string; fullName?: string } {
     if (displayName) {
       // Parse from display name first
       const nameParts = displayName.trim().split(/\s+/);
       if (nameParts.length === 1) {
         return { fullName: nameParts[0] };
       } else if (nameParts.length === 2) {
-        return { 
+        return {
           firstName: nameParts[0],
           lastName: nameParts[1],
-          fullName: displayName.trim()
+          fullName: displayName.trim(),
         };
       } else {
         // More than 2 parts - first and last, with middle names
         return {
           firstName: nameParts[0],
           lastName: nameParts[nameParts.length - 1],
-          fullName: displayName.trim()
+          fullName: displayName.trim(),
         };
       }
     }
@@ -27,20 +30,20 @@ describe('Email Parser', () => {
     // Extract from email address
     const [localPart] = email.split('@');
     const cleanLocal = localPart.replace(/[._-]/g, ' ');
-    
+
     // Check for common patterns
-    const nameParts = cleanLocal.split(/\s+/).filter(part => part.length > 1);
-    
+    const nameParts = cleanLocal.split(/\s+/).filter((part) => part.length > 0);
+
     if (nameParts.length >= 2) {
       return {
         firstName: capitalize(nameParts[0]),
         lastName: capitalize(nameParts[nameParts.length - 1]),
-        fullName: nameParts.map(capitalize).join(' ')
+        fullName: nameParts.map(capitalize).join(' '),
       };
     } else if (nameParts.length === 1) {
       return { fullName: capitalize(nameParts[0]) };
     }
-    
+
     return {};
   }
 
@@ -50,8 +53,14 @@ describe('Email Parser', () => {
 
     // Skip common email providers
     const commonProviders = [
-      'gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com',
-      'icloud.com', 'aol.com', 'protonmail.com', 'live.com'
+      'gmail.com',
+      'yahoo.com',
+      'outlook.com',
+      'hotmail.com',
+      'icloud.com',
+      'aol.com',
+      'protonmail.com',
+      'live.com',
     ];
 
     if (commonProviders.includes(domain.toLowerCase())) {
@@ -61,22 +70,37 @@ describe('Email Parser', () => {
     // Extract company name from domain
     const domainParts = domain.split('.');
     const companyPart = domainParts[0];
-    
+
     // Capitalize and clean up
     return companyPart.charAt(0).toUpperCase() + companyPart.slice(1);
   }
 
   function isGroupEmail(email: string, recipients?: string[]): boolean {
     const localPart = email.split('@')[0].toLowerCase();
-    
+
     // Common group email patterns
     const groupPatterns = [
-      'team', 'support', 'info', 'hello', 'contact', 'admin',
-      'noreply', 'no-reply', 'donotreply', 'notifications',
-      'marketing', 'sales', 'hr', 'billing', 'legal'
+      'team',
+      'support',
+      'info',
+      'hello',
+      'contact',
+      'admin',
+      'noreply',
+      'no-reply',
+      'donotreply',
+      'notifications',
+      'marketing',
+      'sales',
+      'hr',
+      'billing',
+      'legal',
+      'automated',
+      'system',
+      'robot',
     ];
 
-    if (groupPatterns.some(pattern => localPart.includes(pattern))) {
+    if (groupPatterns.some((pattern) => localPart.includes(pattern))) {
       return true;
     }
 
@@ -90,12 +114,17 @@ describe('Email Parser', () => {
 
   function detectMailingList(headers: Record<string, string>): boolean {
     const listHeaders = [
-      'list-id', 'list-unsubscribe', 'list-post', 'list-help',
-      'list-subscribe', 'list-archive', 'list-owner'
+      'list-id',
+      'list-unsubscribe',
+      'list-post',
+      'list-help',
+      'list-subscribe',
+      'list-archive',
+      'list-owner',
     ];
 
-    return listHeaders.some(header => 
-      header in headers || header.replace('-', '_') in headers
+    return listHeaders.some(
+      (header) => header in headers || header.replace('-', '_') in headers
     );
   }
 
@@ -106,16 +135,41 @@ describe('Email Parser', () => {
   function normalizeInternationalName(name: string): string {
     // Handle common international character replacements
     const replacements: Record<string, string> = {
-      'á': 'a', 'à': 'a', 'ä': 'a', 'â': 'a', 'ā': 'a',
-      'é': 'e', 'è': 'e', 'ë': 'e', 'ê': 'e', 'ē': 'e',
-      'í': 'i', 'ì': 'i', 'ï': 'i', 'î': 'i', 'ī': 'i',
-      'ó': 'o', 'ò': 'o', 'ö': 'o', 'ô': 'o', 'ō': 'o',
-      'ú': 'u', 'ù': 'u', 'ü': 'u', 'û': 'u', 'ū': 'u',
-      'ñ': 'n', 'ç': 'c'
+      á: 'a',
+      à: 'a',
+      ä: 'a',
+      â: 'a',
+      ā: 'a',
+      é: 'e',
+      è: 'e',
+      ë: 'e',
+      ê: 'e',
+      ē: 'e',
+      í: 'i',
+      ì: 'i',
+      ï: 'i',
+      î: 'i',
+      ī: 'i',
+      ó: 'o',
+      ò: 'o',
+      ö: 'o',
+      ô: 'o',
+      ō: 'o',
+      ú: 'u',
+      ù: 'u',
+      ü: 'u',
+      û: 'u',
+      ū: 'u',
+      ñ: 'n',
+      ç: 'c',
     };
 
-    return name.toLowerCase().replace(/[áàäâāéèëêēíìïîīóòöôōúùüûūñç]/g, 
-      char => replacements[char] || char);
+    return name
+      .toLowerCase()
+      .replace(
+        /[áàäâāéèëêēíìïîīóòöôōúùüûūñç]/g,
+        (char) => replacements[char] || char
+      );
   }
 
   describe('Name Extraction from Various Formats', () => {
@@ -134,7 +188,10 @@ describe('Email Parser', () => {
     });
 
     it('should handle three-part names', () => {
-      const result = parseNameFromEmail('john.smith@example.com', 'John Michael Smith');
+      const result = parseNameFromEmail(
+        'john.smith@example.com',
+        'John Michael Smith'
+      );
       expect(result.firstName).toBe('John');
       expect(result.lastName).toBe('Smith');
       expect(result.fullName).toBe('John Michael Smith');
@@ -208,14 +265,20 @@ describe('Email Parser', () => {
     });
 
     it('should handle names with display name containing accents', () => {
-      const result = parseNameFromEmail('jose.garcia@example.com', 'José García');
+      const result = parseNameFromEmail(
+        'jose.garcia@example.com',
+        'José García'
+      );
       expect(result.fullName).toBe('José García');
       expect(result.firstName).toBe('José');
       expect(result.lastName).toBe('García');
     });
 
     it('should handle mixed international characters', () => {
-      const result = parseNameFromEmail('maria.santos@example.com', 'María José Santos');
+      const result = parseNameFromEmail(
+        'maria.santos@example.com',
+        'María José Santos'
+      );
       expect(result.firstName).toBe('María');
       expect(result.lastName).toBe('Santos');
     });
@@ -252,30 +315,34 @@ describe('Email Parser', () => {
     it('should detect mailing lists from headers', () => {
       const mailingListHeaders = {
         'list-id': 'newsletter.company.com',
-        'list-unsubscribe': 'mailto:unsubscribe@company.com'
+        'list-unsubscribe': 'mailto:unsubscribe@company.com',
       };
       expect(detectMailingList(mailingListHeaders)).toBe(true);
     });
 
     it('should handle different header formats', () => {
       const underscoreHeaders = {
-        'list_id': 'newsletter.company.com'
+        list_id: 'newsletter.company.com',
       };
       expect(detectMailingList(underscoreHeaders)).toBe(true);
     });
 
     it('should return false for regular emails', () => {
       const regularHeaders = {
-        'from': 'john@company.com',
-        'to': 'jane@company.com',
-        'subject': 'Meeting tomorrow'
+        from: 'john@company.com',
+        to: 'jane@company.com',
+        subject: 'Meeting tomorrow',
       };
       expect(detectMailingList(regularHeaders)).toBe(false);
     });
 
     it('should detect any list header presence', () => {
-      expect(detectMailingList({ 'list-post': 'mailto:post@list.com' })).toBe(true);
-      expect(detectMailingList({ 'list-archive': 'http://archive.com' })).toBe(true);
+      expect(detectMailingList({ 'list-post': 'mailto:post@list.com' })).toBe(
+        true
+      );
+      expect(detectMailingList({ 'list-archive': 'http://archive.com' })).toBe(
+        true
+      );
       expect(detectMailingList({ 'list-owner': 'owner@list.com' })).toBe(true);
     });
   });
@@ -304,9 +371,11 @@ describe('Email Parser', () => {
       expect(parseNameFromEmail('j.smith@company.com').firstName).toBe('J');
       expect(parseNameFromEmail('jsmith@company.com').fullName).toBe('Jsmith');
       expect(parseNameFromEmail('john.s@company.com').firstName).toBe('John');
-      
+
       // With numbers
-      expect(parseNameFromEmail('john.smith2@company.com').lastName).toBe('Smith2');
+      expect(parseNameFromEmail('john.smith2@company.com').lastName).toBe(
+        'Smith2'
+      );
     });
 
     it('should handle missing data gracefully', () => {
@@ -327,10 +396,10 @@ describe('Email Parser', () => {
         'donotreply@company.com',
         'automated@company.com',
         'system@company.com',
-        'robot@company.com'
+        'robot@company.com',
       ];
 
-      systemEmails.forEach(email => {
+      systemEmails.forEach((email) => {
         expect(isGroupEmail(email)).toBe(true);
       });
     });

@@ -1,12 +1,5 @@
 import { vi } from 'vitest';
-import {
-  describe,
-  it,
-  expect,
-  jest,
-  beforeEach,
-  afterEach,
-} from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ipcMain } from 'electron';
 import { registerGmailHandlers } from '../../src/electron/handlers/gmailHandlers';
 import { GmailService } from '../../src/services/GmailService';
@@ -326,7 +319,7 @@ describe('Gmail IPC Handlers Integration', () => {
       const servicesWithMissingMethods = {
         gmailService: {
           // Missing most methods
-          getConnectionStatus: jest
+          getConnectionStatus: vi
             .fn()
             .mockResolvedValue({ isConnected: false }),
         },

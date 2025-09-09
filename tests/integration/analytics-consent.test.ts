@@ -391,6 +391,7 @@ describe('Analytics Consent Storage and Retrieval', () => {
         enabled: false,
         shareErrorData: false,
         shareUsageData: false,
+        consentDate: null,
       });
     });
 

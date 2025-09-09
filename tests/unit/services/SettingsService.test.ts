@@ -342,6 +342,7 @@ describe('SettingsService', () => {
         enabled: false,
         shareErrorData: false,
         shareUsageData: false,
+        consentDate: null,
       });
     });
 

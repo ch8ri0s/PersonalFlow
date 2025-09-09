@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { DuplicateDecisionEngine, type DuplicateDetectionResult } from '../../../src/services/contact/DuplicateDecisionEngine';
+import {
+  DuplicateDecisionEngine,
+  type DuplicateDetectionResult,
+} from '../../../src/services/contact/DuplicateDecisionEngine';
 import type { WorkflowOptions } from '../../../src/services/contact/StreamlinedContactWorkflow';
 
 describe('DuplicateDecisionEngine', () => {
@@ -8,12 +11,15 @@ describe('DuplicateDecisionEngine', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: false,
         confidence: 0,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       };
 
       const options: WorkflowOptions = {};
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('proceed');
     });
 
@@ -21,28 +27,34 @@ describe('DuplicateDecisionEngine', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 90,
-        possibleDuplicates: []
+        possibleDuplicates: [],
       };
 
       const options: WorkflowOptions = {};
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('proceed');
     });
 
     it('should return merge when confidence is above auto-merge threshold', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: true,
-        confidence: 96,
+        confidence: 99,
         possibleDuplicates: [
-          { id: '1', confidence: 96, name: 'John Doe' },
-          { id: '2', confidence: 92, name: 'John D' }
-        ]
+          { id: '1', confidence: 99, name: 'John Doe' },
+          { id: '2', confidence: 92, name: 'John D' },
+        ],
       };
 
       const options: WorkflowOptions = {};
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('merge');
     });
 
@@ -50,14 +62,15 @@ describe('DuplicateDecisionEngine', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 70,
-        possibleDuplicates: [
-          { id: '1', confidence: 70, name: 'John Doe' }
-        ]
+        possibleDuplicates: [{ id: '1', confidence: 70, name: 'John Doe' }],
       };
 
       const options: WorkflowOptions = {};
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('proceed');
     });
 
@@ -65,16 +78,17 @@ describe('DuplicateDecisionEngine', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 88,
-        possibleDuplicates: [
-          { id: '1', confidence: 88, name: 'John Doe' }
-        ]
+        possibleDuplicates: [{ id: '1', confidence: 88, name: 'John Doe' }],
       };
 
       const options: WorkflowOptions = {
-        backgroundMode: false
+        backgroundMode: false,
       };
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('confirm');
     });
 
@@ -82,16 +96,17 @@ describe('DuplicateDecisionEngine', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 88,
-        possibleDuplicates: [
-          { id: '1', confidence: 88, name: 'John Doe' }
-        ]
+        possibleDuplicates: [{ id: '1', confidence: 88, name: 'John Doe' }],
       };
 
       const options: WorkflowOptions = {
-        backgroundMode: true
+        backgroundMode: true,
       };
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('proceed');
     });
 
@@ -102,15 +117,18 @@ describe('DuplicateDecisionEngine', () => {
         possibleDuplicates: [
           { id: '1', confidence: 75, name: 'John Doe' },
           { id: '2', confidence: 92, name: 'John D' }, // This should be used
-          { id: '3', confidence: 80, name: 'J. Doe' }
-        ]
+          { id: '3', confidence: 80, name: 'J. Doe' },
+        ],
       };
 
       const options: WorkflowOptions = {
-        backgroundMode: false
+        backgroundMode: false,
       };
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('confirm'); // 92 is above 85 threshold but below 95 auto-merge
     });
 
@@ -120,13 +138,16 @@ describe('DuplicateDecisionEngine', () => {
         confidence: 85,
         possibleDuplicates: [
           { id: '1', name: 'John Doe' }, // No confidence property
-          { id: '2', confidence: null, name: 'John D' } // Null confidence
-        ]
+          { id: '2', confidence: null, name: 'John D' }, // Null confidence
+        ],
       };
 
       const options: WorkflowOptions = {};
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, options);
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        options
+      );
       expect(action).toBe('proceed'); // Should default confidence to 0
     });
   });
@@ -142,7 +163,7 @@ describe('DuplicateDecisionEngine', () => {
           email: 'john@example.com',
           phone: '+1234567890',
           company: 'Acme Corp',
-          job_title: 'Developer'
+          job_title: 'Developer',
         },
         {
           contact_id: 'contact-2', // Different ID field
@@ -152,14 +173,15 @@ describe('DuplicateDecisionEngine', () => {
           emails: [{ value: 'jane@example.com' }],
           phones: [{ value: '+0987654321' }],
           company: 'Tech Inc',
-          jobTitle: 'Designer' // Different job title field
-        }
+          jobTitle: 'Designer', // Different job title field
+        },
       ];
 
-      const formatted = DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
+      const formatted =
+        DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
 
       expect(formatted).toHaveLength(2);
-      
+
       // First duplicate
       expect(formatted[0]).toMatchObject({
         id: 'contact-1',
@@ -168,7 +190,7 @@ describe('DuplicateDecisionEngine', () => {
         email: 'john@example.com',
         phone: '+1234567890',
         company: 'Acme Corp',
-        jobTitle: 'Developer'
+        jobTitle: 'Developer',
       });
 
       // Second duplicate
@@ -179,7 +201,7 @@ describe('DuplicateDecisionEngine', () => {
         email: 'jane@example.com',
         phone: '+0987654321',
         company: 'Tech Inc',
-        jobTitle: 'Designer'
+        jobTitle: 'Designer',
       });
     });
 
@@ -187,12 +209,13 @@ describe('DuplicateDecisionEngine', () => {
       const duplicates = [
         {
           id: 'contact-1',
-          confidence: 85
+          confidence: 85,
           // Missing names, email, phone, etc.
-        }
+        },
       ];
 
-      const formatted = DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
+      const formatted =
+        DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
 
       expect(formatted[0]).toMatchObject({
         id: 'contact-1',
@@ -201,7 +224,7 @@ describe('DuplicateDecisionEngine', () => {
         email: '',
         phone: '',
         company: '',
-        jobTitle: ''
+        jobTitle: '',
       });
     });
 
@@ -210,12 +233,13 @@ describe('DuplicateDecisionEngine', () => {
         {
           id: 'contact-1',
           first_name: 'John',
-          last_name: 'Doe'
+          last_name: 'Doe',
           // No confidence
-        }
+        },
       ];
 
-      const formatted = DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
+      const formatted =
+        DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
 
       expect(formatted[0].confidence).toBe(85);
     });
@@ -228,18 +252,19 @@ describe('DuplicateDecisionEngine', () => {
           last_name: 'Doe',
           confidence: 90,
           customField: 'custom value',
-          metadata: { source: 'import' }
-        }
+          metadata: { source: 'import' },
+        },
       ];
 
-      const formatted = DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
+      const formatted =
+        DuplicateDecisionEngine.formatDuplicatesForUI(duplicates);
 
       expect(formatted[0]).toMatchObject({
         id: 'contact-1',
         name: 'John Doe',
         confidence: 90,
         customField: 'custom value',
-        metadata: { source: 'import' }
+        metadata: { source: 'import' },
       });
     });
   });
@@ -250,7 +275,7 @@ describe('DuplicateDecisionEngine', () => {
 
       expect(thresholds).toEqual({
         duplicateThreshold: 85,
-        autoMergeThreshold: 95
+        autoMergeThreshold: 98,
       });
     });
   });
@@ -261,21 +286,27 @@ describe('DuplicateDecisionEngine', () => {
       const duplicateResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 85,
-        possibleDuplicates: [{ id: '1', confidence: 85, name: 'John Doe' }]
+        possibleDuplicates: [{ id: '1', confidence: 85, name: 'John Doe' }],
       };
 
-      const action = DuplicateDecisionEngine.decideDuplicateAction(duplicateResult, { backgroundMode: false });
+      const action = DuplicateDecisionEngine.decideDuplicateAction(
+        duplicateResult,
+        { backgroundMode: false }
+      );
       expect(action).toBe('confirm'); // 85 is >= 85, so should confirm
 
-      // Exactly at auto-merge threshold (95)
+      // Exactly at auto-merge threshold (98)
       const autoMergeResult: DuplicateDetectionResult = {
         hasDuplicates: true,
-        confidence: 95,
-        possibleDuplicates: [{ id: '1', confidence: 95, name: 'John Doe' }]
+        confidence: 98,
+        possibleDuplicates: [{ id: '1', confidence: 98, name: 'John Doe' }],
       };
 
-      const mergeAction = DuplicateDecisionEngine.decideDuplicateAction(autoMergeResult, {});
-      expect(mergeAction).toBe('merge'); // 95 is >= 95, so should auto-merge
+      const mergeAction = DuplicateDecisionEngine.decideDuplicateAction(
+        autoMergeResult,
+        {}
+      );
+      expect(mergeAction).toBe('merge'); // 98 is >= 98, so should auto-merge
     });
 
     it('should handle just below thresholds correctly', () => {
@@ -283,20 +314,26 @@ describe('DuplicateDecisionEngine', () => {
       const belowThresholdResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 84.9,
-        possibleDuplicates: [{ id: '1', confidence: 84.9, name: 'John Doe' }]
+        possibleDuplicates: [{ id: '1', confidence: 84.9, name: 'John Doe' }],
       };
 
-      const proceedAction = DuplicateDecisionEngine.decideDuplicateAction(belowThresholdResult, {});
+      const proceedAction = DuplicateDecisionEngine.decideDuplicateAction(
+        belowThresholdResult,
+        {}
+      );
       expect(proceedAction).toBe('proceed');
 
       // Just below auto-merge threshold
       const belowAutoMergeResult: DuplicateDetectionResult = {
         hasDuplicates: true,
         confidence: 94.9,
-        possibleDuplicates: [{ id: '1', confidence: 94.9, name: 'John Doe' }]
+        possibleDuplicates: [{ id: '1', confidence: 94.9, name: 'John Doe' }],
       };
 
-      const confirmAction = DuplicateDecisionEngine.decideDuplicateAction(belowAutoMergeResult, { backgroundMode: false });
+      const confirmAction = DuplicateDecisionEngine.decideDuplicateAction(
+        belowAutoMergeResult,
+        { backgroundMode: false }
+      );
       expect(confirmAction).toBe('confirm');
     });
   });

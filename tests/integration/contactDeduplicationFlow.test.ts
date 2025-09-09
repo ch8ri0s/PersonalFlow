@@ -1,4 +1,11 @@
-import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+} from 'vitest';
 import { ContactService } from '../../src/services/ContactService';
 import { ContactDeduplicationService } from '../../src/services/contact/ContactDeduplicationService';
 import { ContactWorkflowOrchestrator } from '../../src/services/contact/ContactWorkflowOrchestrator';
@@ -9,9 +16,9 @@ import VectorStoreService from '../../src/services/vector/VectorStoreService';
 import TransformersService from '../../src/services/TransformersService';
 import PromptManager from '../../src/services/PromptManager';
 import AIService from '../../src/services/AIService';
-import { DatabaseService } from '../../src/services/DatabaseService';
-import { SettingsService } from '../../src/services/SettingsService';
-import { UserService } from '../../src/services/UserService';
+import { DatabaseService } from '../../src/services/database';
+import SettingsService from '../../src/services/SettingsService';
+import UserService from '../../src/services/UserService';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -42,46 +49,57 @@ describe('Contact Deduplication E2E Integration', () => {
   beforeAll(async () => {
     // Create temporary database for testing
     tempDbPath = path.join(os.tmpdir(), `test-dedup-${Date.now()}.db`);
-    
+
     // Initialize core services
     services = {} as any;
-    
+
     // Database and settings
     services.databaseService = new DatabaseService({ filePath: tempDbPath });
     await services.databaseService.initialize();
-    
+
     services.settingsService = new SettingsService(services.databaseService);
     await services.settingsService.initialize();
-    
+
     services.userService = new UserService(services.databaseService);
-    
+
     // Business services
     services.contactService = new ContactService(services.databaseService);
     services.companyService = new CompanyService(services.databaseService);
-    services.knowledgeGraphService = new KnowledgeGraphService(services.databaseService);
-    
+    services.knowledgeGraphService = new KnowledgeGraphService(
+      services.databaseService
+    );
+
     // AI and Vector services
     services.transformersService = new TransformersService();
     await services.transformersService.initialize();
-    
-    services.embeddingsService = new EmbeddingsService(services.transformersService);
-    
+
+    services.embeddingsService = new EmbeddingsService(
+      services.transformersService
+    );
+
     services.vectorStoreService = new VectorStoreService();
     await services.vectorStoreService.initialize('intfloat/e5-small-v2', 384);
-    
+
     // Mock prompt manager and AI service for testing
     services.promptManager = {
       isInitialized: () => true,
-      getPrompt: async () => 'CONFIDENCE_THRESHOLD: 85\nTest prompt for deduplication...'
+      getPrompt: async () =>
+        'CONFIDENCE_THRESHOLD: 85\nTest prompt for deduplication...',
     } as any;
-    
+
     services.aiService = {
-      generateResponse: async () => ({ 
-        success: false, 
-        error: 'AI service disabled for E2E test' 
-      })
+      generateResponse: async () => ({
+        success: true,
+        data: {
+          response: JSON.stringify({
+            duplicates: [],
+            confidence: 0,
+            reasoning: 'No duplicates detected in E2E test environment',
+          }),
+        },
+      }),
     } as any;
-    
+
     // Deduplication service with vector support
     services.contactDeduplicationService = new ContactDeduplicationService(
       services.promptManager,
@@ -92,7 +110,7 @@ describe('Contact Deduplication E2E Integration', () => {
       services.embeddingsService
     );
     await services.contactDeduplicationService.initialize();
-    
+
     // Workflow orchestrator
     services.contactWorkflowOrchestrator = new ContactWorkflowOrchestrator(
       services.contactService as any,
@@ -100,7 +118,7 @@ describe('Contact Deduplication E2E Integration', () => {
       services.knowledgeGraphService,
       services.contactDeduplicationService
     );
-    
+
     console.log('E2E test services initialized successfully');
   }, 30000); // 30 second timeout for initialization
 
@@ -113,10 +131,10 @@ describe('Contact Deduplication E2E Integration', () => {
 
   beforeEach(async () => {
     // Clear contacts before each test
-    await services.databaseService.run('DELETE FROM contacts');
-    await services.databaseService.run('DELETE FROM contact_emails');
-    await services.databaseService.run('DELETE FROM contact_phones');
-    
+    await services.databaseService.dbRun('DELETE FROM contacts');
+    await services.databaseService.dbRun('DELETE FROM contact_emails');
+    await services.databaseService.dbRun('DELETE FROM contact_phones');
+
     // Clear vector store
     // Note: In a real implementation, you'd clear the vector database too
   });
@@ -128,23 +146,23 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Federer',
       email: 'roger.federer@tennis.com',
       phone: '+1-555-0123',
-      company: 'ATP'
+      company: 'ATP',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create a duplicate
+    // Check for duplicates
     const newContactData = {
-      information: {
-        firstName: 'Roger',
-        lastName: 'Federer', // Exact match
-        emails: [{ value: 'roger.federer@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-9999', isPrimary: true, type: 'work' }],
-        company: 'Professional Tennis'
-      }
+      firstName: 'Roger',
+      lastName: 'Federer', // Exact match
+      emails: ['roger.federer@example.com'],
+      phones: ['+1-555-9999'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
@@ -160,34 +178,34 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Federer',
       email: 'roger.federer@tennis.com',
       phone: '+1-555-0123',
-      company: 'ATP'
+      company: 'ATP',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create contact with typo
+    // Check for duplicates with typo
     const newContactData = {
-      information: {
-        firstName: 'Roger',
-        lastName: 'Fedrer', // Missing 'e' - this is the reported issue
-        emails: [{ value: 'roger.fedrer@example.com', isPrimary: true }],
-        phones: [{ value: '+1-555-9999', isPrimary: true, type: 'work' }],
-        company: 'Professional Tennis'
-      }
+      firstName: 'Roger',
+      lastName: 'Fedrer', // Missing 'e' - this is the reported issue
+      emails: ['roger.fedrer@example.com'],
+      phones: ['+1-555-9999'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
     expect(result.data.confidence).toBeGreaterThan(75); // Should be high due to vector similarity
     expect(result.data.possibleDuplicates).toHaveLength(1);
     expect(result.data.possibleDuplicates[0].name).toBe('Roger Federer');
-    
+
     console.log('Roger Fedrer vs Roger Federer result:', {
       hasDuplicates: result.data.hasDuplicates,
       confidence: result.data.confidence,
-      reasoning: result.data.possibleDuplicates[0]?.reasoning
+      reasoning: result.data.possibleDuplicates[0]?.reasoning,
     });
   });
 
@@ -198,23 +216,23 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Doe',
       email: 'jonathan.doe@company.com',
       phone: '+1-555-0123',
-      company: 'Acme Corp'
+      company: 'Acme Corp',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create contact with nickname
+    // Check for duplicates with nickname
     const newContactData = {
-      information: {
-        firstName: 'Jon', // Nickname for Jonathan
-        lastName: 'Doe',
-        emails: [{ value: 'jon.doe@company.com', isPrimary: true }],
-        phones: [{ value: '+1-555-0124', isPrimary: true, type: 'work' }],
-        company: 'Acme Corporation'
-      }
+      firstName: 'Jon', // Nickname for Jonathan
+      lastName: 'Doe',
+      emails: ['jon.doe@company.com'],
+      phones: ['+1-555-0124'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
@@ -230,23 +248,23 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Smith',
       email: 'john.smith@acme.com',
       phone: '+1-555-0123',
-      company: 'Acme Corporation'
+      company: 'Acme Corporation',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create contact with company variation
+    // Check for duplicates with company variation
     const newContactData = {
-      information: {
-        firstName: 'John',
-        lastName: 'Smith',
-        emails: [{ value: 'j.smith@acme.com', isPrimary: true }],
-        phones: [{ value: '+1-555-0124', isPrimary: true, type: 'work' }],
-        company: 'Acme Inc' // Variation of "Acme Corporation"
-      }
+      firstName: 'John',
+      lastName: 'Smith',
+      emails: ['j.smith@acme.com'],
+      phones: ['+1-555-0124'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
@@ -261,23 +279,23 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Doe',
       email: 'john.doe@hospital.com',
       phone: '+1-555-0123',
-      company: 'City Hospital'
+      company: 'City Hospital',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create contact with title/suffix
+    // Check for duplicates with title/suffix
     const newContactData = {
-      information: {
-        firstName: 'Dr. John',
-        lastName: 'Doe Jr.',
-        emails: [{ value: 'dr.john.doe@hospital.com', isPrimary: true }],
-        phones: [{ value: '+1-555-0124', isPrimary: true, type: 'work' }],
-        company: 'City Medical Center'
-      }
+      firstName: 'Dr. John',
+      lastName: 'Doe Jr.',
+      emails: ['dr.john.doe@hospital.com'],
+      phones: ['+1-555-0124'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
@@ -292,23 +310,23 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Wilson',
       email: 'sarah.wilson@company.com',
       phone: '+1-555-0123',
-      company: 'Tech Startup'
+      company: 'Tech Startup',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create contact with same email domain
+    // Check for duplicates with same email domain
     const newContactData = {
-      information: {
-        firstName: 'Sarah',
-        lastName: 'Wilson',
-        emails: [{ value: 'swilson@company.com', isPrimary: true }], // Same domain, different format
-        phones: [{ value: '+1-555-0124', isPrimary: true, type: 'work' }],
-        company: 'Tech Company'
-      }
+      firstName: 'Sarah',
+      lastName: 'Wilson',
+      emails: ['swilson@company.com'], // Same domain, different format
+      phones: ['+1-555-0124'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
@@ -323,23 +341,23 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Johnson',
       email: 'alice.johnson@company1.com',
       phone: '+1-555-0123',
-      company: 'Company One'
+      company: 'Company One',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create completely different contact
+    // Check for duplicates with completely different contact
     const newContactData = {
-      information: {
-        firstName: 'Bob',
-        lastName: 'Brown',
-        emails: [{ value: 'bob.brown@company2.com', isPrimary: true }],
-        phones: [{ value: '+1-555-9999', isPrimary: true, type: 'work' }],
-        company: 'Company Two'
-      }
+      firstName: 'Bob',
+      lastName: 'Brown',
+      emails: ['bob.brown@company2.com'],
+      phones: ['+1-555-9999'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(false);
@@ -354,7 +372,7 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Johnson',
       email: 'michael.johnson@company.com',
       phone: '+1-555-0123',
-      company: 'Acme Corp'
+      company: 'Acme Corp',
     });
 
     await services.contactService.createContact({
@@ -362,7 +380,7 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Johnson',
       email: 'mike.johnson@company.com',
       phone: '+1-555-0124',
-      company: 'Acme Corporation'
+      company: 'Acme Corporation',
     });
 
     await services.contactService.createContact({
@@ -370,21 +388,21 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Johnson',
       email: 'm.johnson@company.com',
       phone: '+1-555-0125',
-      company: 'Acme Inc'
+      company: 'Acme Inc',
     });
 
-    // Try to create contact that might match multiple
+    // Check for duplicates that might match multiple
     const newContactData = {
-      information: {
-        firstName: 'Michael',
-        lastName: 'Johnson',
-        emails: [{ value: 'mjohnson@company.com', isPrimary: true }],
-        phones: [{ value: '+1-555-9999', isPrimary: true, type: 'work' }],
-        company: 'Acme'
-      }
+      firstName: 'Michael',
+      lastName: 'Johnson',
+      emails: ['mjohnson@company.com'],
+      phones: ['+1-555-9999'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
@@ -399,35 +417,35 @@ describe('Contact Deduplication E2E Integration', () => {
       lastName: 'Test',
       email: 'vector.test@ai.com',
       phone: '+1-555-0123',
-      company: 'AI Company'
+      company: 'AI Company',
     });
 
-    expect(existingContact.success).toBe(true);
+    expect(existingContact).not.toBeNull();
 
-    // Try to create similar contact
+    // Check for duplicates with similar contact
     const newContactData = {
-      information: {
-        firstName: 'Vector',
-        lastName: 'Test',
-        emails: [{ value: 'v.test@ai.com', isPrimary: true }],
-        phones: [{ value: '+1-555-9999', isPrimary: true, type: 'work' }],
-        company: 'AI Corp'
-      }
+      firstName: 'Vector',
+      lastName: 'Test',
+      emails: ['v.test@ai.com'],
+      phones: ['+1-555-9999'],
     };
 
-    const result = await services.contactWorkflowOrchestrator.executeCreateWorkflow(newContactData);
+    const result =
+      await services.contactWorkflowOrchestrator.checkDuplicates(
+        newContactData
+      );
 
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
-    
+
     // Check that vector strategy was used (should be mentioned in reasoning)
     const reasoning = result.data.possibleDuplicates[0]?.reasoning || '';
     expect(reasoning).toMatch(/VectorEmbedding/i);
-    
+
     console.log('Vector strategy verification:', {
       hasDuplicates: result.data.hasDuplicates,
       confidence: result.data.confidence,
-      strategy: reasoning
+      strategy: reasoning,
     });
   });
 });

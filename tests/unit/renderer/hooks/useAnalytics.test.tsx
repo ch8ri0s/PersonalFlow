@@ -1,16 +1,18 @@
 import { vi } from 'vitest';
 import React from 'react';
-import { renderHook, act } from '@testing-library/react';
+import { render, renderHook, act } from '@testing-library/react';
 
 // Mock the analytics utils completely
 vi.mock('../../../../src/renderer/src/utils/analytics', () => ({
   analytics: {
     getStatus: vi.fn(),
-    trackError: vi.fn()
+    track: vi.fn(),
+    page: vi.fn(),
+    trackError: vi.fn(),
   },
   trackEvent: vi.fn(),
   trackPage: vi.fn(),
-  trackError: vi.fn()
+  trackError: vi.fn(),
 }));
 
 // Mock window.location
@@ -19,13 +21,22 @@ vi.mock('../../../../src/renderer/src/utils/analytics', () => ({
     pathname: '/contacts',
     href: 'http://localhost:3003/contacts',
     search: '',
-    hash: ''
-  }
+    hash: '',
+  },
 };
 
 // Import after mocking
-import { useAnalytics, withAnalytics, useTrackInteraction } from '../../../../src/renderer/src/hooks/useAnalytics';
-import { analytics, trackEvent, trackPage, trackError } from '../../../../src/renderer/src/utils/analytics';
+import {
+  useAnalytics,
+  withAnalytics,
+  useTrackInteraction,
+} from '../../../../src/renderer/src/hooks/useAnalytics';
+import {
+  analytics,
+  trackEvent,
+  trackPage,
+  trackError,
+} from '../../../../src/renderer/src/utils/analytics';
 
 describe('useAnalytics', () => {
   beforeEach(() => {
@@ -33,7 +44,7 @@ describe('useAnalytics', () => {
     vi.mocked(analytics.getStatus).mockResolvedValue({
       enabled: true,
       userId: 'test-user',
-      sessionId: 'test-session'
+      sessionId: 'test-session',
     });
   });
 
@@ -49,7 +60,7 @@ describe('useAnalytics', () => {
 
   it('should track home page when pathname is empty', () => {
     (global as any).window.location.pathname = '/';
-    
+
     renderHook(() => useAnalytics());
 
     expect(vi.mocked(trackPage)).toHaveBeenCalledWith('home');
@@ -62,7 +73,9 @@ describe('useAnalytics', () => {
       await result.current.track('test_event', { prop: 'value' });
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('test_event', { prop: 'value' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('test_event', {
+      prop: 'value',
+    });
   });
 
   it('should provide trackClick function', async () => {
@@ -72,9 +85,9 @@ describe('useAnalytics', () => {
       await result.current.trackClick('button', { id: 'save-btn' });
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('click', { 
-      element: 'button', 
-      id: 'save-btn' 
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('click', {
+      element: 'button',
+      id: 'save-btn',
     });
   });
 
@@ -85,9 +98,9 @@ describe('useAnalytics', () => {
       await result.current.trackFormSubmit('contact-form', { fields: 3 });
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('form_submit', { 
-      form_name: 'contact-form', 
-      fields: 3 
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('form_submit', {
+      form_name: 'contact-form',
+      fields: 3,
     });
   });
 
@@ -98,9 +111,9 @@ describe('useAnalytics', () => {
       await result.current.trackFeatureUsage('export', { format: 'csv' });
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('feature_used', { 
-      feature: 'export', 
-      format: 'csv' 
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('feature_used', {
+      feature: 'export',
+      format: 'csv',
     });
   });
 
@@ -113,9 +126,9 @@ describe('useAnalytics', () => {
     });
 
     expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
-      error, 
-      { context: 'test' }, 
-      'renderer', 
+      error,
+      { context: 'test' },
+      'renderer',
       'ui_interaction'
     );
   });
@@ -128,7 +141,7 @@ describe('useAnalytics', () => {
       expect(status).toEqual({
         enabled: true,
         userId: 'test-user',
-        sessionId: 'test-session'
+        sessionId: 'test-session',
       });
     });
 
@@ -168,10 +181,11 @@ describe('withAnalytics', () => {
     const TestComponent = () => <div>Test</div>;
     const WrappedComponent = withAnalytics('TestComponent')(TestComponent);
 
-    renderHook(() => React.createElement(WrappedComponent));
+    render(React.createElement(WrappedComponent));
 
     expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('feature_used', {
-      component: 'TestComponent'
+      feature: 'component_viewed',
+      component: 'TestComponent',
     });
   });
 });
@@ -186,14 +200,12 @@ describe('useTrackInteraction', () => {
     const mockAction = vi.fn().mockResolvedValue(undefined);
 
     await act(async () => {
-      await result.current.trackInteraction(
-        'button_click',
-        mockAction,
-        { button: 'save' }
-      );
+      await result.current('button_click', mockAction, { button: 'save' });
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', {
+      button: 'save',
+    });
     expect(mockAction).toHaveBeenCalled();
   });
 
@@ -202,14 +214,12 @@ describe('useTrackInteraction', () => {
     const mockAction = vi.fn();
 
     await act(async () => {
-      await result.current.trackInteraction(
-        'button_click',
-        mockAction,
-        { button: 'save' }
-      );
+      await result.current('button_click', mockAction, { button: 'save' });
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', {
+      button: 'save',
+    });
     expect(mockAction).toHaveBeenCalled();
   });
 
@@ -220,32 +230,43 @@ describe('useTrackInteraction', () => {
 
     await act(async () => {
       await expect(
-        result.current.trackInteraction('button_click', mockAction, { button: 'save' })
+        result.current('button_click', mockAction, { button: 'save' })
       ).rejects.toThrow('Action failed');
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', { button: 'save' });
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', {
+      button: 'save',
+    });
     expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
       error,
-      { event: 'button_click', button: 'save' }
+      { event: 'button_click', button: 'save' },
+      'renderer',
+      'ui_interaction'
     );
   });
 
   it('should track error when synchronous action throws', async () => {
     const { result } = renderHook(() => useTrackInteraction());
     const error = new Error('Sync action failed');
-    const mockAction = vi.fn(() => { throw error; });
-
-    await act(async () => {
-      await expect(
-        result.current.trackInteraction('button_click', mockAction)
-      ).rejects.toThrow('Sync action failed');
+    const mockAction = vi.fn(() => {
+      throw error;
     });
 
-    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('button_click', undefined);
+    await act(async () => {
+      await expect(result.current('button_click', mockAction)).rejects.toThrow(
+        'Sync action failed'
+      );
+    });
+
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(
+      'button_click',
+      undefined
+    );
     expect(vi.mocked(analytics.trackError)).toHaveBeenCalledWith(
       error,
-      { event: 'button_click' }
+      { event: 'button_click' },
+      'renderer',
+      'ui_interaction'
     );
   });
 
@@ -255,19 +276,19 @@ describe('useTrackInteraction', () => {
     const mockAction = vi.fn().mockRejectedValue(error);
 
     await act(async () => {
-      await expect(
-        result.current.trackInteraction('test_event', mockAction)
-      ).rejects.toThrow('Test error');
+      await expect(result.current('test_event', mockAction)).rejects.toThrow(
+        'Test error'
+      );
     });
   });
 
   it('should memoize trackInteraction function', () => {
     const { result, rerender } = renderHook(() => useTrackInteraction());
 
-    const firstTrackInteraction = result.current.trackInteraction;
+    const firstTrackInteraction = result.current;
 
     rerender();
 
-    expect(result.current.trackInteraction).toBe(firstTrackInteraction);
+    expect(result.current).toBe(firstTrackInteraction);
   });
 });

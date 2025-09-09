@@ -324,6 +324,10 @@ contextBridge.exposeInMainWorld('api', {
       'contact:batch:create',
       'contact:validate',
       
+      // Contact Intelligence
+      'intelligence:findDuplicates',
+      'intelligence:mergeDuplicates',
+      
       // Company Management - specialized operations only (main CRUD via kg:query)
       'company:search', // Keep for specialized search functionality
       
@@ -357,7 +361,9 @@ contextBridge.exposeInMainWorld('api', {
       'gmail:startOAuth',
       'gmail:disconnect', 
       'gmail:getStatus',
+      'gmail:forceReloadCredentials',
       'gmail:sync',
+      'gmail:getContactSuggestions',
       'macContacts:getStatus',
       'macContacts:connect',
       'macContacts:disconnect',

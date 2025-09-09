@@ -53,13 +53,14 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      const result = await window.api.gmail.getContactSuggestions({
-        page,
-        limit: state.pagination.itemsPerPage
-      });
+      // Convert page-based pagination to offset-based
+      const limit = state.pagination.itemsPerPage;
+      const offset = (page - 1) * limit;
+      
+      const result = await window.api.invoke('gmail:getContactSuggestions', limit, offset);
 
       if (result.success && result.data) {
-        const { suggestions, pagination, blacklist } = result.data;
+        const suggestions = result.data;
 
         // Map suggestions to ensure they have all required fields
         const mappedSuggestions: GmailContactSuggestion[] = suggestions.map((suggestion: any) => ({
@@ -67,7 +68,7 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
           name: suggestion.name,
           email: suggestion.email,
           frequency: suggestion.frequency || 0,
-          lastContact: new Date(suggestion.lastContact),
+          lastContact: suggestion.lastContact ? new Date(suggestion.lastContact) : new Date(),
           source: suggestion.source || 'gmail',
           additionalData: suggestion.additionalData || {},
           relevanceScore: suggestion.relevanceScore,
@@ -76,24 +77,28 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
           analysisMetadata: suggestion.analysisMetadata
         }));
 
+        // Simple pagination handling since the service doesn't return pagination metadata
+        const totalSuggestions = mappedSuggestions.length;
+        const totalPages = Math.ceil(totalSuggestions / limit) || 1;
+
         setState(prev => ({
           ...prev,
           loading: false,
           suggestions: mappedSuggestions,
           pagination: {
-            currentPage: pagination?.currentPage || page,
-            totalPages: pagination?.totalPages || 1,
-            itemsPerPage: pagination?.itemsPerPage || prev.pagination.itemsPerPage
+            currentPage: page,
+            totalPages: totalPages,
+            itemsPerPage: limit
           },
-          blacklist: new Set(blacklist || []),
+          blacklist: prev.blacklist, // Keep existing blacklist
           error: null
         }));
 
         safeTrackEvent('gmail_suggestions_load_completed', {
           suggestions_count: mappedSuggestions.length,
           page,
-          total_pages: pagination?.totalPages || 1,
-          blacklist_size: blacklist?.length || 0,
+          total_pages: totalPages,
+          blacklist_size: 0, // Blacklist not implemented in service yet
           source: 'contact_intelligence_panel'
         });
 

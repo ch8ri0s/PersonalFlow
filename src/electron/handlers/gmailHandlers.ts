@@ -104,6 +104,25 @@ export function registerGmailHandlers(
     )
   );
 
+  // Force reload credentials (for debugging connection issues)
+  registeredEvents.push(
+    HandlerFactory.createCustomHandler(
+      ipcMain,
+      'gmail:forceReloadCredentials',
+      async () => {
+        logger.info('Force reloading Gmail credentials');
+        await gmailService.reloadCredentials();
+        const status = await gmailService.getConnectionStatus();
+        logger.info('📡 Gmail connection status after force reload:', { status });
+        return createSuccessResult(status, 'Credentials reloaded successfully');
+      },
+      {
+        context: 'Gmail Handler',
+        operation: 'Force Reload Credentials',
+      }
+    )
+  );
+
   // Disconnect Gmail
   registeredEvents.push(
     HandlerFactory.createCustomHandler(

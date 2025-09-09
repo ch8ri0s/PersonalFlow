@@ -684,13 +684,13 @@ export class ServiceRegistry {
     this.register(
       {
         id: 'contactIntelligenceService',
-        factory: (db) => {
-          return new ContactIntelligenceService(db);
+        factory: (db, contactDeduplicationService) => {
+          return new ContactIntelligenceService(db, contactDeduplicationService);
         },
-        dependencies: ['db'],
+        dependencies: ['db', 'contactDeduplicationService'],
         optional: true,
         backgroundInit: true,
-        description: 'AI-powered contact insights and analysis',
+        description: 'AI-powered contact insights and analysis with enhanced deduplication',
         tags: ['optional', 'ai', 'intelligence'],
       },
       ServiceCategory.OPTIONAL

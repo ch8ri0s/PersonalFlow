@@ -171,7 +171,7 @@ export class GmailCredentialManager {
       // Try biometric storage first if available
       if (this.biometricService) {
         try {
-          logger.info('Attempting to load credentials from biometric storage');
+          logger.info('🔑 Attempting to load credentials from biometric storage');
           const biometricCreds =
             await this.biometricService.getCredentials('gmail');
           if (biometricCreds) {
@@ -184,21 +184,24 @@ export class GmailCredentialManager {
                 userEmail: this.userEmail,
                 hasAccessToken: !!biometricCreds.access_token,
                 hasRefreshToken: !!biometricCreds.refresh_token,
+                accessTokenPrefix: biometricCreds.access_token ? biometricCreds.access_token.substring(0, 10) + '...' : 'none',
               }
             );
             return;
           } else {
-            logger.info('No credentials found in biometric storage');
+            logger.info('🔍 No credentials found in biometric storage');
           }
         } catch (error) {
-          logger.warn('Failed to load credentials from biometric storage', {
-            error,
+          logger.warn('⚠️ Failed to load credentials from biometric storage', {
+            error: error instanceof Error ? error.message : String(error),
           });
         }
+      } else {
+        logger.info('🔍 No biometric service available, skipping biometric storage check');
       }
 
       // Fall back to regular secure storage
-      logger.info('Attempting to load credentials from regular secure storage');
+      logger.info('🗂️ Attempting to load credentials from regular secure storage');
       const storedCredentials =
         await this.secureStorage.getItem('gmail-credentials');
       if (storedCredentials) {
@@ -212,10 +215,12 @@ export class GmailCredentialManager {
             userEmail: this.userEmail,
             hasAccessToken: !!this.credentials?.access_token,
             hasRefreshToken: !!this.credentials?.refresh_token,
+            accessTokenPrefix: this.credentials?.access_token ? this.credentials.access_token.substring(0, 10) + '...' : 'none',
+            credentialKeys: Object.keys(credentials),
           }
         );
       } else {
-        logger.info('No credentials found in regular secure storage');
+        logger.info('🔍 No credentials found in regular secure storage');
       }
     } catch (error) {
       logger.warn('Failed to load stored credentials', { error });
@@ -340,6 +345,15 @@ export class GmailCredentialManager {
         );
       }
     }
+
+    // Additional debugging for the reported issue
+    logger.info('🔍 Gmail connection status check:', {
+      hasCredentials: !!this.credentials,
+      hasAccessToken: !!(this.credentials?.access_token),
+      userEmail: this.userEmail,
+      hasBiometricService: !!this.biometricService,
+      credentialKeys: this.credentials ? Object.keys(this.credentials) : [],
+    });
 
     const isConnected = !!(this.credentials && this.credentials.access_token);
 

@@ -265,7 +265,17 @@ export const useSettings = (
 
   const refreshIntegration = async (serviceId: string) => {
     try {
-      const result = await window.api.invoke(`${serviceId}:refresh`);
+      let result;
+      
+      if (serviceId === 'gmail') {
+        // For Gmail, use the specific force reload credentials endpoint
+        logger.info('Forcing Gmail credential reload...');
+        result = await window.api.invoke('gmail:forceReloadCredentials');
+      } else {
+        // For other services, use generic refresh
+        result = await window.api.invoke(`${serviceId}:refresh`);
+      }
+      
       if (result.success) {
         if (serviceId === 'gmail') {
           await loadGmailStatus();

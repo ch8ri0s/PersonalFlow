@@ -3,26 +3,31 @@ import { DatabaseService } from '../../types/services';
 import { Contact } from '../../types/database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
 import { withServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
+import { ContactDeduplicationService } from './ContactDeduplicationService';
 
 /**
  * ContactIntelligenceService - Handles duplicate detection and contact intelligence operations
  */
 export class ContactIntelligenceService extends DatabaseTransactionMixin {
-  constructor(db: DatabaseService) {
+  private deduplicationService?: ContactDeduplicationService;
+
+  constructor(db: DatabaseService, deduplicationService?: ContactDeduplicationService) {
     super(db);
+    this.deduplicationService = deduplicationService;
   }
 
   /**
-   * Find duplicate contacts using fuzzy matching algorithms
+   * Find duplicate contacts using enhanced deduplication service
    */
   async findDuplicates(contactId?: string, contacts?: Contact[]): Promise<any[]> {
     const startTime = Date.now();
     
     const result = await withServiceErrorHandling(
       async () => {
-        logger.info('🔍 Starting duplicate detection process', { 
+        logger.info('🔍 Starting enhanced duplicate detection process', { 
           contactId, 
           mode: contactId ? 'specific-contact' : 'full-scan',
+          usingEnhancedService: !!this.deduplicationService,
           timestamp: new Date().toISOString()
         });
 
@@ -41,54 +46,104 @@ export class ContactIntelligenceService extends DatabaseTransactionMixin {
         
         logger.info('📊 Contact data retrieved for analysis', { 
           totalContacts: contacts.length,
-          hasContactId: !!contactId
+          hasContactId: !!contactId,
+          usingEnhancedService: !!this.deduplicationService
         });
 
-        if (contactId) {
-          const targetContact = contacts.find(c => c.id === contactId);
-          if (!targetContact) {
-            logger.warn('⚠️ Target contact not found for duplicate detection', { contactId });
-            return [];
-          }
-          
-          const contactDuplicates = this.findDuplicatesForContact(targetContact, contacts);
-          duplicates.push(...contactDuplicates);
-        } else {
-          // Find duplicates for all contacts
-          const processedPairs = new Set<string>();
-          
-          for (let i = 0; i < contacts.length; i++) {
-            // Log progress
-            if (i % 100 === 0 && i > 0) {
-              logger.info('📊 Duplicate detection progress', {
-                processed: i,
-                total: contacts.length,
-                percentage: Math.round((i / contacts.length) * 100)
-              });
+        // Use enhanced deduplication service if available
+        if (this.deduplicationService && contacts.length > 0) {
+          if (contactId) {
+            // Find duplicates for specific contact
+            const targetContact = contacts.find(c => c.id === contactId);
+            if (!targetContact) {
+              logger.warn('⚠️ Target contact not found for duplicate detection', { contactId });
+              return [];
             }
-
-            for (let j = i + 1; j < contacts.length; j++) {
-              const contact1 = contacts[i];
-              const contact2 = contacts[j];
+            
+            const formData = this.convertContactToFormData(targetContact);
+            const deduplicationResult = await this.deduplicationService.checkForDuplicates(formData);
+            
+            if (deduplicationResult.hasDuplicates && deduplicationResult.possibleDuplicates) {
+              duplicates.push(...deduplicationResult.possibleDuplicates.map(dup => ({
+                id: `dup-${targetContact.id}-${dup.id}`,
+                name: dup.name,
+                email: dup.email,
+                phone: dup.phone,
+                company: dup.company,
+                confidence: dup.confidence,
+                conflictFields: dup.matchingFields || [],
+                mergePreview: {
+                  primaryContact: targetContact,
+                  duplicateContact: contacts?.find(c => c.id === dup.id),
+                  suggestedMerge: {
+                    action: 'merge',
+                    reasoning: `Enhanced match with ${dup.confidence}% confidence`
+                  }
+                }
+              })));
+            }
+          } else {
+            // Scan all contacts using the enhanced service
+            const processedContacts = new Set<string>();
+            
+            for (let i = 0; i < contacts.length; i++) {
+              const contact = contacts[i];
+              if (processedContacts.has(contact.id)) continue;
               
-              const pairId = [contact1.id, contact2.id].sort().join('___');
-              if (processedPairs.has(pairId)) continue;
-              processedPairs.add(pairId);
+              // Log progress for large datasets
+              if (i % 50 === 0 && i > 0) {
+                logger.info('📊 Enhanced duplicate detection progress', {
+                  processed: i,
+                  total: contacts.length,
+                  percentage: Math.round((i / contacts.length) * 100)
+                });
+              }
 
-              const similarity = this.calculateContactSimilarity(contact1, contact2);
+              const formData = this.convertContactToFormData(contact);
+              const deduplicationResult = await this.deduplicationService.checkForDuplicates(formData);
               
-              if (similarity.confidence >= 60) {
-                const duplicate = this.createDuplicateResult(contact1, contact2, similarity);
-                duplicates.push(duplicate);
+              if (deduplicationResult.hasDuplicates && deduplicationResult.possibleDuplicates) {
+                for (const dup of deduplicationResult.possibleDuplicates) {
+                  // Avoid processing the same pair twice
+                  const pairId = [contact.id, dup.id].sort().join('___');
+                  if (processedContacts.has(pairId)) continue;
+                  processedContacts.add(pairId);
+                  
+                  const duplicateContact = contacts.find(c => c.id === dup.id);
+                  if (duplicateContact) {
+                    duplicates.push({
+                      id: `dup-${pairId}`,
+                      name: dup.name,
+                      email: dup.email,
+                      phone: dup.phone,
+                      company: dup.company,
+                      confidence: dup.confidence,
+                      conflictFields: dup.matchingFields || [],
+                      mergePreview: {
+                        primaryContact: contact,
+                        duplicateContact: duplicateContact,
+                        suggestedMerge: {
+                          action: 'merge',
+                          reasoning: `Enhanced match with ${dup.confidence}% confidence using sophisticated deduplication strategies`
+                        }
+                      }
+                    });
+                  }
+                }
               }
             }
           }
+        } else {
+          // Fallback to basic duplicate detection if enhanced service not available
+          logger.warn('⚠️ Enhanced deduplication service not available, using fallback method');
+          duplicates.push(...await this.basicDuplicateDetection(contacts, contactId));
         }
 
         const endTime = Date.now();
-        logger.info('✅ Duplicate detection completed', {
+        logger.info('✅ Enhanced duplicate detection completed', {
           duplicatesFound: duplicates.length,
-          executionTimeMs: endTime - startTime
+          executionTimeMs: endTime - startTime,
+          usingEnhancedService: !!this.deduplicationService
         });
 
         return duplicates;
@@ -101,7 +156,65 @@ export class ContactIntelligenceService extends DatabaseTransactionMixin {
   }
 
   /**
-   * Find duplicates for a specific contact
+   * Convert contact to form data format expected by deduplication service
+   */
+  private convertContactToFormData(contact: Contact) {
+    return {
+      firstName: contact.first_name || '',
+      lastName: contact.last_name || '',
+      emails: contact.email ? [{ id: `email-0`, value: contact.email, isPrimary: true }] : [],
+      phones: contact.phone ? [{ id: `phone-0`, value: contact.phone, isPrimary: true }] : [],
+      addresses: [],
+      meetingIds: [],
+      company: contact.company || '',
+      jobTitle: contact.job_title || '',
+      notes: contact.notes || '',
+      linkedinUrl: contact.linkedin || ''
+    };
+  }
+
+  /**
+   * Basic duplicate detection fallback when enhanced service is not available
+   */
+  private async basicDuplicateDetection(contacts: Contact[], contactId?: string): Promise<any[]> {
+    const duplicates: any[] = [];
+
+    if (contactId) {
+      const targetContact = contacts.find(c => c.id === contactId);
+      if (!targetContact) {
+        return [];
+      }
+      
+      const contactDuplicates = this.findDuplicatesForContact(targetContact, contacts);
+      duplicates.push(...contactDuplicates);
+    } else {
+      // Find duplicates for all contacts using basic algorithm
+      const processedPairs = new Set<string>();
+      
+      for (let i = 0; i < contacts.length; i++) {
+        for (let j = i + 1; j < contacts.length; j++) {
+          const contact1 = contacts[i];
+          const contact2 = contacts[j];
+          
+          const pairId = [contact1.id, contact2.id].sort().join('___');
+          if (processedPairs.has(pairId)) continue;
+          processedPairs.add(pairId);
+
+          const similarity = this.calculateContactSimilarity(contact1, contact2);
+          
+          if (similarity.confidence >= 60) {
+            const duplicate = this.createDuplicateResult(contact1, contact2, similarity);
+            duplicates.push(duplicate);
+          }
+        }
+      }
+    }
+
+    return duplicates;
+  }
+
+  /**
+   * Find duplicates for a specific contact (fallback method)
    */
   private findDuplicatesForContact(targetContact: Contact, allContacts: Contact[]): any[] {
     const duplicates: any[] = [];

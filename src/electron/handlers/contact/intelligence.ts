@@ -11,10 +11,11 @@ import { ContactEvents } from '../../../contracts/contacts';
 import ContactCreateOrchestrator from '../../../services/contact/ContactCreateOrchestrator';
 
 export const INTELLIGENCE_EVENTS = {
-  FIND_DUPLICATES: 'contact:findDuplicates',
+  FIND_DUPLICATES: 'intelligence:findDuplicates',
   SCAN_DUPLICATES: 'contact:scanDuplicates',
   GET_MERGE_PREVIEW: 'contact:getMergePreview',
   MERGE_DUPLICATE: ContactEvents.mergeDuplicate,
+  MERGE_DUPLICATES: 'intelligence:mergeDuplicates',
 };
 
 export function registerIntelligenceHandlers(
@@ -25,7 +26,49 @@ export function registerIntelligenceHandlers(
   const extendedContactService =
     services.contactService as ExtendedContactService;
 
-  // MERGE DUPLICATE (contract event) -> call existing mergeDuplicateContacts
+  // FIND DUPLICATES - Use ContactIntelligenceService if available
+  if (services.contactIntelligenceService) {
+    const findDuplicatesEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      INTELLIGENCE_EVENTS.FIND_DUPLICATES,
+      async (contactId?: string) => {
+        logger.info('Finding duplicates via ContactIntelligenceService', { contactId });
+        return await services.contactIntelligenceService!.findDuplicates(contactId);
+      },
+      {
+        context: 'Contact Intelligence',
+        operation: 'Find Duplicates',
+      }
+    );
+    registered.push(findDuplicatesEvent);
+  } else {
+    logger.warn('ContactIntelligenceService not available, skipping findDuplicates handler');
+  }
+
+  // MERGE DUPLICATES - Use ContactIntelligenceService if available
+  if (services.contactIntelligenceService) {
+    const mergeDuplicatesEvent = HandlerFactory.createCustomHandler(
+      ipcMain,
+      INTELLIGENCE_EVENTS.MERGE_DUPLICATES,
+      async (duplicateId: string) => {
+        if (!duplicateId) {
+          throw new Error('duplicateId is required');
+        }
+        logger.info('Merging duplicate via ContactIntelligenceService', { duplicateId });
+        return await services.contactIntelligenceService!.mergeDuplicate(duplicateId);
+      },
+      {
+        context: 'Contact Intelligence',
+        operation: 'Merge Duplicates',
+        requiredParams: ['duplicateId'],
+      }
+    );
+    registered.push(mergeDuplicatesEvent);
+  } else {
+    logger.warn('ContactIntelligenceService not available, skipping mergeDuplicates handler');
+  }
+
+  // MERGE DUPLICATE (legacy contract event) -> call existing mergeDuplicateContacts
   const mergeEvent = HandlerFactory.createCustomHandler(
     ipcMain,
     INTELLIGENCE_EVENTS.MERGE_DUPLICATE,

@@ -48,7 +48,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      const result = await window.api.contact.findDuplicates();
+      const result = await window.api.invoke('intelligence:findDuplicates');
       
       if (result.success && result.data) {
         const duplicates = result.data.map((duplicate: any) => ({
@@ -134,7 +134,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         source: 'contact_intelligence_panel'
       });
 
-      const result = await window.api.contact.mergeDuplicate(duplicateId);
+      const result = await window.api.invoke('intelligence:mergeDuplicates', duplicateId);
       
       if (result.success) {
         // Remove the merged duplicate from the list

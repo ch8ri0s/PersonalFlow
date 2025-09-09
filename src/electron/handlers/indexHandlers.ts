@@ -225,7 +225,10 @@ export async function registerAllHandlers(
             );
             return [];
           }
-          logger.info('Registering contact intelligence handlers');
+          logger.info('Registering contact intelligence handlers', {
+            hasContactService: !!services.contactService,
+            hasContactIntelligenceService: !!services.contactIntelligenceService
+          });
           const events = registerContactIntelligenceHandlers(
             ipcMain,
             services as any
@@ -233,7 +236,7 @@ export async function registerAllHandlers(
           logger.info('Contact intelligence handlers registered', { events });
           return events;
         },
-        requires: ['contactService'],
+        requires: ['contactService'], // Only require contactService, contactIntelligenceService is optional
       },
       {
         name: 'note',

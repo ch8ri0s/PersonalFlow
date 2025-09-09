@@ -340,20 +340,10 @@ export class HandlerRegistry {
       },
       {
         eventName: 'intelligence:mergeDuplicates',
-        handler: (duplicateId: string, customMerge?: any) =>
-          services.contactIntelligenceService!.mergeDuplicateContacts(
-            duplicateId,
-            customMerge
-          ),
+        handler: (duplicateId: string) =>
+          services.contactIntelligenceService!.mergeDuplicate(duplicateId),
         requiredParams: ['duplicateId'],
         description: 'Merge duplicate contacts',
-      },
-      {
-        eventName: 'intelligence:getMergePreview',
-        handler: (duplicateId: string) =>
-          services.contactIntelligenceService!.getMergePreview(duplicateId),
-        requiredParams: ['duplicateId'],
-        description: 'Get merge preview',
       },
     ];
 

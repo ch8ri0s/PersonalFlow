@@ -1,0 +1,223 @@
+@startuml PersonalFlow-Integration-Architecture
+!theme plain
+!define STYLE_CORE <<core,lightblue>>
+!define STYLE_INTEGRATION <<integration,lightyellow>>
+!define STYLE_EXTERNAL <<external,lightgray>>
+!define STYLE_PRIVACY <<privacy,lightgreen>>
+
+title PersonalFlow CRM - Integration Architecture
+
+package "PersonalFlow Core" STYLE_CORE {
+  [ContactService] as Contact
+  [CompanyService] as Company
+  [SecurityService] as Security
+  [UserService] as User
+}
+
+package "Integration Layer" STYLE_INTEGRATION {
+  [OAuth2Manager] as OAuth2
+  [RateLimitManager] as RateLimit
+  [CircuitBreaker] as CircuitBreaker
+  [DataMinimizer] as DataMin
+  [ConsentValidator] as ConsentVal
+  [APIAbstraction] as APIAbstract
+}
+
+package "Privacy Controls" STYLE_PRIVACY {
+  [ConsentManager] as Consent
+  [AuditLogger] as Audit
+  [DataController] as DataController
+  [PrivacyValidator] as PrivacyVal
+}
+
+cloud "External Services" STYLE_EXTERNAL {
+  [Gmail API] as Gmail
+  [LinkedIn API] as LinkedIn
+  [OpenAI API] as OpenAI
+  [Anthropic API] as Anthropic
+  [HuggingFace API] as HuggingFace
+}
+
+storage "Local AI Models" {
+  [Transformers.js] as TransformersJS
+  [ONNX Runtime] as ONNX
+  [Local Embeddings] as LocalEmbed
+}
+
+actor "User" as User
+
+' Core service interactions
+User --> Contact : Manage contacts
+User --> Company : Manage companies
+Contact --> Company : Company associations
+Security --> User : Authentication
+
+' Integration flow with privacy controls
+Contact --> OAuth2 : Request external data
+OAuth2 --> ConsentVal : Validate user consent
+ConsentVal --> Consent : Check consent status
+Consent --> DataMin : Apply data minimization
+DataMin --> RateLimit : Apply rate limits
+RateLimit --> CircuitBreaker : Check service health
+CircuitBreaker --> APIAbstract : Make API calls
+
+' External service connections
+APIAbstract --> Gmail : OAuth2 + Metadata only
+APIAbstract --> LinkedIn : Professional data
+APIAbstract --> OpenAI : Optional AI processing
+APIAbstract --> Anthropic : Optional AI processing
+APIAbstract --> HuggingFace : Optional AI models
+
+' Local AI preference
+APIAbstract --> TransformersJS : Local AI processing (preferred)
+APIAbstract --> ONNX : Local model inference
+APIAbstract --> LocalEmbed : Local embeddings
+
+' Privacy and audit
+APIAbstract --> Audit : Log all API calls
+Audit --> DataController : GDPR compliance
+PrivacyVal --> APIAbstract : Validate privacy rules
+
+' Gmail Integration Details
+package "Gmail Integration" {
+  [GmailAuthenticator] as GmailAuth
+  [GmailMetadataExtractor] as GmailMeta
+  [ContactSuggestionEngine] as ContactSuggest
+  [EmailDomainParser] as DomainParser
+}
+
+GmailAuth --> Gmail : OAuth2 authentication\n(minimal scopes)
+GmailMeta --> Gmail : Extract headers/metadata only
+ContactSuggest --> GmailMeta : Analyze communication patterns
+DomainParser --> GmailMeta : Extract company information
+
+OAuth2 --> GmailAuth
+APIAbstract --> GmailMeta
+Contact --> ContactSuggest
+Company --> DomainParser
+
+' LinkedIn Integration Details
+package "LinkedIn Integration" {
+  [LinkedInAuthenticator] as LinkedInAuth
+  [ProfessionalDataExtractor] as ProfDataExtract
+  [CompanyEnricher] as CompanyEnrich
+  [NetworkAnalyzer] as NetworkAnalyze
+}
+
+LinkedInAuth --> LinkedIn : OAuth2 professional scopes
+ProfDataExtract --> LinkedIn : Professional profiles only
+CompanyEnrich --> LinkedIn : Company information
+NetworkAnalyze --> LinkedIn : Connection analysis
+
+OAuth2 --> LinkedInAuth
+APIAbstract --> ProfDataExtract
+Company --> CompanyEnrich
+Contact --> NetworkAnalyze
+
+' AI Services Integration
+package "AI Integration" {
+  [LLMRouter] as LLMRouter
+  [LocalAIProcessor] as LocalAI
+  [ExternalAIProcessor] as ExternalAI
+  [PrivacyAIController] as AIPrivacy
+}
+
+LLMRouter --> LocalAI : Prefer local processing
+LLMRouter --> ExternalAI : Optional external processing
+LocalAI --> TransformersJS : Use local models
+ExternalAI --> OpenAI : With explicit consent
+ExternalAI --> Anthropic : With explicit consent
+AIPrivacy --> LLMRouter : Control AI data flow
+AIPrivacy --> Consent : Validate AI consent
+
+APIAbstract --> LLMRouter
+Contact --> AIPrivacy
+Company --> AIPrivacy
+
+note right of Gmail
+  **Gmail Privacy Integration:**
+  - OAuth2 with minimal scopes (read metadata only)
+  - Headers and sender/recipient data only
+  - No email content access or storage
+  - Rate limited: 250 quota units/user/second
+  - Complete audit trail of all API calls
+  - User can revoke access at any time
+end note
+
+note right of LinkedIn
+  **LinkedIn Professional Integration:**
+  - OAuth2 r_liteprofile and r_emailaddress scopes
+  - Professional data only (no personal content)
+  - Company information and public profiles
+  - Explicit user consent required
+  - Data used only for professional context
+  - No automated posting or messaging
+end note
+
+note left of TransformersJS
+  **Local-First AI Processing:**
+  - Transformers.js for in-browser ML
+  - ONNX runtime for model inference
+  - No data leaves user's device
+  - Offline-capable processing
+  - Models downloaded and cached locally
+  - Privacy-preserving by design
+end note
+
+note bottom of OAuth2
+  **Security Patterns:**
+  - OAuth2 PKCE for public clients
+  - Token refresh with secure storage
+  - Scope minimization principle
+  - Circuit breaker for service failures
+  - Rate limiting per service/user
+  - Complete request/response logging
+end note
+
+package "Error Handling & Resilience" {
+  [RetryManager] as Retry
+  [FallbackManager] as Fallback
+  [HealthMonitor] as Health
+}
+
+CircuitBreaker --> Health : Monitor service health
+CircuitBreaker --> Retry : Retry failed requests
+CircuitBreaker --> Fallback : Use fallback when service down
+
+Retry --> APIAbstract
+Fallback --> LocalAI : Fallback to local processing
+Health --> Audit : Log service health
+
+note right of CircuitBreaker
+  **Resilience Strategy:**
+  - Circuit breaker prevents cascade failures
+  - Exponential backoff for retries
+  - Graceful degradation when services unavailable
+  - Local AI fallback for external AI failures
+  - User notification of service limitations
+end note
+
+package "Data Flow Control" {
+  [InputValidator] as InputVal
+  [OutputSanitizer] as OutputSan
+  [ScopeEnforcer] as ScopeEnforce
+}
+
+APIAbstract --> InputVal : Validate outgoing data
+APIAbstract --> OutputSan : Sanitize incoming data
+ConsentVal --> ScopeEnforce : Enforce permission scopes
+
+InputVal --> DataMin
+OutputSan --> PrivacyVal
+ScopeEnforce --> OAuth2
+
+note top of DataMin
+  **Data Minimization Strategy:**
+  - Collect only necessary data for functionality
+  - Automatic data expiry and cleanup
+  - Scope enforcement for each integration
+  - User control over data collection depth
+  - Regular data usage audits
+end note
+
+@enduml

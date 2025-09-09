@@ -2,6 +2,34 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## 🎯 Product Vision
+
+PersonalFlow is a **privacy-focused desktop CRM** for professionals who value data sovereignty while maintaining productivity. Built with **local-first architecture**, it stores all data on the user's device with optional, selective cloud integrations.
+
+**Core Value**: Privacy by design + AI-enhanced relationship intelligence + streamlined professional workflows
+
+**Target Users**: Privacy-conscious professionals, sales professionals, founders, regulated industry professionals
+
+→ **Complete Product Vision**: See [`/docs/00-vision/`](/docs/00-vision/) and [`/docs/03-user-stories/00-overview.md`](/docs/03-user-stories/00-overview.md)
+
+## 📚 Architecture & Specifications
+
+### System Architecture
+- **Electron-based desktop CRM** with React renderer + Node.js main process
+- **Local-first SQLite storage** with AES-256 encryption
+- **Service-oriented architecture** with dependency injection (DIContainer)
+- **6-step streamlined contact workflow** with AI-powered deduplication
+
+→ **Complete Architecture**: See [`/docs/04-specification/README.md`](/docs/04-specification/README.md)  
+→ **Service Architecture**: See [`/docs/04-specification/01-service-architecture.md`](/docs/04-specification/01-service-architecture.md)  
+→ **Data Architecture**: See [`/docs/04-specification/02-data-architecture.md`](/docs/04-specification/02-data-architecture.md)
+
+### Implementation Guides
+- **Streamlined Contact Workflow**: [`/docs/05-implementation/streamlined-contact-workflow-architecture.md`](/docs/05-implementation/streamlined-contact-workflow-architecture.md)
+- **Contact Deduplication System**: [`/docs/05-implementation/contact-deduplication-system.md`](/docs/05-implementation/contact-deduplication-system.md)
+- **Dependency Injection Pattern**: [`/docs/05-implementation/dependency-injection-pattern.md`](/docs/05-implementation/dependency-injection-pattern.md)
+- **Component Patterns**: [`/docs/05-implementation/component-patterns.md`](/docs/05-implementation/component-patterns.md)
+
 # important-instruction-reminders
 Do what has been asked; nothing more, nothing less.
 NEVER create files unless they're absolutely necessary for achieving your goal.
@@ -78,100 +106,44 @@ npm run rebuild-all           # Rebuild for both environments
 npm run check-versions        # Check Node.js version compatibility
 ```
 
-## Architecture Overview
+## ⚡ Essential Development Patterns
 
-PersonalFlow is an Electron-based privacy-focused CRM with the following key architectural components:
-
-### Core Structure
-- **Electron Main Process** (`src/main/`, `src/electron/`): Application lifecycle, IPC handlers, service orchestration
-- **React Renderer** (`src/renderer/`): UI components, React application
-- **Services Layer** (`src/services/`): Business logic, data access, external integrations
-- **Database Layer** (`src/database/`): SQLite with migrations, schema management
-
-### Service Architecture
-The application follows a hierarchical service-oriented architecture with dependency injection:
-
-**Architecture Patterns:**
-- **Hierarchical Services**: All services extend `BaseService` or `DatabaseService`
-- **Dependency Injection**: DIContainer with automatic dependency resolution
-- **Service Lifecycle**: Proper initialization, shutdown, and error handling
-- **Graceful Degradation**: Optional services fail without breaking core functionality
-
-**Core Services:**
-- `DatabaseService`: SQLite connection and query management
-- `SettingsService`: Application configuration
-- `UserService`/`OrganizationService`: User and organization management
-- `ContactService`: Core contact management with AI enhancement
-
-**Intelligence Services:**
-- `AIService`: LLM integration (local + external APIs)
-- `TransformersService`: Local ML model management (Transformers.js/ONNX)
-- `KnowledgeGraphService`: Entity relationships and graph analysis
-- `ContactIntelligenceService`: AI-powered contact insights
-- `RelationshipIntelligenceService`: Network analysis
-
-**Integration Services:**
-- `GmailService`: Gmail API integration with modular architecture
-  - `GmailAuthenticationService`: OAuth2 and credential management
-  - `GmailApiService`: Gmail API operations
-  - `GmailCalendarService`: Calendar integration
-  - `GmailContactSuggestionService`: Contact suggestion generation
-  - `GmailSyncService`: Contact synchronization
-  - `GmailFeedbackService`: User feedback and blacklist management
-- `SyncService`: Data synchronization
-- `BiometricAuthenticationService`: Secure credential storage
-
-**Utility Services:**
-- `PerformanceMonitoringService`: Application performance tracking
-- `AnalyticsService`/`PostHogAnalyticsService`: Usage analytics
-- `OpikService`: LLM observability and monitoring
-
-### Gmail Service Architecture
-The Gmail integration uses a modular design with separate services:
-- `GmailAuthenticationService`: OAuth2 and credential management
-- `GmailApiService`: Gmail API operations
-- `GmailCalendarService`: Calendar integration
-- `GmailContactSuggestionService`: Contact suggestion generation
-- `GmailSyncService`: Contact synchronization
-- `GmailFeedbackService`: User feedback and blacklist management
-
-### Service Manager Pattern
-Services are initialized through `serviceManager.ts` with dependency injection using DIContainer:
-
-**Initialization Phases:**
-1. **Core Services** (Database, Settings, User) - Synchronous initialization
-2. **Essential Business Services** (Contact, AI, Knowledge Graph) - Required for UI
-3. **Background Services** (Heavy integrations, ML models) - Async, non-blocking
-4. **Service Enhancement** - Update services as dependencies become available
-
-**DI Container Features:**
-- Automatic dependency resolution and circular dependency detection
-- Service lifecycle management (initialize/shutdown)
-- Fallback mechanisms for optional services
-- Health monitoring and graceful degradation
-
-Biometric authentication is configured for credential services after initialization.
-
-### Data Flow
-1. **UI Actions**: React components trigger IPC calls
-2. **IPC Handlers**: Electron main process handlers (`src/electron/handlers/`) route to services
-3. **Service Layer**: Business logic with database transactions
-4. **Database**: SQLite with encrypted storage
-5. **External APIs**: Gmail API, LinkedIn, AI services
-
-### Key Patterns & Methodologies
-
-#### Error Handling Factory Pattern
-The application implements a sophisticated error handling system with standardized patterns:
-
-**ServiceResult Pattern:**
-- All service methods return `ServiceResult<T>` objects with consistent structure
-- Standardized success/error states with proper typing
-- Integrated logging and error tracking
-
-**IPC Error Handling:**
+### Core Service Pattern
 ```typescript
-// Use createSuccessResult and createErrorResult from ipcErrorHandler
+// All services extend BaseService or DatabaseService
+export class MyService extends DatabaseService {
+  async performOperation(data: any): Promise<ServiceResult<T>> {
+    try {
+      const result = await this.businessLogic(data);
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      return ServiceResultBuilder.error(error);
+    }
+  }
+}
+```
+
+### IPC Handler Pattern
+```typescript
+// Use UnifiedHandlerFactory for consistent handlers
+import { UnifiedHandlerFactory } from '../../utils/UnifiedHandlerFactory';
+
+registeredEvents.push(
+  UnifiedHandlerFactory.createHandler(
+    ipcMain,
+    'entity:operation',
+    async (event, data) => {
+      const result = await service.operation(data);
+      return result; // ServiceResult format
+    },
+    { validation: schema, rateLimiting: true }
+  )
+);
+```
+
+### Error Handling Pattern
+```typescript
+// Use createSuccessResult and createErrorResult
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
 
 // Success case
@@ -181,382 +153,146 @@ return createSuccessResult(data, 'Optional success message');
 return createErrorResult(error, IpcErrorCode.VALIDATION_ERROR, 'Context');
 ```
 
-**ServiceResultBuilder Utility:**
+### Testing Pattern (Vitest)
 ```typescript
-// Fluent API for building results
-ServiceResultBuilder.success(data);
-ServiceResultBuilder.error('Error message');
-ServiceResultBuilder.transform(result, transformer);
-```
-
-#### IPC Handler Registration System
-Multi-layered handler registration with automatic discovery:
-
-**Unified Handler Factory:**
-- Centralized factory for CRUD and custom handlers
-- Built-in middleware support (logging, validation, rate limiting)
-- Schema validation with Zod integration
-- Automatic error handling and response formatting
-- ServiceResult pattern for consistent responses
-
-**Dynamic Handler Registry:**
-```typescript
-// Automatic handler discovery and registration
-await HandlerRegistry.registerAll(ipcMain, services, {
-  contact: true,  // Enable with defaults
-  reminder: {     // Custom configuration
-    entityName: 'Reminder',
-    eventPrefix: 'reminder',
-    requiredCreateFields: ['contact_id', 'remind_at'],
-    enableMetrics: true,
-    middleware: [logging, validation]
-  }
-});
-```
-
-**Handler Registration Pattern:**
-```typescript
-// Handler registration with dependency validation
-{
-  name: 'gmail',
-  register: () => {
-    if (!services.gmailService) {
-      logger.warn('Gmail service not available, skipping handlers');
-      return [];
-    }
-    return registerGmailHandlers(ipcMain, services);
-  },
-  requires: ['gmailService'], // Explicit service dependencies
-}
-```
-
-**PreloadScript Security:**
-- Whitelist-based IPC channel validation
-- Type-safe API exposure with proper channel mapping
-- Security-first approach with explicit channel registration
-
-#### Service Initialization Patterns
-
-**Dependency Injection Container:**
-```typescript
-// Service manager with proper dependency ordering
-const services: Services = {
-  db: null,
-  settingsService: null,
-  // ... other services
-};
-
-// Ordered initialization with dependency resolution
-1. Core services (Database, Settings, User)
-2. Business logic services (Contact, AI, Knowledge Graph)  
-3. Integration services (Gmail, LinkedIn)
-4. Cross-cutting services (Analytics, Performance)
-```
-
-**Strategy Pattern Implementation:**
-```typescript
-// Deduplication service with multiple strategies
-class ContactDeduplicationService {
-  private strategies: IDeduplicationStrategy[] = [];
-  
-  // Initialize strategies in priority order
-  initializeStrategies() {
-    if (this.vectorStoreService) {
-      this.strategies.push(new VectorEmbeddingStrategy(...));
-    }
-    this.strategies.push(new FuzzyMatchingStrategy());
-  }
-  
-  // Use best available strategy
-  async checkForDuplicates(contactData) {
-    for (const strategy of sortedStrategies) {
-      if (strategy.isAvailable()) {
-        return await strategy.checkForDuplicates(...);
-      }
-    }
-  }
-}
-```
-
-**Service Health Monitoring:**
-- Graceful degradation when optional services fail
-- Comprehensive logging for service initialization states
-- Biometric authentication configuration after service startup
-
-#### Advanced Architectural Patterns
-
-**Streamlined Contact Workflow:**
-```typescript
-// Streamlined workflow with background processing
-export class StreamlinedContactWorkflow {
-  async processContact(data: StreamlinedContactData, options: WorkflowOptions): Promise<WorkflowResult>
-  async processContactBackground(data: StreamlinedContactData, options: WorkflowOptions): Promise<WorkflowResult>
-}
-
-// Processing phases:
-// 1. Validation → 2. Vectorization for dedup → 3. Merge if required → 4. Company extraction → 5. KG storage
-```
-
-**Component Composition Patterns:**
-- **Container-Presentation Pattern**: Separate data logic from UI rendering
-- **Custom Hook Pattern**: Extract complex logic into reusable hooks
-- **Compound Component Pattern**: Tightly related sub-components with flexible composition
-- **Component Size Guidelines**: Max 500 lines per component, 100 lines per function, 10 props max
-
-**Observer Pattern for Cross-Service Communication:**
-- Event-driven architecture for service interactions
-- Decoupled service communication through event system
-- Analytics and monitoring integration through observers
-
-**Factory Method for Service Creation:**
-- Dynamic service instantiation based on availability
-- Fallback mechanisms for optional dependencies
-- Plugin-like architecture for extensible services
-
-#### Security Patterns
-- **Layered Security**: System keychain → Encrypted storage → Biometric auth
-- **Encryption at Rest**: AES-256 encryption for sensitive data
-- **IPC Security**: Channel whitelisting and parameter validation
-- **Credential Management**: Secure storage with biometric verification
-
-#### Testing Patterns
-- **Dependency Injection**: Easy mocking and testing isolation with DIContainer
-- **Service Factories**: Consistent test service creation with proper lifecycle management
-- **Integration Testing**: End-to-end workflow validation with IPC handler testing
-- **Component Testing**: React components with jsdom environment using Vitest
-- **Hook Testing**: Custom React hooks testing with `renderHook` from React Testing Library
-
-#### Performance Patterns
-- **Lazy Loading**: Deferred service initialization for faster startup
-- **Caching Strategies**: TTL-based caching with automatic invalidation
-- **Rate Limiting**: Built-into IPC handlers for API protection
-- **Resource Management**: Automatic cleanup and memory management
-- **Background Processing**: Deferred heavy operations until after UI loads
-- **Throttled Batch Processing**: Process large datasets in small batches with delays
-
-**Background Processing Example:**
-```typescript
-// ❌ Bad - Heavy operation blocks startup and recomputes everything
-const contacts = await contactService.getAll();
-await EmbeddingCoordinator.backfill(contacts); // Blocks for minutes, recomputes all
-
-// ✅ Good - Smart deferred processing with existence checks
-setTimeout(async () => {
-  const contacts = await contactService.getAll();
-  void EmbeddingCoordinator.backfillThrottled(contacts); // Non-blocking, only new embeddings
-}, 2000);
-```
-
-**Smart Caching Pattern:**
-```typescript
-// Check if processing is needed before doing expensive operations
-static async backfillThrottled(contacts: any[]): Promise<void> {
-  // Get existing embeddings to avoid recomputation
-  const existingEmbeddings = new Set(await vectorStore.getEmbeddedContactIds());
-  const contactsNeedingEmbeddings = contacts.filter(contact => 
-    !existingEmbeddings.has(String(contact.id))
-  );
-
-  if (contactsNeedingEmbeddings.length === 0) {
-    logger.info('All contacts already have embeddings, skipping backfill');
-    return;
-  }
-  
-  // Only process what's actually needed
-  for (const contact of contactsNeedingEmbeddings) {
-    await processContact(contact);
-  }
-}
-```
-
-**Incremental Processing Pattern:**
-```typescript
-// Generate embeddings for new contacts automatically
-async createContact(data: ContactData): Promise<Contact> {
-  const contact = await this.contactService.create(data);
-  
-  // Async embedding generation - doesn't block the response
-  this.generateEmbeddingsForContact(contact).catch(error => {
-    logger.debug('Failed to generate embeddings (non-fatal)', { contactId: contact.id, error });
-  });
-  
-  return contact;
-}
-```
-
-**Throttled Processing Example:**
-```typescript
-static async backfillThrottled(items: any[]): Promise<void> {
-  const BATCH_SIZE = 2;
-  const DELAY_BETWEEN_BATCHES = 1000;
-  
-  for (let i = 0; i < items.length; i += BATCH_SIZE) {
-    const batch = items.slice(i, i + BATCH_SIZE);
-    await Promise.all(batch.map(item => processItem(item)));
-    
-    // Prevent blocking with delays between batches
-    if (i + BATCH_SIZE < items.length) {
-      await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_BATCHES));
-    }
-  }
-}
-```
-
-### Testing Architecture
-PersonalFlow uses **Vitest** as the primary testing framework, providing fast, modern testing with native ESM support.
-
-**Testing Framework Stack:**
-- **Unit & Integration Tests**: Vitest with React Testing Library
-- **Component Tests**: React components with jsdom environment 
-- **E2E Tests**: Playwright for full application workflows
-- **Mocking**: Vitest's built-in mocking (`vi.mock`, `vi.fn`)
-- **Coverage**: Native Vitest coverage with c8
-- **UI**: Vitest UI for interactive test debugging
-
-**Test Types & Structure:**
-- **Unit Tests**: Service and utility layer testing (`*.test.ts`)
-- **Integration Tests**: IPC handler and service integration (`*.integration.test.ts`)
-- **Component Tests**: React components (`*.test.tsx`)
-- **E2E Tests**: End-to-end workflows (`*.e2e.test.ts`)
-
-**Key Vitest Features Used:**
-- Fast test execution with native ESM
-- Built-in TypeScript support
-- Hot module reloading for test files
-- Snapshot testing capabilities
-- Concurrent test execution
-- Watch mode with intelligent re-running
-
-The application emphasizes privacy with local-first data storage, optional cloud sync, and comprehensive encryption of sensitive data.
-
-## Important Notes
-
-### Database Migrations
-All schema changes must use the migration system. Migrations are located in `src/database/migrations/` and use timestamp prefixes. Always implement both `up` and `down` functions.
-
-### Service Initialization Order
-Services have dependencies and must be initialized in the correct order via `serviceManager.ts`. Biometric authentication is configured after all services are initialized.
-
-### Secure Storage
-Credentials use a layered approach:
-1. System keychain (keytar) when available
-2. Encrypted electron-store as fallback
-3. Biometric authentication when configured
-
-Always ensure credentials persist between application restarts by verifying the secure storage implementation.
-
-## Development Best Practices
-
-### When Adding New Services
-1. **Follow Initialization Order**: Add to `serviceManager.ts` in dependency order
-2. **Implement ServiceResult Pattern**: All methods should return `ServiceResult<T>`
-3. **Add Error Handling**: Use `ipcErrorHandler` utilities for consistent error responses
-4. **Register IPC Handlers**: Use `UnifiedHandlerFactory` or `HandlerRegistry` for automatic registration
-5. **Update Preload Security**: Add channels to `validChannels` array in preload script
-
-### When Adding New IPC Handlers
-1. **Use Factory Methods**: Prefer `UnifiedHandlerFactory.createHandler()` over manual registration
-2. **Add Validation**: Use built-in parameter validation and schema validation
-3. **Include Middleware**: Add logging, rate limiting, and caching as appropriate
-4. **Follow Naming Conventions**: Use `entity:operation` format (e.g., `contact:create`)
-5. **Document in Registry**: Add to `HandlerRegistry` default configs for automatic discovery
-
-### Error Handling Guidelines
-```typescript
-// ✅ Good - Consistent error handling
-try {
-  const result = await someService.operation(data);
-  return createSuccessResult(result);
-} catch (error) {
-  return createErrorResult(error, IpcErrorCode.INTERNAL_ERROR, 'Operation Context');
-}
-
-// ❌ Bad - Inconsistent error responses
-try {
-  return await someService.operation(data);
-} catch (error) {
-  throw error; // Unhandled error propagation
-}
-```
-
-### Service Pattern Guidelines
-```typescript
-// ✅ Good - Strategy pattern with fallbacks
-class MyService {
-  private strategies: IStrategy[] = [];
-  
-  async performOperation(data) {
-    for (const strategy of this.strategies) {
-      if (strategy.isAvailable()) {
-        try {
-          return await strategy.execute(data);
-        } catch (error) {
-          logger.warn(`Strategy ${strategy.getName()} failed`, { error });
-          // Continue to next strategy
-        }
-      }
-    }
-    throw new Error('No strategies available');
-  }
-}
-
-// ❌ Bad - Hard dependency without fallbacks
-class MyService {
-  async performOperation(data) {
-    return await this.requiredDependency.execute(data); // Fails if dependency unavailable
-  }
-}
-```
-
-### Testing Pattern Guidelines
-```typescript
-// ✅ Good - Use service factories for consistent testing with Vitest
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-describe('ContactService', () => {
-  let contactService: ContactService;
+describe('MyService', () => {
+  let service: MyService;
   let mockDatabase: ReturnType<typeof vi.mocked<DatabaseService>>;
   
   beforeEach(() => {
     mockDatabase = createMockDatabase();
-    contactService = new ContactService(mockDatabase);
+    service = new MyService(mockDatabase);
+  });
+  
+  it('should handle success case', async () => {
+    const result = await service.operation(validData);
+    expect(result.success).toBe(true);
   });
 });
-
-// ✅ Good - Test both success and error cases
-it('should handle validation errors correctly', async () => {
-  const result = await contactService.create({});
-  expect(result.success).toBe(false);
-  expect(result.error).toContain('required');
-});
-
-// ✅ Good - Use Vitest mocking
-const mockFunction = vi.fn().mockResolvedValue({ success: true });
-vi.mock('../services/MyService', () => ({
-  MyService: vi.fn().mockImplementation(() => ({
-    method: mockFunction
-  }))
-}));
 ```
 
-### Performance Guidelines
-- **Lazy Loading**: Initialize heavy services only when needed
-- **Caching**: Use TTL-based caching for expensive operations
-- **Rate Limiting**: Apply rate limits to prevent abuse
-- **Resource Cleanup**: Always implement proper cleanup in service shutdown methods
+## 🚀 Key Workflows
 
-### Security Guidelines
-- **Input Validation**: Validate all inputs at IPC boundaries
-- **Channel Whitelisting**: Only expose necessary IPC channels in preload
-- **Credential Security**: Use biometric authentication for sensitive operations
-- **Logging Security**: Never log sensitive data (credentials, personal info)
+### 6-Step Contact Creation Process
+1. **Contact modal entry** (user input)
+2. **Check deduplication** (vector + fuzzy matching)  
+3. **Merge decision** (below threshold → proceed, above threshold → manual merge)
+4. **Auto-company extraction** (background service)
+5. **Company confirmation** (if found) or skip (if none)
+6. **Contact created** (toaster notification)
 
-# LEARNING
+**Employment Relationship Management**: When company changes, old company becomes "previous employment" with historical tracking.
 
-During doing a task, recognize what information would
-help you do the task better and faster next time.
-For example where is what in the project and save
-them to ai-learnings.md file in the project. Use that
-file to do things better and faster
-- runtime logs are accessible in /.logs
-- database is stored in Application Support folder
+→ **Complete Workflow Details**: See [`/docs/05-implementation/streamlined-contact-workflow-architecture.md`](/docs/05-implementation/streamlined-contact-workflow-architecture.md)
+
+### Performance Patterns
+
+**✅ Good - Smart Background Processing:**
+```typescript
+// Non-blocking, only processes new embeddings
+setTimeout(async () => {
+  const contacts = await contactService.getAll();
+  void EmbeddingCoordinator.backfillThrottled(contacts);
+}, 2000);
+```
+
+**✅ Good - Throttled Batch Processing:**
+```typescript
+// Process in small batches with delays
+const BATCH_SIZE = 2;
+const DELAY_BETWEEN_BATCHES = 1000;
+for (let i = 0; i < items.length; i += BATCH_SIZE) {
+  await Promise.all(batch.map(item => processItem(item)));
+  await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_BATCHES));
+}
+```
+
+## 🔧 Development Guidelines
+
+### Service Development
+1. **Extend BaseService/DatabaseService** for proper lifecycle management
+2. **Use ServiceResult pattern** for consistent error handling
+3. **Follow dependency order** in `serviceManager.ts`
+4. **Implement graceful degradation** for optional services
+5. **Add comprehensive tests** with Vitest
+
+### Database & Migrations
+- **All schema changes** must use the migration system (`src/database/migrations/`)
+- **Always implement** both `up` and `down` functions
+- **Use proper indexing** for performance with large datasets
+
+### Security & Storage
+- **Layered credential storage**: System keychain → Encrypted store → Biometric auth
+- **Never log sensitive data** (credentials, personal info)
+- **Validate all IPC inputs** with proper error handling
+- **Use channel whitelisting** in preload scripts
+
+### Performance
+- **Background processing** for heavy operations (AI, company extraction)
+- **Throttled batch processing** to prevent UI blocking
+- **Smart caching** with TTL and invalidation strategies
+- **Memory cleanup** in service shutdown methods
+
+→ **Complete Implementation Guide**: See [`/docs/04-specification/03-implementation-guide.md`](/docs/04-specification/03-implementation-guide.md)
+
+## 💡 Company Intelligence Features
+
+PersonalFlow's **privacy-first company intelligence** differentiates it from traditional CRMs:
+
+### Core Capabilities
+- **🔍 Automatic Company Extraction**: LLM-powered extraction from contact data
+- **📈 Company Growth Tracking**: Monitor size changes and expansion over time
+- **🏢 Industry Classification**: Automatic tagging and categorization
+- **💼 Employment History**: Track career progression across companies
+- **🎯 Key Contact Identification**: Identify decision-makers and influencers
+- **🕸️ Network Analysis**: Relationship strength and influence patterns
+
+### Privacy-Compliant Processing
+- **🏠 Local Processing**: All analysis happens locally when possible
+- **🔒 Transparent AI Usage**: Clear indicators for cloud LLM usage
+- **⚙️ User Control**: Granular control over data processing
+- **📋 Audit Trail**: Complete logging of AI activities
+
+→ **Complete Company Intelligence Specs**: See [`/docs/03-user-stories/05-company-intelligence-features.md`](/docs/03-user-stories/05-company-intelligence-features.md)
+
+## 🗂️ Project Structure & Navigation
+
+### Key Directories
+- **`/src/services/`**: Business logic services with dependency injection
+- **`/src/electron/handlers/`**: IPC handlers for renderer-main communication  
+- **`/src/renderer/`**: React UI components and frontend logic
+- **`/src/database/`**: SQLite schema and migration system
+- **`/tests/`**: Vitest unit/integration tests + Playwright E2E tests
+- **`/docs/`**: Comprehensive project documentation
+
+### Documentation Navigation
+- **📋 Project Vision**: [`/docs/00-vision/`](/docs/00-vision/)
+- **👥 User Stories**: [`/docs/03-user-stories/`](/docs/03-user-stories/)
+- **🏗️ Architecture Specs**: [`/docs/04-specification/`](/docs/04-specification/)
+- **⚡ Implementation Guides**: [`/docs/05-implementation/`](/docs/05-implementation/)
+
+## 🎓 Learning & Quick Reference
+
+**Runtime Logs**: Accessible in `/.logs/` directory  
+**Database Location**: Stored in Application Support folder  
+**Service Initialization Order**: Core → Business → Intelligence → Integration → Utility
+
+### Quick Troubleshooting
+- **Service not available**: Check dependency order in `serviceManager.ts`
+- **IPC handler errors**: Verify channel registration in preload script
+- **Database issues**: Check migrations and connection pooling
+- **Performance issues**: Review background processing and caching strategies
+- **Testing failures**: Ensure Vitest mocking with `vi.mock()` syntax
+
+### Essential Files to Know
+- **`serviceManager.ts`**: Service initialization and dependency management
+- **`ipcErrorHandler.ts`**: Consistent error handling utilities
+- **`UnifiedHandlerFactory.ts`**: IPC handler creation with middleware
+- **`StreamlinedContactWorkflow.ts`**: 6-step contact creation process
+- **Database migrations**: `src/database/migrations/`
+
+---
+
+**For comprehensive documentation, always reference the `/docs/` directory first, then use this file for quick patterns and immediate guidance.**

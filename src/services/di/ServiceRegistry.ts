@@ -316,27 +316,32 @@ export class ServiceRegistry {
             });
             return service;
           } catch (error) {
-            logger.error('Failed to create Gmail service, using fallback', { error });
+            logger.error('Failed to create Gmail service, using fallback', {
+              error,
+            });
             // Return a minimal stub service that won't break IPC handlers
             return {
               initialized: false,
               isReady: () => false,
               initialize: () => Promise.resolve(),
-              startOAuthFlow: () => Promise.reject(new Error('Gmail service not available')),
+              startOAuthFlow: () =>
+                Promise.reject(new Error('Gmail service not available')),
               getConnectionStatus: () => Promise.resolve({ connected: false }),
               getContactSuggestions: () => Promise.resolve([]),
-              syncContactInteractions: () => Promise.resolve({ 
-                emailInteractions: 0,
-                calendarInteractions: 0,
-                matchedContacts: 0,
-                errors: ['Gmail service not available'] 
-              }),
+              syncContactInteractions: () =>
+                Promise.resolve({
+                  emailInteractions: 0,
+                  calendarInteractions: 0,
+                  matchedContacts: 0,
+                  errors: ['Gmail service not available'],
+                }),
               disconnect: () => Promise.resolve(),
-              healthCheck: () => Promise.resolve({ 
-                healthy: false, 
-                services: {}, 
-                errors: ['Gmail service not initialized'] 
-              }),
+              healthCheck: () =>
+                Promise.resolve({
+                  healthy: false,
+                  services: {},
+                  errors: ['Gmail service not initialized'],
+                }),
             };
           }
         },
@@ -582,31 +587,19 @@ export class ServiceRegistry {
         id: 'contactDeduplicationService',
         // eslint-disable-next-line max-params
         factory: (
-          promptManager,
-          aiService,
           contactService,
-          contactCreationMonitoringService,
           vectorStoreService,
-          embeddingsService,
           contactVectorDeduplicationService
         ) => {
           return new ContactDeduplicationService(
-            promptManager,
-            aiService,
             contactService,
-            contactCreationMonitoringService,
             vectorStoreService,
-            embeddingsService,
             contactVectorDeduplicationService
           );
         },
         dependencies: [
-          'promptManager',
-          'aiService',
           'contactService',
-          'contactCreationMonitoringService',
           'vectorStoreService',
-          'embeddingsService',
           'contactVectorDeduplicationService',
         ],
         optional: true,
@@ -685,12 +678,16 @@ export class ServiceRegistry {
       {
         id: 'contactIntelligenceService',
         factory: (db, contactDeduplicationService) => {
-          return new ContactIntelligenceService(db, contactDeduplicationService);
+          return new ContactIntelligenceService(
+            db,
+            contactDeduplicationService
+          );
         },
         dependencies: ['db', 'contactDeduplicationService'],
         optional: true,
         backgroundInit: true,
-        description: 'AI-powered contact insights and analysis with enhanced deduplication',
+        description:
+          'AI-powered contact insights and analysis with enhanced deduplication',
         tags: ['optional', 'ai', 'intelligence'],
       },
       ServiceCategory.OPTIONAL

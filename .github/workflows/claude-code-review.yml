@@ -40,19 +40,55 @@ jobs:
           # Optional: Specify model (defaults to Claude Sonnet 4, uncomment for Claude Opus 4)
           # model: "claude-opus-4-20250514"
           
-          # Direct prompt for automated review (no @claude mention needed)
+          # PersonalFlow-specific review prompt optimized for privacy-focused desktop CRM
           direct_prompt: |
-            Please review this pull request and provide feedback on:
-            - Code quality and best practices
-            - Potential bugs or issues
-            - Performance considerations
-            - Security concerns
-            - Test coverage
+            You are reviewing code for PersonalFlow, a privacy-focused desktop CRM with local-first architecture. Review systematically:
             
-            Be constructive and helpful in your feedback.
+            ## 🔒 **PRIVACY & SECURITY (Highest Priority)**
+            - **Data Sovereignty**: Verify no unauthorized cloud API calls, all sensitive data stays local
+            - **Encryption Compliance**: Check AES-256 implementation, keytar credential storage, secure SQLite patterns
+            - **IPC Security**: Validate channel whitelisting in preload scripts, input sanitization, process isolation
+            - **SQL Injection**: Review query parameterization, prepared statements, input validation
+            - **Logging Safety**: Ensure no PII/sensitive data in logs, proper error message sanitization
+            
+            ## 🏗️ **PERSONALFLOW ARCHITECTURE PATTERNS**
+            - **Dependency Injection**: Verify proper service registration in DIContainer, lifecycle management
+            - **ServiceResult Pattern**: Check error handling with ServiceResultBuilder.success/error conventions
+            - **6-Step Workflow**: Validate contact creation workflow integrity (entry → dedup → merge → company → confirm → create)
+            - **Database Migrations**: Ensure backward compatibility, proper up/down functions, data integrity
+            - **AI Processing**: Confirm local-first ML processing, transparent cloud usage indicators
+            
+            ## ⚡ **ELECTRON SECURITY & PERFORMANCE**
+            - **Process Separation**: Verify proper main/renderer isolation, secure context bridges
+            - **Native Modules**: Check better-sqlite3, keytar, ONNX runtime integration security
+            - **CSP Compliance**: Validate Content Security Policy headers, nonce usage
+            - **Memory Management**: Review service cleanup, background processing throttling
+            - **Auto-updater Security**: Check signature verification, secure update channels
+            
+            ## 📱 **UI/UX & ACCESSIBILITY** 
+            - **Component Architecture**: Verify atomic design patterns, proper prop interfaces
+            - **Performance**: Check React rendering optimization, virtualization for large lists
+            - **Accessibility**: Validate ARIA attributes, keyboard navigation, screen reader support
+            - **Error Boundaries**: Ensure graceful degradation, user-friendly error messages
+            
+            ## 🧪 **TESTING & QUALITY**
+            - **Coverage Thresholds**: Services ≥80%, Components ≥60%, Integration ≥70%
+            - **Test Patterns**: Verify Vitest mocking with vi.mock(), proper async handling
+            - **Business Logic**: Ensure critical CRM workflows have comprehensive test coverage
+            - **E2E Coverage**: Check Playwright tests for privacy-sensitive user journeys
+            
+            ## 🚨 **RED FLAGS TO FLAG IMMEDIATELY**
+            - Hardcoded credentials or API keys
+            - Direct cloud service calls without user consent
+            - SQL string concatenation instead of parameters  
+            - Missing input validation on IPC channels
+            - Unencrypted sensitive data storage
+            - Memory leaks in background services
+            
+            **Review Style**: Be constructive, specific, and security-focused. Provide code examples for fixes when possible.
 
-          # Optional: Use sticky comments to make Claude reuse the same comment on subsequent pushes to the same PR
-          # use_sticky_comment: true
+          # Use sticky comments for consistent feedback across PR iterations
+          use_sticky_comment: true
           
           # Optional: Customize review based on file types
           # direct_prompt: |
@@ -68,8 +104,22 @@ jobs:
           #   'Welcome! Please review this PR from a first-time contributor. Be encouraging and provide detailed explanations for any suggestions.' ||
           #   'Please provide a thorough code review focusing on our coding standards and best practices.' }}
           
-          # Optional: Add specific tools for running tests or linting
-          # allowed_tools: "Bash(npm run test),Bash(npm run lint),Bash(npm run typecheck)"
+          # Enable comprehensive tools for PersonalFlow validation
+          allowed_tools: |
+            Bash(npm run typecheck),
+            Bash(npm run typecheck:main),
+            Bash(npm run typecheck:renderer),
+            Bash(npm run lint),
+            Bash(npm run test:fast),
+            Bash(npm run test:unit),
+            Bash(npm run quality:check),
+            Bash(npm run check:components),
+            Bash(npm run check:circular),
+            Bash(npm run migration:pending),
+            Bash(npm run format:check),
+            Read,
+            Grep,
+            Glob
           
           # Optional: Skip review for certain conditions
           # if: |

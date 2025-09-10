@@ -664,6 +664,9 @@ export interface Services {
   contactWorkflowOrchestrator: any | null;
   secureStorageService: SecureStorageService | null;
   reminderService: ReminderService | null;
+  taggingService: any | null;
+  companyIntelligenceService: any | null;
+  relationshipService: any | null; // RelationshipService
 }
 
 // Knowledge Graph Service types

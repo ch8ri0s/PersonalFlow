@@ -15,6 +15,8 @@ import SettingsService from '../SettingsService';
 import UserService from '../UserService';
 import { ContactService } from '../ContactService';
 import { CompanyService } from '../company/CompanyService';
+import { CompanyIntelligenceService } from '../company/CompanyIntelligenceService';
+import { TaggingService } from '../tagging/TaggingService';
 import KnowledgeGraphService from '../KnowledgeGraphService';
 import { EnhancedContactService } from '../EnhancedContactService';
 import ReportingService from '../ReportingService';
@@ -39,6 +41,7 @@ import AgentManager from '../agents/AgentManager';
 import { PrivacyCompliantAnalyticsService } from '../PrivacyCompliantAnalyticsService';
 import { ContactIntelligenceService } from '../contact/ContactIntelligenceService';
 import RelationshipIntelligenceService from '../RelationshipIntelligenceService';
+import { RelationshipService } from '../RelationshipService';
 import AIService from '../AIService';
 // import { ReminderService } from '../ReminderService';
 import PromptManager from '../PromptManager';
@@ -291,6 +294,61 @@ export class ServiceRegistry {
         dependencies: ['db', 'contactService'],
         description: 'Analytics and reporting service',
         tags: ['business', 'analytics'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // Tagging Service - Contact and company tagging with AI-powered auto-tagging
+    this.register(
+      {
+        id: 'taggingService',
+        factory: (db, companyService, contactService, knowledgeGraphService) => {
+          const service = new TaggingService(db);
+          // Set service dependencies for integration
+          service.setServices({
+            companyService,
+            contactService,
+            knowledgeGraphService
+          });
+          return service;
+        },
+        dependencies: ['db', 'companyService', 'contactService', 'knowledgeGraphService'],
+        description: 'Tag management with auto-tagging and clustering',
+        tags: ['business', 'tagging', 'ai'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // Company Intelligence Service - Duplicate detection and intelligent merging
+    this.register(
+      {
+        id: 'companyIntelligenceService',
+        factory: (db, knowledgeGraphService, taggingService) => {
+          const service = new CompanyIntelligenceService(db);
+          // Set service dependencies for deep integration
+          service.setServices({
+            knowledgeGraphService,
+            taggingService
+          });
+          return service;
+        },
+        dependencies: ['db', 'knowledgeGraphService', 'taggingService'],
+        description: 'Company duplicate detection and intelligent analysis',
+        tags: ['business', 'companies', 'intelligence'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // Relationship Service - Core relationship management
+    this.register(
+      {
+        id: 'relationshipService',
+        factory: (db) => {
+          return new RelationshipService(db);
+        },
+        dependencies: ['db'],
+        description: 'Entity relationship management with knowledge graph backend',
+        tags: ['business', 'relationships', 'entities'],
       },
       ServiceCategory.BUSINESS
     );
@@ -696,14 +754,22 @@ export class ServiceRegistry {
     this.register(
       {
         id: 'relationshipIntelligenceService',
-        factory: (db) => {
-          return new RelationshipIntelligenceService(db);
+        factory: async (db, aiService, contactService, gmailService) => {
+          const service = new RelationshipIntelligenceService(db);
+          // Set service dependencies for integration
+          service.setServices({
+            aiService,
+            contactService,
+            gmailService
+          });
+          await service.initialize();
+          return service;
         },
-        dependencies: ['db'],
+        dependencies: ['db', 'aiService', 'contactService', 'gmailService'],
         optional: true,
         backgroundInit: true,
-        description: 'AI-powered relationship analysis and insights',
-        tags: ['optional', 'ai', 'relationships'],
+        description: 'AI-powered relationship analysis and network insights',
+        tags: ['optional', 'ai', 'relationships', 'intelligence'],
       },
       ServiceCategory.OPTIONAL
     );

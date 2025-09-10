@@ -71,6 +71,9 @@ export function getServices(): Services {
       contactDeduplicationService: null,
       contactWorkflowOrchestrator: null,
       reminderService: null,
+      taggingService: null,
+      companyIntelligenceService: null,
+      relationshipService: null,
     };
   }
   

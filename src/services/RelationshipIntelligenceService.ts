@@ -1,8 +1,6 @@
-import DatabaseService from './database';
-import AIService from './AIService';
-import ContactService from './ContactService';
-import { GmailService } from './gmail/index';
-import { ServiceResult } from '../types/services';
+import { DatabaseService } from './database';
+import { BaseService } from './BaseService';
+import { ServiceResult, ServiceResultBuilder } from '../types/services';
 import { Contact } from '../types/database';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
@@ -67,29 +65,65 @@ export interface ActionItem {
 }
 
 interface ServiceDependencies {
-  aiService: AIService;
-  contactService: ContactService;
-  gmailService: GmailService;
+  aiService?: any;
+  contactService?: any;
+  gmailService?: any;
 }
 
-class RelationshipIntelligenceService {
-  private db: DatabaseService;
-  private aiService?: AIService;
-  private contactService?: ContactService;
-  private gmailService?: GmailService;
+interface NetworkGraphOptions {
+  contactId?: string;
+  depth?: number;
+  includeCompanies?: boolean;
+  minStrength?: number;
+}
+
+interface InfluentialContactsOptions {
+  limit?: number;
+  metric?: 'betweenness' | 'closeness' | 'degree' | 'pagerank';
+  includeMetrics?: boolean;
+}
+
+interface BridgeContactsOptions {
+  limit?: number;
+  minBridgeScore?: number;
+}
+
+interface NetworkGraphNode {
+  id: string;
+  name: string;
+  type: 'contact' | 'company';
+  properties: any;
+}
+
+interface NetworkGraphEdge {
+  source: string;
+  target: string;
+  strength: number;
+  type: string;
+  properties: any;
+}
+
+interface NetworkGraph {
+  nodes: NetworkGraphNode[];
+  edges: NetworkGraphEdge[];
+  metadata: {
+    totalNodes: number;
+    totalEdges: number;
+    centerNode?: string;
+  };
+}
+
+class RelationshipIntelligenceService extends BaseService {
+  private aiService?: any;
+  private contactService?: any;
+  private gmailService?: any;
 
   constructor(db: DatabaseService) {
-    this.db = db;
+    super('RelationshipIntelligenceService', db);
   }
 
-  async initialize(): Promise<void> {
-    try {
-      logger.info('Initializing RelationshipIntelligenceService');
-      // Service initialization logic if needed
-    } catch (error) {
-      logger.error('Failed to initialize RelationshipIntelligenceService:', { error: String(error) });
-      throw error;
-    }
+  protected async initializeService(): Promise<void> {
+    logger.info('RelationshipIntelligenceService initialized');
   }
 
   setServices(services: ServiceDependencies): void {
@@ -216,7 +250,7 @@ class RelationshipIntelligenceService {
 
   async getAnalysis(contactId: string): Promise<ServiceResult<RelationshipAnalysis | null>> {
     try {
-      const row = await this.db.dbGet(
+      const row = await this.db!.dbGet(
         'SELECT * FROM relationship_analyses WHERE contact_id = ? ORDER BY created_at DESC LIMIT 1',
         [contactId]
       ) as Record<string, any>;
@@ -251,7 +285,7 @@ class RelationshipIntelligenceService {
   async getDashboard(): Promise<ServiceResult<DashboardData>> {
     try {
       // Get counts by relationship label
-      const countsRow = await this.db.dbGet(`
+      const countsRow = await this.db!.dbGet(`
         SELECT 
           COUNT(*) as total,
           SUM(CASE WHEN relationship_label = 'Strong' THEN 1 ELSE 0 END) as strong,
@@ -262,7 +296,7 @@ class RelationshipIntelligenceService {
       `) as Record<string, any>;
 
       // Get recent analyses
-      const recentAnalyses = await this.db.dbAll(`
+      const recentAnalyses = await this.db!.dbAll(`
         SELECT ra.*, c.first_name, c.last_name
         FROM relationship_analyses ra
         LEFT JOIN contacts c ON ra.contact_id = c.id
@@ -271,7 +305,7 @@ class RelationshipIntelligenceService {
       `) as Record<string, any>[];
 
       // Get top action items
-      const actionItems = await this.db.dbAll(`
+      const actionItems = await this.db!.dbAll(`
         SELECT ra.contact_id as contactId, 
                (c.first_name || ' ' || c.last_name) as contactName,
                ra.next_action as action,
@@ -314,9 +348,1043 @@ class RelationshipIntelligenceService {
     }
   }
 
+  // =================== Network Analysis ===================
+
+  /**
+   * Get network graph for visualization
+   */
+  async getNetworkGraph(options?: NetworkGraphOptions): Promise<ServiceResult<NetworkGraph>> {
+    return this.withErrorHandling(async () => {
+      const { contactId, depth = 2, includeCompanies = true, minStrength = 0.1 } = options || {};
+      
+      const nodes: NetworkGraphNode[] = [];
+      const edges: NetworkGraphEdge[] = [];
+      const processedContacts = new Set<string>();
+
+      // Start with specified contact or get all contacts
+      let startingContacts: any[] = [];
+      if (contactId) {
+        const contact = await this.db!.dbGet('SELECT * FROM contacts WHERE id = ?', [contactId]);
+        if (contact) {
+          startingContacts = [contact];
+        }
+      } else {
+        startingContacts = await this.db!.dbAll('SELECT * FROM contacts LIMIT 100');
+      }
+
+      // Build network graph
+      for (const contact of startingContacts) {
+        if (!processedContacts.has(contact.id)) {
+          nodes.push({
+            id: contact.id,
+            name: `${contact.first_name} ${contact.last_name}`,
+            type: 'contact',
+            properties: {
+              email: contact.email,
+              organization: contact.organization
+            }
+          });
+          processedContacts.add(contact.id);
+        }
+
+        // Get relationships for this contact
+        const relationships = await this.db!.dbAll(
+          'SELECT * FROM relationship_analyses WHERE contact_id = ?',
+          [contact.id]
+        );
+
+        for (const rel of relationships) {
+          if (rel.relationship_score >= minStrength && !processedContacts.has(rel.contact_id)) {
+            // Add related contact as node
+            const relatedContact = await this.db!.dbGet('SELECT * FROM contacts WHERE id = ?', [rel.contact_id]);
+            if (relatedContact) {
+              nodes.push({
+                id: relatedContact.id,
+                name: `${relatedContact.first_name} ${relatedContact.last_name}`,
+                type: 'contact',
+                properties: {
+                  email: relatedContact.email,
+                  organization: relatedContact.organization
+                }
+              });
+              processedContacts.add(relatedContact.id);
+
+              // Add edge
+              edges.push({
+                source: contact.id,
+                target: relatedContact.id,
+                strength: rel.relationship_score,
+                type: 'relationship',
+                properties: {
+                  label: rel.relationship_label,
+                  lastContacted: rel.last_contacted
+                }
+              });
+            }
+          }
+        }
+
+        // Add company connections if requested
+        if (includeCompanies && contact.organization) {
+          const companyId = `company_${contact.organization}`;
+          
+          // Add company node if not already added
+          const existingCompanyNode = nodes.find(n => n.id === companyId);
+          if (!existingCompanyNode) {
+            nodes.push({
+              id: companyId,
+              name: contact.organization,
+              type: 'company',
+              properties: {
+                domain: contact.organization
+              }
+            });
+          }
+
+          // Add edge between contact and company
+          edges.push({
+            source: contact.id,
+            target: companyId,
+            strength: 0.8,
+            type: 'employment',
+            properties: {
+              role: contact.job_title || 'Unknown'
+            }
+          });
+        }
+      }
+
+      const networkGraph: NetworkGraph = {
+        nodes,
+        edges,
+        metadata: {
+          totalNodes: nodes.length,
+          totalEdges: edges.length,
+          centerNode: contactId
+        }
+      };
+
+      return networkGraph;
+    }, 'getNetworkGraph');
+  }
+
+  /**
+   * Calculate relationship strength between two contacts
+   */
+  async calculateRelationshipStrength(contactId1: string, contactId2: string): Promise<ServiceResult<{
+    strength: number;
+    factors: Array<{ factor: string; weight: number; description: string }>;
+    confidence: number;
+  }>> {
+    return this.withErrorHandling(async () => {
+      // Get interaction data between contacts
+      const interactions = await this.db!.dbAll(
+        `SELECT * FROM interactions 
+         WHERE (contact_id = ? OR contact_id = ?) 
+         AND JSON_EXTRACT(metadata, '$.related_contact') IN (?, ?)
+         ORDER BY occurred_at DESC`,
+        [contactId1, contactId2, contactId1, contactId2]
+      );
+
+      let strength = 0;
+      const factors: Array<{ factor: string; weight: number; description: string }> = [];
+
+      // Communication frequency factor (0-0.4)
+      const communicationFactor = Math.min(0.4, interactions.length * 0.02);
+      strength += communicationFactor;
+      factors.push({
+        factor: 'Communication Frequency',
+        weight: communicationFactor,
+        description: `${interactions.length} recorded interactions`
+      });
+
+      // Recency factor (0-0.3)
+      if (interactions.length > 0) {
+        const lastInteraction = interactions[0].occurred_at;
+        const daysSince = (Date.now() / 1000 - lastInteraction) / 86400;
+        const recencyFactor = Math.max(0, 0.3 * (1 - daysSince / 365));
+        strength += recencyFactor;
+        factors.push({
+          factor: 'Recent Communication',
+          weight: recencyFactor,
+          description: `Last interaction ${Math.round(daysSince)} days ago`
+        });
+      }
+
+      // Company connection factor (0-0.2)
+      const [contact1, contact2] = await Promise.all([
+        this.db!.dbGet('SELECT organization FROM contacts WHERE id = ?', [contactId1]),
+        this.db!.dbGet('SELECT organization FROM contacts WHERE id = ?', [contactId2])
+      ]);
+
+      if (contact1?.organization && contact1.organization === contact2?.organization) {
+        const companyFactor = 0.2;
+        strength += companyFactor;
+        factors.push({
+          factor: 'Shared Organization',
+          weight: companyFactor,
+          description: `Both work at ${contact1.organization}`
+        });
+      }
+
+      // Meeting factor (0-0.1)
+      const meetings = interactions.filter(i => i.type === 'meeting');
+      if (meetings.length > 0) {
+        const meetingFactor = Math.min(0.1, meetings.length * 0.02);
+        strength += meetingFactor;
+        factors.push({
+          factor: 'Face-to-face Meetings',
+          weight: meetingFactor,
+          description: `${meetings.length} recorded meetings`
+        });
+      }
+
+      const confidence = Math.min(1, interactions.length * 0.1 + 0.3);
+
+      return {
+        strength: Math.min(1, strength),
+        factors,
+        confidence
+      };
+    }, 'calculateRelationshipStrength');
+  }
+
+  /**
+   * Get most influential contacts in the network
+   */
+  async getInfluentialContacts(options?: InfluentialContactsOptions): Promise<ServiceResult<Array<{
+    contact: Contact;
+    influenceScore: number;
+    metrics: {
+      connectionCount: number;
+      averageRelationshipStrength: number;
+      reachabilityScore: number;
+    };
+    reasoning: string;
+  }>>> {
+    return this.withErrorHandling(async () => {
+      const { limit = 10, metric = 'degree', includeMetrics = true } = options || {};
+
+      const contacts = await this.db!.dbAll('SELECT * FROM contacts');
+      const influentialContacts: Array<{
+        contact: Contact;
+        influenceScore: number;
+        metrics: {
+          connectionCount: number;
+          averageRelationshipStrength: number;
+          reachabilityScore: number;
+        };
+        reasoning: string;
+      }> = [];
+
+      for (const contact of contacts) {
+        // Calculate influence metrics
+        const relationships = await this.db!.dbAll(
+          'SELECT * FROM relationship_analyses WHERE contact_id = ?',
+          [contact.id]
+        );
+
+        const connectionCount = relationships.length;
+        const averageStrength = relationships.length > 0 
+          ? relationships.reduce((sum, r) => sum + r.relationship_score, 0) / relationships.length 
+          : 0;
+
+        // Calculate influence score based on selected metric
+        let influenceScore = 0;
+        let reasoning = '';
+
+        switch (metric) {
+          case 'degree':
+            influenceScore = connectionCount * 0.1;
+            reasoning = `${connectionCount} direct connections`;
+            break;
+          case 'betweenness':
+            // Simplified betweenness calculation
+            influenceScore = Math.min(1, connectionCount * averageStrength * 0.5);
+            reasoning = `Bridge between ${connectionCount} contacts with avg strength ${averageStrength.toFixed(2)}`;
+            break;
+          case 'closeness':
+            influenceScore = averageStrength;
+            reasoning = `High closeness with average relationship strength ${averageStrength.toFixed(2)}`;
+            break;
+          case 'pagerank':
+            // Simplified PageRank-like calculation
+            influenceScore = connectionCount * averageStrength * 0.3;
+            reasoning = `PageRank-style influence: ${connectionCount} connections × ${averageStrength.toFixed(2)} avg strength`;
+            break;
+        }
+
+        if (influenceScore > 0.1) { // Only include contacts with meaningful influence
+          influentialContacts.push({
+            contact,
+            influenceScore,
+            metrics: {
+              connectionCount,
+              averageRelationshipStrength: averageStrength,
+              reachabilityScore: Math.min(1, connectionCount * 0.05)
+            },
+            reasoning
+          });
+        }
+      }
+
+      // Sort by influence score and limit results
+      influentialContacts.sort((a, b) => b.influenceScore - a.influenceScore);
+      return influentialContacts.slice(0, limit);
+    }, 'getInfluentialContacts');
+  }
+
+  /**
+   * Get bridge contacts (connecting different groups)
+   */
+  async getBridgeContacts(options?: BridgeContactsOptions): Promise<ServiceResult<Array<{
+    contact: Contact;
+    bridgeScore: number;
+    groupsConnected: Array<{ name: string; size: number }>;
+    reasoning: string;
+  }>>> {
+    return this.withErrorHandling(async () => {
+      const { limit = 10, minBridgeScore = 0.3 } = options || {};
+
+      const contacts = await this.db!.dbAll('SELECT * FROM contacts');
+      const bridgeContacts: Array<{
+        contact: Contact;
+        bridgeScore: number;
+        groupsConnected: Array<{ name: string; size: number }>;
+        reasoning: string;
+      }> = [];
+
+      for (const contact of contacts) {
+        // Get contact's connections and group them by organization
+        const relationships = await this.db!.dbAll(
+          `SELECT c.*, ra.relationship_score 
+           FROM contacts c
+           JOIN relationship_analyses ra ON c.id = ra.contact_id
+           WHERE ra.contact_id = ? AND ra.relationship_score > 0.3`,
+          [contact.id]
+        );
+
+        // Group connections by organization
+        const orgGroups = new Map<string, any[]>();
+        for (const rel of relationships) {
+          const org = rel.organization || 'Unknown';
+          if (!orgGroups.has(org)) {
+            orgGroups.set(org, []);
+          }
+          orgGroups.get(org)!.push(rel);
+        }
+
+        // Calculate bridge score - higher if connecting multiple organizations
+        const bridgeScore = orgGroups.size > 1 
+          ? Math.min(1, (orgGroups.size - 1) * 0.2 + relationships.length * 0.05)
+          : 0;
+
+        if (bridgeScore >= minBridgeScore) {
+          const groupsConnected = Array.from(orgGroups.entries()).map(([name, members]) => ({
+            name,
+            size: members.length
+          }));
+
+          bridgeContacts.push({
+            contact,
+            bridgeScore,
+            groupsConnected,
+            reasoning: `Connects ${orgGroups.size} organizations with ${relationships.length} total relationships`
+          });
+        }
+      }
+
+      // Sort by bridge score and limit results
+      bridgeContacts.sort((a, b) => b.bridgeScore - a.bridgeScore);
+      return bridgeContacts.slice(0, limit);
+    }, 'getBridgeContacts');
+  }
+
+  // =================== Interaction Analytics ===================
+
+  /**
+   * Get interaction timeline for a contact
+   */
+  async getInteractionTimeline(contactId: string, options?: {
+    startDate?: string;
+    endDate?: string;
+    interactionTypes?: string[];
+  }): Promise<ServiceResult<Array<{
+    date: string;
+    interactions: Array<{
+      type: string;
+      description: string;
+      metadata: any;
+    }>;
+    summary: {
+      totalInteractions: number;
+      typeBreakdown: Record<string, number>;
+    };
+  }>>> {
+    return this.withErrorHandling(async () => {
+      const { startDate, endDate, interactionTypes } = options || {};
+      
+      let query = 'SELECT * FROM interactions WHERE contact_id = ?';
+      const params = [contactId];
+      
+      if (startDate) {
+        query += ' AND occurred_at >= ?';
+        params.push((new Date(startDate).getTime() / 1000).toString());
+      }
+      
+      if (endDate) {
+        query += ' AND occurred_at <= ?';
+        params.push((new Date(endDate).getTime() / 1000).toString());
+      }
+      
+      if (interactionTypes?.length) {
+        const placeholders = interactionTypes.map(() => '?').join(',');
+        query += ` AND type IN (${placeholders})`;
+        params.push(...interactionTypes);
+      }
+      
+      query += ' ORDER BY occurred_at DESC';
+      
+      const interactions = await this.db!.dbAll(query, params);
+      
+      // Group by date
+      const timelineMap = new Map<string, any>();
+      
+      for (const interaction of interactions) {
+        const date = new Date(interaction.occurred_at * 1000).toISOString().split('T')[0];
+        
+        if (!timelineMap.has(date)) {
+          timelineMap.set(date, {
+            date,
+            interactions: [],
+            summary: {
+              totalInteractions: 0,
+              typeBreakdown: {}
+            }
+          });
+        }
+        
+        const dayData = timelineMap.get(date);
+        const metadata = JSON.parse(interaction.metadata || '{}');
+        
+        dayData.interactions.push({
+          type: interaction.type,
+          description: metadata.description || `${interaction.type} interaction`,
+          metadata
+        });
+        
+        dayData.summary.totalInteractions++;
+        dayData.summary.typeBreakdown[interaction.type] = (dayData.summary.typeBreakdown[interaction.type] || 0) + 1;
+      }
+      
+      return Array.from(timelineMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+    }, 'getInteractionTimeline');
+  }
+
+  /**
+   * Get interaction frequency analysis
+   */
+  async getInteractionFrequency(options?: {
+    timeframe?: 'week' | 'month' | 'quarter' | 'year';
+    groupBy?: 'contact' | 'company' | 'type';
+  }): Promise<ServiceResult<{
+    period: string;
+    totalInteractions: number;
+    averagePerPeriod: number;
+    breakdown: Array<{
+      category: string;
+      count: number;
+      percentage: number;
+    }>;
+    trends: {
+      direction: 'increasing' | 'decreasing' | 'stable';
+      changePercent: number;
+    };
+  }>> {
+    return this.withErrorHandling(async () => {
+      const { timeframe = 'month', groupBy = 'type' } = options || {};
+      
+      // Calculate time window
+      const now = Date.now();
+      const periodMs = {
+        week: 7 * 24 * 60 * 60 * 1000,
+        month: 30 * 24 * 60 * 60 * 1000,
+        quarter: 90 * 24 * 60 * 60 * 1000,
+        year: 365 * 24 * 60 * 60 * 1000
+      }[timeframe];
+      
+      const startTime = (now - periodMs) / 1000;
+      
+      const interactions = await this.db!.dbAll(
+        'SELECT * FROM interactions WHERE occurred_at >= ? ORDER BY occurred_at DESC',
+        [startTime]
+      );
+      
+      let breakdown: Array<{ category: string; count: number; percentage: number }> = [];
+      
+      if (groupBy === 'type') {
+        const typeMap = new Map<string, number>();
+        for (const interaction of interactions) {
+          typeMap.set(interaction.type, (typeMap.get(interaction.type) || 0) + 1);
+        }
+        breakdown = Array.from(typeMap.entries()).map(([category, count]) => ({
+          category,
+          count,
+          percentage: (count / interactions.length) * 100
+        }));
+      } else if (groupBy === 'contact') {
+        const contactMap = new Map<string, number>();
+        for (const interaction of interactions) {
+          contactMap.set(interaction.contact_id, (contactMap.get(interaction.contact_id) || 0) + 1);
+        }
+        
+        // Get contact names for the breakdown
+        const topContactIds = Array.from(contactMap.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([contactId]) => contactId);
+          
+        for (const contactId of topContactIds) {
+          const contact = await this.db!.dbGet('SELECT first_name, last_name FROM contacts WHERE id = ?', [contactId]);
+          const count = contactMap.get(contactId) || 0;
+          breakdown.push({
+            category: contact ? `${contact.first_name} ${contact.last_name}` : contactId,
+            count,
+            percentage: (count / interactions.length) * 100
+          });
+        }
+      }
+      
+      // Calculate trend (simplified)
+      const halfPeriodStart = (now - periodMs / 2) / 1000;
+      const recentInteractions = interactions.filter(i => i.occurred_at >= halfPeriodStart).length;
+      const olderInteractions = interactions.length - recentInteractions;
+      
+      let direction: 'increasing' | 'decreasing' | 'stable' = 'stable';
+      let changePercent = 0;
+      
+      if (olderInteractions > 0) {
+        changePercent = ((recentInteractions - olderInteractions) / olderInteractions) * 100;
+        if (Math.abs(changePercent) > 10) {
+          direction = changePercent > 0 ? 'increasing' : 'decreasing';
+        }
+      }
+      
+      return {
+        period: timeframe,
+        totalInteractions: interactions.length,
+        averagePerPeriod: interactions.length / (timeframe === 'week' ? 1 : timeframe === 'month' ? 4 : timeframe === 'quarter' ? 12 : 52),
+        breakdown: breakdown.sort((a, b) => b.count - a.count),
+        trends: {
+          direction,
+          changePercent: Math.round(changePercent * 100) / 100
+        }
+      };
+    }, 'getInteractionFrequency');
+  }
+
+  // =================== Dashboard and Metrics ===================
+
+  /**
+   * Get dashboard metrics
+   */
+  async getDashboardMetrics(): Promise<ServiceResult<{
+    networkOverview: {
+      totalContacts: number;
+      totalRelationships: number;
+      averageRelationshipStrength: number;
+      networkDensity: number;
+    };
+    activityMetrics: {
+      interactionsThisWeek: number;
+      interactionsThisMonth: number;
+      mostActiveContacts: Array<{ name: string; interactions: number }>;
+    };
+    relationshipHealth: {
+      strongRelationships: number;
+      weakRelationships: number;
+      dormantRelationships: number;
+      atRiskRelationships: number;
+    };
+    actionables: Array<{
+      type: 'follow_up' | 'reconnect' | 'nurture';
+      priority: 'high' | 'medium' | 'low';
+      description: string;
+      contactId: string;
+      dueDate?: string;
+    }>;
+  }>> {
+    return this.withErrorHandling(async () => {
+      // Network overview
+      const totalContacts = await this.db!.dbGet('SELECT COUNT(*) as count FROM contacts');
+      const totalRelationships = await this.db!.dbGet('SELECT COUNT(*) as count FROM relationship_analyses');
+      const avgStrength = await this.db!.dbGet('SELECT AVG(relationship_score) as avg FROM relationship_analyses');
+      
+      // Activity metrics
+      const weekAgo = (Date.now() - 7 * 24 * 60 * 60 * 1000) / 1000;
+      const monthAgo = (Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000;
+      
+      const weeklyInteractions = await this.db!.dbGet(
+        'SELECT COUNT(*) as count FROM interactions WHERE occurred_at >= ?',
+        [weekAgo]
+      );
+      const monthlyInteractions = await this.db!.dbGet(
+        'SELECT COUNT(*) as count FROM interactions WHERE occurred_at >= ?',
+        [monthAgo]
+      );
+      
+      // Most active contacts
+      const activeContacts = await this.db!.dbAll(`
+        SELECT c.first_name, c.last_name, COUNT(i.id) as interaction_count
+        FROM contacts c
+        LEFT JOIN interactions i ON c.id = i.contact_id AND i.occurred_at >= ?
+        GROUP BY c.id
+        ORDER BY interaction_count DESC
+        LIMIT 5
+      `, [monthAgo]);
+      
+      const mostActiveContacts = activeContacts.map(c => ({
+        name: `${c.first_name} ${c.last_name}`,
+        interactions: c.interaction_count
+      }));
+      
+      // Relationship health
+      const strongRels = await this.db!.dbGet(
+        'SELECT COUNT(*) as count FROM relationship_analyses WHERE relationship_score >= 0.8'
+      );
+      const weakRels = await this.db!.dbGet(
+        'SELECT COUNT(*) as count FROM relationship_analyses WHERE relationship_score < 0.5'
+      );
+      const dormantRels = await this.db!.dbGet(
+        'SELECT COUNT(*) as count FROM relationship_analyses WHERE analysis_date < ?',
+        [new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()]
+      );
+      
+      // Generate actionables
+      const actionables: Array<{
+        type: 'follow_up' | 'reconnect' | 'nurture';
+        priority: 'high' | 'medium' | 'low';
+        description: string;
+        contactId: string;
+        dueDate?: string;
+      }> = [];
+      
+      const staleRelationships = await this.db!.dbAll(`
+        SELECT c.id, c.first_name, c.last_name, ra.relationship_score, ra.analysis_date
+        FROM contacts c
+        JOIN relationship_analyses ra ON c.id = ra.contact_id
+        WHERE ra.analysis_date < ? AND ra.relationship_score > 0.5
+        ORDER BY ra.relationship_score DESC
+        LIMIT 10
+      `, [new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString()]);
+      
+      for (const rel of staleRelationships) {
+        actionables.push({
+          type: 'reconnect',
+          priority: rel.relationship_score > 0.7 ? 'high' : 'medium',
+          description: `Reconnect with ${rel.first_name} ${rel.last_name} - no recent activity`,
+          contactId: rel.id
+        });
+      }
+      
+      return {
+        networkOverview: {
+          totalContacts: totalContacts?.count || 0,
+          totalRelationships: totalRelationships?.count || 0,
+          averageRelationshipStrength: avgStrength?.avg || 0,
+          networkDensity: totalContacts?.count > 0 ? (totalRelationships?.count || 0) / (totalContacts.count * (totalContacts.count - 1)) : 0
+        },
+        activityMetrics: {
+          interactionsThisWeek: weeklyInteractions?.count || 0,
+          interactionsThisMonth: monthlyInteractions?.count || 0,
+          mostActiveContacts
+        },
+        relationshipHealth: {
+          strongRelationships: strongRels?.count || 0,
+          weakRelationships: weakRels?.count || 0,
+          dormantRelationships: dormantRels?.count || 0,
+          atRiskRelationships: Math.max(0, (weakRels?.count || 0) - (dormantRels?.count || 0))
+        },
+        actionables
+      };
+    }, 'getDashboardMetrics');
+  }
+
+  /**
+   * Get network health metrics
+   */
+  async getNetworkHealthMetrics(): Promise<ServiceResult<{
+    overallScore: number;
+    factors: Array<{
+      name: string;
+      score: number;
+      weight: number;
+      status: 'excellent' | 'good' | 'fair' | 'poor';
+      recommendations: string[];
+    }>;
+    trends: {
+      direction: 'improving' | 'stable' | 'declining';
+      changeOverTime: number;
+    };
+    insights: string[];
+  }>> {
+    return this.withErrorHandling(async () => {
+      const factors: Array<{
+        name: string;
+        score: number;
+        weight: number;
+        status: 'excellent' | 'good' | 'fair' | 'poor';
+        recommendations: string[];
+      }> = [];
+      let overallScore = 0;
+      const totalWeight = 1.0;
+      
+      // Factor 1: Network Size (weight: 0.2)
+      const contactCount = await this.db!.dbGet('SELECT COUNT(*) as count FROM contacts');
+      const sizeScore = Math.min(1, (contactCount?.count || 0) / 100); // Ideal: 100+ contacts
+      factors.push({
+        name: 'Network Size',
+        score: sizeScore,
+        weight: 0.2,
+        status: sizeScore > 0.8 ? 'excellent' : sizeScore > 0.6 ? 'good' : sizeScore > 0.3 ? 'fair' : 'poor' as const,
+        recommendations: sizeScore < 0.5 ? ['Focus on expanding your network', 'Attend networking events', 'Connect with colleagues'] : []
+      });
+      overallScore += sizeScore * 0.2;
+      
+      // Factor 2: Relationship Strength (weight: 0.3)
+      const avgStrength = await this.db!.dbGet('SELECT AVG(relationship_score) as avg FROM relationship_analyses');
+      const strengthScore = avgStrength?.avg || 0;
+      factors.push({
+        name: 'Relationship Quality',
+        score: strengthScore,
+        weight: 0.3,
+        status: strengthScore > 0.8 ? 'excellent' : strengthScore > 0.6 ? 'good' : strengthScore > 0.4 ? 'fair' : 'poor' as const,
+        recommendations: strengthScore < 0.6 ? ['Deepen existing relationships', 'Schedule regular check-ins', 'Provide value to your network'] : []
+      });
+      overallScore += strengthScore * 0.3;
+      
+      // Factor 3: Activity Level (weight: 0.3)
+      const monthAgo = (Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000;
+      const recentInteractions = await this.db!.dbGet(
+        'SELECT COUNT(*) as count FROM interactions WHERE occurred_at >= ?',
+        [monthAgo]
+      );
+      const activityScore = Math.min(1, (recentInteractions?.count || 0) / 50); // Ideal: 50+ interactions/month
+      factors.push({
+        name: 'Activity Level',
+        score: activityScore,
+        weight: 0.3,
+        status: activityScore > 0.8 ? 'excellent' : activityScore > 0.6 ? 'good' : activityScore > 0.3 ? 'fair' : 'poor' as const,
+        recommendations: activityScore < 0.5 ? ['Increase interaction frequency', 'Set up regular touchpoints', 'Be more proactive in communication'] : []
+      });
+      overallScore += activityScore * 0.3;
+      
+      // Factor 4: Network Diversity (weight: 0.2)
+      const orgCount = await this.db!.dbGet(
+        'SELECT COUNT(DISTINCT organization) as count FROM contacts WHERE organization IS NOT NULL'
+      );
+      const diversityScore = Math.min(1, (orgCount?.count || 0) / 20); // Ideal: 20+ organizations
+      factors.push({
+        name: 'Network Diversity',
+        score: diversityScore,
+        weight: 0.2,
+        status: diversityScore > 0.8 ? 'excellent' : diversityScore > 0.6 ? 'good' : diversityScore > 0.3 ? 'fair' : 'poor' as const,
+        recommendations: diversityScore < 0.5 ? ['Connect across industries', 'Diversify professional circles', 'Join different professional groups'] : []
+      });
+      overallScore += diversityScore * 0.2;
+      
+      // Generate insights
+      const insights = [
+        `Your network health score is ${Math.round(overallScore * 100)}%`,
+        factors.length > 0 ? `Strongest area: ${factors.reduce((max, f) => f.score > max.score ? f : max).name}` : 'No data available',
+        factors.length > 0 ? `Area for improvement: ${factors.reduce((min, f) => f.score < min.score ? f : min).name}` : 'No data available'
+      ];
+      
+      return {
+        overallScore,
+        factors,
+        trends: {
+          direction: 'stable' as const, // Simplified - would need historical data
+          changeOverTime: 0
+        },
+        insights
+      };
+    }, 'getNetworkHealthMetrics');
+  }
+
+  // =================== Recommendations ===================
+
+  /**
+   * Get connection recommendations
+   */
+  async getConnectionRecommendations(contactId: string, options?: {
+    limit?: number;
+    criteria?: 'mutual_connections' | 'similar_industry' | 'complementary_skills';
+  }): Promise<ServiceResult<Array<{
+    contact: Contact;
+    score: number;
+    reasoning: string;
+    mutualConnections: Array<{ id: string; name: string }>;
+    actionSuggestion: string;
+  }>>> {
+    return this.withErrorHandling(async () => {
+      const { limit = 10, criteria = 'mutual_connections' } = options || {};
+      
+      const targetContact = await this.db!.dbGet('SELECT * FROM contacts WHERE id = ?', [contactId]);
+      if (!targetContact) {
+        throw new Error('Target contact not found');
+      }
+      
+      const allContacts = await this.db!.dbAll('SELECT * FROM contacts WHERE id != ?', [contactId]);
+      const recommendations: Array<{
+        contact: Contact;
+        score: number;
+        reasoning: string;
+        mutualConnections: Array<{ id: string; name: string }>;
+        actionSuggestion: string;
+      }> = [];
+      
+      for (const contact of allContacts) {
+        let score = 0;
+        let reasoning = '';
+        const mutualConnections: Array<{ id: string; name: string }> = [];
+        
+        // Calculate score based on criteria
+        if (criteria === 'mutual_connections') {
+          // Find mutual connections (simplified)
+          const targetRels = await this.db!.dbAll(
+            'SELECT contact_id FROM relationship_analyses WHERE contact_id = ?',
+            [contactId]
+          );
+          const candidateRels = await this.db!.dbAll(
+            'SELECT contact_id FROM relationship_analyses WHERE contact_id = ?',
+            [contact.id]
+          );
+          
+          const targetConnections = new Set(targetRels.map(r => r.contact_id));
+          const mutualCount = candidateRels.filter(r => targetConnections.has(r.contact_id)).length;
+          
+          score = Math.min(1, mutualCount * 0.2);
+          reasoning = `${mutualCount} mutual connections`;
+          
+        } else if (criteria === 'similar_industry') {
+          if (targetContact.organization && contact.organization && 
+              targetContact.organization === contact.organization) {
+            score = 0.8;
+            reasoning = `Works at same company: ${contact.organization}`;
+          } else if (targetContact.industry && contact.industry && 
+                     targetContact.industry === contact.industry) {
+            score = 0.6;
+            reasoning = `Works in same industry: ${contact.industry}`;
+          } else {
+            score = 0.1;
+            reasoning = 'Different industry/company';
+          }
+        }
+        
+        // Only include recommendations with meaningful scores
+        if (score > 0.2) {
+          recommendations.push({
+            contact,
+            score,
+            reasoning,
+            mutualConnections,
+            actionSuggestion: `Consider connecting with ${contact.first_name} ${contact.last_name} - ${reasoning.toLowerCase()}`
+          });
+        }
+      }
+      
+      // Sort by score and limit results
+      recommendations.sort((a, b) => b.score - a.score);
+      return recommendations.slice(0, limit);
+    }, 'getConnectionRecommendations');
+  }
+
+  /**
+   * Get engagement suggestions
+   */
+  async getEngagementSuggestions(options?: {
+    limit?: number;
+    urgency?: 'high' | 'medium' | 'low';
+  }): Promise<ServiceResult<Array<{
+    contact: Contact;
+    suggestion: string;
+    urgency: 'high' | 'medium' | 'low';
+    reasoning: string;
+    lastInteraction?: string;
+    actionType: 'follow_up' | 'check_in' | 'share_content' | 'schedule_meeting';
+  }>>> {
+    return this.withErrorHandling(async () => {
+      const { limit = 20, urgency } = options || {};
+      
+      const suggestions: Array<{
+        contact: Contact;
+        suggestion: string;
+        urgency: 'high' | 'medium' | 'low';
+        reasoning: string;
+        lastInteraction?: string;
+        actionType: 'follow_up' | 'check_in' | 'share_content' | 'schedule_meeting';
+      }> = [];
+      
+      // Get contacts with relationship data
+      const contactsWithRels = await this.db!.dbAll(`
+        SELECT c.*, ra.relationship_score, ra.analysis_date, ra.last_contacted
+        FROM contacts c
+        LEFT JOIN relationship_analyses ra ON c.id = ra.contact_id
+        ORDER BY ra.relationship_score DESC
+      `);
+      
+      for (const contact of contactsWithRels) {
+        const lastContacted = contact.last_contacted ? new Date(contact.last_contacted) : null;
+        const daysSinceContact = lastContacted 
+          ? Math.floor((Date.now() - lastContacted.getTime()) / (1000 * 60 * 60 * 24))
+          : 999;
+        
+        let suggestionUrgency: 'high' | 'medium' | 'low' = 'low';
+        let suggestion = '';
+        let reasoning = '';
+        let actionType: 'follow_up' | 'check_in' | 'share_content' | 'schedule_meeting' = 'check_in';
+        
+        // High-value contacts not contacted recently
+        if (contact.relationship_score > 0.7 && daysSinceContact > 30) {
+          suggestionUrgency = 'high';
+          suggestion = `Reach out to ${contact.first_name} - it's been ${daysSinceContact} days`;
+          reasoning = 'Strong relationship that needs maintenance';
+          actionType = 'follow_up';
+        } 
+        // Medium-value contacts
+        else if (contact.relationship_score > 0.5 && daysSinceContact > 60) {
+          suggestionUrgency = 'medium';
+          suggestion = `Check in with ${contact.first_name} ${contact.last_name}`;
+          reasoning = 'Good relationship that could be strengthened';
+          actionType = 'check_in';
+        }
+        // Newer or weaker relationships
+        else if (contact.relationship_score < 0.5 && daysSinceContact > 14) {
+          suggestionUrgency = 'medium';
+          suggestion = `Share something valuable with ${contact.first_name}`;
+          reasoning = 'Opportunity to build relationship';
+          actionType = 'share_content';
+        }
+        
+        // Filter by urgency if specified
+        if (!urgency || urgency === suggestionUrgency) {
+          if (suggestion) {
+            suggestions.push({
+              contact,
+              suggestion,
+              urgency: suggestionUrgency,
+              reasoning,
+              lastInteraction: contact.last_contacted,
+              actionType
+            });
+          }
+        }
+      }
+      
+      // Sort by urgency (high first) and relationship score
+      const urgencyOrder = { high: 3, medium: 2, low: 1 };
+      suggestions.sort((a, b) => {
+        if (urgencyOrder[a.urgency] !== urgencyOrder[b.urgency]) {
+          return urgencyOrder[b.urgency] - urgencyOrder[a.urgency];
+        }
+        return (b.contact.relationship_score || 0) - (a.contact.relationship_score || 0);
+      });
+      
+      return suggestions.slice(0, limit);
+    }, 'getEngagementSuggestions');
+  }
+
+  /**
+   * Update relationship metadata
+   */
+  async updateRelationshipMetadata(relationshipId: string, metadata: any): Promise<ServiceResult<any>> {
+    return this.withErrorHandling(async () => {
+      const existing = await this.db!.dbGet(
+        'SELECT * FROM relationship_analyses WHERE id = ?',
+        [relationshipId]
+      );
+      
+      if (!existing) {
+        throw new Error('Relationship not found');
+      }
+      
+      const updatedMetadata = {
+        ...JSON.parse(existing.raw_analysis_data || '{}'),
+        ...metadata,
+        updated_at: Math.floor(Date.now() / 1000)
+      };
+      
+      await this.db!.dbRun(
+        'UPDATE relationship_analyses SET raw_analysis_data = ?, updated_at = ? WHERE id = ?',
+        [JSON.stringify(updatedMetadata), Math.floor(Date.now() / 1000), relationshipId]
+      );
+      
+      return { success: true, metadata: updatedMetadata };
+    }, 'updateRelationshipMetadata');
+  }
+
+  /**
+   * Record interaction between contacts
+   */
+  async recordInteraction(data: {
+    fromContactId: string;
+    toContactId: string;
+    interactionType: string;
+    metadata?: any;
+  }): Promise<ServiceResult<any>> {
+    return this.withErrorHandling(async () => {
+      const interactionId = uuidv4();
+      const timestamp = Math.floor(Date.now() / 1000);
+      
+      await this.db!.dbRun(
+        `INSERT INTO interactions (id, contact_id, type, occurred_at, metadata)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          interactionId,
+          data.fromContactId,
+          data.interactionType,
+          timestamp,
+          JSON.stringify({
+            ...data.metadata,
+            related_contact: data.toContactId,
+            direction: 'outbound'
+          })
+        ]
+      );
+      
+      // Also record the reverse interaction
+      if (data.fromContactId !== data.toContactId) {
+        await this.db!.dbRun(
+          `INSERT INTO interactions (id, contact_id, type, occurred_at, metadata)
+           VALUES (?, ?, ?, ?, ?)`,
+          [
+            uuidv4(),
+            data.toContactId,
+            data.interactionType,
+            timestamp,
+            JSON.stringify({
+              ...data.metadata,
+              related_contact: data.fromContactId,
+              direction: 'inbound'
+            })
+          ]
+        );
+      }
+      
+      logger.info('Interaction recorded', {
+        fromContactId: data.fromContactId,
+        toContactId: data.toContactId,
+        type: data.interactionType
+      });
+      
+      return { interactionId, timestamp };
+    }, 'recordInteraction');
+  }
+
   private async extractCommunicationStats(contactId: string): Promise<CommunicationStats> {
     try {
-      const interactions = await this.db.dbAll(
+      const interactions = await this.db!.dbAll(
         'SELECT type, occurred_at, metadata FROM interactions WHERE contact_id = ? ORDER BY occurred_at DESC',
         [contactId]
       ) as Array<{ type: string; occurred_at: number; metadata: string }>;
@@ -397,7 +1465,7 @@ class RelationshipIntelligenceService {
 
   private async getContactHistory(contactId: string): Promise<ContactHistoryBlock[]> {
     try {
-      const interactions = await this.db.dbAll(
+      const interactions = await this.db!.dbAll(
         'SELECT type, occurred_at, metadata FROM interactions WHERE contact_id = ? ORDER BY occurred_at DESC LIMIT 50',
         [contactId]
       ) as Array<{ type: string; occurred_at: number; metadata: string }>;
@@ -561,7 +1629,7 @@ Focus on communication patterns, response rates, and engagement levels to determ
 
   private async storeAnalysis(analysis: RelationshipAnalysis): Promise<void> {
     try {
-      await this.db.dbRun(`
+      await this.db!.dbRun(`
         INSERT OR REPLACE INTO relationship_analyses (
           id, contact_id, relationship_score, relationship_label, next_action,
           analysis_date, communication_stats, insights, raw_analysis_data,

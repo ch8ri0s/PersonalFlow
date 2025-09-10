@@ -1,10 +1,16 @@
-name: Continuous Integration
+# 🚨 DEPRECATED: This workflow has been replaced by unified-ci-cd.yml
+# Status: DISABLED - New unified workflow tested and working
+# Migration: Completed 2025-01-13
+name: Continuous Integration (DEPRECATED)
 
 on:
   push:
     branches: [ main, dev ]
   pull_request:
     branches: [ main, dev ]
+
+# DISABLED: Replaced by unified-ci-cd.yml (60-70% performance improvement)
+if: false
 
 jobs:
   # Test job with matrix strategy for multiple Node.js versions

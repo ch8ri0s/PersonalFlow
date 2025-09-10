@@ -165,10 +165,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
-      - name: 📦 Install dependencies
+      - name: 📦 Install dependencies (Ubuntu - skip native modules)
         run: |
           npm cache clean --force 2>/dev/null || true
-          npm ci --prefer-offline --no-audit --progress=false
+          # Skip problematic native module installs on Ubuntu CI
+          npm ci --prefer-offline --no-audit --progress=false --ignore-scripts
+          # Manually rebuild for Electron environment (skips onnxruntime GPU packages)
+          npm run rebuild-node 2>/dev/null || echo "Native module rebuild skipped on Ubuntu CI"
 
       - name: 🔍 TypeScript Privacy & Security Check
         run: |
@@ -274,7 +277,8 @@ jobs:
       - name: 📦 Install and rebuild for tests
         run: |
           npm cache clean --force 2>/dev/null || true
-          npm ci --prefer-offline --no-audit
+          # Skip problematic native module installs, then rebuild for test environment
+          npm ci --prefer-offline --no-audit --ignore-scripts
           
           # Rebuild native modules for current Node.js (test environment)
           npm run rebuild-node 2>/dev/null || echo "Native module rebuild skipped"
@@ -375,7 +379,8 @@ jobs:
       - name: 📦 Install dependencies
         run: |
           npm cache clean --force 2>/dev/null || true
-          npm ci --prefer-offline --no-audit
+          # Skip problematic native module installs, then rebuild for build environment  
+          npm ci --prefer-offline --no-audit --ignore-scripts
 
       - name: ⚙️ Rebuild native modules for Electron
         run: |
@@ -459,7 +464,10 @@ jobs:
           cache: 'npm'
 
       - name: 📦 Install dependencies
-        run: npm ci
+        run: |
+          npm cache clean --force 2>/dev/null || true
+          # For release builds, install with scripts for platform-specific native modules
+          npm ci
 
       - name: 🍎 Setup macOS code signing (if macOS)
         if: matrix.platform == 'darwin'

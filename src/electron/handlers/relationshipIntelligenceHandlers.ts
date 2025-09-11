@@ -2,7 +2,7 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/services';
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
-import RelationshipIntelligenceService from '../../services/RelationshipIntelligenceService';
+// import RelationshipIntelligenceService from '../../services/RelationshipIntelligenceService';
 
 /**
  * Register relationship intelligence IPC handlers

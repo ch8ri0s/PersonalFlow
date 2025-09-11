@@ -17,3 +17,17 @@ export { default as CompaniesTable } from './CompaniesTable';
 // Export system components
 export { AboutModal } from './AboutModal';
 export { UpdateNotification } from './UpdateNotification';
+
+// Export AI-powered intelligence components
+export {
+  RelationshipMapComponent,
+  RelationshipTimelineComponent,
+  InfluenceScoreWidget,
+  ConnectionRecommendationsPanel,
+  DeduplicationReviewPanel,
+  TagRecommendationPanel,
+  NetworkHealthDashboard,
+} from './intelligence';
+
+// Export integrated intelligence dashboard
+export { default as IntelligenceDashboard } from './intelligence/IntelligenceDashboard';

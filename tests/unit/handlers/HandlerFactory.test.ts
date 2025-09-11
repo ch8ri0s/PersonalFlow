@@ -246,7 +246,7 @@ describe('HandlerFactory', () => {
         expect(mockService.create).not.toHaveBeenCalled();
         expect(result).toEqual({
           success: false,
-          error: 'Invalid TestEntity data',
+          error: 'Invalid TestEntity Creation data',
           code: 'VALIDATION_ERROR',
           context: 'TestEntity Creation',
         });

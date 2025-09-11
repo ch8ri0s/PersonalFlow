@@ -27,9 +27,9 @@ export class ContactDeduplicationService {
   private initialized = false;
 
   constructor(
-    private contactService?: ContactService, // eslint-disable-line no-unused-vars
-    private vectorStoreService?: any, // eslint-disable-line no-unused-vars
-    private contactVectorDeduplicationService?: any // eslint-disable-line no-unused-vars
+    private contactService?: ContactService,  
+    private vectorStoreService?: any,  
+    private contactVectorDeduplicationService?: any  
   ) {
     this.setupStrategies();
   }

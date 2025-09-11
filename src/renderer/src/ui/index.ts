@@ -69,6 +69,7 @@ export { Progress } from './shadcn/progress';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
 export { Alert, AlertDescription, AlertTitle } from './Alert';
 export { Textarea } from './shadcn/textarea';
+export { ScrollArea, ScrollBar } from './shadcn/scroll-area';
 export { DateRangePicker } from './DateRangePicker';
 
 // Rich text editor

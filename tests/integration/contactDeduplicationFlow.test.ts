@@ -102,12 +102,9 @@ describe('Contact Deduplication E2E Integration', () => {
 
     // Deduplication service with vector support
     services.contactDeduplicationService = new ContactDeduplicationService(
-      services.promptManager,
-      services.aiService,
       services.contactService,
-      undefined, // monitoring service
       services.vectorStoreService,
-      services.embeddingsService
+      undefined // contactVectorDeduplicationService
     );
     await services.contactDeduplicationService.initialize();
 

@@ -162,7 +162,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     } finally {
       setIsSubmitting(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [updateContactMutation]);
 
   // Handle confirmation proceed (create anyway, ignoring duplicates)

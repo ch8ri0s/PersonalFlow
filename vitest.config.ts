@@ -103,6 +103,10 @@ export default defineConfig({
             'tests/unit/esModuleTest.test.ts',
             'tests/unit/FormHandling.test.js',
           ],
+          exclude: [
+            // Exclude React component tests from Node environment
+            'tests/integration/deduplication-scan-button.test.ts',
+          ],
         },
       },
       // Happy DOM environment for React component tests
@@ -118,6 +122,8 @@ export default defineConfig({
             'tests/unit/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'tests/unit/hooks/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
+            // Include React component integration tests
+            'tests/integration/deduplication-scan-button.test.ts',
           ],
         },
       },

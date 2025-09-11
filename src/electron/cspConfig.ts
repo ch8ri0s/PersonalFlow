@@ -85,16 +85,12 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    "'unsafe-inline'", // Allow inline styles in development
+    "'unsafe-inline'", // Allow inline styles for development
     'https://fonts.googleapis.com',
     'https://cdnjs.cloudflare.com',
     'https://rsms.me',
-    'http://localhost:*',
-    'http://127.0.0.1:*', // Explicit localhost IP
-    'ws://localhost:*',
-    'data:',
-    'blob:',
-    'https:', // Allow all HTTPS stylesheets in development
+    'sha256-4lOPGQ2aC9dxUZd1Gh2y1C4jFbJ/irhUL/lFw4p4UFs=', // Generated hash
+    'sha256-N+GrTbqtTjkR/nR0kZeIsq5W0B4WQHmVd6ExmMAuRh8=' // New inline style hash
   ],
   'font-src': [
     "'self'",
@@ -151,6 +147,8 @@ const productionDirectives = {
     'https://rsms.me',
     'data:', // Allow data URIs for generated styles
     'blob:', // Allow blob URLs for dynamically generated styles
+    'sha256-4lOPGQ2aC9dxUZd1Gh2y1C4jFbJ/irhUL/lFw4p4UFs=', // Generated hash
+    'sha256-N+GrTbqtTjkR/nR0kZeIsq5W0B4WQHmVd6ExmMAuRh8=' // New inline style hash
   ],
   'font-src': [
     "'self'",

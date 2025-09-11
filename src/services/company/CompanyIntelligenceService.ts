@@ -68,6 +68,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
   }): void {
     this.knowledgeGraphService = services.knowledgeGraphService;
     this.taggingService = services.taggingService;
+    
+    logger.info('CompanyIntelligenceService dependencies set', {
+      hasKnowledgeGraph: !!this.knowledgeGraphService,
+      hasTagging: !!this.taggingService
+    });
   }
 
   async initialize(): Promise<void> {
@@ -112,7 +117,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
           'SELECT * FROM entities WHERE type = \'Company\' AND id != ? ORDER BY created_at DESC',
           [targetCompany.id || 'new']
         );
-        const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
+        const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
 
         for (const company of companies) {
           const similarity = this.calculateSimilarity(targetCompany, company);
@@ -125,7 +130,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         const entities = await this.db.dbAll(
           'SELECT * FROM entities WHERE type = \'Company\' ORDER BY created_at DESC'
         );
-        const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
+        const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
 
         const processedPairs = new Set<string>();
 
@@ -158,8 +163,8 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
       ]);
       
-      const primary = this.companyEntityHelper['entityToCompany'](primaryEntity);
-      const duplicate = this.companyEntityHelper['entityToCompany'](duplicateEntity);
+      const primary = this.companyEntityHelper.entityToCompany(primaryEntity);
+      const duplicate = this.companyEntityHelper.entityToCompany(duplicateEntity);
 
       if (!primary || !duplicate) {
         throw new Error('One or both companies not found');
@@ -185,8 +190,8 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
           this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
         ]);
         
-        const primary = this.entityToCompany(primaryEntity);
-        const duplicate = this.entityToCompany(duplicateEntity);
+        const primary = this.companyEntityHelper.entityToCompany(primaryEntity);
+        const duplicate = this.companyEntityHelper.entityToCompany(duplicateEntity);
 
         if (!primary || !duplicate) {
           throw new Error('One or both companies not found');
@@ -206,7 +211,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
             .map(key => mergeData[key as keyof Company]);
 
           // Update using the mixin helper
-          await this.companyEntityHelper['updateCompanyEntity'](this.db, primaryId, mergeData);
+          await this.companyEntityHelper.updateCompanyEntity(this.db, primaryId, mergeData);
         }
 
         // Transfer all relationships from duplicate to primary
@@ -219,7 +224,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         await this.db.dbRun('DELETE FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId]);
 
         // Get the updated company using the helper
-        const updatedCompany = await this.companyEntityHelper['getCompanyById'](this.db, primaryId);
+        const updatedCompany = await this.companyEntityHelper.getCompanyById(this.db, primaryId);
 
         logger.info('Companies merged successfully', {
           primaryId,
@@ -295,7 +300,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       const entities = await this.db.dbAll(
         'SELECT * FROM entities WHERE type = "Company" ORDER BY created_at DESC'
       );
-      const companies = entities.map(e => this.companyEntityHelper['entityToCompany'](e)).filter(Boolean) as Company[];
+      const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
 
       const analysis = {
         totalCompanies: companies.length,
@@ -385,7 +390,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         );
         
         if (entity) {
-          const company = this.companyEntityHelper['entityToCompany'](entity);
+          const company = this.companyEntityHelper.entityToCompany(entity);
           if (company) {
             companies.push(company);
             const metadata = JSON.parse(employment.metadata || '{}');
@@ -456,7 +461,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         throw new Error('Company not found');
       }
 
-      const company = this.companyEntityHelper['entityToCompany'](companyEntity);
+      const company = this.companyEntityHelper.entityToCompany(companyEntity);
       if (!company) {
         throw new Error('Invalid company entity');
       }
@@ -505,6 +510,260 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       });
 
       return { success: true, data: results };
+    });
+  }
+
+  /**
+   * Get comprehensive company intelligence with sector-based insights
+   */
+  async getCompanySectorAnalysis(industry?: string): Promise<ServiceResult<{
+    sectorOverview: {
+      industry: string;
+      totalCompanies: number;
+      averageSize: string;
+      dominantSectors: string[];
+    };
+    companyInsights: Array<{
+      company: Company;
+      sectorRank: number;
+      connectionStrength: number;
+      tags: string[];
+      keyContacts?: Array<{
+        id: string;
+        name: string;
+        role?: string;
+      }>;
+    }>;
+    recommendations: Array<{
+      type: 'expansion' | 'partnership' | 'talent';
+      message: string;
+      priority: 'high' | 'medium' | 'low';
+      relatedCompanies: string[];
+    }>;
+  }>> {
+    return withServiceErrorHandling(async () => {
+      const whereClause = industry ? 'WHERE e.type = "Company" AND JSON_EXTRACT(e.properties, "$.industry") = ?' : 'WHERE e.type = "Company"';
+      const params = industry ? [industry] : [];
+      
+      const entities = await this.db.dbAll(
+        `SELECT * FROM entities ${whereClause} ORDER BY e.created_at DESC`,
+        params
+      );
+      const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
+
+      if (companies.length === 0) {
+        return { success: true, data: {
+          sectorOverview: {
+            industry: industry || 'All Industries',
+            totalCompanies: 0,
+            averageSize: 'Unknown',
+            dominantSectors: []
+          },
+          companyInsights: [],
+          recommendations: []
+        }};
+      }
+
+      // Analyze sector patterns
+      const sectorMap = new Map<string, Company[]>();
+      const sizeCategories = new Map<string, number>();
+      
+      companies.forEach(company => {
+        if (company.sector) {
+          if (!sectorMap.has(company.sector)) {
+            sectorMap.set(company.sector, []);
+          }
+          sectorMap.get(company.sector)!.push(company);
+        }
+        
+        const size = this.categorizeCompanySize(company);
+        sizeCategories.set(size, (sizeCategories.get(size) || 0) + 1);
+      });
+
+      // Get dominant sectors
+      const dominantSectors = Array.from(sectorMap.entries())
+        .sort(([, a], [, b]) => b.length - a.length)
+        .slice(0, 5)
+        .map(([sector]) => sector);
+
+      // Calculate average size
+      const averageSize = Array.from(sizeCategories.entries())
+        .reduce((max, [size, count]) => count > max[1] ? [size, count] : max, ['Unknown', 0])[0];
+
+      // Build company insights with TaggingService data
+      const companyInsights = await Promise.all(companies.map(async (company, index) => {
+        let tags: string[] = [];
+        let keyContacts: Array<{ id: string; name: string; role?: string }> = [];
+        
+        // Get tags if TaggingService is available
+        if (this.taggingService) {
+          const tagsResult = await this.taggingService.getCompanyTags(company.id);
+          if (tagsResult.success && tagsResult.data) {
+            tags = tagsResult.data.map(tag => tag.name);
+          }
+          
+          // Get key contacts for this company
+          const contactRelations = await this.db.dbAll(
+            `SELECT r.from_entity_id, e.name, r.metadata FROM relations r
+             JOIN entities e ON r.from_entity_id = e.id
+             WHERE r.to_entity_id = ? AND r.type = 'employment' AND e.type = 'Contact'
+             ORDER BY r.created_at DESC LIMIT 3`,
+            [company.id]
+          );
+          
+          keyContacts = contactRelations.map(relation => ({
+            id: relation.from_entity_id,
+            name: relation.name,
+            role: JSON.parse(relation.metadata || '{}').custom_title
+          }));
+        }
+        
+        return {
+          company,
+          sectorRank: index + 1,
+          connectionStrength: keyContacts.length / 10, // Simple metric
+          tags,
+          keyContacts: keyContacts.length > 0 ? keyContacts : undefined
+        };
+      }));
+
+      // Generate intelligent recommendations
+      const recommendations = this.generateSectorRecommendations(companies, sectorMap);
+
+      const result = {
+        sectorOverview: {
+          industry: industry || 'All Industries',
+          totalCompanies: companies.length,
+          averageSize,
+          dominantSectors
+        },
+        companyInsights,
+        recommendations
+      };
+
+      logger.info('Company sector analysis completed', {
+        industry,
+        totalCompanies: companies.length,
+        sectors: dominantSectors.length,
+        recommendations: recommendations.length
+      });
+
+      return { success: true, data: result };
+    });
+  }
+
+  /**
+   * Generate professional recommendations based on company network
+   */
+  async getCompanyNetworkRecommendations(contactId: string): Promise<ServiceResult<{
+    networkExpansion: Array<{
+      company: Company;
+      reason: string;
+      confidence: number;
+      existingConnections: number;
+      potentialValue: 'high' | 'medium' | 'low';
+    }>;
+    careerOpportunities: Array<{
+      company: Company;
+      position: string;
+      matchReason: string;
+      industryFit: number;
+    }>;
+    introductionPaths: Array<{
+      targetCompany: Company;
+      throughContact: string;
+      pathLength: number;
+      confidence: number;
+    }>;
+  }>> {
+    return withServiceErrorHandling(async () => {
+      // Get contact's current and past companies
+      const contactContext = await this.getContactCompanyContext(contactId);
+      if (!contactContext.success) {
+        throw new Error('Failed to get contact context');
+      }
+
+      const { currentCompany, previousCompanies, industryContext } = contactContext.data!;
+      const knownCompanies = [currentCompany, ...previousCompanies].filter(Boolean) as Company[];
+      
+      // Get all companies for analysis
+      const allEntities = await this.db.dbAll(
+        'SELECT * FROM entities WHERE type = "Company"'
+      );
+      const allCompanies = allEntities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
+      
+      const unknownCompanies = allCompanies.filter(
+        company => !knownCompanies.some(known => known.id === company.id)
+      );
+
+      // Network expansion recommendations
+      const networkExpansion = unknownCompanies
+        .map(company => {
+          let confidence = 0;
+          let existingConnections = 0;
+          let reason = '';
+          
+          // Industry match
+          if (company.industry === industryContext.primaryIndustry) {
+            confidence += 0.4;
+            reason = `Same industry (${company.industry})`;
+          } else if (industryContext.relatedIndustries.includes(company.industry || '')) {
+            confidence += 0.3;
+            reason = `Related industry (${company.industry})`;
+          }
+          
+          // Size compatibility (prefer similar or larger)
+          const contactCompanySize = currentCompany ? this.categorizeCompanySize(currentCompany) : 'Unknown';
+          const targetSize = this.categorizeCompanySize(company);
+          if (targetSize === contactCompanySize) {
+            confidence += 0.2;
+            reason += reason ? ', similar company size' : 'Similar company size';
+          }
+          
+          // Location proximity (if available)
+          if (currentCompany?.location && company.location === currentCompany.location) {
+            confidence += 0.2;
+            reason += reason ? ', same location' : 'Same location';
+          }
+
+          return {
+            company,
+            reason,
+            confidence,
+            existingConnections,
+            potentialValue: confidence > 0.7 ? 'high' : confidence > 0.4 ? 'medium' : 'low' as 'high' | 'medium' | 'low'
+          };
+        })
+        .filter(rec => rec.confidence > 0.3)
+        .sort((a, b) => b.confidence - a.confidence)
+        .slice(0, 10);
+
+      // Career opportunities (simplified)
+      const careerOpportunities = unknownCompanies
+        .filter(company => company.industry === industryContext.primaryIndustry)
+        .map(company => ({
+          company,
+          position: 'Senior Role', // Would be enhanced with job data
+          matchReason: `Industry expertise in ${company.industry}`,
+          industryFit: 0.9
+        }))
+        .slice(0, 5);
+
+      // Introduction paths (simplified - would use knowledge graph in full implementation)
+      const introductionPaths: Array<{
+        targetCompany: Company;
+        throughContact: string;
+        pathLength: number;
+        confidence: number;
+      }> = [];
+
+      const result = {
+        networkExpansion,
+        careerOpportunities,
+        introductionPaths
+      };
+
+      return { success: true, data: result };
     });
   }
 
@@ -652,6 +911,64 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     };
 
     return trendMap[industry] || ['Industry transformation', 'Digital innovation'];
+  }
+
+  /**
+   * Generate sector-specific recommendations
+   */
+  private generateSectorRecommendations(
+    companies: Company[], 
+    sectorMap: Map<string, Company[]>
+  ): Array<{
+    type: 'expansion' | 'partnership' | 'talent';
+    message: string;
+    priority: 'high' | 'medium' | 'low';
+    relatedCompanies: string[];
+  }> {
+    const recommendations: Array<{
+      type: 'expansion' | 'partnership' | 'talent';
+      message: string;
+      priority: 'high' | 'medium' | 'low';
+      relatedCompanies: string[];
+    }> = [];
+
+    // Expansion opportunities in dominant sectors
+    const sortedSectors = Array.from(sectorMap.entries())
+      .sort(([, a], [, b]) => b.length - a.length);
+    
+    if (sortedSectors.length > 0) {
+      const [topSector, topCompanies] = sortedSectors[0];
+      recommendations.push({
+        type: 'expansion',
+        message: `Consider expansion opportunities in ${topSector} sector with ${topCompanies.length} companies`,
+        priority: 'high',
+        relatedCompanies: topCompanies.slice(0, 3).map(c => c.id)
+      });
+    }
+
+    // Partnership opportunities
+    const techCompanies = companies.filter(c => c.industry?.toLowerCase().includes('tech'));
+    if (techCompanies.length > 2) {
+      recommendations.push({
+        type: 'partnership',
+        message: `Strong technology sector presence suggests partnership opportunities`,
+        priority: 'medium',
+        relatedCompanies: techCompanies.slice(0, 2).map(c => c.id)
+      });
+    }
+
+    // Talent acquisition
+    const largeCompanies = companies.filter(c => this.categorizeCompanySize(c) === 'Enterprise');
+    if (largeCompanies.length > 0) {
+      recommendations.push({
+        type: 'talent',
+        message: `Large enterprise companies may be sources for senior talent`,
+        priority: 'medium',
+        relatedCompanies: largeCompanies.slice(0, 2).map(c => c.id)
+      });
+    }
+
+    return recommendations.slice(0, 5);
   }
 
   /**

@@ -1,6 +1,6 @@
 import { DatabaseService } from './database';
 import { BaseService } from './BaseService';
-import { ServiceResult, ServiceResultBuilder } from '../types/services';
+import { ServiceResult } from '../types/services';
 import { Contact } from '../types/database';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';

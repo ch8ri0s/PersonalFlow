@@ -8,11 +8,7 @@ import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
 import { getServices } from '../serviceManager';
-import { rateLimiterManager } from '../../utils/rateLimiter';
-// (removed duplicate HandlerFactory import)
 import { withAIRequestsRateLimit } from './middlewares/sharedMiddlewares';
-import { sanitizeForLog } from '../../utils/piiSanitizer';
-import { ValidationResult, validateTextField } from '../../utils/validation';
 import { z } from 'zod';
 import {
   AI_EVENTS,
@@ -21,29 +17,28 @@ import {
   EnrichContactInputSchema,
   EmailTemplateInputSchema,
 } from '../../contracts/ai';
+import { safeExecute } from '../../utils/modernErrorHandling';
+
+// Import AI-specific utilities
 import {
-  ErrorMigrationHelpers,
-  safeExecute,
-} from '../../utils/modernErrorHandling';
-// Note: sanitizeContactForLog function should be implemented in utils when needed
-// Common AI options schema
-const aiOptionsSchema = z
-  .object({
-    temperature: z.number().min(0).max(2).optional(),
-    max_tokens: z.number().int().min(1).max(8000).optional(),
-    model: z
-      .enum([
-        'gpt-3.5-turbo',
-        'gpt-4',
-        'gpt-4-turbo',
-        'claude-3-sonnet',
-        'claude-3-haiku',
-          'local-ai',
-      ])
-      .optional(),
-    stream: z.boolean().optional(),
-  })
-  .partial();
+  validateAIPrompt,
+  validateAIOptions,
+  validateContactData,
+  validateTemplateRequest,
+} from './utils/AIValidation';
+import {
+  processTextGenerationPrompt,
+  processSummarizationContent,
+  processTemplateContext,
+  logAIOperation,
+  logAIOperationComplete,
+} from './utils/AIPromptUtils';
+import {
+  executeAIOperation,
+  createAIRateLimitConfig,
+  validateAIPrerequisites,
+} from './utils/AIErrorHandling';
+import { rateLimiterManager } from '../../utils/rateLimiter';
 
 // Tuple schemas to match handler arg lists, using contracts
 const genTextTupleSchema = z.tuple([
@@ -62,255 +57,66 @@ const emailTemplateTupleSchema = z.tuple([
   EmailTemplateInputSchema.shape.context,
 ]);
 
-// Example usage with schema
-// HandlerFactory.createCustomHandler(ipcMain, 'ai:generateText', (payload) => aiService.generateText(payload.prompt), {
-//   context: 'AI Handlers',
-//   operation: 'Generate Text',
-//   requiredParams: ['prompt'],
-//   schema: _textGenSchema,
-// });
-
 // Initialize rate limiters if not already done
 if (!rateLimiterManager.getAllStats()['ai_requests']) {
   rateLimiterManager.initializePredefinedLimiters();
 }
 
-// Rate limiting is applied via shared wrappers where needed
-
 /**
- * Enhanced AI prompt validation with modern error handling
+ * Register AI text generation handlers
  */
-function validateAIPrompt(
-  prompt: string,
-  maxLength: number = 2000
-): ValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
+function registerTextGenerationHandlers(ipcMain: IpcMain): string[] {
+  const events: string[] = [];
 
-  // Use ErrorMigrationHelpers for parameter validation
-  const promptCheck = ErrorMigrationHelpers.requireParam(prompt, 'AI prompt', {
-    service: 'AIHandlers',
-    operation: 'validateAIPrompt',
-  });
-  if (typeof promptCheck === 'object' && 'error' in promptCheck) {
-    return {
-      isValid: false,
-      errors: [promptCheck.error!],
-      warnings: [],
-    };
-  }
-
-  const trimmedPrompt = prompt.trim();
-
-  // Length validation using ErrorMigrationHelpers
-  const lengthValidation = ErrorMigrationHelpers.validateCondition(
-    trimmedPrompt.length > 0 && trimmedPrompt.length <= maxLength,
-    trimmedPrompt.length === 0
-      ? 'AI prompt cannot be empty'
-      : `AI prompt too long (max ${maxLength} characters)`,
-    { service: 'AIHandlers', operation: 'validateAIPrompt' }
-  );
-  if (lengthValidation && 'error' in lengthValidation) {
-    errors.push(lengthValidation.error!);
-  }
-
-  // Basic text field validation for XSS protection
-  const textValidation = validateTextField(trimmedPrompt, 'AI prompt', {
-    required: true,
-    maxLength: maxLength,
-    sanitize: true,
-  });
-
-  errors.push(...textValidation.errors);
-  warnings.push(...textValidation.warnings);
-
-  // Additional AI-specific validation
-  if (trimmedPrompt.length < 10) {
-    warnings.push('AI prompt is very short, response quality may be limited');
-  }
-
-  // Check for potentially sensitive information
-  const sensitivePatterns = [
-    /password/i,
-    /api[_\s]?key/i,
-    /secret/i,
-    /token/i,
-    /private[_\s]?key/i,
-    /credit[_\s]?card/i,
-    /ssn|social[_\s]?security/i,
-  ];
-
-  for (const pattern of sensitivePatterns) {
-    if (pattern.test(trimmedPrompt)) {
-      warnings.push('Prompt may contain sensitive information');
-      break;
-    }
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors,
-    warnings,
-    sanitizedValue: textValidation.sanitizedValue || trimmedPrompt,
-  };
-}
-
-/**
- * Enhanced AI request options validation with modern error handling
- */
-function validateAIOptions(options: any): ValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  if (!options || typeof options !== 'object') {
-    return {
-      isValid: true,
-      errors: [],
-      warnings: [],
-      sanitizedValue: {}, // Default empty options
-    };
-  }
-
-  const sanitizedOptions: any = {};
-
-  // Validate temperature if provided using ErrorMigrationHelpers
-  if ('temperature' in options) {
-    const tempValidation = ErrorMigrationHelpers.validateCondition(
-      typeof options.temperature === 'number' &&
-        options.temperature >= 0 &&
-        options.temperature <= 2,
-      'Temperature must be a number between 0 and 2',
-      { service: 'AIHandlers', operation: 'validateAIOptions' }
-    );
-    if (tempValidation && 'error' in tempValidation) {
-      errors.push(tempValidation.error!);
-    } else {
-      sanitizedOptions.temperature = options.temperature;
-    }
-  }
-
-  // Validate max_tokens if provided using ErrorMigrationHelpers
-  if ('max_tokens' in options) {
-    const tokensValidation = ErrorMigrationHelpers.validateCondition(
-      typeof options.max_tokens === 'number' &&
-        options.max_tokens >= 1 &&
-        options.max_tokens <= 8000,
-      'Max tokens must be a number between 1 and 8000',
-      { service: 'AIHandlers', operation: 'validateAIOptions' }
-    );
-    if (tokensValidation && 'error' in tokensValidation) {
-      errors.push(tokensValidation.error!);
-    } else {
-      sanitizedOptions.max_tokens = options.max_tokens;
-    }
-  }
-
-  // Validate model if provided using ErrorMigrationHelpers
-  if ('model' in options) {
-    const allowedModels = [
-      'gpt-3.5-turbo',
-      'gpt-4',
-      'gpt-4-turbo',
-      'claude-3-sonnet',
-      'claude-3-haiku',
-      'local-ai',
-    ];
-
-    const modelValidation = ErrorMigrationHelpers.validateCondition(
-      typeof options.model === 'string' &&
-        allowedModels.includes(options.model),
-      `Model must be one of: ${allowedModels.join(', ')}`,
-      { service: 'AIHandlers', operation: 'validateAIOptions' }
-    );
-    if (modelValidation && 'error' in modelValidation) {
-      errors.push(modelValidation.error!);
-    } else {
-      sanitizedOptions.model = options.model;
-    }
-  }
-
-  // Validate stream if provided using ErrorMigrationHelpers
-  if ('stream' in options) {
-    const streamValidation = ErrorMigrationHelpers.validateCondition(
-      typeof options.stream === 'boolean',
-      'Stream option must be a boolean',
-      { service: 'AIHandlers', operation: 'validateAIOptions' }
-    );
-    if (streamValidation && 'error' in streamValidation) {
-      errors.push(streamValidation.error!);
-    } else {
-      sanitizedOptions.stream = options.stream;
-    }
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors,
-    warnings,
-    sanitizedValue: sanitizedOptions,
-  };
-}
-
-export function registerAIHandlers(ipcMain: IpcMain): string[] {
-  const registeredEvents: string[] = [];
-
-  // Enhanced AI text generation with rate limiting and modern error handling
-  registeredEvents.push(
+  events.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
       AI_EVENTS.genText,
       withAIRequestsRateLimit(
-        async (
-          prompt: string,
-          options: any = {}
-        ): Promise<ServiceResult<any>> => {
+        async (prompt: string, options: any = {}): Promise<ServiceResult<any>> => {
           return safeExecute(
             async () => {
-              // Validate prompt
+              // Validate inputs using AI validation utilities
               const promptValidation = validateAIPrompt(prompt);
               if (!promptValidation.isValid) {
-                throw new Error(
-                  `Prompt validation failed: ${promptValidation.errors.join('; ')}`
-                );
+                throw new Error(`Prompt validation failed: ${promptValidation.errors.join('; ')}`);
               }
 
-              // Validate options
               const optionsValidation = validateAIOptions(options);
               if (!optionsValidation.isValid) {
-                throw new Error(
-                  `Options validation failed: ${optionsValidation.errors.join('; ')}`
-                );
+                throw new Error(`Options validation failed: ${optionsValidation.errors.join('; ')}`);
               }
 
               const services = getServices();
 
-              // Validate AI service availability using ErrorMigrationHelpers
-              const serviceCheck = ErrorMigrationHelpers.requireService(
-                services.aiService,
-                'AIService',
-                { service: 'AIHandlers', operation: 'generateText' }
-              );
-              if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-                throw new Error(serviceCheck.error!);
+              // Validate AI service prerequisites
+              const prerequisiteError = validateAIPrerequisites(services.aiService, {
+                operation: 'generateText',
+                service: 'AIHandlers',
+                prompt,
+                options,
+              });
+              if (prerequisiteError) {
+                throw new Error(prerequisiteError.error || 'Service unavailable');
               }
+
+              // Process prompt and log operation
+              const processedPrompt = processTextGenerationPrompt(prompt, {
+                operation: 'generateText',
+              });
+              
+              logAIOperation('text generation', processedPrompt, optionsValidation.sanitizedOptions);
 
               const result = await services.aiService!.generateText(
                 promptValidation.sanitizedValue || prompt,
-                optionsValidation.sanitizedValue
+                optionsValidation.sanitizedOptions
               );
 
-              logger.info('AI text generation completed:', {
-                success: true,
-                prompt: promptValidation.sanitizedValue || prompt,
-                responseLength: result?.text?.length || 0,
-              });
+              logAIOperationComplete('text generation', processedPrompt, result);
 
               return { success: true, data: result };
             },
-            {
-              service: 'AIHandlers',
-              operation: 'generateText',
-            }
+            { service: 'AIHandlers', operation: 'generateText' }
           );
         }
       ),
@@ -323,70 +129,132 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     )
   );
 
-  // Enhanced AI contact enrichment with rate limiting and modern error handling
-  registeredEvents.push(
+  return events;
+}
+
+/**
+ * Register AI summarization handlers
+ */
+function registerSummarizationHandlers(ipcMain: IpcMain): string[] {
+  const events: string[] = [];
+
+  events.push(
+    HandlerFactory.createCustomHandler(
+      ipcMain,
+      AI_EVENTS.summarize,
+      async (content: string, options: any = {}): Promise<ServiceResult<any>> => {
+        const rateLimitConfig = createAIRateLimitConfig('summarize');
+        
+        return executeAIOperation(
+          async () => {
+            // Validate content using AI validation utilities
+            const contentValidation = validateAIPrompt(content, { 
+              maxPromptLength: 10000 // Allow longer content for summarization
+            });
+            if (!contentValidation.isValid) {
+              throw new Error(`Content validation failed: ${contentValidation.errors.join('; ')}`);
+            }
+
+            const optionsValidation = validateAIOptions(options);
+            if (!optionsValidation.isValid) {
+              throw new Error(`Options validation failed: ${optionsValidation.errors.join('; ')}`);
+            }
+
+            const services = getServices();
+
+            // Process content and log operation
+            const processedContent = processSummarizationContent(content, {
+              operation: 'summarize',
+            });
+
+            logAIOperation('summarization', processedContent, optionsValidation.sanitizedOptions);
+
+            const result = await services.aiService!.summarize(
+              contentValidation.sanitizedValue || content,
+              optionsValidation.sanitizedOptions
+            );
+
+            logAIOperationComplete('summarization', processedContent, result);
+
+            return result;
+          },
+          {
+            operation: 'summarize',
+            service: 'AIHandlers',
+            prompt: content,
+            options,
+          },
+          rateLimitConfig
+        );
+      },
+      {
+        context: 'AI Handler',
+        operation: 'Summarize Content',
+        requiredParams: ['content'],
+        schema: summarizeTupleSchema,
+      }
+    )
+  );
+
+  return events;
+}
+
+/**
+ * Register AI contact enrichment handlers
+ */
+function registerContactEnrichmentHandlers(ipcMain: IpcMain): string[] {
+  const events: string[] = [];
+
+  events.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
       AI_EVENTS.enrichContact,
       withAIRequestsRateLimit(
-        async (
-          contactData: any,
-          options: any = {}
-        ): Promise<ServiceResult<any>> => {
+        async (contactData: any, options: any = {}): Promise<ServiceResult<any>> => {
           return safeExecute(
             async () => {
-              // Validate contact data using ErrorMigrationHelpers
-              const contactValidation = ErrorMigrationHelpers.validateCondition(
-                contactData && typeof contactData === 'object',
-                'Contact data is required for AI enrichment',
-                { service: 'AIHandlers', operation: 'enrichContact' }
-              );
-              if (contactValidation && 'error' in contactValidation) {
-                throw new Error(contactValidation.error!);
+              // Validate inputs using AI validation utilities
+              const contactValidation = validateContactData(contactData);
+              if (!contactValidation.isValid) {
+                throw new Error(`Contact validation failed: ${contactValidation.errors.join('; ')}`);
               }
 
-              // Validate options
               const optionsValidation = validateAIOptions(options);
               if (!optionsValidation.isValid) {
-                throw new Error(
-                  `Options validation failed: ${optionsValidation.errors.join('; ')}`
-                );
+                throw new Error(`Options validation failed: ${optionsValidation.errors.join('; ')}`);
+              }
+
+              const services = getServices();
+
+              // Validate AI service prerequisites
+              const prerequisiteError = validateAIPrerequisites(services.aiService, {
+                operation: 'enrichContact',
+                service: 'AIHandlers',
+                options,
+              });
+              if (prerequisiteError) {
+                throw new Error(prerequisiteError.error || 'Service unavailable');
               }
 
               logger.info('AI contact enrichment request:', {
                 contact: { id: contactData.id, hasData: !!contactData },
-                options: optionsValidation.sanitizedValue,
+                options: optionsValidation.sanitizedOptions,
               });
-
-              const services = getServices();
-
-              // Validate AI service availability using ErrorMigrationHelpers
-              const serviceCheck = ErrorMigrationHelpers.requireService(
-                services.aiService,
-                'AIService',
-                { service: 'AIHandlers', operation: 'enrichContact' }
-              );
-              if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-                throw new Error(serviceCheck.error!);
-              }
 
               const result = await services.aiService!.enrichContact(
                 contactData,
-                optionsValidation.sanitizedValue
+                optionsValidation.sanitizedOptions
               );
 
               logger.info('AI contact enrichment completed:', {
                 success: true,
-                contact: sanitizeForLog(contactData),
+                contactId: contactData.id,
                 hasEnrichmentData: !!(result as any)?.enrichedData,
               });
 
               return { success: true, data: result };
             },
-            {
-              service: 'AIHandlers',
-              operation: 'enrichContact',
-            }
+            { service: 'AIHandlers', operation: 'enrichContact' }
           );
         }
       ),
@@ -399,125 +267,43 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     )
   );
 
-  // Enhanced AI email template generation with rate limiting and modern error handling
-  registeredEvents.push(
+  return events;
+}
+
+/**
+ * Register AI template generation handlers
+ */
+function registerTemplateHandlers(ipcMain: IpcMain): string[] {
+  const events: string[] = [];
+
+  events.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
-      'ai:generateEmailTemplate',
+      AI_EVENTS.emailTemplate,
       async (templateRequest: any): Promise<ServiceResult<any>> => {
-        return safeExecute(
+        const rateLimitConfig = createAIRateLimitConfig('generateEmailTemplate');
+        
+        return executeAIOperation(
           async () => {
-            // Apply rate limiting for AI requests
-            const rateLimitResult = rateLimiterManager.checkLimit(
-              'ai_requests',
-              { userId: 'default' }
-            );
-
-            const rateLimitValidation = ErrorMigrationHelpers.validateCondition(
-              rateLimitResult.allowed,
-              `AI template generation rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-              { service: 'AIHandlers', operation: 'generateEmailTemplate' }
-            );
-            if (rateLimitValidation && 'error' in rateLimitValidation) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(rateLimitValidation.error!);
+            // Validate template request using AI validation utilities
+            const requestValidation = validateTemplateRequest(templateRequest);
+            if (!requestValidation.isValid) {
+              throw new Error(`Template request validation failed: ${requestValidation.errors.join('; ')}`);
             }
-
-            // Validate template request using ErrorMigrationHelpers
-            const requestValidation = ErrorMigrationHelpers.validateCondition(
-              templateRequest && typeof templateRequest === 'object',
-              'Template request data is required',
-              { service: 'AIHandlers', operation: 'generateEmailTemplate' }
-            );
-            if (requestValidation && 'error' in requestValidation) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(requestValidation.error!);
-            }
-
-            // Validate subject if provided
-            if (templateRequest.subject) {
-              const subjectValidation = validateTextField(
-                templateRequest.subject,
-                'Email subject',
-                {
-                  required: false,
-                  maxLength: 200,
-                  sanitize: true,
-                }
-              );
-
-              if (!subjectValidation.isValid) {
-                rateLimiterManager.recordResult(
-                  'ai_requests',
-                  { userId: 'default' },
-                  false
-                );
-                throw new Error(
-                  `Subject validation failed: ${subjectValidation.errors.join('; ')}`
-                );
-              }
-              templateRequest.subject = subjectValidation.sanitizedValue;
-            }
-
-            // Validate context/instructions if provided
-            if (templateRequest.context) {
-              const contextValidation = validateAIPrompt(
-                templateRequest.context,
-                1000
-              );
-              if (!contextValidation.isValid) {
-                rateLimiterManager.recordResult(
-                  'ai_requests',
-                  { userId: 'default' },
-                  false
-                );
-                throw new Error(
-                  `Context validation failed: ${contextValidation.errors.join('; ')}`
-                );
-              }
-              templateRequest.context = contextValidation.sanitizedValue;
-            }
-
-            const sanitizedRequest = sanitizeForLog(templateRequest);
-            logger.info('AI email template generation request:', {
-              request: sanitizedRequest,
-              remainingRequests: rateLimitResult.remainingRequests,
-            });
 
             const services = getServices();
 
-            // Validate AI service availability using ErrorMigrationHelpers
-            const serviceCheck = ErrorMigrationHelpers.requireService(
-              services.aiService,
-              'AIService',
-              { service: 'AIHandlers', operation: 'generateEmailTemplate' }
+            // Process template context and log operation
+            const { processedRequest, sanitizedForLog } = processTemplateContext(
+              requestValidation.sanitizedValue,
+              { operation: 'generateEmailTemplate' }
             );
-            if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(serviceCheck.error!);
-            }
 
-            const result =
-              await services.aiService!.generateEmailTemplate(templateRequest);
+            logger.info('AI email template generation request:', {
+              request: sanitizedForLog,
+            });
 
-            // Record successful rate limit usage
-            rateLimiterManager.recordResult(
-              'ai_requests',
-              { userId: 'default' },
-              true
-            );
+            const result = await services.aiService!.generateEmailTemplate(processedRequest);
 
             logger.info('AI email template generation completed:', {
               success: true,
@@ -525,12 +311,14 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
               templateLength: result?.template?.length || 0,
             });
 
-            return { success: true, data: result };
+            return result;
           },
           {
-            service: 'AIHandlers',
             operation: 'generateEmailTemplate',
-          }
+            service: 'AIHandlers',
+            options: templateRequest,
+          },
+          rateLimitConfig
         );
       },
       {
@@ -542,128 +330,16 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     )
   );
 
-  // Enhanced AI summarization with rate limiting and modern error handling
-  registeredEvents.push(
-    HandlerFactory.createCustomHandler(
-      ipcMain,
-      'ai:summarize',
-      async (
-        content: string,
-        options: any = {}
-      ): Promise<ServiceResult<any>> => {
-        return safeExecute(
-          async () => {
-            // Apply rate limiting for AI requests
-            const rateLimitResult = rateLimiterManager.checkLimit(
-              'ai_requests',
-              { userId: 'default' }
-            );
+  return events;
+}
 
-            const rateLimitValidation = ErrorMigrationHelpers.validateCondition(
-              rateLimitResult.allowed,
-              `AI summarization rate limit exceeded. Please wait ${rateLimitResult.retryAfter || 60} seconds.`,
-              { service: 'AIHandlers', operation: 'summarize' }
-            );
-            if (rateLimitValidation && 'error' in rateLimitValidation) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(rateLimitValidation.error!);
-            }
+/**
+ * Register AI model management and utility handlers
+ */
+function registerModelManagementHandlers(ipcMain: IpcMain): string[] {
+  const events: string[] = [];
 
-            // Validate content to summarize
-            const contentValidation = validateAIPrompt(content, 10000); // Allow longer content for summarization
-            if (!contentValidation.isValid) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(
-                `Content validation failed: ${contentValidation.errors.join('; ')}`
-              );
-            }
-
-            // Validate options
-            const optionsValidation = validateAIOptions(options);
-            if (!optionsValidation.isValid) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(
-                `Options validation failed: ${optionsValidation.errors.join('; ')}`
-              );
-            }
-
-            const _sanitizedContent = sanitizeForLog(
-              contentValidation.sanitizedValue || content
-            );
-            logger.info('AI summarization request:', {
-              contentLength: (contentValidation.sanitizedValue || content)
-                .length,
-              options: optionsValidation.sanitizedValue,
-              remainingRequests: rateLimitResult.remainingRequests,
-            });
-
-            const services = getServices();
-
-            // Validate AI service availability using ErrorMigrationHelpers
-            const serviceCheck = ErrorMigrationHelpers.requireService(
-              services.aiService,
-              'AIService',
-              { service: 'AIHandlers', operation: 'summarize' }
-            );
-            if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-              rateLimiterManager.recordResult(
-                'ai_requests',
-                { userId: 'default' },
-                false
-              );
-              throw new Error(serviceCheck.error!);
-            }
-
-            const result = await services.aiService!.summarize(
-              contentValidation.sanitizedValue || content,
-              optionsValidation.sanitizedValue
-            );
-
-            // Record successful rate limit usage
-            rateLimiterManager.recordResult(
-              'ai_requests',
-              { userId: 'default' },
-              true
-            );
-
-            logger.info('AI summarization completed:', {
-              success: true,
-              originalLength: (contentValidation.sanitizedValue || content)
-                .length,
-              summaryLength: result?.summary?.length || 0,
-            });
-
-            return { success: true, data: result };
-          },
-          {
-            service: 'AIHandlers',
-            operation: 'summarize',
-          }
-        );
-      },
-      {
-        context: 'AI Handler',
-        operation: 'Summarize Content',
-        requiredParams: ['content'],
-        schema: summarizeTupleSchema,
-      }
-    )
-  );
-
-  // AI rate limit statistics handler with modern error handling
-  registeredEvents.push(
+  events.push(
     HandlerFactory.createCustomHandler(
       ipcMain,
       'ai:getRateLimitStats',
@@ -681,10 +357,7 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
 
             return { success: true, data: aiStats };
           },
-          {
-            service: 'AIHandlers',
-            operation: 'getRateLimitStats',
-          }
+          { service: 'AIHandlers', operation: 'getRateLimitStats' }
         );
       },
       {
@@ -694,7 +367,23 @@ export function registerAIHandlers(ipcMain: IpcMain): string[] {
     )
   );
 
-  logger.info('AI handlers registered successfully with rate limiting:', {
+  return events;
+}
+
+/**
+ * Main registration function that orchestrates all AI handler registrations
+ */
+export function registerAIHandlers(ipcMain: IpcMain): string[] {
+  const registeredEvents: string[] = [];
+
+  // Register each category of handlers
+  registeredEvents.push(...registerTextGenerationHandlers(ipcMain));
+  registeredEvents.push(...registerSummarizationHandlers(ipcMain));
+  registeredEvents.push(...registerContactEnrichmentHandlers(ipcMain));
+  registeredEvents.push(...registerTemplateHandlers(ipcMain));
+  registeredEvents.push(...registerModelManagementHandlers(ipcMain));
+
+  logger.info('AI handlers registered successfully:', {
     handlersCount: registeredEvents.length,
     handlers: registeredEvents,
   });

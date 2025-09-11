@@ -6,7 +6,7 @@
  */
 
 import { ServiceResult } from '../types/services';
-import { logError } from './logger';
+// import { logError } from './logger';
 
 /**
  * Standard error codes for IPC operations

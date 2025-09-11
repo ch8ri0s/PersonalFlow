@@ -20,7 +20,9 @@
       "Bash(jq:*)",
       "Bash(rm:*)",
       "Bash(timeout 60 npm test:*)",
-      "Bash(npx vitest run:*)"
+      "Bash(npx vitest run:*)",
+      "Bash(sed:*)",
+      "Bash(node:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

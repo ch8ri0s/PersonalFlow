@@ -1,0 +1,520 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { Card, CardContent, CardHeader, CardTitle, Button, Badge, Progress, Separator, Avatar, AvatarFallback, ScrollArea } from '../ui';
+import { Users, AlertTriangle, CheckCircle, X, Eye, Merge, SkipForward, Info, Zap, Mail, Phone, Building, Calendar } from 'lucide-react';
+import { logger } from '../../utils/logger';
+
+/**
+ * Duplicate contact from backend deduplication service
+ */
+interface DuplicateContact {
+  id: string;
+  similarity_score: number; // 0-1 scale
+  confidence_level: 'low' | 'medium' | 'high' | 'exact';
+  match_type: 'exact' | 'fuzzy' | 'vector' | 'combined';
+  existing_contact: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    email?: string;
+    phone?: string;
+    company?: string;
+    title?: string;
+    created_at: string;
+    last_updated: string;
+    notes_count?: number;
+    interaction_count?: number;
+  };
+  matching_fields: Array<{
+    field: string;
+    existing_value: string;
+    new_value: string;
+    similarity: number;
+    match_method: 'exact' | 'normalized' | 'phonetic' | 'semantic';
+  }>;
+  suggested_merge_strategy: 'keep_existing' | 'keep_new' | 'merge_both' | 'manual_review';
+  merge_conflicts?: Array<{
+    field: string;
+    existing_value: string;
+    new_value: string;
+    recommendation: 'keep_existing' | 'keep_new' | 'combine';
+  }>;
+  vector_analysis?: {
+    embedding_similarity: number;
+    semantic_closeness: number;
+    contextual_match: number;
+  };
+}
+
+/**
+ * New contact data being added
+ */
+interface NewContactData {
+  first_name: string;
+  last_name: string;
+  email?: string;
+  phone?: string;
+  company?: string;
+  title?: string;
+  notes?: string;
+  linkedin_url?: string;
+}
+
+/**
+ * Merge decision from user
+ */
+interface MergeDecision {
+  action: 'merge' | 'skip' | 'manual_review';
+  keep_existing?: boolean;
+  keep_new?: boolean;
+  merge_fields?: Record<string, 'existing' | 'new' | 'combine'>;
+  notes?: string;
+}
+
+interface DeduplicationReviewPanelProps {
+  newContactData: NewContactData;
+  duplicates: DuplicateContact[];
+  threshold?: number; // Similarity threshold for auto-suggestions
+  onDecision: (duplicateId: string, decision: MergeDecision) => void;
+  onViewContact?: (contactId: string) => void;
+  className?: string;
+  autoResolveBelow?: number; // Auto-resolve duplicates below this threshold
+}
+
+export const DeduplicationReviewPanel: React.FC<DeduplicationReviewPanelProps> = ({
+  newContactData,
+  duplicates,
+  threshold = 0.8,
+  onDecision,
+  onViewContact,
+  className,
+  autoResolveBelow = 0.3,
+}) => {
+  const [decisions, setDecisions] = useState<Record<string, MergeDecision>>({});
+  const [expandedDuplicate, setExpandedDuplicate] = useState<string | null>(null);
+  const [processingId, setProcessingId] = useState<string | null>(null);
+
+  // Sort duplicates by similarity score (highest first)
+  const sortedDuplicates = duplicates.sort((a, b) => b.similarity_score - a.similarity_score);
+
+  // Get similarity color based on score and confidence
+  const getSimilarityColor = (score: number, confidence: string) => {
+    if (confidence === 'exact') return 'bg-red-100 text-red-800';
+    if (score >= 0.9) return 'bg-red-100 text-red-800';
+    if (score >= 0.7) return 'bg-amber-100 text-amber-800';
+    if (score >= 0.5) return 'bg-blue-100 text-blue-800';
+    return 'bg-gray-100 text-gray-600';
+  };
+
+  // Get confidence icon
+  const getConfidenceIcon = (confidence: string) => {
+    switch (confidence) {
+      case 'exact':
+        return <AlertTriangle className="h-4 w-4 text-red-600" />;
+      case 'high':
+        return <AlertTriangle className="h-4 w-4 text-amber-600" />;
+      case 'medium':
+        return <Info className="h-4 w-4 text-blue-600" />;
+      case 'low':
+        return <Eye className="h-4 w-4 text-gray-600" />;
+      default:
+        return <Info className="h-4 w-4 text-gray-600" />;
+    }
+  };
+
+  // Handle merge decision
+  const handleDecision = useCallback(async (duplicate: DuplicateContact, action: 'merge' | 'skip' | 'manual_review') => {
+    setProcessingId(duplicate.id);
+    
+    try {
+      const decision: MergeDecision = { action };
+      
+      if (action === 'merge') {
+        // Default merge strategy based on suggested approach
+        if (duplicate.suggested_merge_strategy === 'keep_existing') {
+          decision.keep_existing = true;
+          decision.keep_new = false;
+        } else if (duplicate.suggested_merge_strategy === 'keep_new') {
+          decision.keep_existing = false;
+          decision.keep_new = true;
+        } else {
+          // Merge both - combine data intelligently
+          decision.keep_existing = true;
+          decision.keep_new = true;
+          
+          // Set merge field preferences based on conflicts
+          if (duplicate.merge_conflicts) {
+            decision.merge_fields = {};
+            duplicate.merge_conflicts.forEach(conflict => {
+              if (decision.merge_fields) {
+                // Map backend recommendation format to frontend decision format
+                const mappedRecommendation = conflict.recommendation === 'keep_existing' ? 'existing' 
+                  : conflict.recommendation === 'keep_new' ? 'new' 
+                  : 'combine';
+                decision.merge_fields[conflict.field] = mappedRecommendation;
+              }
+            });
+          }
+        }
+      }
+      
+      setDecisions(prev => ({ ...prev, [duplicate.id]: decision }));
+      await onDecision(duplicate.id, decision);
+    } catch (error) {
+      logger.error('Failed to handle merge decision', { error, duplicateId: duplicate.id });
+    } finally {
+      setProcessingId(null);
+    }
+  }, [onDecision]);
+
+  // Format field value for display
+  const formatFieldValue = (value: string | undefined) => {
+    return value || '(empty)';
+  };
+
+  // Get field icon
+  const getFieldIcon = (field: string) => {
+    switch (field.toLowerCase()) {
+      case 'email':
+        return <Mail className="h-3 w-3" />;
+      case 'phone':
+        return <Phone className="h-3 w-3" />;
+      case 'company':
+        return <Building className="h-3 w-3" />;
+      default:
+        return <Info className="h-3 w-3" />;
+    }
+  };
+
+  // Auto-resolve low confidence duplicates
+  useEffect(() => {
+    sortedDuplicates.forEach(duplicate => {
+      if (duplicate.similarity_score < autoResolveBelow && !decisions[duplicate.id]) {
+        handleDecision(duplicate, 'skip');
+      }
+    });
+  }, [sortedDuplicates, autoResolveBelow, decisions, handleDecision]);
+
+  if (duplicates.length === 0) {
+    return (
+      <Card className={className}>
+        <CardContent className="flex items-center justify-center py-8">
+          <div className="text-center space-y-3">
+            <CheckCircle className="h-12 w-12 text-green-500 mx-auto" />
+            <div>
+              <h3 className="text-lg font-medium text-green-700">No Duplicates Detected</h3>
+              <p className="text-sm text-muted-foreground">
+                This contact appears to be unique in your database.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className={className}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Users className="h-5 w-5" />
+          Duplicate Detection Review
+          <Badge variant="outline" className="ml-2">
+            {duplicates.length} potential {duplicates.length === 1 ? 'duplicate' : 'duplicates'}
+          </Badge>
+        </CardTitle>
+        
+        {/* Summary Progress */}
+        <div className="space-y-2">
+          <div className="flex justify-between text-sm">
+            <span>Review Progress</span>
+            <span>{Object.keys(decisions).length} of {duplicates.length} reviewed</span>
+          </div>
+          <Progress value={(Object.keys(decisions).length / duplicates.length) * 100} className="h-2" />
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        {/* New Contact Data Preview */}
+        <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+          <h4 className="font-medium text-green-800 mb-2 flex items-center gap-2">
+            <Zap className="h-4 w-4" />
+            New Contact Being Added
+          </h4>
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <strong>Name:</strong> {newContactData.first_name} {newContactData.last_name}
+            </div>
+            {newContactData.email && (
+              <div>
+                <strong>Email:</strong> {newContactData.email}
+              </div>
+            )}
+            {newContactData.phone && (
+              <div>
+                <strong>Phone:</strong> {newContactData.phone}
+              </div>
+            )}
+            {newContactData.company && (
+              <div>
+                <strong>Company:</strong> {newContactData.company}
+              </div>
+            )}
+            {newContactData.title && (
+              <div>
+                <strong>Title:</strong> {newContactData.title}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Duplicates List */}
+        <ScrollArea className="h-96 space-y-4">
+          {sortedDuplicates.map((duplicate, index) => {
+            const decision = decisions[duplicate.id];
+            const isExpanded = expandedDuplicate === duplicate.id;
+            const isProcessing = processingId === duplicate.id;
+            
+            return (
+              <div
+                key={duplicate.id}
+                className={`border rounded-lg p-4 transition-all ${
+                  decision 
+                    ? decision.action === 'merge' 
+                      ? 'bg-blue-50 border-blue-200' 
+                      : decision.action === 'skip'
+                      ? 'bg-gray-50 border-gray-200'
+                      : 'bg-amber-50 border-amber-200'
+                    : 'bg-white hover:bg-muted/50'
+                }`}
+              >
+                {/* Header */}
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="text-lg font-bold text-muted-foreground">
+                      #{index + 1}
+                    </div>
+                    
+                    <Avatar className="h-10 w-10">
+                      <AvatarFallback>
+                        {duplicate.existing_contact.first_name?.[0]}{duplicate.existing_contact.last_name?.[0]}
+                      </AvatarFallback>
+                    </Avatar>
+
+                    <div>
+                      <h4 className="font-medium">
+                        {duplicate.existing_contact.first_name} {duplicate.existing_contact.last_name}
+                      </h4>
+                      <p className="text-sm text-muted-foreground">
+                        {duplicate.existing_contact.company && `${duplicate.existing_contact.company}`}
+                        {duplicate.existing_contact.company && duplicate.existing_contact.title && ' • '}
+                        {duplicate.existing_contact.title}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {getConfidenceIcon(duplicate.confidence_level)}
+                    <Badge className={getSimilarityColor(duplicate.similarity_score, duplicate.confidence_level)}>
+                      {(duplicate.similarity_score * 100).toFixed(0)}% match
+                    </Badge>
+                    {decision && (
+                      <Badge variant={
+                        decision.action === 'merge' ? 'default' : 
+                        decision.action === 'skip' ? 'secondary' : 'outline'
+                      }>
+                        {decision.action === 'merge' ? 'Will Merge' :
+                         decision.action === 'skip' ? 'Skipped' : 'Manual Review'}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {/* Match Details */}
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <span className="text-muted-foreground">Email:</span>
+                      <span className="ml-2">{formatFieldValue(duplicate.existing_contact.email)}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Phone:</span>
+                      <span className="ml-2">{formatFieldValue(duplicate.existing_contact.phone)}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Created:</span>
+                      <span className="ml-2">
+                        {new Date(duplicate.existing_contact.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Interactions:</span>
+                      <span className="ml-2">{duplicate.existing_contact.interaction_count || 0}</span>
+                    </div>
+                  </div>
+
+                  {/* Matching Fields Summary */}
+                  <div className="flex gap-2 flex-wrap">
+                    {duplicate.matching_fields.slice(0, 3).map((field, idx) => (
+                      <div key={idx} className="flex items-center gap-1 text-xs bg-muted px-2 py-1 rounded">
+                        {getFieldIcon(field.field)}
+                        <span>{field.field}:</span>
+                        <span className="font-medium">{(field.similarity * 100).toFixed(0)}%</span>
+                      </div>
+                    ))}
+                    {duplicate.matching_fields.length > 3 && (
+                      <Badge variant="outline" className="text-xs">
+                        +{duplicate.matching_fields.length - 3} more
+                      </Badge>
+                    )}
+                  </div>
+
+                  {/* Expanded Details */}
+                  {isExpanded && (
+                    <div className="pt-3 border-t space-y-4">
+                      {/* All Matching Fields */}
+                      <div>
+                        <h5 className="font-medium mb-2">Field Comparison</h5>
+                        <div className="space-y-2">
+                          {duplicate.matching_fields.map((field, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-sm bg-muted/50 p-2 rounded">
+                              <div className="flex items-center gap-2">
+                                {getFieldIcon(field.field)}
+                                <span className="font-medium">{field.field}</span>
+                              </div>
+                              <div className="flex items-center gap-4">
+                                <div className="text-right">
+                                  <div className="text-xs text-muted-foreground">Existing</div>
+                                  <div>{formatFieldValue(field.existing_value)}</div>
+                                </div>
+                                <div className="text-right">
+                                  <div className="text-xs text-muted-foreground">New</div>
+                                  <div>{formatFieldValue(field.new_value)}</div>
+                                </div>
+                                <Badge variant="outline">
+                                  {(field.similarity * 100).toFixed(0)}%
+                                </Badge>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Vector Analysis */}
+                      {duplicate.vector_analysis && (
+                        <div>
+                          <h5 className="font-medium mb-2">AI Analysis</h5>
+                          <div className="grid grid-cols-3 gap-4">
+                            <div className="text-center p-2 bg-muted/50 rounded">
+                              <div className="text-lg font-bold">{(duplicate.vector_analysis.embedding_similarity * 100).toFixed(0)}%</div>
+                              <div className="text-xs text-muted-foreground">Embedding Similarity</div>
+                            </div>
+                            <div className="text-center p-2 bg-muted/50 rounded">
+                              <div className="text-lg font-bold">{(duplicate.vector_analysis.semantic_closeness * 100).toFixed(0)}%</div>
+                              <div className="text-xs text-muted-foreground">Semantic Closeness</div>
+                            </div>
+                            <div className="text-center p-2 bg-muted/50 rounded">
+                              <div className="text-lg font-bold">{(duplicate.vector_analysis.contextual_match * 100).toFixed(0)}%</div>
+                              <div className="text-xs text-muted-foreground">Context Match</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Merge Conflicts */}
+                      {duplicate.merge_conflicts && duplicate.merge_conflicts.length > 0 && (
+                        <div>
+                          <h5 className="font-medium mb-2">Merge Conflicts</h5>
+                          <div className="space-y-2">
+                            {duplicate.merge_conflicts.map((conflict, idx) => (
+                              <div key={idx} className="flex items-center justify-between text-sm bg-amber-50 p-2 rounded border border-amber-200">
+                                <div className="font-medium">{conflict.field}</div>
+                                <div className="flex items-center gap-2">
+                                  <Badge variant="outline" className="text-xs">
+                                    Recommends: {conflict.recommendation.replace('_', ' ')}
+                                  </Badge>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center justify-between pt-3 border-t">
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setExpandedDuplicate(isExpanded ? null : duplicate.id)}
+                    >
+                      <Eye className="h-4 w-4 mr-1" />
+                      {isExpanded ? 'Hide Details' : 'View Details'}
+                    </Button>
+                    
+                    {onViewContact && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onViewContact(duplicate.existing_contact.id)}
+                      >
+                        View Contact
+                      </Button>
+                    )}
+                  </div>
+
+                  {!decision && (
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDecision(duplicate, 'skip')}
+                        disabled={isProcessing}
+                      >
+                        <SkipForward className="h-4 w-4 mr-1" />
+                        Skip
+                      </Button>
+                      
+                      <Button
+                        size="sm"
+                        onClick={() => handleDecision(duplicate, 'merge')}
+                        disabled={isProcessing}
+                      >
+                        {isProcessing ? (
+                          <div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full mr-1" />
+                        ) : (
+                          <Merge className="h-4 w-4 mr-1" />
+                        )}
+                        Merge
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </ScrollArea>
+
+        {/* Summary Actions */}
+        {Object.keys(decisions).length === duplicates.length && (
+          <div className="pt-4 border-t bg-green-50 p-4 rounded-lg">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="font-medium text-green-800">All Duplicates Reviewed</h4>
+                <p className="text-sm text-green-600">
+                  {Object.values(decisions).filter(d => d.action === 'merge').length} merges, {' '}
+                  {Object.values(decisions).filter(d => d.action === 'skip').length} skipped
+                </p>
+              </div>
+              <CheckCircle className="h-6 w-6 text-green-600" />
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+export default DeduplicationReviewPanel;

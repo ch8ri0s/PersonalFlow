@@ -63,15 +63,15 @@ export interface ServiceConfig {
 
 // Service registration categories
 export enum ServiceCategory {
-  // eslint-disable-next-line no-unused-vars
+   
   CORE = 'core', // Critical services (Database, Settings, etc.)
-  // eslint-disable-next-line no-unused-vars
+   
   BUSINESS = 'business', // Business logic services
-  // eslint-disable-next-line no-unused-vars
+   
   INTEGRATION = 'integration', // External integrations
-  // eslint-disable-next-line no-unused-vars
+   
   UTILITY = 'utility', // Cross-cutting concerns
-  // eslint-disable-next-line no-unused-vars
+   
   OPTIONAL = 'optional', // Optional/enhancement services
 }
 

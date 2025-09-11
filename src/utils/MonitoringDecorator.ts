@@ -1,4 +1,4 @@
-/* eslint-disable no-unused-vars */
+ 
 import { ServiceResult } from '../types/services';
 import { logger } from './logger';
 

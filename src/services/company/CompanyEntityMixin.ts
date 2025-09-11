@@ -82,7 +82,7 @@ export class CompanyEntityMixin {
    */
   protected async getCompanyById(db: any, companyId: string): Promise<Company | null> {
     const entity = await db.dbGet(
-      'SELECT * FROM entities WHERE id = ? AND type = \'company\'',
+      'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
       [companyId]
     );
     return this.entityToCompany(entity);
@@ -117,7 +117,7 @@ export class CompanyEntityMixin {
     
     const entities = await db.dbAll(
       `SELECT * FROM entities WHERE type = ? ORDER BY ${orderByClause}`,
-      ['company']
+      ['Company']
     );
     return entities.map((e: any) => this.entityToCompany(e)).filter(Boolean) as Company[];
   }
@@ -132,7 +132,7 @@ export class CompanyEntityMixin {
   ): Promise<void> {
     // Get current entity
     const entity = await db.dbGet(
-      'SELECT properties FROM entities WHERE id = ? AND type = \'company\'',
+      'SELECT properties FROM entities WHERE id = ? AND type = \'Company\'',
       [companyId]
     );
     
@@ -155,7 +155,7 @@ export class CompanyEntityMixin {
     await db.dbRun(
       `UPDATE entities 
        SET name = ?, properties = ?, updated_at = ? 
-       WHERE id = ? AND type = 'company'`,
+       WHERE id = ? AND type = 'Company'`,
       [
         updates.name || entity.name,
         JSON.stringify(currentProperties),
@@ -179,7 +179,7 @@ export class CompanyEntityMixin {
     await db.dbRun(
       `INSERT INTO entities 
        (id, type, name, properties, created_at, updated_at)
-       VALUES (?, 'company', ?, ?, ?, ?)`,
+       VALUES (?, 'Company', ?, ?, ?, ?)`,
       [
         id,
         entityData.name,

@@ -11,7 +11,7 @@ import { QueryResult } from '../unifiedKGHandler';
 /**
  * Standardized error codes for unified KG operations
  */
-/* eslint-disable no-unused-vars */
+ 
 export enum KGErrorCode {
   // Validation Errors (400-499)
   VALIDATION_ERROR = 'KG_VALIDATION_ERROR',
@@ -43,7 +43,7 @@ export enum KGErrorCode {
   SECURITY_VIOLATION = 'KG_SECURITY_VIOLATION',
   INPUT_SANITIZATION_ERROR = 'KG_INPUT_SANITIZATION_ERROR'
 }
-/* eslint-enable no-unused-vars */
+ 
 
 /**
  * Error context for KG operations

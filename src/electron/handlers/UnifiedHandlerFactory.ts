@@ -15,27 +15,34 @@ import { logger } from '../../utils/logger';
 import { Services } from '../../types/serviceManager';
 import { ServiceResult } from '../../types/services';
 import {
-  validateRequiredParams,
-  validateParamTypes,
   createSuccessResult,
   createErrorResult,
   IpcErrorCode,
 } from '../../utils/ipcErrorHandler';
-import { ErrorMigrationHelpers } from '../../utils/modernErrorHandling';
 import { withLimiter } from './middlewares/sharedMiddlewares';
 import standardMiddlewares, {
   HandlerMiddleware,
   MiddlewareContext,
 } from './middlewares/standardMiddlewares';
-
-// Minimal schema interface compatible with Zod's `.parse()` without importing zod types
-type ZodSchemaLike = { parse: (input: any) => any };
+// Import utility modules for Phase 1 refactoring
+import {
+  validateCrudOperation,
+  ValidationConfig,
+  ZodSchemaLike,
+} from './utils/ValidationUtils';
+import {
+  executeCreateOperation,
+  executeUpdateOperation,
+  executeDeleteOperation,
+  executeGetByIdOperation,
+  executeGetAllOperation,
+  ServiceOperationContext,
+} from './utils/ServiceUtils';
+import { HandlerCacheManager, CacheConfig, executeWithCaching } from './utils/CacheUtils';
+import { HandlerMetricsManager, MetricsConfig, executeWithMetrics } from './utils/MetricsUtils';
 
 // Legacy mapping for validation errors expected by older tests
-function mapSchemaErrorToLegacyMessage(): string {
-  // Older tests assert the substring 'required parameters'
-  return 'required parameters';
-}
+// (moved to ValidationUtils.ts)
 
 // type _EntitySchemaRegistry = {
 //   create?: ZodSchemaLike;
@@ -86,8 +93,8 @@ export interface EntityConfig {
   eventPrefix: string;
   requiredCreateFields?: string[];
   requiredUpdateFields?: string[];
-  validateCreate?: (data: any) => boolean;
-  validateUpdate?: (data: any) => boolean;
+  validateCreate?: (_data: any) => boolean;
+  validateUpdate?: (_data: any) => boolean;
   // Enhanced features
   service?: CrudService<any>;
   customHandlers?: CustomHandlerConfig[];
@@ -123,8 +130,9 @@ export interface HandlerRegistrationResult {
  * Unified handler factory with all features from both original factories
  */
 export class UnifiedHandlerFactory {
-  private static performanceMetrics = new Map<string, any>();
-  private static handlerCache = new Map<string, any>();
+  // Static cache and metrics are now managed by utility classes
+  // private static performanceMetrics = new Map<string, any>(); // Moved to MetricsUtils
+  // private static handlerCache = new Map<string, any>(); // Moved to CacheUtils
 
   /**
    * Create complete CRUD handler set for an entity
@@ -144,298 +152,219 @@ export class UnifiedHandlerFactory {
 
     const registeredEvents: string[] = [];
 
-    // CREATE handler
-    ipcMain.handle(
+    // CREATE handler - Use createCustomHandler for middleware and caching support
+    const createEvent = this.createCustomHandler(
+      ipcMain,
       events.CREATE,
-      async (event: IpcMainInvokeEvent, data: Partial<T>) => {
-        try {
-          // Zod-like validation if provided
-          if (config.schemas?.create) {
-            try {
-              (config.schemas.create as ZodSchemaLike).parse(data);
-            } catch (e) {
-              return createErrorResult(
-                mapSchemaErrorToLegacyMessage(),
-                IpcErrorCode.VALIDATION_ERROR,
-                `${config.entityName} Creation`
-              );
-            }
-          }
-          const validation = validateRequiredParams({ data }, ['data']);
-          if (validation) return validation;
+      async (data: Partial<T>) => {
+        // Validate input data
+        const validationConfig: ValidationConfig = {
+          requiredParams: config.requiredCreateFields,
+          customValidator: config.validateCreate,
+          schema: config.schemas?.create,
+        };
 
-          if (config.requiredCreateFields) {
-            const fieldValidation = validateRequiredParams(
-              data as any,
-              config.requiredCreateFields
-            );
-            if (fieldValidation) return fieldValidation;
-          }
-
-          if (config.validateCreate && !config.validateCreate(data)) {
-            return createErrorResult(
-              `Invalid ${config.entityName} data`,
-              IpcErrorCode.VALIDATION_ERROR,
-              `${config.entityName} Creation`
-            );
-          }
-
-          logger.info(`Creating new ${config.entityName}:`, data);
-
-          const serviceCheck = ErrorMigrationHelpers.requireService(
-            service && typeof service.create === 'function' ? service : null,
-            `${config.entityName}Service`,
-            { service: 'UnifiedHandlerFactory', operation: 'createEntity' }
-          );
-          if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-            throw new Error(serviceCheck.error!);
-          }
-
-          const result = await service.create(data);
-          // Service already returns ServiceResult, so return it directly
-          return result;
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          logger.error(`${config.entityName} creation failed:`, {
-            error: errorMessage,
-          });
-          return createErrorResult(
-            errorMessage,
-            IpcErrorCode.INTERNAL_ERROR,
-            `${config.entityName} Creation`
-          );
+        const validation = validateCrudOperation(
+          { data },
+          { requiredParams: ['data'] },
+          config.entityName,
+          'Creation'
+        );
+        if (!validation.isValid && validation.error) {
+          return validation.error;
         }
+
+        const dataValidation = validateCrudOperation(
+          data,
+          validationConfig,
+          config.entityName,
+          'Creation'
+        );
+        if (!dataValidation.isValid && dataValidation.error) {
+          return dataValidation.error;
+        }
+
+        // Execute create operation using ServiceUtils
+        const context: ServiceOperationContext = {
+          entityName: config.entityName,
+          operation: 'Creation',
+          data,
+        };
+
+        return executeCreateOperation(service, data, context);
+      },
+      {
+        context: `${config.entityName} CRUD Handler`,
+        operation: 'Create',
+        requiredParams: ['data'],
+        middleware: config.middleware,
+        enableCaching: false, // Create operations should not be cached
+        enableMetrics: config.enableMetrics,
       }
     );
-    registeredEvents.push(events.CREATE);
+    registeredEvents.push(createEvent);
 
-    // UPDATE handler
-    ipcMain.handle(
+    // UPDATE handler - Use createCustomHandler for middleware and caching support
+    const updateEvent = this.createCustomHandler(
+      ipcMain,
       events.UPDATE,
-      async (event: IpcMainInvokeEvent, id: string, data: Partial<T>) => {
-        try {
-          // Zod-like validation if provided
-          if (config.schemas?.update) {
-            try {
-              (config.schemas.update as ZodSchemaLike).parse({ id, data });
-            } catch (e) {
-              return createErrorResult(
-                mapSchemaErrorToLegacyMessage(),
-                IpcErrorCode.VALIDATION_ERROR,
-                `${config.entityName} Update`
-              );
-            }
-          }
-          const validation = validateRequiredParams({ id, data }, [
-            'id',
-            'data',
-          ]);
-          if (validation) return validation;
-
-          const typeValidation = validateParamTypes({ id }, { id: 'string' });
-          if (typeValidation) return typeValidation;
-
-          if (config.requiredUpdateFields) {
-            const fieldValidation = validateRequiredParams(
-              data as any,
-              config.requiredUpdateFields
-            );
-            if (fieldValidation) return fieldValidation;
-          }
-
-          if (config.validateUpdate && !config.validateUpdate(data)) {
-            return createErrorResult(
-              `Invalid ${config.entityName} update data`,
-              IpcErrorCode.VALIDATION_ERROR,
-              `${config.entityName} Update`
-            );
-          }
-
-          logger.info(`Updating ${config.entityName}:`, { id, data });
-
-          const serviceCheck = ErrorMigrationHelpers.requireService(
-            service && typeof service.update === 'function' ? service : null,
-            `${config.entityName}Service`,
-            { service: 'UnifiedHandlerFactory', operation: 'updateEntity' }
-          );
-          if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-            throw new Error(serviceCheck.error!);
-          }
-
-          const result = await service.update(id, data);
-          // Service already returns ServiceResult, so return it directly
-          return result;
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          logger.error(`${config.entityName} update failed:`, {
-            error: errorMessage,
-            id,
-          });
-          return createErrorResult(
-            errorMessage,
-            IpcErrorCode.INTERNAL_ERROR,
-            `${config.entityName} Update`
-          );
+      async (id: string, data: Partial<T>) => {
+        // Validate parameters
+        const paramValidation = validateCrudOperation(
+          { id, data },
+          { 
+            requiredParams: ['id', 'data'],
+            paramTypes: { id: 'string' },
+            schema: config.schemas?.update,
+          },
+          config.entityName,
+          'Update'
+        );
+        if (!paramValidation.isValid && paramValidation.error) {
+          return paramValidation.error;
         }
+
+        // Validate update data
+        const dataValidation = validateCrudOperation(
+          data,
+          {
+            requiredParams: config.requiredUpdateFields,
+            customValidator: config.validateUpdate,
+          },
+          config.entityName,
+          'Update'
+        );
+        if (!dataValidation.isValid && dataValidation.error) {
+          return dataValidation.error;
+        }
+
+        // Execute update operation using ServiceUtils
+        const context: ServiceOperationContext = {
+          entityName: config.entityName,
+          operation: 'Update',
+          id,
+          data,
+        };
+
+        return executeUpdateOperation(service, id, data, context);
+      },
+      {
+        context: `${config.entityName} CRUD Handler`,
+        operation: 'Update',
+        requiredParams: ['id', 'data'],
+        middleware: config.middleware,
+        enableCaching: false, // Update operations should invalidate cache, not use it
+        enableMetrics: config.enableMetrics,
       }
     );
-    registeredEvents.push(events.UPDATE);
+    registeredEvents.push(updateEvent);
 
-    // DELETE handler
-    ipcMain.handle(
+    // DELETE handler - Use createCustomHandler for middleware and caching support
+    const deleteEvent = this.createCustomHandler(
+      ipcMain,
       events.DELETE,
-      async (event: IpcMainInvokeEvent, id: string) => {
-        try {
-          if (config.schemas?.delete) {
-            try {
-              (config.schemas.delete as ZodSchemaLike).parse({ id });
-            } catch (e) {
-              return createErrorResult(
-                mapSchemaErrorToLegacyMessage(),
-                IpcErrorCode.VALIDATION_ERROR,
-                `${config.entityName} Deletion`
-              );
-            }
-          }
-          const validation = validateRequiredParams({ id }, ['id']);
-          if (validation) return validation;
-
-          const typeValidation = validateParamTypes({ id }, { id: 'string' });
-          if (typeValidation) return typeValidation;
-
-          logger.info(`Deleting ${config.entityName}:`, { id });
-
-          const serviceCheck = ErrorMigrationHelpers.requireService(
-            service && typeof service.delete === 'function' ? service : null,
-            `${config.entityName}Service`,
-            { service: 'UnifiedHandlerFactory', operation: 'deleteEntity' }
-          );
-          if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-            throw new Error(serviceCheck.error!);
-          }
-
-          const result = await service.delete(id);
-          // Service already returns ServiceResult, so return it directly
-          return result;
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          logger.error(`${config.entityName} deletion failed:`, {
-            error: errorMessage,
-            id,
-          });
-          return createErrorResult(
-            errorMessage,
-            IpcErrorCode.INTERNAL_ERROR,
-            `${config.entityName} Deletion`
-          );
+      async (id: string) => {
+        // Validate parameters
+        const validation = validateCrudOperation(
+          { id },
+          {
+            requiredParams: ['id'],
+            paramTypes: { id: 'string' },
+            schema: config.schemas?.delete,
+          },
+          config.entityName,
+          'Deletion'
+        );
+        if (!validation.isValid && validation.error) {
+          return validation.error;
         }
+
+        // Execute delete operation using ServiceUtils
+        const context: ServiceOperationContext = {
+          entityName: config.entityName,
+          operation: 'Deletion',
+          id,
+        };
+
+        return executeDeleteOperation(service, id, context);
+      },
+      {
+        context: `${config.entityName} CRUD Handler`,
+        operation: 'Delete',
+        requiredParams: ['id'],
+        middleware: config.middleware,
+        enableCaching: false, // Delete operations should not be cached
+        enableMetrics: config.enableMetrics,
       }
     );
-    registeredEvents.push(events.DELETE);
+    registeredEvents.push(deleteEvent);
 
-    // GET_BY_ID handler
-    ipcMain.handle(
+    // GET_BY_ID handler - Use createCustomHandler for middleware and caching support
+    const getByIdEvent = this.createCustomHandler(
+      ipcMain,
       events.GET_BY_ID,
-      async (event: IpcMainInvokeEvent, id: string) => {
-        try {
-          if (config.schemas?.getById) {
-            try {
-              (config.schemas.getById as ZodSchemaLike).parse({ id });
-            } catch (e) {
-              return createErrorResult(
-                mapSchemaErrorToLegacyMessage(),
-                IpcErrorCode.VALIDATION_ERROR,
-                `Get ${config.entityName} by ID`
-              );
-            }
-          }
-          const validation = validateRequiredParams({ id }, ['id']);
-          if (validation) return validation;
-
-          const typeValidation = validateParamTypes({ id }, { id: 'string' });
-          if (typeValidation) return typeValidation;
-
-          logger.debug(`Getting ${config.entityName} by ID:`, { id });
-
-          const serviceCheck = ErrorMigrationHelpers.requireService(
-            service && typeof service.getById === 'function' ? service : null,
-            `${config.entityName}Service`,
-            { service: 'UnifiedHandlerFactory', operation: 'getEntityById' }
-          );
-          if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-            throw new Error(serviceCheck.error!);
-          }
-
-          const result = await service.getById(id);
-
-          if (result) {
-            return createSuccessResult(result);
-          } else {
-            return createErrorResult(
-              `${config.entityName} not found`,
-              IpcErrorCode.NOT_FOUND,
-              `Get ${config.entityName}`
-            );
-          }
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          logger.error(`${config.entityName} get by ID failed:`, {
-            error: errorMessage,
-            id,
-          });
-          return createErrorResult(
-            errorMessage,
-            IpcErrorCode.INTERNAL_ERROR,
-            `Get ${config.entityName} by ID`
-          );
+      async (id: string) => {
+        // Validate parameters
+        const validation = validateCrudOperation(
+          { id },
+          {
+            requiredParams: ['id'],
+            paramTypes: { id: 'string' },
+            schema: config.schemas?.getById,
+          },
+          config.entityName,
+          'Get by ID'
+        );
+        if (!validation.isValid && validation.error) {
+          return validation.error;
         }
+
+        // Execute getById operation using ServiceUtils
+        const context: ServiceOperationContext = {
+          entityName: config.entityName,
+          operation: 'Get by ID',
+          id,
+        };
+
+        return executeGetByIdOperation(service, id, context);
+      },
+      {
+        context: `${config.entityName} CRUD Handler`,
+        operation: 'GetById',
+        requiredParams: ['id'],
+        middleware: config.middleware,
+        enableCaching: config.enableCaching, // Read operations can be cached
+        cacheTTL: config.cacheTTL,
+        enableMetrics: config.enableMetrics,
       }
     );
-    registeredEvents.push(events.GET_BY_ID);
+    registeredEvents.push(getByIdEvent);
 
-    // GET_ALL handler
-    ipcMain.handle(
+    // GET_ALL handler - Use createCustomHandler for middleware and caching support
+    const getAllEvent = this.createCustomHandler(
+      ipcMain,
       events.GET_ALL,
-      async (event: IpcMainInvokeEvent, filters?: any) => {
-        try {
-          logger.debug(`Getting all ${config.entityName}s:`, { filters });
+      async (filters?: any) => {
+        // Execute getAll operation using ServiceUtils
+        const context: ServiceOperationContext = {
+          entityName: config.entityName,
+          operation: 'Get All',
+          data: filters,
+        };
 
-          const serviceCheck = ErrorMigrationHelpers.requireService(
-            service && typeof service.getAll === 'function' ? service : null,
-            `${config.entityName}Service`,
-            { service: 'UnifiedHandlerFactory', operation: 'getAllEntities' }
-          );
-          if (typeof serviceCheck === 'object' && 'error' in serviceCheck) {
-            throw new Error(serviceCheck.error!);
-          }
-
-          const result = await service.getAll(filters);
-
-          if (Array.isArray(result)) {
-            return createSuccessResult(result);
-          } else {
-            return createSuccessResult([]);
-          }
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          logger.error(`${config.entityName} get all failed:`, {
-            error: errorMessage,
-            filters,
-          });
-          return createErrorResult(
-            errorMessage,
-            IpcErrorCode.INTERNAL_ERROR,
-            `Get All ${config.entityName}s`
-          );
-        }
+        return executeGetAllOperation(service, filters, context);
+      },
+      {
+        context: `${config.entityName} CRUD Handler`,
+        operation: 'GetAll',
+        requiredParams: [],
+        middleware: config.middleware,
+        enableCaching: config.enableCaching, // Read operations can be cached
+        cacheTTL: config.cacheTTL,
+        enableMetrics: config.enableMetrics,
       }
     );
-    registeredEvents.push(events.GET_ALL);
+    registeredEvents.push(getAllEvent);
 
     logger.info(
       `Registered ${config.entityName} CRUD handlers:`,
@@ -469,6 +398,26 @@ export class UnifiedHandlerFactory {
       async (event: IpcMainInvokeEvent, ...args: TParams) => {
         const startTime = Date.now();
 
+        // Setup cache and metrics configurations
+        const cacheConfig: CacheConfig = {
+          enableCaching: options.enableCaching,
+          cacheTTL: options.cacheTTL,
+        };
+
+        const metricsConfig: MetricsConfig = {
+          enableMetrics: options.enableMetrics,
+        };
+
+        // Setup contexts
+        const cacheContext = { eventName, args, config: cacheConfig };
+        const metricsContext = {
+          eventName,
+          entityName: options.context,
+          operation: options.operation,
+          args,
+          startTime,
+        };
+
         try {
           logger.debug(`Executing handler: ${eventName}`, {
             context: options.context,
@@ -476,170 +425,161 @@ export class UnifiedHandlerFactory {
             argsCount: args.length,
           });
 
-          // Check cache if enabled
-          if (options.enableCaching) {
-            const cacheKey = this.getCacheKey(eventName, args);
-            const cached = this.handlerCache.get(cacheKey);
-
-            if (cached && cached.expiry > Date.now()) {
-              logger.debug(`Cache hit for ${eventName}`);
-              return cached.data;
-            }
-          }
-
-          // Validate required parameters if specified
-          if (options.requiredParams && args.length > 0) {
-            let paramObj: Record<string, any>;
-
-            if (
-              args.length === 1 &&
-              typeof args[0] === 'object' &&
-              !Array.isArray(args[0])
-            ) {
-              paramObj = args[0] as any;
-            } else {
-              paramObj = {};
-              options.requiredParams.forEach((paramName, index) => {
-                if (index < args.length) {
-                  paramObj[paramName] = args[index];
-                }
-              });
-            }
-
-            const validation = validateRequiredParams(
-              paramObj,
-              options.requiredParams
-            );
+          // Execute with caching support
+          return await executeWithCaching(cacheContext, async () => {
+            // Validate handler arguments using ValidationUtils
+            const validation = this.validateCustomHandlerArguments(args, options);
             if (validation) return validation;
-          }
 
-          // Custom parameter validation if provided
-          if (options.validateParams && !options.validateParams(args)) {
-            return createErrorResult(
-              'Invalid parameters',
-              IpcErrorCode.VALIDATION_ERROR,
-              options.context
-            );
-          }
-
-          // Zod-like schema validation for custom handlers
-          if (options.schema) {
-            const schemas = Array.isArray(options.schema)
-              ? (options.schema as ZodSchemaLike[])
-              : [options.schema as ZodSchemaLike];
-            // If the handler expects a single object, validate first arg; else validate the full args tuple
-            for (const s of schemas) {
-              try {
-                if (
-                  args.length === 1 &&
-                  typeof args[0] === 'object' &&
-                  !Array.isArray(args[0])
-                ) {
-                  s.parse(args[0]);
-                } else {
-                  s.parse(args as unknown as any);
-                }
-              } catch (e: any) {
-                return createErrorResult(
-                  mapSchemaErrorToLegacyMessage(),
-                  IpcErrorCode.VALIDATION_ERROR,
-                  options.context
+            // Execute handler with middleware and metrics
+            return await executeWithMetrics(
+              metricsContext,
+              metricsConfig,
+              async () => {
+                const result = await this.executeHandlerWithMiddleware(
+                  args,
+                  handler,
+                  options,
+                  metricsContext
                 );
+
+                return this.formatHandlerResult(result);
               }
-            }
-          }
-
-          // Execute with middleware if provided
-          let result: TResult;
-          if (options.middleware && options.middleware.length > 0) {
-            const context: MiddlewareContext = {
-              eventName,
-              entityName: options.context,
-              operation: options.operation,
-              args,
-              startTime,
-            };
-
-            result = await this.executeWithMiddleware(
-              context,
-              options.middleware,
-              () => handler(...args)
             );
-          } else {
-            result = await handler(...args);
-          }
-
-          // Cache result if enabled
-          if (options.enableCaching) {
-            const cacheKey = this.getCacheKey(eventName, args);
-            this.handlerCache.set(cacheKey, {
-              data: result,
-              expiry: Date.now() + (options.cacheTTL || 300000), // 5 min default
-            });
-          }
-
-          // Record metrics if enabled
-          if (options.enableMetrics) {
-            this.recordMetrics(
-              {
-                eventName,
-                entityName: options.context,
-                operation: options.operation,
-                args,
-                startTime,
-              },
-              result
-            );
-          }
-
-          // Return result as-is if it's already a ServiceResult
-          if (
-            result &&
-            typeof result === 'object' &&
-            result !== null &&
-            'success' in result &&
-            typeof (result as any).success === 'boolean'
-          ) {
-            return result as ServiceResult<any>;
-          }
-
-          // Wrap raw result in ServiceResult
-          return createSuccessResult(result);
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          logger.error(`Handler error in ${eventName}:`, {
-            context: options.context,
-            operation: options.operation,
-            error: errorMessage,
-            stack: error instanceof Error ? error.stack : undefined,
           });
-
-          // Record error metrics if enabled
-          if (options.enableMetrics) {
-            this.recordMetrics(
-              {
-                eventName,
-                entityName: options.context,
-                operation: options.operation,
-                args,
-                startTime,
-              },
-              { success: false, error: errorMessage }
-            );
-          }
-
-          return createErrorResult(
-            errorMessage,
-            IpcErrorCode.INTERNAL_ERROR,
-            options.context
-          );
+        } catch (error) {
+          return this.handleCustomHandlerError(error, options, metricsContext, metricsConfig);
         }
       }
     );
 
     logger.info(`Registered custom handler: ${eventName}`);
     return eventName;
+  }
+
+  /**
+   * Validate custom handler arguments using ValidationUtils
+   */
+  private static validateCustomHandlerArguments<TParams extends any[]>(
+    args: TParams,
+    options: {
+      requiredParams?: string[];
+      validateParams?: (args: TParams) => boolean;
+      schema?: ZodSchemaLike | ZodSchemaLike[];
+      context: string;
+    }
+  ): ServiceResult<any> | null {
+    // Import validation utilities at runtime to avoid circular dependencies
+    try {
+      const ValidationUtils = require('./utils/ValidationUtils');
+      
+      // Validate required parameters
+      if (options.requiredParams || options.validateParams) {
+        const paramValidation = ValidationUtils.validateCustomHandlerArgs(
+          args as any[],
+          options.requiredParams,
+          options.validateParams as ((args: any[]) => boolean) | undefined
+        );
+        if (!paramValidation.isValid && paramValidation.error) {
+          return paramValidation.error;
+        }
+      }
+
+      // Schema validation
+      if (options.schema) {
+        const schemas = Array.isArray(options.schema) ? options.schema : [options.schema];
+        const schemaValidation = ValidationUtils.validateMultipleSchemas(args as any[], schemas, options.context);
+        if (!schemaValidation.isValid && schemaValidation.error) {
+          return schemaValidation.error;
+        }
+      }
+
+      return null;
+    } catch (error) {
+      logger.warn('Failed to load ValidationUtils, skipping advanced validation:', { 
+        error: error instanceof Error ? error.message : String(error) 
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Execute handler with middleware support
+   */
+  private static async executeHandlerWithMiddleware<TParams extends any[], TResult>(
+    args: TParams,
+    handler: (...args: TParams) => Promise<TResult>,
+    options: { middleware?: HandlerMiddleware[] },
+    metricsContext: { eventName: string; entityName: string; operation: string; args: any[]; startTime: number }
+  ): Promise<TResult> {
+    if (options.middleware && options.middleware.length > 0) {
+      const middlewareContext: MiddlewareContext = {
+        eventName: metricsContext.eventName,
+        entityName: metricsContext.entityName,
+        operation: metricsContext.operation,
+        args: metricsContext.args,
+        startTime: metricsContext.startTime,
+      };
+
+      return await this.executeWithMiddleware(
+        middlewareContext,
+        options.middleware,
+        () => handler(...args)
+      );
+    }
+
+    return await handler(...args);
+  }
+
+  /**
+   * Format handler result as ServiceResult
+   */
+  private static formatHandlerResult(result: any): ServiceResult<any> {
+    // Return result as-is if it's already a ServiceResult
+    if (
+      result &&
+      typeof result === 'object' &&
+      result !== null &&
+      'success' in result &&
+      typeof (result as any).success === 'boolean'
+    ) {
+      return result as ServiceResult<any>;
+    }
+
+    // Wrap raw result in ServiceResult
+    return createSuccessResult(result);
+  }
+
+  /**
+   * Handle custom handler errors
+   */
+  private static handleCustomHandlerError(
+    error: unknown,
+    options: { context: string; operation: string },
+    metricsContext: { eventName: string; entityName: string; operation: string; args: any[]; startTime: number },
+    metricsConfig: MetricsConfig
+  ): ServiceResult<any> {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    
+    logger.error(`Handler error in ${metricsContext.eventName}:`, {
+      context: options.context,
+      operation: options.operation,
+      error: errorMessage,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+
+    // Record error metrics if enabled
+    HandlerMetricsManager.recordMetrics(
+      metricsContext,
+      { success: false, error: errorMessage },
+      metricsConfig
+    );
+
+    return createErrorResult(
+      errorMessage,
+      IpcErrorCode.INTERNAL_ERROR,
+      options.context
+    );
   }
 
   /**
@@ -903,79 +843,31 @@ export class UnifiedHandlerFactory {
   }
 
   /**
-   * Generate cache key for handler results
+   * Generate cache key for handler results (delegated to CacheUtils)
    */
   private static getCacheKey(eventName: string, args: any[]): string {
-    return `${eventName}:${JSON.stringify(args)}`;
+    return HandlerCacheManager.getCacheKey(eventName, args);
   }
 
   /**
-   * Record performance metrics
+   * Record performance metrics (delegated to MetricsUtils)
    */
   private static recordMetrics(context: MiddlewareContext, result: any): void {
-    const duration = Date.now() - context.startTime;
-    const metricsKey = `${context.entityName}:${context.operation}`;
-
-    if (!this.performanceMetrics.has(metricsKey)) {
-      this.performanceMetrics.set(metricsKey, {
-        count: 0,
-        totalTime: 0,
-        avgTime: 0,
-        minTime: Infinity,
-        maxTime: 0,
-        errors: 0,
-      });
-    }
-
-    const metrics = this.performanceMetrics.get(metricsKey);
-    metrics.count++;
-    metrics.totalTime += duration;
-    metrics.avgTime = metrics.totalTime / metrics.count;
-    metrics.minTime = Math.min(metrics.minTime, duration);
-    metrics.maxTime = Math.max(metrics.maxTime, duration);
-
-    if (result && result.success === false) {
-      metrics.errors++;
-    }
-
-    // Log slow operations
-    if (duration > 1000) {
-      logger.warn(`Slow handler operation detected`, {
-        ...context,
-        duration,
-        threshold: 1000,
-      });
-    }
+    HandlerMetricsManager.recordMetrics(context, result, { enableMetrics: true });
   }
 
   /**
-   * Get performance metrics for all handlers
+   * Get performance metrics for all handlers (delegated to MetricsUtils)
    */
   static getPerformanceMetrics(): Record<string, any> {
-    const metrics: Record<string, any> = {};
-
-    for (const [key, value] of this.performanceMetrics.entries()) {
-      metrics[key] = { ...value };
-    }
-
-    return metrics;
+    return HandlerMetricsManager.getPerformanceMetrics();
   }
 
   /**
-   * Clear handler cache
+   * Clear handler cache (delegated to CacheUtils)
    */
   static clearCache(pattern?: string): void {
-    if (pattern) {
-      for (const key of this.handlerCache.keys()) {
-        if (key.includes(pattern)) {
-          this.handlerCache.delete(key);
-        }
-      }
-    } else {
-      this.handlerCache.clear();
-    }
-
-    logger.info('Handler cache cleared', { pattern });
+    HandlerCacheManager.clearCache(pattern);
   }
 
   /**

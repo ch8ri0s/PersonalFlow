@@ -89,10 +89,25 @@ export class HandlerRegistry {
     const startTime = Date.now();
     const results: HandlerRegistrationResult[] = [];
     const errors: Array<{ entity: string; error: string }> = [];
-    let totalHandlers = 0;
 
-    // Default to all handlers enabled if no config provided
-    const effectiveConfig = config || {
+    // Get effective configuration with defaults
+    const effectiveConfig = this.getEffectiveConfig(config);
+
+    // Register handlers by category to reduce complexity
+    await this.registerCoreHandlers(ipcMain, services, effectiveConfig, results, errors);
+    await this.registerAIHandlers(ipcMain, services, effectiveConfig, results, errors);
+    await this.registerAnalyticsHandlers(ipcMain, services, effectiveConfig, results, errors);
+    await this.registerCustomHandlers(ipcMain, services, effectiveConfig, results, errors);
+
+    // Calculate totals and return results
+    return this.buildRegistryResults(results, errors, startTime);
+  }
+
+  /**
+   * Get effective configuration with defaults
+   */
+  private static getEffectiveConfig(config?: HandlerRegistryConfig): HandlerRegistryConfig {
+    return config || {
       contact: true,
       user: true,
       ai: true,
@@ -101,75 +116,135 @@ export class HandlerRegistry {
       contactEnhancement: true,
       contactIntelligence: true,
     };
+  }
 
-    // Register standard CRUD entities
-    if (effectiveConfig.contact && services.contactService) {
-      try {
-        const result = await this.registerContactHandlers(
-          ipcMain,
-          services,
-          effectiveConfig.contact
-        );
-        results.push(result);
-        totalHandlers += result.registeredEvents.length;
-      } catch (error) {
-        errors.push({ entity: 'contact', error: String(error) });
-      }
+  /**
+   * Register core CRUD entity handlers
+   */
+  private static async registerCoreHandlers(
+    ipcMain: IpcMain,
+    services: Services,
+    config: HandlerRegistryConfig,
+    results: HandlerRegistrationResult[],
+    errors: Array<{ entity: string; error: string }>
+  ): Promise<void> {
+    // Register contact handlers
+    if (config.contact && services.contactService) {
+      await this.safeRegisterHandler(
+        'contact',
+        () => this.registerContactHandlers(ipcMain, services, config.contact!),
+        results,
+        errors
+      );
     }
 
+    // Register user handlers
+    if (config.user && services.userService) {
+      await this.safeRegisterHandler(
+        'user',
+        () => this.registerUserHandlers(ipcMain, services, config.user!),
+        results,
+        errors
+      );
+    }
+  }
 
-    if (effectiveConfig.user && services.userService) {
-      try {
-        const result = await this.registerUserHandlers(
-          ipcMain,
-          services,
-          effectiveConfig.user
-        );
-        results.push(result);
-        totalHandlers += result.registeredEvents.length;
-      } catch (error) {
-        errors.push({ entity: 'user', error: String(error) });
-      }
+  /**
+   * Register AI and intelligence handlers
+   */
+  private static async registerAIHandlers(
+    ipcMain: IpcMain,
+    services: Services,
+    config: HandlerRegistryConfig,
+    results: HandlerRegistrationResult[],
+    errors: Array<{ entity: string; error: string }>
+  ): Promise<void> {
+    // Register contact intelligence handlers
+    if (config.contactIntelligence && services.contactIntelligenceService) {
+      await this.safeRegisterHandler(
+        'contactIntelligence',
+        () => this.registerContactIntelligenceHandlers(ipcMain, services, config.contactIntelligence!),
+        results,
+        errors
+      );
     }
 
-    // Register specialized handlers
-    if (
-      effectiveConfig.contactIntelligence &&
-      services.contactIntelligenceService
-    ) {
-      try {
-        const result = await this.registerContactIntelligenceHandlers(
-          ipcMain,
-          services,
-          effectiveConfig.contactIntelligence
-        );
-        results.push(result);
-        totalHandlers += result.registeredEvents.length;
-      } catch (error) {
-        errors.push({ entity: 'contactIntelligence', error: String(error) });
-      }
+    // Register legacy AI handlers
+    if (config.ai) {
+      await this.safeRegisterHandler(
+        'ai',
+        async () => {
+          const { registerAIHandlers } = await import('./aiHandlers');
+          const events = registerAIHandlers(ipcMain);
+          return {
+            entityName: 'AI',
+            registeredEvents: events,
+            crudEvents: [],
+            customEvents: events,
+          };
+        },
+        results,
+        errors
+      );
     }
+  }
 
-    // Register legacy handlers that haven't been migrated yet
-    if (effectiveConfig.ai) {
-      try {
-        const { registerAIHandlers } = await import('./aiHandlers');
-        const events = registerAIHandlers(ipcMain);
-        results.push({
-          entityName: 'AI',
-          registeredEvents: events,
-          crudEvents: [],
-          customEvents: events,
-        });
-        totalHandlers += events.length;
-      } catch (error) {
-        errors.push({ entity: 'ai', error: String(error) });
-      }
-    }
+  /**
+   * Register analytics and tracking handlers
+   */
+  private static async registerAnalyticsHandlers(
+    _ipcMain: IpcMain,
+    _services: Services,
+    _config: HandlerRegistryConfig,
+    _results: HandlerRegistrationResult[],
+    _errors: Array<{ entity: string; error: string }>
+  ): Promise<void> {
+    // Future: Add analytics handler registration here
+    // Currently no specific analytics handlers to register
+  }
 
+  /**
+   * Register custom and specialized handlers
+   */
+  private static async registerCustomHandlers(
+    _ipcMain: IpcMain,
+    _services: Services,
+    _config: HandlerRegistryConfig,
+    _results: HandlerRegistrationResult[],
+    _errors: Array<{ entity: string; error: string }>
+  ): Promise<void> {
+    // Future: Add custom handler registration here
     // Contact deduplication and company autocomplete handlers are now registered in indexHandlers.ts
     // They have been migrated to use the unified HandlerFactory pattern
+  }
 
+  /**
+   * Safely register a handler with error handling
+   */
+  private static async safeRegisterHandler(
+    entityName: string,
+    registerFunction: () => Promise<HandlerRegistrationResult>,
+    results: HandlerRegistrationResult[],
+    errors: Array<{ entity: string; error: string }>
+  ): Promise<void> {
+    try {
+      const result = await registerFunction();
+      results.push(result);
+    } catch (error) {
+      errors.push({ entity: entityName, error: String(error) });
+      logger.error(`Failed to register ${entityName} handlers:`, { error });
+    }
+  }
+
+  /**
+   * Build final registry results with calculations
+   */
+  private static buildRegistryResults(
+    results: HandlerRegistrationResult[],
+    errors: Array<{ entity: string; error: string }>,
+    startTime: number
+  ): RegistryResults {
+    const totalHandlers = results.reduce((sum, r) => sum + r.registeredEvents.length, 0);
     const registrationTime = Date.now() - startTime;
 
     const registryResults: RegistryResults = {
@@ -182,7 +257,7 @@ export class HandlerRegistry {
 
     logger.info('Handler registry completed', {
       ...registryResults,
-      averageTimePerEntity: registrationTime / results.length,
+      averageTimePerEntity: results.length > 0 ? registrationTime / results.length : 0,
     });
 
     return registryResults;

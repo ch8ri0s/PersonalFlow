@@ -4,10 +4,10 @@ import { z } from 'zod';
 export const AI_EVENT_PREFIX = 'ai';
 
 export const AI_EVENTS = {
-  genText: `${AI_EVENT_PREFIX}:genText`,
+  genText: `${AI_EVENT_PREFIX}:generate-text`,
   summarize: `${AI_EVENT_PREFIX}:summarize`,
-  enrichContact: `${AI_EVENT_PREFIX}:enrichContact`,
-  emailTemplate: `${AI_EVENT_PREFIX}:emailTemplate`,
+  enrichContact: `${AI_EVENT_PREFIX}:enrich-contact`,
+  emailTemplate: `${AI_EVENT_PREFIX}:generate-email-template`,
 } as const;
 
 // Common AI options

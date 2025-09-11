@@ -18,7 +18,7 @@ export class ContactMergeProcessor {
   async executeMergeWorkflow(
     contactData: StreamlinedContactData,
     duplicateResult: { possibleDuplicates: any[] },
-    options: WorkflowOptions // eslint-disable-line no-unused-vars
+    options: WorkflowOptions  
   ): Promise<ServiceResult<WorkflowResult>> {
     // Find the highest confidence duplicate
     const bestMatch = duplicateResult.possibleDuplicates.reduce((best, current) => 

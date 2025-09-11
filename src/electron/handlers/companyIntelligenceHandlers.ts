@@ -2,7 +2,7 @@ import { IpcMain } from 'electron';
 import { logger } from '../../utils/logger';
 import { Services } from '../../types/services';
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
-import { CompanyIntelligenceService } from '../../services/company/CompanyIntelligenceService';
+// import { CompanyIntelligenceService } from '../../services/company/CompanyIntelligenceService';
 
 /**
  * Register company intelligence IPC handlers

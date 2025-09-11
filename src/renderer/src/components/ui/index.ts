@@ -41,6 +41,11 @@ export {
   RadioGroupItem,
   Label,
   Separator,
+  ScrollArea,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 
   // Tables
   VirtualizedDataTable,
@@ -62,6 +67,11 @@ export {
 
 // Re-export types
 export type { TableColumn } from '../../ui/index';
+
+
+
+
+
 
 
 

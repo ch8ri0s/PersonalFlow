@@ -106,6 +106,12 @@ npm run rebuild-all           # Rebuild for both environments
 npm run check-versions        # Check Node.js version compatibility
 ```
 
+### Environment Setup
+```bash
+./scripts/setup-dev-env.sh     # Initialize development environment
+./scripts/validate-secrets.js  # Validate environment configuration
+```
+
 ## ⚡ Essential Development Patterns
 
 ### Core Service Pattern
@@ -173,6 +179,9 @@ describe('MyService', () => {
 });
 ```
 
+### **TDD Rule: No UI Component Mocking**
+**Follow TDD (Test-Driven Development) principles without mocking UI components.** Test components through actual rendering and user interactions rather than mocking their behavior. This ensures tests validate real component functionality and user experience.
+
 ## 🚀 Key Workflows
 
 ### 6-Step Contact Creation Process
@@ -225,9 +234,30 @@ for (let i = 0; i < items.length; i += BATCH_SIZE) {
 
 ### Security & Storage
 - **Layered credential storage**: System keychain → Encrypted store → Biometric auth
+- **Environment-specific secret management**: Separate credentials for dev/prod environments
 - **Never log sensitive data** (credentials, personal info)
 - **Validate all IPC inputs** with proper error handling
 - **Use channel whitelisting** in preload scripts
+
+#### Secret Management
+**Environment Configuration Files:**
+```
+.env.example                 # Template with placeholder values (committed)
+.env.development.local       # Development secrets (NOT committed)
+.env.production.local        # Production secrets (NOT committed)
+```
+
+**Setup Commands:**
+```bash
+./scripts/setup-dev-env.sh   # Initialize development environment
+./scripts/validate-secrets.js # Validate environment configuration
+```
+
+**Security Rules:**
+- **Never commit actual secrets** to the repository
+- **Use separate credentials** for development and production
+- **Validate environment files** are properly ignored by git
+- **Rotate credentials** immediately if accidentally exposed
 
 ### Performance
 - **Background processing** for heavy operations (AI, company extraction)

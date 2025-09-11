@@ -2,7 +2,7 @@
  * TypeScript definitions for IPC-related types
  * This file defines the contract between the main and renderer processes.
  */
-/* eslint-disable no-unused-vars */
+ 
 import { Contact, Note, Organization, Settings, User } from './database';
 import { ServiceResult } from './services';
 

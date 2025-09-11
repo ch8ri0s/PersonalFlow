@@ -1,4 +1,4 @@
-/* eslint-disable no-unused-vars */
+ 
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
 // Import logger with proper error handling for preload context
@@ -331,6 +331,33 @@ contextBridge.exposeInMainWorld('api', {
       // Company Management - specialized operations only (main CRUD via kg:query)
       'company:search', // Keep for specialized search functionality
       
+      // Company Intelligence - duplicate detection and analysis
+      'company:findDuplicates',
+      'company:getMergePreview',
+      'company:mergeDuplicates',
+      'company:autoMergeHighConfidence',
+      'company:getPortfolioAnalysis',
+      'company:getContactContext',
+      'company:autoTagContacts',
+      'company:getSectorAnalysis',
+      'company:getNetworkRecommendations',
+      
+      // Tagging - contact and company tagging
+      'tag:create',
+      'tag:get',
+      'tag:update',
+      'tag:delete',
+      'tag:list',
+      'contact:addTags',
+      'contact:removeTags',
+      'contact:getTags',
+      'company:addTags',
+      'company:getTags',
+      'contact:autoTag',
+      'company:autoTagContacts',
+      'tag:getClusters',
+      'company:getContactClusters',
+      
       // Settings - keep simple, outside KG
       'settings:get',
       'settings:save', 
@@ -395,6 +422,24 @@ contextBridge.exposeInMainWorld('api', {
       // Knowledge Graph subscriptions
       'kg:subscribe',
       'kg:unsubscribe',
+      
+      // Relationship Intelligence
+      'relationship:getNetworkGraph',
+      'relationship:calculateStrength',
+      'relationship:getInfluentialContacts',
+      'relationship:getBridgeContacts',
+      'relationship:getInteractionTimeline',
+      'relationship:getInteractionFrequency',
+      'relationship:getDashboardMetrics',
+      'relationship:getNetworkHealth',
+      'relationship:getConnectionRecommendations',
+      'relationship:getEngagementSuggestions',
+      'relationship:updateMetadata',
+      'relationship:recordInteraction',
+      'relationship:getInfluenceMetrics',
+      'relationship:getInfluenceBenchmark',
+      'relationship:getNetworkTrends',
+      'relationship:updateRecommendationStatus',
       
       // Privacy-Compliant Analytics
       'analytics:requestConsent',

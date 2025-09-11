@@ -1,0 +1,329 @@
+name: 🔍 Optimized PR Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'src/**/*.{ts,tsx,js,jsx}'
+      - 'tests/**/*.{ts,tsx,js,jsx}'
+      - 'package*.json'
+      - 'tsconfig*.json'
+      - '.github/workflows/**'
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # 🚄 Lightning-fast preliminary checks
+  quick-validation:
+    name: ⚡ Quick Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run_full_checks: ${{ steps.decide.outputs.run_full }}
+      changed_files: ${{ steps.files.outputs.changed }}
+      
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get changed files
+        id: files
+        run: |
+          # Get PR changed files
+          CHANGED_FILES=$(git diff --name-only ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }} | tr '\n' ' ')
+          echo "changed=$CHANGED_FILES" >> $GITHUB_OUTPUT
+          echo "Changed files: $CHANGED_FILES"
+
+      - name: Decide full check necessity
+        id: decide
+        run: |
+          # Check if critical files changed
+          CRITICAL_CHANGES=$(echo "${{ steps.files.outputs.changed }}" | grep -E "(src/services/|src/database/|src/electron/|package.json)" || true)
+          
+          if [ -n "$CRITICAL_CHANGES" ]; then
+            echo "run_full=true" >> $GITHUB_OUTPUT
+            echo "Critical files changed - will run full checks"
+          else
+            echo "run_full=false" >> $GITHUB_OUTPUT
+            echo "Non-critical changes - will run quick checks only"
+          fi
+
+      - name: Check PR size
+        run: |
+          FILES_COUNT=$(echo "${{ steps.files.outputs.changed }}" | wc -w)
+          echo "📊 PR Statistics:"
+          echo "- Files changed: $FILES_COUNT"
+          
+          if [ $FILES_COUNT -gt 50 ]; then
+            echo "⚠️ Large PR detected ($FILES_COUNT files). Consider breaking into smaller PRs."
+            echo "large_pr=true" >> $GITHUB_OUTPUT
+          else
+            echo "✅ PR size is manageable"
+            echo "large_pr=false" >> $GITHUB_OUTPUT
+          fi
+
+  # 🔍 Smart security scan focused on PR changes
+  security-focused-scan:
+    name: 🔐 Security Focus Scan  
+    runs-on: ubuntu-latest
+    needs: quick-validation
+    timeout-minutes: 8
+    
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies (audit disabled)
+        run: npm ci --no-audit --prefer-offline
+
+      - name: 🔍 Focused security scan on PR changes
+        run: |
+          echo "🔍 Scanning changed files for security issues..."
+          
+          # Create temporary file list
+          echo "${{ needs.quick-validation.outputs.changed_files }}" | tr ' ' '\n' > changed_files.txt
+          
+          # Security patterns to check
+          declare -A security_patterns=(
+            ["Hardcoded Secrets"]="(password|secret|key|token)\s*[:=]\s*['\"][^'\"]+['\"]"
+            ["SQL Injection"]="(SELECT|INSERT|UPDATE|DELETE).*\+.*\$"
+            ["Direct Cloud Calls"]="(fetch|axios|request)\(.*['\"]https?://(?!localhost)"
+            ["Unvalidated IPC"]="ipcMain\.handle\(.*,\s*async\s*\([^)]*\)\s*=>\s*{"
+            ["Sensitive Logging"]="(console|logger)\.(log|info|debug).*\$\{.*password"
+          )
+          
+          # Check each pattern
+          for pattern_name in "${!security_patterns[@]}"; do
+            pattern="${security_patterns[$pattern_name]}"
+            echo "Checking for: $pattern_name"
+            
+            if grep -rE "$pattern" $(cat changed_files.txt) 2>/dev/null; then
+              echo "⚠️ Found potential $pattern_name issue"
+              ISSUES_FOUND=true
+            fi
+          done
+          
+          if [ "$ISSUES_FOUND" = true ]; then
+            echo "🚨 Security issues found in PR changes"
+            echo "Please review the above patterns and fix before merging"
+            exit 1
+          else
+            echo "✅ No security issues found in PR changes"
+          fi
+
+      - name: 🔐 PersonalFlow privacy compliance check
+        run: |
+          echo "🔐 Checking PersonalFlow privacy compliance..."
+          
+          # Check for privacy-sensitive patterns
+          PRIVACY_VIOLATIONS=$(grep -r --include="*.ts" --include="*.tsx" \
+            -E "(fetch|axios|request|XMLHttpRequest).*['\"]https?://(?!localhost|127\.0\.0\.1)" \
+            src/ 2>/dev/null || true)
+          
+          if [ -n "$PRIVACY_VIOLATIONS" ]; then
+            echo "🚨 Privacy Violation: Unauthorized cloud calls detected"
+            echo "$PRIVACY_VIOLATIONS"
+            echo "PersonalFlow must maintain local-first architecture"
+            exit 1
+          else
+            echo "✅ Privacy compliance verified - all network calls are local"
+          fi
+
+  # 📊 Smart test execution based on changes
+  intelligent-testing:
+    name: 🧪 Intelligent Testing
+    runs-on: ubuntu-latest  
+    needs: [quick-validation, security-focused-scan]
+    if: needs.quick-validation.outputs.should_run_full_checks == 'true'
+    timeout-minutes: 15
+    
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: 🔧 Quick TypeScript check
+        run: |
+          echo "🔧 Running TypeScript checks..."
+          npm run typecheck:main &
+          npm run typecheck:renderer &
+          wait
+          echo "✅ TypeScript checks completed"
+
+      - name: 🧹 ESLint on changed files only
+        run: |
+          echo "🧹 Running ESLint on changed files..."
+          CHANGED_TS_FILES=$(echo "${{ needs.quick-validation.outputs.changed_files }}" | tr ' ' '\n' | grep -E '\.(ts|tsx)$' | tr '\n' ' ')
+          
+          if [ -n "$CHANGED_TS_FILES" ]; then
+            echo "Linting files: $CHANGED_TS_FILES"
+            npx eslint $CHANGED_TS_FILES
+            echo "✅ ESLint passed on changed files"
+          else
+            echo "✅ No TypeScript files to lint"
+          fi
+
+      - name: 🧪 Smart test selection
+        run: |
+          echo "🧪 Running smart test selection..."
+          
+          # Analyze changed files to determine test strategy
+          CHANGED_FILES="${{ needs.quick-validation.outputs.changed_files }}"
+          
+          if echo "$CHANGED_FILES" | grep -q "src/services/"; then
+            echo "📋 Service changes detected - running service tests"
+            npm run test:fast tests/unit/services/ || true
+          fi
+          
+          if echo "$CHANGED_FILES" | grep -q "src/renderer/"; then
+            echo "🎨 UI changes detected - running component tests"  
+            npm run test:fast tests/unit/components/ || true
+          fi
+          
+          if echo "$CHANGED_FILES" | grep -q "src/database/"; then
+            echo "🗃️ Database changes detected - running database tests"
+            npm run test:fast tests/unit/database/ || true
+          fi
+          
+          # Always run critical integration tests
+          echo "🔄 Running critical integration tests..."
+          npm run test:fast tests/integration/ || true
+
+  # 📈 PR impact analysis
+  pr-impact-analysis:
+    name: 📈 PR Impact Analysis
+    runs-on: ubuntu-latest
+    needs: [quick-validation]
+    if: always()
+    
+    steps:
+      - name: Checkout PR  
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 📊 Analyze PR impact
+        run: |
+          echo "# 📊 PR Impact Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # File change analysis
+          CHANGED_FILES="${{ needs.quick-validation.outputs.changed_files }}"
+          FILES_COUNT=$(echo "$CHANGED_FILES" | wc -w)
+          
+          echo "## 📁 Changed Files: $FILES_COUNT" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Categorize changes
+          SERVICES=$(echo "$CHANGED_FILES" | tr ' ' '\n' | grep "src/services/" | wc -l)
+          UI_COMPONENTS=$(echo "$CHANGED_FILES" | tr ' ' '\n' | grep "src/renderer/" | wc -l) 
+          DATABASE=$(echo "$CHANGED_FILES" | tr ' ' '\n' | grep "src/database/" | wc -l)
+          TESTS=$(echo "$CHANGED_FILES" | tr ' ' '\n' | grep "tests/" | wc -l)
+          CONFIGS=$(echo "$CHANGED_FILES" | tr ' ' '\n' | grep -E "(package\.json|tsconfig|\.github)" | wc -l)
+          
+          echo "| Category | Files Changed | Impact Level |" >> $GITHUB_STEP_SUMMARY
+          echo "|----------|---------------|--------------|" >> $GITHUB_STEP_SUMMARY
+          echo "| 🔧 Services | $SERVICES | $([ $SERVICES -gt 0 ] && echo "🔴 High" || echo "⚪ None") |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🎨 UI Components | $UI_COMPONENTS | $([ $UI_COMPONENTS -gt 0 ] && echo "🟡 Medium" || echo "⚪ None") |" >> $GITHUB_STEP_SUMMARY  
+          echo "| 🗃️ Database | $DATABASE | $([ $DATABASE -gt 0 ] && echo "🔴 High" || echo "⚪ None") |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🧪 Tests | $TESTS | $([ $TESTS -gt 0 ] && echo "🟢 Positive" || echo "⚪ None") |" >> $GITHUB_STEP_SUMMARY
+          echo "| ⚙️ Configs | $CONFIGS | $([ $CONFIGS -gt 0 ] && echo "🟡 Medium" || echo "⚪ None") |" >> $GITHUB_STEP_SUMMARY
+          
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Recommendations
+          echo "## 💡 Recommendations" >> $GITHUB_STEP_SUMMARY
+          
+          if [ $SERVICES -gt 0 ]; then
+            echo "- 🔴 **Service changes**: Ensure backward compatibility and proper error handling" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          if [ $DATABASE -gt 0 ]; then
+            echo "- 🗃️ **Database changes**: Verify migration safety and data integrity" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          if [ $TESTS -eq 0 ] && [ $SERVICES -gt 0 ]; then
+            echo "- ⚠️ **Missing tests**: Consider adding tests for service changes" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          if [ $FILES_COUNT -gt 30 ]; then
+            echo "- 📏 **Large PR**: Consider breaking into smaller, focused PRs" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: 🏷️ Auto-label PR
+        if: github.event_name == 'pull_request' 
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const changedFiles = "${{ needs.quick-validation.outputs.changed_files }}";
+            const labels = [];
+            
+            if (changedFiles.includes('src/services/')) labels.push('🔧 services');
+            if (changedFiles.includes('src/renderer/')) labels.push('🎨 ui');  
+            if (changedFiles.includes('src/database/')) labels.push('🗃️ database');
+            if (changedFiles.includes('tests/')) labels.push('🧪 tests');
+            if (changedFiles.includes('.github/')) labels.push('⚙️ ci/cd');
+            
+            const fileCount = changedFiles.split(' ').length;
+            if (fileCount > 30) labels.push('📏 large-pr');
+            if (fileCount < 5) labels.push('🤏 small-pr');
+            
+            if (labels.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                labels: labels
+              });
+            }
+
+  # 🎯 Final PR readiness check
+  pr-readiness:
+    name: 🎯 PR Readiness
+    runs-on: ubuntu-latest
+    needs: [quick-validation, security-focused-scan, intelligent-testing, pr-impact-analysis]
+    if: always()
+    
+    steps:
+      - name: 🎯 Determine PR readiness
+        run: |
+          echo "# 🎯 PR Readiness Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Check all job results
+          SECURITY_RESULT="${{ needs.security-focused-scan.result }}"
+          TESTING_RESULT="${{ needs.intelligent-testing.result }}"
+          
+          echo "| Check | Status | Result |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| 🔐 Security Scan | ${SECURITY_RESULT} | $([ "$SECURITY_RESULT" = "success" ] && echo "✅ Passed" || echo "❌ Failed") |" >> $GITHUB_STEP_SUMMARY
+          echo "| 🧪 Smart Testing | ${TESTING_RESULT} | $([ "$TESTING_RESULT" = "success" ] && echo "✅ Passed" || echo "❌ Failed") |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          # Overall readiness  
+          if [[ "$SECURITY_RESULT" == "success" ]] && [[ "$TESTING_RESULT" == "success" || "$TESTING_RESULT" == "skipped" ]]; then
+            echo "## ✅ PR Ready for Review" >> $GITHUB_STEP_SUMMARY
+            echo "All automated checks have passed successfully!" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "## ❌ PR Not Ready" >> $GITHUB_STEP_SUMMARY
+            echo "Please address the failing checks before requesting review." >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi

@@ -5,6 +5,7 @@ import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { CompanyEnhancementService } from './CompanyEnhancementService';
 import { CompanyDeduplicationService } from './CompanyDeduplicationService';
+import { CompanyEntityMixin } from './CompanyEntityMixin';
 import crypto from 'crypto';
 import { EventEmitter } from 'events';
 
@@ -85,10 +86,11 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
   private eventEmitter = new EventEmitter();
   private workers = new Map<string, Worker>();
   private maxConcurrentJobs = 3;
-  private processingInterval: NodeJS.Timer | null = null;
+  private processingInterval: NodeJS.Timeout | null = null;
   private isProcessing = false;
   private enhancementService: CompanyEnhancementService | null = null;
   private deduplicationService: CompanyDeduplicationService | null = null;
+  private companyEntityHelper = new CompanyEntityMixin();
 
   // Rate limiting configuration
   private rateLimits = new Map<string, {
@@ -105,10 +107,11 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
   async initialize(): Promise<void> {
     try {
       // Initialize dependent services
-      this.enhancementService = new CompanyEnhancementService(this.db);
+      // TODO: Resolve DatabaseService type conflict
+      this.enhancementService = new CompanyEnhancementService(this.db as any);
       await this.enhancementService.initialize();
 
-      this.deduplicationService = new CompanyDeduplicationService(this.db);
+      this.deduplicationService = new CompanyDeduplicationService(this.db as any);
       await this.deduplicationService.initialize();
 
       // Start queue processing
@@ -337,6 +340,13 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
 
       return progress;
     });
+  }
+
+  /**
+   * Get job progress (alias for getJobStatus for handler compatibility)
+   */
+  async getJobProgress(jobId: string): Promise<ServiceResult<JobProgress>> {
+    return this.getJobStatus(jobId);
   }
 
   /**
@@ -666,7 +676,11 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
 
     for (const [key, value] of Object.entries(updates)) {
       updateFields.push(`${key} = ?`);
-      updateValues.push(value);
+      // Convert value to appropriate type for database
+      const dbValue = typeof value === 'object' && value !== null 
+        ? JSON.stringify(value) 
+        : String(value);
+      updateValues.push(dbValue);
     }
 
     await this.db.dbRun(

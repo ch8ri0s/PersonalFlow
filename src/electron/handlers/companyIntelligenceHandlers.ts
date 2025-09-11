@@ -234,9 +234,33 @@ async function registerHandlers(): Promise<void> {
 
   // ================= Job Status Handlers =================
 
-  // TODO: Implement getJobProgress method
-  // const channel4 = 'company:getJobProgress';
-  // registeredEvents.push(channel4);
+  const channel4 = 'company:getJobProgress';
+  ipcMain.handle(channel4, async (event: IpcMainInvokeEvent, { jobId }: { jobId: string }) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:getJobProgress'
+      );
+    }
+
+    try {
+      const result = await enrichmentQueue.getJobProgress(jobId);
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to get job progress'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:getJobProgress'
+        );
+      }
+
+      return createSuccessResult(result.data);
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:getJobProgress');
+    }
+  });
+  registeredEvents.push(channel4);
 
   const channel5 = 'company:getActiveJobs';
   ipcMain.handle(channel5, async (event: IpcMainInvokeEvent) => {

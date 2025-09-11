@@ -224,10 +224,8 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
     userDecisions?: Record<string, any>
   ): Promise<ServiceResult<MergeResult>> {
     return withServiceErrorHandling(async () => {
-      // TODO: Fix transaction execution 
-      // return await this.executeInTransaction(async () => {
-      // TODO: Fix async execution syntax
-      const preview = await this.previewMerge(primaryCompanyId, duplicateCompanyId);
+      const transactionResult = await this.withTransaction(async (db) => {
+        const preview = await this.previewMerge(primaryCompanyId, duplicateCompanyId);
         if (!preview.success || !preview.data) {
           throw new Error('Failed to preview merge');
         }
@@ -275,7 +273,13 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
         });
 
         return result;
-      // });
+      });
+
+      if (!transactionResult.success) {
+        throw new Error(transactionResult.error || 'Transaction failed');
+      }
+
+      return transactionResult.data!;
     });
   }
 
@@ -309,9 +313,10 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
       company.location || ''
     ].filter(Boolean).join(' ');
 
-    // TODO: Fix generateEmbedding method signature
+    // TODO: Fix generateEmbedding method signature - requires proper embedding implementation
     // return await this.transformersService.generateEmbedding(features);
-    return [];
+    // Temporary placeholder: return empty Float32Array for MVP
+    return new Float32Array(384); // Common embedding dimension
   }
 
   private async calculateVectorSimilarities(

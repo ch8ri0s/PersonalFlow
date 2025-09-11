@@ -186,19 +186,23 @@ export class CompanyIntelligenceCoordinator extends BaseService {
     } = {}
   ): Promise<ServiceResult<string>> {
     return withServiceErrorHandling(async () => {
+      if (!this.db) {
+        throw new Error('Database service not initialized');
+      }
+      
       const operationId = crypto.randomUUID();
       
       // Get all companies for processing
       const entities = await this.db.dbAll(
         'SELECT id FROM entities WHERE type = \'company\''
       );
-      const companyIds = entities.map(e => e.id);
+      const companyIds = (entities || []).map(e => e.id);
 
       // Get all contacts for potential extraction
       const contacts = await this.db.dbAll(
         'SELECT id FROM contacts'
       );
-      const contactIds = contacts.map(c => c.id);
+      const contactIds = (contacts || []).map(c => c.id);
 
       const operation: IntelligenceOperation = {
         id: operationId,
@@ -414,7 +418,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
       
       if (!extractionResult.success || !extractionResult.data) {
         logger.info('No company extracted from email', { emailAddress });
-        return { isNewCompany: false };
+        return { companyId: undefined, isNewCompany: false };
       }
 
       const company = extractionResult.data;
@@ -436,11 +440,8 @@ export class CompanyIntelligenceCoordinator extends BaseService {
       }
 
       return { 
-        success: true, 
-        data: { 
-          companyId: company.id!,
-          isNewCompany 
-        } 
+        companyId: company.id!,
+        isNewCompany 
       };
     });
   }
@@ -542,12 +543,14 @@ export class CompanyIntelligenceCoordinator extends BaseService {
   }
 
   private async isRecentlyCreated(entityId: string, thresholdMs: number): Promise<boolean> {
+    if (!this.db) return false;
+    
     const entity = await this.db.dbGet(
       'SELECT created_at FROM entities WHERE id = ?',
       [entityId]
     );
 
-    if (!entity) return false;
+    if (!entity || !entity.created_at) return false;
 
     const createdAt = new Date(entity.created_at).getTime();
     const now = Date.now();

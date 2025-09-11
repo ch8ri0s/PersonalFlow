@@ -278,7 +278,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
             }
           }
         } catch (error) {
-          logger.warn('Failed to poll job status:', error);
+          logger.warn('Failed to poll job status:', { error: String(error) });
         }
       }, 2000);
 

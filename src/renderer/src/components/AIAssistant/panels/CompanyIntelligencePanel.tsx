@@ -181,72 +181,113 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
       setIsAnalyzing(true);
       setAnalysisProgress(10);
 
-      // Step 1: Extract companies from contact email addresses
-      logger.info('🏢 Extracting companies from contact emails...');
-      const extractionResponse = await (window as any).api[
-        'company:processAllContacts'
-      ]();
-
-      if (!extractionResponse.success) {
-        throw new Error(
-          extractionResponse.error ||
-            'Failed to extract companies from contacts'
-        );
-      }
-
-      // Handle nested response structure
-      const actualData =
-        extractionResponse.data?.data || extractionResponse.data;
-      logger.info('✅ Company extraction completed:', actualData);
-      logger.info('📊 Extraction details:', {
-        processed: actualData?.processed,
-        companiesCreated: actualData?.companiesCreated,
-        employmentsCreated: actualData?.employmentsCreated,
-        errorCount: actualData?.errors?.length,
-        errors: actualData?.errors,
+      // Step 1: Get all companies for bulk processing
+      logger.info('🏢 Starting comprehensive company intelligence refresh...');
+      const companiesResponse = await (window as any).api.invoke('kg:query', { 
+        query: { entityType: 'company', operation: 'get' } 
       });
-      setAnalysisProgress(50);
 
-      // Step 2: Enhance company information with AI
-      logger.info('🤖 Enhancing company information...');
-      const enhancementResponse = await (window as any).api[
-        'company:bulkEnrichment'
-      ]();
-
-      if (enhancementResponse.success) {
-        logger.info('✅ Bulk enhancement completed:', enhancementResponse.data);
-        setAnalysisProgress(90);
-
-        // Step 3: Reload data to reflect changes
-        await loadCompanies();
-        await loadDuplicates();
-        setAnalysisProgress(100);
-
-        logger.info('🎉 Company intelligence refresh completed successfully');
-      } else {
-        logger.error('⚠️ Enhancement failed with error:', {
-          error: enhancementResponse.error,
-        });
-        logger.error('Full response:', { response: enhancementResponse });
-        // Still reload data even if enhancement had issues
-        await loadCompanies();
-        await loadDuplicates();
+      if (!companiesResponse.success || !companiesResponse.data) {
+        throw new Error('Failed to load companies for processing');
       }
+
+      const companyIds = Array.isArray(companiesResponse.data) 
+        ? companiesResponse.data.map((c: any) => c.id).filter(Boolean)
+        : [];
+
+      if (companyIds.length === 0) {
+        logger.info('No companies found for enrichment');
+        setAnalysisProgress(100);
+        return;
+      }
+
+      // Step 2: Enqueue bulk enrichment job
+      logger.info('🚀 Enqueuing bulk enrichment job...', { companyCount: companyIds.length });
+      const jobResponse = await (window as any).api.invoke('company:enqueueBulkEnrichment', {
+        companyIds,
+        options: {
+          priority: 3,
+          batchSize: 5,
+          includeDeduplication: true,
+          callbackChannel: 'company-intelligence-progress'
+        }
+      });
+
+      if (!jobResponse.success) {
+        throw new Error(jobResponse.error || 'Failed to enqueue enrichment job');
+      }
+
+      const jobId = jobResponse.data;
+      logger.info('✅ Enrichment job enqueued:', { jobId });
+
+      // Step 3: Monitor job progress
+      await monitorJobProgress(jobId);
+
+      logger.info('🎉 Company intelligence refresh completed successfully');
     } catch (error) {
       logger.error('💥 Error refreshing company intelligence:', { error });
-      // Try to reload data anyway in case extraction worked but enhancement failed
+      // Try to reload data anyway
       try {
         await loadCompanies();
         await loadDuplicates();
       } catch (reloadError) {
-        logger.error('Failed to reload data after error:', {
-          error: reloadError,
-        });
+        logger.error('Failed to reload data after error:', { error: reloadError });
       }
     } finally {
       setIsAnalyzing(false);
       setAnalysisProgress(0);
     }
+  };
+
+  const monitorJobProgress = async (jobId: string): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      const progressHandler = async (progress: any) => {
+        logger.info('Job progress update:', progress);
+        
+        if (progress.jobId === jobId) {
+          setAnalysisProgress(Math.min(95, progress.percentage || 0));
+          
+          if (progress.status === 'completed') {
+            setAnalysisProgress(95);
+            // Reload data to show results
+            await loadCompanies();
+            await loadDuplicates();
+            setAnalysisProgress(100);
+            resolve();
+          } else if (progress.status === 'failed') {
+            logger.error('Enrichment job failed:', progress.errors);
+            reject(new Error(`Job failed: ${progress.errors?.join(', ') || 'Unknown error'}`));
+          }
+        }
+      };
+
+      // Listen for progress updates
+      if ((window as any).api.onCompanyIntelligenceProgress) {
+        (window as any).api.onCompanyIntelligenceProgress(progressHandler);
+      }
+
+      // Poll for status updates as backup
+      const pollInterval = setInterval(async () => {
+        try {
+          const statusResponse = await (window as any).api.invoke('company:getJobStatus', { jobId });
+          if (statusResponse.success) {
+            await progressHandler(statusResponse.data);
+            
+            if (statusResponse.data.status === 'completed' || statusResponse.data.status === 'failed') {
+              clearInterval(pollInterval);
+            }
+          }
+        } catch (error) {
+          logger.warn('Failed to poll job status:', error);
+        }
+      }, 2000);
+
+      // Timeout after 5 minutes
+      setTimeout(() => {
+        clearInterval(pollInterval);
+        reject(new Error('Job monitoring timeout'));
+      }, 300000);
+    });
   };
 
   const analyzeSpecificCompany = async (company: Company) => {
@@ -286,6 +327,88 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     await loadCompanies();
     await loadDuplicates();
     setSelectedDuplicate(null);
+  };
+
+  const triggerDeduplicationScan = async () => {
+    try {
+      setIsAnalyzing(true);
+      setAnalysisProgress(5);
+
+      logger.info('🔍 Starting deduplication scan...');
+      const jobResponse = await (window as any).api.invoke('company:enqueueDeduplicationScan', {
+        options: {
+          priority: 4,
+          confidenceThreshold: 0.8,
+          callbackChannel: 'company-intelligence-progress'
+        }
+      });
+
+      if (!jobResponse.success) {
+        throw new Error(jobResponse.error || 'Failed to enqueue deduplication scan');
+      }
+
+      const jobId = jobResponse.data;
+      logger.info('✅ Deduplication scan enqueued:', { jobId });
+
+      await monitorJobProgress(jobId);
+      logger.info('🎉 Deduplication scan completed');
+    } catch (error) {
+      logger.error('💥 Error running deduplication scan:', { error });
+    } finally {
+      setIsAnalyzing(false);
+      setAnalysisProgress(0);
+    }
+  };
+
+  const triggerCompanyExtraction = async () => {
+    try {
+      setIsAnalyzing(true);
+      setAnalysisProgress(5);
+
+      // Get all contact IDs
+      logger.info('📧 Starting company extraction from contacts...');
+      const contactsResponse = await (window as any).api.invoke('kg:query', {
+        query: { entityType: 'contact', operation: 'get' }
+      });
+
+      if (!contactsResponse.success || !contactsResponse.data) {
+        throw new Error('Failed to load contacts for extraction');
+      }
+
+      const contactIds = Array.isArray(contactsResponse.data)
+        ? contactsResponse.data.map((c: any) => c.id).filter(Boolean)
+        : [];
+
+      if (contactIds.length === 0) {
+        logger.info('No contacts found for company extraction');
+        setAnalysisProgress(100);
+        return;
+      }
+
+      const jobResponse = await (window as any).api.invoke('company:enqueueCompanyExtraction', {
+        contactIds,
+        options: {
+          priority: 2,
+          batchSize: 10,
+          callbackChannel: 'company-intelligence-progress'
+        }
+      });
+
+      if (!jobResponse.success) {
+        throw new Error(jobResponse.error || 'Failed to enqueue company extraction');
+      }
+
+      const jobId = jobResponse.data;
+      logger.info('✅ Company extraction enqueued:', { jobId });
+
+      await monitorJobProgress(jobId);
+      logger.info('🎉 Company extraction completed');
+    } catch (error) {
+      logger.error('💥 Error running company extraction:', { error });
+    } finally {
+      setIsAnalyzing(false);
+      setAnalysisProgress(0);
+    }
   };
 
   const filteredCompanies = React.useMemo(() => {
@@ -417,52 +540,112 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 mb-4">
-          {duplicates.length > 0 && (
+        <div className="flex flex-col gap-3 mb-4">
+          {/* Primary Actions */}
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={refreshCompanyIntelligence}
+              disabled={isAnalyzing}
+              className="flex items-center gap-2"
+              size="sm"
+            >
+              {isAnalyzing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+              {isAnalyzing ? 'Processing...' : 'Refresh All'}
+            </Button>
+            
             <Button
               variant="outline"
-              size="sm"
-              onClick={() => handleMergeDuplicates(duplicates[0])}
+              onClick={handleBulkEnrichment}
+              disabled={isAnalyzing}
               className="flex items-center gap-2"
+              size="sm"
             >
-              <GitMerge className="w-4 h-4" />
-              {duplicates.length} Duplicates
+              <Zap className="w-4 h-4" />
+              Bulk Enhance
             </Button>
-          )}
-          <Button
-            variant="outline"
-            onClick={handleBulkEnrichment}
-            className="flex items-center gap-2"
-          >
-            <Zap className="w-4 h-4" />
-            Bulk Enhance
-          </Button>
-          <Button
-            onClick={refreshCompanyIntelligence}
-            disabled={isAnalyzing}
-            className="flex items-center gap-2"
-          >
-            {isAnalyzing ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <RefreshCw className="w-4 h-4" />
+
+            {duplicates.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleMergeDuplicates(duplicates[0])}
+                className="flex items-center gap-2"
+                disabled={isAnalyzing}
+              >
+                <GitMerge className="w-4 h-4" />
+                {duplicates.length} Duplicates
+              </Button>
             )}
-            {isAnalyzing ? 'Analyzing...' : 'Refresh All'}
-          </Button>
+          </div>
+
+          {/* Secondary Actions */}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => triggerDeduplicationScan()}
+              disabled={isAnalyzing}
+              className="flex items-center gap-2 text-sm"
+            >
+              <Search className="w-3 h-3" />
+              Scan Duplicates
+            </Button>
+            
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => triggerCompanyExtraction()}
+              disabled={isAnalyzing}
+              className="flex items-center gap-2 text-sm"
+            >
+              <Building2 className="w-3 h-3" />
+              Extract from Contacts
+            </Button>
+
+            <div className="ml-auto text-xs text-muted-foreground">
+              {companies.length} companies
+            </div>
+          </div>
         </div>
 
-        {/* Analysis Progress */}
+        {/* Enhanced Analysis Progress */}
         {isAnalyzing && (
-          <div className="mb-4">
-            <div className="flex items-center justify-between text-sm mb-1">
-              <span className="text-muted-foreground">AI Analysis Progress</span>
-              <span className="text-foreground">{analysisProgress}%</span>
+          <div className="mb-4 p-3 bg-muted/30 rounded-lg border">
+            <div className="flex items-center justify-between text-sm mb-2">
+              <div className="flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-primary" />
+                <span className="text-foreground font-medium">
+                  Processing Company Intelligence
+                </span>
+              </div>
+              <span className="text-foreground font-mono">
+                {analysisProgress}%
+              </span>
             </div>
-            <div className="w-full bg-muted rounded-full h-2">
+            
+            <div className="w-full bg-muted rounded-full h-2.5 mb-2">
               <div
-                className="bg-blue-primary h-2 rounded-full transition-all duration-300"
+                className="bg-gradient-to-r from-blue-500 to-blue-600 h-2.5 rounded-full transition-all duration-500 ease-out"
                 style={{ width: `${analysisProgress}%` }}
               />
+            </div>
+            
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                {analysisProgress < 20 && 'Initializing...'}
+                {analysisProgress >= 20 && analysisProgress < 60 && 'Processing companies...'}
+                {analysisProgress >= 60 && analysisProgress < 90 && 'Analyzing relationships...'}
+                {analysisProgress >= 90 && 'Finalizing...'}
+              </span>
+              {analysisProgress > 0 && analysisProgress < 100 && (
+                <span>
+                  This may take a few minutes for large datasets
+                </span>
+              )}
             </div>
           </div>
         )}

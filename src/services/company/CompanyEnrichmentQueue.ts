@@ -12,7 +12,7 @@ import { EventEmitter } from 'events';
 const withServiceErrorHandling = async <T>(
   operation: () => Promise<T>,
   operationName = 'queue_operation'
-): Promise<{ success: boolean; data?: T; error?: string }> => {
+): Promise<ServiceResult<T>> => {
   return baseWithServiceErrorHandling(
     operation,
     createErrorContext(operationName, 'CompanyEnrichmentQueue')
@@ -192,7 +192,7 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
         priority: job.priority
       });
 
-      return { success: true, data: jobId };
+      return jobId;
     });
   }
 
@@ -238,7 +238,7 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
         contactCount: contactIds.length
       });
 
-      return { success: true, data: jobId };
+      return jobId;
     });
   }
 
@@ -289,7 +289,7 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
         companyCount: companies.length
       });
 
-      return { success: true, data: jobId };
+      return jobId;
     });
   }
 
@@ -335,7 +335,7 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
         }
       }
 
-      return { success: true, data: progress };
+      return progress;
     });
   }
 
@@ -350,7 +350,7 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
       );
 
       logger.info('Job cancelled', { jobId });
-      return { success: true };
+      return;
     });
   }
 
@@ -363,7 +363,7 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
         'SELECT * FROM enrichment_queue WHERE status IN (\'queued\', \'processing\') ORDER BY priority ASC, created_at ASC'
       );
 
-      return { success: true, data: jobs };
+      return jobs;
     });
   }
 

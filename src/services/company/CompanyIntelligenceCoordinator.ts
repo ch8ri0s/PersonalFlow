@@ -13,7 +13,7 @@ import { EventEmitter } from 'events';
 const withServiceErrorHandling = async <T>(
   operation: () => Promise<T>,
   operationName = 'coordinator_operation'
-): Promise<{ success: boolean; data?: T; error?: string }> => {
+): Promise<ServiceResult<T>> => {
   return baseWithServiceErrorHandling(
     operation,
     createErrorContext(operationName, 'CompanyIntelligenceCoordinator')
@@ -168,7 +168,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
       // Process extraction synchronously for contact workflow integration
       await this.executeExtraction(operation);
 
-      return { success: true, data: operationId };
+      return operationId;
     });
   }
 
@@ -235,7 +235,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
         contactCount: contactIds.length
       });
 
-      return { success: true, data: operationId };
+      return operationId;
     });
   }
 
@@ -294,7 +294,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
         companyCount: companyIds.length
       });
 
-      return { success: true, data: operationId };
+      return operationId;
     });
   }
 
@@ -347,7 +347,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
         jobId: queueResult.data
       });
 
-      return { success: true, data: operationId };
+      return operationId;
     });
   }
 
@@ -361,7 +361,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
         throw new Error(`Operation ${operationId} not found`);
       }
 
-      return { success: true, data: operation };
+      return operation;
     });
   }
 
@@ -382,7 +382,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
         logger.info('Operation cancelled', { operationId });
       }
 
-      return { success: true };
+      return;
     });
   }
 
@@ -395,7 +395,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
         .filter(op => op.status === 'queued' || op.status === 'processing')
         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-      return { success: true, data: active };
+      return active;
     });
   }
 
@@ -414,7 +414,7 @@ export class CompanyIntelligenceCoordinator extends BaseService {
       
       if (!extractionResult.success || !extractionResult.data) {
         logger.info('No company extracted from email', { emailAddress });
-        return { success: true, data: { isNewCompany: false } };
+        return { isNewCompany: false };
       }
 
       const company = extractionResult.data;

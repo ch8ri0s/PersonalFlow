@@ -145,6 +145,25 @@ export async function up(db: Database): Promise<void> {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- Create company_embeddings table for vector similarity caching
+    CREATE TABLE IF NOT EXISTS company_embeddings (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+      
+      -- Embedding data
+      features_text TEXT NOT NULL, -- The text that was embedded (for cache validation)
+      embedding_vector TEXT NOT NULL, -- JSON array of the Float32Array
+      vector_dimension INTEGER NOT NULL,
+      model_name TEXT NOT NULL DEFAULT 'Xenova/all-MiniLM-L6-v2',
+      
+      -- Metadata
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      last_accessed DATETIME DEFAULT CURRENT_TIMESTAMP,
+      access_count INTEGER DEFAULT 1,
+      
+      UNIQUE(company_id, model_name)
+    );
+
     -- Create high-performance indexes
     CREATE INDEX IF NOT EXISTS idx_company_intelligence_company_id ON company_intelligence(company_id);
     CREATE INDEX IF NOT EXISTS idx_company_intelligence_industry ON company_intelligence(industry);
@@ -180,6 +199,12 @@ export async function up(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_queue_type_status ON enrichment_queue(job_type, status, created_at);
     CREATE INDEX IF NOT EXISTS idx_queue_worker ON enrichment_queue(worker_id, last_heartbeat);
     CREATE INDEX IF NOT EXISTS idx_queue_retry ON enrichment_queue(retry_count, max_retries, status);
+    
+    -- Embeddings indexes
+    CREATE INDEX IF NOT EXISTS idx_embeddings_company ON company_embeddings(company_id);
+    CREATE INDEX IF NOT EXISTS idx_embeddings_model ON company_embeddings(model_name, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_embeddings_access ON company_embeddings(last_accessed DESC);
+    CREATE INDEX IF NOT EXISTS idx_embeddings_features_hash ON company_embeddings(company_id, features_text);
     
     -- Create triggers for automatic timestamp updates
     CREATE TRIGGER IF NOT EXISTS update_company_intelligence_timestamp 
@@ -242,6 +267,10 @@ export async function down(db: Database): Promise<void> {
     DROP TRIGGER IF EXISTS update_company_intelligence_timestamp;
     
     -- Drop indexes
+    DROP INDEX IF EXISTS idx_embeddings_features_hash;
+    DROP INDEX IF EXISTS idx_embeddings_access;
+    DROP INDEX IF EXISTS idx_embeddings_model;
+    DROP INDEX IF EXISTS idx_embeddings_company;
     DROP INDEX IF EXISTS idx_queue_retry;
     DROP INDEX IF EXISTS idx_queue_worker;
     DROP INDEX IF EXISTS idx_queue_type_status;
@@ -269,6 +298,7 @@ export async function down(db: Database): Promise<void> {
     
     -- Drop tables in reverse order
     DROP TABLE IF EXISTS enrichment_queue;
+    DROP TABLE IF EXISTS company_embeddings;
     DROP TABLE IF EXISTS company_external_data;
     DROP TABLE IF EXISTS company_deduplication_log;
     DROP TABLE IF EXISTS company_enrichment_history;

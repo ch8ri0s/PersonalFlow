@@ -363,6 +363,7 @@ export interface TransformersService extends BaseService {
   initialize(): Promise<void>;
   shutdown(): Promise<void>;
   generateText(prompt: string, options?: any): Promise<string>;
+  generateEmbedding(text: string): Promise<Float32Array>;
   clearCache(): Promise<boolean>;
   ensureModelLoaded(): Promise<void>;
   initializeModule(): Promise<void>;

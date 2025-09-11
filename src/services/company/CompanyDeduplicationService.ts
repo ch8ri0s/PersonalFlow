@@ -313,10 +313,65 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
       company.location || ''
     ].filter(Boolean).join(' ');
 
-    // TODO: Fix generateEmbedding method signature - requires proper embedding implementation
-    // return await this.transformersService.generateEmbedding(features);
-    // Temporary placeholder: return empty Float32Array for MVP
-    return new Float32Array(384); // Common embedding dimension
+    const modelName = 'Xenova/all-MiniLM-L6-v2';
+
+    // Check cache first
+    try {
+      const cached = await this.db.dbGet(
+        'SELECT embedding_vector, vector_dimension FROM company_embeddings WHERE company_id = ? AND model_name = ? AND features_text = ?',
+        [company.id, modelName, features]
+      );
+
+      if (cached) {
+        // Update access statistics
+        await this.db.dbRun(
+          'UPDATE company_embeddings SET last_accessed = CURRENT_TIMESTAMP, access_count = access_count + 1 WHERE company_id = ? AND model_name = ?',
+          [company.id, modelName]
+        );
+
+        // Reconstruct Float32Array from JSON
+        const vectorData = JSON.parse(cached.embedding_vector);
+        logger.debug('Using cached embedding', { companyId: company.id, dimension: cached.vector_dimension });
+        return new Float32Array(vectorData);
+      }
+    } catch (error) {
+      logger.warn('Failed to retrieve cached embedding, generating new one', { companyId: company.id, error });
+    }
+
+    if (!this.transformersService) {
+      logger.warn('TransformersService not available, returning zero embedding');
+      return new Float32Array(384); // Fallback for when service is unavailable
+    }
+
+    try {
+      // Generate new embedding
+      const embedding = await this.transformersService.generateEmbedding(features);
+      
+      // Cache the embedding
+      try {
+        await this.db.dbRun(
+          `INSERT OR REPLACE INTO company_embeddings 
+           (id, company_id, features_text, embedding_vector, vector_dimension, model_name, created_at, last_accessed, access_count) 
+           VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)`,
+          [
+            `${company.id}-${modelName}`,
+            company.id,
+            features,
+            JSON.stringify(Array.from(embedding)),
+            embedding.length,
+            modelName
+          ]
+        );
+        logger.debug('Cached new embedding', { companyId: company.id, dimension: embedding.length });
+      } catch (cacheError) {
+        logger.warn('Failed to cache embedding, continuing without cache', { companyId: company.id, cacheError });
+      }
+
+      return embedding;
+    } catch (error) {
+      logger.error('Failed to generate embedding, using fallback', { error });
+      return new Float32Array(384); // Fallback embedding
+    }
   }
 
   private async calculateVectorSimilarities(
@@ -328,7 +383,8 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
     for (const company of companies) {
       try {
         const companyEmbedding = await this.generateCompanyEmbedding(company);
-        const similarity = this.cosineSimilarity(targetEmbedding, companyEmbedding);
+        // Use TransformersService cosine similarity calculation
+        const similarity = TransformersService.calculateCosineSimilarity(targetEmbedding, companyEmbedding);
         similarities.set(company.id!, similarity);
       } catch (error) {
         logger.warn('Failed to calculate vector similarity', { companyId: company.id, error });
@@ -339,22 +395,7 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
     return similarities;
   }
 
-  private cosineSimilarity(a: Float32Array, b: Float32Array): number {
-    if (a.length !== b.length) return 0;
-
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    const denominator = Math.sqrt(normA) * Math.sqrt(normB);
-    return denominator === 0 ? 0 : dotProduct / denominator;
-  }
+  // Note: cosineSimilarity method removed - using TransformersService.calculateCosineSimilarity instead
 
   private calculateFuzzyScore(company1: Company, company2: Company): FuzzyScore {
     const scores: Record<string, number> = {};

@@ -5,7 +5,7 @@
  * and feature gating while maintaining PersonalFlow's privacy-first principles.
  */
 
-import { IpcMain } from 'electron';
+import { IpcMain, BrowserWindow } from 'electron';
 import { Services } from '../../types/serviceManager';
 import { ClerkAuthenticationService } from '../../services/ClerkAuthenticationService';
 import { SubscriptionService } from '../../services/SubscriptionService';
@@ -27,13 +27,14 @@ import {
  */
 export function registerClerkAuthenticationHandlers(
   ipcMain: IpcMain,
-  serviceManager: ServiceManager
+  services: Services,
+  mainWindow: BrowserWindow
 ): string[] {
   const registeredEvents: string[] = [];
   
-  const clerkAuthService = serviceManager.getService<ClerkAuthenticationService>('ClerkAuthenticationService');
-  const subscriptionService = serviceManager.getService<SubscriptionService>('SubscriptionService');
-  const featureGatingService = serviceManager.getService<FeatureGatingService>('FeatureGatingService');
+  const clerkAuthService = services.clerkAuthenticationService;
+  const subscriptionService = services.subscriptionService;
+  const featureGatingService = services.featureGatingService;
 
   if (!clerkAuthService) {
     logger.warn('ClerkAuthenticationService not found in service manager - handlers will not be registered');
@@ -108,46 +109,10 @@ export function registerClerkAuthenticationHandlers(
         }
       },
       {
-        validation: {
-          schema: {
-            type: 'object',
-            properties: {
-              email: { 
-                type: 'string', 
-                format: 'email',
-                maxLength: 254
-              },
-              password: { 
-                type: 'string', 
-                minLength: 8,
-                maxLength: 128
-              },
-              method: {
-                type: 'string',
-                enum: ['password', 'oauth', 'biometric']
-              },
-              rememberMe: { type: 'boolean' }
-            },
-            required: ['email', 'password', 'method'],
-            additionalProperties: false
-          },
-          sanitize: true
-        },
-        rateLimiting: {
-          windowMs: 15 * 60 * 1000, // 15 minutes
-          maxAttempts: 5,
-          skipSuccessfulRequests: true
-        },
-        auditLogging: {
-          includeRequestData: false, // Don't log credentials
-          includeResponseData: false, // Don't log session tokens
-          customLogData: (event, request, response) => ({
-            email: request.email?.replace(/(.{2}).*(@.*)/, '$1***$2'), // Mask email
-            method: request.method,
-            success: !response.error,
-            subscriptionTier: response.data?.subscription?.tier
-          })
-        }
+        context: 'ClerkAuthentication',
+        operation: 'signIn',
+        enableMetrics: true,
+        enableCaching: false
       }
     )
   );
@@ -220,40 +185,10 @@ export function registerClerkAuthenticationHandlers(
         }
       },
       {
-        validation: {
-          schema: {
-            type: 'object',
-            properties: {
-              email: { type: 'string', format: 'email' },
-              password: { type: 'string', minLength: 8, maxLength: 128 },
-              firstName: { type: 'string', minLength: 1, maxLength: 50 },
-              lastName: { type: 'string', minLength: 1, maxLength: 50 },
-              privacyConsent: { type: 'boolean', const: true },
-              termsAcceptance: { type: 'boolean', const: true },
-              dataProcessingConsent: { type: 'boolean' },
-              privacyConsents: { type: 'object' }
-            },
-            required: ['email', 'password', 'firstName', 'lastName', 'privacyConsent', 'termsAcceptance'],
-            additionalProperties: false
-          },
-          sanitize: true
-        },
-        rateLimiting: {
-          windowMs: 60 * 60 * 1000, // 1 hour
-          maxAttempts: 3,
-          skipSuccessfulRequests: true
-        },
-        auditLogging: {
-          includeRequestData: false, // Don't log personal data
-          includeResponseData: false,
-          customLogData: (event, request, response) => ({
-            email: request.email?.replace(/(.{2}).*(@.*)/, '$1***$2'),
-            hasPrivacyConsent: request.privacyConsent,
-            hasTermsAcceptance: request.termsAcceptance,
-            success: !response.error,
-            requiresEmailVerification: response.data?.requiresEmailVerification
-          })
-        }
+        context: 'ClerkAuthentication',
+        operation: 'signUp',
+        enableMetrics: true,
+        enableCaching: false
       }
     )
   );
@@ -297,11 +232,11 @@ export function registerClerkAuthenticationHandlers(
         }
       },
       {
-        rateLimiting: {
-          windowMs: 60 * 1000, // 1 minute
-          maxAttempts: 60 // Allow frequent user checks
-        },
-        auditLogging: false // Too frequent for audit logs
+        context: 'ClerkAuthentication',
+        operation: 'getCurrentUser',
+        enableMetrics: false,
+        enableCaching: true,
+        cacheTTL: 30000 // 30 seconds
       }
     )
   );
@@ -351,15 +286,10 @@ export function registerClerkAuthenticationHandlers(
         }
       },
       {
-        rateLimiting: {
-          windowMs: 60 * 1000,
-          maxAttempts: 10
-        },
-        auditLogging: {
-          customLogData: (event, request, response) => ({
-            success: !response.error
-          })
-        }
+        context: 'ClerkAuthentication',
+        operation: 'signOut',
+        enableMetrics: true,
+        enableCaching: false
       }
     )
   );
@@ -410,32 +340,11 @@ export function registerClerkAuthenticationHandlers(
         }
       },
       {
-        validation: {
-          schema: {
-            type: 'object',
-            properties: {
-              featureType: { 
-                type: 'string', 
-                enum: Object.values(PremiumFeatureType) 
-              },
-              dataProcessingRequired: { type: 'boolean' }
-            },
-            required: ['featureType'],
-            additionalProperties: false
-          }
-        },
-        rateLimiting: {
-          windowMs: 60 * 1000, // 1 minute
-          maxAttempts: 100 // Allow frequent feature checks
-        },
-        auditLogging: {
-          customLogData: (event, request, response) => ({
-            featureType: request.featureType,
-            dataProcessingRequired: request.dataProcessingRequired,
-            hasAccess: response.data?.hasAccess,
-            reason: response.data?.reason
-          })
-        }
+        context: 'ClerkAuthentication',
+        operation: 'validateFeatureAccess',
+        enableMetrics: true,
+        enableCaching: true,
+        cacheTTL: 60000 // 1 minute
       }
     )
   );
@@ -496,19 +405,11 @@ export function registerClerkAuthenticationHandlers(
           }
         },
         {
-          validation: {
-            schema: {
-              type: 'object',
-              properties: {
-                featureType: { 
-                  type: 'string', 
-                  enum: Object.values(PremiumFeatureType) 
-                }
-              },
-              required: ['featureType'],
-              additionalProperties: false
-            }
-          }
+          context: 'ClerkAuthentication',
+          operation: 'getFeatureGateUI',
+          enableMetrics: false,
+          enableCaching: true,
+          cacheTTL: 300000 // 5 minutes
         }
       )
     );
@@ -565,10 +466,11 @@ export function registerClerkAuthenticationHandlers(
           }
         },
         {
-          rateLimiting: {
-            windowMs: 60 * 1000,
-            maxAttempts: 30
-          }
+          context: 'ClerkSubscription',
+          operation: 'getSubscription',
+          enableMetrics: true,
+          enableCaching: true,
+          cacheTTL: 60000 // 1 minute
         }
       )
     );
@@ -648,29 +550,10 @@ export function registerClerkAuthenticationHandlers(
           }
         },
         {
-          validation: {
-            schema: {
-              type: 'object',
-              properties: {
-                newTier: { 
-                  type: 'string', 
-                  enum: Object.values(SubscriptionTier) 
-                }
-              },
-              required: ['newTier'],
-              additionalProperties: false
-            }
-          },
-          rateLimiting: {
-            windowMs: 60 * 60 * 1000, // 1 hour
-            maxAttempts: 5
-          },
-          auditLogging: {
-            customLogData: (event, request, response) => ({
-              newTier: request.newTier,
-              success: !response.error
-            })
-          }
+          context: 'ClerkSubscription',
+          operation: 'upgradeSubscription',
+          enableMetrics: true,
+          enableCaching: false
         }
       )
     );
@@ -735,27 +618,11 @@ export function registerClerkAuthenticationHandlers(
           }
         },
         {
-          validation: {
-            schema: {
-              type: 'object',
-              properties: {
-                featureType: { 
-                  type: 'string', 
-                  enum: Object.values(PremiumFeatureType) 
-                },
-                timeRange: {
-                  type: 'object',
-                  properties: {
-                    start: { type: 'string', format: 'date-time' },
-                    end: { type: 'string', format: 'date-time' }
-                  },
-                  required: ['start', 'end'],
-                  additionalProperties: false
-                }
-              },
-              additionalProperties: false
-            }
-          }
+          context: 'ClerkSubscription',
+          operation: 'getUsageStatistics',
+          enableMetrics: true,
+          enableCaching: true,
+          cacheTTL: 300000 // 5 minutes
         }
       )
     );

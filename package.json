@@ -165,7 +165,11 @@
     "test:e2e:python": "python3 scripts/test-dedup-python.py",
     "test:e2e:variations": "python3 scripts/test-dedup-python.py --test variations",
     "test:e2e:performance": "python3 scripts/test-dedup-python.py --test performance",
-    "test:e2e:suite": "python3 scripts/test-dedup-python.py --test suite"
+    "test:e2e:suite": "python3 scripts/test-dedup-python.py --test suite",
+    "test:performance:auth": "vitest run tests/performance/authenticationPerformance.test.ts --pool=forks --poolOptions.forks.singleFork=true",
+    "test:performance:auth:local": "cross-env PERF_TEST_PROFILE=local vitest run tests/performance/authenticationPerformance.test.ts --pool=forks --poolOptions.forks.singleFork=true",
+    "test:performance:auth:comprehensive": "cross-env PERF_TEST_PROFILE=comprehensive vitest run tests/performance/authenticationPerformance.test.ts --pool=forks --poolOptions.forks.singleFork=true --reporter=verbose",
+    "test:performance:all": "npm run test:performance:auth"
   },
   "keywords": [
     "crm",

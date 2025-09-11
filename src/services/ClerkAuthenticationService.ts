@@ -11,6 +11,7 @@ import { ServiceResult } from '../types/services';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import { logger } from '../utils/logger';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
+import { ClerkSDKIntegration } from './clerk/ClerkSDKIntegration';
 import {
   SignInCredentials,
   SignUpData,
@@ -67,6 +68,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
   private offlineMode = false;
   private securityService: any; // Will be injected via DI
   private subscriptionService: any; // Will be injected via DI
+  private clerkSDK: ClerkSDKIntegration;
   
   // Performance monitoring
   private performanceMetrics = {
@@ -90,6 +92,13 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       ...config
     };
     
+    // Initialize Clerk SDK integration
+    this.clerkSDK = new ClerkSDKIntegration({
+      publishableKey: this.config.publishableKey,
+      secretKey: this.config.secretKey || '',
+      enableOfflineMode: this.config.offlineMode
+    });
+    
     logger.info('ClerkAuthenticationService configured', {
       environment: this.config.environment,
       offlineMode: this.config.offlineMode,
@@ -103,14 +112,15 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
    */
   protected async initializeService(): Promise<void> {
     try {
+      // Initialize Clerk SDK
+      await this.clerkSDK.initialize();
+      this.offlineMode = this.clerkSDK.isOfflineMode();
+      
       // Ensure authentication tables exist (migration should handle this)
       await this.ensureAuthenticationTables();
       
       // Load cached session if available
       await this.loadCachedSession();
-      
-      // Initialize offline mode based on network connectivity
-      this.offlineMode = !await this.checkClerkConnectivity();
       
       // Clean up expired sessions
       await this.cleanupExpiredSessions();

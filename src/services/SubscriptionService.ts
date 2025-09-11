@@ -241,7 +241,7 @@ export class SubscriptionService extends DatabaseService implements Subscription
       }
 
       // Load from database
-      const result = await this.db.query<any>(
+      const result = await this.db.dbAll(
         `SELECT user_id, tier, status, valid_until, features, billing_valid, last_synced
          FROM subscription_cache 
          WHERE user_id = ? AND status = 'active'
@@ -356,7 +356,7 @@ export class SubscriptionService extends DatabaseService implements Subscription
 
       query += ` GROUP BY feature_type ORDER BY usage_count DESC`;
 
-      const result = await this.db.query<any>(query, params);
+      const result = await this.db.dbAll(query, params);
 
       const stats: UsageStats = {
         userId,
@@ -455,7 +455,7 @@ export class SubscriptionService extends DatabaseService implements Subscription
 
   private async loadActiveSubscriptions(): Promise<void> {
     try {
-      const result = await this.db.query<any>(
+      const result = await this.db.dbAll(
         `SELECT user_id, tier, status, valid_until, features, billing_valid, last_synced
          FROM subscription_cache 
          WHERE status = 'active' AND valid_until > datetime('now')`,
@@ -482,7 +482,7 @@ export class SubscriptionService extends DatabaseService implements Subscription
 
   private async getSubscriptionFromDatabase(userId: string): Promise<ServiceResult<SubscriptionInfo | null>> {
     try {
-      const result = await this.db.query<any>(
+      const result = await this.db.dbAll(
         `SELECT user_id, tier, status, valid_until, features, billing_valid, last_synced
          FROM subscription_cache 
          WHERE user_id = ?

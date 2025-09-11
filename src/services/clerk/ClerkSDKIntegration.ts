@@ -16,7 +16,10 @@ import {
   AuthenticationResult,
   ClerkUser,
   SubscriptionInfo,
-  ClerkErrorCode
+  ClerkErrorCode,
+  SubscriptionTier,
+  SubscriptionStatus,
+  PremiumFeatureType
 } from '../../types/ClerkTypes';
 
 interface ClerkSDKConfig {
@@ -34,6 +37,10 @@ export class ClerkSDKIntegration extends BaseService {
   constructor(config: ClerkSDKConfig) {
     super('ClerkSDKIntegration');
     this.config = config;
+  }
+
+  protected async initializeService(): Promise<void> {
+    await this.initialize();
   }
 
   async initialize(): Promise<void> {
@@ -54,7 +61,7 @@ export class ClerkSDKIntegration extends BaseService {
       }
     } catch (error) {
       logger.warn('Failed to initialize Clerk SDK, falling back to offline mode', { 
-        error: error.message 
+        error: (error as Error).message 
       });
       this.offlineMode = true;
       
@@ -69,7 +76,7 @@ export class ClerkSDKIntegration extends BaseService {
       // Test with a simple API call
       await this.clerkClient.users.getUserList({ limit: 1 });
     } catch (error) {
-      throw new Error(`Clerk API connection test failed: ${error.message}`);
+      throw new Error(`Clerk API connection test failed: ${(error as Error).message}`);
     }
   }
 
@@ -103,11 +110,19 @@ export class ClerkSDKIntegration extends BaseService {
       const user = users[0];
       
       // Create session (in real implementation, this would be handled by Clerk's session management)
-      const sessionData = {
+      const sessionData: AuthenticationResult = {
         user: this.mapClerkUserToAuthUser(user),
-        sessionToken: this.generateSessionToken(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-        subscription: await this.getUserSubscription(user.id)
+        subscription: await this.getUserSubscription(user.id) || {
+          userId: user.id,
+          tier: SubscriptionTier.FREE,
+          status: SubscriptionStatus.ACTIVE,
+          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+          features: [PremiumFeatureType.CONTACT_MANAGEMENT],
+          usage: {},
+          billingValid: true,
+          lastValidated: new Date().toISOString()
+        },
+        sessionValid: true
       };
 
       logger.info('User authenticated successfully via Clerk API', {
@@ -117,14 +132,14 @@ export class ClerkSDKIntegration extends BaseService {
 
       return ServiceResultBuilder.success(sessionData);
     } catch (error) {
-      logger.error('Clerk authentication failed', { error: error.message });
+      logger.error('Clerk authentication failed', { error: (error as Error).message });
       
       if (this.config.enableOfflineMode) {
         logger.info('Falling back to offline authentication');
         return this.handleOfflineAuthentication(credentials);
       }
       
-      return ServiceResultBuilder.error(`Authentication failed: ${error.message}`);
+      return ServiceResultBuilder.error(`Authentication failed: ${(error as Error).message}`);
     }
   }
 
@@ -149,7 +164,7 @@ export class ClerkSDKIntegration extends BaseService {
       });
 
       // Send verification email if required
-      const emailVerificationRequired = !newUser.emailAddresses[0]?.verification?.status === 'verified';
+      const emailVerificationRequired = newUser.emailAddresses[0]?.verification?.status !== 'verified';
       
       if (emailVerificationRequired) {
         await this.clerkClient.emailAddresses.createEmailAddress({
@@ -159,12 +174,20 @@ export class ClerkSDKIntegration extends BaseService {
         });
       }
 
-      const authResult = {
+      const authResult: AuthenticationResult = {
         user: this.mapClerkUserToAuthUser(newUser),
-        sessionToken: this.generateSessionToken(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        requiresEmailVerification: emailVerificationRequired,
-        subscription: null // New users start with no subscription
+        subscription: {
+          userId: newUser.id,
+          tier: SubscriptionTier.FREE,
+          status: SubscriptionStatus.ACTIVE,
+          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+          features: [PremiumFeatureType.CONTACT_MANAGEMENT],
+          usage: {},
+          billingValid: true,
+          lastValidated: new Date().toISOString()
+        },
+        sessionValid: true,
+        requiresEmailVerification: emailVerificationRequired
       };
 
       logger.info('User created successfully via Clerk API', {
@@ -175,14 +198,14 @@ export class ClerkSDKIntegration extends BaseService {
 
       return ServiceResultBuilder.success(authResult);
     } catch (error) {
-      logger.error('Clerk user creation failed', { error: error.message });
+      logger.error('Clerk user creation failed', { error: (error as Error).message });
       
       if (this.config.enableOfflineMode) {
         logger.info('Falling back to offline user creation');
         return this.handleOfflineSignUp(userData);
       }
       
-      return ServiceResultBuilder.error(`Account creation failed: ${error.message}`);
+      return ServiceResultBuilder.error(`Account creation failed: ${(error as Error).message}`);
     }
   }
 
@@ -204,13 +227,13 @@ export class ClerkSDKIntegration extends BaseService {
         return ServiceResultBuilder.success(null);
       }
       
-      logger.error('Failed to get user from Clerk', { userId, error: error.message });
+      logger.error('Failed to get user from Clerk', { userId, error: (error as Error).message });
       
       if (this.config.enableOfflineMode) {
         return this.handleOfflineGetUser(userId);
       }
       
-      return ServiceResultBuilder.error(`Failed to get user: ${error.message}`);
+      return ServiceResultBuilder.error(`Failed to get user: ${(error as Error).message}`);
     }
   }
 
@@ -236,13 +259,13 @@ export class ClerkSDKIntegration extends BaseService {
       
       return ServiceResultBuilder.success(mappedUser);
     } catch (error) {
-      logger.error('Failed to update user in Clerk', { userId, error: error.message });
+      logger.error('Failed to update user in Clerk', { userId, error: (error as Error).message });
       
       if (this.config.enableOfflineMode) {
         return this.handleOfflineUpdateUser(userId, updates);
       }
       
-      return ServiceResultBuilder.error(`Failed to update user: ${error.message}`);
+      return ServiceResultBuilder.error(`Failed to update user: ${(error as Error).message}`);
     }
   }
 
@@ -260,8 +283,8 @@ export class ClerkSDKIntegration extends BaseService {
       
       return ServiceResultBuilder.success(undefined);
     } catch (error) {
-      logger.error('Failed to revoke session in Clerk', { sessionId, error: error.message });
-      return ServiceResultBuilder.error(`Failed to revoke session: ${error.message}`);
+      logger.error('Failed to revoke session in Clerk', { sessionId, error: (error as Error).message });
+      return ServiceResultBuilder.error(`Failed to revoke session: ${(error as Error).message}`);
     }
   }
 
@@ -275,16 +298,17 @@ export class ClerkSDKIntegration extends BaseService {
       
       // For now, return a mock subscription for demonstration
       return {
-        id: `sub_${userId}`,
-        tier: 'free',
-        status: 'active',
-        validUntil: null,
-        features: ['contact_management', 'notes', 'csv_import_export'],
-        billingCycle: null,
-        isValid: true
+        userId,
+        tier: SubscriptionTier.FREE,
+        status: SubscriptionStatus.ACTIVE,
+        validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+        features: [PremiumFeatureType.CONTACT_MANAGEMENT, PremiumFeatureType.NOTES, PremiumFeatureType.CSV_IMPORT_EXPORT],
+        usage: {},
+        billingValid: true,
+        lastValidated: new Date().toISOString()
       };
     } catch (error) {
-      logger.warn('Failed to get subscription info', { userId, error: error.message });
+      logger.warn('Failed to get subscription info', { userId, error: (error as Error).message });
       return null;
     }
   }
@@ -337,17 +361,17 @@ export class ClerkSDKIntegration extends BaseService {
 
     const authResult: AuthenticationResult = {
       user: mockUser,
-      sessionToken: this.generateSessionToken(),
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       subscription: {
-        id: 'offline_sub',
-        tier: 'free',
-        status: 'active',
-        validUntil: null,
-        features: ['contact_management', 'notes'],
-        billingCycle: null,
-        isValid: true
-      }
+        userId: 'offline_user_123',
+        tier: SubscriptionTier.FREE,
+        status: SubscriptionStatus.ACTIVE,
+        validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+        features: [PremiumFeatureType.CONTACT_MANAGEMENT, PremiumFeatureType.NOTES],
+        usage: {},
+        billingValid: true,
+        lastValidated: new Date().toISOString()
+      },
+      sessionValid: true
     };
 
     return ServiceResultBuilder.success(authResult);
@@ -370,10 +394,18 @@ export class ClerkSDKIntegration extends BaseService {
 
     const authResult: AuthenticationResult = {
       user: mockUser,
-      sessionToken: this.generateSessionToken(),
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      requiresEmailVerification: true,
-      subscription: null
+      subscription: {
+        userId: mockUser.id,
+        tier: SubscriptionTier.FREE,
+        status: SubscriptionStatus.ACTIVE,
+        validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+        features: [PremiumFeatureType.CONTACT_MANAGEMENT],
+        usage: {},
+        billingValid: true,
+        lastValidated: new Date().toISOString()
+      },
+      sessionValid: true,
+      requiresEmailVerification: true
     };
 
     return ServiceResultBuilder.success(authResult);

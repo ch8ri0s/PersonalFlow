@@ -96,15 +96,14 @@ export function registerClerkAuthenticationHandlers(
           const duration = Date.now() - startTime;
           logger.error('Unexpected error during sign in', { 
             requestId, 
-            error: error.message, 
+            error: (error as Error).message, 
             duration 
           });
 
           return createErrorResult(
             error,
             IpcErrorCode.INTERNAL_ERROR,
-            'Unexpected error during sign in',
-            { requestId, duration }
+            'Unexpected error during sign in'
           );
         }
       },
@@ -165,22 +164,20 @@ export function registerClerkAuthenticationHandlers(
           return createErrorResult(
             result.error,
             IpcErrorCode.VALIDATION_ERROR,
-            'Account creation failed',
-            { requestId, duration }
+            'Account creation failed'
           );
         } catch (error) {
           const duration = Date.now() - startTime;
           logger.error('Unexpected error during sign up', { 
             requestId, 
-            error: error.message, 
+            error: (error as Error).message, 
             duration 
           });
 
           return createErrorResult(
             error,
             IpcErrorCode.INTERNAL_ERROR,
-            'Unexpected error during account creation',
-            { requestId, duration }
+            'Unexpected error during account creation'
           );
         }
       },
@@ -216,18 +213,16 @@ export function registerClerkAuthenticationHandlers(
           return createErrorResult(
             result.error,
             IpcErrorCode.VALIDATION_ERROR,
-            'Failed to get current user',
-            { duration }
+            'Failed to get current user'
           );
         } catch (error) {
           const duration = Date.now() - startTime;
-          logger.error('Unexpected error getting current user', { error: error.message, duration });
+          logger.error('Unexpected error getting current user', { error: (error as Error).message, duration });
 
           return createErrorResult(
             error,
             IpcErrorCode.INTERNAL_ERROR,
-            'Unexpected error getting current user',
-            { duration }
+            'Unexpected error getting current user'
           );
         }
       },
@@ -270,18 +265,16 @@ export function registerClerkAuthenticationHandlers(
           return createErrorResult(
             result.error,
             IpcErrorCode.INTERNAL_ERROR,
-            'Sign out failed',
-            { requestId, duration }
+            'Sign out failed'
           );
         } catch (error) {
           const duration = Date.now() - startTime;
-          logger.error('Unexpected error during sign out', { requestId, error: error.message, duration });
+          logger.error('Unexpected error during sign out', { requestId, error: (error as Error).message, duration });
 
           return createErrorResult(
             error,
             IpcErrorCode.INTERNAL_ERROR,
-            'Unexpected error during sign out',
-            { requestId, duration }
+            'Unexpected error during sign out'
           );
         }
       },
@@ -320,13 +313,12 @@ export function registerClerkAuthenticationHandlers(
           return createErrorResult(
             result.error,
             IpcErrorCode.OPERATION_FAILED,
-            'Feature access validation failed',
-            { duration }
+            'Feature access validation failed'
           );
         } catch (error) {
           const duration = Date.now() - startTime;
           logger.error('Unexpected error validating feature access', { 
-            error: error.message, 
+            error: (error as Error).message, 
             featureType: request.featureType,
             duration 
           });
@@ -334,8 +326,7 @@ export function registerClerkAuthenticationHandlers(
           return createErrorResult(
             error,
             IpcErrorCode.INTERNAL_ERROR,
-            'Unexpected error validating feature access',
-            { duration }
+            'Unexpected error validating feature access'
           );
         }
       },
@@ -385,13 +376,12 @@ export function registerClerkAuthenticationHandlers(
             return createErrorResult(
               uiResult.error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Failed to generate feature gate UI',
-              { duration }
+              'Failed to generate feature gate UI'
             );
           } catch (error) {
             const duration = Date.now() - startTime;
             logger.error('Unexpected error generating feature gate UI', { 
-              error: error.message, 
+              error: (error as Error).message, 
               featureType: request.featureType,
               duration 
             });
@@ -399,8 +389,7 @@ export function registerClerkAuthenticationHandlers(
             return createErrorResult(
               error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Unexpected error generating feature gate UI',
-              { duration }
+              'Unexpected error generating feature gate UI'
             );
           }
         },
@@ -450,18 +439,16 @@ export function registerClerkAuthenticationHandlers(
             return createErrorResult(
               result.error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Failed to get subscription',
-              { duration }
+              'Failed to get subscription'
             );
           } catch (error) {
             const duration = Date.now() - startTime;
-            logger.error('Unexpected error getting subscription', { error: error.message, duration });
+            logger.error('Unexpected error getting subscription', { error: (error as Error).message, duration });
 
             return createErrorResult(
               error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Unexpected error getting subscription',
-              { duration }
+              'Unexpected error getting subscription'
             );
           }
         },
@@ -530,22 +517,20 @@ export function registerClerkAuthenticationHandlers(
             return createErrorResult(
               result.error,
               IpcErrorCode.VALIDATION_ERROR,
-              'Subscription upgrade failed',
-              { requestId, duration }
+              'Subscription upgrade failed'
             );
           } catch (error) {
             const duration = Date.now() - startTime;
             logger.error('Unexpected error upgrading subscription', { 
               requestId, 
-              error: error.message, 
+              error: (error as Error).message, 
               duration 
             });
 
             return createErrorResult(
               error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Unexpected error upgrading subscription',
-              { requestId, duration }
+              'Unexpected error upgrading subscription'
             );
           }
         },
@@ -602,18 +587,16 @@ export function registerClerkAuthenticationHandlers(
             return createErrorResult(
               result.error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Failed to get usage statistics',
-              { duration }
+              'Failed to get usage statistics'
             );
           } catch (error) {
             const duration = Date.now() - startTime;
-            logger.error('Unexpected error getting usage statistics', { error: error.message, duration });
+            logger.error('Unexpected error getting usage statistics', { error: (error as Error).message, duration });
 
             return createErrorResult(
               error,
               IpcErrorCode.INTERNAL_ERROR,
-              'Unexpected error getting usage statistics',
-              { duration }
+              'Unexpected error getting usage statistics'
             );
           }
         },

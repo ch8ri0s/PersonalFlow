@@ -109,6 +109,15 @@ async function registerHandlers(): Promise<void> {
       );
     }
 
+    // Validate input array
+    if (!Array.isArray(companyIds) || companyIds.length === 0 || companyIds.length > 1000) {
+      return createErrorResult(
+        new Error('Invalid companyIds: must be an array with 1-1000 items'),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:enqueueBulkEnrichment'
+      );
+    }
+
     try {
       const result = await enrichmentQueue.enqueueBulkEnrichment(companyIds, {
         priority: options?.priority,
@@ -154,6 +163,15 @@ async function registerHandlers(): Promise<void> {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
         IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:enqueueContactExtraction'
+      );
+    }
+
+    // Validate input array
+    if (!Array.isArray(contactIds) || contactIds.length === 0 || contactIds.length > 1000) {
+      return createErrorResult(
+        new Error('Invalid contactIds: must be an array with 1-1000 items'),
+        IpcErrorCode.VALIDATION_ERROR,
         'company:enqueueContactExtraction'
       );
     }

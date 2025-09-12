@@ -342,6 +342,14 @@ contextBridge.exposeInMainWorld('api', {
       'company:getSectorAnalysis',
       'company:getNetworkRecommendations',
       
+      // Company Intelligence - queue operations
+      'company:enqueueBulkEnrichment',
+      'company:enqueueContactExtraction',
+      'company:enqueueDeduplicationScan',
+      'company:getJobProgress',
+      'company:getActiveJobs',
+      'company:cancelJob',
+      
       // Tagging - contact and company tagging
       'tag:create',
       'tag:get',

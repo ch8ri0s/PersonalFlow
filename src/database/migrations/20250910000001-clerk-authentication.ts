@@ -199,7 +199,7 @@ export async function up(db: Database): Promise<void> {
   } catch (error) {
     // Rollback on error
     db.exec('ROLLBACK;');
-    logger.error('❌ Failed to create Clerk authentication tables:', error);
+    logger.error('❌ Failed to create Clerk authentication tables:', error as Error);
     throw error;
   }
 }
@@ -262,7 +262,7 @@ export async function down(db: Database): Promise<void> {
   } catch (error) {
     // Rollback on error
     db.exec('ROLLBACK;');
-    logger.error('❌ Failed to drop Clerk authentication tables:', error);
+    logger.error('❌ Failed to drop Clerk authentication tables:', error as Error);
     throw error;
   }
 }

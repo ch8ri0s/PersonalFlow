@@ -49,6 +49,7 @@ interface ClerkAuthConfig {
   maxRetryAttempts: number;
   enableBiometricAuth: boolean;
   encryptionEnabled: boolean;
+  enableOfflinePasswordAuth?: boolean;
 }
 
 /**
@@ -75,7 +76,9 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
   private performanceMetrics = {
     authenticationLatency: [] as number[],
     sessionValidationLatency: [] as number[],
-    cacheHitRate: { hits: 0, total: 0 }
+    cacheHitRate: { hits: 0, total: 0 },
+    successfulAuthentications: 0,
+    failedAuthentications: 0
   };
 
   constructor(db: DatabaseServiceType, config?: Partial<ClerkAuthConfig>) {
@@ -179,7 +182,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
           ...authResult.user,
           subscription: authResult.subscription,
           sessionExpiresAt: new Date(Date.now() + this.config.sessionTimeoutMs),
-          privacyConsents: {}, // Will be loaded from PrivacyConsentService
+          privacyConsents: this.getDefaultPrivacyConsents(), // Will be loaded from PrivacyConsentService
           lastSignIn: new Date()
         };
       }
@@ -201,7 +204,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
 
       return ServiceResultBuilder.success(authResult);
     } catch (error) {
-      const clerkError = this.normalizeError(error);
+      const clerkError = this.normalizeError(error as Error);
       
       // Log failed authentication
       await this.logSecurityEvent({
@@ -277,7 +280,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
 
       return ServiceResultBuilder.success(authResult);
     } catch (error) {
-      const clerkError = this.normalizeError(error);
+      const clerkError = this.normalizeError(error as Error);
       logger.error('Sign up failed:', {
         error: clerkError.message,
         code: clerkError.code,
@@ -319,7 +322,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.error('Sign out failed:', error);
-      return ServiceResultBuilder.fromError(error);
+      return ServiceResultBuilder.fromError(error as Error);
     }
   }
 
@@ -356,7 +359,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       return ServiceResultBuilder.success(null);
     } catch (error) {
       logger.error('Failed to get current user:', error);
-      return ServiceResultBuilder.fromError(error);
+      return ServiceResultBuilder.fromError(error as Error);
     }
   }
 
@@ -400,7 +403,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
 
       return ServiceResultBuilder.success(undefined);
     } catch (error) {
-      const clerkError = this.normalizeError(error);
+      const clerkError = this.normalizeError(error as Error);
       logger.error('Session refresh failed:', clerkError);
       return ServiceResultBuilder.error(clerkError.message);
     }
@@ -449,7 +452,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       });
     } catch (error) {
       logger.error('Session validation failed:', error);
-      return ServiceResultBuilder.fromError(error);
+      return ServiceResultBuilder.fromError(error as Error);
     }
   }
 
@@ -477,7 +480,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       return ServiceResultBuilder.success(undefined);
     } catch (error) {
       logger.error('Session revocation failed:', error);
-      return ServiceResultBuilder.fromError(error);
+      return ServiceResultBuilder.fromError(error as Error);
     }
   }
 
@@ -513,7 +516,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       });
     } catch (error) {
       logger.error('Feature access validation failed:', error);
-      return ServiceResultBuilder.fromError(error);
+      return ServiceResultBuilder.fromError(error as Error);
     }
   }
 
@@ -645,7 +648,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       );
 
       if (!cachedUser) {
-        throw new ClerkError('No cached credentials available for offline authentication', ClerkErrorCode.AUTHENTICATION_ERROR);
+        throw new ClerkError('No cached credentials available for offline authentication', ClerkErrorCode.AUTHENTICATION_FAILED);
       }
 
       // Verify the password hash if stored (for offline-first scenarios)
@@ -662,7 +665,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
 
         if (!isValid.success || !isValid.data) {
           this.performanceMetrics.failedAuthentications++;
-          throw new ClerkError('Invalid credentials', ClerkErrorCode.AUTHENTICATION_ERROR);
+          throw new ClerkError('Invalid credentials', ClerkErrorCode.AUTHENTICATION_FAILED);
         }
       }
 
@@ -702,7 +705,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       const result = await this.clerkSDK.authenticateUser(credentials);
       
       if (!result.success) {
-        throw new ClerkError(result.error || 'Authentication failed', ClerkErrorCode.AUTHENTICATION_ERROR);
+        throw new ClerkError(result.error || 'Authentication failed', ClerkErrorCode.AUTHENTICATION_FAILED);
       }
 
       const authResult = result.data!;
@@ -762,13 +765,12 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
       const user: ClerkUser = {
         id: userId,
         email: userData.email,
+        name: `${userData.firstName} ${userData.lastName}`.trim(),
         firstName: userData.firstName,
         lastName: userData.lastName,
         profileImageUrl: '',
         emailVerified: false,
-        createdAt: new Date(),
-        lastSignInAt: null,
-        twoFactorEnabled: false
+        createdAt: new Date().toISOString()
       };
 
       // Store offline account
@@ -1175,6 +1177,26 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
   }
 
   /**
+   * Get default privacy consents
+   */
+  private getDefaultPrivacyConsents(): Record<PremiumFeatureType, ConsentInfo> {
+    const consents: Partial<Record<PremiumFeatureType, ConsentInfo>> = {};
+    const defaultConsent: ConsentInfo = {
+      granted: false,
+      timestamp: new Date(),
+      type: 'feature',
+      scope: 'application'
+    };
+    
+    // Initialize all feature types with default consent
+    Object.values(PremiumFeatureType).forEach(feature => {
+      consents[feature] = { ...defaultConsent };
+    });
+    
+    return consents as Record<PremiumFeatureType, ConsentInfo>;
+  }
+
+  /**
    * Cleanup resources on shutdown
    */
   async shutdown(): Promise<void> {
@@ -1202,7 +1224,7 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
 /**
  * Custom error class for Clerk-related errors
  */
-class ClerkError extends Error {
+class ClerkAuthError extends Error {
   public code: ClerkErrorCode;
   public details?: Record<string, any>;
   

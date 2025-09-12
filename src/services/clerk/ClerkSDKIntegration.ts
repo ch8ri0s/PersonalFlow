@@ -116,11 +116,11 @@ export class ClerkSDKIntegration extends BaseService {
           userId: user.id,
           tier: SubscriptionTier.FREE,
           status: SubscriptionStatus.ACTIVE,
-          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
           features: [PremiumFeatureType.CONTACT_MANAGEMENT],
           usage: {},
           billingValid: true,
-          lastValidated: new Date().toISOString()
+          lastValidated: new Date()
         },
         sessionValid: true
       };
@@ -180,11 +180,11 @@ export class ClerkSDKIntegration extends BaseService {
           userId: newUser.id,
           tier: SubscriptionTier.FREE,
           status: SubscriptionStatus.ACTIVE,
-          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+          validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
           features: [PremiumFeatureType.CONTACT_MANAGEMENT],
           usage: {},
           billingValid: true,
-          lastValidated: new Date().toISOString()
+          lastValidated: new Date()
         },
         sessionValid: true,
         requiresEmailVerification: emailVerificationRequired
@@ -222,7 +222,7 @@ export class ClerkSDKIntegration extends BaseService {
       const mappedUser = this.mapClerkUserToAuthUser(user);
       
       return ServiceResultBuilder.success(mappedUser);
-    } catch (error) {
+    } catch (error: any) {
       if (error.status === 404) {
         return ServiceResultBuilder.success(null);
       }
@@ -485,7 +485,7 @@ export class ClerkSDKIntegration extends BaseService {
       } else {
         return ServiceResultBuilder.error('Failed to reconnect to Clerk API');
       }
-    } catch (error) {
+    } catch (error: any) {
       return ServiceResultBuilder.error(`Reconnection failed: ${error.message}`);
     }
   }

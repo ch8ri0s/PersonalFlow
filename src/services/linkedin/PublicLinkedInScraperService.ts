@@ -300,7 +300,13 @@ export class PublicLinkedInScraperService extends BaseService {
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
+        const errorData = await response.json().catch((parseError) => {
+          logger.debug('Failed to parse error response as JSON', { 
+            error: parseError instanceof Error ? parseError.message : String(parseError),
+            status: response.status 
+          });
+          return {};
+        });
         
         // Handle specific error codes
         if (response.status === 429) {

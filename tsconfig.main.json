@@ -14,7 +14,8 @@
     "outDir": "dist-electron/main",
     "baseUrl": ".",
     "allowJs": true,
-    "checkJs": false
+    "checkJs": false,
+    "types": ["node", "electron"]
   },
   "include": [
     "src/main/**/*",

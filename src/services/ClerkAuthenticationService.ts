@@ -13,6 +13,8 @@ import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import { logger } from '../utils/logger';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
 import { ClerkSDKIntegration } from './clerk/ClerkSDKIntegration';
+import { SecurityService } from './SecurityService';
+import { SubscriptionService } from './SubscriptionService';
 import {
   SignInCredentials,
   SignUpData,
@@ -68,8 +70,8 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
   private sessionCache = new Map<string, CachedSession>();
   private config: ClerkAuthConfig;
   private offlineMode = false;
-  private securityService: any; // Will be injected via DI
-  private subscriptionService: any; // Will be injected via DI
+  private securityService: SecurityService | null = null; // Will be injected via DI
+  private subscriptionService: SubscriptionService | null = null; // Will be injected via DI
   private clerkSDK: ClerkSDKIntegration;
   
   // Performance monitoring

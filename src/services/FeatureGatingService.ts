@@ -10,6 +10,8 @@ import { BaseService } from './BaseService';
 import { ServiceResult } from '../types/services';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import { logger } from '../utils/logger';
+import { ClerkAuthenticationService } from './ClerkAuthenticationService';
+import { SubscriptionService } from './SubscriptionService';
 import {
   PremiumFeatureType,
   FeatureGateResult,
@@ -42,9 +44,9 @@ export class FeatureGatingService extends BaseService implements FeatureGatingSe
   private readonly CACHE_TTL = 2 * 60 * 1000; // 2 minutes
   
   // Service dependencies (injected via DI)
-  private authService: any;
-  private subscriptionService: any;
-  private privacyConsentService: any;
+  private authService: ClerkAuthenticationService | null = null;
+  private subscriptionService: SubscriptionService | null = null;
+  private privacyConsentService: any = null; // TODO: Create PrivacyConsentService interface
 
   constructor() {
     super('FeatureGatingService');

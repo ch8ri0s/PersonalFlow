@@ -2,6 +2,7 @@ import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
 import { CompanyEntityMixin } from './CompanyEntityMixin';
+import { DatabaseEncryptionService } from '../database/security/DatabaseEncryptionService';
 import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { Company } from './CompanyService';
@@ -54,6 +55,7 @@ export interface MergeResult {
 export class CompanyDeduplicationService extends DatabaseTransactionMixin {
   private companyEntityHelper = new CompanyEntityMixin();
   private transformersService: TransformersService | null = null;
+  private encryptionService: DatabaseEncryptionService | null = null;
   private initialized = false;
 
   // Business name suffixes for normalization
@@ -90,11 +92,16 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
       // Initialize TransformersService for vector embeddings
       this.transformersService = new TransformersService();
       await this.transformersService.initialize();
+      
+      // Initialize encryption service for secure embedding storage
+      this.encryptionService = new DatabaseEncryptionService();
+      await this.encryptionService.initialize();
+      
       this.initialized = true;
-      logger.info('CompanyDeduplicationService initialized with vector support');
+      logger.info('CompanyDeduplicationService initialized with vector support and encryption');
     } catch (error) {
-      logger.warn('CompanyDeduplicationService initialized without vector support', { error });
-      this.initialized = true; // Still functional without embeddings
+      logger.warn('CompanyDeduplicationService initialized with limited features', { error });
+      this.initialized = true; // Still functional without embeddings/encryption
     }
   }
 
@@ -329,8 +336,20 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
           [company.id, modelName]
         );
 
-        // Reconstruct Float32Array from JSON
-        const vectorData = JSON.parse(cached.embedding_vector);
+        // Decrypt and reconstruct Float32Array from encrypted JSON
+        let vectorData;
+        if (this.encryptionService) {
+          try {
+            const decrypted = await this.encryptionService.decrypt(cached.embedding_vector);
+            vectorData = JSON.parse(decrypted);
+          } catch (decryptError) {
+            // Fallback to unencrypted if decryption fails (for backward compatibility)
+            logger.warn('Failed to decrypt embedding, trying unencrypted', { companyId: company.id });
+            vectorData = JSON.parse(cached.embedding_vector);
+          }
+        } else {
+          vectorData = JSON.parse(cached.embedding_vector);
+        }
         logger.debug('Using cached embedding', { companyId: company.id, dimension: cached.vector_dimension });
         return new Float32Array(vectorData);
       }
@@ -347,8 +366,18 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
       // Generate new embedding
       const embedding = await this.transformersService.generateEmbedding(features);
       
-      // Cache the embedding
+      // Cache the embedding with encryption
       try {
+        // Encrypt the embedding vector if encryption service is available
+        let embeddingToStore = JSON.stringify(Array.from(embedding));
+        if (this.encryptionService) {
+          try {
+            embeddingToStore = await this.encryptionService.encrypt(embeddingToStore);
+          } catch (encryptError) {
+            logger.warn('Failed to encrypt embedding, storing unencrypted', { companyId: company.id, encryptError });
+          }
+        }
+        
         await this.db.dbRun(
           `INSERT OR REPLACE INTO company_embeddings 
            (id, company_id, features_text, embedding_vector, vector_dimension, model_name, created_at, last_accessed, access_count) 
@@ -357,7 +386,7 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
             `${company.id}-${modelName}`,
             company.id,
             features,
-            JSON.stringify(Array.from(embedding)),
+            embeddingToStore,
             embedding.length,
             modelName
           ]

@@ -1,10 +1,46 @@
-import { ipcMain, IpcMainInvokeEvent, WebContents } from 'electron';
+import { ipcMain, IpcMainInvokeEvent, BrowserWindow } from 'electron';
+import { z } from 'zod';
 import { logger } from '../../utils/logger';
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
 import DatabaseService from '../../services/database';
 import { CompanyIntelligenceCoordinator } from '../../services/company/CompanyIntelligenceCoordinator';
 import { CompanyEnrichmentQueue } from '../../services/company/CompanyEnrichmentQueue';
 import { CompanyDeduplicationService } from '../../services/company/CompanyDeduplicationService';
+
+// Validation schemas for input sanitization
+const BulkEnrichmentSchema = z.object({
+  companyIds: z.array(z.string().uuid()).min(1).max(1000),
+  options: z.object({
+    priority: z.number().min(1).max(10).optional(),
+    batchSize: z.number().min(1).max(100).optional(),
+    includeDeduplication: z.boolean().optional(),
+    callbackChannel: z.string().max(100).optional(),
+    webhookUrl: z.string().url().optional()
+  }).optional()
+});
+
+const ContactExtractionSchema = z.object({
+  contactIds: z.array(z.string().uuid()).min(1).max(1000),
+  options: z.object({
+    priority: z.number().min(1).max(10).optional(),
+    batchSize: z.number().min(1).max(100).optional(),
+    callbackChannel: z.string().max(100).optional(),
+    webhookUrl: z.string().url().optional()
+  }).optional()
+});
+
+const DeduplicationScanSchema = z.object({
+  options: z.object({
+    priority: z.number().min(1).max(10).optional(),
+    confidenceThreshold: z.number().min(0).max(1).optional(),
+    callbackChannel: z.string().max(100).optional(),
+    webhookUrl: z.string().url().optional()
+  }).optional()
+});
+
+const JobIdSchema = z.object({
+  jobId: z.string().uuid()
+});
 
 let registeredEvents: string[] = [];
 let intelligenceCoordinator: CompanyIntelligenceCoordinator | null = null;
@@ -26,23 +62,54 @@ export async function initializeCompanyIntelligenceHandlers(db: DatabaseService)
     deduplicationService = new CompanyDeduplicationService(db);
     await deduplicationService.initialize();
 
-    // Set up progress event forwarding to renderer
+    // Set up progress event forwarding to renderer with security
     if (enrichmentQueue) {
+      // Store job-to-window mappings for secure routing
+      const jobToWindowMap = new Map<string, number>();
+      
       enrichmentQueue.onProgress((progress) => {
-        // Forward progress to all renderer windows
-        const allWindows = require('electron').BrowserWindow.getAllWindows();
-        allWindows.forEach((window) => {
-          window.webContents.send('company-intelligence-progress', progress);
-        });
+        // Only send to the window that initiated the job
+        const windowId = jobToWindowMap.get(progress.jobId);
+        if (windowId) {
+          const targetWindow = BrowserWindow.fromId(windowId);
+          if (targetWindow && !targetWindow.isDestroyed()) {
+            // Sanitize progress data before sending
+            const sanitizedProgress = {
+              jobId: progress.jobId,
+              status: progress.status,
+              percentage: progress.percentage,
+              total: progress.total,
+              processed: progress.processed,
+              failed: progress.failed,
+              // Exclude sensitive company data
+            };
+            targetWindow.webContents.send('company-intelligence-progress', sanitizedProgress);
+          }
+        }
       });
 
       enrichmentQueue.onJobComplete((result) => {
-        // Forward completion to all renderer windows
-        const allWindows = require('electron').BrowserWindow.getAllWindows();
-        allWindows.forEach((window) => {
-          window.webContents.send('company-intelligence-complete', result);
-        });
+        // Only send to the window that initiated the job
+        const windowId = jobToWindowMap.get(result.jobId);
+        if (windowId) {
+          const targetWindow = BrowserWindow.fromId(windowId);
+          if (targetWindow && !targetWindow.isDestroyed()) {
+            // Sanitize result data before sending
+            const sanitizedResult = {
+              jobId: result.jobId,
+              status: result.status,
+              summary: result.summary,
+              // Exclude sensitive company details
+            };
+            targetWindow.webContents.send('company-intelligence-complete', sanitizedResult);
+            // Clean up mapping after completion
+            jobToWindowMap.delete(result.jobId);
+          }
+        }
       });
+      
+      // Export for use in handlers to register job-window mappings
+      (enrichmentQueue as any).__jobToWindowMap = jobToWindowMap;
     }
 
     // Register IPC handlers
@@ -91,16 +158,7 @@ async function registerHandlers(): Promise<void> {
   // ================= Bulk Enrichment Handlers =================
   
   const channel1 = 'company:enqueueBulkEnrichment';
-  ipcMain.handle(channel1, async (event: IpcMainInvokeEvent, { companyIds, options }: {
-    companyIds: string[];
-    options?: {
-      priority?: number;
-      batchSize?: number;
-      includeDeduplication?: boolean;
-      callbackChannel?: string;
-      webhookUrl?: string;
-    };
-  }) => {
+  ipcMain.handle(channel1, async (event: IpcMainInvokeEvent, data: unknown) => {
     if (!enrichmentQueue) {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
@@ -109,14 +167,17 @@ async function registerHandlers(): Promise<void> {
       );
     }
 
-    // Validate input array
-    if (!Array.isArray(companyIds) || companyIds.length === 0 || companyIds.length > 1000) {
+    // Validate and sanitize input with Zod
+    const validationResult = BulkEnrichmentSchema.safeParse(data);
+    if (!validationResult.success) {
       return createErrorResult(
-        new Error('Invalid companyIds: must be an array with 1-1000 items'),
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
         IpcErrorCode.VALIDATION_ERROR,
         'company:enqueueBulkEnrichment'
       );
     }
+
+    const { companyIds, options } = validationResult.data;
 
     try {
       const result = await enrichmentQueue.enqueueBulkEnrichment(companyIds, {
@@ -135,6 +196,15 @@ async function registerHandlers(): Promise<void> {
         );
       }
 
+      // Register job-to-window mapping for secure routing
+      const jobToWindowMap = (enrichmentQueue as any).__jobToWindowMap;
+      if (jobToWindowMap && event.sender) {
+        const windowId = BrowserWindow.fromWebContents(event.sender)?.id;
+        if (windowId) {
+          jobToWindowMap.set(result.data, windowId);
+        }
+      }
+
       logger.info('Bulk enrichment job enqueued via IPC', {
         jobId: result.data,
         companyCount: companyIds.length
@@ -150,15 +220,7 @@ async function registerHandlers(): Promise<void> {
   // ================= Contact Extraction Handlers =================
   
   const channel2 = 'company:enqueueContactExtraction';
-  ipcMain.handle(channel2, async (event: IpcMainInvokeEvent, { contactIds, options }: {
-    contactIds: string[];
-    options?: {
-      priority?: number;
-      batchSize?: number;
-      callbackChannel?: string;
-      webhookUrl?: string;
-    };
-  }) => {
+  ipcMain.handle(channel2, async (event: IpcMainInvokeEvent, data: unknown) => {
     if (!enrichmentQueue) {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
@@ -167,14 +229,17 @@ async function registerHandlers(): Promise<void> {
       );
     }
 
-    // Validate input array
-    if (!Array.isArray(contactIds) || contactIds.length === 0 || contactIds.length > 1000) {
+    // Validate and sanitize input with Zod
+    const validationResult = ContactExtractionSchema.safeParse(data);
+    if (!validationResult.success) {
       return createErrorResult(
-        new Error('Invalid contactIds: must be an array with 1-1000 items'),
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
         IpcErrorCode.VALIDATION_ERROR,
         'company:enqueueContactExtraction'
       );
     }
+
+    const { contactIds, options } = validationResult.data;
 
     try {
       const result = await enrichmentQueue.enqueueCompanyExtraction(contactIds, {
@@ -192,6 +257,15 @@ async function registerHandlers(): Promise<void> {
         );
       }
 
+      // Register job-to-window mapping for secure routing
+      const jobToWindowMap = (enrichmentQueue as any).__jobToWindowMap;
+      if (jobToWindowMap && event.sender) {
+        const windowId = BrowserWindow.fromWebContents(event.sender)?.id;
+        if (windowId) {
+          jobToWindowMap.set(result.data, windowId);
+        }
+      }
+
       logger.info('Contact extraction job enqueued via IPC', {
         jobId: result.data,
         contactCount: contactIds.length
@@ -207,14 +281,7 @@ async function registerHandlers(): Promise<void> {
   // ================= Deduplication Handlers =================
   
   const channel3 = 'company:enqueueDeduplicationScan';
-  ipcMain.handle(channel3, async (event: IpcMainInvokeEvent, { options }: {
-    options?: {
-      priority?: number;
-      confidenceThreshold?: number;
-      callbackChannel?: string;
-      webhookUrl?: string;
-    };
-  }) => {
+  ipcMain.handle(channel3, async (event: IpcMainInvokeEvent, data: unknown) => {
     if (!enrichmentQueue) {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
@@ -222,6 +289,18 @@ async function registerHandlers(): Promise<void> {
         'company:enqueueDeduplicationScan'
       );
     }
+
+    // Validate and sanitize input with Zod
+    const validationResult = DeduplicationScanSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:enqueueDeduplicationScan'
+      );
+    }
+
+    const { options } = validationResult.data;
 
     try {
       const result = await enrichmentQueue.enqueueDeduplicationScan({
@@ -239,6 +318,15 @@ async function registerHandlers(): Promise<void> {
         );
       }
 
+      // Register job-to-window mapping for secure routing
+      const jobToWindowMap = (enrichmentQueue as any).__jobToWindowMap;
+      if (jobToWindowMap && event.sender) {
+        const windowId = BrowserWindow.fromWebContents(event.sender)?.id;
+        if (windowId) {
+          jobToWindowMap.set(result.data, windowId);
+        }
+      }
+
       logger.info('Deduplication scan job enqueued via IPC', {
         jobId: result.data
       });
@@ -253,7 +341,7 @@ async function registerHandlers(): Promise<void> {
   // ================= Job Status Handlers =================
 
   const channel4 = 'company:getJobProgress';
-  ipcMain.handle(channel4, async (event: IpcMainInvokeEvent, { jobId }: { jobId: string }) => {
+  ipcMain.handle(channel4, async (event: IpcMainInvokeEvent, data: unknown) => {
     if (!enrichmentQueue) {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
@@ -261,6 +349,18 @@ async function registerHandlers(): Promise<void> {
         'company:getJobProgress'
       );
     }
+
+    // Validate jobId with Zod
+    const validationResult = JobIdSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:getJobProgress'
+      );
+    }
+
+    const { jobId } = validationResult.data;
 
     try {
       const result = await enrichmentQueue.getJobProgress(jobId);
@@ -309,7 +409,7 @@ async function registerHandlers(): Promise<void> {
   registeredEvents.push(channel5);
 
   const channel6 = 'company:cancelJob';
-  ipcMain.handle(channel6, async (event: IpcMainInvokeEvent, { jobId }: { jobId: string }) => {
+  ipcMain.handle(channel6, async (event: IpcMainInvokeEvent, data: unknown) => {
     if (!enrichmentQueue) {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
@@ -317,6 +417,18 @@ async function registerHandlers(): Promise<void> {
         'company:cancelJob'
       );
     }
+
+    // Validate jobId with Zod
+    const validationResult = JobIdSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:cancelJob'
+      );
+    }
+
+    const { jobId } = validationResult.data;
 
     try {
       const result = await enrichmentQueue.cancelJob(jobId);

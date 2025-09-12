@@ -6,6 +6,7 @@
  * session management, and secure credential storage with graceful offline support.
  */
 
+import * as crypto from 'crypto';
 import { DatabaseService } from './BaseService';
 import { ServiceResult } from '../types/services';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
@@ -636,32 +637,239 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
    * Authenticate offline using cached credentials
    */
   private async authenticateOffline(credentials: SignInCredentials): Promise<AuthenticationResult> {
-    // This would check against securely stored credentials
-    // For now, return a mock result
-    throw new ClerkError('Offline authentication not yet implemented', ClerkErrorCode.FEATURE_NOT_AVAILABLE);
+    try {
+      // Check if we have cached credentials for this user
+      const cachedUser = await this.db.dbGet(
+        `SELECT * FROM clerk_auth_state WHERE user_id = ? OR email = ?`,
+        [credentials.email, credentials.email]
+      );
+
+      if (!cachedUser) {
+        throw new ClerkError('No cached credentials available for offline authentication', ClerkErrorCode.AUTHENTICATION_ERROR);
+      }
+
+      // Verify the password hash if stored (for offline-first scenarios)
+      if (cachedUser.password_hash && credentials.method === 'password') {
+        const securityService = this.securityService || new (require('./SecurityService').SecurityService)(this.db);
+        const isValid = await securityService.verifyPassword(
+          credentials.password,
+          {
+            hash: cachedUser.password_hash,
+            salt: cachedUser.password_salt,
+            algorithm: cachedUser.hash_algorithm || 'scrypt'
+          }
+        );
+
+        if (!isValid.success || !isValid.data) {
+          this.performanceMetrics.failedAuthentications++;
+          throw new ClerkError('Invalid credentials', ClerkErrorCode.AUTHENTICATION_ERROR);
+        }
+      }
+
+      // Decrypt session data
+      const sessionData = await this.decryptSessionData(cachedUser.encrypted_session_data);
+      
+      // Create offline session
+      const user: ClerkUser = sessionData.user;
+      const subscription = await this.loadUserSubscription(user.id);
+
+      // Update last login
+      await this.db.dbRun(
+        `UPDATE clerk_auth_state SET last_login = ? WHERE user_id = ?`,
+        [new Date().toISOString(), user.id]
+      );
+
+      this.performanceMetrics.successfulAuthentications++;
+
+      return {
+        user: user as any,
+        subscription,
+        sessionValid: true,
+        requiresEmailVerification: false
+      };
+    } catch (error) {
+      logger.error('Offline authentication failed', { error, email: credentials.email });
+      throw error;
+    }
   }
 
   /**
    * Authenticate online via Clerk
    */
   private async authenticateOnline(credentials: SignInCredentials): Promise<AuthenticationResult> {
-    // This would integrate with actual Clerk SDK
-    throw new ClerkError('Online authentication requires Clerk SDK integration', ClerkErrorCode.FEATURE_NOT_AVAILABLE);
+    try {
+      // Use Clerk SDK for online authentication
+      const result = await this.clerkSDK.authenticateUser(credentials);
+      
+      if (!result.success) {
+        throw new ClerkError(result.error || 'Authentication failed', ClerkErrorCode.AUTHENTICATION_ERROR);
+      }
+
+      const authResult = result.data!;
+      
+      // Cache credentials for offline use if remember me is enabled
+      if (credentials.rememberMe) {
+        await this.cacheSession(authResult.user, authResult.subscription);
+        
+        // Optionally store password hash for offline authentication
+        if (credentials.method === 'password' && this.config.enableOfflinePasswordAuth) {
+          const securityService = this.securityService || new (require('./SecurityService').SecurityService)(this.db);
+          const hashResult = await securityService.hashPassword(credentials.password);
+          
+          if (hashResult.success) {
+            await this.db.dbRun(
+              `UPDATE clerk_auth_state 
+               SET password_hash = ?, password_salt = ?, hash_algorithm = ?
+               WHERE user_id = ?`,
+              [
+                hashResult.data!.hash,
+                hashResult.data!.salt,
+                hashResult.data!.algorithm,
+                authResult.user.id
+              ]
+            );
+          }
+        }
+      }
+
+      this.performanceMetrics.successfulAuthentications++;
+
+      return authResult;
+    } catch (error) {
+      this.performanceMetrics.failedAuthentications++;
+      logger.error('Online authentication failed', { error, email: credentials.email });
+      throw error;
+    }
   }
 
   /**
    * Sign up offline (limited functionality)
    */
   private async signUpOffline(userData: SignUpData): Promise<AuthenticationResult> {
-    throw new ClerkError('Offline sign up not available', ClerkErrorCode.FEATURE_NOT_AVAILABLE);
+    try {
+      // Generate unique user ID for offline account
+      const userId = `offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      
+      // Hash password for offline storage
+      const securityService = this.securityService || new (require('./SecurityService').SecurityService)(this.db);
+      const hashResult = await securityService.hashPassword(userData.password);
+      
+      if (!hashResult.success) {
+        throw new ClerkError('Failed to secure password', ClerkErrorCode.INTERNAL_ERROR);
+      }
+
+      // Create offline user
+      const user: ClerkUser = {
+        id: userId,
+        email: userData.email,
+        firstName: userData.firstName,
+        lastName: userData.lastName,
+        profileImageUrl: '',
+        emailVerified: false,
+        createdAt: new Date(),
+        lastSignInAt: null,
+        twoFactorEnabled: false
+      };
+
+      // Store offline account
+      await this.db.dbRun(
+        `INSERT INTO clerk_auth_state 
+         (user_id, email, encrypted_session_data, password_hash, password_salt, hash_algorithm, 
+          subscription_tier, is_offline_account, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          userId,
+          userData.email,
+          await this.encryptSessionData({ user }),
+          hashResult.data!.hash,
+          hashResult.data!.salt,
+          hashResult.data!.algorithm,
+          'free',
+          1,
+          new Date().toISOString()
+        ]
+      );
+
+      // Store privacy consents
+      if (userData.privacyConsents) {
+        for (const [feature, hasConsent] of Object.entries(userData.privacyConsents)) {
+          await this.db.dbRun(
+            `INSERT INTO privacy_consents (user_id, feature_type, has_consent, granted_at)
+             VALUES (?, ?, ?, ?)`,
+            [userId, feature, hasConsent ? 1 : 0, hasConsent ? new Date().toISOString() : null]
+          );
+        }
+      }
+
+      const subscription: SubscriptionInfo = {
+        userId,
+        tier: SubscriptionTier.FREE,
+        status: SubscriptionStatus.ACTIVE,
+        validUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        features: [PremiumFeatureType.CONTACT_MANAGEMENT],
+        usage: {},
+        billingValid: false,
+        lastValidated: new Date()
+      };
+
+      return {
+        user: user as any,
+        subscription,
+        sessionValid: true,
+        requiresEmailVerification: true,
+        biometricSetupAvailable: false
+      };
+    } catch (error) {
+      logger.error('Offline sign up failed', { error, email: userData.email });
+      throw error;
+    }
   }
 
   /**
    * Sign up online via Clerk
    */
   private async signUpOnline(userData: SignUpData): Promise<AuthenticationResult> {
-    // This would integrate with actual Clerk SDK
-    throw new ClerkError('Online sign up requires Clerk SDK integration', ClerkErrorCode.FEATURE_NOT_AVAILABLE);
+    try {
+      // Use Clerk SDK for online sign up
+      const result = await this.clerkSDK.createUser(userData);
+      
+      if (!result.success) {
+        throw new ClerkError(result.error || 'Sign up failed', ClerkErrorCode.VALIDATION_ERROR);
+      }
+
+      const authResult = result.data!;
+      
+      // Cache new user session
+      await this.cacheSession(authResult.user, authResult.subscription);
+      
+      // Store privacy consents
+      if (userData.privacyConsents) {
+        for (const [feature, hasConsent] of Object.entries(userData.privacyConsents)) {
+          await this.db.dbRun(
+            `INSERT INTO privacy_consents (user_id, feature_type, has_consent, granted_at)
+             VALUES (?, ?, ?, ?)`,
+            [authResult.user.id, feature, hasConsent ? 1 : 0, hasConsent ? new Date().toISOString() : null]
+          );
+        }
+      }
+
+      // Log privacy audit event
+      await this.logSecurityEvent({
+        type: 'user_registered',
+        userId: authResult.user.id,
+        email: userData.email,
+        details: {
+          hasPrivacyConsent: userData.privacyConsent,
+          hasTermsAcceptance: userData.termsAcceptance,
+          dataProcessingConsent: userData.dataProcessingConsent
+        }
+      });
+
+      return authResult;
+    } catch (error) {
+      logger.error('Online sign up failed', { error, email: userData.email });
+      throw error;
+    }
   }
 
   /**
@@ -832,11 +1040,10 @@ export class ClerkAuthenticationService extends DatabaseService implements Clerk
   }
 
   /**
-   * Hash session token for storage
+   * Hash session token for storage using SHA-256
    */
   private hashSessionToken(token: string): string {
-    // This would use a proper crypto hash
-    return Buffer.from(token).toString('base64');
+    return crypto.createHash('sha256').update(token).digest('hex');
   }
 
   /**

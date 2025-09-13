@@ -16,8 +16,14 @@ describe('IPC | company:create/getById', () => {
     const { ipcMain, invoke } = createFakeIpc();
 
     const companyService = {
-      create: vi.fn().mockResolvedValue({ success: true, data: { id: 'co_1', name: 'Analytical Engines' } }),
-      getById: vi.fn().mockResolvedValue({ success: true, data: { id: 'co_1', name: 'Analytical Engines' } }),
+      create: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'co_1', name: 'Analytical Engines' },
+      }),
+      getById: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'co_1', name: 'Analytical Engines' },
+      }),
     } as any;
 
     const services = {
@@ -30,23 +36,20 @@ describe('IPC | company:create/getById', () => {
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-    const res = await invoke('kg:query', { query: { entityType: 'company', operation: 'create', data: { name: 'Analytical Engines' } } });
+    const res = await invoke('kg:query', {
+      query: {
+        entityType: 'company',
+        operation: 'create',
+        data: { name: 'Analytical Engines' },
+      },
+    });
     expect(companyService.create).toHaveBeenCalled();
     expect(res?.success).toBe(true);
 
-    const read = await invoke('kg:query', { query: { entityType: 'company', operation: 'get', id: 'co_1' } });
+    const read = await invoke('kg:query', {
+      query: { entityType: 'company', operation: 'get', id: 'co_1' },
+    });
     expect(companyService.getById).toHaveBeenCalledWith('co_1');
     expect(read?.success).toBe(true);
   });
 });
-
-
-
-
-
-
-
-
-
-
-

@@ -34,25 +34,24 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
       );`
     );
     // Seed known contacts
-    await db.dbRun('INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)', [
-      'c_seed_1',
-      'Ada',
-      'Lovelace',
-    ]);
-    await db.dbRun('INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)', [
-      'c_seed_2',
-      'Grace',
-      'Hopper',
-    ]);
-    await db.dbRun('INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)', [
-      'c_seed_3',
-      'Roger',
-      'Federer',
-    ]);
+    await db.dbRun(
+      'INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)',
+      ['c_seed_1', 'Ada', 'Lovelace']
+    );
+    await db.dbRun(
+      'INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)',
+      ['c_seed_2', 'Grace', 'Hopper']
+    );
+    await db.dbRun(
+      'INSERT INTO contacts (id, first_name, last_name) VALUES (?,?,?)',
+      ['c_seed_3', 'Roger', 'Federer']
+    );
   }, 20000);
 
   afterAll(async () => {
-    try { await db.shutdown(); } catch {}
+    try {
+      await db.shutdown();
+    } catch {}
     rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -60,7 +59,9 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
     const { ipcMain, invoke } = createFakeIpc();
 
     // Minimal implementations for required services
-    const promptManager = { getPrompt: vi.fn().mockResolvedValue('CONFIDENCE_THRESHOLD=80') } as any;
+    const promptManager = {
+      getPrompt: vi.fn().mockResolvedValue('CONFIDENCE_THRESHOLD=80'),
+    } as any;
     const aiService = {} as any;
 
     // ContactService facade that reads from the test DB
@@ -82,12 +83,15 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
     );
 
     // Register only dedup handlers
-    await registerContactDeduplicationHandlers(ipcMain as any, {
-      promptManager,
-      aiService,
-      contactService,
-      contactDeduplicationService,
-    } as any);
+    await registerContactDeduplicationHandlers(
+      ipcMain as any,
+      {
+        promptManager,
+        aiService,
+        contactService,
+        contactDeduplicationService,
+      } as any
+    );
 
     // New contact similar to Ada Lovelace
     const formData = {
@@ -103,20 +107,22 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
 
   it('detects Roger Fedrer misspelling as duplicate of Roger Federer using direct strategy test', async () => {
     // Create a simple in-memory test using the working fuzzy matching strategy
-    const { FuzzyMatchingStrategy } = await import('../../../src/services/contact/deduplication/strategies/FuzzyMatchingStrategy');
-    
+    const { FuzzyMatchingStrategy } = await import(
+      '../../../src/services/contact/deduplication/strategies/FuzzyMatchingStrategy'
+    );
+
     // Mock existing contacts including Roger Federer
     const existingContacts = [
       { id: 'test_1', first_name: 'Ada', last_name: 'Lovelace' },
       { id: 'test_2', first_name: 'Grace', last_name: 'Hopper' },
-      { id: 'test_3', first_name: 'Roger', last_name: 'Federer' }
+      { id: 'test_3', first_name: 'Roger', last_name: 'Federer' },
     ];
 
     const mockContactService = {
       getAll: vi.fn().mockResolvedValue({
         success: true,
-        data: existingContacts
-      })
+        data: existingContacts,
+      }),
     } as any;
 
     // Create and configure strategy
@@ -125,7 +131,7 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
 
     const config = {
       enabled: true,
-      confidenceThreshold: 80
+      confidenceThreshold: 80,
     };
 
     // Test contact with misspelling
@@ -138,32 +144,28 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
       addresses: [],
       company: '',
       jobTitle: '',
-      linkedinUrl: ''
+      linkedinUrl: '',
     };
 
     // Check for duplicates directly using the strategy
-    const result = await strategy.checkForDuplicates(testContact, existingContacts, config);
+    const result = await strategy.checkForDuplicates(
+      testContact,
+      existingContacts,
+      config
+    );
 
-    console.log('Roger Fedrer strategy test result:', JSON.stringify(result, null, 2));
+    console.log(
+      'Roger Fedrer strategy test result:',
+      JSON.stringify(result, null, 2)
+    );
 
     // Verify the duplicate detection
     expect(result.hasDuplicates).toBe(true);
     expect(result.possibleDuplicates.length).toBeGreaterThan(0);
-    
+
     // Should detect Roger Federer as a high-confidence match
-    const rogerMatch = result.possibleDuplicates.find(d => d.id === 'test_3');
+    const rogerMatch = result.possibleDuplicates.find((d) => d.id === 'test_3');
     expect(rogerMatch).toBeDefined();
     expect(rogerMatch.confidence).toBeGreaterThan(90);
   }, 30000);
 });
-
-
-
-
-
-
-
-
-
-
-

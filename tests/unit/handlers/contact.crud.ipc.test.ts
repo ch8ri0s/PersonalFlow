@@ -18,11 +18,21 @@ describe('IPC | contact CRUD (KG-first)', () => {
     const contactService = {
       update: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'c_1', firstName: 'Ada', lastName: 'Lovelace', jobTitle: 'Analyst' },
+        data: {
+          id: 'c_1',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          jobTitle: 'Analyst',
+        },
       }),
       getById: vi.fn().mockResolvedValue({
         success: true,
-        data: { id: 'c_1', firstName: 'Ada', lastName: 'Lovelace', jobTitle: 'Analyst' },
+        data: {
+          id: 'c_1',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          jobTitle: 'Analyst',
+        },
       }),
     };
 
@@ -35,11 +45,22 @@ describe('IPC | contact CRUD (KG-first)', () => {
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-    const res = await invoke('kg:query', { query: { entityType: 'contact', operation: 'update', id: 'c_1', data: { jobTitle: 'Analyst' } } });
-    expect(contactService.update).toHaveBeenCalledWith('c_1', { jobTitle: 'Analyst' });
+    const res = await invoke('kg:query', {
+      query: {
+        entityType: 'contact',
+        operation: 'update',
+        id: 'c_1',
+        data: { jobTitle: 'Analyst' },
+      },
+    });
+    expect(contactService.update).toHaveBeenCalledWith('c_1', {
+      jobTitle: 'Analyst',
+    });
     expect(res?.success).toBe(true);
 
-    const read = await invoke('kg:query', { query: { entityType: 'contact', operation: 'get', id: 'c_1' } });
+    const read = await invoke('kg:query', {
+      query: { entityType: 'contact', operation: 'get', id: 'c_1' },
+    });
     expect(contactService.getById).toHaveBeenCalledWith('c_1');
     expect(read?.success).toBe(true);
   });
@@ -48,7 +69,9 @@ describe('IPC | contact CRUD (KG-first)', () => {
     const { ipcMain, invoke } = createFakeIpc();
 
     const contactService = {
-      search: vi.fn().mockResolvedValue({ success: true, data: [{ id: 'c_1' }] }),
+      search: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [{ id: 'c_1' }] }),
     };
 
     const services = {
@@ -60,19 +83,10 @@ describe('IPC | contact CRUD (KG-first)', () => {
 
     await registerAllHandlers(ipcMain as any, services, mainWindowStub);
 
-    const res = await invoke('kg:query', { query: { entityType: 'contact', operation: 'search', searchTerm: 'ada' } });
+    const res = await invoke('kg:query', {
+      query: { entityType: 'contact', operation: 'search', searchTerm: 'ada' },
+    });
     expect(contactService.search).toHaveBeenCalledWith('ada');
     expect(res?.success).toBe(true);
   });
 });
-
-
-
-
-
-
-
-
-
-
-

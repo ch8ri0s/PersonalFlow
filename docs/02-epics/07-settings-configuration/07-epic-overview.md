@@ -15,10 +15,7 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 ## User Personas
 
 **Primary Personas**:
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **The Privacy-Conscious Connector**: Needs granular privacy controls
 - **The Power User**: Wants advanced configuration options
 - **The Security-Minded Professional**: Requires robust security settings
@@ -27,10 +24,7 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 ## Epic Scope & User Stories
 
 ### Core Settings Management
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - User preference management
 - Privacy and data processing controls
 - AI and LLM configuration options
@@ -42,20 +36,14 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 ## Technical Architecture
 
 ### Core Services
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **SettingsService**: Central settings management with encryption
 - **SecureStorageService**: Encrypted settings persistence
 - **UserPreferencesService**: User-specific configuration
 - **PrivacyControlService**: Privacy preference management
 
 ### Database Schema
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **settings** table: Core application settings with encryption
 - **user_preferences** table: User-specific preferences
 - **privacy_controls** table: Granular privacy settings
@@ -64,10 +52,7 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 ## Implementation Progress
 
 ### ✅ Completed Features (55%)
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Core settings service infrastructure
 - Encrypted settings storage
 - Basic user preference management
@@ -76,10 +61,7 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 - Settings validation and migration
 
 ### 🔄 In Progress Features (45%)
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Advanced UI configuration interface
 - Comprehensive privacy controls
 - AI processing preferences
@@ -90,10 +72,7 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 ## Next Steps
 
 ### Immediate Priority
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. Complete settings UI interface
 2. Advanced privacy controls implementation
 3. AI processing preference management
@@ -101,10 +80,5 @@ Settings & Configuration provides comprehensive user control over PersonalFlow C
 
 ---
 
-<<<<<<< HEAD
-*Epic Owner: Platform Team*
-*Last Updated: 2025-01-15*
-=======
 _Epic Owner: Platform Team_
 _Last Updated: 2025-01-15_
->>>>>>> 3b22066 (feat: Add documentation structure and stories)

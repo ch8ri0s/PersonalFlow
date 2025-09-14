@@ -7,10 +7,7 @@ This document describes the Dependency Injection (DI) container pattern implemen
 ## Problem Statement
 
 The original service management approach had several issues:
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Manual dependency wiring with hardcoded service instantiation
 - Complex initialization order management done manually
 - No circular dependency detection
@@ -37,15 +34,9 @@ src/services/di/
 ```typescript
 // Service lifecycle types
 enum ServiceLifecycle {
-<<<<<<< HEAD
-  SINGLETON = 'singleton',    // Same instance every time
-  TRANSIENT = 'transient',    // New instance every time  
-  SCOPED = 'scoped'          // Instance per scope
-=======
   SINGLETON = 'singleton', // Same instance every time
   TRANSIENT = 'transient', // New instance every time
   SCOPED = 'scoped', // Instance per scope
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 }
 
 // Service registration with metadata
@@ -64,18 +55,6 @@ interface ServiceRegistration<T = any> {
 
 class DIContainer {
   // Register services with automatic dependency resolution
-<<<<<<< HEAD
-  singleton<T>(id: string, factory: ServiceFactory<T>, dependencies: string[] = [])
-  
-  // Resolve services and all dependencies automatically
-  async resolve<T>(id: string): Promise<T>
-  
-  // Graceful shutdown in reverse dependency order
-  async shutdown(): Promise<void>
-  
-  // Circular dependency detection
-  private detectCircularDependency(id: string): void
-=======
   singleton<T>(
     id: string,
     factory: ServiceFactory<T>,
@@ -90,15 +69,11 @@ class DIContainer {
 
   // Circular dependency detection
   private detectCircularDependency(id: string): void;
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 }
 ```
 
 **Key Features:**
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Automatic dependency injection based on registration order
 - Circular dependency detection with clear error messages
 - Service lifecycle management (initialize/shutdown)
@@ -110,19 +85,11 @@ class DIContainer {
 ```typescript
 // Service categorization for initialization phases
 enum ServiceCategory {
-<<<<<<< HEAD
-  CORE = 'core',           // Database, Settings, User
-  BUSINESS = 'business',   // Contact, Company services
-  INTEGRATION = 'integration', // Gmail, LinkedIn
-  UTILITY = 'utility',     // Analytics, Monitoring
-  OPTIONAL = 'optional'    // AI, Vector services
-=======
   CORE = 'core', // Database, Settings, User
   BUSINESS = 'business', // Contact, Company services
   INTEGRATION = 'integration', // Gmail, LinkedIn
   UTILITY = 'utility', // Analytics, Monitoring
   OPTIONAL = 'optional', // AI, Vector services
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 }
 
 interface ServiceConfig {
@@ -137,48 +104,16 @@ interface ServiceConfig {
 
 class ServiceRegistry {
   // Register services by category with proper configuration
-<<<<<<< HEAD
-  register(config: ServiceConfig, category: ServiceCategory): void
-  
-  // Get services for different initialization phases
-  getCoreServices(): string[]
-  getBackgroundServices(): string[]
-  getOptionalServices(): string[]
-=======
   register(config: ServiceConfig, category: ServiceCategory): void;
 
   // Get services for different initialization phases
   getCoreServices(): string[];
   getBackgroundServices(): string[];
   getOptionalServices(): string[];
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 }
 ```
 
 **Registration Example:**
-<<<<<<< HEAD
-```typescript
-// Core service - must initialize synchronously
-registry.register({
-  id: 'database',
-  factory: async () => {
-    const db = await DatabaseService.getInstance();
-    await db.initialize();
-    return db;
-  },
-  description: 'Core database service'
-}, ServiceCategory.CORE);
-
-// Optional service with fallback
-registry.register({
-  id: 'aiService',
-  factory: (settings, transformers) => new AIService(settings, transformers),
-  dependencies: ['settingsService', 'transformersService'],
-  optional: true,
-  backgroundInit: true,
-  fallback: () => new MockAIService()
-}, ServiceCategory.OPTIONAL);
-=======
 
 ```typescript
 // Core service - must initialize synchronously
@@ -207,7 +142,6 @@ registry.register(
   },
   ServiceCategory.OPTIONAL
 );
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```
 
 ### 3. Smart Initialization Strategy
@@ -217,42 +151,25 @@ class DIServiceManager {
   async initializeServices(): Promise<boolean> {
     // Phase 1: Core Services (synchronous)
     await this.initializeCoreServices();
-<<<<<<< HEAD
-    
-    // Phase 2: Essential Business Services  
-    await this.initializeEssentialServices();
-    
-=======
 
     // Phase 2: Essential Business Services
     await this.initializeEssentialServices();
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
     // Phase 3: Background Services (async, non-blocking)
     if (this.config.enableBackgroundInitialization) {
       this.initializeBackgroundServices(); // Don't await
     }
-<<<<<<< HEAD
-    
-    // Phase 4: Service Enhancement (as dependencies become available)
-    await this.updateDependentServices();
-    
-=======
 
     // Phase 4: Service Enhancement (as dependencies become available)
     await this.updateDependentServices();
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
     return true;
   }
 }
 ```
 
 **Initialization Phases:**
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. **Core Services** - Database, Settings, User (must complete before UI)
 2. **Essential Services** - Business logic needed immediately
 3. **Background Services** - Heavy services (AI, Vector, Integrations)
@@ -279,24 +196,6 @@ export class ServiceManager extends DIServiceManager {
 ## Error Handling Pattern
 
 ### 1. Graceful Degradation
-<<<<<<< HEAD
-```typescript
-// Service with fallback mechanism
-container.register('aiService', () => {
-  if (!hasRequiredConfig()) {
-    throw new Error('AI service configuration missing');
-  }
-  return new AIService();
-}, {
-  metadata: {
-    optional: true,
-    fallback: () => new MockAIService() // Used if main service fails
-  }
-});
-```
-
-### 2. Service Health Monitoring
-=======
 
 ```typescript
 // Service with fallback mechanism
@@ -319,7 +218,6 @@ container.register(
 
 ### 2. Service Health Monitoring
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // Container tracks service health
 const stats = container.getStats();
@@ -333,10 +231,7 @@ if (serviceInfo?.error) {
 ```
 
 ### 3. Circular Dependency Detection
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // Automatic detection with clear error messages
 container.singleton('serviceA', (b) => new ServiceA(b), ['serviceB']);
@@ -349,24 +244,6 @@ await container.resolve('serviceA');
 ## Testing Pattern
 
 ### 1. Easy Service Mocking
-<<<<<<< HEAD
-```typescript
-describe('UserService', () => {
-  let container: DIContainer;
-  
-  beforeEach(() => {
-    container = new DIContainer();
-    
-    // Mock dependencies
-    container.instance('database', createMockDatabase());
-    container.instance('settings', createMockSettings());
-    
-    // Service under test with real implementation
-    container.singleton('userService', (db, settings) => 
-      new UserService(db, settings), ['database', 'settings']);
-  });
-  
-=======
 
 ```typescript
 describe('UserService', () => {
@@ -387,7 +264,6 @@ describe('UserService', () => {
     );
   });
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
   it('should create user', async () => {
     const userService = await container.resolve('userService');
     // Test with mocked dependencies
@@ -396,25 +272,16 @@ describe('UserService', () => {
 ```
 
 ### 2. Integration Testing
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // Test actual service integration
 describe('Service Integration', () => {
   it('should initialize all core services', async () => {
     const manager = new DIServiceManager();
     const success = await manager.initializeServices();
-<<<<<<< HEAD
-    
-    expect(success).toBe(true);
-    
-=======
 
     expect(success).toBe(true);
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
     const services = manager.getServices();
     expect(services.db).toBeTruthy();
     expect(services.settingsService).toBeTruthy();
@@ -426,10 +293,7 @@ describe('Service Integration', () => {
 ## Performance Optimizations
 
 ### 1. Lazy Loading
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // Services only created when needed
 container.singleton('heavyService', () => new HeavyService());
@@ -439,18 +303,6 @@ const service = await container.resolve('heavyService');
 ```
 
 ### 2. Background Initialization
-<<<<<<< HEAD
-```typescript
-// Heavy services don't block startup
-registry.register({
-  id: 'transformersService',
-  factory: () => new TransformersService(),
-  backgroundInit: true // Initialize after UI loads
-}, ServiceCategory.OPTIONAL);
-```
-
-### 3. Parallel Resolution
-=======
 
 ```typescript
 // Heavy services don't block startup
@@ -466,34 +318,22 @@ registry.register(
 
 ### 3. Parallel Resolution
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // Independent services resolve in parallel
 const [user, company, settings] = await Promise.all([
   container.resolve('userService'),
-<<<<<<< HEAD
-  container.resolve('companyService'), 
-  container.resolve('settingsService')
-=======
   container.resolve('companyService'),
   container.resolve('settingsService'),
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ]);
 ```
 
 ## Migration Benefits
 
 ### Before (Manual)
-<<<<<<< HEAD
-```typescript
-// 700+ lines of manual service management
-const services = { db: null, settings: null, /* ... */ };
-=======
 
 ```typescript
 // 700+ lines of manual service management
 const services = { db: null, settings: null /* ... */ };
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 
 // Manual dependency wiring
 services.db = await DatabaseService.getInstance();
@@ -504,10 +344,7 @@ services.user = new UserService(services.db, services.settings);
 ```
 
 ### After (DI Container)
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // Automatic dependency resolution
 const registry = new ServiceRegistry(container);
@@ -522,11 +359,7 @@ const services = await registry.createServicesObject();
 ## Key Advantages
 
 1. **Maintainability** - Services define their own dependencies clearly
-<<<<<<< HEAD
-2. **Testability** - Easy mocking and dependency injection for tests  
-=======
 2. **Testability** - Easy mocking and dependency injection for tests
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 3. **Reliability** - Circular dependency detection and graceful error handling
 4. **Performance** - Smart initialization strategy and background loading
 5. **Backward Compatibility** - Existing code continues to work unchanged
@@ -535,22 +368,14 @@ const services = await registry.createServicesObject();
 ## Usage Guidelines
 
 ### 1. Service Design
-<<<<<<< HEAD
-- Keep services focused and single-purpose
-- Use dependency injection for all external dependencies  
-=======
 
 - Keep services focused and single-purpose
 - Use dependency injection for all external dependencies
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Implement proper `initialize()` and `shutdown()` methods
 - Handle failures gracefully
 
 ### 2. Registration Best Practices
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Register services in appropriate categories
 - Use descriptive service IDs
 - Mark optional services as such
@@ -558,10 +383,7 @@ const services = await registry.createServicesObject();
 - Use background initialization for heavy services
 
 ### 3. Error Handling
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Always handle service failures gracefully
 - Use fallbacks for optional services
 - Log initialization issues clearly
@@ -570,10 +392,7 @@ const services = await registry.createServicesObject();
 ## Implementation Status
 
 ✅ **Completed**
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [x] DIContainer with full lifecycle management
 - [x] ServiceRegistry with categorized registration
 - [x] DIServiceManager with smart initialization
@@ -584,8 +403,4 @@ const services = await registry.createServicesObject();
 
 **Ready for Production Deployment**
 
-<<<<<<< HEAD
 The DI container system is fully implemented and tested, providing a robust foundation for PersonalFlow's service architecture while maintaining 100% backward compatibility.
-=======
-The DI container system is fully implemented and tested, providing a robust foundation for PersonalFlow's service architecture while maintaining 100% backward compatibility.
->>>>>>> 3b22066 (feat: Add documentation structure and stories)

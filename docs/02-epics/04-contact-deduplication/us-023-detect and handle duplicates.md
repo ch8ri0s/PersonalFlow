@@ -1,19 +1,13 @@
 # US-023: Detect and Handle Duplicates
 
 ## Story
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **As a** Sales Manager  
 **I want to** detect and handle duplicates  
 **So that** efficiently manage contacts
 
 ## Context
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 This story is part of [EPIC-006](../../02-epics/epic-006-*.md)
 
 Source specification: [company-intelligence-bdd-spec.md](../../04-specifications/bdd/company-intelligence-bdd-spec.md)
@@ -21,10 +15,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 ## Acceptance Criteria
 
 ### AC1: Automatic Duplicate Detection on Contact Creation
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am creating a new contact
 - **When** I enter contact information and submit the form
 - **Then** the system should automatically check for duplicates using multiple algorithms:
@@ -36,10 +27,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** the system should calculate a confidence score (0.0 to 1.0) for potential matches
 
 ### AC2: Confidence Threshold and User Decision Flow
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** potential duplicates are detected during contact creation
 - **When** the system calculates confidence scores
 - **Then** the behavior should be:
@@ -50,10 +38,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** confidence scores should be displayed as percentages (60%, 85%, etc.)
 
 ### AC3: Duplicate Match Display and Comparison
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** potential duplicates are found
 - **When** the merge dialog appears
 - **Then** I should see a side-by-side comparison showing:
@@ -65,10 +50,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** similar fields should be highlighted in green, differences in yellow
 
 ### AC4: Merge Decision Options
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am viewing potential duplicate matches
 - **When** I need to make a decision
 - **Then** I should have these options:
@@ -80,10 +62,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** the default selection should be the highest confidence match if > 0.8
 
 ### AC5: Intelligent Data Merging Process
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I choose to merge contacts
 - **When** the merge process begins
 - **Then** the system should:
@@ -96,10 +75,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** a backup of the original contact should be maintained for 30 days
 
 ### AC6: Multiple Potential Matches Handling
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** multiple potential duplicates are found (2+ matches with confidence > 0.3)
 - **When** the merge dialog displays
 - **Then** matches should be:
@@ -111,10 +87,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** I can only select one match for merging or choose to create separate contact
 
 ### AC7: Company-Level Duplicate Detection
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am creating a contact with company information
 - **When** duplicate detection runs
 - **Then** the system should also check for:
@@ -125,10 +98,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** the system should suggest if this might be the same person who changed companies
 
 ### AC8: Performance and Background Processing
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** duplicate detection is running
 - **When** the system processes potential matches
 - **Then** the detection should:
@@ -140,10 +110,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** the user should always be able to cancel the detection process
 
 ### AC9: Detection Result Logging and Learning
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** duplicate detection has completed
 - **When** user makes merge/skip decisions
 - **Then** the system should log:
@@ -155,10 +122,7 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** no personally identifiable information should be logged
 
 ### AC10: Error Handling and Fallback Mechanisms
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** duplicate detection encounters an error
 - **When** the detection process fails
 - **Then** the system should:
@@ -169,20 +133,12 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** the user should never be blocked from creating a contact due to detection errors
 - **And** manual duplicate detection should be available later from contact details
 
-<<<<<<< HEAD
-
-
-=======
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ## Scenarios
 
 - Detect duplicate companies
 
 ## Design Requirements
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Responsive layout (mobile to 4K)
 - Dark mode support
 - Accessibility (WCAG 2.1 AA)
@@ -190,20 +146,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - Error handling
 
 ## Technical Notes
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Real-time validation
 - LLM integration for deduplication
 - Background processing
 - Performance: <200ms response time
 
 ## Definition of Done
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [ ] BDD specification reviewed
 - [ ] Design approved
 - [ ] Unit tests written (>80% coverage)
@@ -214,51 +164,33 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - [ ] Performance validated
 
 ## Links
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Epic: [EPIC-006](../../02-epics/epic-006-*.md)
 - BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/company-intelligence-bdd-spec.md)
 - Design: [Figma](#) (placeholder)
 - API Spec: [OpenAPI](#) (placeholder)
 
 ## Implementation Status
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Status**: Completed
 **Completion**: 95%
 **Last Updated**: 2025-09-13
 
 ### Implementation Details
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Backend**: ContactDeduplicationService with multiple strategies (Fuzzy, Vector, LLM) implemented
 - **Frontend**: StreamlinedMergeDialog and duplicate decision UI fully implemented
 - **Database**: Vector storage for embeddings with proper indexing for fast duplicate detection
 - **Tests**: Comprehensive deduplication tests including edge cases (`contact.dedup.ipc.test.ts`, `contact.dedup.edgecases.ipc.test.ts`)
 
 ### Technical Debt & Issues
-<<<<<<< HEAD
-=======
 
->>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Performance optimization needed for large contact databases (>10k contacts)
 - Vector embedding service occasionally needs fallback to fuzzy matching
 - UI could benefit from better visual similarity indicators
 
 ---
-<<<<<<< HEAD
-*Generated: 2025-08-12*
-*Priority: SHOULD*
-*Size: M*
-=======
 
 _Generated: 2025-08-12_
 _Priority: SHOULD_
 _Size: M_
->>>>>>> 3b22066 (feat: Add documentation structure and stories)

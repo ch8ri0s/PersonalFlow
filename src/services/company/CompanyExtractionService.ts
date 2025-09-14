@@ -80,6 +80,51 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     ['x.com', 'X (formerly Twitter)']
   ]);
 
+  // International domain mappings for country detection
+  private readonly INTERNATIONAL_DOMAINS = new Map([
+    ['co.uk', 'United Kingdom'],
+    ['co.au', 'Australia'],
+    ['co.nz', 'New Zealand'],
+    ['co.za', 'South Africa'],
+    ['de', 'Germany'],
+    ['fr', 'France'],
+    ['it', 'Italy'],
+    ['es', 'Spain'],
+    ['nl', 'Netherlands'],
+    ['se', 'Sweden'],
+    ['dk', 'Denmark'],
+    ['no', 'Norway'],
+    ['fi', 'Finland'],
+    ['pl', 'Poland'],
+    ['cz', 'Czech Republic'],
+    ['ch', 'Switzerland'],
+    ['at', 'Austria'],
+    ['be', 'Belgium'],
+    ['ie', 'Ireland'],
+    ['pt', 'Portugal'],
+    ['gr', 'Greece'],
+    ['ru', 'Russia'],
+    ['jp', 'Japan'],
+    ['kr', 'South Korea'],
+    ['cn', 'China'],
+    ['in', 'India'],
+    ['sg', 'Singapore'],
+    ['hk', 'Hong Kong'],
+    ['tw', 'Taiwan'],
+    ['ca', 'Canada'],
+    ['mx', 'Mexico'],
+    ['br', 'Brazil'],
+    ['ar', 'Argentina'],
+    ['cl', 'Chile']
+  ]);
+
+  // Business domain indicators for confidence scoring
+  private readonly BUSINESS_INDICATORS = {
+    high: new Set(['corp', 'inc', 'llc', 'ltd', 'company', 'co', 'group', 'enterprises']),
+    medium: new Set(['tech', 'technologies', 'solutions', 'services', 'systems', 'software']),
+    low: new Set(['consulting', 'partners', 'associates', 'ventures', 'capital'])
+  };
+
   // Patterns for email signature parsing
   private readonly SIGNATURE_PATTERNS = {
     companyName: [
@@ -311,6 +356,131 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     return email.split('@')[1]?.toLowerCase() || '';
   }
 
+  /**
+   * Enhanced domain analysis with subsidiary detection
+   */
+  private analyzeDomain(domain: string): {
+    primaryDomain: string;
+    isSubdomain: boolean;
+    subsidiaryInfo?: string;
+    country?: string;
+    businessIndicators: string[];
+  } {
+    const parts = domain.split('.');
+    const analysis = {
+      primaryDomain: domain,
+      isSubdomain: false,
+      businessIndicators: [] as string[]
+    };
+
+    // Handle international domains
+    const tld = parts.slice(-2).join('.');
+    if (this.INTERNATIONAL_DOMAINS.has(tld)) {
+      analysis.country = this.INTERNATIONAL_DOMAINS.get(tld);
+      if (parts.length > 3) {
+        analysis.isSubdomain = true;
+        analysis.subsidiaryInfo = parts[0];
+        analysis.primaryDomain = parts.slice(1).join('.');
+      }
+    } else if (parts.length > 2) {
+      // Check for subdomain in standard TLD
+      analysis.isSubdomain = true;
+      analysis.subsidiaryInfo = parts[0];
+      analysis.primaryDomain = parts.slice(1).join('.');
+    }
+
+    // Identify business indicators
+    const domainText = domain.toLowerCase();
+    for (const [level, indicators] of Object.entries(this.BUSINESS_INDICATORS)) {
+      for (const indicator of indicators) {
+        if (domainText.includes(indicator)) {
+          analysis.businessIndicators.push(`${level}:${indicator}`);
+        }
+      }
+    }
+
+    return analysis;
+  }
+
+  /**
+   * Advanced confidence scoring combining multiple factors
+   */
+  private calculateAdvancedConfidence(
+    domain: string,
+    signatureData?: EmailSignatureData,
+    contextualClues?: string[]
+  ): {
+    score: number;
+    factors: Record<string, number>;
+    reasoning: string[];
+  } {
+    const factors: Record<string, number> = {};
+    const reasoning: string[] = [];
+    
+    // Factor 1: Domain analysis
+    const domainAnalysis = this.analyzeDomain(domain);
+    if (this.DOMAIN_COMPANY_MAP.has(domainAnalysis.primaryDomain)) {
+      factors.knownDomain = 0.95;
+      reasoning.push('Known company domain');
+    } else if (domainAnalysis.businessIndicators.length > 0) {
+      const highCount = domainAnalysis.businessIndicators.filter(i => i.startsWith('high:')).length;
+      const mediumCount = domainAnalysis.businessIndicators.filter(i => i.startsWith('medium:')).length;
+      factors.businessIndicators = Math.min(0.8, 0.3 + (highCount * 0.25) + (mediumCount * 0.15));
+      reasoning.push(`Business indicators found: ${domainAnalysis.businessIndicators.join(', ')}`);
+    } else {
+      factors.businessIndicators = 0.5;
+    }
+
+    // Factor 2: Domain structure
+    if (domainAnalysis.isSubdomain) {
+      factors.subdomainPenalty = -0.1;
+      reasoning.push('Subdomain detected - may be subsidiary');
+    }
+
+    // Factor 3: International domain
+    if (domainAnalysis.country) {
+      factors.international = 0.1;
+      reasoning.push(`International domain: ${domainAnalysis.country}`);
+    }
+
+    // Factor 4: Email signature data
+    if (signatureData) {
+      if (signatureData.companyName) {
+        factors.signatureName = 0.2;
+        reasoning.push('Company name found in signature');
+      }
+      if (signatureData.address) {
+        factors.signatureAddress = 0.1;
+        reasoning.push('Company address found');
+      }
+      if (signatureData.website) {
+        factors.signatureWebsite = 0.1;
+        reasoning.push('Website found in signature');
+      }
+      if (signatureData.phone) {
+        factors.signaturePhone = 0.05;
+        reasoning.push('Phone number found');
+      }
+    }
+
+    // Factor 5: Contextual clues
+    if (contextualClues && contextualClues.length > 0) {
+      factors.contextual = Math.min(0.15, contextualClues.length * 0.05);
+      reasoning.push(`Contextual clues: ${contextualClues.join(', ')}`);
+    }
+
+    // Calculate final score with base confidence
+    const baseConfidence = 0.6;
+    const factorSum = Object.values(factors).reduce((sum, value) => sum + value, 0);
+    const finalScore = Math.min(0.98, Math.max(0.1, baseConfidence + factorSum));
+
+    return {
+      score: finalScore,
+      factors,
+      reasoning
+    };
+  }
+
   private parseEmailSignature(signature: string): EmailSignatureData {
     const data: EmailSignatureData = {};
 
@@ -527,29 +697,13 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
   }
 
   private calculateDomainConfidence(domain: string): number {
-    // Higher confidence for known company domains
-    if (this.DOMAIN_COMPANY_MAP.has(domain)) return 0.95;
-    
-    // Medium confidence for business-looking domains
-    if (domain.includes('.co') || domain.includes('.corp') || domain.includes('.inc')) return 0.8;
-    
-    // Lower confidence for generic domains
-    if (domain.includes('.com') || domain.includes('.net') || domain.includes('.org')) return 0.6;
-    
-    // Default confidence
-    return 0.5;
+    const analysis = this.calculateAdvancedConfidence(domain);
+    return analysis.score;
   }
 
   private calculateExtractionConfidence(signatureData: EmailSignatureData, domain: string): number {
-    let confidence = this.calculateDomainConfidence(domain);
-    
-    // Increase confidence based on extracted data
-    if (signatureData.companyName) confidence += 0.2;
-    if (signatureData.address) confidence += 0.1;
-    if (signatureData.website) confidence += 0.1;
-    if (signatureData.jobTitle) confidence += 0.05;
-    
-    return Math.min(0.98, confidence);
+    const analysis = this.calculateAdvancedConfidence(domain, signatureData);
+    return analysis.score;
   }
 
   private async linkContactToCompany(

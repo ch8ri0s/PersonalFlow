@@ -1,246 +1,456 @@
-import { IpcMain } from 'electron';
+import { ipcMain, IpcMainInvokeEvent, BrowserWindow } from 'electron';
+import { z } from 'zod';
 import { logger } from '../../utils/logger';
-import { Services } from '../../types/services';
 import { createSuccessResult, createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
-// import { CompanyIntelligenceService } from '../../services/company/CompanyIntelligenceService';
+import DatabaseService from '../../services/database';
+import { CompanyIntelligenceCoordinator } from '../../services/company/CompanyIntelligenceCoordinator';
+import { CompanyEnrichmentQueue } from '../../services/company/CompanyEnrichmentQueue';
+import { CompanyDeduplicationService } from '../../services/company/CompanyDeduplicationService';
+
+// Validation schemas for input sanitization
+const BulkEnrichmentSchema = z.object({
+  companyIds: z.array(z.string().uuid()).min(1).max(1000),
+  options: z.object({
+    priority: z.number().min(1).max(10).optional(),
+    batchSize: z.number().min(1).max(100).optional(),
+    includeDeduplication: z.boolean().optional(),
+    callbackChannel: z.string().max(100).optional(),
+    webhookUrl: z.string().url().optional()
+  }).optional()
+});
+
+const ContactExtractionSchema = z.object({
+  contactIds: z.array(z.string().uuid()).min(1).max(1000),
+  options: z.object({
+    priority: z.number().min(1).max(10).optional(),
+    batchSize: z.number().min(1).max(100).optional(),
+    callbackChannel: z.string().max(100).optional(),
+    webhookUrl: z.string().url().optional()
+  }).optional()
+});
+
+const DeduplicationScanSchema = z.object({
+  options: z.object({
+    priority: z.number().min(1).max(10).optional(),
+    confidenceThreshold: z.number().min(0).max(1).optional(),
+    callbackChannel: z.string().max(100).optional(),
+    webhookUrl: z.string().url().optional()
+  }).optional()
+});
+
+const JobIdSchema = z.object({
+  jobId: z.string().uuid()
+});
+
+let registeredEvents: string[] = [];
+let intelligenceCoordinator: CompanyIntelligenceCoordinator | null = null;
+let enrichmentQueue: CompanyEnrichmentQueue | null = null;
+let deduplicationService: CompanyDeduplicationService | null = null;
 
 /**
- * Register company intelligence IPC handlers
- * 
- * Handles:
- * - Duplicate company detection
- * - Company merging with conflict resolution
- * - Portfolio analysis
- * - Contact-company context
- * - Auto-tagging by company
+ * Initialize company intelligence services and handlers
  */
-export function registerCompanyIntelligenceHandlers(
-  ipcMain: IpcMain,
-  services: Services
-): void {
-  const companyIntelligenceService = services.companyIntelligenceService;
+export async function initializeCompanyIntelligenceHandlers(db: DatabaseService): Promise<void> {
+  try {
+    // Initialize services
+    intelligenceCoordinator = new CompanyIntelligenceCoordinator(db);
+    await intelligenceCoordinator.initialize();
 
-  if (!companyIntelligenceService) {
-    logger.warn('CompanyIntelligenceService not available, skipping handler registration');
-    return;
+    enrichmentQueue = new CompanyEnrichmentQueue(db);
+    await enrichmentQueue.initialize();
+
+    deduplicationService = new CompanyDeduplicationService(db);
+    await deduplicationService.initialize();
+
+    // Set up progress event forwarding to renderer with security
+    if (enrichmentQueue) {
+      // Store job-to-window mappings for secure routing
+      const jobToWindowMap = new Map<string, number>();
+      
+      enrichmentQueue.onProgress((progress) => {
+        // Only send to the window that initiated the job
+        const windowId = jobToWindowMap.get(progress.jobId);
+        if (windowId) {
+          const targetWindow = BrowserWindow.fromId(windowId);
+          if (targetWindow && !targetWindow.isDestroyed()) {
+            // Sanitize progress data before sending
+            const sanitizedProgress = {
+              jobId: progress.jobId,
+              status: progress.status,
+              percentage: progress.percentage,
+              total: progress.total,
+              processed: progress.processed,
+              failed: progress.failed,
+              // Exclude sensitive company data
+            };
+            targetWindow.webContents.send('company-intelligence-progress', sanitizedProgress);
+          }
+        }
+      });
+
+      enrichmentQueue.onJobComplete((result) => {
+        // Only send to the window that initiated the job
+        const windowId = jobToWindowMap.get(result.jobId);
+        if (windowId) {
+          const targetWindow = BrowserWindow.fromId(windowId);
+          if (targetWindow && !targetWindow.isDestroyed()) {
+            // Sanitize result data before sending
+            const sanitizedResult = {
+              jobId: result.jobId,
+              status: result.status,
+              summary: result.summary,
+              // Exclude sensitive company details
+            };
+            targetWindow.webContents.send('company-intelligence-complete', sanitizedResult);
+            // Clean up mapping after completion
+            jobToWindowMap.delete(result.jobId);
+          }
+        }
+      });
+      
+      // Export for use in handlers to register job-window mappings
+      (enrichmentQueue as any).__jobToWindowMap = jobToWindowMap;
+    }
+
+    // Register IPC handlers
+    await registerHandlers();
+    
+    logger.info('Company intelligence handlers initialized successfully');
+  } catch (error) {
+    logger.error('Failed to initialize company intelligence handlers', { error });
+    throw error;
   }
-
-  // =================== Duplicate Detection ===================
-
-  /**
-   * Find duplicate companies
-   */
-  ipcMain.handle('company:findDuplicates', async (_event, targetCompany?: any) => {
-    try {
-      logger.info('Finding duplicate companies', { hasTarget: !!targetCompany });
-      const result = await companyIntelligenceService.findDuplicates(targetCompany);
-      
-      if (result.success) {
-        return createSuccessResult(result.data);
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to find duplicates'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:findDuplicates'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to find duplicate companies', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:findDuplicates');
-    }
-  });
-
-  /**
-   * Get merge preview for two companies
-   */
-  ipcMain.handle('company:getMergePreview', async (_event, primaryId: string, duplicateId: string) => {
-    try {
-      logger.info('Getting company merge preview', { primaryId, duplicateId });
-      const result = await companyIntelligenceService.getMergePreview(primaryId, duplicateId);
-      
-      if (result.success) {
-        return createSuccessResult(result.data);
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to get merge preview'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:getMergePreview'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to get merge preview', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:getMergePreview');
-    }
-  });
-
-  /**
-   * Merge duplicate companies
-   */
-  ipcMain.handle('company:mergeDuplicates', async (_event, primaryId: string, duplicateId: string, options?: any) => {
-    try {
-      logger.info('Merging duplicate companies', { primaryId, duplicateId, strategy: options?.strategy });
-      const result = await companyIntelligenceService.mergeDuplicates(primaryId, duplicateId, options);
-      
-      if (result.success) {
-        return createSuccessResult(result.data, 'Companies merged successfully');
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to merge companies'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:mergeDuplicates'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to merge companies', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:mergeDuplicates');
-    }
-  });
-
-  /**
-   * Auto-merge high confidence duplicates
-   */
-  ipcMain.handle('company:autoMergeHighConfidence', async (_event, threshold?: number) => {
-    try {
-      logger.info('Auto-merging high confidence duplicates', { threshold });
-      const result = await companyIntelligenceService.autoMergeHighConfidence(threshold);
-      
-      if (result.success) {
-        return createSuccessResult(result.data, 'Auto-merge completed');
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to auto-merge'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:autoMergeHighConfidence'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to auto-merge companies', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:autoMergeHighConfidence');
-    }
-  });
-
-  // =================== Portfolio Analysis ===================
-
-  /**
-   * Get company portfolio analysis
-   */
-  ipcMain.handle('company:getPortfolioAnalysis', async (_event) => {
-    try {
-      logger.info('Getting company portfolio analysis');
-      const result = await companyIntelligenceService.getCompanyPortfolioAnalysis();
-      
-      if (result.success) {
-        return createSuccessResult(result.data);
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to get portfolio analysis'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:getPortfolioAnalysis'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to get portfolio analysis', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:getPortfolioAnalysis');
-    }
-  });
-
-  // =================== Contact-Company Context ===================
-
-  /**
-   * Get professional context for a contact
-   */
-  ipcMain.handle('company:getContactContext', async (_event, contactId: string) => {
-    try {
-      logger.info('Getting contact company context', { contactId });
-      const result = await companyIntelligenceService.getContactCompanyContext(contactId);
-      
-      if (result.success) {
-        return createSuccessResult(result.data);
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to get contact context'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:getContactContext'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to get contact context', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:getContactContext');
-    }
-  });
-
-  /**
-   * Auto-tag contacts by company affiliation
-   */
-  ipcMain.handle('company:autoTagContacts', async (_event, companyId: string) => {
-    try {
-      logger.info('Auto-tagging contacts by company', { companyId });
-      const result = await companyIntelligenceService.autoTagContactsByCompany(companyId);
-      
-      if (result.success) {
-        return createSuccessResult(result.data, 'Contacts auto-tagged successfully');
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to auto-tag contacts'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:autoTagContacts'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to auto-tag contacts', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:autoTagContacts');
-    }
-  });
-
-  // =================== Enhanced Intelligence Features ===================
-
-  /**
-   * Get comprehensive sector analysis
-   */
-  ipcMain.handle('company:getSectorAnalysis', async (_event, industry?: string) => {
-    try {
-      logger.info('Getting company sector analysis', { industry });
-      const result = await companyIntelligenceService.getCompanySectorAnalysis(industry);
-      
-      if (result.success) {
-        return createSuccessResult(result.data);
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to get sector analysis'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:getSectorAnalysis'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to get sector analysis', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:getSectorAnalysis');
-    }
-  });
-
-  /**
-   * Get company network recommendations for a contact
-   */
-  ipcMain.handle('company:getNetworkRecommendations', async (_event, contactId: string) => {
-    try {
-      logger.info('Getting company network recommendations', { contactId });
-      const result = await companyIntelligenceService.getCompanyNetworkRecommendations(contactId);
-      
-      if (result.success) {
-        return createSuccessResult(result.data);
-      } else {
-        return createErrorResult(
-          new Error(result.error || 'Failed to get network recommendations'),
-          IpcErrorCode.INTERNAL_ERROR,
-          'company:getNetworkRecommendations'
-        );
-      }
-    } catch (error) {
-      logger.error('Failed to get network recommendations', { error });
-      return createErrorResult(error as Error, IpcErrorCode.INTERNAL_ERROR, 'company:getNetworkRecommendations');
-    }
-  });
-
-  logger.info('Company Intelligence handlers registered successfully');
 }
 
-export default registerCompanyIntelligenceHandlers;
+/**
+ * Clean up handlers and services
+ */
+export async function cleanupCompanyIntelligenceHandlers(): Promise<void> {
+  // Remove all registered event handlers
+  registeredEvents.forEach(channel => {
+    ipcMain.removeAllListeners(channel);
+  });
+  registeredEvents = [];
+
+  // Shutdown services
+  if (intelligenceCoordinator) {
+    await intelligenceCoordinator.shutdown();
+    intelligenceCoordinator = null;
+  }
+
+  if (enrichmentQueue) {
+    await enrichmentQueue.shutdown();
+    enrichmentQueue = null;
+  }
+
+  if (deduplicationService) {
+    await deduplicationService.shutdown();
+    deduplicationService = null;
+  }
+
+  logger.info('Company intelligence handlers cleaned up');
+}
+
+/**
+ * Register all company intelligence IPC handlers
+ */
+async function registerHandlers(): Promise<void> {
+  // ================= Bulk Enrichment Handlers =================
+  
+  const channel1 = 'company:enqueueBulkEnrichment';
+  ipcMain.handle(channel1, async (event: IpcMainInvokeEvent, data: unknown) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:enqueueBulkEnrichment'
+      );
+    }
+
+    // Validate and sanitize input with Zod
+    const validationResult = BulkEnrichmentSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:enqueueBulkEnrichment'
+      );
+    }
+
+    const { companyIds, options } = validationResult.data;
+
+    try {
+      const result = await enrichmentQueue.enqueueBulkEnrichment(companyIds, {
+        priority: options?.priority,
+        batchSize: options?.batchSize,
+        includeDeduplication: options?.includeDeduplication,
+        callbackChannel: options?.callbackChannel,
+        webhookUrl: options?.webhookUrl
+      });
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to enqueue bulk enrichment'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:enqueueBulkEnrichment'
+        );
+      }
+
+      // Register job-to-window mapping for secure routing
+      const jobToWindowMap = (enrichmentQueue as any).__jobToWindowMap;
+      if (jobToWindowMap && event.sender) {
+        const windowId = BrowserWindow.fromWebContents(event.sender)?.id;
+        if (windowId) {
+          jobToWindowMap.set(result.data, windowId);
+        }
+      }
+
+      logger.info('Bulk enrichment job enqueued via IPC', {
+        jobId: result.data,
+        companyCount: companyIds.length
+      });
+
+      return createSuccessResult(result.data, 'Bulk enrichment job enqueued successfully');
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:enqueueBulkEnrichment');
+    }
+  });
+  registeredEvents.push(channel1);
+
+  // ================= Contact Extraction Handlers =================
+  
+  const channel2 = 'company:enqueueContactExtraction';
+  ipcMain.handle(channel2, async (event: IpcMainInvokeEvent, data: unknown) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:enqueueContactExtraction'
+      );
+    }
+
+    // Validate and sanitize input with Zod
+    const validationResult = ContactExtractionSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:enqueueContactExtraction'
+      );
+    }
+
+    const { contactIds, options } = validationResult.data;
+
+    try {
+      const result = await enrichmentQueue.enqueueCompanyExtraction(contactIds, {
+        priority: options?.priority,
+        batchSize: options?.batchSize,
+        callbackChannel: options?.callbackChannel,
+        webhookUrl: options?.webhookUrl
+      });
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to enqueue contact extraction'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:enqueueContactExtraction'
+        );
+      }
+
+      // Register job-to-window mapping for secure routing
+      const jobToWindowMap = (enrichmentQueue as any).__jobToWindowMap;
+      if (jobToWindowMap && event.sender) {
+        const windowId = BrowserWindow.fromWebContents(event.sender)?.id;
+        if (windowId) {
+          jobToWindowMap.set(result.data, windowId);
+        }
+      }
+
+      logger.info('Contact extraction job enqueued via IPC', {
+        jobId: result.data,
+        contactCount: contactIds.length
+      });
+
+      return createSuccessResult(result.data, 'Contact extraction job enqueued successfully');
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:enqueueContactExtraction');
+    }
+  });
+  registeredEvents.push(channel2);
+
+  // ================= Deduplication Handlers =================
+  
+  const channel3 = 'company:enqueueDeduplicationScan';
+  ipcMain.handle(channel3, async (event: IpcMainInvokeEvent, data: unknown) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:enqueueDeduplicationScan'
+      );
+    }
+
+    // Validate and sanitize input with Zod
+    const validationResult = DeduplicationScanSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:enqueueDeduplicationScan'
+      );
+    }
+
+    const { options } = validationResult.data;
+
+    try {
+      const result = await enrichmentQueue.enqueueDeduplicationScan({
+        priority: options?.priority,
+        confidenceThreshold: options?.confidenceThreshold,
+        callbackChannel: options?.callbackChannel,
+        webhookUrl: options?.webhookUrl
+      });
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to enqueue deduplication scan'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:enqueueDeduplicationScan'
+        );
+      }
+
+      // Register job-to-window mapping for secure routing
+      const jobToWindowMap = (enrichmentQueue as any).__jobToWindowMap;
+      if (jobToWindowMap && event.sender) {
+        const windowId = BrowserWindow.fromWebContents(event.sender)?.id;
+        if (windowId) {
+          jobToWindowMap.set(result.data, windowId);
+        }
+      }
+
+      logger.info('Deduplication scan job enqueued via IPC', {
+        jobId: result.data
+      });
+
+      return createSuccessResult(result.data, 'Deduplication scan job enqueued successfully');
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:enqueueDeduplicationScan');
+    }
+  });
+  registeredEvents.push(channel3);
+
+  // ================= Job Status Handlers =================
+
+  const channel4 = 'company:getJobProgress';
+  ipcMain.handle(channel4, async (event: IpcMainInvokeEvent, data: unknown) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:getJobProgress'
+      );
+    }
+
+    // Validate jobId with Zod
+    const validationResult = JobIdSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:getJobProgress'
+      );
+    }
+
+    const { jobId } = validationResult.data;
+
+    try {
+      const result = await enrichmentQueue.getJobProgress(jobId);
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to get job progress'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:getJobProgress'
+        );
+      }
+
+      return createSuccessResult(result.data);
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:getJobProgress');
+    }
+  });
+  registeredEvents.push(channel4);
+
+  const channel5 = 'company:getActiveJobs';
+  ipcMain.handle(channel5, async (event: IpcMainInvokeEvent) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:getActiveJobs'
+      );
+    }
+
+    try {
+      const result = await enrichmentQueue.getActiveJobs();
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to get active jobs'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:getActiveJobs'
+        );
+      }
+
+      return createSuccessResult(result.data);
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:getActiveJobs');
+    }
+  });
+  registeredEvents.push(channel5);
+
+  const channel6 = 'company:cancelJob';
+  ipcMain.handle(channel6, async (event: IpcMainInvokeEvent, data: unknown) => {
+    if (!enrichmentQueue) {
+      return createErrorResult(
+        new Error('Enrichment queue not initialized'),
+        IpcErrorCode.SERVICE_UNAVAILABLE,
+        'company:cancelJob'
+      );
+    }
+
+    // Validate jobId with Zod
+    const validationResult = JobIdSchema.safeParse(data);
+    if (!validationResult.success) {
+      return createErrorResult(
+        new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
+        IpcErrorCode.VALIDATION_ERROR,
+        'company:cancelJob'
+      );
+    }
+
+    const { jobId } = validationResult.data;
+
+    try {
+      const result = await enrichmentQueue.cancelJob(jobId);
+
+      if (!result.success) {
+        return createErrorResult(
+          new Error(result.error || 'Failed to cancel job'),
+          IpcErrorCode.OPERATION_FAILED,
+          'company:cancelJob'
+        );
+      }
+
+      logger.info('Job cancelled via IPC', { jobId });
+
+      return createSuccessResult(undefined, 'Job cancelled successfully');
+    } catch (error) {
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:cancelJob');
+    }
+  });
+  registeredEvents.push(channel6);
+
+  logger.info('Company intelligence IPC handlers registered successfully', {
+    handlerCount: registeredEvents.length
+  });
+}

@@ -294,6 +294,90 @@ export class TransformersService implements TransformersServiceInterface {
   }
 
   /**
+   * Generate embeddings from text using feature extraction pipeline
+   * @param text - Input text to embed
+   * @returns Float32Array embedding vector
+   */
+  public async generateEmbedding(text: string): Promise<Float32Array> {
+    try {
+      if (!transformers) {
+        throw new Error('Transformers module not initialized');
+      }
+
+      // Use a lightweight embedding model
+      const embedder = await transformers.pipeline(
+        'feature-extraction',
+        'Xenova/all-MiniLM-L6-v2', // Small, fast sentence embedding model
+        {
+          quantized: true,
+          progress_callback: undefined, // Disable progress for faster loading
+        }
+      );
+
+      // Generate embedding
+      const result = await embedder(text, {
+        pooling: 'mean', // Use mean pooling for sentence embeddings
+        normalize: true, // Normalize embeddings for cosine similarity
+      });
+
+      // Convert result to Float32Array
+      let embedding: Float32Array;
+      if (result?.data && Array.isArray(result.data)) {
+        embedding = new Float32Array(result.data);
+      } else if (Array.isArray(result)) {
+        // Handle different output formats
+        const flatResult = result.flat();
+        embedding = new Float32Array(flatResult);
+      } else {
+        throw new Error('Unexpected embedding result format');
+      }
+
+      logger.debug('Generated embedding', { 
+        textLength: text.length, 
+        embeddingDim: embedding.length 
+      });
+
+      return embedding;
+    } catch (error) {
+      logger.error('Error generating embedding:', { 
+        error: error instanceof Error ? error.message : String(error),
+        textLength: text.length 
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Calculate cosine similarity between two embeddings
+   * @param embedding1 - First embedding vector
+   * @param embedding2 - Second embedding vector
+   * @returns Similarity score between 0 and 1
+   */
+  public static calculateCosineSimilarity(
+    embedding1: Float32Array, 
+    embedding2: Float32Array
+  ): number {
+    if (embedding1.length !== embedding2.length) {
+      throw new Error('Embedding dimensions must match');
+    }
+
+    let dotProduct = 0;
+    let norm1 = 0;
+    let norm2 = 0;
+
+    for (let i = 0; i < embedding1.length; i++) {
+      dotProduct += embedding1[i] * embedding2[i];
+      norm1 += embedding1[i] * embedding1[i];
+      norm2 += embedding2[i] * embedding2[i];
+    }
+
+    const magnitude = Math.sqrt(norm1) * Math.sqrt(norm2);
+    if (magnitude === 0) return 0;
+
+    return dotProduct / magnitude;
+  }
+
+  /**
    * Clear the model cache
    * @returns Success status
    */

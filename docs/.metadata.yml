@@ -31,7 +31,7 @@ documentation:
     vision: docs/00-vision/
     roadmap: docs/01-roadmap/
     epics: docs/02-epics/
-    stories: docs/03-user-stories/
+    stories: docs/02-epics/
     specs: docs/04-specifications/
     implementation: docs/05-implementation/
   stats:
@@ -45,7 +45,7 @@ tools_config:
     context_paths:
     - docs/00-vision
     - docs/02-epics
-    - docs/03-user-stories
+    - docs/02-epics
   claude:
     instructions_path: claude.md
     project_knowledge:

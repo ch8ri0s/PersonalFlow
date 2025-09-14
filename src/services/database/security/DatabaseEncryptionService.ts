@@ -149,15 +149,19 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
    */
   async regenerateEncryptionKey(): Promise<void> {
     this.ensureInitialized();
-    
+
     try {
       // Delete existing key
       await secureStorage.deleteEncryptionKey(DB_KEY_ID);
-      
+
       // Generate new key
-      this.encryptionKey = await secureStorage.generateEncryptionKey(DB_KEY_ID);
-      
-      logger.info('Encryption key regenerated successfully');
+      const generateResult = await secureStorage.generateEncryptionKey(DB_KEY_ID);
+      if (generateResult.success && generateResult.data) {
+        this.encryptionKey = generateResult.data;
+        logger.info('Encryption key regenerated successfully');
+      } else {
+        throw new Error(`Failed to generate encryption key: ${generateResult.error}`);
+      }
     } catch (error: any) {
       logger.error('Failed to regenerate encryption key:', { error: error.message });
       throw new Error(`Failed to regenerate encryption key: ${error.message}`);
@@ -169,9 +173,10 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
    */
   async getEncryptionKeyStatus(): Promise<EncryptionKeyStatus> {
     try {
-      const hasSecureKey = !!(await secureStorage.getEncryptionKey(DB_KEY_ID));
+      const keyResult = await secureStorage.getEncryptionKey(DB_KEY_ID);
+      const hasSecureKey = keyResult.success && !!keyResult.data;
       const hasLegacyKey = this.keyPath ? existsSync(this.keyPath) : false;
-      
+
       if (hasSecureKey) {
         return {
           hasKey: true,
@@ -209,14 +214,14 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
 
     try {
       logger.info('Migrating legacy encryption key to secure storage...');
-      const key = await secureStorage.migrateKeyToSecureStorage(DB_KEY_ID, this.keyPath);
-      
-      if (key) {
-        this.encryptionKey = key;
+      const migrateResult = await secureStorage.migrateKeyToSecureStorage(DB_KEY_ID, this.keyPath);
+
+      if (migrateResult.success && migrateResult.data) {
+        this.encryptionKey = migrateResult.data;
         logger.info('Successfully migrated encryption key to secure storage');
         return true;
       } else {
-        logger.warn('Failed to migrate legacy encryption key');
+        logger.warn('Failed to migrate legacy encryption key:', migrateResult.error);
         return false;
       }
     } catch (error: any) {
@@ -232,25 +237,32 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
   private async _loadEncryptionKeyFromSecureStorage(): Promise<void> {
     try {
       // First, try to get the key from secure storage
-      let key = await secureStorage.getEncryptionKey(DB_KEY_ID);
-      
+      const keyResult = await secureStorage.getEncryptionKey(DB_KEY_ID);
+      let key = keyResult.success ? keyResult.data : null;
+
       if (!key) {
         // Check if there's a legacy key file to migrate
         if (this.keyPath && existsSync(this.keyPath)) {
           logger.info('Found legacy encryption key, migrating to secure storage...');
-          key = await secureStorage.migrateKeyToSecureStorage(DB_KEY_ID, this.keyPath);
-          if (key) {
+          const migrateResult = await secureStorage.migrateKeyToSecureStorage(DB_KEY_ID, this.keyPath);
+          if (migrateResult.success && migrateResult.data) {
+            key = migrateResult.data;
             logger.info('Successfully migrated encryption key to secure storage');
           }
         }
       }
-      
+
       if (!key) {
         // Generate a new key if none exists
         logger.info('No encryption key found, generating new key...');
-        key = await secureStorage.generateEncryptionKey(DB_KEY_ID);
+        const generateResult = await secureStorage.generateEncryptionKey(DB_KEY_ID);
+        if (generateResult.success && generateResult.data) {
+          key = generateResult.data;
+        } else {
+          throw new Error(`Failed to generate encryption key: ${generateResult.error}`);
+        }
       }
-      
+
       this.encryptionKey = key;
       logger.info('Encryption key loaded successfully from secure storage');
     } catch (error: any) {
@@ -267,14 +279,20 @@ export class DatabaseEncryptionService implements DatabaseEncryption, DatabaseSe
     if (this.encryptionKey) {
       return this.encryptionKey;
     }
-    
+
     logger.warn('_loadEncryptionKey called without initialization, loading from secure storage');
-    const key = await secureStorage.getEncryptionKey(DB_KEY_ID);
-    if (!key) {
-      return await secureStorage.generateEncryptionKey(DB_KEY_ID);
+    const keyResult = await secureStorage.getEncryptionKey(DB_KEY_ID);
+    if (!keyResult.success || !keyResult.data) {
+      const generateResult = await secureStorage.generateEncryptionKey(DB_KEY_ID);
+      if (generateResult.success && generateResult.data) {
+        this.encryptionKey = generateResult.data;
+        return generateResult.data;
+      } else {
+        throw new Error(`Failed to generate encryption key: ${generateResult.error}`);
+      }
     }
-    this.encryptionKey = key;
-    return key;
+    this.encryptionKey = keyResult.data;
+    return keyResult.data;
   }
 
   private ensureInitialized(): void {

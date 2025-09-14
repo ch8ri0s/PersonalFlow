@@ -1,10 +1,16 @@
-name: Coverage Report
+# 🚨 DEPRECATED: This workflow has been replaced by optimized-unified-ci-cd.yml
+# Status: DISABLED - Coverage reporting is now integrated in the unified pipeline
+# Migration: Completed with optimized-unified-ci-cd.yml
+name: Coverage Report (DEPRECATED)
 
 on:
   push:
     branches: [ main, dev ]
   pull_request:
     branches: [ main ]
+
+# DISABLED: Coverage reporting integrated into optimized-unified-ci-cd.yml
+if: false
 
 jobs:
   coverage:

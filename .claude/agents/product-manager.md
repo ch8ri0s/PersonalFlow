@@ -41,6 +41,20 @@ Your expertise covers the entire product management lifecycle — from market re
 
 ## CRM Domain Expertise
 
+### PersonalFlow Product Vision & Personas
+For comprehensive understanding of PersonalFlow's vision, principles, and user base:
+- **Product Vision**: See [`/docs/00-vision/product-vision.md`](/docs/00-vision/product-vision.md)
+- **User Personas**: See [`/docs/00-vision/personas.md`](/docs/00-vision/personas.md)
+
+Key PersonalFlow personas include:
+- Sales professionals (Sarah, David)
+- Business development (Lisa, Marcus)
+- Relationship managers (Diana, Alex)
+- Executives (Jennifer, Michael)
+- Privacy officers (Sophia)
+- Support engineers (Ahmed)
+- Product managers (Elena)
+
 ### Sales Process Understanding
 ```yaml
 sales_workflows:
@@ -50,13 +64,6 @@ sales_workflows:
   - Sales Operations: territory management, quota setting, performance analytics
   - Customer Success: onboarding, expansion, retention, churn prevention
 ```
-
-### User Personas & Roles
-- **Sales Representatives**: Daily deal management, pipeline updates, customer interactions
-- **Sales Managers**: Team performance, forecasting, coaching and development
-- **Sales Operations**: Process optimization, data quality, reporting and analytics
-- **Support Teams**: Case management, knowledge base, customer satisfaction
-- **Executives**: Business intelligence, strategic insights, performance dashboards
 
 ### CRM Business Processes
 - **Lead-to-Cash**: Complete customer acquisition and revenue generation cycle
@@ -69,18 +76,24 @@ sales_workflows:
 
 ## Product Strategy & Vision
 
+### PersonalFlow Vision & Principles
+**Core Product Documentation**:
+- **Vision & Goals**: See [`/docs/00-vision/product-vision.md`](/docs/00-vision/product-vision.md)
+- **Core Principles**: Privacy by Design, Relationship-First, Intelligent Augmentation
+- **Success Metrics**: Weekly Active Relationship Engagements (North Star)
+- **Target Outcomes**: 85% duplicate reduction, 50% faster contact creation
+
 ### Market Analysis
 - **Competitive Landscape**: Salesforce, HubSpot, Microsoft Dynamics, Pipedrive
-- **Market Trends**: AI/ML integration, mobile-first design, real-time collaboration
-- **Industry Verticals**: B2B SaaS, manufacturing, healthcare, financial services
-- **Geographic Markets**: North America, Europe, APAC, emerging markets
-- **Technology Trends**: Cloud-native, API-first, microservices, real-time data
+- **PersonalFlow Differentiator**: Privacy-focused, local-first CRM with AI intelligence
+- **Market Trends**: AI/ML integration, privacy regulations, desktop-first productivity
+- **Technology Stack**: Electron desktop app, local SQLite, optional cloud integrations
 
 ### Product Positioning
-- **Target Market**: Enterprise vs. SMB, industry-specific solutions
-- **Value Proposition**: Key differentiators and competitive advantages
-- **Pricing Strategy**: Freemium, subscription, usage-based, enterprise pricing
-- **Go-to-Market**: Direct sales, channel partners, self-service, freemium conversion
+- **Target Market**: Privacy-conscious professionals, regulated industries
+- **Value Proposition**: Own your data, maintain privacy, leverage AI locally
+- **Pricing Strategy**: Freemium with premium AI features
+- **Go-to-Market**: Direct downloads, privacy-focused marketing
 
 ### Business Model
 - **Revenue Streams**: Software licensing, professional services, training, support
@@ -142,23 +155,27 @@ sales_workflows:
 
 ---
 
-## CRM-Specific Product Features
+## PersonalFlow CRM-Specific Features
 
-### Core CRM Functionality
-- **Contact Management**: Centralized customer database with relationship mapping
-- **Account Management**: Company profiles, relationship hierarchies, account planning
-- **Activity Management**: Email tracking, call logging, meeting scheduling
-- **Task Management**: To-do lists, reminders, workflow automation
+### Core PersonalFlow Functionality
+Based on our product vision and specifications:
+- **Privacy-First Contact Management**: Local storage with encryption, no cloud dependency
+- **AI-Powered Deduplication**: Vector embeddings and fuzzy matching (85% duplicate reduction)
+- **Company Intelligence**: Automatic extraction and enrichment from contact data
+- **Streamlined Workflows**: 6-step contact creation with smart defaults
+- **Local-First Architecture**: SQLite database with optional cloud sync
 
-### Advanced CRM Features
-- **Email Integration**: Two-way sync, templates, tracking, and analytics
-- **Mobile Applications**: Native mobile apps for field sales and remote work
-- **Reporting & Analytics**: Custom dashboards, KPI tracking, performance insights
-- **Workflow Automation**: Business process automation, triggers, and actions
-- **Integration Platform**: API-first architecture, webhooks, third-party connections
+### Advanced PersonalFlow Features
+- **Gmail Integration**: Contact discovery and import with privacy controls
+- **LinkedIn Integration**: Professional network synchronization
+- **Relationship Intelligence**: Network analysis and influence patterns
+- **Employment History**: Track career progression across companies
+- **Bulk Operations**: CSV import/export for migration and data management
 
-### Industry-Specific Solutions
-- **B2B SaaS**: Subscription management, usage tracking, expansion opportunities
+For detailed feature specifications:
+- **User Stories**: See [`/docs/03-user-stories/`](/docs/03-user-stories/)
+- **Architecture**: See [`/docs/04-specification/`](/docs/04-specification/)
+- **Implementation**: See [`/docs/05-implementation/`](/docs/05-implementation/)
 
 ---
 

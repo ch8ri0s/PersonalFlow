@@ -1,0 +1,74 @@
+# Epic 05: CSV Import/Export
+
+## Epic Overview
+
+**Epic ID**: EPIC-05
+**Epic Title**: CSV Import/Export
+**Implementation Status**: 40% Complete
+**Priority**: P2 (Medium)
+**Phase**: Phase 1 - MVP Foundation
+
+## Business Value
+
+CSV Import/Export ensures data portability and migration capabilities for PersonalFlow CRM users. This epic enables seamless data transfer from other CRM systems, spreadsheet applications, and provides export functionality for data backup and external analysis while maintaining data integrity and privacy standards.
+
+## User Personas
+
+**Primary Personas**:
+- **The CRM Migrator**: Moving from other CRM systems
+- **The Data-Conscious Professional**: Needs data backup and portability
+- **The Spreadsheet User**: Works with contact data in Excel/Sheets
+- **The Privacy Advocate**: Requires complete data control and portability
+
+## Epic Scope & User Stories (10 stories)
+
+### Data Import (7 stories)
+- **US-062**: Import Contacts from CSV *(40% complete)*
+- **US-063**: Upload CSV File *(60% complete)*
+- **US-064**: Auto-detect CSV Format *(30% complete)*
+- **US-065**: Handle Complex CSV Structures *(25% complete)*
+- **US-066**: Validate Contact Information *(50% complete)*
+- **US-067**: Validate Email and Phone Numbers *(45% complete)*
+- **US-068**: Detect and Handle Duplicates *(35% complete)*
+
+### Data Export & Reporting (3 stories)
+- **US-069**: Download Error Report *(40% complete)*
+- **US-070**: Export Contacts to CSV *(80% complete)*
+- **US-071**: Generate Data Portability Report *(60% complete)*
+
+## Technical Architecture
+
+### Core Services
+- **CSVImportService**: File parsing and validation
+- **CSVExportService**: Data serialization and export
+- **DataValidationService**: Import data quality assurance
+- **CSVFormatDetector**: Automatic format recognition
+
+### Implementation Progress
+
+### ✅ Completed Features (40%)
+- Basic CSV export functionality
+- Contact serialization for export
+- File upload interface
+- Basic validation framework
+
+### 🔄 In Progress Features (60%)
+- Complete import workflow implementation
+- Advanced field mapping interface
+- Comprehensive validation system
+- Auto-format detection
+- Duplicate handling during import
+- Error reporting and recovery
+
+## Next Steps
+
+### Immediate Priority
+1. Complete import workflow implementation
+2. Field mapping interface development
+3. Validation system enhancement
+4. Duplicate detection integration
+
+---
+
+*Epic Owner: Data Team*
+*Last Updated: 2025-01-15*

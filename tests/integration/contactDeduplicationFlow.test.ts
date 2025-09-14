@@ -137,16 +137,20 @@ describe('Contact Deduplication E2E Integration', () => {
   });
 
   test('should detect exact name match with high confidence', async () => {
-    // Create an existing contact
-    const existingContact = await services.contactService.createContact({
-      firstName: 'Roger',
-      lastName: 'Federer',
+    // Create an existing contact using the proper create method
+    const createResult = await services.contactService.create({
+      first_name: 'Roger',
+      last_name: 'Federer',
       email: 'roger.federer@tennis.com',
       phone: '+1-555-0123',
       company: 'ATP',
     });
 
-    expect(existingContact).not.toBeNull();
+    console.log('Contact creation result:', createResult);
+    expect(createResult.success).toBe(true);
+    expect(createResult.data).not.toBeNull();
+
+    const existingContact = createResult.data;
 
     // Check for duplicates
     const newContactData = {
@@ -161,6 +165,7 @@ describe('Contact Deduplication E2E Integration', () => {
         newContactData
       );
 
+    console.log('Duplicate check result:', JSON.stringify(result, null, 2));
     expect(result.success).toBe(true);
     expect(result.data.hasDuplicates).toBe(true);
     expect(result.data.confidence).toBeGreaterThan(90);

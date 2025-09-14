@@ -1,4 +1,7 @@
-name: 🔍 Optimized PR Checks
+# 🚨 DEPRECATED: This workflow has been replaced by optimized-unified-ci-cd.yml
+# Status: DISABLED - New optimized workflow provides comprehensive PR checks
+# Migration: Completed with optimized-unified-ci-cd.yml
+name: 🔍 Optimized PR Checks (DEPRECATED)
 
 on:
   pull_request:
@@ -8,6 +11,9 @@ on:
       - 'tests/**/*.{ts,tsx,js,jsx}'
       - 'package*.json'
       - 'tsconfig*.json'
+
+# DISABLED: Replaced by optimized-unified-ci-cd.yml
+if: false
       - '.github/workflows/**'
 
 concurrency:

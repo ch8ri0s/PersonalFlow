@@ -1,4 +1,7 @@
-name: 📊 Streamlined Coverage
+# 🚨 DEPRECATED: This workflow has been replaced by optimized-unified-ci-cd.yml
+# Status: DISABLED - Coverage is now handled by the unified pipeline
+# Migration: Completed with optimized-unified-ci-cd.yml
+name: 📊 Streamlined Coverage (DEPRECATED)
 
 on:
   push:
@@ -8,6 +11,9 @@ on:
       - 'tests/**/*.{ts,tsx,js,jsx}'
   pull_request:
     branches: [ main ]
+
+# DISABLED: Coverage integrated into optimized-unified-ci-cd.yml
+if: false
     paths:
       - 'src/**/*.{ts,tsx,js,jsx}'
       - 'tests/**/*.{ts,tsx,js,jsx}'

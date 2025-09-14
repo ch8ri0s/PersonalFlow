@@ -108,6 +108,79 @@ if (typeof window !== 'undefined') {
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
   }));
+
+  // Mock window.api for renderer process tests
+  Object.defineProperty(window, 'api', {
+    value: {
+      // Core API methods
+      invoke: vi.fn().mockResolvedValue({ success: true, data: null }),
+
+      // Contact API
+      getContacts: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      getContactById: vi.fn().mockResolvedValue({ success: true, data: null }),
+      createContact: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+      updateContact: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+      deleteContact: vi.fn().mockResolvedValue({ success: true, data: true }),
+      bulkDeleteContacts: vi.fn().mockResolvedValue({ success: true, data: { deletedCount: 0 } }),
+      checkDuplicates: vi.fn().mockResolvedValue({
+        success: true,
+        data: { hasDuplicates: false, possibleDuplicates: [], confidence: 0 }
+      }),
+
+      // Company API
+      getCompanies: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      getCompanyById: vi.fn().mockResolvedValue({ success: true, data: null }),
+      createCompany: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+      updateCompany: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+      deleteCompany: vi.fn().mockResolvedValue({ success: true, data: true }),
+
+      // Gmail API
+      getGmailSuggestions: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      refreshGmailSuggestions: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      addGmailSuggestion: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+      rejectGmailSuggestion: vi.fn().mockResolvedValue({ success: true, data: true }),
+      authorizeGmail: vi.fn().mockResolvedValue({ success: true, data: { authorized: true } }),
+
+      // Intelligence API
+      findDuplicates: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      mergeDuplicates: vi.fn().mockResolvedValue({ success: true, data: { mergedContactId: 'mock-id' } }),
+
+      // Analytics API
+      analytics: {
+        track: vi.fn().mockResolvedValue(undefined),
+        identify: vi.fn().mockResolvedValue(undefined),
+        page: vi.fn().mockResolvedValue(undefined),
+      },
+
+      // Settings API
+      getSettings: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          analyticsSettings: {
+            enabled: false,
+            shareErrorData: false,
+            shareUsageData: false,
+            consentDate: null,
+          },
+          debugTraces: false,
+        }
+      }),
+      updateSettings: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+
+      // System API
+      getSystemInfo: vi.fn().mockResolvedValue({ success: true, data: { version: '1.0.0' } }),
+      openExternal: vi.fn().mockResolvedValue({ success: true, data: undefined }),
+      showOpenDialog: vi.fn().mockResolvedValue({ success: true, data: { filePaths: [] } }),
+      showSaveDialog: vi.fn().mockResolvedValue({ success: true, data: { filePath: '' } }),
+
+      // Event listeners
+      on: vi.fn(),
+      off: vi.fn(),
+      removeAllListeners: vi.fn(),
+    },
+    writable: true,
+    configurable: true,
+  });
 }
 
 // Mock logger before other imports
@@ -220,6 +293,88 @@ vi.mock('electron', () => ({
     showOpenDialog: vi.fn(),
     showSaveDialog: vi.fn(),
     showMessageBox: vi.fn(),
+  },
+  safeStorage: {
+    isEncryptionAvailable: vi.fn().mockReturnValue(true),
+    encryptString: vi.fn().mockImplementation((plainText: string) => Buffer.from(`encrypted:${plainText}`)),
+    decryptString: vi.fn().mockImplementation((encrypted: Buffer) => {
+      const str = encrypted.toString();
+      return str.replace('encrypted:', '');
+    }),
+  },
+}));
+
+// Mock SecureStorageService
+vi.mock('../../src/services/SecureStorageService', () => ({
+  SecureStorageService: vi.fn().mockImplementation(() => ({
+    isAvailable: vi.fn().mockReturnValue(true),
+    generateEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
+      // Generate a proper 32-byte key for AES-256
+      const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+      return Promise.resolve({
+        success: true,
+        data: key,
+      });
+    }),
+    getEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
+      // Generate a proper 32-byte key for AES-256
+      const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+      return Promise.resolve({
+        success: true,
+        data: key,
+      });
+    }),
+    setEncryptionKey: vi.fn().mockResolvedValue({
+      success: true,
+      data: undefined,
+    }),
+    deleteEncryptionKey: vi.fn().mockResolvedValue({
+      success: true,
+      data: true,
+    }),
+    migrateKeyToSecureStorage: vi.fn().mockImplementation((keyId: string) => {
+      // Generate a proper 32-byte key for AES-256
+      const key = Buffer.alloc(32, `migrated-key-${keyId}`.repeat(10).slice(0, 32));
+      return Promise.resolve({
+        success: true,
+        data: key,
+      });
+    }),
+  })),
+  secureStorage: {
+    isAvailable: vi.fn().mockReturnValue(true),
+    generateEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
+      // Generate a proper 32-byte key for AES-256
+      const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+      return Promise.resolve({
+        success: true,
+        data: key,
+      });
+    }),
+    getEncryptionKey: vi.fn().mockImplementation((keyId: string) => {
+      // Generate a proper 32-byte key for AES-256
+      const key = Buffer.alloc(32, `mock-key-${keyId}`.repeat(10).slice(0, 32));
+      return Promise.resolve({
+        success: true,
+        data: key,
+      });
+    }),
+    setEncryptionKey: vi.fn().mockResolvedValue({
+      success: true,
+      data: undefined,
+    }),
+    deleteEncryptionKey: vi.fn().mockResolvedValue({
+      success: true,
+      data: true,
+    }),
+    migrateKeyToSecureStorage: vi.fn().mockImplementation((keyId: string) => {
+      // Generate a proper 32-byte key for AES-256
+      const key = Buffer.alloc(32, `migrated-key-${keyId}`.repeat(10).slice(0, 32));
+      return Promise.resolve({
+        success: true,
+        data: key,
+      });
+    }),
   },
 }));
 

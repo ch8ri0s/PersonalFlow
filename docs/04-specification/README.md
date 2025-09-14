@@ -44,6 +44,30 @@ This directory contains the comprehensive system architecture specification for 
 - Performance optimization strategies
 - Comprehensive testing approach
 
+### **[data-models/](./data-models/)**
+**Database schemas and data modeling specifications**
+- DBML schema definitions
+- Knowledge graph ontology (TTL format)
+- Vector search implementation patterns
+- SQL to graph mapping specifications
+- Electron-specific vector search guidance
+
+### **[diagrams/](./diagrams/)**
+**System architecture diagrams (PlantUML format)**
+- System context diagram
+- Service architecture visualization
+- Data model entity relationships
+- Security architecture layers
+- Integration architecture patterns
+- Deployment architecture
+
+### **[patterns/](./patterns/)**
+**Architectural patterns and implementation guides**
+- Component composition patterns for React/TypeScript
+- Contact deduplication system architecture
+- Dependency injection container pattern
+- Streamlined contact workflow architecture
+
 ---
 
 ## 🎯 Architecture Highlights

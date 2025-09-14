@@ -1,4 +1,7 @@
-name: 🚀 Unified CI/CD Pipeline - PersonalFlow
+# 🚨 DEPRECATED: This workflow has been replaced by optimized-unified-ci-cd.yml
+# Status: DISABLED - New optimized version provides better performance and features
+# Migration: Completed with optimized-unified-ci-cd.yml (Enhanced smart execution, better caching, improved error handling)
+name: 🚀 Unified CI/CD Pipeline - PersonalFlow (DEPRECATED)
 
 on:
   push:
@@ -24,6 +27,9 @@ on:
         required: false
         default: 'false'
         type: boolean
+
+# DISABLED: Replaced by optimized-unified-ci-cd.yml
+if: false
 
 # Prevent duplicate runs for same commit
 concurrency:

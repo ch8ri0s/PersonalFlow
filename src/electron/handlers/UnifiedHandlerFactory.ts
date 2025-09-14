@@ -29,6 +29,8 @@ import {
   validateCrudOperation,
   ValidationConfig,
   ZodSchemaLike,
+  validateCustomHandlerArgs,
+  validateMultipleSchemas,
 } from './utils/ValidationUtils';
 import {
   executeCreateOperation,
@@ -469,38 +471,28 @@ export class UnifiedHandlerFactory {
       context: string;
     }
   ): ServiceResult<any> | null {
-    // Import validation utilities at runtime to avoid circular dependencies
-    try {
-      const ValidationUtils = require('./utils/ValidationUtils');
-      
-      // Validate required parameters
-      if (options.requiredParams || options.validateParams) {
-        const paramValidation = ValidationUtils.validateCustomHandlerArgs(
-          args as any[],
-          options.requiredParams,
-          options.validateParams as ((args: any[]) => boolean) | undefined
-        );
-        if (!paramValidation.isValid && paramValidation.error) {
-          return paramValidation.error;
-        }
+    // Validate required parameters
+    if (options.requiredParams || options.validateParams) {
+      const paramValidation = validateCustomHandlerArgs(
+        args as any[],
+        options.requiredParams,
+        options.validateParams as ((args: any[]) => boolean) | undefined
+      );
+      if (!paramValidation.isValid && paramValidation.error) {
+        return paramValidation.error;
       }
-
-      // Schema validation
-      if (options.schema) {
-        const schemas = Array.isArray(options.schema) ? options.schema : [options.schema];
-        const schemaValidation = ValidationUtils.validateMultipleSchemas(args as any[], schemas, options.context);
-        if (!schemaValidation.isValid && schemaValidation.error) {
-          return schemaValidation.error;
-        }
-      }
-
-      return null;
-    } catch (error) {
-      logger.warn('Failed to load ValidationUtils, skipping advanced validation:', { 
-        error: error instanceof Error ? error.message : String(error) 
-      });
-      return null;
     }
+
+    // Schema validation
+    if (options.schema) {
+      const schemas = Array.isArray(options.schema) ? options.schema : [options.schema];
+      const schemaValidation = validateMultipleSchemas(args as any[], schemas, options.context);
+      if (!schemaValidation.isValid && schemaValidation.error) {
+        return schemaValidation.error;
+      }
+    }
+
+    return null;
   }
 
   /**

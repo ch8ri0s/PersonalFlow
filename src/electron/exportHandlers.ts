@@ -8,10 +8,14 @@ import { dialog, app, IpcMain, BrowserWindow } from 'electron';
 
 interface Services {
   contactService?: {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     exportContacts: (filePath: string, format: string) => Promise<any>;
     exportContactDetails: (
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       contactId: string,
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       filePath: string,
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       format: string
     ) => Promise<any>;
   };

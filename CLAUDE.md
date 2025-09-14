@@ -10,7 +10,7 @@ PersonalFlow is a **privacy-focused desktop CRM** for professionals who value da
 
 **Target Users**: Privacy-conscious professionals, sales professionals, founders, regulated industry professionals
 
-→ **Complete Product Vision**: See [`/docs/00-vision/`](/docs/00-vision/) and [`/docs/03-user-stories/00-overview.md`](/docs/03-user-stories/00-overview.md)
+→ **Complete Product Vision**: See [`/docs/00-vision/`](/docs/00-vision/) and [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
 
 ## 📚 Architecture & Specifications
 

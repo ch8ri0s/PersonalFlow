@@ -1,13 +1,27 @@
 # US-019: Extract company from
 
 ## Story
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **As a** Sales Manager  
 **I want to** extract company from  
 **So that** efficiently manage contacts
 
 ## Context
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 This story is part of [EPIC-006](../../02-epics/epic-006-*.md)
 
 Source specification: [company-intelligence-bdd-spec.md](../../04-specifications/bdd/company-intelligence-bdd-spec.md)
@@ -15,7 +29,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 ## Acceptance Criteria
 
 ### AC1: Email Domain Company Extraction
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I create a contact with a business email address (e.g., john@acmecorp.com)
 - **When** the contact is saved
 - **Then** the system should extract the potential company name from the domain within 2 seconds
@@ -27,7 +48,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** extraction should happen in the background without blocking contact creation
 
 ### AC2: Email Signature Company Extraction
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I create a contact with email content or signature information
 - **When** company extraction runs
 - **Then** the system should identify company names from signatures using patterns like:
@@ -40,7 +68,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** multiple potential companies should be ranked by confidence
 
 ### AC3: Company Name Normalization and Matching
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** a company name has been extracted from contact data
 - **When** the system processes the extracted name
 - **Then** company names should be normalized to handle:
@@ -53,7 +88,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** exact matches should be linked immediately
 
 ### AC4: Company Creation Suggestion Workflow
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** no existing company matches the extracted company name
 - **When** extraction is complete
 - **Then** I should see a company creation suggestion:
@@ -66,7 +108,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** company creation should be optional and not block contact creation
 
 ### AC5: Multiple Company Candidates Handling
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** multiple potential companies are extracted from contact data
 - **When** the extraction process completes
 - **Then** up to 3 company candidates should be presented:
@@ -80,7 +129,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** only the selected company should be associated with the contact
 
 ### AC6: Privacy-Compliant Extraction
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** company extraction is running
 - **When** processing contact information
 - **Then** extraction should:
@@ -92,7 +148,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** extraction preferences should be configurable per user
 
 ### AC7: Extraction Performance and Reliability
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** company extraction is triggered
 - **When** the extraction process runs
 - **Then** the system should:
@@ -104,7 +167,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** extraction should be retryable from the contact detail page
 
 ### AC8: Existing Company Association
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** a company is successfully extracted and matches an existing company
 - **When** the match is confirmed (automatically or by user)
 - **Then** the contact should be associated with the existing company
@@ -113,7 +183,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** any employment relationship metadata should be recorded (current employment)
 
 ### AC9: Extraction Result Display and Feedback
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** company extraction has completed
 - **When** results are available
 - **Then** extraction results should be displayed with:
@@ -125,7 +202,14 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** users should be able to manually trigger re-extraction if needed
 
 ### AC10: Error Handling and Fallback
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** company extraction encounters an error
 - **When** the extraction process fails
 - **Then** the system should:
@@ -136,12 +220,27 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - **And** partial failures should not prevent the parts that work (e.g., domain extraction works but signature extraction fails)
 - **And** network errors should not affect local domain-based extraction
 
+<<<<<<< HEAD
+<<<<<<< HEAD
+
+
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ## Scenarios
 
 - Extract company from email signature
 
 ## Design Requirements
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Responsive layout (mobile to 4K)
 - Dark mode support
 - Accessibility (WCAG 2.1 AA)
@@ -149,14 +248,28 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - Error handling
 
 ## Technical Notes
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Real-time validation
 - LLM integration for deduplication
 - Background processing
 - Performance: <200ms response time
 
 ## Definition of Done
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [ ] BDD specification reviewed
 - [ ] Design approved
 - [ ] Unit tests written (>80% coverage)
@@ -167,33 +280,73 @@ Source specification: [company-intelligence-bdd-spec.md](../../04-specifications
 - [ ] Performance validated
 
 ## Links
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Epic: [EPIC-006](../../02-epics/epic-006-*.md)
 - BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/company-intelligence-bdd-spec.md)
 - Design: [Figma](#) (placeholder)
 - API Spec: [OpenAPI](#) (placeholder)
 
 ## Implementation Status
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Status**: Completed
 **Completion**: 85%
 **Last Updated**: 2025-09-13
 
 ### Implementation Details
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Backend**: CompanyExtractionService and CompanyLLMExtractionService fully implemented
 - **Frontend**: Company extraction integrated into StreamlinedContactWorkflow
 - **Database**: Company extraction and matching with proper indexing
 - **Tests**: Company extraction service tests with multiple extraction scenarios
 
 ### Technical Debt & Issues
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - LLM extraction needs additional prompt tuning for edge cases
 - Company normalization could benefit from expanded business entity suffix handling
 - Background processing throttling needs optimization for large batches
 
 ---
+<<<<<<< HEAD
+<<<<<<< HEAD
+*Generated: 2025-08-12*
+*Priority: SHOULD*
+*Size: M*
+=======
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 
 _Generated: 2025-08-12_
 _Priority: SHOULD_
 _Size: M_
+<<<<<<< HEAD
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

@@ -1,25 +1,54 @@
 # US-096: Compare feature performance
 
 ## Story
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **As a** Product Manager  
 **I want to** compare feature performance  
 **So that** efficiently manage contacts
 
 ## Context
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 This story is part of [EPIC-003](../../02-epics/epic-003-*.md)
 
 Source specification: [posthog-product-analytics-spec.md](../../04-specifications/bdd/posthog-product-analytics-spec.md)
 
 ## Acceptance Criteria
 
+<<<<<<< HEAD
+<<<<<<< HEAD
+
+
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ## Scenarios
 
 - Compare feature performance
 
 ## Design Requirements
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Responsive layout (mobile to 4K)
 - Dark mode support
 - Accessibility (WCAG 2.1 AA)
@@ -27,14 +56,28 @@ Source specification: [posthog-product-analytics-spec.md](../../04-specification
 - Error handling
 
 ## Technical Notes
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Real-time validation
 - LLM integration for deduplication
 - Background processing
 - Performance: <200ms response time
 
 ## Definition of Done
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [ ] BDD specification reviewed
 - [ ] Design approved
 - [ ] Unit tests written (>80% coverage)
@@ -45,14 +88,33 @@ Source specification: [posthog-product-analytics-spec.md](../../04-specification
 - [ ] Performance validated
 
 ## Links
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Epic: [EPIC-003](../../02-epics/epic-003-*.md)
 - BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/posthog-product-analytics-spec.md)
 - Design: [Figma](#) (placeholder)
 - API Spec: [OpenAPI](#) (placeholder)
 
 ---
+<<<<<<< HEAD
+<<<<<<< HEAD
+*Generated: 2025-08-12*
+*Priority: SHOULD*
+*Size: M*
+=======
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 
 _Generated: 2025-08-12_
 _Priority: SHOULD_
 _Size: M_
+<<<<<<< HEAD
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

@@ -8,12 +8,20 @@ This guide establishes reusable component patterns for PersonalFlow to ensure co
 
 Each component should have one clear purpose:
 
+Each component should have one clear purpose:
+
+Each component should have one clear purpose:
+
+
+Each component should have one clear purpose:
+
 - **Container Components**: Handle data fetching and state management
 - **Presentation Components**: Focus on UI rendering and user interaction
 - **Hook Components**: Encapsulate reusable logic
 - **Layout Components**: Define structure and positioning
 
 ### Component Size Guidelines
+
 
 - **Maximum 500 lines** per component file
 - **Maximum 100 lines** per function
@@ -38,6 +46,11 @@ export function ContactDetailBad({ contactId }: { contactId: string }) {
 export function ContactDetailContainer({ contactId }: { contactId: string }) {
   const { contact, loading, error } = useContact(contactId);
   const { editing, setEditing, handleSave } = useContactEditing(contact);
+  
+  if (loading) return <ContactDetailSkeleton />;
+  if (error) return <ErrorBoundary error={error} />;
+  if (!contact) return <NotFound />;
+  
 
   if (loading) return <ContactDetailSkeleton />;
   if (error) return <ErrorBoundary error={error} />;
@@ -53,6 +66,9 @@ export function ContactDetailContainer({ contactId }: { contactId: string }) {
   );
 }
 
+// ContactDetailPresentation.tsx
+// ContactDetailPresentation.tsx  
+// ContactDetailPresentation.tsx
 // ContactDetailPresentation.tsx
 export function ContactDetailPresentation({
   contact,
@@ -109,6 +125,19 @@ export function useContactEditing(contact: Contact | null) {
   const [editing, setEditing] = useState(false);
   const [formData, setFormData] = useState<Partial<Contact>>({});
 
+  const handleSave = useCallback(async (data: Partial<Contact>) => {
+    if (!contact) return;
+    
+    try {
+      const result = await window.api.invoke('contact:update', contact.id, data);
+      if (result.success) {
+        setEditing(false);
+        // Notify success
+      }
+    } catch (error) {
+      // Handle error
+    }
+  }, [contact]);
   const handleSave = useCallback(
     async (data: Partial<Contact>) => {
       if (!contact) return;
@@ -196,6 +225,10 @@ export { ContactCard };
 <ContactCard contact={contact}>
   <ContactCard.Header contact={contact} />
   <ContactCard.Methods contact={contact} />
+  <ContactCard.Actions 
+    contact={contact} 
+    onEdit={handleEdit} 
+    onDelete={handleDelete} 
   <ContactCard.Actions
     contact={contact}
     onEdit={handleEdit}
@@ -286,6 +319,11 @@ export function withLoading<P extends object>(
 ) {
   const WrappedComponent = (props: P & { loading?: boolean }) => {
     const { loading, ...componentProps } = props;
+    
+    if (loading) {
+      return <LoadingComponent />;
+    }
+    
 
     if (loading) {
       return <LoadingComponent />;
@@ -329,6 +367,12 @@ export function PageLayout({ title, subtitle, actions, children }: PageLayoutPro
 }
 
 // Usage
+<PageLayout
+  title="Contacts"
+<PageLayout 
+  title="Contacts" 
+<PageLayout
+  title="Contacts"
 <PageLayout
   title="Contacts"
   subtitle="Manage your connections"
@@ -431,6 +475,9 @@ export function useContactForm({ initialData, onSubmit }: {
   const handleChange = useCallback((name: string, value: string) => {
     setFormData(prev => ({ ...prev, [name]: value }));
 
+    
+
+
     // Clear error when user starts typing
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
@@ -439,6 +486,15 @@ export function useContactForm({ initialData, onSubmit }: {
 
   const validate = useCallback(() => {
     const newErrors: Record<string, string> = {};
+    
+    if (!formData.first_name.trim()) {
+      newErrors.first_name = 'First name is required';
+    }
+    
+    if (!formData.last_name.trim()) {
+      newErrors.last_name = 'Last name is required';
+    }
+    
 
     if (!formData.first_name.trim()) {
       newErrors.first_name = 'First name is required';
@@ -458,6 +514,9 @@ export function useContactForm({ initialData, onSubmit }: {
 
   const handleSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
+
+    
+
 
     if (validate()) {
       onSubmit(formData);
@@ -512,6 +571,9 @@ describe('ContactCard', () => {
     render(
       <ContactCard contact={MOCK_DATA.contact}>
         <ContactCard.Actions
+        <ContactCard.Actions 
+        <ContactCard.Actions
+        <ContactCard.Actions
           contact={MOCK_DATA.contact}
           onEdit={mockOnEdit}
           onDelete={mockOnDelete}
@@ -526,6 +588,9 @@ describe('ContactCard', () => {
   it('handles delete action with confirmation', () => {
     render(
       <ContactCard contact={MOCK_DATA.contact}>
+        <ContactCard.Actions
+        <ContactCard.Actions 
+        <ContactCard.Actions
         <ContactCard.Actions
           contact={MOCK_DATA.contact}
           onEdit={mockOnEdit}
@@ -551,6 +616,9 @@ import { MOCK_DATA } from '../../utils/test-mocks';
 // Mock API
 const mockApi = {
   invoke: jest.fn(),
+  invoke: jest.fn()
+  invoke: jest.fn(),
+  invoke: jest.fn(),
 };
 Object.defineProperty(window, 'api', { value: mockApi });
 
@@ -562,6 +630,9 @@ describe('useContact', () => {
   it('fetches contact successfully', async () => {
     mockApi.invoke.mockResolvedValue({
       success: true,
+      data: MOCK_DATA.contact,
+      data: MOCK_DATA.contact
+      data: MOCK_DATA.contact,
       data: MOCK_DATA.contact,
     });
 
@@ -575,6 +646,7 @@ describe('useContact', () => {
 
     expect(result.current.contact).toEqual(MOCK_DATA.contact);
     expect(result.current.error).toBeNull();
+    expect(mockApi.invoke).toHaveBeenCalledWith('contact:getById', 'contact-123');
     expect(mockApi.invoke).toHaveBeenCalledWith(
       'contact:getById',
       'contact-123'
@@ -584,6 +656,9 @@ describe('useContact', () => {
   it('handles fetch error', async () => {
     mockApi.invoke.mockResolvedValue({
       success: false,
+      error: 'Contact not found',
+      error: 'Contact not found'
+      error: 'Contact not found',
       error: 'Contact not found',
     });
 
@@ -619,6 +694,9 @@ export const ContactList = memo(function ContactList({
   // Memoize expensive filtering
   const filteredContacts = useMemo(() => {
     if (!searchTerm) return contacts;
+
+    
+
 
     return contacts.filter(contact =>
       contact.first_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -691,6 +769,11 @@ export function VirtualizedContactList({
 }: VirtualizedContactListProps) {
   const Row = useCallback(({ index, style }: { index: number; style: React.CSSProperties }) => {
     const contact = contacts[index];
+    
+    return (
+      <div style={style}>
+        <ContactListItem 
+          contact={contact} 
 
     return (
       <div style={style}>
@@ -719,6 +802,7 @@ export function VirtualizedContactList({
 
 ### 1. Component Organization
 
+
 ```
 src/components/
 ├── ui/                 # Reusable UI components
@@ -743,6 +827,7 @@ src/components/
 
 ### 2. Prop Patterns
 
+
 ```typescript
 // ✅ Good: Well-defined prop interface
 interface ContactCardProps {
@@ -764,6 +849,7 @@ interface ContactCardProps {
 
 ### 3. Error Handling
 
+
 ```typescript
 // ContactDetail.tsx
 export function ContactDetail({ contactId }: { contactId: string }) {
@@ -777,4 +863,7 @@ export function ContactDetail({ contactId }: { contactId: string }) {
 }
 ```
 
+This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.
+This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.
+This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.
 This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.

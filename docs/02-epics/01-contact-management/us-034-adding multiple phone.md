@@ -1,229 +1,298 @@
-# US-034: Adding Multiple Phone Numbers (KG Architecture)
+# US-034: Adding multiple phone
 
 ## Story
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-**As a** Sales Manager
-**I want to** add multiple phone numbers to contacts
-**So that** I can efficiently manage all contact methods
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+**As a** Sales Manager  
+**I want to** adding multiple phone  
+**So that** efficiently manage contacts
 
 ## Context
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-This story is part of the Entity Management Epic using Knowledge Graph architecture.
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-In the KG architecture, **phone numbers are first-class entities** linked to contacts via relationships. This allows:
-- Shared phone numbers between contacts
-- Rich metadata per phone number
-- Historical tracking of phone changes
-- Better deduplication
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+This story is part of [EPIC-001](../../02-epics/epic-001-*.md)
 
-## Knowledge Graph Implementation
-
-### Data Model
-```typescript
-// Phone entity
-{
-  type: 'Phone',
-  name: '+1 (555) 123-4567',
-  properties: {
-    number: '+15551234567',        // E.164 format
-    formatted: '+1 (555) 123-4567', // Display format
-    country_code: '+1',
-    is_verified: false,
-    can_receive_sms: true,
-    carrier: 'Verizon'              // Optional
-  }
-}
-
-// Relationship: Contact has Phone
-{
-  from_entity_id: contactId,
-  to_entity_id: phoneId,
-  relation_type: 'has_phone',
-  properties: {
-    type: 'mobile',     // mobile, work, home, fax, other
-    is_primary: true,
-    added_date: '2024-01-01',
-    label: 'Direct Line'
-  }
-}
-```
+Source specification: [add-contact-modal-bdd-spec.md](../../04-specifications/bdd/add-contact-modal-bdd-spec.md)
 
 ## Acceptance Criteria
 
 ### AC1: Add First Phone Number
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-- **Given** I am creating or editing a contact entity
-- **When** I add a phone number
-- **Then** the system should:
-  1. Create a Phone entity with the number
-  2. Create a 'has_phone' relationship to the contact
-  3. Mark it as primary automatically
-  4. Validate and format the number
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I am creating or editing a contact
+- **When** I add a phone number in the phone field
+- **Then** the phone number should be validated in real-time
+- **And** the system should accept various formats (see validation patterns)
+- **And** the phone number should auto-format on blur to standard format
+- **And** the first phone number should be marked as "Primary" by default
 
 ### AC2: Add Additional Phone Numbers
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-- **Given** A contact already has a phone number
-- **When** I add another phone number
-- **Then** the system should:
-  1. Check if the Phone entity already exists
-  2. If new, create the Phone entity
-  3. Create a new 'has_phone' relationship
-  4. Allow up to 5 phone relationships per contact
-  5. Let user specify the phone type
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-### AC3: Phone Number Type Management
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I have entered one phone number
+- **When** I click the "Add Phone Number" button or press Tab after the last phone field
+- **Then** a new phone number input field should appear immediately below
+- **And** the new field should include a type selector (Mobile, Work, Home, Other)
+- **And** I should be able to add up to 5 phone numbers total
+- **And** each additional field should have validation applied independently
 
-- **Given** Multiple phone relationships exist
-- **When** I manage phone types
-- **Then** the system should:
-  - Support types: Mobile, Work, Home, Fax, Other
-  - Prevent duplicate types (enforced by relationship properties)
-  - Show primary indicator clearly
-  - Allow changing primary designation
+### AC3: Phone Number Type Selection
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I am adding multiple phone numbers
+- **When** I select a type for each phone number
+- **Then** the available types should be:
+  - Mobile (default for first number)
+  - Work
+  - Home
+  - Fax
+  - Other
+- **And** each type can only be assigned once per contact
+- **And** if I try to use the same type twice, I should see: "This phone type is already used"
+- **And** the primary phone number indicator should be clearly visible
 
 ### AC4: Phone Number Formatting and Validation
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-- **Given** Various phone number formats
-- **When** Creating/updating a Phone entity
-- **Then** EntityService should:
-  - Parse and validate the number
-  - Store in E.164 format internally
-  - Maintain display format separately
-  - Support international numbers
-  - Auto-detect country when possible
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I enter phone numbers in various formats
+- **When** I input the numbers
+- **Then** the system should accept and auto-format:
+  - (555) 123-4567 → (555) 123-4567
+  - 555-123-4567 → (555) 123-4567
+  - 555.123.4567 → (555) 123-4567
+  - 5551234567 → (555) 123-4567
+  - +1 555 123 4567 → +1 (555) 123-4567
+  - International: +44 20 1234 5678 (preserved format)
+- **And** invalid formats should show error: "Please enter a valid phone number"
+- **And** formatting should occur on field blur, not while typing
 
 ### AC5: Remove Phone Numbers
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-- **Given** A contact with multiple phone numbers
-- **When** I remove a phone number
-- **Then** the system should:
-  1. Delete the 'has_phone' relationship
-  2. Keep the Phone entity (might be used elsewhere)
-  3. If removing primary, auto-promote next phone
-  4. Require at least one phone if contact requires it
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-### AC6: Primary Phone Management
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I have multiple phone numbers entered
+- **When** I click the remove button (×) next to a phone number
+- **Then** that phone number field should be removed immediately
+- **And** remaining phone numbers should maintain their types and order
+- **And** if I remove the primary phone, the next phone should become primary
+- **And** at least one phone number field should always remain available
+- **And** confirmation should be required if the phone number contains data
 
-- **Given** Multiple phone relationships
-- **When** Setting primary phone
-- **Then** the system should:
-  1. Update relationship property 'is_primary'
-  2. Ensure only one primary relationship
-  3. Use primary for quick actions
-  4. Sort primary first in displays
+### AC6: Primary Phone Number Management
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-### AC7: Duplicate Phone Prevention
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-- **Given** Adding a phone number
-- **When** The Phone entity already exists
-- **Then** the system should:
-  1. Detect existing Phone entity by normalized number
-  2. Reuse existing Phone entity
-  3. Only create new relationship
-  4. Show if phone is shared with other contacts
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I have multiple phone numbers
+- **When** I designate which phone is primary
+- **Then** I should be able to click a "Set as Primary" option for any phone
+- **And** only one phone can be primary at a time
+- **And** the primary phone should be visually distinguished (e.g., star icon, bold text)
+- **And** the primary phone should appear first in contact displays
+- **And** the primary phone should be used for quick dial actions
 
-### AC8: Shared Phone Numbers
+### AC7: Duplicate Phone Number Prevention
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-- **Given** Multiple contacts share a phone (e.g., office main line)
-- **When** Viewing or managing the phone
-- **Then** the system should:
-  1. Show all contacts sharing this phone
-  2. Allow different types per relationship
-  3. Track who added the phone originally
-  4. Handle deletion carefully (remove relationship, not entity)
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-## KG Implementation Details
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I am entering multiple phone numbers
+- **When** I enter a phone number that already exists for this contact
+- **Then** I should see a warning: "This phone number is already added"
+- **And** the duplicate number should be highlighted in yellow
+- **And** I should be prevented from saving until duplicates are resolved
+- **And** the system should detect duplicates even with different formatting
 
-### IPC Calls
-```typescript
-// Add phone to contact
-ipcRenderer.invoke('entity:create', {
-  type: 'Phone',
-  data: { number: '555-123-4567' }
-});
+### AC8: Accessibility and Keyboard Navigation
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-ipcRenderer.invoke('relation:create', {
-  from: contactId,
-  to: phoneId,
-  type: 'has_phone',
-  properties: { type: 'mobile', is_primary: true }
-});
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-// Find contacts by phone
-ipcRenderer.invoke('search:by-phone', {
-  phone: '555-123-4567'
-});
-```
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I am using keyboard navigation or assistive technology
+- **When** I interact with multiple phone fields
+- **Then** I should be able to:
+  - Tab through all phone fields in logical order
+  - Use keyboard shortcuts to add/remove fields
+  - Have each field properly labeled for screen readers
+  - Access type selection via keyboard
+- **And** field labels should be clear: "Phone 1 (Primary)", "Phone 2 (Work)", etc.
+- **And** Remove buttons should have accessible labels: "Remove work phone"
 
-### Service Methods
-```typescript
-// EntityService handles Phone entities
-entityService.create('Phone', phoneData);
-entityService.update(phoneId, updates);
+### AC9: Form State and Data Persistence
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-// RelationshipService manages connections
-relationshipService.addPhoneToContact(contactId, phoneNumber, type);
-relationshipService.setPrimaryPhone(contactId, phoneId);
-relationshipService.removePhoneFromContact(contactId, phoneId);
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
-// SearchService finds by phone
-searchService.findByPhone(phoneNumber);
-searchService.findContactsSharingPhone(phoneId);
-```
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I have entered multiple phone numbers
+- **When** validation errors occur or I navigate between form sections
+- **Then** all entered phone numbers should be preserved
+- **And** phone types and primary designations should be maintained
+- **And** partially formatted phone numbers should retain user input until blur
+- **And** the form should remember the number of phone fields I've added
 
-## Migration from Old System
+### AC10: Mobile and Responsive Behavior
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-```sql
--- Migrate phone numbers to entities
-INSERT INTO entities (id, type, name, properties)
-SELECT
-  gen_random_uuid(),
-  'Phone',
-  phone_number,
-  json_build_object(
-    'number', normalize_phone(phone_number),
-    'formatted', format_phone(phone_number),
-    'type', phone_type
-  )
-FROM contact_phones;
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
 
--- Create relationships
-INSERT INTO relations (from_entity_id, to_entity_id, relation_type, properties)
-SELECT
-  contact_id,
-  phone_entity_id,
-  'has_phone',
-  json_build_object('type', phone_type, 'is_primary', is_primary)
-FROM contact_phones;
-```
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- **Given** I am using a mobile device or narrow screen
+- **When** I add multiple phone numbers
+- **Then** phone number fields should:
+  - Stack vertically for optimal mobile viewing
+  - Have adequate spacing for touch interaction
+  - Show type indicators clearly without truncation
+  - Provide easy access to add/remove actions
+- **And** mobile keyboards should switch to numeric input for phone fields
+- **And** formatting should work appropriately for mobile input methods
 
-## Benefits of KG Approach
+<<<<<<< HEAD
+<<<<<<< HEAD
 
-1. **Deduplication**: Phone entities prevent duplicate numbers
-2. **Sharing**: Multiple contacts can share phones naturally
-3. **Rich Metadata**: Store carrier, verification status, SMS capability
-4. **History**: Track phone changes over time via temporal relationships
-5. **Search**: Efficient reverse lookups by phone number
-6. **Flexibility**: Easy to add new phone properties without schema changes
 
-## Testing Considerations
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+## Scenarios
 
-- Test phone normalization and formatting
-- Test duplicate phone detection
-- Test shared phone scenarios
-- Test primary phone logic
-- Test international numbers
-- Test relationship limits (max 5)
-- Test phone removal and cleanup
+- Adding multiple phone numbers
 
-## Performance Considerations
+## Design Requirements
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
 
-- Index Phone entities by normalized number
-- Cache frequently accessed phone relationships
-- Use materialized views for contact+phones display
-- Batch create phones when importing contacts
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- Responsive layout (mobile to 4K)
+- Dark mode support
+- Accessibility (WCAG 2.1 AA)
+- Loading states
+- Error handling
+
+## Technical Notes
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- Real-time validation
+- LLM integration for deduplication
+- Background processing
+- Performance: <200ms response time
+
+## Definition of Done
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- [ ] BDD specification reviewed
+- [ ] Design approved
+- [ ] Unit tests written (>80% coverage)
+- [ ] Integration tests passing
+- [ ] Code reviewed
+- [ ] Documentation updated
+- [ ] Accessibility tested
+- [ ] Performance validated
+
+## Links
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+- Epic: [EPIC-001](../../02-epics/epic-001-*.md)
+- BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/add-contact-modal-bdd-spec.md)
+- Design: [Figma](#) (placeholder)
+- API Spec: [OpenAPI](#) (placeholder)
 
 ---
+<<<<<<< HEAD
+<<<<<<< HEAD
+*Generated: 2025-08-12*
+*Priority: SHOULD*
+*Size: M*
+=======
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 
-_Updated for Knowledge Graph Architecture_
-_Entity-based phone management provides superior flexibility and data integrity_
+_Generated: 2025-08-12_
+_Priority: SHOULD_
+_Size: M_
+<<<<<<< HEAD
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

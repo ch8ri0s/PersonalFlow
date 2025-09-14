@@ -53,6 +53,9 @@ The `ContactVectorDeduplicationService` converts contacts into high-dimensional 
    - Supports fast similarity search (milliseconds)
 
 3. **Similarity Search Process**
+   ```
+   New Contact → Generate Embedding → Search Vector DB → Return Top K Matches
+   ```
 
    ```
    New Contact → Generate Embedding → Search Vector DB → Return Top K Matches
@@ -69,6 +72,7 @@ The `ContactVectorDeduplicationService` converts contacts into high-dimensional 
 
 #### Advantages
 
+
 - **Fast**: Millisecond search times
 - **Semantic Understanding**: Catches variations like "Bob" vs "Robert"
 - **Typo Resilient**: Handles misspellings (e.g., "Fedrer" vs "Federer")
@@ -81,11 +85,13 @@ For borderline cases (70-85% vector similarity), an LLM provides deeper analysis
 
 #### When Used
 
+
 - Vector similarity falls in the 70-85% range
 - `useLLMVerification` is enabled (default: true)
 - LLM service is available and configured
 
 #### How It Works
+
 
 1. Vector search identifies borderline matches
 2. Borderline cases sent to LLM with full context
@@ -96,6 +102,7 @@ For borderline cases (70-85% vector similarity), an LLM provides deeper analysis
    - Makes context-aware decisions
 
 #### Benefits
+
 
 - Higher accuracy for edge cases
 - Reduces false positives
@@ -108,6 +115,7 @@ The `FuzzyMatchingStrategy` provides algorithmic string comparison when vector s
 
 #### When Used
 
+
 - Vector database not initialized
 - Embeddings service unavailable
 - As emergency fallback
@@ -115,12 +123,14 @@ The `FuzzyMatchingStrategy` provides algorithmic string comparison when vector s
 
 #### How It Works
 
+
 - Character-by-character string comparison
 - Uses Levenshtein distance and similar algorithms
 - Compares names, emails, and phone numbers
 - Returns confidence based on string similarity
 
 #### Limitations
+
 
 - Less sophisticated than vector approach
 - May miss semantic similarities
@@ -136,10 +146,21 @@ flowchart TD
     C -->|Yes| D[Search Vector Database]
     C -->|No| E[Fuzzy String Matching]
 
+    
+
+
     D --> F{Similarity Score}
     F -->|≥85%| G[Show Merge Screen]
     F -->|70-85%| H{LLM Verification Enabled?}
     F -->|<70%| I[Create New Contact]
+    
+    H -->|Yes| J[LLM Analysis]
+    H -->|No| I
+    
+    J --> K{LLM Decision}
+    K -->|Duplicate| G
+    K -->|Not Duplicate| I
+    
 
     H -->|Yes| J[LLM Analysis]
     H -->|No| I
@@ -163,6 +184,9 @@ flowchart TD
   duplicateThreshold: 85,        // Show merge screen
   autoMergeThreshold: 98,        // Auto-merge (very high confidence)
 
+  
+
+
   // Vector-based detection
   vector: {
     enabled: true,
@@ -173,11 +197,17 @@ flowchart TD
     indexAllContacts: true          // Index on startup
   },
 
+  
+
+
   // Fuzzy matching fallback
   fuzzy: {
     enabled: true,
     confidenceThreshold: 80         // 80% = potential duplicate
   },
+
+  
+
 
   // Strategy preferences
   strategy: {
@@ -191,17 +221,20 @@ flowchart TD
 
 #### For Stricter Deduplication
 
+
 - Decrease `vector.llmVerificationThreshold` to 0.65
 - Decrease `duplicateThreshold` to 80
 - Increase `vector.topK` to 15
 
 #### For Looser Deduplication
 
+
 - Increase `vector.similarityThreshold` to 0.90
 - Increase `duplicateThreshold` to 90
 - Decrease `vector.topK` to 5
 
 #### For Performance Optimization
+
 
 - Disable `vector.useLLMVerification`
 - Reduce `vector.topK` to 5
@@ -210,6 +243,7 @@ flowchart TD
 ## Example Scenarios
 
 ### Scenario 1: Typo Detection
+
 
 **Input**: "Roger Fedrer" (missing 'e')  
 **Existing**: "Roger Federer"
@@ -220,6 +254,7 @@ flowchart TD
 
 ### Scenario 2: Nickname Variation
 
+
 **Input**: "Bob Smith, CEO at TechCorp"  
 **Existing**: "Robert Smith, Chief Executive at TechCorp"
 
@@ -229,6 +264,7 @@ flowchart TD
 4. Result: Identified as duplicate
 
 ### Scenario 3: Different Persons, Similar Names
+
 
 **Input**: "John Smith, Developer at Google"  
 **Existing**: "John Smith, Teacher at Local School"
@@ -241,6 +277,7 @@ flowchart TD
 
 ### Vector Search
 
+
 - **Index Time**: ~50ms per contact
 - **Search Time**: 10-50ms for 10,000 contacts
 - **Memory**: ~1KB per contact embedding
@@ -248,11 +285,13 @@ flowchart TD
 
 ### LLM Verification
 
+
 - **Processing Time**: 200-500ms per verification
 - **Accuracy**: 98%+ for borderline cases
 - **Cost**: API calls for borderline cases only
 
 ### Fuzzy Matching
+
 
 - **Search Time**: 100-500ms for 1,000 contacts
 - **Accuracy**: 80-85% duplicate detection rate
@@ -262,6 +301,7 @@ flowchart TD
 
 ### Service Priority Order
 
+
 1. `ContactVectorDeduplicationService` (if ready)
 2. Strategy-based approaches (sorted by priority):
    - LLM-based strategies (priority: 90)
@@ -270,11 +310,13 @@ flowchart TD
 
 ### Caching Strategy
 
+
 - Vector embeddings cached in LanceDB
 - LLM decisions can be cached for 24 hours
 - Fuzzy match results not cached (fast enough)
 
 ### Error Handling
+
 
 - Vector service failure → Falls back to fuzzy matching
 - LLM service failure → Uses vector score only
@@ -284,12 +326,14 @@ flowchart TD
 
 ### For Developers
 
+
 1. Always generate embeddings for new contacts
 2. Handle service initialization asynchronously
 3. Log deduplication decisions for debugging
 4. Monitor vector index size and performance
 
 ### For Users
+
 
 1. Review merge suggestions carefully
 2. Adjust thresholds based on use case
@@ -300,6 +344,7 @@ flowchart TD
 
 ### Planned Improvements
 
+
 - Active learning from user merge decisions
 - Multi-language name support
 - Company name normalization
@@ -307,6 +352,10 @@ flowchart TD
 - Email domain similarity detection
 
 ### Experimental Features
+- Graph-based relationship analysis
+- Historical merge pattern learning
+- Bulk deduplication operations
+- Cross-platform contact sync deduplication
 
 - Graph-based relationship analysis
 - Historical merge pattern learning

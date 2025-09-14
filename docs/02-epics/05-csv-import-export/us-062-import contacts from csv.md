@@ -1,11 +1,19 @@
 # US-062: Import Contacts from CSV
 
 ## Story
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **As a** Migration Manager  
 **I want to** import contacts from csv  
 **So that** efficiently manage contacts
 
 ## Context
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 This story is part of [EPIC-007](../../02-epics/epic-007-*.md)
 
 Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bdd/csv-import-export-bdd-spec.md)
@@ -13,6 +21,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 ## Acceptance Criteria
 
 ### AC1: CSV File Upload and Validation
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I want to import contacts from a CSV file
 - **When** I navigate to the import section and select "Import Contacts"
 - **Then** I should see a file upload interface with:
@@ -28,6 +40,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** invalid files should show specific error messages
 
 ### AC2: CSV Format Detection and Mapping
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I have uploaded a valid CSV file
 - **When** the system processes the file
 - **Then** the system should:
@@ -42,6 +58,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
   - Option to manually adjust mappings
 
 ### AC3: Field Mapping Configuration
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am viewing the column mapping interface
 - **When** I need to configure field mappings
 - **Then** I should be able to:
@@ -55,6 +75,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** mapping changes should update the preview immediately
 
 ### AC4: Data Validation and Error Detection
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** column mappings are configured
 - **When** I proceed to validate data
 - **Then** the system should check for:
@@ -71,6 +95,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** I should be able to proceed with valid rows or fix errors first
 
 ### AC5: Duplicate Handling Configuration
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** the system detects potential duplicates during import
 - **When** I configure duplicate handling options
 - **Then** I should be able to choose:
@@ -85,6 +113,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** confidence thresholds should be configurable
 
 ### AC6: Import Progress and Monitoring
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I start the CSV import process
 - **When** the import is running
 - **Then** I should see:
@@ -98,6 +130,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** progress should update in real-time
 
 ### AC7: Batch Processing and Performance
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am importing a large CSV file (1000+ contacts)
 - **When** the import processes the data
 - **Then** the system should:
@@ -109,6 +145,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** the application should remain responsive for other operations
 
 ### AC8: Error Handling and Recovery
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** errors occur during the import process
 - **When** I encounter issues such as:
   - Network connectivity problems
@@ -126,6 +166,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
   - Original data for failed rows
 
 ### AC9: Import Summary and Results
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** the CSV import process has completed
 - **When** I view the import results
 - **Then** I should see a comprehensive summary showing:
@@ -142,6 +186,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - **And** newly imported contacts should be immediately visible in the application
 
 ### AC10: Privacy and Data Security
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Given** I am importing personal contact data via CSV
 - **When** the import process handles the data
 - **Then** the system should:
@@ -155,8 +203,11 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
   - Batch ID for grouping related imports
 - **And** I should be able to identify and manage imported contact batches
 
+<<<<<<< HEAD
 
 
+=======
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ## Scenarios
 
 - Start CSV import from contacts page
@@ -166,6 +217,10 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - Handle import errors gracefully
 
 ## Design Requirements
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Responsive layout (mobile to 4K)
 - Dark mode support
 - Accessibility (WCAG 2.1 AA)
@@ -173,12 +228,20 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - Error handling
 
 ## Technical Notes
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Real-time validation
 - LLM integration for deduplication
 - Background processing
 - Performance: <200ms response time
 
 ## Definition of Done
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - [ ] BDD specification reviewed
 - [ ] Design approved
 - [ ] Unit tests written (>80% coverage)
@@ -189,29 +252,52 @@ Source specification: [csv-import-export-bdd-spec.md](../../04-specifications/bd
 - [ ] Performance validated
 
 ## Links
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Epic: [EPIC-007](../../02-epics/epic-007-*.md)
 - BDD Spec: [Detailed Scenarios](../../04-specifications/bdd/csv-import-export-bdd-spec.md)
 - Design: [Figma](#) (placeholder)
 - API Spec: [OpenAPI](#) (placeholder)
 
 ## Implementation Status
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Status**: In Progress
 **Completion**: 40%
 **Last Updated**: 2025-09-13
 
 ### Implementation Details
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Backend**: Basic export handlers implemented (`exportHandlers.ts`) with CSV export capability
 - **Frontend**: Contact export UI partially implemented, import UI not yet developed
 - **Database**: Export queries and contact serialization working
 - **Tests**: Limited testing for export functionality only
 
 ### Technical Debt & Issues
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - CSV import workflow not yet implemented
 - Field mapping interface requires development
 - Validation and error handling for imports needs implementation
 - Performance optimization for large CSV files needed
 
 ---
+<<<<<<< HEAD
 *Generated: 2025-08-12*
 *Priority: SHOULD*
 *Size: M*
+=======
+
+_Generated: 2025-08-12_
+_Priority: SHOULD_
+_Size: M_
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

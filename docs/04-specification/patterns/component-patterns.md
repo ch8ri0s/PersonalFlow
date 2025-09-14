@@ -5,13 +5,23 @@ This guide establishes reusable component patterns for PersonalFlow to ensure co
 ## Design Principles
 
 ### Single Responsibility Principle (SRP)
+<<<<<<< HEAD
 Each component should have one clear purpose:
+=======
+
+Each component should have one clear purpose:
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Container Components**: Handle data fetching and state management
 - **Presentation Components**: Focus on UI rendering and user interaction
 - **Hook Components**: Encapsulate reusable logic
 - **Layout Components**: Define structure and positioning
 
 ### Component Size Guidelines
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Maximum 500 lines** per component file
 - **Maximum 100 lines** per function
 - **Maximum 10 props** per component
@@ -35,11 +45,19 @@ export function ContactDetailBad({ contactId }: { contactId: string }) {
 export function ContactDetailContainer({ contactId }: { contactId: string }) {
   const { contact, loading, error } = useContact(contactId);
   const { editing, setEditing, handleSave } = useContactEditing(contact);
+<<<<<<< HEAD
   
   if (loading) return <ContactDetailSkeleton />;
   if (error) return <ErrorBoundary error={error} />;
   if (!contact) return <NotFound />;
   
+=======
+
+  if (loading) return <ContactDetailSkeleton />;
+  if (error) return <ErrorBoundary error={error} />;
+  if (!contact) return <NotFound />;
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   return (
     <ContactDetailPresentation
       contact={contact}
@@ -50,7 +68,11 @@ export function ContactDetailContainer({ contactId }: { contactId: string }) {
   );
 }
 
+<<<<<<< HEAD
 // ContactDetailPresentation.tsx  
+=======
+// ContactDetailPresentation.tsx
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 export function ContactDetailPresentation({
   contact,
   editing,
@@ -106,6 +128,7 @@ export function useContactEditing(contact: Contact | null) {
   const [editing, setEditing] = useState(false);
   const [formData, setFormData] = useState<Partial<Contact>>({});
 
+<<<<<<< HEAD
   const handleSave = useCallback(async (data: Partial<Contact>) => {
     if (!contact) return;
     
@@ -119,6 +142,28 @@ export function useContactEditing(contact: Contact | null) {
       // Handle error
     }
   }, [contact]);
+=======
+  const handleSave = useCallback(
+    async (data: Partial<Contact>) => {
+      if (!contact) return;
+
+      try {
+        const result = await window.api.invoke(
+          'contact:update',
+          contact.id,
+          data
+        );
+        if (result.success) {
+          setEditing(false);
+          // Notify success
+        }
+      } catch (error) {
+        // Handle error
+      }
+    },
+    [contact]
+  );
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 
   return { editing, setEditing, formData, setFormData, handleSave };
 }
@@ -186,10 +231,17 @@ export { ContactCard };
 <ContactCard contact={contact}>
   <ContactCard.Header contact={contact} />
   <ContactCard.Methods contact={contact} />
+<<<<<<< HEAD
   <ContactCard.Actions 
     contact={contact} 
     onEdit={handleEdit} 
     onDelete={handleDelete} 
+=======
+  <ContactCard.Actions
+    contact={contact}
+    onEdit={handleEdit}
+    onDelete={handleDelete}
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   />
 </ContactCard>
 ```
@@ -276,11 +328,19 @@ export function withLoading<P extends object>(
 ) {
   const WrappedComponent = (props: P & { loading?: boolean }) => {
     const { loading, ...componentProps } = props;
+<<<<<<< HEAD
     
     if (loading) {
       return <LoadingComponent />;
     }
     
+=======
+
+    if (loading) {
+      return <LoadingComponent />;
+    }
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     return <Component {...(componentProps as P)} />;
   };
 
@@ -319,8 +379,13 @@ export function PageLayout({ title, subtitle, actions, children }: PageLayoutPro
 }
 
 // Usage
+<<<<<<< HEAD
 <PageLayout 
   title="Contacts" 
+=======
+<PageLayout
+  title="Contacts"
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   subtitle="Manage your connections"
   actions={<Button>Add Contact</Button>}
 >
@@ -420,7 +485,11 @@ export function useContactForm({ initialData, onSubmit }: {
 
   const handleChange = useCallback((name: string, value: string) => {
     setFormData(prev => ({ ...prev, [name]: value }));
+<<<<<<< HEAD
     
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     // Clear error when user starts typing
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
@@ -429,6 +498,7 @@ export function useContactForm({ initialData, onSubmit }: {
 
   const validate = useCallback(() => {
     const newErrors: Record<string, string> = {};
+<<<<<<< HEAD
     
     if (!formData.first_name.trim()) {
       newErrors.first_name = 'First name is required';
@@ -438,6 +508,17 @@ export function useContactForm({ initialData, onSubmit }: {
       newErrors.last_name = 'Last name is required';
     }
     
+=======
+
+    if (!formData.first_name.trim()) {
+      newErrors.first_name = 'First name is required';
+    }
+
+    if (!formData.last_name.trim()) {
+      newErrors.last_name = 'Last name is required';
+    }
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     if (formData.email && !isValidEmail(formData.email)) {
       newErrors.email = 'Invalid email format';
     }
@@ -448,7 +529,11 @@ export function useContactForm({ initialData, onSubmit }: {
 
   const handleSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
+<<<<<<< HEAD
     
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     if (validate()) {
       onSubmit(formData);
     }
@@ -501,7 +586,11 @@ describe('ContactCard', () => {
   it('handles edit action', () => {
     render(
       <ContactCard contact={MOCK_DATA.contact}>
+<<<<<<< HEAD
         <ContactCard.Actions 
+=======
+        <ContactCard.Actions
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
           contact={MOCK_DATA.contact}
           onEdit={mockOnEdit}
           onDelete={mockOnDelete}
@@ -516,7 +605,11 @@ describe('ContactCard', () => {
   it('handles delete action with confirmation', () => {
     render(
       <ContactCard contact={MOCK_DATA.contact}>
+<<<<<<< HEAD
         <ContactCard.Actions 
+=======
+        <ContactCard.Actions
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
           contact={MOCK_DATA.contact}
           onEdit={mockOnEdit}
           onDelete={mockOnDelete}
@@ -540,7 +633,11 @@ import { MOCK_DATA } from '../../utils/test-mocks';
 
 // Mock API
 const mockApi = {
+<<<<<<< HEAD
   invoke: jest.fn()
+=======
+  invoke: jest.fn(),
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 };
 Object.defineProperty(window, 'api', { value: mockApi });
 
@@ -552,7 +649,11 @@ describe('useContact', () => {
   it('fetches contact successfully', async () => {
     mockApi.invoke.mockResolvedValue({
       success: true,
+<<<<<<< HEAD
       data: MOCK_DATA.contact
+=======
+      data: MOCK_DATA.contact,
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     });
 
     const { result } = renderHook(() => useContact('contact-123'));
@@ -565,13 +666,24 @@ describe('useContact', () => {
 
     expect(result.current.contact).toEqual(MOCK_DATA.contact);
     expect(result.current.error).toBeNull();
+<<<<<<< HEAD
     expect(mockApi.invoke).toHaveBeenCalledWith('contact:getById', 'contact-123');
+=======
+    expect(mockApi.invoke).toHaveBeenCalledWith(
+      'contact:getById',
+      'contact-123'
+    );
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   });
 
   it('handles fetch error', async () => {
     mockApi.invoke.mockResolvedValue({
       success: false,
+<<<<<<< HEAD
       error: 'Contact not found'
+=======
+      error: 'Contact not found',
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     });
 
     const { result } = renderHook(() => useContact('invalid-id'));
@@ -606,7 +718,11 @@ export const ContactList = memo(function ContactList({
   // Memoize expensive filtering
   const filteredContacts = useMemo(() => {
     if (!searchTerm) return contacts;
+<<<<<<< HEAD
     
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     return contacts.filter(contact =>
       contact.first_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       contact.last_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -678,11 +794,19 @@ export function VirtualizedContactList({
 }: VirtualizedContactListProps) {
   const Row = useCallback(({ index, style }: { index: number; style: React.CSSProperties }) => {
     const contact = contacts[index];
+<<<<<<< HEAD
     
     return (
       <div style={style}>
         <ContactListItem 
           contact={contact} 
+=======
+
+    return (
+      <div style={style}>
+        <ContactListItem
+          contact={contact}
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
           onClick={onContactSelect}
         />
       </div>
@@ -705,6 +829,10 @@ export function VirtualizedContactList({
 ## Best Practices
 
 ### 1. Component Organization
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```
 src/components/
 ├── ui/                 # Reusable UI components
@@ -728,6 +856,10 @@ src/components/
 ```
 
 ### 2. Prop Patterns
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // ✅ Good: Well-defined prop interface
 interface ContactCardProps {
@@ -748,6 +880,10 @@ interface ContactCardProps {
 ```
 
 ### 3. Error Handling
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 ```typescript
 // ContactDetail.tsx
 export function ContactDetail({ contactId }: { contactId: string }) {
@@ -761,4 +897,8 @@ export function ContactDetail({ contactId }: { contactId: string }) {
 }
 ```
 
+<<<<<<< HEAD
 This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.
+=======
+This pattern library ensures consistent, maintainable component development across PersonalFlow while promoting code reusability and testability.
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

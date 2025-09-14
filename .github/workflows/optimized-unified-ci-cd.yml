@@ -2,9 +2,15 @@ name: 🚀 PersonalFlow CI/CD - Optimized Pipeline
 
 on:
   push:
+<<<<<<< HEAD
     branches: [ main, dev ]
   pull_request:
     branches: [ main, dev ]
+=======
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   release:
     types: [published]
   workflow_dispatch:
@@ -558,7 +564,12 @@ jobs:
   summary:
     name: 📊 PersonalFlow Pipeline Summary
     runs-on: ubuntu-latest
+<<<<<<< HEAD
     needs: [preflight, security-quality, test-suite, build-validation, release-build]
+=======
+    needs:
+      [preflight, security-quality, test-suite, build-validation, release-build]
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     if: always()
 
     steps:
@@ -644,4 +655,8 @@ jobs:
             exit 1
           else
             echo "✅ PersonalFlow pipeline succeeded - ready to proceed"
+<<<<<<< HEAD
           fi
+=======
+          fi
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

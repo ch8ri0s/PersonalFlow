@@ -53,9 +53,17 @@ The `ContactVectorDeduplicationService` converts contacts into high-dimensional 
    - Supports fast similarity search (milliseconds)
 
 3. **Similarity Search Process**
+<<<<<<< HEAD
    ```
    New Contact → Generate Embedding → Search Vector DB → Return Top K Matches
    ```
+=======
+
+   ```
+   New Contact → Generate Embedding → Search Vector DB → Return Top K Matches
+   ```
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
    - Uses cosine similarity for comparison
    - Returns top 10 most similar contacts by default
    - Filters results by confidence thresholds
@@ -66,6 +74,10 @@ The `ContactVectorDeduplicationService` converts contacts into high-dimensional 
    - **<70% similarity**: Not considered a duplicate
 
 #### Advantages
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Fast**: Millisecond search times
 - **Semantic Understanding**: Catches variations like "Bob" vs "Robert"
 - **Typo Resilient**: Handles misspellings (e.g., "Fedrer" vs "Federer")
@@ -77,11 +89,19 @@ The `ContactVectorDeduplicationService` converts contacts into high-dimensional 
 For borderline cases (70-85% vector similarity), an LLM provides deeper analysis.
 
 #### When Used
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Vector similarity falls in the 70-85% range
 - `useLLMVerification` is enabled (default: true)
 - LLM service is available and configured
 
 #### How It Works
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. Vector search identifies borderline matches
 2. Borderline cases sent to LLM with full context
 3. LLM performs nuanced analysis:
@@ -91,6 +111,10 @@ For borderline cases (70-85% vector similarity), an LLM provides deeper analysis
    - Makes context-aware decisions
 
 #### Benefits
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Higher accuracy for edge cases
 - Reduces false positives
 - Handles complex name variations
@@ -101,18 +125,30 @@ For borderline cases (70-85% vector similarity), an LLM provides deeper analysis
 The `FuzzyMatchingStrategy` provides algorithmic string comparison when vector services are unavailable.
 
 #### When Used
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Vector database not initialized
 - Embeddings service unavailable
 - As emergency fallback
 - For systems without ML capabilities
 
 #### How It Works
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Character-by-character string comparison
 - Uses Levenshtein distance and similar algorithms
 - Compares names, emails, and phone numbers
 - Returns confidence based on string similarity
 
 #### Limitations
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Less sophisticated than vector approach
 - May miss semantic similarities
 - Higher false positive rate
@@ -126,11 +162,16 @@ flowchart TD
     B --> C{Vector DB Ready?}
     C -->|Yes| D[Search Vector Database]
     C -->|No| E[Fuzzy String Matching]
+<<<<<<< HEAD
     
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     D --> F{Similarity Score}
     F -->|≥85%| G[Show Merge Screen]
     F -->|70-85%| H{LLM Verification Enabled?}
     F -->|<70%| I[Create New Contact]
+<<<<<<< HEAD
     
     H -->|Yes| J[LLM Analysis]
     H -->|No| I
@@ -139,6 +180,16 @@ flowchart TD
     K -->|Duplicate| G
     K -->|Not Duplicate| I
     
+=======
+
+    H -->|Yes| J[LLM Analysis]
+    H -->|No| I
+
+    J --> K{LLM Decision}
+    K -->|Duplicate| G
+    K -->|Not Duplicate| I
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
     E --> L{Fuzzy Match Score}
     L -->|≥80%| G
     L -->|<80%| I
@@ -153,7 +204,11 @@ flowchart TD
   // Core thresholds
   duplicateThreshold: 85,        // Show merge screen
   autoMergeThreshold: 98,        // Auto-merge (very high confidence)
+<<<<<<< HEAD
   
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   // Vector-based detection
   vector: {
     enabled: true,
@@ -163,13 +218,21 @@ flowchart TD
     useLLMVerification: true,       // Use LLM for borderline
     indexAllContacts: true          // Index on startup
   },
+<<<<<<< HEAD
   
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   // Fuzzy matching fallback
   fuzzy: {
     enabled: true,
     confidenceThreshold: 80         // 80% = potential duplicate
   },
+<<<<<<< HEAD
   
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
   // Strategy preferences
   strategy: {
     preferVector: true,             // Use vector first
@@ -181,16 +244,28 @@ flowchart TD
 ### Tuning Guidelines
 
 #### For Stricter Deduplication
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Decrease `vector.llmVerificationThreshold` to 0.65
 - Decrease `duplicateThreshold` to 80
 - Increase `vector.topK` to 15
 
 #### For Looser Deduplication
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Increase `vector.similarityThreshold` to 0.90
 - Increase `duplicateThreshold` to 90
 - Decrease `vector.topK` to 5
 
 #### For Performance Optimization
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Disable `vector.useLLMVerification`
 - Reduce `vector.topK` to 5
 - Set `vector.indexAllContacts` to false
@@ -198,6 +273,10 @@ flowchart TD
 ## Example Scenarios
 
 ### Scenario 1: Typo Detection
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Input**: "Roger Fedrer" (missing 'e')  
 **Existing**: "Roger Federer"
 
@@ -206,6 +285,10 @@ flowchart TD
 3. Result: Triggers merge screen (>85% threshold)
 
 ### Scenario 2: Nickname Variation
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Input**: "Bob Smith, CEO at TechCorp"  
 **Existing**: "Robert Smith, Chief Executive at TechCorp"
 
@@ -215,6 +298,10 @@ flowchart TD
 4. Result: Identified as duplicate
 
 ### Scenario 3: Different Persons, Similar Names
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 **Input**: "John Smith, Developer at Google"  
 **Existing**: "John Smith, Teacher at Local School"
 
@@ -225,17 +312,29 @@ flowchart TD
 ## Performance Characteristics
 
 ### Vector Search
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Index Time**: ~50ms per contact
 - **Search Time**: 10-50ms for 10,000 contacts
 - **Memory**: ~1KB per contact embedding
 - **Accuracy**: 95%+ duplicate detection rate
 
 ### LLM Verification
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Processing Time**: 200-500ms per verification
 - **Accuracy**: 98%+ for borderline cases
 - **Cost**: API calls for borderline cases only
 
 ### Fuzzy Matching
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - **Search Time**: 100-500ms for 1,000 contacts
 - **Accuracy**: 80-85% duplicate detection rate
 - **Memory**: Minimal
@@ -243,6 +342,10 @@ flowchart TD
 ## Implementation Details
 
 ### Service Priority Order
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. `ContactVectorDeduplicationService` (if ready)
 2. Strategy-based approaches (sorted by priority):
    - LLM-based strategies (priority: 90)
@@ -250,11 +353,19 @@ flowchart TD
 3. Basic exact match (last resort)
 
 ### Caching Strategy
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Vector embeddings cached in LanceDB
 - LLM decisions can be cached for 24 hours
 - Fuzzy match results not cached (fast enough)
 
 ### Error Handling
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Vector service failure → Falls back to fuzzy matching
 - LLM service failure → Uses vector score only
 - All services fail → Conservative approach (no duplicate detected)
@@ -262,12 +373,20 @@ flowchart TD
 ## Best Practices
 
 ### For Developers
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. Always generate embeddings for new contacts
 2. Handle service initialization asynchronously
 3. Log deduplication decisions for debugging
 4. Monitor vector index size and performance
 
 ### For Users
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 1. Review merge suggestions carefully
 2. Adjust thresholds based on use case
 3. Keep contact information complete for better matching
@@ -276,6 +395,10 @@ flowchart TD
 ## Future Enhancements
 
 ### Planned Improvements
+<<<<<<< HEAD
+=======
+
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)
 - Active learning from user merge decisions
 - Multi-language name support
 - Company name normalization
@@ -283,7 +406,15 @@ flowchart TD
 - Email domain similarity detection
 
 ### Experimental Features
+<<<<<<< HEAD
 - Graph-based relationship analysis
 - Historical merge pattern learning
 - Bulk deduplication operations
 - Cross-platform contact sync deduplication
+=======
+
+- Graph-based relationship analysis
+- Historical merge pattern learning
+- Bulk deduplication operations
+- Cross-platform contact sync deduplication
+>>>>>>> 3b22066 (feat: Add documentation structure and stories)

@@ -9,3 +9,11 @@ public
 release
 *.log
 .DS_Store
+
+# Temporarily ignore large file sets to prevent formatting cycles
+ai-models-cache/**
+docs/**
+scripts/docs_vest_old/**
+quality-reports/**
+playwright-report/**
+.legacy-baseline.json

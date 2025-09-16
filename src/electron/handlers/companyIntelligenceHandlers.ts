@@ -217,15 +217,15 @@ async function registerHandlers(): Promise<void> {
   });
   registeredEvents.push(channel1);
 
-  // ================= Contact Extraction Handlers =================
-  
-  const channel2 = 'company:enqueueContactExtraction';
+  // ================= Company Extraction from Contacts Handlers =================
+
+  const channel2 = 'company:enqueueCompanyExtraction';
   ipcMain.handle(channel2, async (event: IpcMainInvokeEvent, data: unknown) => {
     if (!enrichmentQueue) {
       return createErrorResult(
         new Error('Enrichment queue not initialized'),
         IpcErrorCode.SERVICE_UNAVAILABLE,
-        'company:enqueueContactExtraction'
+        'company:enqueueCompanyExtraction'
       );
     }
 
@@ -235,7 +235,7 @@ async function registerHandlers(): Promise<void> {
       return createErrorResult(
         new Error(`Invalid input: ${validationResult.error.issues.map(e => e.message).join(', ')}`),
         IpcErrorCode.VALIDATION_ERROR,
-        'company:enqueueContactExtraction'
+        'company:enqueueCompanyExtraction'
       );
     }
 
@@ -253,7 +253,7 @@ async function registerHandlers(): Promise<void> {
         return createErrorResult(
           new Error(result.error || 'Failed to enqueue contact extraction'),
           IpcErrorCode.OPERATION_FAILED,
-          'company:enqueueContactExtraction'
+          'company:enqueueCompanyExtraction'
         );
       }
 
@@ -273,7 +273,7 @@ async function registerHandlers(): Promise<void> {
 
       return createSuccessResult(result.data, 'Contact extraction job enqueued successfully');
     } catch (error) {
-      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:enqueueContactExtraction');
+      return createErrorResult(error, IpcErrorCode.OPERATION_FAILED, 'company:enqueueCompanyExtraction');
     }
   });
   registeredEvents.push(channel2);

@@ -41,6 +41,7 @@ import { registerIntelligenceHandlers as registerContactIntelligenceHandlers } f
 import { registerContactsNativeHandlers } from './contactsNativeHandlers';
 import { registerUnifiedKGHandler } from './unifiedKGHandler';
 import { UnifiedHandlerFactory as HandlerFactory } from './UnifiedHandlerFactory';
+import { initializeCompanyIntelligenceHandlers, cleanupCompanyIntelligenceHandlers } from './companyIntelligenceHandlers';
 
 // Define types for handler registration
 interface HandlerRegistration {
@@ -682,6 +683,44 @@ export async function registerAllHandlers(
           return workflowEvents;
         },
         requires: ['contactWorkflowOrchestrator'],
+      },
+      {
+        name: 'companyIntelligence',
+        register: async () => {
+          if (!services.db) {
+            logger.warn(
+              'Database service not available for company intelligence handlers'
+            );
+            return [];
+          }
+
+          logger.info('Initializing company intelligence handlers');
+          try {
+            // Initialize the company intelligence handlers
+            await initializeCompanyIntelligenceHandlers(services.db);
+
+            const companyIntelligenceEvents = [
+              'company:enqueueBulkEnrichment',
+              'company:enqueueCompanyExtraction',
+              'company:enqueueDeduplicationScan',
+              'company:getJobProgress',
+              'company:getActiveJobs',
+              'company:cancelJob',
+            ];
+
+            logger.info('Company intelligence handlers initialized successfully', {
+              events: companyIntelligenceEvents,
+            });
+
+            return companyIntelligenceEvents;
+          } catch (error) {
+            logger.error('Failed to initialize company intelligence handlers', {
+              error,
+            });
+            return [];
+          }
+        },
+        requires: ['db'], // Only require database, other services are optional
       },
     ];
 

@@ -179,9 +179,10 @@ app.whenReady().then(async () => {
     logger.info('Main window created successfully - services initializing in background');
 
     // Defer embeddings backfill until after UI is loaded to prevent startup delay
-    // Run by default unless explicitly disabled
-    const shouldRunEmbeddings = process.env.DISABLE_EMBEDDINGS !== 'true';
-    
+    // Only run embeddings in production or when explicitly enabled
+    const shouldRunEmbeddings = process.env.NODE_ENV === 'production' ||
+                               process.env.ENABLE_EMBEDDINGS === 'true';
+
     if (shouldRunEmbeddings) {
       setTimeout(async () => {
         try {
@@ -198,9 +199,9 @@ app.whenReady().then(async () => {
         } catch (_e) {
           // ignore; embeddings optional
         }
-      }, 2000); // Reduced delay since smart backfill won't reprocess existing embeddings
+      }, 10000); // Extended delay to allow UI to fully load first
     } else {
-      logger.info('Embeddings backfill skipped (explicitly disabled via DISABLE_EMBEDDINGS=true)');
+      logger.info('Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)');
     }
 
     // Set up auto-updater IPC handlers

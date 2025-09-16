@@ -344,11 +344,14 @@ contextBridge.exposeInMainWorld('api', {
       
       // Company Intelligence - queue operations
       'company:enqueueBulkEnrichment',
-      'company:enqueueContactExtraction',
+      'company:enqueueCompanyExtraction',
       'company:enqueueDeduplicationScan',
       'company:getJobProgress',
       'company:getActiveJobs',
       'company:cancelJob',
+
+      // Company Intelligence - AI enhancement
+      'company:enhanceWithAI',
       
       // Tagging - contact and company tagging
       'tag:create',
@@ -480,6 +483,8 @@ contextBridge.exposeInMainWorld('api', {
       'update-not-available',
       'update-downloaded',
       'download-progress',
+      'company-intelligence-progress',
+      'company-intelligence-complete',
     ];
     if (validChannels.includes(channel)) {
       const subscription = (_event: IpcRendererEvent, ...args: any[]) =>

@@ -171,6 +171,38 @@ export interface IpcCommands {
   
   // Logging
   'log': (level: string, message: string, data?: Record<string, any>) => Promise<void>;
+
+  // Company Intelligence
+  'company:enqueueBulkEnrichment': (params: {
+    companyIds: string[];
+    options?: {
+      priority?: number;
+      batchSize?: number;
+      includeDeduplication?: boolean;
+      callbackChannel?: string;
+      webhookUrl?: string;
+    };
+  }) => Promise<ServiceResult<string>>;
+  'company:enqueueContactExtraction': (params: {
+    contactIds: string[];
+    options?: {
+      priority?: number;
+      batchSize?: number;
+      callbackChannel?: string;
+      webhookUrl?: string;
+    };
+  }) => Promise<ServiceResult<string>>;
+  'company:enqueueDeduplicationScan': (params: {
+    options?: {
+      priority?: number;
+      confidenceThreshold?: number;
+      callbackChannel?: string;
+      webhookUrl?: string;
+    };
+  }) => Promise<ServiceResult<string>>;
+  'company:getJobProgress': (params: { jobId: string }) => Promise<ServiceResult<any>>;
+  'company:getActiveJobs': () => Promise<ServiceResult<any[]>>;
+  'company:cancelJob': (params: { jobId: string }) => Promise<ServiceResult<void>>;
 }
 
 /**
@@ -210,4 +242,17 @@ export interface IpcEvents {
   'update-not-available': (info: any) => void;
   'update-downloaded': (info: any) => void;
   'download-progress': (progress: any) => void;
+  'company-intelligence-progress': (progress: {
+    jobId: string;
+    status: string;
+    percentage: number;
+    total: number;
+    processed: number;
+    failed: number;
+  }) => void;
+  'company-intelligence-complete': (result: {
+    jobId: string;
+    status: string;
+    summary: any;
+  }) => void;
 }

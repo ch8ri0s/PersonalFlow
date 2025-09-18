@@ -166,14 +166,13 @@ export class UnifiedHandlerFactory {
           schema: config.schemas?.create,
         };
 
-        const validation = validateCrudOperation(
-          { data },
-          { requiredParams: ['data'] },
-          config.entityName,
-          'Creation'
-        );
-        if (!validation.isValid && validation.error) {
-          return validation.error;
+        // Validate that data parameter exists
+        if (data === undefined || data === null) {
+          return createErrorResult(
+            'Data parameter is required for creation',
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Creation`
+          );
         }
 
         const dataValidation = validateCrudOperation(
@@ -198,7 +197,6 @@ export class UnifiedHandlerFactory {
       {
         context: `${config.entityName} CRUD Handler`,
         operation: 'Create',
-        requiredParams: ['data'],
         middleware: config.middleware,
         enableCaching: false, // Create operations should not be cached
         enableMetrics: config.enableMetrics,
@@ -212,18 +210,20 @@ export class UnifiedHandlerFactory {
       events.UPDATE,
       async (id: string, data: Partial<T>) => {
         // Validate parameters
-        const paramValidation = validateCrudOperation(
-          { id, data },
-          { 
-            requiredParams: ['id', 'data'],
-            paramTypes: { id: 'string' },
-            schema: config.schemas?.update,
-          },
-          config.entityName,
-          'Update'
-        );
-        if (!paramValidation.isValid && paramValidation.error) {
-          return paramValidation.error;
+        if (!id || typeof id !== 'string') {
+          return createErrorResult(
+            'Valid ID parameter is required for update',
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Update`
+          );
+        }
+
+        if (data === undefined || data === null) {
+          return createErrorResult(
+            'Data parameter is required for update',
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Update`
+          );
         }
 
         // Validate update data
@@ -253,7 +253,6 @@ export class UnifiedHandlerFactory {
       {
         context: `${config.entityName} CRUD Handler`,
         operation: 'Update',
-        requiredParams: ['id', 'data'],
         middleware: config.middleware,
         enableCaching: false, // Update operations should invalidate cache, not use it
         enableMetrics: config.enableMetrics,
@@ -267,18 +266,12 @@ export class UnifiedHandlerFactory {
       events.DELETE,
       async (id: string) => {
         // Validate parameters
-        const validation = validateCrudOperation(
-          { id },
-          {
-            requiredParams: ['id'],
-            paramTypes: { id: 'string' },
-            schema: config.schemas?.delete,
-          },
-          config.entityName,
-          'Deletion'
-        );
-        if (!validation.isValid && validation.error) {
-          return validation.error;
+        if (!id || typeof id !== 'string') {
+          return createErrorResult(
+            'Valid ID parameter is required for deletion',
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Deletion`
+          );
         }
 
         // Execute delete operation using ServiceUtils
@@ -293,7 +286,6 @@ export class UnifiedHandlerFactory {
       {
         context: `${config.entityName} CRUD Handler`,
         operation: 'Delete',
-        requiredParams: ['id'],
         middleware: config.middleware,
         enableCaching: false, // Delete operations should not be cached
         enableMetrics: config.enableMetrics,
@@ -307,18 +299,12 @@ export class UnifiedHandlerFactory {
       events.GET_BY_ID,
       async (id: string) => {
         // Validate parameters
-        const validation = validateCrudOperation(
-          { id },
-          {
-            requiredParams: ['id'],
-            paramTypes: { id: 'string' },
-            schema: config.schemas?.getById,
-          },
-          config.entityName,
-          'Get by ID'
-        );
-        if (!validation.isValid && validation.error) {
-          return validation.error;
+        if (!id || typeof id !== 'string') {
+          return createErrorResult(
+            'Valid ID parameter is required for get by ID',
+            IpcErrorCode.VALIDATION_ERROR,
+            `${config.entityName} Get by ID`
+          );
         }
 
         // Execute getById operation using ServiceUtils
@@ -333,7 +319,6 @@ export class UnifiedHandlerFactory {
       {
         context: `${config.entityName} CRUD Handler`,
         operation: 'GetById',
-        requiredParams: ['id'],
         middleware: config.middleware,
         enableCaching: config.enableCaching, // Read operations can be cached
         cacheTTL: config.cacheTTL,
@@ -359,7 +344,6 @@ export class UnifiedHandlerFactory {
       {
         context: `${config.entityName} CRUD Handler`,
         operation: 'GetAll',
-        requiredParams: [],
         middleware: config.middleware,
         enableCaching: config.enableCaching, // Read operations can be cached
         cacheTTL: config.cacheTTL,

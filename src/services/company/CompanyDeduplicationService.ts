@@ -509,7 +509,9 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
   private handleAbbreviations(name: string): string {
     let normalized = name;
     for (const [abbrev, full] of this.ABBREVIATION_MAP) {
-      normalized = normalized.replace(new RegExp(`\\b${abbrev}\\b`, 'gi'), full);
+      // Escape special regex characters in abbreviation
+      const escapedAbbrev = abbrev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      normalized = normalized.replace(new RegExp(`\\b${escapedAbbrev}\\b`, 'gi'), full);
     }
     return normalized;
   }

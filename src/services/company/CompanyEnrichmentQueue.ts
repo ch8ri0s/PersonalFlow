@@ -743,22 +743,32 @@ export class CompanyEnrichmentQueue extends DatabaseTransactionMixin {
   }
 
   private async cleanupStaleJobs(): Promise<void> {
+    if (!this.db || typeof this.db.dbRun !== 'function') {
+      logger.warn('Database service not available for stale job cleanup');
+      return;
+    }
+
     // Mark jobs as failed if they've been processing for too long without heartbeat
     const staleThreshold = 10 * 60 * 1000; // 10 minutes
     const cutoff = new Date(Date.now() - staleThreshold).toISOString();
 
     await this.db.dbRun(
-      `UPDATE enrichment_queue 
+      `UPDATE enrichment_queue
        SET status = 'failed', error_message = 'Job stale - no heartbeat', updated_at = ?
-       WHERE status = 'processing' 
+       WHERE status = 'processing'
        AND (last_heartbeat IS NULL OR last_heartbeat < ?)`,
       [new Date().toISOString(), cutoff]
     );
   }
 
   private async cancelAllRunningJobs(): Promise<void> {
+    if (!this.db || typeof this.db.dbRun !== 'function') {
+      logger.warn('Database service not available for job cancellation');
+      return;
+    }
+
     await this.db.dbRun(
-      `UPDATE enrichment_queue 
+      `UPDATE enrichment_queue
        SET status = 'cancelled', updated_at = ?
        WHERE status IN ('queued', 'processing')`,
       [new Date().toISOString()]

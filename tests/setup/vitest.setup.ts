@@ -241,24 +241,8 @@ const mockApp = {
   once: vi.fn(),
 };
 
-// Hoisted mock to override require at module level
-vi.hoisted(() => {
-  try {
-    const Module = require('module');
-    const originalRequire = Module.prototype.require;
-
-    Module.prototype.require = function (id: string) {
-      if (id === 'electron') {
-        return { app: mockApp };
-      }
-      return originalRequire.apply(this, arguments);
-    };
-  } catch (error) {
-    // Ignore if Module patching fails in some environments
-  }
-});
-
-vi.mock('electron', () => ({
+// Mock electron using hoisted function for require() calls
+const electronMock = {
   default: { app: mockApp },
   app: mockApp,
   BrowserWindow: vi.fn().mockImplementation(() => ({
@@ -290,9 +274,11 @@ vi.mock('electron', () => ({
     openExternal: vi.fn(),
   },
   dialog: {
-    showOpenDialog: vi.fn(),
-    showSaveDialog: vi.fn(),
-    showMessageBox: vi.fn(),
+    showOpenDialog: vi.fn().mockResolvedValue({ filePaths: [] }),
+    showSaveDialog: vi.fn().mockResolvedValue({ filePath: '' }),
+    showMessageBox: vi.fn().mockResolvedValue({ response: 0 }),
+    showErrorBox: vi.fn(),
+    showMessageBoxSync: vi.fn().mockReturnValue(0),
   },
   safeStorage: {
     isEncryptionAvailable: vi.fn().mockReturnValue(true),
@@ -302,7 +288,26 @@ vi.mock('electron', () => ({
       return str.replace('encrypted:', '');
     }),
   },
-}));
+};
+
+// Hoisted mock to override require at module level
+vi.hoisted(() => {
+  try {
+    const Module = require('module');
+    const originalRequire = Module.prototype.require;
+
+    Module.prototype.require = function (id: string) {
+      if (id === 'electron') {
+        return electronMock;
+      }
+      return originalRequire.apply(this, arguments);
+    };
+  } catch (error) {
+    // Ignore if Module patching fails in some environments
+  }
+});
+
+vi.mock('electron', () => electronMock);
 
 // Mock SecureStorageService
 vi.mock('../../src/services/SecureStorageService', () => ({
@@ -385,6 +390,94 @@ vi.mock('@/electron/serviceManager', () => ({
       trackError: vi.fn().mockResolvedValue(undefined),
     },
   }),
+}));
+
+// Enhanced service mocking for consistent service behavior
+vi.mock('../../src/services/di/DIServiceManager', () => ({
+  DIServiceManager: vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue({ success: true, data: { servicesInitialized: 5 } }),
+    shutdown: vi.fn().mockResolvedValue(undefined),
+    getService: vi.fn().mockImplementation((name: string) => {
+      const mockServices = {
+        DatabaseService: global.createMockDatabaseService(),
+        ContactService: {
+          create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+          getById: vi.fn().mockResolvedValue({ success: true, data: null }),
+          getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
+          update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-contact-id' } }),
+          delete: vi.fn().mockResolvedValue({ success: true, data: true }),
+          checkDuplicates: vi.fn().mockResolvedValue({ success: true, data: { hasDuplicates: false } }),
+          initialize: vi.fn().mockResolvedValue({ success: true }),
+          shutdown: vi.fn().mockResolvedValue(undefined),
+        },
+        CompanyService: {
+          create: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+          getById: vi.fn().mockResolvedValue({ success: true, data: null }),
+          getAll: vi.fn().mockResolvedValue({ success: true, data: [] }),
+          update: vi.fn().mockResolvedValue({ success: true, data: { id: 'mock-company-id' } }),
+          delete: vi.fn().mockResolvedValue({ success: true, data: true }),
+          extractFromContact: vi.fn().mockResolvedValue({ success: true, data: null }),
+          initialize: vi.fn().mockResolvedValue({ success: true }),
+          shutdown: vi.fn().mockResolvedValue(undefined),
+        },
+        AIService: {
+          generateText: vi.fn().mockResolvedValue({ success: true, data: 'Mock AI response' }),
+          analyzeText: vi.fn().mockResolvedValue({ success: true, data: { sentiment: 'neutral' } }),
+          embedText: vi.fn().mockResolvedValue({ success: true, data: new Float32Array(128) }),
+          isConfigured: vi.fn().mockReturnValue(true),
+          initialize: vi.fn().mockResolvedValue({ success: true }),
+          shutdown: vi.fn().mockResolvedValue(undefined),
+        }
+      };
+      return mockServices[name] || null;
+    }),
+    getServices: vi.fn().mockReturnValue({
+      DatabaseService: global.createMockDatabaseService(),
+    }),
+    isServiceAvailable: vi.fn().mockReturnValue(true),
+    triggerComprehensiveRefresh: vi.fn().mockResolvedValue({ success: true, data: 'Refresh completed' }),
+  }))
+}));
+
+// Mock TransformersService for AI operations
+vi.mock('../../src/services/TransformersService', () => ({
+  default: vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue(true),
+    generateEmbedding: vi.fn().mockResolvedValue(new Float32Array([0.1, 0.2, 0.3])),
+    isAvailable: vi.fn().mockReturnValue(true),
+    shutdown: vi.fn().mockResolvedValue(undefined),
+  }))
+}));
+
+// Mock DatabaseEncryptionService
+vi.mock('../../src/services/database/security/DatabaseEncryptionService', () => ({
+  DatabaseEncryptionService: vi.fn().mockImplementation(() => ({
+    initialize: vi.fn().mockResolvedValue(true),
+    encrypt: vi.fn().mockImplementation((data) => `encrypted:${data}`),
+    decrypt: vi.fn().mockImplementation((data) => data.replace('encrypted:', '')),
+    shutdown: vi.fn().mockResolvedValue(undefined),
+  }))
+}));
+
+// Mock CompanyEntityMixin
+vi.mock('../../src/services/company/CompanyEntityMixin', () => ({
+  CompanyEntityMixin: vi.fn().mockImplementation(() => ({
+    entityToCompany: vi.fn().mockImplementation((entity) => {
+      if (!entity) return null;
+      const properties = typeof entity.properties === 'string'
+        ? JSON.parse(entity.properties)
+        : entity.properties || {};
+      return {
+        id: entity.id,
+        name: entity.name,
+        domain: properties.domain,
+        industry: properties.industry,
+        created_at: entity.created_at,
+        updated_at: entity.updated_at
+      };
+    }),
+    updateCompanyEntity: vi.fn().mockResolvedValue(undefined),
+  }))
 }));
 
 // Mock fs module for tests that need file operations

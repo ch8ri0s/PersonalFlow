@@ -24,7 +24,8 @@
       "Bash(sed:*)",
       "Bash(node:*)",
       "Bash(npm run:*)",
-      "Bash(timeout 45 npm run test:unit -- --run --reporter=basic)"
+      "Bash(timeout 45 npm run test:unit -- --run --reporter=basic)",
+      "Bash(coderabbit review:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

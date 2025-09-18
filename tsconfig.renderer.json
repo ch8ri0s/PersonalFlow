@@ -24,9 +24,15 @@
     "dist*",
     "dist-electron*",
     "**/*.test.*",
-    "tests",
+    "**/*.spec.*",
+    "tests/**/*",
     "src/electron/**/*",
     "src/renderer/src/ui/shadcn/**/*",
-    "figma_export/**/*"
+    "figma_export/**/*",
+    "**/__mocks__/**/*",
+    "**/setupTests.*",
+    "cypress.config.ts",
+    "vitest.config.ts",
+    "playwright.config.js"
   ]
 }

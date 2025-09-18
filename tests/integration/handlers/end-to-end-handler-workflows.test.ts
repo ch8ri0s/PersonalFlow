@@ -597,7 +597,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
     UnifiedHandlerFactory.createCustomHandler(
       fakeIpc.ipcMain,
       'contact:createWithWorkflow',
-      async (contactData: any) => {
+      async ({ contactData }: any) => {
         return await executeStreamlinedContactWorkflow(contactData);
       },
       {
@@ -760,7 +760,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       };
 
       const startTime = performance.now();
-      const result = await fakeIpc.invoke('contact:createWithWorkflow', contactData);
+      const result = await fakeIpc.invoke('contact:createWithWorkflow', { contactData });
       const endTime = performance.now();
 
       expect(result.success).toBe(true);
@@ -800,7 +800,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         title: 'Product Manager'
       };
 
-      const existingResult = await fakeIpc.invoke('contact:create', existingContact);
+      const existingResult = await fakeIpc.invoke('contact:create', { data: existingContact });
       expect(existingResult.success).toBe(true);
 
       // Store embedding for the existing contact
@@ -817,7 +817,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         phone: '+1-555-0123' // Additional field
       };
 
-      const workflowResult = await fakeIpc.invoke('contact:createWithWorkflow', duplicateContact);
+      const workflowResult = await fakeIpc.invoke('contact:createWithWorkflow', { contactData: duplicateContact });
 
       expect(workflowResult.success).toBe(true);
       
@@ -849,7 +849,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         // No company information
       };
 
-      const result = await fakeIpc.invoke('contact:createWithWorkflow', personalContact);
+      const result = await fakeIpc.invoke('contact:createWithWorkflow', { contactData: personalContact });
 
       expect(result.success).toBe(true);
       expect(result.data.contact).toBeDefined();
@@ -886,7 +886,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       };
 
       // Execute full workflow
-      const workflowResult = await fakeIpc.invoke('contact:createWithWorkflow', contactData);
+      const workflowResult = await fakeIpc.invoke('contact:createWithWorkflow', { contactData });
       expect(workflowResult.success).toBe(true);
 
       const contactId = workflowResult.data.contact.id;
@@ -949,7 +949,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       const startTime = performance.now();
       const results = await Promise.all(
         concurrentContacts.map(contact => 
-          fakeIpc.invoke('contact:createWithWorkflow', contact)
+          fakeIpc.invoke('contact:createWithWorkflow', { contactData: contact })
         )
       );
       const endTime = performance.now();
@@ -1001,7 +1001,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       for (let i = 0; i < bulkContacts.length; i += batchSize) {
         const batch = bulkContacts.slice(i, i + batchSize);
         const batchResults = await Promise.all(
-          batch.map(contact => fakeIpc.invoke('contact:createWithWorkflow', contact))
+          batch.map(contact => fakeIpc.invoke('contact:createWithWorkflow', { contactData: contact }))
         );
         results.push(...batchResults);
         
@@ -1045,7 +1045,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
 
       // First execution - should populate cache
       const firstStartTime = performance.now();
-      const firstResult = await fakeIpc.invoke('contact:createWithWorkflow', contactData);
+      const firstResult = await fakeIpc.invoke('contact:createWithWorkflow', { contactData });
       const firstEndTime = performance.now();
 
       expect(firstResult.success).toBe(true);
@@ -1063,7 +1063,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
       };
 
       const secondStartTime = performance.now();
-      const secondResult = await fakeIpc.invoke('contact:createWithWorkflow', similarContactData);
+      const secondResult = await fakeIpc.invoke('contact:createWithWorkflow', { contactData: similarContactData });
       const secondEndTime = performance.now();
 
       expect(secondResult.success).toBe(true);
@@ -1105,7 +1105,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         companyName: 'Error Test Company'
       };
 
-      const result = await fakeIpc.invoke('contact:createWithWorkflow', contactData);
+      const result = await fakeIpc.invoke('contact:createWithWorkflow', { contactData });
 
       // Workflow should still succeed with partial completion
       expect(result.success).toBe(false);
@@ -1129,7 +1129,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         email: 'edge@case.com'
       };
 
-      const firstResult = await fakeIpc.invoke('contact:create', originalContact);
+      const firstResult = await fakeIpc.invoke('contact:create', { data: originalContact });
       expect(firstResult.success).toBe(true);
 
       // Mock an error in duplicate processing
@@ -1149,7 +1149,7 @@ describe('End-to-End Handler Workflow Integration Tests', () => {
         email: 'edge@case.com'
       };
 
-      const result = await fakeIpc.invoke('contact:createWithWorkflow', duplicateData);
+      const result = await fakeIpc.invoke('contact:createWithWorkflow', { contactData: duplicateData });
 
       // Should fail gracefully
       expect(result.success).toBe(false);

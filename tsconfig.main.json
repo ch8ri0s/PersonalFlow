@@ -31,11 +31,15 @@
     "dist*",
     "dist-electron*",
     "**/*.test.*",
-    "tests",
+    "**/*.spec.*",
+    "tests/**/*",
     "src/renderer/**/*",
     "src/utils/test-utils.tsx",
     "src/utils/test-mocks.ts",
     "cypress.config.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "playwright.config.js",
+    "**/__mocks__/**/*",
+    "**/setupTests.*"
   ]
 }

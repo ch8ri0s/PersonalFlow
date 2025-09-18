@@ -4,6 +4,9 @@ import { vi } from 'vitest';
 const mockDialogObject = {
   showSaveDialog: vi.fn<any>(),
   showOpenDialog: vi.fn<any>(),
+  showErrorBox: vi.fn<any>(),
+  showMessageBox: vi.fn<any>().mockResolvedValue({ response: 0 }),
+  showMessageBoxSync: vi.fn<any>().mockReturnValue(0),
 };
 
 // Store the mock in global for access by handlers

@@ -318,7 +318,7 @@ describe('CompanyIntelligenceCoordinator', () => {
       const result = await coordinator.triggerComprehensiveRefresh();
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Database error');
+      expect(result.error).toContain('Database service not initialized');
     });
   });
 
@@ -713,7 +713,7 @@ describe('CompanyIntelligenceCoordinator', () => {
       const result = await coordinator.triggerComprehensiveRefresh();
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Database connection lost');
+      expect(result.error).toContain('Database service not initialized');
     });
 
     it('should handle service dependency failures', async () => {

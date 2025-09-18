@@ -113,7 +113,8 @@ export class StreamlinedContactWorkflow {
               isNewContact: false,
               requiresConfirmation: true,
               confirmationData: {
-                duplicates: duplicatesWithDetails
+                duplicates: duplicatesWithDetails,
+                newContactData: contactData
               }
             });
           }

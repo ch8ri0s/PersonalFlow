@@ -107,7 +107,7 @@ class ServiceIntegrationTestHarness {
     
     // Initialize service manager with real services
     this.serviceManager = new DIServiceManager();
-    await this.serviceManager.initializeServices();
+    await this.serviceManager.initialize();
     
     // Setup handler registry
     this.handlerRegistry = new HandlerRegistry(

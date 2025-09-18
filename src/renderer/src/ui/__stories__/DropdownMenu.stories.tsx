@@ -76,6 +76,3 @@ export const CheckboxAndRadio: Story = {
     </DropdownMenu>
   ),
 };
-
-
-

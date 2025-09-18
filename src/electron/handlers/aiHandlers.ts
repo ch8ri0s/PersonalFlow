@@ -53,9 +53,10 @@ const enrichContactTupleSchema = z.tuple([
   EnrichContactInputSchema.shape.contact,
   EnrichContactInputSchema.shape.options.optional(),
 ]);
-const emailTemplateTupleSchema = z.tuple([
-  EmailTemplateInputSchema.shape.context,
-]);
+// Email template schema temporarily disabled due to validation complexity
+// const emailTemplateTupleSchema = z.tuple([
+//   EmailTemplateInputSchema.shape.context,
+// ]);
 
 // Initialize rate limiters if not already done
 if (!rateLimiterManager.getAllStats()['ai_requests']) {

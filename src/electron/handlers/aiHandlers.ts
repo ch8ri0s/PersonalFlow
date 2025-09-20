@@ -15,7 +15,7 @@ import {
   GenTextInputSchema,
   SummarizeInputSchema,
   EnrichContactInputSchema,
-  EmailTemplateInputSchema,
+  // EmailTemplateInputSchema, // Currently unused - commented for future use
 } from '../../contracts/ai';
 import { safeExecute } from '../../utils/modernErrorHandling';
 

@@ -39,10 +39,11 @@ export class DuplicateDecisionEngine {
       backgroundMode: options.backgroundMode || false
     });
     
-    // Auto-merge if confidence is very high
+    // Auto-merge disabled for debugging and safety
+    // TODO: Re-enable auto-merge after testing is complete
     if (maxConfidence >= config.autoMergeThreshold) {
-      logger.info('DuplicateDecisionEngine: Auto-merging due to high confidence', { maxConfidence });
-      return 'merge';
+      logger.info('DuplicateDecisionEngine: Auto-merge disabled - requesting confirmation instead', { maxConfidence });
+      return 'confirm'; // Changed from 'merge' to 'confirm'
     }
     
     // Skip if confidence is below threshold

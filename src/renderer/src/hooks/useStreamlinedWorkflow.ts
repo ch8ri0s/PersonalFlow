@@ -13,29 +13,54 @@ export interface WorkflowResult {
   error?: string;
 }
 
+export interface CompanyExtractionData {
+  extractedCompanies: Array<{
+    id?: string;
+    name: string;
+    domain?: string;
+    confidence: number;
+    source: 'domain' | 'signature' | 'ai_inference';
+    isExisting: boolean;
+  }>;
+  selectedCompany?: {
+    id?: string;
+    name: string;
+    isNew: boolean;
+  };
+}
+
 export interface UseStreamlinedWorkflowReturn {
   // State
   isSubmitting: boolean;
   showConfirmation: boolean;
   showMergeDialog: boolean;
+  showCompanyDialog: boolean;
   confirmationData: ConfirmationData | null;
   selectedDuplicate: DuplicateContact | null;
+  companyExtractionData: CompanyExtractionData | null;
   confirmationTimer: number | null;
-  
+
   // Actions
   createContact: (formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<WorkflowResult>;
   updateContact: (contactId: string, formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<WorkflowResult>;
   handleConfirmationProceed: (formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<void>;
   handleMergeComplete: (mergedData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<void>;
   handleMergeSkip: (formData: StreamlinedContactData, workflowOptions: WorkflowOptions) => Promise<void>;
-  
+  handleCompanyConfirmation: (
+    formData: StreamlinedContactData,
+    companyDecision: { action: 'create' | 'select' | 'skip'; companyId?: string; companyName?: string },
+    workflowOptions: WorkflowOptions
+  ) => Promise<void>;
+
   // State management
   setShowConfirmation: (show: boolean) => void;
   setShowMergeDialog: (show: boolean) => void;
+  setShowCompanyDialog: (show: boolean) => void;
   setSelectedDuplicate: (duplicate: DuplicateContact | null) => void;
+  setCompanyExtractionData: (data: CompanyExtractionData | null) => void;
   startConfirmationTimer: () => void;
   stopConfirmationTimer: () => void;
-  
+
   // Cleanup
   resetWorkflow: () => void;
 }
@@ -45,13 +70,16 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [showMergeDialog, setShowMergeDialog] = useState(false);
+  const [showCompanyDialog, setShowCompanyDialog] = useState(false);
   const [confirmationData, setConfirmationData] = useState<ConfirmationData | null>(null);
   const [selectedDuplicate, setSelectedDuplicate] = useState<DuplicateContact | null>(null);
+  const [companyExtractionData, setCompanyExtractionData] = useState<CompanyExtractionData | null>(null);
   const [confirmationTimer, setConfirmationTimer] = useState<number | null>(null);
   const [timerRef, setTimerRef] = useState<number | null>(null);
 
   const { mutate: createContactMutation } = useUnifiedMutation();
   const { mutate: updateContactMutation } = useUnifiedMutation();
+  const { mutate: companyConfirmationMutation } = useUnifiedMutation();
 
   // Create contact through streamlined workflow
   const createContact = useCallback(async (
@@ -79,17 +107,24 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
         // Check if confirmation is required
         if (result.requiresConfirmation && result.confirmationData) {
           setConfirmationData(result.confirmationData);
-          
+
+          // If company extraction requires confirmation, show company dialog
+          if (result.confirmationData.companyExtraction?.extractedCompanies?.length) {
+            setCompanyExtractionData(result.confirmationData.companyExtraction);
+            setShowCompanyDialog(true);
+          }
           // If duplicates found, show merge dialog instead of simple confirmation
-          if (result.confirmationData.duplicates?.length) {
-            const bestDuplicate = result.confirmationData.duplicates.reduce((best: any, current: any) => 
+          else if (result.confirmationData.duplicates?.length) {
+            const bestDuplicate = result.confirmationData.duplicates.reduce((best: any, current: any) =>
               current.confidence > best.confidence ? current : best
             );
             setSelectedDuplicate(bestDuplicate);
             setShowMergeDialog(true);
-          } else {
+          }
+          // Show general confirmation dialog
+          else {
             setShowConfirmation(true);
-            
+
             // Start confirmation timer if in background mode
             if (workflowOptions.backgroundMode) {
               startConfirmationTimer();
@@ -251,11 +286,11 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
 
   // Handle merge skip (create new anyway)
   const handleMergeSkip = useCallback(async (
-    formData: StreamlinedContactData, 
+    formData: StreamlinedContactData,
     workflowOptions: WorkflowOptions
   ) => {
     setIsSubmitting(true);
-    
+
     try {
       const result = await createContactMutation({
         entityType: 'contact',
@@ -270,8 +305,8 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       });
 
       if (result) {
-        logger.info('useStreamlinedWorkflow: Contact created, skipping duplicates', { 
-          contactId: result.contactId 
+        logger.info('useStreamlinedWorkflow: Contact created, skipping duplicates', {
+          contactId: result.contactId
         });
         resetWorkflow();
         return result;
@@ -287,6 +322,50 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createContactMutation]);
+
+  // Handle company confirmation (create/select/skip company)
+  const handleCompanyConfirmation = useCallback(async (
+    formData: StreamlinedContactData,
+    companyDecision: { action: 'create' | 'select' | 'skip'; companyId?: string; companyName?: string },
+    workflowOptions: WorkflowOptions
+  ) => {
+    setIsSubmitting(true);
+
+    try {
+      logger.info('useStreamlinedWorkflow: Processing company confirmation', {
+        companyAction: companyDecision.action,
+        companyName: companyDecision.companyName
+      });
+
+      const result = await companyConfirmationMutation({
+        entityType: 'contact',
+        operation: 'companyConfirmation',
+        data: {
+          contactData: formData,
+          companyDecision,
+          workflowOptions
+        }
+      });
+
+      if (result) {
+        logger.info('useStreamlinedWorkflow: Contact created with company confirmation', {
+          contactId: result.contactId,
+          companyAction: companyDecision.action
+        });
+        resetWorkflow();
+        return result;
+      } else {
+        throw new Error('Failed to create contact with company confirmation');
+      }
+
+    } catch (error: any) {
+      logger.error('useStreamlinedWorkflow: Company confirmation failed', { error });
+      throw error;
+    } finally {
+      setIsSubmitting(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyConfirmationMutation]);
 
   // Timer management
   const startConfirmationTimer = useCallback(() => {
@@ -319,10 +398,12 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const resetWorkflow = useCallback(() => {
     setShowConfirmation(false);
     setShowMergeDialog(false);
+    setShowCompanyDialog(false);
     setConfirmationData(null);
     setSelectedDuplicate(null);
+    setCompanyExtractionData(null);
     stopConfirmationTimer();
-     
+
   }, [stopConfirmationTimer]);
 
   return {
@@ -330,24 +411,29 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     isSubmitting,
     showConfirmation,
     showMergeDialog,
+    showCompanyDialog,
     confirmationData,
     selectedDuplicate,
+    companyExtractionData,
     confirmationTimer,
-    
+
     // Actions
     createContact,
     updateContact,
     handleConfirmationProceed,
     handleMergeComplete,
     handleMergeSkip,
-    
+    handleCompanyConfirmation,
+
     // State management
     setShowConfirmation,
     setShowMergeDialog,
+    setShowCompanyDialog,
     setSelectedDuplicate,
+    setCompanyExtractionData,
     startConfirmationTimer,
     stopConfirmationTimer,
-    
+
     // Cleanup
     resetWorkflow,
   };

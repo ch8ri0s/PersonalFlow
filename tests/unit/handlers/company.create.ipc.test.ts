@@ -53,3 +53,5 @@ describe('IPC | company:create/getById', () => {
     expect(read?.success).toBe(true);
   });
 });
+
+

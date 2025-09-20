@@ -105,7 +105,7 @@ export default defineConfig({
           ],
           exclude: [
             // Exclude React component tests from Node environment
-            'tests/integration/deduplication-scan-button.test.ts',
+            'tests/integration/**/*.{test,spec}.{jsx,tsx}',
           ],
         },
       },
@@ -123,7 +123,7 @@ export default defineConfig({
             'tests/unit/hooks/**/*.{test,spec}.{js,ts,jsx,tsx}',
             'src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
             // Include React component integration tests
-            'tests/integration/deduplication-scan-button.test.ts',
+            'tests/integration/**/*.{test,spec}.{js,ts,jsx,tsx}',
           ],
         },
       },

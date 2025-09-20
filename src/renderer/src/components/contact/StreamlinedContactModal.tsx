@@ -12,6 +12,7 @@ import StreamlinedContactForm from './StreamlinedContactForm';
 import StreamlinedContactAdvanced from './StreamlinedContactAdvanced';
 import StreamlinedConfirmationDialog from './StreamlinedConfirmationDialog';
 import StreamlinedMergeDialog from './StreamlinedMergeDialog';
+import StreamlinedCompanyDialog from './StreamlinedCompanyDialog';
 
 export interface StreamlinedContactData {
   firstName: string;
@@ -142,12 +143,32 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
         formHook.formData,
         formHook.workflowOptions
       );
-      
+
       onSuccess?.(result);
       onOpenChange(false);
     } catch (error: any) {
       formHook.clearValidationError('submit');
       formHook.updateFormField('submit' as any, error.message || 'Failed to create contact');
+    }
+  }, [workflowHook, formHook, onSuccess, onOpenChange]);
+
+  const handleCompanyConfirmation = useCallback(async (companyDecision: {
+    action: 'create' | 'select' | 'skip';
+    companyId?: string;
+    companyName?: string;
+  }) => {
+    try {
+      const result = await workflowHook.handleCompanyConfirmation(
+        formHook.formData,
+        companyDecision,
+        formHook.workflowOptions
+      );
+
+      onSuccess?.(result);
+      onOpenChange(false);
+    } catch (error: any) {
+      formHook.clearValidationError('submit');
+      formHook.updateFormField('submit' as any, error.message || 'Failed to create contact with company');
     }
   }, [workflowHook, formHook, onSuccess, onOpenChange]);
 
@@ -186,8 +207,8 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
   return (
     <>
       {/* Main Contact Modal */}
-      <Dialog 
-        open={open && !workflowHook.showConfirmation && !workflowHook.showMergeDialog} 
+      <Dialog
+        open={open && !workflowHook.showConfirmation && !workflowHook.showMergeDialog && !workflowHook.showCompanyDialog}
         onOpenChange={onOpenChange}
       >
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -256,6 +277,17 @@ export const StreamlinedContactModal: React.FC<StreamlinedContactModalProps> = (
           newContactData={formHook.formData}
           onMergeComplete={handleMergeComplete}
           onSkip={handleMergeSkip}
+        />
+      )}
+
+      {/* Company Confirmation Dialog */}
+      {workflowHook.showCompanyDialog && workflowHook.companyExtractionData && (
+        <StreamlinedCompanyDialog
+          open={workflowHook.showCompanyDialog}
+          onOpenChange={workflowHook.setShowCompanyDialog}
+          companyExtractionData={workflowHook.companyExtractionData}
+          onConfirm={handleCompanyConfirmation}
+          isExecuting={workflowHook.isSubmitting}
         />
       )}
     </>

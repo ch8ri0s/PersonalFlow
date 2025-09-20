@@ -26,6 +26,7 @@ import { useTranslation } from '../hooks/useTranslation';
 import { useAnalytics } from '../hooks/useAnalytics';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { TableCard } from '../components/organisms/TableCard';
+import { MergeContactDialog } from '../components/dialogs/MergeContactDialog';
 
 // Import unified data hooks
 import { useContacts, useUnifiedMutation } from '../hooks/useUnifiedData';
@@ -65,8 +66,40 @@ const formDataToContact = (formData: UnifiedContactFormData): Partial<Contact> =
   jobTitle: formData.jobTitle,
   linkedinUrl: formData.linkedinUrl,
   notes: formData.notes,
-  // Convert arrays back - simplified for now
-  company: formData.company
+  company: formData.company,
+  // Convert contact methods back to Contact format
+  emails: formData.emails?.map(email => ({
+    id: email.id || '',
+    contact_id: email.id || '',
+    email: email.value,
+    is_primary: email.isPrimary || false,
+    type: 'work' as const,
+    created_at: new Date().toISOString()
+  })) || [],
+  phones: formData.phones?.map(phone => ({
+    id: phone.id || '',
+    contact_id: phone.id || '',
+    phone: phone.value,
+    is_primary: phone.isPrimary || false,
+    type: 'work' as const,
+    is_whatsapp: false,
+    created_at: new Date().toISOString()
+  })) || [],
+  addresses: formData.addresses?.map(address => {
+    // Parse address value back into components if needed
+    return {
+      id: address.id || '',
+      contact_id: address.id || '',
+      street: address.value, // For now, treat as full address
+      city: '',
+      state: '',
+      postal_code: '',
+      country: '',
+      is_primary: address.isPrimary || false,
+      type: 'work' as const,
+      created_at: new Date().toISOString()
+    };
+  }) || []
 });
 
 const ContactsUnified: React.FC = () => {
@@ -86,6 +119,14 @@ const ContactsUnified: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
+
+  // Merge dialog state
+  const [showMergeDialog, setShowMergeDialog] = useState(false);
+  const [mergeData, setMergeData] = useState<{
+    duplicates: any[];
+    newContact: any;
+    originalFormData?: UnifiedContactFormData;
+  } | null>(null);
   
   const { tContacts, tCommon } = useTranslation();
   const { trackFeatureUsage } = useAnalytics();
@@ -149,26 +190,99 @@ const ContactsUnified: React.FC = () => {
   };
 
   /**
-   * Handle contact creation through unified interface
+   * Handle contact creation through streamlined workflow with deduplication
    */
   const handleCreate = async (formData: UnifiedContactFormData) => {
     try {
-      const contactData = formDataToContact(formData);
-      const newContact = await mutate({
-        entityType: 'contact',
-        operation: 'create',
-        data: contactData
+      // Convert UnifiedContactFormData to StreamlinedContactData format
+      const streamlinedData = {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        jobTitle: formData.jobTitle,
+        company: formData.company,
+        notes: formData.notes,
+        emails: formData.emails?.filter(e => e.value.trim()) || [],
+        phones: formData.phones?.filter(p => p.value.trim()) || [],
+        linkedinUrl: formData.linkedinUrl,
+        meetingIds: formData.meetingIds || []
+      };
+
+      // Use streamlined workflow with deduplication enabled
+      const workflowOptions = {
+        skipDuplicateCheck: false,        // Enable deduplication
+        skipCompanyExtraction: false,     // Enable company extraction
+        backgroundMode: false,            // Show merge dialog if duplicates found
+        createMissingCompanies: true,     // Auto-create companies if needed
+        showConfirmation: true,           // Show confirmation dialogs
+        duplicateThreshold: 85,           // Show merge screen at 85%+
+        autoMergeThreshold: 99.5          // Auto-merge only at 99.5%+
+      };
+
+      logger.info('🔍 FRONTEND: Creating contact through streamlined workflow', {
+        streamlinedData,
+        workflowOptions
       });
 
-      if (newContact) {
-        logger.info('Contact created successfully through unified interface', {
-          contactId: newContact.id
+      const result = await mutate({
+        entityType: 'contact',
+        operation: 'create',
+        data: {
+          streamlinedData,
+          workflowOptions
+        }
+      });
+
+      if (result) {
+        // Check if deduplication requires user confirmation
+        if (result.requiresConfirmation && result.confirmationData?.duplicates) {
+          logger.info('🔍 FRONTEND: Deduplication found potential duplicates', {
+            duplicates: result.confirmationData.duplicates
+          });
+
+          // Show merge dialog UI instead of proceeding
+          console.warn('🚨 MERGE REQUIRED: Duplicate contacts detected!', {
+            duplicates: result.confirmationData.duplicates,
+            newContact: result.confirmationData.newContactData
+          });
+
+          // Show proper merge dialog component
+          setMergeData({
+            duplicates: result.confirmationData.duplicates,
+            newContact: result.confirmationData.newContactData || {
+              firstName: formData.firstName,
+              lastName: formData.lastName,
+              emails: formData.emails,
+              phones: formData.phones,
+              company: formData.company,
+              jobTitle: formData.jobTitle
+            },
+            originalFormData: formData
+          });
+          setShowMergeDialog(true);
+
+          // Do NOT close the modal - keep it open for user to edit or cancel
+          return;
+        }
+
+        // Only proceed if no confirmation required
+        logger.info('Contact created successfully through streamlined workflow', {
+          contactId: result.contactId || result.id,
+          isNewContact: result.isNewContact,
+          duplicateAction: result.duplicateAction,
+          companyAction: result.companyAction
         });
+
         setShowAddModal(false);
         // No manual refetch needed - real-time subscription handles it
       }
     } catch (err) {
       logger.error('Failed to create contact:', err as any);
+
+      // Check if this is a deduplication-related error
+      if (err instanceof Error && err.message.includes('duplicate')) {
+        console.warn('Deduplication prevented contact creation:', err.message);
+        // TODO: Handle duplicate detection UI
+      }
     }
   };
 
@@ -188,6 +302,68 @@ const ContactsUnified: React.FC = () => {
     trackFeatureUsage('contact_import');
     // TODO: Implement import through unified interface
     logger.info('Import requested - to be implemented');
+  };
+
+  // Merge dialog handlers
+  const handleMerge = async (duplicateId: string) => {
+    if (!mergeData) return;
+
+    logger.info('User chose to merge with existing contact', { duplicateId });
+
+    try {
+      // TODO: Implement merge logic with the selected duplicate
+      // For now, close the merge dialog and add modal
+      setShowMergeDialog(false);
+      setMergeData(null);
+      setShowAddModal(false);
+
+      // Show success message
+      logger.info('Contact merged successfully (placeholder)');
+    } catch (error) {
+      logger.error('Failed to merge contacts:', error as any);
+    }
+  };
+
+  const handleProceedAnyway = async () => {
+    if (!mergeData?.originalFormData) return;
+
+    logger.info('User chose to proceed anyway despite duplicates');
+
+    try {
+      // Force create the contact by skipping duplicate check
+      const result = await mutate({
+        entityType: 'contact',
+        operation: 'create',
+        data: {
+          streamlinedData: mergeData.originalFormData as any,
+          workflowOptions: {
+            skipDuplicateCheck: true,  // Force skip deduplication
+            skipCompanyExtraction: false,
+            backgroundMode: false,
+            createMissingCompanies: true,
+          }
+        }
+      });
+
+      if (result) {
+        logger.info('Contact created successfully (forced)', {
+          contactId: (result as any).contactId || (result as any).id
+        });
+
+        setShowMergeDialog(false);
+        setMergeData(null);
+        setShowAddModal(false);
+      }
+    } catch (error) {
+      logger.error('Failed to force create contact:', error as any);
+    }
+  };
+
+  const handleMergeCancel = () => {
+    logger.info('User cancelled merge dialog');
+    setShowMergeDialog(false);
+    setMergeData(null);
+    // Keep the add modal open so user can edit the contact
   };
 
   // Show loading state
@@ -333,6 +509,19 @@ const ContactsUnified: React.FC = () => {
           mode="edit"
           initialData={contactToFormData(editingContact)}
           loading={mutating}
+        />
+      )}
+
+      {/* Merge Dialog */}
+      {showMergeDialog && mergeData && (
+        <MergeContactDialog
+          isOpen={showMergeDialog}
+          onClose={handleMergeCancel}
+          duplicates={mergeData.duplicates}
+          newContact={mergeData.newContact}
+          onMerge={handleMerge}
+          onProceedAnyway={handleProceedAnyway}
+          onCancel={handleMergeCancel}
         />
       )}
     </div>

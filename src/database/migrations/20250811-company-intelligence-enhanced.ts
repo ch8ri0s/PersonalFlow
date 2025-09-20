@@ -3,11 +3,10 @@
  * Created at: 2025-08-11T14:30:00.000Z
  * Creates optimized tables for enhanced company intelligence features
  */
-import { Database } from 'better-sqlite3';
-import { logger } from '../../utils/logger';
+import type Database from 'better-sqlite3';
 
-export async function up(db: Database): Promise<void> {
-  logger.info('🔄 Creating enhanced company intelligence tables...');
+export async function up(db: Database.Database): Promise<void> {
+  console.log('🔄 Creating enhanced company intelligence tables...');
   
   db.exec(`
     -- Create company_intelligence table for optimized company data queries
@@ -252,11 +251,11 @@ export async function up(db: Database): Promise<void> {
     WHERE e.type = 'company';
   `);
   
-  logger.info('✅ Enhanced company intelligence tables created successfully!');
+  console.log('✅ Enhanced company intelligence tables created successfully!');
 }
 
-export async function down(db: Database): Promise<void> {
-  logger.info('🔄 Dropping enhanced company intelligence tables...');
+export async function down(db: Database.Database): Promise<void> {
+  console.log('🔄 Dropping enhanced company intelligence tables...');
   
   db.exec(`
     -- Drop view first
@@ -305,5 +304,5 @@ export async function down(db: Database): Promise<void> {
     DROP TABLE IF EXISTS company_intelligence;
   `);
   
-  logger.info('✅ Enhanced company intelligence tables rollback completed!');
+  console.log('✅ Enhanced company intelligence tables rollback completed!');
 }

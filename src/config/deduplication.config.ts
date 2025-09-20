@@ -38,7 +38,7 @@ export interface DeduplicationConfig {
 export const DEFAULT_DEDUPLICATION_CONFIG: DeduplicationConfig = {
   // Core decision thresholds
   duplicateThreshold: 85,           // Show merge screen at 85%+
-  autoMergeThreshold: 98,           // Auto-merge only at 98%+ (very high confidence)
+  autoMergeThreshold: 99.5,         // Auto-merge only at 99.5%+ (very high confidence)
   
   // Vector-based detection
   vector: {

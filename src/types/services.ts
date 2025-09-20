@@ -657,6 +657,8 @@ export interface Services {
   opikService: OpikService | null;
   promptManager: any | null;
   companyService: any | null;
+  companyExtractionService: any | null;
+  companyDeduplicationService: any | null;
   contactCreationMonitoringService: any | null;
   embeddingsService: any | null;
   vectorStoreService: any | null;

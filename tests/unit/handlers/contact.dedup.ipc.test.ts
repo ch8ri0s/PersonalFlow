@@ -169,3 +169,5 @@ describe('IPC | contact:checkDuplicates with seeded test DB', () => {
     expect(rogerMatch.confidence).toBeGreaterThan(90);
   }, 30000);
 });
+
+

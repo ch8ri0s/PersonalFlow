@@ -7,6 +7,7 @@ import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 import { Company } from './CompanyService';
 import TransformersService from '../TransformersService';
+import { getDeduplicationConfig } from '../../config/deduplication.config';
 
 // Wrapper function that provides default context for company services
 const withServiceErrorHandling = async <T>(
@@ -47,6 +48,16 @@ export interface MergeResult {
   preservedData: Record<string, any>;
   mergedEntities: string[];
   relationshipsTransferred: number;
+}
+
+export interface CompanyDuplicateCheckWithDecision {
+  hasDuplicates: boolean;
+  confidence: number;
+  duplicateMatches: DuplicateMatch[];
+  recommendedAction: 'proceed' | 'merge' | 'confirm';
+  shouldShowMergeScreen: boolean;
+  duplicatesForMerge: DuplicateMatch[];
+  reasoning: string;
 }
 
 /**
@@ -183,6 +194,101 @@ export class CompanyDeduplicationService extends DatabaseTransactionMixin {
       });
 
       return limitedMatches;
+    });
+  }
+
+  /**
+   * Find duplicates and return backend-driven merge decision for companies
+   * Frontend should use this method to get both duplicates and merge decisions
+   */
+  async findDuplicatesWithDecision(
+    targetCompany: Company,
+    options: {
+      threshold?: number;
+      maxResults?: number;
+      includeVectorSimilarity?: boolean;
+      backgroundMode?: boolean;
+    } = {}
+  ): Promise<ServiceResult<CompanyDuplicateCheckWithDecision>> {
+    return withServiceErrorHandling(async () => {
+      // Get potential duplicates using existing logic
+      const duplicatesResult = await this.findPotentialDuplicates(targetCompany, options);
+
+      if (!duplicatesResult.success || !duplicatesResult.data) {
+        return {
+          hasDuplicates: false,
+          confidence: 0,
+          duplicateMatches: [],
+          recommendedAction: 'proceed',
+          shouldShowMergeScreen: false,
+          duplicatesForMerge: [],
+          reasoning: 'No duplicates found or error occurred during detection'
+        };
+      }
+
+      const duplicateMatches = duplicatesResult.data;
+      const hasDuplicates = duplicateMatches.length > 0;
+      const highestConfidence = hasDuplicates ? duplicateMatches[0].confidence : 0;
+
+      // Use deduplication config for decision logic
+      const config = getDeduplicationConfig();
+      let recommendedAction: 'proceed' | 'merge' | 'confirm' = 'proceed';
+      let shouldShowMergeScreen = false;
+      let duplicatesForMerge: DuplicateMatch[] = [];
+
+      if (hasDuplicates) {
+        // Convert company confidence (0-1) to percentage (0-100) for consistency with contact logic
+        const confidencePercentage = highestConfidence * 100;
+
+        // Auto-merge disabled for companies (too risky)
+        if (confidencePercentage >= config.autoMergeThreshold) {
+          logger.info('CompanyDeduplicationService: Auto-merge disabled for companies - requesting confirmation', {
+            confidence: confidencePercentage
+          });
+          recommendedAction = 'confirm';
+        } else if (confidencePercentage >= config.duplicateThreshold) {
+          recommendedAction = 'confirm';
+        } else {
+          recommendedAction = 'proceed';
+        }
+
+        // Background mode override
+        if (options.backgroundMode && recommendedAction === 'confirm') {
+          logger.info('CompanyDeduplicationService: Background mode - proceeding despite duplicates', {
+            confidence: confidencePercentage
+          });
+          recommendedAction = 'proceed';
+        }
+
+        // Prepare duplicates for merge screen
+        if (recommendedAction === 'confirm') {
+          shouldShowMergeScreen = true;
+          duplicatesForMerge = duplicateMatches;
+        }
+      }
+
+      const reasoning = hasDuplicates
+        ? `Found ${duplicateMatches.length} potential duplicate(s). Highest confidence: ${(highestConfidence * 100).toFixed(1)}%`
+        : 'No duplicate companies found';
+
+      logger.info('CompanyDeduplicationService: Decision computed', {
+        targetCompany: targetCompany.name,
+        hasDuplicates,
+        confidence: highestConfidence,
+        recommendedAction,
+        shouldShowMergeScreen,
+        duplicatesForMergeCount: duplicatesForMerge.length
+      });
+
+      return {
+        hasDuplicates,
+        confidence: highestConfidence,
+        duplicateMatches,
+        recommendedAction,
+        shouldShowMergeScreen,
+        duplicatesForMerge,
+        reasoning
+      };
     });
   }
 

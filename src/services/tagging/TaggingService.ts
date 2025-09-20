@@ -186,7 +186,7 @@ export class TaggingService extends DatabaseTransactionMixin {
               tagDef.category,
               tagDef.color,
               `System tag for ${tagDef.category}`,
-              true
+              1
             ]
           );
         }
@@ -233,7 +233,7 @@ export class TaggingService extends DatabaseTransactionMixin {
       await this.db.dbRun(
         `INSERT INTO tags (id, name, slug, category, color, description, is_system, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [tag.id, tag.name, tag.slug, tag.category, tag.color, tag.description, tag.is_system, tag.created_at, tag.updated_at]
+        [tag.id, tag.name, tag.slug, tag.category, tag.color, tag.description, tag.is_system ? 1 : 0, tag.created_at, tag.updated_at]
       );
 
       logger.info('Tag created', { tagId: tag.id, name: tag.name });

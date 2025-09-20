@@ -64,6 +64,8 @@ export function getServices(): Services {
       secureStorageService: null,
       promptManager: null,
       companyService: null,
+      companyExtractionService: null,
+      companyDeduplicationService: null,
       contactCreationMonitoringService: null,
       embeddingsService: null,
       vectorStoreService: null,

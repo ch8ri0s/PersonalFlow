@@ -3,6 +3,7 @@ import { getServices } from '../serviceManager';
 import { logger } from '../../utils/logger';
 import { UnifiedHandlerFactory } from './UnifiedHandlerFactory';
 import { StreamlinedContactWorkflow } from '../../services/contact/StreamlinedContactWorkflow';
+import { getDeduplicationConfig } from '../../config/deduplication.config';
 
 export function registerStreamlinedContactHandlers() {
   logger.info('Registering streamlined contact handlers');
@@ -14,16 +15,27 @@ export function registerStreamlinedContactHandlers() {
     const companyService = services.companyService;
     const knowledgeGraphService = services.knowledgeGraphService;
     const deduplicationService = services.contactDeduplicationService;
+    const companyExtractionService = services.companyExtractionService || null;
 
-    if (!contactService || !companyService || !knowledgeGraphService || !deduplicationService) {
-      throw new Error('Required services not available for streamlined contact workflow');
+    if (!contactService || !companyService || !knowledgeGraphService) {
+      throw new Error('Required core services not available for streamlined contact workflow');
     }
+
+    // Deduplication and company extraction services are optional
+    logger.debug('Creating StreamlinedContactWorkflow', {
+      hasContactService: !!contactService,
+      hasCompanyService: !!companyService,
+      hasKnowledgeGraphService: !!knowledgeGraphService,
+      hasDeduplicationService: !!deduplicationService,
+      hasCompanyExtractionService: !!companyExtractionService
+    });
 
     return new StreamlinedContactWorkflow(
       contactService as any,
       companyService as any,
       knowledgeGraphService as any,
-      deduplicationService as any
+      deduplicationService as any, // Can be undefined - workflow handles gracefully
+      companyExtractionService as any // Can be undefined - workflow handles gracefully
     );
   };
 
@@ -32,9 +44,9 @@ export function registerStreamlinedContactHandlers() {
     ipcMain,
     'contact:streamlined:create',
     async ({ streamlinedData, workflowOptions = {} }) => {
-      logger.debug('Handler: contact:streamlined:create', { 
+      logger.debug('Handler: contact:streamlined:create', {
         contactName: `${streamlinedData.firstName} ${streamlinedData.lastName}`,
-        options: workflowOptions 
+        options: workflowOptions
       });
 
       const workflow = createWorkflowInstance();
@@ -64,12 +76,13 @@ export function registerStreamlinedContactHandlers() {
       const workflow = createWorkflowInstance();
       
       // Use background processing with smart defaults
+      const config = getDeduplicationConfig();
       return workflow.processContactBackground(contactData, {
         backgroundMode: true,
         showConfirmation: true,
         confirmationTimeout: 3000,
-        duplicateThreshold: 90, // High threshold for background
-        autoMergeThreshold: 95,
+        duplicateThreshold: Math.max(config.duplicateThreshold, 90), // High threshold for background
+        autoMergeThreshold: config.autoMergeThreshold,
         createMissingCompanies: true
       });
     },
@@ -95,11 +108,12 @@ export function registerStreamlinedContactHandlers() {
       
       // Process contacts in batches to avoid overwhelming the system
       const batchSize = options.batchSize || 5;
+      const config = getDeduplicationConfig();
       const defaultOptions = {
         backgroundMode: true,
         showConfirmation: false,
-        duplicateThreshold: options.duplicateThreshold || 85,
-        autoMergeThreshold: options.autoMergeThreshold || 90,
+        duplicateThreshold: options.duplicateThreshold || config.duplicateThreshold,
+        autoMergeThreshold: options.autoMergeThreshold || config.autoMergeThreshold,
         createMissingCompanies: options.createMissingCompanies ?? true,
         ...options
       };
@@ -293,13 +307,51 @@ export function registerStreamlinedContactHandlers() {
     }
   );
 
-  logger.info('Streamlined contact handlers registered successfully', { 
+  // Company confirmation handlers
+  const companyConfirmationEvent = UnifiedHandlerFactory.createCustomHandler(
+    ipcMain,
+    'contact:streamlined:companyConfirmation',
+    async ({ contactData, companyDecision, workflowOptions = {} }) => {
+      logger.debug('Handler: contact:streamlined:companyConfirmation', {
+        contactName: `${contactData.firstName} ${contactData.lastName}`,
+        companyAction: companyDecision.action,
+        companyName: companyDecision.companyName
+      });
+
+      const workflow = createWorkflowInstance();
+      return workflow.processContactWithCompanyConfirmation(contactData, companyDecision, workflowOptions);
+    },
+    {
+      context: 'Company Confirmation Handler',
+      operation: 'Process Contact with Company Confirmation',
+      requiredParams: ['contactData', 'companyDecision']
+    }
+  );
+
+  const companySuggestionsEvent = UnifiedHandlerFactory.createCustomHandler(
+    ipcMain,
+    'contact:streamlined:companySuggestions',
+    async (contactData) => {
+      logger.debug('Handler: contact:streamlined:companySuggestions', { contactData });
+
+      const workflow = createWorkflowInstance();
+      return workflow.getCompanySuggestions(contactData);
+    },
+    {
+      context: 'Company Suggestions Handler',
+      operation: 'Get Company Suggestions for Contact'
+    }
+  );
+
+  logger.info('Streamlined contact handlers registered successfully', {
     handlers: [
       'contact:streamlined:create',
-      'contact:quick:create', 
+      'contact:quick:create',
       'contact:batch:create',
       'contact:streamlined:validate',
-      'contact:streamlined:checkDuplicates'
+      'contact:streamlined:checkDuplicates',
+      'contact:streamlined:companyConfirmation',
+      'contact:streamlined:companySuggestions'
     ]
   });
 
@@ -308,6 +360,8 @@ export function registerStreamlinedContactHandlers() {
     quickCreateEvent,
     batchCreateEvent,
     validateContactEvent,
-    checkDuplicatesEvent
+    checkDuplicatesEvent,
+    companyConfirmationEvent,
+    companySuggestionsEvent
   ];
 }

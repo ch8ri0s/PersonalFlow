@@ -47,59 +47,47 @@ const ProcessingOptionsSection: React.FC<{
 }> = ({ workflowOptions, updateWorkflowOption }) => (
   <div className="space-y-3">
     <Label className="text-sm font-medium">Processing Options</Label>
-    
-    {[
-      {
-        key: 'skipDuplicateCheck',
-        title: 'Skip duplicate check',
-        description: 'Create contact without checking for duplicates'
-      },
-      {
-        key: 'skipCompanyExtraction',
-        title: 'Skip company extraction',
-        description: "Don't automatically create or link companies"
-      },
-      {
-        key: 'createMissingCompanies',
-        title: 'Create missing companies',
-        description: "Automatically create companies that don't exist"
-      },
-      {
-        key: 'backgroundMode',
-        title: 'Background processing',
-        description: 'Process automatically with minimal user interaction'
-      },
-      {
-        key: 'showConfirmation',
-        title: 'Show confirmations',
-        description: 'Display confirmation dialogs for important actions'
-      }
-    ].map(option => (
-      <div key={option.key} className="flex items-center justify-between">
-        <div className="flex flex-col">
-          <span className="text-sm">{option.title}</span>
-          <span className="text-xs text-gray-500">{option.description}</span>
-        </div>
-        <Switch 
-          checked={workflowOptions[option.key]}
-          onCheckedChange={(checked) => updateWorkflowOption(option.key as keyof WorkflowOptions, checked)}
-        />
+
+    {/* Simplified to only show duplicate detection toggle */}
+    <div className="flex items-center justify-between">
+      <div className="flex flex-col">
+        <span className="text-sm">Skip duplicate check</span>
+        <span className="text-xs text-gray-500">Create contact without checking for duplicates</span>
       </div>
-    ))}
+      <Switch
+        checked={workflowOptions.skipDuplicateCheck || false}
+        onCheckedChange={(checked) => updateWorkflowOption('skipDuplicateCheck', checked)}
+      />
+    </div>
   </div>
 );
 
 const ThresholdsSection: React.FC<{
   workflowOptions: any;
   updateWorkflowOption: <K extends keyof WorkflowOptions>(key: K, value: WorkflowOptions[K]) => void;
-}> = ({ workflowOptions, updateWorkflowOption }) => (
-  <div className="space-y-3">
-    <Label className="text-sm font-medium">Duplicate Detection</Label>
-    
-    <div className="space-y-2">
+}> = ({ workflowOptions, updateWorkflowOption }) => {
+  // Only show in DEV mode
+  if (process.env.NODE_ENV !== 'development') {
+    return null;
+  }
+
+  return (
+    <div className="space-y-3">
+      <Label className="text-sm font-medium">Duplicate Detection (DEV)</Label>
+
+      <div className="space-y-2">
+        <div className="text-xs text-gray-600 p-3 bg-gray-50 rounded border">
+          <div className="font-medium mb-2">Debug Information:</div>
+          <div className="space-y-1">
+            <div>Form Data: {JSON.stringify(workflowOptions, null, 2)}</div>
+            <div>Auto-merge: Disabled in DEV mode</div>
+            <div>Thresholds: Managed in deduplication.config.ts</div>
+          </div>
+        </div>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const StreamlinedContactAdvanced: React.FC<StreamlinedContactAdvancedProps> = ({ formHook }) => {
   const { formData, workflowOptions, updateFormField, updateWorkflowOption } = formHook;

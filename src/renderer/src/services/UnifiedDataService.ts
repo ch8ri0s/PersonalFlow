@@ -7,7 +7,7 @@
 
 export type EntityType = 'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
 
-export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search';
+export type QueryOperation = 'get' | 'create' | 'update' | 'delete' | 'search' | 'companyConfirmation';
 
 export interface UnifiedQuery {
   entityType: EntityType;
@@ -98,9 +98,9 @@ class UnifiedDataService {
         };
       }
       // Check if this is a streamlined contact creation
-      if (query.operation === 'create' && query.entityType === 'contact' && 
+      if (query.operation === 'create' && query.entityType === 'contact' &&
           query.data?.streamlinedData && query.data?.workflowOptions) {
-        
+
         // Route to streamlined workflow
         const result = await window.api.invoke('contact:streamlined:create', {
           streamlinedData: query.data.streamlinedData,
@@ -130,7 +130,44 @@ class UnifiedDataService {
           };
         }
       }
-      
+
+      // Check if this is a company confirmation operation
+      if (query.operation === 'companyConfirmation' && query.entityType === 'contact' &&
+          query.data?.contactData && query.data?.companyDecision) {
+        // Route to company confirmation workflow
+        const result = await window.api.invoke('contact:streamlined:companyConfirmation', {
+          contactData: query.data.contactData,
+          companyDecision: query.data.companyDecision,
+          workflowOptions: query.data.workflowOptions || {}
+        });
+
+        // Convert to unified format
+        if (result.success) {
+          // Clear cache and notify subscribers of the contact and company creation
+          this.clearCache('contact');
+          if (result.data.companyId) {
+            this.clearCache('company');
+          }
+          this.notifySubscribers({
+            entityType: 'contact',
+            operation: 'created',
+            entityId: result.data.contactId,
+            data: result.data
+          });
+
+          return {
+            success: true,
+            data: result.data as T
+          };
+        } else {
+          return {
+            success: false,
+            data: null as T,
+            error: result.error || 'Company confirmation failed'
+          };
+        }
+      }
+
       // Standard KG query
       const result = await window.api.invoke('kg:query', { query });
       

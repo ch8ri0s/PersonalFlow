@@ -22,19 +22,28 @@ export class VectorEmbeddingStrategy implements IVectorDeduplicationStrategy {
     try {
       // Try to initialize vector services
       if (this.vectorStoreService) {
-        await this.vectorStoreService.initialize();
-        this.vectorService = this.vectorStoreService;
+        try {
+          await this.vectorStoreService.initialize();
+          this.vectorService = this.vectorStoreService;
+        } catch (vectorError) {
+          logger.warn('VectorEmbeddingStrategy: Vector store service failed to initialize', { error: vectorError });
+          // Continue without vector service
+        }
       }
-      
+
       if (this.embeddingsService) {
         this.embeddingService = this.embeddingsService;
       }
 
       this.initialized = true;
-      logger.debug('VectorEmbeddingStrategy: Initialized successfully');
+      logger.debug('VectorEmbeddingStrategy: Initialized successfully', {
+        hasVectorService: !!this.vectorService,
+        hasEmbeddingService: !!this.embeddingService
+      });
     } catch (error) {
       logger.warn('VectorEmbeddingStrategy: Failed to initialize', { error });
       this.initialized = false;
+      // Don't throw - this strategy is optional
     }
   }
 

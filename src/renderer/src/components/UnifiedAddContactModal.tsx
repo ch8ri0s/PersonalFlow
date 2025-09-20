@@ -5,6 +5,7 @@ import { UnifiedContactModalProps } from '../types/UnifiedContactModal';
 import { logger } from '../utils/logger';
 import { checkForDuplicates as _checkForDuplicates } from '../utils/duplicateDetection';
 import { MergeContactDialog } from './MergeContactDialog';
+import { ContactCreationDebugPanel } from './debug/ContactCreationDebugPanel';
 
 // Import the new sections
 import { BasicInfoSection } from './UnifiedAddContactModal/sections/BasicInfoSection';
@@ -67,6 +68,18 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
   const [showMergeDialog, setShowMergeDialog] = useState(false);
   const [potentialMergeContact, setPotentialMergeContact] = useState<any>(null);
 
+  // Debug panel state (DEV mode only)
+  const [deduplicationStatus, setDeduplicationStatus] = useState<{
+    isChecking: boolean;
+    result?: any;
+    error?: string;
+  }>({ isChecking: false });
+  const [workflowStatus, setWorkflowStatus] = useState<{
+    currentPhase: string;
+    completedPhases: string[];
+    data: Record<string, any>;
+  }>({ currentPhase: 'form', completedPhases: [], data: {} });
+
   // Focus management
   useEffect(() => {
     if (open && firstInputRef.current) {
@@ -116,6 +129,13 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
     try {
       setSubmitting(true);
 
+      // Update debug panel - starting submission
+      setWorkflowStatus(prev => ({
+        ...prev,
+        currentPhase: 'submitting',
+        completedPhases: [...prev.completedPhases, 'form']
+      }));
+
       logger.debug('Submitting contact form:', {
         mode,
         formData: modalState.formData,
@@ -123,6 +143,13 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       });
 
       await onSubmit(modalState.formData);
+
+      // Update debug panel - submission complete
+      setWorkflowStatus(prev => ({
+        ...prev,
+        currentPhase: 'completed',
+        completedPhases: [...prev.completedPhases, 'submitting']
+      }));
 
       if (modalState.showAddAnother && mode === 'create') {
         resetForm();
@@ -132,6 +159,12 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
       }
     } catch (error) {
       logger.error('Error submitting contact form:', { error });
+      // Update debug panel - submission failed
+      setWorkflowStatus(prev => ({
+        ...prev,
+        currentPhase: 'error',
+        data: { ...prev.data, error: error instanceof Error ? error.message : 'Unknown error' }
+      }));
     } finally {
       setSubmitting(false);
     }
@@ -216,7 +249,7 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Column 3: Notes */}
+                  {/* Column 3: Notes & Advanced Options */}
                   <div className="space-y-6">
                     <div>
                       <h3 className="text-lg font-medium mb-4 text-foreground">Notes</h3>
@@ -226,6 +259,37 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
                           updateFormField('notes', notes)
                         }
                       />
+                    </div>
+
+                    {/* Advanced Options */}
+                    <div>
+                      <h3 className="text-lg font-medium mb-4 text-foreground">Advanced Options</h3>
+                      <div className="space-y-3">
+                        {/* Simplified Processing Options */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex flex-col">
+                            <span className="text-sm">Skip duplicate check</span>
+                            <span className="text-xs text-gray-500">Create contact without checking for duplicates</span>
+                          </div>
+                          <Checkbox
+                            checked={modalState.formData.skipDuplicateCheck || false}
+                            onCheckedChange={(checked) => updateFormField('skipDuplicateCheck', checked as boolean)}
+                          />
+                        </div>
+
+                        {/* DEV Mode Debug Info */}
+                        {process.env.NODE_ENV === 'development' && (
+                          <div className="mt-4 p-3 bg-gray-50 rounded border">
+                            <div className="text-xs font-medium mb-2">Debug Information (DEV Mode):</div>
+                            <div className="text-xs text-gray-600 space-y-1">
+                              <div>Auto-merge: Disabled</div>
+                              <div>Workflow Status: {workflowStatus.currentPhase}</div>
+                              <div>Validation: {modalState.validation.isValid ? 'Valid' : 'Invalid'}</div>
+                              <div>Form Data: {Object.keys(modalState.formData).length} fields</div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -289,6 +353,15 @@ const UnifiedAddContactModal: React.FC<UnifiedContactModalProps> = ({
           />
         )}
       </AnimatePresence>
+
+      {/* Debug Panel (DEV mode only) */}
+      <ContactCreationDebugPanel
+        formData={modalState.formData}
+        validation={modalState.validation}
+        isSubmitting={modalState.isSubmitting}
+        deduplicationStatus={deduplicationStatus}
+        workflowStatus={workflowStatus}
+      />
     </Dialog>
   );
 };

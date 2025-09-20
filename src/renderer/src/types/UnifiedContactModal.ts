@@ -23,6 +23,7 @@ export interface UnifiedContactFormData {
   jobTitle: string;
   linkedinUrl: string;
   notes: string;
+  skipDuplicateCheck?: boolean;
 }
 
 export interface ValidationError {
@@ -40,9 +41,16 @@ export interface ValidationState {
 export interface DuplicateContact {
   id: string;
   name: string;
+  first_name?: string;
+  last_name?: string;
+  job_title?: string;
   email?: string;
   phone?: string;
   company?: string;
+  notes?: string;
+  linkedin?: string;
+  emails?: Array<{ email: string; is_primary?: boolean }>;
+  phones?: Array<{ phone: string; is_primary?: boolean; type?: string }>;
   confidence: number;
   matchingFields: string[];
 }

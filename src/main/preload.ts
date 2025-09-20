@@ -319,6 +319,7 @@ contextBridge.exposeInMainWorld('api', {
       // Contact Management
       'contact:getDeduplicationConfig',
       'contact:checkDuplicates',
+      'contact:checkDuplicatesWithDecision',
       'contact:streamlined:create',
       'contact:quick:create',
       'contact:batch:create',
@@ -333,6 +334,7 @@ contextBridge.exposeInMainWorld('api', {
       
       // Company Intelligence - duplicate detection and analysis
       'company:findDuplicates',
+      'company:findDuplicatesWithDecision',
       'company:getMergePreview',
       'company:mergeDuplicates',
       'company:autoMergeHighConfidence',

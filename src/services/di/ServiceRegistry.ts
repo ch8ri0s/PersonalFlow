@@ -15,6 +15,7 @@ import SettingsService from '../SettingsService';
 import UserService from '../UserService';
 import { ContactService } from '../ContactService';
 import { CompanyService } from '../company/CompanyService';
+import { CompanyDeduplicationService } from '../company/CompanyDeduplicationService';
 import { CompanyIntelligenceService } from '../company/CompanyIntelligenceService';
 import { TaggingService } from '../tagging/TaggingService';
 import KnowledgeGraphService from '../KnowledgeGraphService';
@@ -247,6 +248,20 @@ export class ServiceRegistry {
         dependencies: ['db'],
         description: 'Company management service',
         tags: ['business', 'companies'],
+      },
+      ServiceCategory.BUSINESS
+    );
+
+    // Company Deduplication Service - Advanced fuzzy matching and deduplication
+    this.register(
+      {
+        id: 'companyDeduplicationService',
+        factory: (db) => {
+          return new CompanyDeduplicationService(db);
+        },
+        dependencies: ['db'],
+        description: 'Company deduplication with fuzzy matching and vector similarity',
+        tags: ['business', 'companies', 'deduplication'],
       },
       ServiceCategory.BUSINESS
     );
@@ -639,32 +654,37 @@ export class ServiceRegistry {
       ServiceCategory.OPTIONAL
     );
 
-    // Contact Deduplication Service (LLM-based)
+    // Contact Deduplication Service (with fuzzy matching fallback)
     this.register(
       {
         id: 'contactDeduplicationService',
-        factory: (
-          contactService,
-          vectorStoreService,
-          contactVectorDeduplicationService
-        ) => {
-          return new ContactDeduplicationService(
+        factory: (contactService) => {
+          console.log('🚀 FACTORY ENTRY: ContactDeduplicationService factory called');
+          console.log('🚀 FACTORY: ContactService received:', typeof contactService, !!contactService);
+
+          if (!contactService) {
+            throw new Error('ContactService is required for ContactDeduplicationService');
+          }
+
+          console.log('ServiceRegistry: Creating ContactDeduplicationService with contactService');
+
+          // Create service with available dependencies
+          const service = new ContactDeduplicationService(
             contactService,
-            vectorStoreService,
-            contactVectorDeduplicationService
+            undefined,
+            undefined
           );
+
+          console.log('ServiceRegistry: ContactDeduplicationService created successfully');
+          return service;
         },
-        dependencies: [
-          'contactService',
-          'vectorStoreService',
-          'contactVectorDeduplicationService',
-        ],
-        optional: true,
-        backgroundInit: true, // Background init for heavy AI-dependent service
-        description: 'LLM-powered contact deduplication',
-        tags: ['optional', 'ai', 'deduplication'],
+        dependencies: ['contactService'], // Only contactService is required
+        optional: false, // Make this service always available
+        backgroundInit: false, // Initialize immediately, not in background
+        description: 'Contact deduplication with fuzzy matching and optional AI enhancement',
+        tags: ['deduplication', 'core', 'fuzzy-matching'],
       },
-      ServiceCategory.OPTIONAL
+      ServiceCategory.BUSINESS // Move from OPTIONAL to BUSINESS
     );
 
     // Contact Workflow Orchestrator

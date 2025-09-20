@@ -44,20 +44,36 @@ export const DuplicateDetectionManager: React.FC<
 
     setIsCheckingDuplicates(true);
     try {
-      const result = await checkForDuplicates(formData);
-      const foundDuplicates = result.possibleDuplicates || [];
+      // Use new backend-driven decision API
+      const result = await window.api.invoke('contact:checkDuplicatesWithDecision', formData, {
+        skipDuplicateCheck: formData.skipDuplicateCheck,
+        backgroundMode: false
+      });
 
-      setDuplicates(foundDuplicates);
-      onDuplicatesFound(foundDuplicates);
+      if (result.success && result.data) {
+        const duplicateData = result.data as any; // Backend decision result
+        const foundDuplicates = duplicateData.duplicatesForMerge || [];
 
-      // Auto-show merge dialog for high confidence duplicates
-      const highestConfidence = getHighestConfidenceDuplicate(foundDuplicates);
-      if (shouldShowMergeDialog(result) && highestConfidence) {
-        setSelectedDuplicateForMerge(highestConfidence);
-        setShowMergeDialog(true);
+        setDuplicates(foundDuplicates);
+        onDuplicatesFound(foundDuplicates);
+
+        // Backend decides whether to show merge screen
+        if (duplicateData.shouldShowMergeScreen && foundDuplicates.length > 0) {
+          setSelectedDuplicateForMerge(foundDuplicates[0]); // Use first (highest confidence)
+          setShowMergeDialog(true);
+        }
+
+        logger.info('Backend duplicate decision:', {
+          hasDuplicates: duplicateData.hasDuplicates,
+          recommendedAction: duplicateData.recommendedAction,
+          shouldShowMergeScreen: duplicateData.shouldShowMergeScreen,
+          duplicatesCount: foundDuplicates.length
+        });
+      } else {
+        logger.error('Duplicate check failed:', { error: result.error });
       }
     } catch (error) {
-      logger.error('Duplicate check failed');
+      logger.error('Duplicate check failed:', { error });
     } finally {
       setIsCheckingDuplicates(false);
     }
@@ -74,16 +90,22 @@ export const DuplicateDetectionManager: React.FC<
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.8)
+    // Backend now returns confidence as percentage (0-100)
+    const normalizedConfidence = confidence > 1 ? confidence / 100 : confidence;
+
+    if (normalizedConfidence >= 0.8)
       return 'text-[var(--color-error-700)] bg-[var(--color-error-50)] border-[var(--color-error-200)]';
-    if (confidence >= 0.6)
+    if (normalizedConfidence >= 0.6)
       return 'text-[var(--color-warning-700)] bg-[var(--color-warning-50)] border-[var(--color-warning-200)]';
     return 'text-[var(--color-brand-700)] bg-[var(--color-brand-50)] border-[var(--color-brand-200)]';
   };
 
   const getConfidenceLabel = (confidence: number) => {
-    if (confidence >= 0.8) return 'High';
-    if (confidence >= 0.6) return 'Medium';
+    // Backend now returns confidence as percentage (0-100)
+    const normalizedConfidence = confidence > 1 ? confidence / 100 : confidence;
+
+    if (normalizedConfidence >= 0.8) return 'High';
+    if (normalizedConfidence >= 0.6) return 'Medium';
     return 'Low';
   };
 
@@ -171,7 +193,7 @@ export const DuplicateDetectionManager: React.FC<
                           <div className="text-xs mt-1">
                             Match confidence:{' '}
                             {getConfidenceLabel(duplicate.confidence)} (
-                            {Math.round(duplicate.confidence * 100)}%)
+                            {duplicate.confidence > 1 ? Math.round(duplicate.confidence) : Math.round(duplicate.confidence * 100)}%)
                           </div>
                         </div>
                         <button

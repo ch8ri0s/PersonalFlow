@@ -94,6 +94,59 @@ export async function registerContactDeduplicationHandlers(
   );
   registeredEvents.push(checkDuplicatesEvent);
 
+  // Check for duplicates with backend-driven merge decision
+  const checkDuplicatesWithDecisionEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'contact:checkDuplicatesWithDecision',
+    async (formData: UnifiedContactFormData, workflowOptions: any = {}) => {
+      // Validate that we received valid form data
+      if (!formData || typeof formData !== 'object') {
+        return createErrorResult(
+          'Invalid form data provided',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Contact Deduplication'
+        );
+      }
+
+      logger.info('🔍 DEDUPLICATION: Starting check with decision for:', {
+        firstName: formData.firstName,
+        lastName: formData.lastName,
+        skipDuplicateCheck: workflowOptions.skipDuplicateCheck,
+        backgroundMode: workflowOptions.backgroundMode
+      });
+
+      try {
+        const result = await deduplicationService.checkForDuplicatesWithDecision(formData, workflowOptions);
+
+        logger.info('🔍 DEDUPLICATION: Check with decision completed:', {
+          hasDuplicates: result.hasDuplicates,
+          confidence: result.confidence,
+          recommendedAction: result.recommendedAction,
+          shouldShowMergeScreen: result.shouldShowMergeScreen,
+          duplicatesForMergeCount: result.duplicatesForMerge.length
+        });
+
+        return createSuccessResult(result);
+      } catch (error) {
+        logger.error('🔍 DEDUPLICATION: Error during check with decision:', {
+          error: error instanceof Error ? error.message : 'Unknown error',
+          stack: error instanceof Error ? error.stack : undefined
+        });
+
+        return createErrorResult(
+          `Deduplication analysis with decision failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          IpcErrorCode.INTERNAL_ERROR,
+          'Contact Deduplication'
+        );
+      }
+    },
+    {
+      context: 'Contact Deduplication',
+      operation: 'Check Duplicates with Decision'
+    }
+  );
+  registeredEvents.push(checkDuplicatesWithDecisionEvent);
+
   // Update deduplication configuration
   const updateConfigEvent = HandlerFactory.createCustomHandler(
     ipcMain,

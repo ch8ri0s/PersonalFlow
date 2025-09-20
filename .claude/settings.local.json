@@ -25,7 +25,8 @@
       "Bash(node:*)",
       "Bash(npm run:*)",
       "Bash(timeout 45 npm run test:unit -- --run --reporter=basic)",
-      "Bash(coderabbit review:*)"
+      "Bash(coderabbit review:*)",
+      "Bash(npx eslint:*)"
     ],
     "deny": [],
     "defaultMode": "acceptEdits"

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   createSuccessResult,
   createErrorResult,
+  IpcErrorCode,
 } from '../../utils/ipcErrorHandler';
 import { EmbeddingCoordinator } from '../services/EmbeddingCoordinator';
 
@@ -270,6 +271,58 @@ export function registerCompanyServiceHandlers(
     }
   );
   registeredEvents.push(findDuplicatesEvent);
+
+  // Find duplicates with backend-driven merge decision
+  const findDuplicatesWithDecisionEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:findDuplicatesWithDecision',
+    async (companyData: any, options: any = {}) => {
+      logger.info('IPC: company:findDuplicatesWithDecision called', {
+        companyName: companyData?.name,
+        backgroundMode: options.backgroundMode
+      });
+
+      try {
+        // Get the deduplication service from the services
+        const services = await import('../serviceManager').then(m => m.getServices());
+        const companyDeduplicationService = services.companyDeduplicationService;
+
+        if (!companyDeduplicationService) {
+          return createErrorResult(
+            'Company deduplication service not available',
+            IpcErrorCode.SERVICE_UNAVAILABLE,
+            'Company Duplicate Detection'
+          );
+        }
+
+        const result = await companyDeduplicationService.findDuplicatesWithDecision(companyData, options);
+
+        logger.info('Company duplicates with decision check completed:', {
+          hasDuplicates: result.success ? result.data?.hasDuplicates : false,
+          confidence: result.success ? result.data?.confidence : 0,
+          recommendedAction: result.success ? result.data?.recommendedAction : 'error',
+          shouldShowMergeScreen: result.success ? result.data?.shouldShowMergeScreen : false
+        });
+
+        return result.success
+          ? createSuccessResult(result.data)
+          : createErrorResult(result.error);
+      } catch (error) {
+        logger.error('Company duplicate detection with decision failed:', error as any);
+        return createErrorResult(
+          `Company duplicate detection failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          IpcErrorCode.INTERNAL_ERROR,
+          'Company Duplicate Detection'
+        );
+      }
+    },
+    {
+      context: 'Company Service',
+      operation: 'Find Duplicate Companies with Decision',
+      schema: z.tuple([z.record(z.string(), z.any()), z.record(z.string(), z.any()).optional()]),
+    }
+  );
+  registeredEvents.push(findDuplicatesWithDecisionEvent);
 
   // Get merge preview
   const getMergePreviewEvent = HandlerFactory.createCustomHandler(

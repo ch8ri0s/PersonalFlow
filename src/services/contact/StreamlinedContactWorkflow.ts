@@ -10,6 +10,7 @@ import { CompanyResolver } from './CompanyResolver';
 import { EmploymentRelationshipManager } from './EmploymentRelationshipManager';
 import { DuplicateDecisionEngine } from './DuplicateDecisionEngine';
 import { ContactMergeProcessor } from './ContactMergeProcessor';
+import { CompanyExtractionService } from '../company/CompanyExtractionService';
 
 // Re-export types from the original file for compatibility
 export interface StreamlinedContactData {
@@ -47,6 +48,21 @@ export interface WorkflowResult {
   confirmationData?: {
     duplicates?: Array<{ id: string; name: string; confidence: number }>;
     companyCreated?: { id: string; name: string };
+    companyExtraction?: {
+      extractedCompanies: Array<{
+        id?: string;
+        name: string;
+        domain?: string;
+        confidence: number;
+        source: 'domain' | 'signature' | 'ai_inference';
+        isExisting: boolean;
+      }>;
+      selectedCompany?: {
+        id?: string;
+        name: string;
+        isNew: boolean;
+      };
+    };
   };
 }
 
@@ -59,17 +75,20 @@ export class StreamlinedContactWorkflow {
   private companyResolver: CompanyResolver;
   private employmentManager: EmploymentRelationshipManager;
   private mergeProcessor: ContactMergeProcessor;
+  private companyExtractionService?: CompanyExtractionService;
 
   constructor(
     private contactService: ContactService,
     private companyService: CompanyService,
     private knowledgeGraphService: KnowledgeGraphService,
-    private deduplicationService?: ContactDeduplicationService
+    private deduplicationService?: ContactDeduplicationService,
+    companyExtractionService?: CompanyExtractionService
   ) {
     this.validator = new ContactValidator();
     this.companyResolver = new CompanyResolver(companyService);
     this.employmentManager = new EmploymentRelationshipManager(knowledgeGraphService);
     this.mergeProcessor = new ContactMergeProcessor(contactService);
+    this.companyExtractionService = companyExtractionService;
   }
 
   /**
@@ -91,9 +110,15 @@ export class StreamlinedContactWorkflow {
         return ServiceResultBuilder.error<WorkflowResult>(validationResult.error || 'Validation failed');
       }
 
-      // Phase 2: Check for duplicates  
+      // Phase 2: Check for duplicates
       let duplicateResult: any = null;
+      logger.debug('STREAMLINED_WORKFLOW: Phase 2 - Duplicate check decision', {
+        skipDuplicateCheck: options.skipDuplicateCheck,
+        willCheckDuplicates: !options.skipDuplicateCheck
+      });
+
       if (!options.skipDuplicateCheck) {
+        logger.debug('STREAMLINED_WORKFLOW: Calling checkDuplicates method');
         duplicateResult = await this.checkDuplicates(contactData);
         
         if (duplicateResult?.success && duplicateResult.data?.hasDuplicates) {
@@ -121,24 +146,72 @@ export class StreamlinedContactWorkflow {
         }
       }
 
-      // Phase 3: Extract/resolve company
+      // Phase 3: Enhanced company auto-extraction with confirmation
       let companyResult: any = null;
+      let companyExtractionData: any = null;
+
       if (!options.skipCompanyExtraction) {
-        // Auto-extract company from email if no company provided
+        // Enhanced auto-extraction from contact methods (email/phone)
         if (!contactData.company && contactData.emails?.length) {
           const primaryEmail = contactData.emails.find(e => e.isPrimary) || contactData.emails[0];
-          if (primaryEmail?.value) {
-            const suggestionResult = await this.companyResolver.suggestCompanyFromEmail(primaryEmail.value);
-            if (suggestionResult.success && suggestionResult.data) {
-              contactData.company = suggestionResult.data.name;
-              logger.info('StreamlinedContactWorkflow: Auto-extracted company from email', {
-                email: primaryEmail.value,
-                company: suggestionResult.data.name
-              });
+          if (primaryEmail?.value && this.companyExtractionService) {
+            logger.info('StreamlinedContactWorkflow: Starting enhanced company auto-extraction', {
+              email: primaryEmail.value
+            });
+
+            // Use CompanyExtractionService for comprehensive extraction
+            const extractionResult = await this.companyExtractionService.extractFromEmail(primaryEmail.value);
+
+            if (extractionResult.success && extractionResult.data) {
+              const extractedCompany = extractionResult.data;
+
+              // Check if we need user confirmation for company creation
+              if (!options.backgroundMode && extractedCompany && !extractedCompany.id) {
+                // Company extracted but doesn't exist - require confirmation for creation
+                companyExtractionData = {
+                  extractedCompanies: [{
+                    name: extractedCompany.name,
+                    domain: extractedCompany.domain,
+                    confidence: extractedCompany.confidence_score || 0.8,
+                    source: 'domain' as const,
+                    isExisting: false
+                  }]
+                };
+
+                return ServiceResultBuilder.success({
+                  success: true,
+                  contactId: '',
+                  isNewContact: false,
+                  requiresConfirmation: true,
+                  confirmationData: {
+                    companyExtraction: companyExtractionData,
+                    newContactData: contactData
+                  }
+                });
+              } else if (extractedCompany) {
+                // Company exists or we're in background mode - proceed automatically
+                contactData.company = extractedCompany.name;
+                logger.info('StreamlinedContactWorkflow: Auto-extracted existing company', {
+                  email: primaryEmail.value,
+                  company: extractedCompany.name,
+                  companyId: extractedCompany.id
+                });
+              }
+            } else {
+              // Fall back to basic domain suggestion
+              const suggestionResult = await this.companyResolver.suggestCompanyFromEmail(primaryEmail.value);
+              if (suggestionResult.success && suggestionResult.data) {
+                contactData.company = suggestionResult.data.name;
+                logger.info('StreamlinedContactWorkflow: Fallback company suggestion used', {
+                  email: primaryEmail.value,
+                  company: suggestionResult.data.name
+                });
+              }
             }
           }
         }
-        
+
+        // Resolve company if we have one (either provided or extracted)
         if (contactData.company) {
           companyResult = await this.extractCompany(contactData, options);
         }
@@ -218,7 +291,13 @@ export class StreamlinedContactWorkflow {
   }
 
   private async checkDuplicates(contactData: StreamlinedContactData) {
+    logger.debug('STREAMLINED_WORKFLOW: Starting duplicate check', {
+      contactName: `${contactData.firstName} ${contactData.lastName}`,
+      hasDeduplicationService: !!this.deduplicationService
+    });
+
     if (!this.deduplicationService) {
+      logger.debug('STREAMLINED_WORKFLOW: No deduplication service, using basic check');
       return await this.basicDuplicateCheck(contactData);
     }
 
@@ -250,7 +329,14 @@ export class StreamlinedContactWorkflow {
       };
 
       const result = await this.deduplicationService.checkForDuplicates(formData);
-      
+
+      logger.debug('STREAMLINED_WORKFLOW: Deduplication result', {
+        hasDuplicates: result.hasDuplicates,
+        confidence: result.confidence,
+        duplicatesCount: result.possibleDuplicates?.length || 0,
+        reasoning: result.reasoning
+      });
+
       return ServiceResultBuilder.success({
         hasDuplicates: result.hasDuplicates,
         confidence: result.confidence || 0,
@@ -373,6 +459,96 @@ export class StreamlinedContactWorkflow {
       await EmbeddingCoordinator.processContactIfNeeded(contact);
     } catch (error) {
       logger.debug('Embedding generation failed (non-fatal)', { error });
+    }
+  }
+
+  /**
+   * Process contact with company confirmation
+   * Called after user confirms company creation/selection
+   */
+  async processContactWithCompanyConfirmation(
+    contactData: StreamlinedContactData,
+    companyDecision: {
+      action: 'create' | 'select' | 'skip';
+      companyId?: string;
+      companyName?: string;
+    },
+    options: WorkflowOptions = {}
+  ): Promise<ServiceResult<WorkflowResult>> {
+    logger.info('StreamlinedContactWorkflow: Processing contact with company confirmation', {
+      contactName: `${contactData.firstName} ${contactData.lastName}`,
+      companyAction: companyDecision.action,
+      companyName: companyDecision.companyName
+    });
+
+    try {
+      // Apply company decision to contact data
+      if (companyDecision.action === 'create' && companyDecision.companyName) {
+        contactData.company = companyDecision.companyName;
+      } else if (companyDecision.action === 'select' && companyDecision.companyId) {
+        // Find existing company and set name
+        const companyResult = await this.companyService.getById(companyDecision.companyId);
+        if (companyResult.success && companyResult.data) {
+          contactData.company = companyResult.data.name;
+        }
+      } else if (companyDecision.action === 'skip') {
+        contactData.company = undefined;
+      }
+
+      // Process contact with updated company information
+      const updatedOptions = {
+        ...options,
+        skipDuplicateCheck: true, // Skip duplicate check since we already handled it
+        createMissingCompanies: companyDecision.action === 'create'
+      };
+
+      return await this.processContact(contactData, updatedOptions);
+
+    } catch (error: any) {
+      logger.error('StreamlinedContactWorkflow: Company confirmation processing failed', { error });
+      return ServiceResultBuilder.fromError(error, 'Company confirmation processing failed');
+    }
+  }
+
+  /**
+   * Get company suggestions for contact data
+   * Used for showing available companies during confirmation
+   */
+  async getCompanySuggestions(
+    contactData: StreamlinedContactData,
+    limit = 5
+  ): Promise<ServiceResult<Array<{ id: string; name: string; domain?: string }>>> {
+    try {
+      if (!contactData.emails?.length) {
+        return ServiceResultBuilder.success([]);
+      }
+
+      const primaryEmail = contactData.emails.find(e => e.isPrimary) || contactData.emails[0];
+      const domain = primaryEmail.value.split('@')[1];
+
+      // Search for companies by domain or similar names
+      const searchResults = await this.companyResolver.searchCompanies(domain, limit);
+
+      if (searchResults.success) {
+        const suggestions = (searchResults.data || []).map(company => ({
+          id: company.id,
+          name: company.name,
+          domain: company.domain
+        }));
+
+        logger.debug('StreamlinedContactWorkflow: Company suggestions retrieved', {
+          domain,
+          suggestionCount: suggestions.length
+        });
+
+        return ServiceResultBuilder.success(suggestions);
+      }
+
+      return ServiceResultBuilder.success([]);
+
+    } catch (error: any) {
+      logger.error('StreamlinedContactWorkflow: Failed to get company suggestions', { error });
+      return ServiceResultBuilder.success([]); // Return empty array on error, don't fail
     }
   }
 }

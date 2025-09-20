@@ -128,7 +128,7 @@ export class ContactVectorDeduplicationService extends BaseService {
    */
   async checkForDuplicates(
     contactData: UnifiedContactFormData
-  ): Promise<DuplicateCheckResult> {
+  ): Promise<DuplicateCheckResult | null> {
     // Start monitoring
     const operationId = this.monitoringService
       ? await this.monitoringService.startOperation('duplicate_detection', {
@@ -253,6 +253,31 @@ export class ContactVectorDeduplicationService extends BaseService {
       );
 
       if (potentialDuplicates.length === 0) {
+        // If fallback is allowed, return null to let fuzzy matching strategies run
+        if (this.config.strategy.allowFallback) {
+          logger.info('🔍 VECTOR DEDUPLICATION: No matches above threshold, allowing fallback strategies', {
+            highestScore: similarContacts[0]?.score || 0,
+            llmThreshold: config.vector.llmVerificationThreshold
+          });
+
+          if (operationId && this.monitoringService) {
+            await this.monitoringService.completeOperation(
+              operationId,
+              true,
+              null,
+              undefined,
+              {
+                cacheHit: false,
+                confidenceScore: 0,
+                duplicatesFound: 0,
+                fallbackAllowed: true
+              }
+            );
+          }
+          return null; // Allow fallback strategies to run
+        }
+
+        // If fallback is not allowed, return definitive no-match result
         const result: DuplicateCheckResult = {
           hasDuplicates: false,
           confidence: 0,

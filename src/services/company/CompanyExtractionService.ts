@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
@@ -6,16 +5,6 @@ import { CompanyEntityMixin } from './CompanyEntityMixin';
 import { ServiceResult } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
 
-// Wrapper function that provides default context for company services
-const withServiceErrorHandling = async <T>(
-  operation: () => Promise<T>,
-  operationName = 'extraction_operation'
-): Promise<{ success: boolean; data?: T; error?: string }> => {
-  return baseWithServiceErrorHandling(
-    operation,
-    createErrorContext(operationName, 'CompanyExtractionService')
-  );
-};
 import { Company, CompanyEmployment } from './CompanyService';
 import crypto from 'crypto';
 
@@ -165,10 +154,10 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
    * Extract company from email address domain
    */
   async extractFromEmail(email: string): Promise<ServiceResult<Company | null>> {
-    return withServiceErrorHandling(async () => {
+    return await baseWithServiceErrorHandling(async (): Promise<Company | null> => {
       if (!email || !email.includes('@')) {
         logger.warn('Invalid email provided for company extraction', { email });
-        return { success: true, data: null };
+        return null;
       }
 
       const domain = this.extractDomain(email);
@@ -176,7 +165,7 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       // Skip personal email domains
       if (this.NON_COMPANY_DOMAINS.has(domain)) {
         logger.info('Skipping personal email domain', { domain });
-        return { success: true, data: null };
+        return null;
       }
 
       // Check if company already exists
@@ -200,21 +189,21 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         }
       }
 
-      return { success: true, data: company };
-    });
+      return company;
+    }, createErrorContext('extractFromEmail', 'CompanyExtractionService'));
   }
 
   /**
    * Extract company from email signature (BDD Scenario: Extract company from email signature)
    */
   async extractFromEmailSignature(signature: string, email: string): Promise<ServiceResult<ExtractionResult | null>> {
-    return withServiceErrorHandling(async () => {
+    return await baseWithServiceErrorHandling(async (): Promise<ExtractionResult | null> => {
       const signatureData = this.parseEmailSignature(signature);
       const domain = this.extractDomain(email);
 
       // Skip if no company info found
       if (!signatureData.companyName && this.NON_COMPANY_DOMAINS.has(domain)) {
-        return { success: true, data: null };
+        return null;
       }
 
       // Find or create company
@@ -245,8 +234,8 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
         confidence: result.confidence
       });
 
-      return { success: true, data: result };
-    });
+      return result;
+    }, createErrorContext('extractFromEmailSignature', 'CompanyExtractionService'));
   }
 
   /**
@@ -258,7 +247,12 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     employmentsCreated: number;
     errors: string[];
   }>> {
-    return withServiceErrorHandling(async () => {
+    return await baseWithServiceErrorHandling(async (): Promise<{
+      processed: number;
+      companiesCreated: number;
+      employmentsCreated: number;
+      errors: string[];
+    }> => {
       // Get contacts with emails from contact_methods table
       const contacts = await this.db.dbAll(`
         SELECT DISTINCT c.*, cm.value as email
@@ -346,8 +340,8 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
       }
 
       logger.info('Company extraction completed', results);
-      return { success: true, data: results };
-    });
+      return results;
+    }, createErrorContext('processAllContacts', 'CompanyExtractionService'));
   }
 
   // ==================== Private Helper Methods ====================
@@ -370,7 +364,9 @@ export class CompanyExtractionService extends DatabaseTransactionMixin {
     const analysis = {
       primaryDomain: domain,
       isSubdomain: false,
-      businessIndicators: [] as string[]
+      businessIndicators: [] as string[],
+      country: undefined as string | undefined,
+      subsidiaryInfo: undefined as string | undefined
     };
 
     // Handle international domains

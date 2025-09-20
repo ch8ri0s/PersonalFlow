@@ -54,7 +54,10 @@ export default [
     rules: {
       // ESLint recommended rules
       ...js.configs.recommended.rules,
-      
+
+      // Configure base no-unused-vars to be off (TypeScript rule will handle it)
+      'no-unused-vars': 'off',
+
       // TypeScript rules
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'off',

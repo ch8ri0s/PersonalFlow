@@ -8,11 +8,11 @@ import { dialog, app, IpcMain, BrowserWindow } from 'electron';
 
 interface Services {
   contactService?: {
-    exportContacts: (filePath: string, format: string) => Promise<any>;
+    exportContacts: (_filePath: string, _format: string) => Promise<any>;
     exportContactDetails: (
-      contactId: string,
-      filePath: string,
-      format: string
+      _contactId: string,
+      _filePath: string,
+      _format: string
     ) => Promise<any>;
   };
 }

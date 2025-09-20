@@ -10,8 +10,9 @@ import {
   HandlerMiddleware,
   MiddlewareContext,
 } from './middlewares/standardMiddlewares';
-import { CacheConfig } from './utils/CacheUtils';
-import { MetricsConfig } from './utils/MetricsUtils';
+// Cache and Metrics types are used in handler options
+import type { CacheConfig } from './utils/CacheUtils';
+import type { MetricsConfig } from './utils/MetricsUtils';
 import { HandlerCacheManager } from './utils/CacheUtils';
 import { HandlerMetricsManager } from './utils/MetricsUtils';
 

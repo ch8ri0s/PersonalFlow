@@ -8,7 +8,7 @@
 import { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
-import { createErrorResult, IpcErrorCode } from '../../utils/ipcErrorHandler';
+// Error handling is now done in extracted utility modules
 import standardMiddlewares, {
   HandlerMiddleware,
   MiddlewareContext,
@@ -25,8 +25,6 @@ import {
   executeHandlerWithMiddleware,
   formatHandlerResult,
   handleCustomHandlerError,
-  executeWithMiddleware,
-  getCacheKey,
   recordMetrics,
 } from './UnifiedHandlerFactory.utils';
 
@@ -46,9 +44,7 @@ import {
   registerGetAll,
 } from './UnifiedHandlerFactory.crud';
 
-// Import Cache and Metrics utilities
-import { CacheUtils } from '../../utils/CacheUtils';
-import { MetricsUtils } from '../../utils/MetricsUtils';
+// Cache and Metrics utilities are used in extracted modules
 
 type CustomSchemaRegistry = Record<string, ZodSchemaLike | ZodSchemaLike[]>;
 
@@ -56,11 +52,11 @@ type CustomSchemaRegistry = Record<string, ZodSchemaLike | ZodSchemaLike[]>;
  * Standard CRUD operations interface
  */
 export interface CrudService<T> {
-  create(data: Partial<T>): Promise<ServiceResult<T>>;
-  update(id: string, data: Partial<T>): Promise<ServiceResult<T>>;
-  delete(id: string): Promise<ServiceResult<boolean>>;
-  getById(id: string): Promise<ServiceResult<T | null>>;
-  getAll(filters?: any): Promise<ServiceResult<T[]>>;
+  create(_data: Partial<T>): Promise<ServiceResult<T>>;
+  update(_id: string, _data: Partial<T>): Promise<ServiceResult<T>>;
+  delete(_id: string): Promise<ServiceResult<boolean>>;
+  getById(_id: string): Promise<ServiceResult<T | null>>;
+  getAll(_filters?: any): Promise<ServiceResult<T[]>>;
 }
 
 /**
@@ -364,7 +360,7 @@ export class UnifiedHandlerFactory {
   static createContactSpecificHandlers = (
     ipcMain: IpcMain,
     service: any,
-    eventPrefixOrConfig?: string | EntityConfig
+    _eventPrefixOrConfig?: string | EntityConfig
   ): string[] => {
     // This function only needs ipcMain and service, eventPrefix is optional
     return createContactSpecificHandlers(ipcMain, service);

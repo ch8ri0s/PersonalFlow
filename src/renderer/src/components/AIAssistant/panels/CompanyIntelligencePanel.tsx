@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars, max-lines-per-function, complexity */
 import React, { useState, useMemo } from 'react';
 import { useCompanyIntelligence } from '../../../hooks/useCompanyIntelligence';
 import CompanyIntelligencePanelHeader from '../../Company/CompanyIntelligencePanelHeader';
@@ -7,6 +8,7 @@ import CompanyStatsCard from '../../Company/CompanyStatsCard';
 import CompanyList from '../../Company/CompanyList';
 import BulkEnrichmentDialog from '../../Company/BulkEnrichmentDialog';
 import SmartMergeDialog from '../../Company/SmartMergeDialog';
+import CompanyExtractionDialog from '../../Company/CompanyExtractionDialog';
 import { logger } from '../../../utils/logger';
 
 interface CompanyIntelligencePanelProps {
@@ -43,6 +45,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
   const [selectedDuplicate, setSelectedDuplicate] = useState<any>(null);
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<string[]>([]);
   const [panelWidth, setPanelWidth] = useState(384);
+  const [showExtractionDialog, setShowExtractionDialog] = useState(false);
 
   // Computed values
   const filteredCompanies = useMemo(() => {
@@ -103,6 +106,16 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     setSelectedDuplicate(null);
   };
 
+  const handleAutoExtract = () => {
+    setShowExtractionDialog(true);
+  };
+
+  const handleExtractionComplete = async () => {
+    setShowExtractionDialog(false);
+    await loadCompanies();
+    await loadDuplicates();
+  };
+
   // Don't render if not open
   if (!isOpen) return null;
 
@@ -129,6 +142,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
           onMergeDuplicates={() => handleMergeDuplicates(duplicates[0])}
           onScanDuplicates={triggerDeduplicationScan}
           onExtractFromContacts={extractCompaniesFromContacts}
+          onAutoExtract={handleAutoExtract}
         />
 
         <CompanyFilters
@@ -171,6 +185,12 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         onClose={() => setShowSmartMerge(false)}
         duplicateData={selectedDuplicate}
         onMergeComplete={handleMergeComplete}
+      />
+
+      <CompanyExtractionDialog
+        isOpen={showExtractionDialog}
+        onClose={() => setShowExtractionDialog(false)}
+        onExtractionComplete={handleExtractionComplete}
       />
     </div>
   );

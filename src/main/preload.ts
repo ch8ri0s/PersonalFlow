@@ -1,4 +1,4 @@
- 
+/* eslint-disable no-unused-vars, no-console, max-lines-per-function */
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
 import { IpcChannel, IpcCommands, IpcEvents } from '../types/ipc';
 // Import logger with proper error handling for preload context
@@ -8,10 +8,14 @@ try {
 } catch (error) {
   // Fallback logger for preload context
   logger = {
-    error: (message: string, ...args: any[]) => console.error(`[PRELOAD-ERROR] ${message}`, ...args),
-    warn: (message: string, ...args: any[]) => console.warn(`[PRELOAD-WARN] ${message}`, ...args),
-    info: (message: string, ...args: any[]) => console.info(`[PRELOAD-INFO] ${message}`, ...args),
-    debug: (message: string, ...args: any[]) => console.debug(`[PRELOAD-DEBUG] ${message}`, ...args),
+    error: (message: string, ...args: any[]) =>
+      console.error(`[PRELOAD-ERROR] ${message}`, ...args),
+    warn: (message: string, ...args: any[]) =>
+      console.warn(`[PRELOAD-WARN] ${message}`, ...args),
+    info: (message: string, ...args: any[]) =>
+      console.info(`[PRELOAD-INFO] ${message}`, ...args),
+    debug: (message: string, ...args: any[]) =>
+      console.debug(`[PRELOAD-DEBUG] ${message}`, ...args),
   };
 }
 
@@ -293,21 +297,45 @@ declare global {
 }
 
 // Debug logging for preload script execution
-console.log('[PRELOAD-DEBUG] Preload script starting, about to expose API to main world');
+console.log(
+  '[PRELOAD-DEBUG] Preload script starting, about to expose API to main world'
+);
 logger.info('Preload script starting, about to expose API to main world');
 
 // Expose the API to the renderer process
 contextBridge.exposeInMainWorld('api', {
   // Convenience helpers expected by tests - now using unified KG interface
-  getContacts: () => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'get' } }),
-  getContactById: (id: string) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'get', id } }),
-  createContact: (contactData: any) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'create', data: contactData } }),
-  updateContact: (id: string, contactData: any) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'update', id, data: contactData } }),
-  deleteContact: (id: string) => ipcRenderer.invoke('kg:query', { query: { entityType: 'contact', operation: 'delete', id } }),
+  getContacts: () =>
+    ipcRenderer.invoke('kg:query', {
+      query: { entityType: 'contact', operation: 'get' },
+    }),
+  getContactById: (id: string) =>
+    ipcRenderer.invoke('kg:query', {
+      query: { entityType: 'contact', operation: 'get', id },
+    }),
+  createContact: (contactData: any) =>
+    ipcRenderer.invoke('kg:query', {
+      query: { entityType: 'contact', operation: 'create', data: contactData },
+    }),
+  updateContact: (id: string, contactData: any) =>
+    ipcRenderer.invoke('kg:query', {
+      query: {
+        entityType: 'contact',
+        operation: 'update',
+        id,
+        data: contactData,
+      },
+    }),
+  deleteContact: (id: string) =>
+    ipcRenderer.invoke('kg:query', {
+      query: { entityType: 'contact', operation: 'delete', id },
+    }),
   // Settings convenience methods
   getSettings: () => ipcRenderer.invoke('settings:get'),
-  saveSettings: (settings: any) => ipcRenderer.invoke('settings:save', settings),
-  updateSettings: (settings: any) => ipcRenderer.invoke('settings:update', settings),
+  saveSettings: (settings: any) =>
+    ipcRenderer.invoke('settings:save', settings),
+  updateSettings: (settings: any) =>
+    ipcRenderer.invoke('settings:update', settings),
   // Service readiness check
   isServicesReady: () => ipcRenderer.invoke('system:isServicesReady'),
   invoke: (channel: string, ...args: any[]) => {
@@ -315,7 +343,7 @@ contextBridge.exposeInMainWorld('api', {
     const validChannels = [
       // Unified Knowledge Graph - primary interface for all domain data
       'kg:query',
-      
+
       // Contact Management
       'contact:getDeduplicationConfig',
       'contact:checkDuplicates',
@@ -324,14 +352,14 @@ contextBridge.exposeInMainWorld('api', {
       'contact:quick:create',
       'contact:batch:create',
       'contact:validate',
-      
+
       // Contact Intelligence
       'intelligence:findDuplicates',
       'intelligence:mergeDuplicates',
-      
+
       // Company Management - specialized operations only (main CRUD via kg:query)
       'company:search', // Keep for specialized search functionality
-      
+
       // Company Intelligence - duplicate detection and analysis
       'company:findDuplicates',
       'company:findDuplicatesWithDecision',
@@ -343,7 +371,11 @@ contextBridge.exposeInMainWorld('api', {
       'company:autoTagContacts',
       'company:getSectorAnalysis',
       'company:getNetworkRecommendations',
-      
+
+      // Company Extraction - new extraction workflow
+      'company:extractCompaniesForReview',
+      'company:batchCreateCompanies',
+
       // Company Intelligence - queue operations
       'company:enqueueBulkEnrichment',
       'company:enqueueCompanyExtraction',
@@ -354,7 +386,7 @@ contextBridge.exposeInMainWorld('api', {
 
       // Company Intelligence - AI enhancement
       'company:enhanceWithAI',
-      
+
       // Tagging - contact and company tagging
       'tag:create',
       'tag:get',
@@ -370,36 +402,36 @@ contextBridge.exposeInMainWorld('api', {
       'company:autoTagContacts',
       'tag:getClusters',
       'company:getContactClusters',
-      
+
       // Settings - keep simple, outside KG
       'settings:get',
-      'settings:save', 
+      'settings:save',
       'settings:update',
-      
+
       // System utilities
       'system:isServicesReady',
       'system:getAppInfo',
       'system:openExternal',
       'log',
-      
+
       // AI Services (non-domain data)
       'ai:generateOutreach',
-      'ai:summarizeNotes', 
+      'ai:summarizeNotes',
       'ai:getModels',
       'ai:changeModel',
       'ai:getLocalModelInfo',
       'getAvailablePrompts',
       'saveCustomPrompt',
-      
-      // User Management  
+
+      // User Management
       'user:getCurrent',
       'user:updateProfile',
       'user:getOnboarding',
       'user:updateOnboarding',
-      
+
       // Integration Services
       'gmail:startOAuth',
-      'gmail:disconnect', 
+      'gmail:disconnect',
       'gmail:getStatus',
       'gmail:forceReloadCredentials',
       'gmail:sync',
@@ -411,31 +443,31 @@ contextBridge.exposeInMainWorld('api', {
       'linkedin:getCredentialStatus',
       'linkedin:testLogin',
       'linkedin:scrapeProfile',
-      
+
       // System Operations
       'migration:run',
       'migration:getPending',
       'system:resetDatabase',
       'system:getAppVersion',
-      
+
       // Updates
       'check-for-updates',
       'install-update',
-      
+
       // Analytics
       'analytics:enable',
       'analytics:disable',
       'analytics:track',
-      
+
       // Biometric Authentication
       'biometric:getCapabilities',
       'biometric:authenticate',
       'biometric:enable',
-      
+
       // Knowledge Graph subscriptions
       'kg:subscribe',
       'kg:unsubscribe',
-      
+
       // Relationship Intelligence
       'relationship:getNetworkGraph',
       'relationship:calculateStrength',
@@ -453,7 +485,7 @@ contextBridge.exposeInMainWorld('api', {
       'relationship:getInfluenceBenchmark',
       'relationship:getNetworkTrends',
       'relationship:updateRecommendationStatus',
-      
+
       // Privacy-Compliant Analytics
       'analytics:requestConsent',
       'analytics:revokeConsent',
@@ -506,7 +538,7 @@ contextBridge.exposeInMainWorld('api', {
 // Confirm API was exposed
 logger.info('API exposed to main world, confirming methods:', {
   // Use setTimeout to let contextBridge finish
-  confirming: 'window.api should now be available'
+  confirming: 'window.api should now be available',
 });
 
 // Note: We cannot verify window.api availability from the preload context

@@ -14,6 +14,7 @@ import { EmbeddingCoordinator } from '../services/EmbeddingCoordinator';
 let companyService: CompanyService | null = null;
 
 // Overloaded function signatures for backward compatibility
+/* eslint-disable max-lines-per-function, max-lines, complexity, max-depth */
 export function registerCompanyServiceHandlers(
   ipcMain: IpcMain,
   db: DatabaseService,
@@ -251,6 +252,178 @@ export function registerCompanyServiceHandlers(
   );
   registeredEvents.push(processAllContactsEvent);
 
+  // Extract companies from contacts for review
+  const extractCompaniesForReviewEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:extractCompaniesForReview',
+    async () => {
+      logger.info('IPC: company:extractCompaniesForReview called');
+
+      try {
+        // Get the extraction service from the services
+        const serviceManager = await import('../serviceManager').then((m) =>
+          m.getServices()
+        );
+        const companyExtractionService =
+          serviceManager.companyExtractionService;
+
+        if (!companyExtractionService) {
+          return createErrorResult(
+            'Company extraction service not available',
+            IpcErrorCode.SERVICE_UNAVAILABLE,
+            'Company Extraction'
+          );
+        }
+
+        // Use the CompanyExtractionService's new extractCompaniesForReview method
+        const extractionResult =
+          await companyExtractionService.extractCompaniesForReview();
+
+        if (!extractionResult.success || !extractionResult.data) {
+          return createErrorResult(
+            extractionResult.error || 'Failed to extract companies for review',
+            IpcErrorCode.INTERNAL_ERROR,
+            'Company Extraction'
+          );
+        }
+
+        const { potentialCompanies, summary } = extractionResult.data;
+
+        logger.info('Company extraction for review completed', {
+          potentialCompaniesCount: potentialCompanies.length,
+          summary,
+        });
+
+        return createSuccessResult({
+          extractedCompanies: potentialCompanies,
+          summary,
+        });
+      } catch (error) {
+        logger.error('Company extraction for review failed:', error as any);
+        return createErrorResult(
+          `Company extraction failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          IpcErrorCode.INTERNAL_ERROR,
+          'Company Extraction'
+        );
+      }
+    },
+    {
+      context: 'Company Service',
+      operation: 'Extract Companies for Review',
+    }
+  );
+  registeredEvents.push(extractCompaniesForReviewEvent);
+
+  // Batch create selected companies
+  const batchCreateCompaniesEvent = HandlerFactory.createCustomHandler(
+    ipcMain,
+    'company:batchCreateCompanies',
+    async (companiesToCreate: any[]) => {
+      logger.info('IPC: company:batchCreateCompanies called', {
+        companyCount: companiesToCreate?.length || 0,
+      });
+
+      if (!Array.isArray(companiesToCreate) || companiesToCreate.length === 0) {
+        return createErrorResult(
+          'No companies provided for creation',
+          IpcErrorCode.VALIDATION_ERROR,
+          'Batch Company Creation'
+        );
+      }
+
+      try {
+        const results = {
+          created: 0,
+          errors: [] as string[],
+          createdCompanies: [] as any[],
+        };
+
+        // Process companies one by one to handle errors gracefully
+        for (const companyData of companiesToCreate) {
+          try {
+            const createResult = await companyService!.create({
+              name: companyData.name,
+              domain: companyData.domain,
+              website: companyData.website,
+              confidence_score: companyData.confidence_score,
+            });
+
+            if (createResult.success && createResult.data) {
+              results.created++;
+              results.createdCompanies.push(createResult.data);
+
+              // Link to source contact if provided
+              if (companyData.sourceContact?.id) {
+                try {
+                  await companyService!.linkContactToCompany(
+                    companyData.sourceContact.id,
+                    createResult.data.id,
+                    {
+                      role: companyData.sourceContact.title,
+                      is_primary: true,
+                      detection_method: 'email_domain',
+                    }
+                  );
+                } catch (linkError) {
+                  logger.warn('Failed to link contact to company', {
+                    contactId: companyData.sourceContact.id,
+                    companyId: createResult.data.id,
+                    error: linkError,
+                  });
+                }
+              }
+
+              // Best-effort embedding
+              void EmbeddingCoordinator.upsertForCompany(createResult.data);
+            } else {
+              results.errors.push(
+                `Failed to create ${companyData.name}: ${createResult.error}`
+              );
+            }
+          } catch (error) {
+            results.errors.push(
+              `Error creating ${companyData.name}: ${error instanceof Error ? error.message : 'Unknown error'}`
+            );
+          }
+        }
+
+        logger.info('Batch company creation completed', results);
+
+        return createSuccessResult(results);
+      } catch (error) {
+        logger.error('Batch company creation failed:', error as any);
+        return createErrorResult(
+          `Batch company creation failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          IpcErrorCode.INTERNAL_ERROR,
+          'Batch Company Creation'
+        );
+      }
+    },
+    {
+      context: 'Company Service',
+      operation: 'Batch Create Companies',
+      schema: z.tuple([
+        z.array(
+          z.object({
+            name: z.string().min(1),
+            domain: z.string().optional(),
+            website: z.string().optional(),
+            confidence_score: z.number().optional(),
+            sourceContact: z
+              .object({
+                id: z.string(),
+                name: z.string().optional(),
+                email: z.string().optional(),
+                title: z.string().optional(),
+              })
+              .optional(),
+          })
+        ),
+      ]),
+    }
+  );
+  registeredEvents.push(batchCreateCompaniesEvent);
+
   // ==================== Duplicate Detection & Merging ====================
 
   // Find duplicates
@@ -279,13 +452,16 @@ export function registerCompanyServiceHandlers(
     async (companyData: any, options: any = {}) => {
       logger.info('IPC: company:findDuplicatesWithDecision called', {
         companyName: companyData?.name,
-        backgroundMode: options.backgroundMode
+        backgroundMode: options.backgroundMode,
       });
 
       try {
         // Get the deduplication service from the services
-        const services = await import('../serviceManager').then(m => m.getServices());
-        const companyDeduplicationService = services.companyDeduplicationService;
+        const services = await import('../serviceManager').then((m) =>
+          m.getServices()
+        );
+        const companyDeduplicationService =
+          services.companyDeduplicationService;
 
         if (!companyDeduplicationService) {
           return createErrorResult(
@@ -295,20 +471,31 @@ export function registerCompanyServiceHandlers(
           );
         }
 
-        const result = await companyDeduplicationService.findDuplicatesWithDecision(companyData, options);
+        const result =
+          await companyDeduplicationService.findDuplicatesWithDecision(
+            companyData,
+            options
+          );
 
         logger.info('Company duplicates with decision check completed:', {
           hasDuplicates: result.success ? result.data?.hasDuplicates : false,
           confidence: result.success ? result.data?.confidence : 0,
-          recommendedAction: result.success ? result.data?.recommendedAction : 'error',
-          shouldShowMergeScreen: result.success ? result.data?.shouldShowMergeScreen : false
+          recommendedAction: result.success
+            ? result.data?.recommendedAction
+            : 'error',
+          shouldShowMergeScreen: result.success
+            ? result.data?.shouldShowMergeScreen
+            : false,
         });
 
         return result.success
           ? createSuccessResult(result.data)
           : createErrorResult(result.error);
       } catch (error) {
-        logger.error('Company duplicate detection with decision failed:', error as any);
+        logger.error(
+          'Company duplicate detection with decision failed:',
+          error as any
+        );
         return createErrorResult(
           `Company duplicate detection failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
           IpcErrorCode.INTERNAL_ERROR,
@@ -319,7 +506,10 @@ export function registerCompanyServiceHandlers(
     {
       context: 'Company Service',
       operation: 'Find Duplicate Companies with Decision',
-      schema: z.tuple([z.record(z.string(), z.any()), z.record(z.string(), z.any()).optional()]),
+      schema: z.tuple([
+        z.record(z.string(), z.any()),
+        z.record(z.string(), z.any()).optional(),
+      ]),
     }
   );
   registeredEvents.push(findDuplicatesWithDecisionEvent);
@@ -651,7 +841,10 @@ export function unregisterCompanyServiceHandlers(ipcMain: IpcMain) {
     'company:extractFromEmail',
     'company:extractFromEmailSignature',
     'company:processAllContacts',
+    'company:extractCompaniesForReview',
+    'company:batchCreateCompanies',
     'company:findDuplicates',
+    'company:findDuplicatesWithDecision',
     'company:getMergePreview',
     'company:mergeDuplicates',
     'company:enhanceWithAI',

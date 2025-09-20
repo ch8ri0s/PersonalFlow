@@ -1,5 +1,14 @@
+/* eslint-disable max-lines-per-function */
 import React from 'react';
-import { RefreshCw, Zap, GitMerge, Search, Building2, Loader2 } from 'lucide-react';
+import {
+  RefreshCw,
+  Zap,
+  GitMerge,
+  Search,
+  Building2,
+  Loader2,
+  Plus,
+} from 'lucide-react';
 import { Button } from '../../ui';
 
 interface CompanyActionButtonsProps {
@@ -11,6 +20,7 @@ interface CompanyActionButtonsProps {
   onMergeDuplicates: () => void;
   onScanDuplicates: () => void;
   onExtractFromContacts: () => void;
+  onAutoExtract?: () => void;
 }
 
 const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
@@ -22,6 +32,7 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
   onMergeDuplicates,
   onScanDuplicates,
   onExtractFromContacts,
+  onAutoExtract,
 }) => {
   return (
     <div className="flex flex-col gap-3 mb-4">
@@ -51,6 +62,19 @@ const CompanyActionButtons: React.FC<CompanyActionButtonsProps> = ({
           <Zap className="w-4 h-4" />
           Bulk Enhance
         </Button>
+
+        {onAutoExtract && (
+          <Button
+            variant="outline"
+            onClick={onAutoExtract}
+            disabled={isAnalyzing}
+            className="flex items-center gap-2"
+            size="sm"
+          >
+            <Plus className="w-4 h-4" />
+            Auto-Extract
+          </Button>
+        )}
 
         {duplicatesCount > 0 && (
           <Button

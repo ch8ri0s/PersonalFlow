@@ -191,6 +191,11 @@ export class HandlerRegistry {
 
   /**
    * Register analytics and tracking handlers
+   * @param _ipcMain - IPC main instance (placeholder for future use)
+   * @param _services - Services instance (placeholder for future use)
+   * @param _config - Configuration (placeholder for future use)
+   * @param _results - Results array (placeholder for future use)
+   * @param _errors - Errors array (placeholder for future use)
    */
   private static async registerAnalyticsHandlers(
     _ipcMain: IpcMain,
@@ -205,6 +210,11 @@ export class HandlerRegistry {
 
   /**
    * Register custom and specialized handlers
+   * @param _ipcMain - IPC main instance (placeholder for future use)
+   * @param _services - Services instance (placeholder for future use)
+   * @param _config - Configuration (placeholder for future use)
+   * @param _results - Results array (placeholder for future use)
+   * @param _errors - Errors array (placeholder for future use)
    */
   private static async registerCustomHandlers(
     _ipcMain: IpcMain,

@@ -8,14 +8,10 @@ import { dialog, app, IpcMain, BrowserWindow } from 'electron';
 
 interface Services {
   contactService?: {
-     
     exportContacts: (filePath: string, format: string) => Promise<any>;
     exportContactDetails: (
-       
       contactId: string,
-       
       filePath: string,
-       
       format: string
     ) => Promise<any>;
   };
@@ -46,7 +42,7 @@ function registerExportHandlers(
   if (contactService) {
     ipcMain.handle(
       'export-contacts',
-      async (event, { format = 'csv' }: ExportRequest = {}) => {
+      async (_event, { format = 'csv' }: ExportRequest = {}) => {
         try {
           // Ask user where to save the file
           const { canceled, filePath } = await dialog.showSaveDialog(
@@ -79,7 +75,7 @@ function registerExportHandlers(
     ipcMain.handle(
       'export-contact-details',
       async (
-        event,
+        _event,
         { contactId, format = 'pdf' }: ContactDetailsExportRequest
       ) => {
         try {

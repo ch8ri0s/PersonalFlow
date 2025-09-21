@@ -441,7 +441,10 @@ const SettingsPage: FC<SettingsProps> = ({
 
         <TabsContent value="privacy" className="space-y-6">
           <PrivacySettingsPanel
-            settings={{ debugTraces: settings.debugTraces }}
+            settings={{
+              debugTraces: settings.debugTraces,
+              opikEnabled: settings.opikEnabled || false
+            }}
             onSettingsChange={(newSettings) => {
               Object.entries(newSettings).forEach(([key, value]) => {
                 updateSetting(key as keyof typeof settings, value);

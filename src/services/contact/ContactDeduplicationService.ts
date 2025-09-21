@@ -9,7 +9,7 @@ import { ServiceResult } from '../../types/services';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import { DuplicateDecisionEngine, DuplicateAction } from './DuplicateDecisionEngine';
 import type { WorkflowOptions } from './StreamlinedContactWorkflow';
-import { getDeduplicationConfig } from '../../config/deduplication.config';
+import { getDeduplicationConfig, DeduplicationConfig } from '../../config/deduplication.config';
 
 export interface DuplicateCheckWithDecision extends DuplicateCheckResult {
   recommendedAction: DuplicateAction;
@@ -200,7 +200,11 @@ export class ContactDeduplicationService {
     let totalScore = 0;
     let weightedTotal = 0;
 
-    // Name similarity (base weight 60%, but adjustable based on available data)
+    // Get configuration for weights
+    const config = getDeduplicationConfig();
+    const weights = config.fuzzy.fieldWeights;
+
+    // Name similarity (using configured weights)
     const firstNameSimilarity = this.calculateStringSimilarity(
       newContact.firstName?.toLowerCase() || '',
       existingContact.first_name?.toLowerCase() || ''

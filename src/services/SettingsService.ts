@@ -67,6 +67,7 @@ interface SettingsData {
 
   // Privacy Settings
   debugTraces: boolean;
+  opikEnabled: boolean;
 
   // Gmail Integration
   gmailConnected: boolean;
@@ -116,6 +117,7 @@ class SettingsService implements ISettingsService {
 
     // Privacy Settings
     debugTraces: false,
+    opikEnabled: false,
 
     // Gmail Integration
     gmailConnected: false,
@@ -444,6 +446,7 @@ class SettingsService implements ISettingsService {
 
       // Privacy Settings
       debugTraces: false,
+      opikEnabled: false,
 
       // Gmail Integration
       gmailConnected: false,

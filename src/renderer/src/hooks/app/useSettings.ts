@@ -19,6 +19,7 @@ export interface Settings {
 
   // Privacy Settings
   debugTraces: boolean;
+  opikEnabled: boolean;
 
   // Gmail Integration
   gmailConnected: boolean;
@@ -47,6 +48,7 @@ export const useSettings = (
     showColumnStats: true,
     aiModel: 'embedded',
     debugTraces: false,
+    opikEnabled: false,
     gmailConnected: false,
   });
 

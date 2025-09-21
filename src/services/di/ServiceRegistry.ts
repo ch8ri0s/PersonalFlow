@@ -631,13 +631,15 @@ export class ServiceRegistry {
           embeddingsService,
           vectorStoreService,
           contactService,
-          contactCreationMonitoringService
+          contactCreationMonitoringService,
+          aiService
         ) => {
           return new ContactVectorDeduplicationService(
             embeddingsService,
             vectorStoreService,
             contactService,
-            contactCreationMonitoringService
+            contactCreationMonitoringService,
+            aiService // Add AI service for LLM-based verification of borderline cases
           );
         },
         dependencies: [
@@ -645,6 +647,7 @@ export class ServiceRegistry {
           'vectorStoreService',
           'contactService',
           'contactCreationMonitoringService',
+          'aiService',
         ],
         optional: true,
         backgroundInit: true,

@@ -89,8 +89,8 @@ export class SecureStorageService implements SecureStorageInterface {
       if (this.isAvailable()) {
         // Use Electron's secure storage
         const encryptedBuffer = safeStorage.encryptString(key.toString('base64'));
-        const encryptedString = encryptedBuffer.toString('base64');
-        fs.writeFileSync(filePath, encryptedString, { mode: 0o600 });
+        // Write the encrypted buffer directly to avoid double encoding
+        fs.writeFileSync(filePath, encryptedBuffer, { mode: 0o600 });
         logger.info('Encryption key stored securely using safeStorage', { keyId });
       } else {
         // Fallback for development or when encryption is not available
@@ -126,11 +126,12 @@ export class SecureStorageService implements SecureStorageInterface {
 
       if (this.isAvailable()) {
         try {
-          // Try to read as encrypted data
-          const encryptedData = fs.readFileSync(filePath, 'utf8');
-          if (encryptedData) {
-            const decryptedBuffer = safeStorage.decryptString(Buffer.from(encryptedData, 'base64'));
-            const key = Buffer.from(decryptedBuffer, 'base64');
+          // Try to read as encrypted data (raw buffer)
+          const encryptedData = fs.readFileSync(filePath);
+          if (encryptedData && encryptedData.length > 0) {
+            // Decrypt the buffer directly
+            const decryptedString = safeStorage.decryptString(encryptedData);
+            const key = Buffer.from(decryptedString, 'base64');
             logger.info('Encryption key retrieved from secure storage', { keyId });
             return ServiceResultBuilder.success(key);
           }

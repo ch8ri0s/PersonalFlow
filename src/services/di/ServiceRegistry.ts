@@ -611,10 +611,10 @@ export class ServiceRegistry {
     this.register(
       {
         id: 'aiService',
-        factory: (settingsService, transformersService) => {
-          return new AIService(settingsService, transformersService);
+        factory: (settingsService, transformersService, opikService) => {
+          return new AIService(settingsService, transformersService, opikService);
         },
-        dependencies: ['settingsService', 'transformersService'],
+        dependencies: ['settingsService', 'transformersService', 'opikService'],
         optional: true,
         backgroundInit: true, // Initialize in background since it depends on heavy transformers
         description: 'AI service for contact enhancement and analysis',

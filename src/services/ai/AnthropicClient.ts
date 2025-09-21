@@ -23,6 +23,30 @@ import {
   AIErrorType,
   DEFAULT_COST_CONFIG,
 } from './types';
+import { getAuditLogger } from './AIAuditLogger';
+
+/**
+ * Create a fetch request with timeout
+ */
+async function fetchWithTimeout(url: string, options: RequestInit, timeout = 30000): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } catch (error: any) {
+    if (error.name === 'AbortError') {
+      throw new Error(`Request timeout after ${timeout}ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 /**
  * Anthropic API client implementation
@@ -76,20 +100,24 @@ export class AnthropicClient implements AIProviderClient {
     }
 
     try {
-      // Test with a minimal request
-      const response = await fetch(`${this.baseUrl}/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': this.apiKey,
-          'anthropic-version': this.anthropicVersion,
+      // Test with a minimal request (5 second timeout for validation)
+      const response = await fetchWithTimeout(
+        `${this.baseUrl}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': this.apiKey,
+            'anthropic-version': this.anthropicVersion,
+          },
+          body: JSON.stringify({
+            model: this.model,
+            messages: [{ role: 'user', content: 'Hi' }],
+            max_tokens: 1,
+          }),
         },
-        body: JSON.stringify({
-          model: this.model,
-          messages: [{ role: 'user', content: 'Hi' }],
-          max_tokens: 1,
-        }),
-      });
+        5000
+      );
 
       // Even a 401 means the API is reachable
       if (response.status === 401) {
@@ -131,25 +159,32 @@ export class AnthropicClient implements AIProviderClient {
       }
     }
 
+    const auditLogger = getAuditLogger();
+    const startTime = Date.now();
+
     const result = await withApiErrorHandling(
       async () => {
-        const startTime = Date.now();
+        const timeout = options?.timeout || 30000; // Default 30 seconds
 
-        const response = await fetch(`${this.baseUrl}/messages`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': this.apiKey!,
-            'anthropic-version': this.anthropicVersion,
+        const response = await fetchWithTimeout(
+          `${this.baseUrl}/messages`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': this.apiKey!,
+              'anthropic-version': this.anthropicVersion,
+            },
+            body: JSON.stringify({
+              model: this.model,
+              messages: [{ role: 'user', content: prompt }],
+              max_tokens: options?.maxTokens ?? 1000,
+              temperature: options?.temperature ?? 0.7,
+              top_p: options?.topP,
+            }),
           },
-          body: JSON.stringify({
-            model: this.model,
-            messages: [{ role: 'user', content: prompt }],
-            max_tokens: options?.maxTokens ?? 1000,
-            temperature: options?.temperature ?? 0.7,
-            top_p: options?.topP,
-          }),
-        });
+          timeout
+        );
 
         const data = (await response.json()) as AnthropicResponse;
 
@@ -161,7 +196,7 @@ export class AnthropicClient implements AIProviderClient {
         const tokenUsage = this.extractTokenUsage(data, prompt);
         const cost = this.calculateCost(tokenUsage);
 
-        return {
+        const aiResponse: AIResponse = {
           response: data.content[0].text,
           metadata: {
             model: this.model,
@@ -170,7 +205,19 @@ export class AnthropicClient implements AIProviderClient {
             tokenUsage,
             cost,
           },
-        } as AIResponse;
+        };
+
+        // Audit log successful call
+        await auditLogger.logAPICall(AIProvider.ANTHROPIC, 'generate', {
+          model: this.model,
+          promptLength: prompt.length,
+          success: true,
+          response: aiResponse,
+          metadata: options?.metadata,
+          startTime,
+        });
+
+        return aiResponse;
       },
       createErrorContext('generate text with Anthropic', 'AnthropicClient', {
         model: this.model,
@@ -181,6 +228,16 @@ export class AnthropicClient implements AIProviderClient {
     );
 
     if (!result.success) {
+      // Audit log failed call
+      await auditLogger.logAPICall(AIProvider.ANTHROPIC, 'generate', {
+        model: this.model,
+        promptLength: prompt.length,
+        success: false,
+        error: result.error || 'Failed to generate text with Anthropic',
+        metadata: options?.metadata,
+        startTime,
+      });
+
       const errorResult = ErrorMigrationHelpers.validateCondition(
         result.success,
         result.error || 'Failed to generate text with Anthropic',

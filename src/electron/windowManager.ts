@@ -194,7 +194,18 @@ export function createWindow(): BrowserWindow {
  * Shows an error dialog
  */
 export function showErrorDialog(title: string, content: string): void {
-  dialog.showErrorBox(title, content);
+  try {
+    if (dialog && typeof dialog.showErrorBox === 'function') {
+      dialog.showErrorBox(title, content);
+    } else {
+      // Fallback to console if dialog is not available
+      console.error(`ERROR: ${title} - ${content}`);
+    }
+  } catch (error) {
+    // Fallback to console if dialog fails
+    console.error(`ERROR: ${title} - ${content}`);
+    console.error('Dialog error:', error);
+  }
 }
 
 /**

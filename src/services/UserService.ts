@@ -49,16 +49,27 @@ export default class UserService {
   ) {
     this.db = databaseService;
     this.settingsService = settingsService;
-    this.userProfilePath = path.join(
-      app.getPath('userData'),
-      'user_profile.json'
-    );
+    // Initialize userProfilePath lazily to avoid calling app.getPath before app is ready
+    this.userProfilePath = '';
     this.currentUser = null;
     this.initialized = false;
     this.shouldWriteToFile = false; // Default to false - will be updated during initialization
     this.userProfileCache = null;
     this.userProfileCacheExpiry = null;
     this.cacheTTL = 60000; // 1 minute cache TTL by default
+  }
+
+  /**
+   * Get the user profile path, initializing it if needed
+   */
+  private getUserProfilePath(): string {
+    if (!this.userProfilePath) {
+      this.userProfilePath = path.join(
+        app.getPath('userData'),
+        'user_profile.json'
+      );
+    }
+    return this.userProfilePath;
   }
 
   /**
@@ -142,9 +153,10 @@ export default class UserService {
       }
 
       // If not in database, try to load from file (for backward compatibility)
-      if (fs.existsSync(this.userProfilePath)) {
+      const userProfilePath = this.getUserProfilePath();
+      if (fs.existsSync(userProfilePath)) {
         const userData = JSON.parse(
-          fs.readFileSync(this.userProfilePath, 'utf8')
+          fs.readFileSync(userProfilePath, 'utf8')
         );
 
         // Save to database for future use

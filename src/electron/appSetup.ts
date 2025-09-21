@@ -20,9 +20,12 @@ interface ApplicationPaths {
 
 /**
  * Paths configuration for the application
+ * Note: userDataPath is initialized lazily to avoid calling app.getPath before app is ready
  */
 export const paths: ApplicationPaths = {
-  userDataPath: app.getPath('userData'),
+  get userDataPath() {
+    return app.getPath('userData');
+  },
   get dbPath() {
     // Use separate database for development vs production
     const isDev = process.env.NODE_ENV === 'development';

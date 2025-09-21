@@ -65,8 +65,20 @@ class SyncService implements ISyncService {
       syncedItems: 0,
     };
     this.syncAPIBaseUrl = 'https://api.personalflow.app/v1';
-    this.userDataPath = app.getPath('userData');
-    this.syncLockPath = join(this.userDataPath, 'sync.lock');
+    // Initialize userDataPath lazily to avoid calling app.getPath before app is ready
+    this.userDataPath = '';
+    this.syncLockPath = '';
+  }
+
+  /**
+   * Get the user data path, initializing it if needed
+   */
+  private getUserDataPath(): string {
+    if (!this.userDataPath) {
+      this.userDataPath = app.getPath('userData');
+      this.syncLockPath = join(this.userDataPath, 'sync.lock');
+    }
+    return this.userDataPath;
   }
 
   /**
@@ -847,7 +859,7 @@ class SyncService implements ISyncService {
    */
   private getDeviceId(): string {
     try {
-      const deviceIdPath = join(this.userDataPath, 'device_id');
+      const deviceIdPath = join(this.getUserDataPath(), 'device_id');
 
       // Check if device ID file exists
       if (fs.existsSync(deviceIdPath)) {

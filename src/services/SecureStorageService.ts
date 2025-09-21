@@ -27,8 +27,8 @@ export class SecureStorageService implements SecureStorageInterface {
   private readonly SERVICE_NAME = 'PersonalFlow-Database';
 
   private constructor() {
-    this.storageDir = path.join(app.getPath('userData'), 'secure-keys');
-    this.ensureStorageDir();
+    // Initialize storage directory lazily to avoid calling app.getPath before app is ready
+    this.storageDir = '';
   }
 
   /**
@@ -39,6 +39,17 @@ export class SecureStorageService implements SecureStorageInterface {
       SecureStorageService.instance = new SecureStorageService();
     }
     return SecureStorageService.instance;
+  }
+
+  /**
+   * Get the storage directory path, initializing it if needed
+   */
+  private getStorageDir(): string {
+    if (!this.storageDir) {
+      this.storageDir = path.join(app.getPath('userData'), 'secure-keys');
+      this.ensureStorageDir();
+    }
+    return this.storageDir;
   }
 
   /**
@@ -242,11 +253,12 @@ export class SecureStorageService implements SecureStorageInterface {
    */
   async listStoredKeys(): Promise<ServiceResult<string[]>> {
     try {
-      if (!fs.existsSync(this.storageDir)) {
+      const storageDir = this.getStorageDir();
+      if (!fs.existsSync(storageDir)) {
         return ServiceResultBuilder.success([]);
       }
 
-      const files = fs.readdirSync(this.storageDir);
+      const files = fs.readdirSync(storageDir);
       const keys = files
         .filter(file => file.endsWith('.dat'))
         .map(file => {
@@ -283,7 +295,7 @@ export class SecureStorageService implements SecureStorageInterface {
     const status = {
       available: this.isAvailable(),
       method: this.isAvailable() ? 'safeStorage' as const : 'fallback' as const,
-      storageDir: this.storageDir,
+      storageDir: this.getStorageDir(),
       keysCount: keysResult.data!.length
     };
     
@@ -301,7 +313,7 @@ export class SecureStorageService implements SecureStorageInterface {
   private getStorageFilePath(keyId: string): string {
     // Encode keyId to be filesystem-safe
     const filename = Buffer.from(keyId).toString('base64').replace(/[/+=]/g, '-');
-    return path.join(this.storageDir, `${filename}.dat`);
+    return path.join(this.getStorageDir(), `${filename}.dat`);
   }
 }
 

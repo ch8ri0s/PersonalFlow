@@ -39,8 +39,19 @@ export default class ReportingService {
   ) {
     this.db = databaseService;
     this.contactService = contactService;
-    this.reportsDir = path.join(app.getPath('userData'), 'reports');
+    // Initialize reportsDir lazily to avoid calling app.getPath before app is ready
+    this.reportsDir = '';
     this.initialized = false;
+  }
+
+  /**
+   * Get the reports directory path, initializing it if needed
+   */
+  private getReportsDir(): string {
+    if (!this.reportsDir) {
+      this.reportsDir = path.join(app.getPath('userData'), 'reports');
+    }
+    return this.reportsDir;
   }
 
   /**
@@ -49,8 +60,9 @@ export default class ReportingService {
   async initialize(): Promise<void> {
     try {
       // Create reports directory if it doesn't exist
-      if (!fs.existsSync(this.reportsDir)) {
-        fs.mkdirSync(this.reportsDir, { recursive: true });
+      const reportsDir = this.getReportsDir();
+      if (!fs.existsSync(reportsDir)) {
+        fs.mkdirSync(reportsDir, { recursive: true });
       }
 
       this.initialized = true;
@@ -424,7 +436,7 @@ export default class ReportingService {
       };
 
       // Save dashboard to file (for persistence)
-      const dashboardPath = path.join(this.reportsDir, 'latest-dashboard.json');
+      const dashboardPath = path.join(this.getReportsDir(), 'latest-dashboard.json');
       fs.writeFileSync(dashboardPath, JSON.stringify(dashboard, null, 2));
 
       logger.info('Generated dashboard data');
@@ -478,7 +490,7 @@ export default class ReportingService {
       // Create filename with timestamp
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const filename = `contacts-export-${timestamp}.${format}`;
-      const filePath = path.join(this.reportsDir, filename);
+      const filePath = path.join(this.getReportsDir(), filename);
 
       // Export based on format
       if (format === 'json') {

@@ -45,11 +45,21 @@ export default class PaymentService implements PaymentServiceType {
     this.priceId = null;
     this.planDetails = null;
 
-    // Path for storing subscription data
-    this.subscriptionDataPath = path.join(
-      app.getPath('userData'),
-      'subscription.json'
-    );
+    // Initialize subscriptionDataPath lazily to avoid calling app.getPath before app is ready
+    this.subscriptionDataPath = '';
+  }
+
+  /**
+   * Get the subscription data path, initializing it if needed
+   */
+  private getSubscriptionDataPath(): string {
+    if (!this.subscriptionDataPath) {
+      this.subscriptionDataPath = path.join(
+        app.getPath('userData'),
+        'subscription.json'
+      );
+    }
+    return this.subscriptionDataPath;
   }
 
   /**
@@ -467,9 +477,10 @@ export default class PaymentService implements PaymentServiceType {
    */
   async loadSubscriptionData(): Promise<SubscriptionData> {
     try {
-      if (fs.existsSync(this.subscriptionDataPath)) {
+      const subscriptionDataPath = this.getSubscriptionDataPath();
+      if (fs.existsSync(subscriptionDataPath)) {
         const data = JSON.parse(
-          fs.readFileSync(this.subscriptionDataPath, 'utf8')
+          fs.readFileSync(subscriptionDataPath, 'utf8')
         );
 
         // Convert string dates to Date objects
@@ -501,7 +512,7 @@ export default class PaymentService implements PaymentServiceType {
   async saveSubscriptionData(data: SubscriptionData): Promise<void> {
     try {
       fs.writeFileSync(
-        this.subscriptionDataPath,
+        this.getSubscriptionDataPath(),
         JSON.stringify(data, null, 2),
         'utf8'
       );

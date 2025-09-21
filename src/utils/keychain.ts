@@ -10,8 +10,13 @@ interface Keychain {
 }
 
 class KeychainService implements Keychain {
+  private _storageDir: string | null = null;
+  
   private get storageDir(): string {
-    return path.join(app.getPath('userData'), 'keychain');
+    if (!this._storageDir) {
+      this._storageDir = path.join(app.getPath('userData'), 'keychain');
+    }
+    return this._storageDir;
   }
 
   private storageFilePath(service: string, account: string): string {

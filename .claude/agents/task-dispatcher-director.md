@@ -262,30 +262,31 @@ task_to_agent_mapping:
 
 ```yaml
 coordination:
-  1. security-auditor: 'Review privacy implications'
-  2. backend-architect: 'Design local-first storage'
-  3. frontend-engineer: 'Build privacy indicators UI'
-  4. test-engineer: 'Validate data handling'
+  1. security-auditor: "Review privacy implications"
+  2. backend-architect: "Design local-first storage"
+  3. frontend-engineer: "Build privacy indicators UI"
+  4. test-engineer: "Validate data handling"
 ```
 
 ### 2. **Contact Deduplication Workflow**
 
 ```yaml
 coordination:
-  1. ai-engineer: 'Implement vector embeddings'
-  2. backend-architect: 'Build dedup service'
-  3. frontend-engineer: 'Create merge UI'
-  4. test-engineer: 'Test dedup accuracy'
+  1. ai-engineer: "Implement vector embeddings"
+  2. backend-architect: "Build dedup service"
+  3. frontend-engineer: "Create merge UI"
+  4. test-engineer: "Test dedup accuracy"
 ```
 
 ### 3. **Company Intelligence Features**
 
 ```yaml
 coordination:
-  1. product-manager: 'Define intelligence requirements'
-  2. ai-engineer: 'LLM extraction implementation'
-  3. database-optimizer: 'Optimize storage queries'
-  4. frontend-engineer: 'Intelligence display UI'
+  1. product-manager: "Define intelligence requirements"
+  2. ai-engineer: "LLM extraction implementation"
+  3. database-optimizer: "Optimize storage queries"
+  4. frontend-engineer: "Intelligence display UI"
+```
 ```
 
 ---
@@ -322,16 +323,15 @@ coordination:
 ```typescript
 // Coordinate service dependencies
 serviceOrder: [
-  'DatabaseService', // Foundation
-  'CompanyService', // Business entities
-  'ContactService', // Core CRM
-  'EmbeddingService', // AI features
-  'DeduplicationService', // Intelligence
-];
+  "DatabaseService",      // Foundation
+  "CompanyService",       // Business entities
+  "ContactService",       // Core CRM
+  "EmbeddingService",     // AI features
+  "DeduplicationService"  // Intelligence
+]
 ```
 
 ### IPC Handler Management
-
 ```typescript
 // Coordinate IPC implementation
 ipcWorkflow: {

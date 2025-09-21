@@ -86,12 +86,25 @@ export class EnhancedLinkedInScraperService {
   constructor(settingsService: SettingsService) {
     this.settingsService = settingsService;
     this.debugService = new LinkedInScrapingDebugService();
-    this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
-    this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
-    
-    if (!fs.existsSync(this.cacheDir)) {
-      fs.mkdirSync(this.cacheDir, { recursive: true });
+    // Initialize cacheDir lazily to avoid calling app.getPath before app is ready
+    this.cacheDir = '';
+    this.cookiesPath = '';
+  }
+
+  /**
+   * Get the cache directory path, initializing it if needed
+   */
+  private getCacheDir(): string {
+    if (!this.cacheDir) {
+      this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
+      this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
+      
+      // Create cache directory if it doesn't exist
+      if (!fs.existsSync(this.cacheDir)) {
+        fs.mkdirSync(this.cacheDir, { recursive: true });
+      }
     }
+    return this.cacheDir;
   }
 
   /**
@@ -1327,7 +1340,10 @@ export class EnhancedLinkedInScraperService {
     try {
       const ses = session.defaultSession;
       const cookies = await ses.cookies.get({});
-      fs.writeFileSync(this.cookiesPath, JSON.stringify(cookies));
+      const cookiesPath = this.getCacheDir() ? this.cookiesPath : '';
+      if (cookiesPath) {
+        fs.writeFileSync(cookiesPath, JSON.stringify(cookies));
+      }
     } catch (error) {
       logger.error('Error saving LinkedIn cookies:', error instanceof Error ? error : { error: String(error) });
     }
@@ -1335,8 +1351,9 @@ export class EnhancedLinkedInScraperService {
   
   private async loadCookies(): Promise<void> {
     try {
-      if (fs.existsSync(this.cookiesPath)) {
-        const cookiesData = fs.readFileSync(this.cookiesPath, 'utf8');
+      const cookiesPath = this.getCacheDir() ? this.cookiesPath : '';
+      if (cookiesPath && fs.existsSync(cookiesPath)) {
+        const cookiesData = fs.readFileSync(cookiesPath, 'utf8');
         const cookies = JSON.parse(cookiesData);
         const ses = session.defaultSession;
         
@@ -1454,7 +1471,10 @@ export class EnhancedLinkedInScraperService {
     try {
       await this.browser.loadURL('https://www.linkedin.com/logout/');
       await this.delay(2000);
-      fs.unlinkSync(this.cookiesPath);
+      const cookiesPath = this.getCacheDir() ? this.cookiesPath : '';
+      if (cookiesPath && fs.existsSync(cookiesPath)) {
+        fs.unlinkSync(cookiesPath);
+      }
       this.isLoggedIn = false;
     } catch (error) {
       logger.warn('Error during logout:', { error: error instanceof Error ? error.message : String(error) });

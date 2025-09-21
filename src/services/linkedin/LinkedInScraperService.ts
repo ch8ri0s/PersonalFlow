@@ -53,13 +53,25 @@ export default class LinkedInScraperService
   constructor(settingsService: SettingsService, db: DatabaseService) {
     this.settingsService = settingsService;
     // Credentials service removed - using public scraping only
-    this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
-    this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
+    // Initialize cacheDir lazily to avoid calling app.getPath before app is ready
+    this.cacheDir = '';
+    this.cookiesPath = '';
+  }
 
-    // Create cache directory if it doesn't exist
-    if (!fs.existsSync(this.cacheDir)) {
-      fs.mkdirSync(this.cacheDir, { recursive: true });
+  /**
+   * Get the cache directory path, initializing it if needed
+   */
+  private getCacheDir(): string {
+    if (!this.cacheDir) {
+      this.cacheDir = path.join(app.getPath('userData'), 'linkedin_cache');
+      this.cookiesPath = path.join(this.cacheDir, 'linkedin_cookies.json');
+      
+      // Create cache directory if it doesn't exist
+      if (!fs.existsSync(this.cacheDir)) {
+        fs.mkdirSync(this.cacheDir, { recursive: true });
+      }
     }
+    return this.cacheDir;
   }
 
   /**
@@ -84,8 +96,9 @@ export default class LinkedInScraperService
       );
 
       // Check if we have saved session cookies
-      if (fs.existsSync(this.cookiesPath)) {
-        const cookiesData = fs.readFileSync(this.cookiesPath, 'utf8');
+      const cookiesPath = this.getCacheDir() ? this.cookiesPath : '';
+      if (cookiesPath && fs.existsSync(cookiesPath)) {
+        const cookiesData = fs.readFileSync(cookiesPath, 'utf8');
         const cookies = JSON.parse(cookiesData);
 
         if (cookies && cookies.length > 0) {
@@ -621,7 +634,10 @@ export default class LinkedInScraperService
     try {
       const ses = session.defaultSession;
       const cookies = await ses.cookies.get({});
-      fs.writeFileSync(this.cookiesPath, JSON.stringify(cookies));
+      const cookiesPath = this.getCacheDir() ? this.cookiesPath : '';
+      if (cookiesPath) {
+        fs.writeFileSync(cookiesPath, JSON.stringify(cookies));
+      }
     } catch (error) {
       this.logError('Error saving LinkedIn cookies:', error);
     }
@@ -1468,8 +1484,9 @@ export default class LinkedInScraperService
   async logout(): Promise<ServiceResult<void>> {
     try {
       // Clear cookies
-      if (fs.existsSync(this.cookiesPath)) {
-        fs.unlinkSync(this.cookiesPath);
+      const cookiesPath = this.getCacheDir() ? this.cookiesPath : '';
+      if (cookiesPath && fs.existsSync(cookiesPath)) {
+        fs.unlinkSync(cookiesPath);
       }
 
       // Clear session

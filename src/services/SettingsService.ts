@@ -134,7 +134,8 @@ class SettingsService implements ISettingsService {
   constructor(db: DatabaseService | null) {
     this.db = db;
     this.settings = null;
-    this.userDataPath = app.getPath('userData');
+    // Initialize userDataPath lazily to avoid calling app.getPath before app is ready
+    this.userDataPath = '';
     this.initialized = false;
     this.initializing = false;
 

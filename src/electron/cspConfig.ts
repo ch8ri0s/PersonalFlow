@@ -85,11 +85,10 @@ const developmentDirectives = {
   ],
   'style-src-elem': [
     "'self'",
-    'https://fonts.googleapis.com',
-    'https://cdnjs.cloudflare.com',
-    'https://rsms.me',
-    "'unsafe-inline'", // Allow inline styles in development
-    'sha256-sKpEsEs5h715rVXSFvnMfTk0S7phtqXnqldFqph+t9Q=', // Generated hash
+    "'https://fonts.googleapis.com'",
+    "'https://cdnjs.cloudflare.com'",
+    "'https://rsms.me'",
+    'sha256-LYRX2sRY7KFX/gBamlWJN7lh8Sp35++ecW+ZlAeld8I=' // Generated hash
   ],
   'font-src': [
     "'self'",

@@ -44,8 +44,8 @@ class AppLogger implements Logger {
         // Production: use app support directory
         this.logDir = path.join(app.getPath('userData'), 'logs');
       } else if (app) {
-        // If app exists but not ready, wait for it to be ready
-        this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(app.getPath('userData'), 'logs');
+        // If app exists but not ready, use fallback and wait for it to be ready
+        this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(process.cwd(), '.logs');
         app.whenReady().then(() => {
           // Ensure directory is set up once app is ready
           this.logDir = isDev ? path.join(process.cwd(), '.logs') : path.join(app.getPath('userData'), 'logs');

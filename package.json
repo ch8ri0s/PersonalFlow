@@ -156,10 +156,22 @@
     "privacy",
     "encryption",
     "contacts",
-    "ai"
+    "ai",
+    "open-core",
+    "electron",
+    "react",
+    "typescript"
   ],
-  "author": "",
+  "author": "PersonalFlow Team",
   "license": "MIT",
+  "homepage": "https://personalflow.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ch8ri0s/PersonalFlow.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^0.5.0",
     "@radix-ui/react-avatar": "^1.1.7",

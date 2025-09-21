@@ -86,12 +86,32 @@ export const testExports = {
 
 // Set up error handlers for better debugging and stability
 process.on('uncaughtException', (error: Error) => {
-  logger.error('Uncaught Exception:', { error: error.message });
-  showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
+  try {
+    if (logger && typeof logger.error === 'function') {
+      logger.error('Uncaught Exception:', { error: error.message });
+    } else {
+      console.error('Uncaught Exception:', error.message);
+    }
+    showErrorDialog('Error', `An unexpected error occurred: ${error.message}`);
+  } catch (handlerError) {
+    // Fallback to console if error handler itself fails
+    console.error('Uncaught Exception:', error.message);
+    console.error('Error handler failed:', handlerError);
+  }
 });
 
 process.on('unhandledRejection', (reason: any, _promise: Promise<any>) => {
-  logger.error('Unhandled Promise Rejection:', { reason });
+  try {
+    if (logger && typeof logger.error === 'function') {
+      logger.error('Unhandled Promise Rejection:', { reason });
+    } else {
+      console.error('Unhandled Promise Rejection:', reason);
+    }
+  } catch (handlerError) {
+    // Fallback to console if error handler itself fails
+    console.error('Unhandled Promise Rejection:', reason);
+    console.error('Error handler failed:', handlerError);
+  }
 });
 
 // Store the main window reference

@@ -20,11 +20,12 @@ import { sanitizeInput, formatToPascalCase } from '../../utils/validation';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import { ErrorMigrationHelpers } from '../../utils/modernErrorHandling';
 import { formatPhoneToE164, parseEmailDomain } from '../../utils/contactHelpers';
+import { IContactCoreService } from './interfaces';
 
 /**
  * Core service for fundamental contact operations
  */
-export class ContactCoreService extends DatabaseTransactionMixin {
+export class ContactCoreService extends DatabaseTransactionMixin implements IContactCoreService {
   private initialized = false;
   private methodService: ContactMethodService;
 

@@ -10,7 +10,7 @@ export class CompanyEntityMixin {
   /**
    * Convert entity (from graph model) to Company interface
    */
-  protected entityToCompany(entity: any): Company | null {
+  public entityToCompany(entity: any): Company | null {
     if (!entity) return null;
     
     // Handle both properties and metadata columns for compatibility
@@ -53,7 +53,7 @@ export class CompanyEntityMixin {
   /**
    * Convert Company to entity properties for storage
    */
-  protected companyToEntityProperties(company: Partial<Company>): { 
+  public companyToEntityProperties(company: Partial<Company>): { 
     name: string;
     properties: string;
   } {
@@ -92,7 +92,7 @@ export class CompanyEntityMixin {
   /**
    * Get company by ID from entities table
    */
-  protected async getCompanyById(db: any, companyId: string): Promise<Company | null> {
+  public async getCompanyById(db: any, companyId: string): Promise<Company | null> {
     const entity = await db.dbGet(
       'SELECT * FROM entities WHERE id = ? AND type = \'Company\'',
       [companyId]
@@ -103,7 +103,7 @@ export class CompanyEntityMixin {
   /**
    * Get all companies from entities table
    */
-  protected async getAllCompanies(db: any, orderBy: string = 'name ASC'): Promise<Company[]> {
+  public async getAllCompanies(db: any, orderBy: string = 'name ASC'): Promise<Company[]> {
     // Validate and sanitize orderBy to prevent SQL injection
     const validOrderFields = ['name', 'created_at', 'updated_at', 'id'];
     const validOrderDirections = ['ASC', 'DESC'];
@@ -137,7 +137,7 @@ export class CompanyEntityMixin {
   /**
    * Update company entity properties
    */
-  protected async updateCompanyEntity(
+  public async updateCompanyEntity(
     db: any, 
     companyId: string, 
     updates: Partial<Company>
@@ -191,7 +191,7 @@ export class CompanyEntityMixin {
   /**
    * Create new company entity
    */
-  protected async createCompanyEntity(
+  public async createCompanyEntity(
     db: any, 
     companyData: Partial<Company>
   ): Promise<Company> {

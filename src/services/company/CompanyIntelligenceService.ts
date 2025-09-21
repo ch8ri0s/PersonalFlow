@@ -1,21 +1,9 @@
-// @ts-nocheck
 import { logger } from '../../utils/logger';
 import DatabaseService from '../database';
 import { DatabaseTransactionMixin } from '../DatabaseTransactionMixin';
 import { CompanyEntityMixin } from './CompanyEntityMixin';
-import { ServiceResult } from '../../types/services';
+import { ServiceResult, ServiceResultBuilder } from '../../types/services';
 import { withServiceErrorHandling as baseWithServiceErrorHandling, createErrorContext } from '../../utils/errorHandling';
-
-// Wrapper function that provides default context for company services
-const withServiceErrorHandling = async <T>(
-  operation: () => Promise<T>,
-  operationName = 'intelligence_operation'
-): Promise<{ success: boolean; data?: T; error?: string }> => {
-  return baseWithServiceErrorHandling(
-    operation,
-    createErrorContext(operationName, 'CompanyIntelligenceService')
-  );
-};
 import { Company } from './CompanyService';
 import KnowledgeGraphService from '../KnowledgeGraphService';
 import { TaggingService } from '../tagging/TaggingService';
@@ -108,9 +96,9 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
    * Find potential duplicate companies
    */
   async findDuplicates(targetCompany?: Partial<Company>): Promise<ServiceResult<DuplicateCompany[]>> {
-    return withServiceErrorHandling(async () => {
+    try {
       const duplicates: DuplicateCompany[] = [];
-      
+
       if (targetCompany) {
         // Find duplicates for a specific company
         const entities = await this.db.dbAll(
@@ -149,30 +137,36 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       }
 
       logger.info('Duplicate detection completed', { duplicatesFound: duplicates.length });
-      return { success: true, data: duplicates };
-    });
+      return ServiceResultBuilder.success(duplicates);
+    } catch (error) {
+      logger.error('Failed to find duplicates', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to find duplicates');
+    }
   }
 
   /**
    * Get merge preview for two companies
    */
   async getMergePreview(primaryId: string, duplicateId: string): Promise<ServiceResult<CompanyMergePreview>> {
-    return withServiceErrorHandling(async () => {
+    try {
       const [primaryEntity, duplicateEntity] = await Promise.all([
         this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [primaryId]),
         this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
       ]);
-      
+
       const primary = this.companyEntityHelper.entityToCompany(primaryEntity);
       const duplicate = this.companyEntityHelper.entityToCompany(duplicateEntity);
 
       if (!primary || !duplicate) {
-        throw new Error('One or both companies not found');
+        return ServiceResultBuilder.error('One or both companies not found');
       }
 
       const preview = this.generateMergePreview(primary, duplicate);
-      return { success: true, data: preview };
-    });
+      return ServiceResultBuilder.success(preview);
+    } catch (error) {
+      logger.error('Failed to get merge preview', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to get merge preview');
+    }
   }
 
   /**
@@ -183,60 +177,63 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     duplicateId: string,
     options?: MergeOptions
   ): Promise<ServiceResult<Company>> {
-    return withServiceErrorHandling(async () => {
-      const mergedCompany = await this.executeInTransaction(async () => {
-        const [primaryEntity, duplicateEntity] = await Promise.all([
-          this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [primaryId]),
-          this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
-        ]);
-        
-        const primary = this.companyEntityHelper.entityToCompany(primaryEntity);
-        const duplicate = this.companyEntityHelper.entityToCompany(duplicateEntity);
+    try {
+      const [primaryEntity, duplicateEntity] = await Promise.all([
+        this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [primaryId]),
+        this.db.dbGet('SELECT * FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId])
+      ]);
 
-        if (!primary || !duplicate) {
-          throw new Error('One or both companies not found');
-        }
+      const primary = this.companyEntityHelper.entityToCompany(primaryEntity);
+      const duplicate = this.companyEntityHelper.entityToCompany(duplicateEntity);
 
-        // Generate merge data based on options
-        const mergeData = this.resolveMergeConflicts(primary, duplicate, options);
+      if (!primary || !duplicate) {
+        return ServiceResultBuilder.error('One or both companies not found');
+      }
 
-        // Update primary company with merged data
-        const updateFields = Object.keys(mergeData)
+      // Generate merge data based on options
+      const mergeData = this.resolveMergeConflicts(primary, duplicate, options);
+
+      // Update primary company with merged data
+      const updateFields = Object.keys(mergeData)
+        .filter(key => key !== 'id' && key !== 'created_at' && mergeData[key as keyof Company] !== undefined)
+        .map(key => `${key} = ?`);
+
+      if (updateFields.length > 0) {
+        const updateValues = Object.keys(mergeData)
           .filter(key => key !== 'id' && key !== 'created_at' && mergeData[key as keyof Company] !== undefined)
-          .map(key => `${key} = ?`);
+          .map(key => mergeData[key as keyof Company]);
 
-        if (updateFields.length > 0) {
-          const updateValues = Object.keys(mergeData)
-            .filter(key => key !== 'id' && key !== 'created_at' && mergeData[key as keyof Company] !== undefined)
-            .map(key => mergeData[key as keyof Company]);
+        // Update using the mixin helper
+        await this.companyEntityHelper.updateCompanyEntity(this.db, primaryId, mergeData);
+      }
 
-          // Update using the mixin helper
-          await this.companyEntityHelper.updateCompanyEntity(this.db, primaryId, mergeData);
-        }
+      // Transfer all relationships from duplicate to primary
+      await this.transferRelationships(duplicateId, primaryId);
 
-        // Transfer all relationships from duplicate to primary
-        await this.transferRelationships(duplicateId, primaryId);
+      // Create audit trail
+      await this.createMergeAuditTrail(primaryId, duplicateId, mergeData);
 
-        // Create audit trail
-        await this.createMergeAuditTrail(primaryId, duplicateId, mergeData);
+      // Delete the duplicate entity
+      await this.db.dbRun('DELETE FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId]);
 
-        // Delete the duplicate entity
-        await this.db.dbRun('DELETE FROM entities WHERE id = ? AND type = \'Company\'', [duplicateId]);
+      // Get the updated company using the helper
+      const updatedCompany = await this.companyEntityHelper.getCompanyById(this.db, primaryId);
 
-        // Get the updated company using the helper
-        const updatedCompany = await this.companyEntityHelper.getCompanyById(this.db, primaryId);
+      if (!updatedCompany) {
+        return ServiceResultBuilder.error('Failed to retrieve merged company');
+      }
 
-        logger.info('Companies merged successfully', {
-          primaryId,
-          duplicateId,
-          mergedFields: Object.keys(mergeData)
-        });
-
-        return updatedCompany!;
+      logger.info('Companies merged successfully', {
+        primaryId,
+        duplicateId,
+        mergedFields: Object.keys(mergeData)
       });
 
-      return { success: true, data: mergedCompany };
-    });
+      return ServiceResultBuilder.success(updatedCompany);
+    } catch (error) {
+      logger.error('Failed to merge duplicates', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to merge duplicates');
+    }
   }
 
   /**
@@ -247,10 +244,10 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     skipped: number;
     errors: string[];
   }>> {
-    return withServiceErrorHandling(async () => {
+    try {
       const duplicatesResult = await this.findDuplicates();
-      if (!duplicatesResult.success) {
-        throw new Error('Failed to find duplicates');
+      if (!duplicatesResult.success || !duplicatesResult.data) {
+        return ServiceResultBuilder.error('Failed to find duplicates');
       }
 
       const results = {
@@ -277,8 +274,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       }
 
       logger.info('Auto-merge completed', results);
-      return { success: true, data: results };
-    });
+      return ServiceResultBuilder.success(results);
+    } catch (error) {
+      logger.error('Failed to auto-merge duplicates', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to auto-merge duplicates');
+    }
   }
 
   // ==================== Company Intelligence Features ====================
@@ -296,7 +296,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       industryClusters: Array<{ industry: string; companies: Company[]; centralCompany?: Company }>;
     };
   }>> {
-    return withServiceErrorHandling(async () => {
+    try {
       const entities = await this.db.dbAll(
         'SELECT * FROM entities WHERE type = "Company" ORDER BY created_at DESC'
       );
@@ -349,8 +349,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         sectors: Object.keys(analysis.bySector).length
       });
 
-      return { success: true, data: analysis };
-    });
+      return ServiceResultBuilder.success(analysis);
+    } catch (error) {
+      logger.error('Failed to get company portfolio analysis', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to get portfolio analysis');
+    }
   }
 
   /**
@@ -370,7 +373,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       relevance: number;
     }>;
   }>> {
-    return withServiceErrorHandling(async () => {
+    try {
       // Get contact's employment history
       const employments = await this.db.dbAll(
         `SELECT e.id, e.from_entity_id, e.to_entity_id, e.metadata 
@@ -420,16 +423,16 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         industryContext
       );
 
-      return {
-        success: true,
-        data: {
-          currentCompany,
-          previousCompanies: companies.filter(c => c.id !== currentCompany?.id),
-          industryContext,
-          recommendations
-        }
-      };
-    });
+      return ServiceResultBuilder.success({
+        currentCompany,
+        previousCompanies: companies.filter(c => c.id !== currentCompany?.id),
+        industryContext,
+        recommendations
+      });
+    } catch (error) {
+      logger.error('Failed to get contact company context', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to get contact company context');
+    }
   }
 
   /**
@@ -440,9 +443,9 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     tagsApplied: string[];
     errors: string[];
   }>> {
-    return withServiceErrorHandling(async () => {
+    try {
       if (!this.taggingService) {
-        throw new Error('Tagging service not available');
+        return ServiceResultBuilder.error('Tagging service not available');
       }
 
       const results = {
@@ -509,8 +512,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         tagsApplied: results.tagsApplied.length
       });
 
-      return { success: true, data: results };
-    });
+      return ServiceResultBuilder.success(results);
+    } catch (error) {
+      logger.error('Failed to auto-tag contacts by company', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to auto-tag contacts');
+    }
   }
 
   /**
@@ -541,7 +547,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       relatedCompanies: string[];
     }>;
   }>> {
-    return withServiceErrorHandling(async () => {
+    try {
       const whereClause = industry ? 'WHERE e.type = "Company" AND JSON_EXTRACT(e.properties, "$.industry") = ?' : 'WHERE e.type = "Company"';
       const params = industry ? [industry] : [];
       
@@ -552,7 +558,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       const companies = entities.map(e => this.companyEntityHelper.entityToCompany(e)).filter(Boolean) as Company[];
 
       if (companies.length === 0) {
-        return { success: true, data: {
+        return ServiceResultBuilder.success({
           sectorOverview: {
             industry: industry || 'All Industries',
             totalCompanies: 0,
@@ -561,7 +567,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
           },
           companyInsights: [],
           recommendations: []
-        }};
+        });
       }
 
       // Analyze sector patterns
@@ -648,8 +654,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         recommendations: recommendations.length
       });
 
-      return { success: true, data: result };
-    });
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      logger.error('Failed to get company sector analysis', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to get sector analysis');
+    }
   }
 
   /**
@@ -676,14 +685,14 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
       confidence: number;
     }>;
   }>> {
-    return withServiceErrorHandling(async () => {
+    try {
       // Get contact's current and past companies
       const contactContext = await this.getContactCompanyContext(contactId);
-      if (!contactContext.success) {
-        throw new Error('Failed to get contact context');
+      if (!contactContext.success || !contactContext.data) {
+        return ServiceResultBuilder.error('Failed to get contact context');
       }
 
-      const { currentCompany, previousCompanies, industryContext } = contactContext.data!;
+      const { currentCompany, previousCompanies, industryContext } = contactContext.data;
       const knownCompanies = [currentCompany, ...previousCompanies].filter(Boolean) as Company[];
       
       // Get all companies for analysis
@@ -763,8 +772,11 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
         introductionPaths
       };
 
-      return { success: true, data: result };
-    });
+      return ServiceResultBuilder.success(result);
+    } catch (error) {
+      logger.error('Failed to get company network recommendations', { error });
+      return ServiceResultBuilder.error(error instanceof Error ? error.message : 'Failed to get network recommendations');
+    }
   }
 
   /**
@@ -1124,7 +1136,7 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
     const fields = [
       'name', 'domain', 'industry', 'sector', 'size', 'location',
       'website', 'linkedin', 'description', 'ceo', 'revenue',
-      'country', 'stock_symbol', 'employees', 'founded'
+      'country', 'stock_symbol', 'employees', 'founded', 'confidence_score'
     ] as const;
 
     for (const field of fields) {
@@ -1161,10 +1173,10 @@ export class CompanyIntelligenceService extends DatabaseTransactionMixin {
           reasoning
         };
 
-        suggestedMerge[field] = suggested;
+        suggestedMerge[field as keyof Company] = suggested as any;
       } else {
         // No conflict, use the value
-        suggestedMerge[field] = primaryValue;
+        suggestedMerge[field as keyof Company] = primaryValue as any;
       }
     }
 

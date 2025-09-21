@@ -18,7 +18,10 @@ describe('ContactDeduplicationService', () => {
     } as any;
 
     const contactService = {
-      getAll: vi.fn().mockResolvedValue([{ id: 'e1', first_name: 'John', last_name: 'Doe' }]),
+      getAll: vi.fn().mockResolvedValue({
+        success: true,
+        data: [{ id: 'e1', first_name: 'John', last_name: 'Doe' }]
+      }),
     } as any;
 
     return { promptManager, aiService, contactService };
@@ -49,7 +52,12 @@ describe('ContactDeduplicationService', () => {
 
   test('returns no duplicates when there are no existing contacts', async () => {
     const { promptManager, aiService } = makeMocks();
-    const contactService = { getAll: vi.fn().mockResolvedValue([]) } as any;
+    const contactService = {
+      getAll: vi.fn().mockResolvedValue({
+        success: true,
+        data: []
+      })
+    } as any;
     const svc = new ContactDeduplicationService(promptManager, aiService, contactService);
     const res = await svc.checkForDuplicates(makeForm());
     expect(res.hasDuplicates).toBe(false);
@@ -112,9 +120,12 @@ describe('ContactDeduplicationService', () => {
     const { promptManager, aiService, contactService } = makeMocks();
     
     // Mock contacts with moderately similar name
-    contactService.getAll = vi.fn().mockResolvedValue([
-      { id: 'existing1', first_name: 'John', last_name: 'Smith' }
-    ]);
+    contactService.getAll = vi.fn().mockResolvedValue({
+      success: true,
+      data: [
+        { id: 'existing1', first_name: 'John', last_name: 'Smith' }
+      ]
+    });
 
     const svc = new ContactDeduplicationService(promptManager, aiService, contactService);
     await svc.initialize();

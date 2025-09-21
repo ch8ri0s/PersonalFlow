@@ -17,6 +17,7 @@ import {
   createErrorContext,
 } from '../utils/errorHandling';
 import { ErrorMigrationHelpers } from '../utils/modernErrorHandling';
+import { getDeduplicationConfig } from '../config/deduplication.config';
 
 // Define the response types to avoid any
 interface OpenAIResponse {
@@ -716,9 +717,10 @@ Best regards,
       const prompt = this.buildEnhancementPrompt(contact);
 
       // Generate enhancement suggestions using traced generateResponse
+      const config = getDeduplicationConfig();
       const response = await this.generateResponse(prompt, {
-        temperature: 0.3,
-        maxTokens: 1000,
+        temperature: config.llm.defaultTemperature,
+        maxTokens: config.llm.defaultMaxTokens,
         useLocal: true,
         metadata: {
           contactId: contact.id,
@@ -1068,10 +1070,11 @@ If yes, identify which one(s) and explain why. If no, explain why they're differ
 Respond in JSON format: { "isDuplicate": boolean, "duplicateIndex": number or null, "confidence": 0-100, "reasoning": "explanation" }`;
 
       // Generate response with tracing
+      const config = getDeduplicationConfig();
       const result = await this.generateResponse(prompt, {
         feature: 'contact-deduplication-llm',
-        temperature: 0.3, // Lower temperature for more consistent decisions
-        maxTokens: 300
+        temperature: config.llm.deduplicationTemperature, // From config for consistent decisions
+        maxTokens: config.llm.deduplicationMaxTokens
       });
 
       // Parse LLM response

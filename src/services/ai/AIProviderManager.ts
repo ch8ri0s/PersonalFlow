@@ -8,6 +8,7 @@ import { logger } from '../../utils/logger';
 import { ServiceResult } from '../../types/services';
 import { ServiceResultBuilder } from '../../utils/ServiceResultBuilder';
 import type { SettingsService } from '../../types/services';
+import { BaseService } from '../BaseService';
 import {
   AIProvider,
   AIConfiguration,
@@ -29,17 +30,82 @@ interface ProviderStatus {
 }
 
 /**
+ * Rate limiting configuration
+ */
+interface RateLimitConfig {
+  maxRequestsPerMinute: number;
+  maxRequestsPerHour: number;
+  maxConcurrentRequests: number;
+  burstLimit: number;
+}
+
+/**
+ * Rate limit tracking
+ */
+interface RateLimitTracker {
+  minuteWindow: { count: number; resetTime: Date };
+  hourWindow: { count: number; resetTime: Date };
+  currentConcurrent: number;
+  burstCount: number;
+  burstResetTime: Date;
+  lastRequestTime: Date;
+}
+
+/**
  * AIProviderManager handles provider selection and routing
  */
-export class AIProviderManager {
+export class AIProviderManager extends BaseService {
   private config: AIConfiguration;
   private providers: Map<AIProvider, AIProviderClient | null> = new Map();
   private providerStatus: Map<AIProvider, ProviderStatus> = new Map();
   private settingsService: SettingsService | null = null;
+  private rateLimitTrackers: Map<AIProvider, RateLimitTracker> = new Map();
+  private requestQueue: Array<{ resolve: Function; reject: Function; request: () => Promise<any> }> = [];
+  private isProcessingQueue = false;
+
+  // Default rate limits (can be overridden per provider)
+  private readonly defaultRateLimits: RateLimitConfig = {
+    maxRequestsPerMinute: 20,
+    maxRequestsPerHour: 100,
+    maxConcurrentRequests: 3,
+    burstLimit: 5,
+  };
+
+  // Provider-specific rate limits
+  private readonly providerRateLimits: Map<AIProvider, RateLimitConfig> = new Map([
+    [AIProvider.OPENAI, {
+      maxRequestsPerMinute: 60,
+      maxRequestsPerHour: 500,
+      maxConcurrentRequests: 5,
+      burstLimit: 10,
+    }],
+    [AIProvider.ANTHROPIC, {
+      maxRequestsPerMinute: 50,
+      maxRequestsPerHour: 400,
+      maxConcurrentRequests: 4,
+      burstLimit: 8,
+    }],
+    [AIProvider.LOCAL, {
+      maxRequestsPerMinute: 100,
+      maxRequestsPerHour: 1000,
+      maxConcurrentRequests: 10,
+      burstLimit: 20,
+    }],
+  ]);
 
   constructor(config?: Partial<AIConfiguration>) {
+    super('AIProviderManager');
     this.config = { ...DEFAULT_AI_CONFIG, ...config };
     this.initializeProviderStatus();
+    this.initializeRateLimitTrackers();
+  }
+
+  /**
+   * Service-specific initialization logic
+   */
+  protected async initializeService(): Promise<void> {
+    logger.info('[AIProviderManager] Initializing AI Provider Manager');
+    // Provider initialization happens via registerProvider calls from AIService
   }
 
   /**
@@ -51,6 +117,23 @@ export class AIProviderManager {
         available: false,
         lastCheck: new Date(),
         failureCount: 0,
+      });
+    });
+  }
+
+  /**
+   * Initialize rate limit trackers for each provider
+   */
+  private initializeRateLimitTrackers(): void {
+    const now = new Date();
+    Object.values(AIProvider).forEach((provider) => {
+      this.rateLimitTrackers.set(provider, {
+        minuteWindow: { count: 0, resetTime: new Date(now.getTime() + 60000) },
+        hourWindow: { count: 0, resetTime: new Date(now.getTime() + 3600000) },
+        currentConcurrent: 0,
+        burstCount: 0,
+        burstResetTime: new Date(now.getTime() + 1000),
+        lastRequestTime: now,
       });
     });
   }
@@ -207,6 +290,133 @@ export class AIProviderManager {
   }
 
   /**
+   * Check if rate limit is exceeded for a provider
+   */
+  private isRateLimited(provider: AIProvider): { limited: boolean; reason?: string; retryAfter?: number } {
+    const tracker = this.rateLimitTrackers.get(provider);
+    if (!tracker) {
+      return { limited: false };
+    }
+
+    const now = new Date();
+    const limits = this.providerRateLimits.get(provider) || this.defaultRateLimits;
+
+    // Reset windows if needed
+    if (now >= tracker.minuteWindow.resetTime) {
+      tracker.minuteWindow = { count: 0, resetTime: new Date(now.getTime() + 60000) };
+    }
+    if (now >= tracker.hourWindow.resetTime) {
+      tracker.hourWindow = { count: 0, resetTime: new Date(now.getTime() + 3600000) };
+    }
+    if (now >= tracker.burstResetTime) {
+      tracker.burstCount = 0;
+      tracker.burstResetTime = new Date(now.getTime() + 1000);
+    }
+
+    // Check concurrent requests limit
+    if (tracker.currentConcurrent >= limits.maxConcurrentRequests) {
+      return {
+        limited: true,
+        reason: `Concurrent request limit exceeded (${limits.maxConcurrentRequests})`,
+        retryAfter: 100, // Retry in 100ms
+      };
+    }
+
+    // Check burst limit (requests within 1 second)
+    if (tracker.burstCount >= limits.burstLimit) {
+      const retryAfter = tracker.burstResetTime.getTime() - now.getTime();
+      return {
+        limited: true,
+        reason: `Burst limit exceeded (${limits.burstLimit} requests/second)`,
+        retryAfter: Math.max(retryAfter, 0),
+      };
+    }
+
+    // Check minute window
+    if (tracker.minuteWindow.count >= limits.maxRequestsPerMinute) {
+      const retryAfter = tracker.minuteWindow.resetTime.getTime() - now.getTime();
+      return {
+        limited: true,
+        reason: `Minute rate limit exceeded (${limits.maxRequestsPerMinute} requests/minute)`,
+        retryAfter: Math.max(retryAfter, 0),
+      };
+    }
+
+    // Check hour window
+    if (tracker.hourWindow.count >= limits.maxRequestsPerHour) {
+      const retryAfter = tracker.hourWindow.resetTime.getTime() - now.getTime();
+      return {
+        limited: true,
+        reason: `Hourly rate limit exceeded (${limits.maxRequestsPerHour} requests/hour)`,
+        retryAfter: Math.max(retryAfter, 0),
+      };
+    }
+
+    return { limited: false };
+  }
+
+  /**
+   * Increment rate limit counters
+   */
+  private incrementRateLimitCounters(provider: AIProvider): void {
+    const tracker = this.rateLimitTrackers.get(provider);
+    if (tracker) {
+      const now = new Date();
+      tracker.minuteWindow.count++;
+      tracker.hourWindow.count++;
+      tracker.currentConcurrent++;
+      tracker.burstCount++;
+      tracker.lastRequestTime = now;
+
+      logger.debug(`[AIProviderManager] Rate limit counters incremented for ${provider}`, {
+        minute: tracker.minuteWindow.count,
+        hour: tracker.hourWindow.count,
+        concurrent: tracker.currentConcurrent,
+        burst: tracker.burstCount,
+      });
+    }
+  }
+
+  /**
+   * Decrement concurrent request counter
+   */
+  private decrementConcurrentCounter(provider: AIProvider): void {
+    const tracker = this.rateLimitTrackers.get(provider);
+    if (tracker && tracker.currentConcurrent > 0) {
+      tracker.currentConcurrent--;
+    }
+  }
+
+  /**
+   * Process queued requests when rate limits allow
+   */
+  private async processRequestQueue(): Promise<void> {
+    if (this.isProcessingQueue || this.requestQueue.length === 0) {
+      return;
+    }
+
+    this.isProcessingQueue = true;
+
+    while (this.requestQueue.length > 0) {
+      const nextRequest = this.requestQueue[0];
+
+      try {
+        const result = await nextRequest.request();
+        nextRequest.resolve(result);
+        this.requestQueue.shift();
+      } catch (error) {
+        nextRequest.reject(error);
+        this.requestQueue.shift();
+      }
+
+      // Small delay between queued requests
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    this.isProcessingQueue = false;
+  }
+
+  /**
    * Route generation request to appropriate provider
    */
   async routeGeneration(
@@ -215,14 +425,66 @@ export class AIProviderManager {
   ): Promise<ServiceResult<AIResponse>> {
     try {
       const provider = await this.selectProvider(options);
-      const client = this.providers.get(provider);
 
-      if (!client) {
+      // Check rate limits
+      const rateLimitCheck = this.isRateLimited(provider);
+      if (rateLimitCheck.limited) {
+        // If we should queue the request
+        if (options?.queueIfRateLimited) {
+          logger.info(`[AIProviderManager] Request queued due to rate limit: ${rateLimitCheck.reason}`);
+
+          return new Promise((resolve, reject) => {
+            this.requestQueue.push({
+              resolve,
+              reject,
+              request: () => this.executeGeneration(provider, prompt, options),
+            });
+
+            // Start processing queue after a delay
+            setTimeout(() => this.processRequestQueue(), rateLimitCheck.retryAfter || 100);
+          });
+        }
+
+        logger.warn(`[AIProviderManager] Rate limit exceeded for ${provider}`, {
+          reason: rateLimitCheck.reason,
+          retryAfter: rateLimitCheck.retryAfter,
+        });
+
         return ServiceResultBuilder.error(
-          `No client available for provider: ${provider}`
+          `Rate limit exceeded: ${rateLimitCheck.reason}. Retry after ${rateLimitCheck.retryAfter}ms`
         );
       }
 
+      // Execute the generation
+      return await this.executeGeneration(provider, prompt, options);
+    } catch (error) {
+      logger.error('[AIProviderManager] Failed to route generation', { error });
+      return ServiceResultBuilder.error(
+        error instanceof Error ? error.message : 'Failed to route AI generation'
+      );
+    }
+  }
+
+  /**
+   * Execute generation request with rate limit tracking
+   */
+  private async executeGeneration(
+    provider: AIProvider,
+    prompt: string,
+    options?: AIGenerationOptions
+  ): Promise<ServiceResult<AIResponse>> {
+    const client = this.providers.get(provider);
+
+    if (!client) {
+      return ServiceResultBuilder.error(
+        `No client available for provider: ${provider}`
+      );
+    }
+
+    // Increment rate limit counters
+    this.incrementRateLimitCounters(provider);
+
+    try {
       const result = await client.generate(prompt, options);
 
       if (result.success) {
@@ -232,11 +494,9 @@ export class AIProviderManager {
       }
 
       return result;
-    } catch (error) {
-      logger.error('[AIProviderManager] Failed to route generation', { error });
-      return ServiceResultBuilder.error(
-        error instanceof Error ? error.message : 'Failed to route AI generation'
-      );
+    } finally {
+      // Always decrement concurrent counter
+      this.decrementConcurrentCounter(provider);
     }
   }
 
@@ -319,5 +579,32 @@ export class AIProviderManager {
     }
 
     return validations;
+  }
+
+  /**
+   * Graceful shutdown
+   */
+  async shutdown(): Promise<void> {
+    logger.info('[AIProviderManager] Shutting down AI Provider Manager');
+
+    // Clear request queue
+    while (this.requestQueue.length > 0) {
+      const request = this.requestQueue.shift();
+      if (request) {
+        request.reject(new Error('Service shutting down'));
+      }
+    }
+
+    // Clear all rate limit trackers
+    this.rateLimitTrackers.clear();
+
+    // Clear provider status
+    this.providerStatus.clear();
+
+    // Disconnect all providers
+    this.providers.clear();
+
+    this.initialized = false;
+    logger.info('[AIProviderManager] Shutdown complete');
   }
 }
